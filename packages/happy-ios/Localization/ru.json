@@ -1315,6 +1315,8 @@
   "native.cloudOnboardingChat.reconnecting": "Повторное подключение…",
   "native.cloudOnboardingChat.notJoined": "Не удалось подключиться к вашему серверу для этого шага. Пробуем снова…",
   "native.cloudOnboardingChat.stalled": "Это занимает дольше, чем должно.",
+  "native.cloudOnboardingChat.fallback": "Что-то пошло не так.",
+  "native.cloudOnboardingChat.continueManually": "Продолжить вручную",
   "native.cloudOnboardingChat.reason.read": "Не удалось загрузить чат.",
   "native.cloudOnboardingChat.reason.send": "Ваш ответ не принят.",
   "native.cloudOnboardingChat.reason.complete": "Не удалось настроить ваш сервер.",

@@ -1292,6 +1292,8 @@
   "native.cloudOnboardingChat.reconnecting": "Reconectando…",
   "native.cloudOnboardingChat.notJoined": "Não foi possível conectar ao seu servidor para esta etapa. Tentando de novo…",
   "native.cloudOnboardingChat.stalled": "Isso está demorando mais do que deveria.",
+  "native.cloudOnboardingChat.fallback": "Algo deu errado.",
+  "native.cloudOnboardingChat.continueManually": "Continuar manualmente",
   "native.cloudOnboardingChat.reason.read": "Não foi possível carregar o chat.",
   "native.cloudOnboardingChat.reason.send": "Sua resposta não foi aceita.",
   "native.cloudOnboardingChat.reason.complete": "Não foi possível configurar o seu servidor.",

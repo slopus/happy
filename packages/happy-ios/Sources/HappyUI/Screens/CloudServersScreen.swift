@@ -2523,7 +2523,7 @@ public enum CloudScreensPreview {
             driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             listed(.serverTapped(temporary))
-        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails":
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails", "chatFallback":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
             driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
             driver.chatPending = .memory()

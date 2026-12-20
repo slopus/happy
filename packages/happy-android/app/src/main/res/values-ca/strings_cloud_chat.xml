@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">Importa %1$s</string>
     <string name="cloud_chat_found_where">A %1$s</string>
     <string name="cloud_chat_found_where_yours">Al teu ordinador</string>
+    <string name="cloud_chat_fallback">Alguna cosa ha anat malament.</string>
+    <string name="cloud_chat_continue_manually">Continua manualment</string>
 </resources>

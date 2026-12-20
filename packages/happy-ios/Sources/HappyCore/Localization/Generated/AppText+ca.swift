@@ -2706,6 +2706,8 @@ extension CatalanText {
     public var native_cloudOnboardingChat_reconnecting: String { "Tornant a connectar…" }
     public var native_cloudOnboardingChat_notJoined: String { "No s’ha pogut connectar amb el teu servidor per a aquest pas. Es torna a provar…" }
     public var native_cloudOnboardingChat_stalled: String { "Això està trigant més del compte." }
+    public var native_cloudOnboardingChat_fallback: String { "Alguna cosa ha anat malament." }
+    public var native_cloudOnboardingChat_continueManually: String { "Continua manualment" }
     public var native_cloudOnboardingChat_reason_read: String { "No s’ha pogut carregar el xat." }
     public var native_cloudOnboardingChat_reason_send: String { "La teva resposta no s’ha acceptat." }
     public var native_cloudOnboardingChat_reason_complete: String { "No s’ha pogut configurar el teu servidor." }

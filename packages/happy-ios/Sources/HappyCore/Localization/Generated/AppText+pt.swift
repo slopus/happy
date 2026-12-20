@@ -2706,6 +2706,8 @@ extension PortugueseText {
     public var native_cloudOnboardingChat_reconnecting: String { "Reconectando…" }
     public var native_cloudOnboardingChat_notJoined: String { "Não foi possível conectar ao seu servidor para esta etapa. Tentando de novo…" }
     public var native_cloudOnboardingChat_stalled: String { "Isso está demorando mais do que deveria." }
+    public var native_cloudOnboardingChat_fallback: String { "Algo deu errado." }
+    public var native_cloudOnboardingChat_continueManually: String { "Continuar manualmente" }
     public var native_cloudOnboardingChat_reason_read: String { "Não foi possível carregar o chat." }
     public var native_cloudOnboardingChat_reason_send: String { "Sua resposta não foi aceita." }
     public var native_cloudOnboardingChat_reason_complete: String { "Não foi possível configurar o seu servidor." }

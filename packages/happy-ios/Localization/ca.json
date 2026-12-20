@@ -1292,6 +1292,8 @@
   "native.cloudOnboardingChat.reconnecting": "Tornant a connectar…",
   "native.cloudOnboardingChat.notJoined": "No s’ha pogut connectar amb el teu servidor per a aquest pas. Es torna a provar…",
   "native.cloudOnboardingChat.stalled": "Això està trigant més del compte.",
+  "native.cloudOnboardingChat.fallback": "Alguna cosa ha anat malament.",
+  "native.cloudOnboardingChat.continueManually": "Continua manualment",
   "native.cloudOnboardingChat.reason.read": "No s’ha pogut carregar el xat.",
   "native.cloudOnboardingChat.reason.send": "La teva resposta no s’ha acceptat.",
   "native.cloudOnboardingChat.reason.complete": "No s’ha pogut configurar el teu servidor.",

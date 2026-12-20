@@ -770,9 +770,13 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     private val chatCalls = CloudOnboardingChat(account)
 
-    /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
+    /** The onboarding chat's calls; the server its Complete (or Continue manually) names was made here, so its sign-in is no join. */
     val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
-        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named ->
+        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also(::kept)
+
+        override suspend fun continueManually(server: String): CloudServer = chatCalls.continueManually(server).also(::kept)
+
+        private fun kept(named: CloudServer) {
             named.origin?.let {
                 made += it
                 chatted += it

@@ -1261,6 +1261,8 @@
   "native.cloudOnboardingChat.reconnecting": "再接続中…",
   "native.cloudOnboardingChat.notJoined": "この手順のためにサーバーに接続できませんでした。再試行しています…",
   "native.cloudOnboardingChat.stalled": "通常より時間がかかっています。",
+  "native.cloudOnboardingChat.fallback": "問題が発生しました。",
+  "native.cloudOnboardingChat.continueManually": "手動で続ける",
   "native.cloudOnboardingChat.reason.read": "チャットを読み込めませんでした。",
   "native.cloudOnboardingChat.reason.send": "回答が受け付けられませんでした。",
   "native.cloudOnboardingChat.reason.complete": "サーバーを設定できませんでした。",

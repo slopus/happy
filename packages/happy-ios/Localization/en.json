@@ -2706,6 +2706,14 @@
     "t": "This is taking longer than it should.",
     "note": "Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent hasn't moved on for much longer than it takes."
   },
+  "native.cloudOnboardingChat.fallback": {
+    "t": "Something went wrong.",
+    "note": "Under the chat when its agent can't carry on (it failed, or stalled) or the chat can't be reached."
+  },
+  "native.cloudOnboardingChat.continueManually": {
+    "t": "Continue manually",
+    "note": "The button under Something went wrong: leaves the chat and sets the server up without it."
+  },
   "native.cloudOnboardingChat.reason.read": {
     "t": "The chat couldn’t be loaded.",
     "note": "The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent hasn't moved on for much longer than it takes."

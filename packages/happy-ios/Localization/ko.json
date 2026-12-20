@@ -1261,6 +1261,8 @@
   "native.cloudOnboardingChat.reconnecting": "다시 연결하는 중…",
   "native.cloudOnboardingChat.notJoined": "이 단계를 위해 서버에 연결할 수 없습니다. 다시 시도하는 중…",
   "native.cloudOnboardingChat.stalled": "예상보다 오래 걸리고 있습니다.",
+  "native.cloudOnboardingChat.fallback": "문제가 발생했습니다.",
+  "native.cloudOnboardingChat.continueManually": "직접 계속하기",
   "native.cloudOnboardingChat.reason.read": "채팅을 불러올 수 없습니다.",
   "native.cloudOnboardingChat.reason.send": "답변이 접수되지 않았습니다.",
   "native.cloudOnboardingChat.reason.complete": "서버를 설정할 수 없습니다.",

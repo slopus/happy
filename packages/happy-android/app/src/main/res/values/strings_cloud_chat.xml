@@ -90,4 +90,7 @@
     <string name="cloud_chat_found_import_named">Import %1$s</string>
     <string name="cloud_chat_found_where">On %1$s</string>
     <string name="cloud_chat_found_where_yours">On your computer</string>
+    <!-- The agent can't carry on, or the chat can't be reached: the way on without it. -->
+    <string name="cloud_chat_fallback">Something went wrong.</string>
+    <string name="cloud_chat_continue_manually">Continue manually</string>
 </resources>

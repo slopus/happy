@@ -587,5 +587,6 @@ private struct SignedOutChats: OnboardingChatAPI {
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
     func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
     func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
+    func continueOnboardingChatManually(_ server: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
 }
 #endif

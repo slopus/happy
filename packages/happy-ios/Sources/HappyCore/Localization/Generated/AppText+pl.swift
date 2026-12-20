@@ -2706,6 +2706,8 @@ extension PolishText {
     public var native_cloudOnboardingChat_reconnecting: String { "Ponowne łączenie…" }
     public var native_cloudOnboardingChat_notJoined: String { "Nie udało się połączyć z serwerem w tym kroku. Próbuję ponownie…" }
     public var native_cloudOnboardingChat_stalled: String { "To trwa dłużej, niż powinno." }
+    public var native_cloudOnboardingChat_fallback: String { "Coś poszło nie tak." }
+    public var native_cloudOnboardingChat_continueManually: String { "Kontynuuj ręcznie" }
     public var native_cloudOnboardingChat_reason_read: String { "Nie udało się wczytać czatu." }
     public var native_cloudOnboardingChat_reason_send: String { "Odpowiedź nie została przyjęta." }
     public var native_cloudOnboardingChat_reason_complete: String { "Nie udało się skonfigurować serwera." }

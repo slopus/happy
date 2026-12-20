@@ -1308,6 +1308,8 @@
   "native.cloudOnboardingChat.reconnecting": "Ponowne łączenie…",
   "native.cloudOnboardingChat.notJoined": "Nie udało się połączyć z serwerem w tym kroku. Próbuję ponownie…",
   "native.cloudOnboardingChat.stalled": "To trwa dłużej, niż powinno.",
+  "native.cloudOnboardingChat.fallback": "Coś poszło nie tak.",
+  "native.cloudOnboardingChat.continueManually": "Kontynuuj ręcznie",
   "native.cloudOnboardingChat.reason.read": "Nie udało się wczytać czatu.",
   "native.cloudOnboardingChat.reason.send": "Odpowiedź nie została przyjęta.",
   "native.cloudOnboardingChat.reason.complete": "Nie udało się skonfigurować serwera.",

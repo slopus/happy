@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">%1$s をインポート</string>
     <string name="cloud_chat_found_where">%1$s 上</string>
     <string name="cloud_chat_found_where_yours">このコンピュータ上</string>
+    <string name="cloud_chat_fallback">問題が発生しました。</string>
+    <string name="cloud_chat_continue_manually">手動で続ける</string>
 </resources>

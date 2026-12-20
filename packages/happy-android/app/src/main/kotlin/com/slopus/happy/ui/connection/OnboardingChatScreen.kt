@@ -137,6 +137,8 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PortraitOnPhone
 import com.slopus.happy.ui.components.RoundButton
+import com.slopus.happy.ui.components.RoundButtonDisplay
+import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
@@ -194,13 +196,16 @@ object OnboardingChatTags {
     const val OPTIONS = "onboarding-chat-options"
     const val COMPLETE = "onboarding-chat-complete"
     const val PROBLEM = "onboarding-chat-problem"
+    const val FALLBACK = "onboarding-chat-fallback"
+    const val CONTINUE_MANUALLY = "onboarding-chat-continue-manually"
 }
 
 /**
  * The onboarding chat of [server] (`chatting`): its model ([OnboardingChatModel])
  * reads it while the page is resumed, keeps the answer on its way in prefs
  * ([PrefsPendingAnswers]), and Complete hands the server, under its real
- * name, to [onCompleted]. Back is [onBack], as system back.
+ * name, to [onCompleted], as Continue manually does (with the chat's own
+ * server where its call fails). Back is [onBack], as system back.
  */
 @Composable
 internal fun OnboardingChatPage(
@@ -232,6 +237,7 @@ internal fun OnboardingChatPage(
         onPick = { model.pick(it.id, it.label) },
         onComplete = { model.complete(onCompleted) },
         onRetry = { model.retry(onCompleted) },
+        onContinue = { model.continueManually(server, onCompleted) },
         onBack = onBack,
         canGoBack = canGoBack,
         steps = steps,
@@ -260,7 +266,10 @@ internal fun OnboardingChatPage(
  * (radius 20) 10 apart, each its label in 17 semibold with a chevron.
  * Completable has no input: the steps' primary pill, Complete, at least 280
  * wide and centred, under the last agent message. A problem that needs the
- * person is a glass capsule under it. The answer on its way shows at 70%
+ * person is a glass capsule under it. Where the agent can't carry on (the
+ * read's `fallback`) or the chat can't be reached, Something went wrong.
+ * with Continue manually is the transcript's last row, so the person is
+ * never stuck (Kirill). The answer on its way shows at 70%
  * with the input hidden, and "Reconnecting…" under it after a few failed
  * tries; it goes on by itself.
  *
@@ -321,6 +330,8 @@ internal fun OnboardingChatScreen(
     /** The account has other servers to go back to: a round glass back at the top. Without, there is no way back (Steve). */
     canGoBack: Boolean = false,
     steps: SetupStepHost? = null,
+    /** Continue manually, under Something went wrong. */
+    onContinue: () -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
@@ -342,9 +353,9 @@ internal fun OnboardingChatScreen(
     // A look tried or picked: the whole page, as it was, fades to the page in the new look.
     ThemeFade {
         if (state.steady) {
-            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onComplete, onRetry, onContinue, onBack, canGoBack, steps)
         } else {
-            ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onComplete, onRetry, onBack, canGoBack, steps)
+            ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onComplete, onRetry, onContinue, onBack, canGoBack, steps)
         }
     }
 }
@@ -389,6 +400,7 @@ private fun ChatPage(
     onPick: (ChatOption) -> Unit,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
+    onContinue: () -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
     steps: SetupStepHost?,
@@ -467,7 +479,7 @@ private fun ChatPage(
                                 )
                                 .padding(top = row.gap),
                         ) {
-                            ChatRowContent(row, state, gutter, agentMax, bubbleMax, ink, entering, emptySet(), seen, moving = { false }, steps = steps, onComplete = onComplete, onRetry = onRetry)
+                            ChatRowContent(row, state, gutter, agentMax, bubbleMax, ink, entering, emptySet(), seen, moving = { false }, steps = steps, onComplete = onComplete, onRetry = onRetry, onContinue = onContinue)
                         }
                     }
                 }
@@ -549,6 +561,7 @@ internal fun ChatRowContent(
     steps: SetupStepHost?,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
+    onContinue: () -> Unit,
     after: Int = 0,
 ) {
     val context = LocalContext.current
@@ -582,6 +595,7 @@ internal fun ChatRowContent(
             )
         }
         is ChatRow.Problem -> ProblemCapsule(row.problem, ink, onRetry)
+        ChatRow.Fallback -> FallbackRow(state.continuing, ink, onContinue)
         ChatRow.Reconnecting -> Text(
             stringResource(R.string.cloud_chat_reconnecting),
             style = OnboardingChatSpec.caption,
@@ -671,6 +685,12 @@ internal sealed interface ChatRow {
         override val key = "problem"
         override val gap = 10.dp
     }
+
+    /** Something went wrong, with Continue manually: last, under everything. */
+    data object Fallback : ChatRow {
+        override val key = "fallback"
+        override val gap = OnboardingChatSpec.gapTurn
+    }
 }
 
 internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCard> = emptyMap()): List<ChatRow> {
@@ -718,12 +738,15 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
     if (state.pending != null) turn = false
     // A steady chat offers its options and looks inline, under the agent's words.
     if (state.steady) state.shownChoice.takeIf { it != ChatInput.None }?.let { rows += ChatRow.Choice(it, state.awaiting) }
-    if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += agent(null)
+    // No dots once the agent can't carry on.
+    if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read && state.fallback == null) rows += agent(null)
     if (state.status == ChatStatus.Completable && state.pending == null) {
         rows += ChatRow.Complete
         if (state.completing && state.reconnecting) rows += ChatRow.Reconnecting
     }
     state.problem?.let { rows += ChatRow.Problem(it) }
+    // The way on that never depends on the agent.
+    if (state.fallbackShown) rows += ChatRow.Fallback
     return rows
 }
 
@@ -960,6 +983,22 @@ internal fun OptionRow(label: String, ink: Color, enabled: Boolean = true, onCli
     ) {
         Text(label, style = OnboardingChatSpec.option_, color = ink, modifier = Modifier.weight(1f))
         Icon(Ionicon.ChevronForward, 18.dp, ink.copy(alpha = 0.45f))
+    }
+}
+
+/** The agent can't carry on, or the chat can't be reached: said, over Continue manually, which spins while it goes. */
+@Composable
+private fun FallbackRow(continuing: Boolean, ink: Color, onContinue: () -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.FALLBACK), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.cloud_chat_fallback), style = OnboardingChatSpec.caption, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), textAlign = TextAlign.Center)
+        RoundButton(
+            title = stringResource(R.string.cloud_chat_continue_manually),
+            onClick = { if (!continuing) onContinue() },
+            modifier = Modifier.testTag(OnboardingChatTags.CONTINUE_MANUALLY),
+            size = RoundButtonSize.Normal,
+            display = RoundButtonDisplay.Inverted,
+            loading = continuing,
+        )
     }
 }
 

@@ -1292,6 +1292,8 @@
   "native.cloudOnboardingChat.reconnecting": "Riconnessione…",
   "native.cloudOnboardingChat.notJoined": "Impossibile connettersi al server per questo passaggio. Nuovo tentativo…",
   "native.cloudOnboardingChat.stalled": "Ci sta volendo più del previsto.",
+  "native.cloudOnboardingChat.fallback": "Qualcosa è andato storto.",
+  "native.cloudOnboardingChat.continueManually": "Continua manualmente",
   "native.cloudOnboardingChat.reason.read": "Impossibile caricare la chat.",
   "native.cloudOnboardingChat.reason.send": "La tua risposta non è stata accettata.",
   "native.cloudOnboardingChat.reason.complete": "Impossibile configurare il server.",

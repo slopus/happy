@@ -2706,6 +2706,8 @@ extension SimplifiedChineseText {
     public var native_cloudOnboardingChat_reconnecting: String { "正在重新连接…" }
     public var native_cloudOnboardingChat_notJoined: String { "此步骤无法连接到你的服务器。正在重试…" }
     public var native_cloudOnboardingChat_stalled: String { "耗时比预期更长。" }
+    public var native_cloudOnboardingChat_fallback: String { "出了点问题。" }
+    public var native_cloudOnboardingChat_continueManually: String { "手动继续" }
     public var native_cloudOnboardingChat_reason_read: String { "无法加载聊天。" }
     public var native_cloudOnboardingChat_reason_send: String { "你的回答未被接受。" }
     public var native_cloudOnboardingChat_reason_complete: String { "无法设置你的服务器。" }

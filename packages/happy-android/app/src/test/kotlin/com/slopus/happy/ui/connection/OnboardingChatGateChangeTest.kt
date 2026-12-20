@@ -100,6 +100,8 @@ class OnboardingChatGateChangeTest {
         override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer = ChatAnswer(read(server, null, 0), ChatOutcome.Superseded)
 
         override suspend fun complete(server: String): CloudServer = SERVER
+
+        override suspend fun continueManually(server: String): CloudServer = SERVER
     }
 
     /** The steps as the app's host has them: what the server's onboarding last said, and nothing else. */

@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.slopus.happy.connection.ChatAvatar
+import com.slopus.happy.connection.ChatFallback
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -83,7 +84,19 @@ data class OnboardingChatState(
      * do): the field is offered, so the chat is never stuck. Cleared by anything new.
      */
     val stalled: Boolean = false,
+    /** Why the agent can't carry on, as the last read said (`fallback`). */
+    val fallback: ChatFallback? = null,
+    /** The chat can't be reached: reads have failed for a while, or for good (`409 unavailable`). Cleared by the next read that answers. */
+    val unreachable: Boolean = false,
+    /** Continue manually is on its way. */
+    val continuing: Boolean = false,
 )
+
+/**
+ * Something went wrong, with Continue manually, under the chat: the agent can't carry on, or the chat can't be
+ * reached. Never blocked (Kirill).
+ */
+val OnboardingChatState.fallbackShown: Boolean get() = fallback != null || unreachable || continuing
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
 val OnboardingChatState.shownInput: ChatInput
@@ -190,6 +203,8 @@ class OnboardingChatModel(
     private val server: String,
     private val answers: PendingAnswers,
     private val random: Random = Random.Default,
+    /** Milliseconds, only ever compared: how long reads have failed. */
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(OnboardingChatState(pending = answers.load(server)))
     val state: StateFlow<OnboardingChatState> = mutableState.asStateFlow()
@@ -200,7 +215,12 @@ class OnboardingChatModel(
     private var polling: Job? = null
     private var delivering: Job? = null
     private var completing: Job? = null
+    private var continuing: Job? = null
     private var done: ((CloudServer) -> Unit)? = null
+    /** The chat's server as the last read had it: where Continue manually connects if its call fails. */
+    private var lastServer: CloudServer? = null
+    /** When reads started failing, for [OnboardingChatState.unreachable]; null while they answer. */
+    private var failingSince: Long? = null
     private var watching: Job? = null
 
     init {
@@ -254,17 +274,27 @@ class OnboardingChatModel(
      * Tries [call] until it answers or fails for good: a [transient] failure
      * waits and tries again, saying so after a few; anything else is thrown.
      */
-    private suspend fun <T> persistently(call: suspend () -> T): T {
+    private suspend fun <T> persistently(reading: Boolean = false, call: suspend () -> T): T {
         var tries = 0
         while (true) {
+            val started = now()
             try {
-                return call().also { mutableState.update { s -> s.copy(reconnecting = false) } }
+                return call().also {
+                    if (reading) failingSince = null
+                    mutableState.update { s -> s.copy(reconnecting = false) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!transient(e)) throw e
                 tries++
                 if (tries >= RECONNECTING_AFTER) mutableState.update { it.copy(reconnecting = true) }
+                // Reads failing for a while: the chat can't be reached, and Continue manually shows.
+                if (reading) {
+                    val since = failingSince ?: started
+                    failingSince = since
+                    if (now() - since >= UNREACHABLE_MS) mutableState.update { it.copy(unreachable = true) }
+                }
                 val ceiling = (FIRST_RETRY_MS shl (tries - 1).coerceAtMost(5)).coerceAtMost(MAX_RETRY_MS)
                 // Full jitter over the upper half, so many phones don't come back at once.
                 delay(ceiling / 2 + random.nextLong(ceiling / 2 + 1))
@@ -291,17 +321,18 @@ class OnboardingChatModel(
     /** A read from the cursor, then long polls, until the chat has nothing more to say. */
     private fun poll() {
         polling?.cancel()
-        if (!shown || state.value.problem == ChatProblem.Read) return
+        if (!shown || state.value.problem == ChatProblem.Read || state.value.continuing) return
         polling = viewModelScope.launch {
             while (isActive && state.value.status.speaks) {
                 val before = state.value
                 val answer = try {
                     // The first read answers at once, so the transcript shows; then each waits for what comes next.
-                    persistently { api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0) }
+                    persistently(reading = true) { api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    mutableState.update { it.copy(problem = ChatProblem.Read) }
+                    // Refused for good (the chat off, `409 unavailable`, or any other): Try again, and Continue manually beside it.
+                    mutableState.update { it.copy(problem = ChatProblem.Read, unreachable = true) }
                     return@launch
                 }
                 read = true
@@ -314,6 +345,7 @@ class OnboardingChatModel(
 
     private fun apply(answer: OnboardingChat, accepted: ChatItem? = null) {
         cursor = answer.cursor ?: cursor
+        lastServer = answer.server
         val sending = state.value.pending != null
         mutableState.update { state ->
             val known = state.items.mapTo(HashSet()) { it.id }
@@ -325,6 +357,7 @@ class OnboardingChatModel(
             state.copy(
                 items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
                 textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
+                fallback = answer.fallback, unreachable = false,
             )
         }
         if (state.value.pending == null) answers.clear(server)
@@ -428,6 +461,32 @@ class OnboardingChatModel(
         done?.invoke(named)
     }
 
+    /**
+     * Continue manually: the chat is left for the normal setup. Tried a few times; whatever it answers, [done] is
+     * called, with the server it names or else the chat's own ([fallback], or as the last read had it), so the person
+     * is never stuck here. It goes on off screen too.
+     */
+    fun continueManually(fallback: CloudServer, done: (CloudServer) -> Unit) {
+        if (continuing?.isActive == true) return
+        mutableState.update { it.copy(continuing = true) }
+        polling?.cancel()
+        continuing = viewModelScope.launch {
+            var named: CloudServer? = null
+            for (attempt in 0 until CONTINUE_TRIES) {
+                named = try {
+                    api.continueManually(server)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (named != null || attempt == CONTINUE_TRIES - 1) break
+                delay(FIRST_RETRY_MS shl attempt)
+            }
+            done(named ?: lastServer ?: fallback)
+        }
+    }
+
     /** Try again, for a problem trying again can help. */
     fun retry(done: (CloudServer) -> Unit) {
         when (state.value.problem) {
@@ -452,5 +511,9 @@ class OnboardingChatModel(
         private const val MAX_RETRY_MS = 30_000L
         /** Failed tries in a row before "Reconnecting…" shows. */
         private const val RECONNECTING_AFTER = 3
+        /** How long reads fail before the chat counts as unreachable. */
+        private const val UNREACHABLE_MS = 30_000L
+        /** Tries of Continue manually before the server is connected to anyway. */
+        internal const val CONTINUE_TRIES = 3
     }
 }

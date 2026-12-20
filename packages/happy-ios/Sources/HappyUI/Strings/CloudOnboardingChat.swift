@@ -23,6 +23,9 @@ extension Strings {
         static var notJoined: String { L.native_cloudOnboardingChat_notJoined }
         /// The agent hasn't moved on for much longer than it takes.
         static var stalled: String { L.native_cloudOnboardingChat_stalled }
+        /// The agent can't carry on, or the chat can't be reached: over Continue manually.
+        static var fallback: String { L.native_cloudOnboardingChat_fallback }
+        static var continueManually: String { L.native_cloudOnboardingChat_continueManually }
 
         static func problem(_ problem: OnboardingChatState.Problem) -> String {
             let reason: OnboardingChatState.Reason

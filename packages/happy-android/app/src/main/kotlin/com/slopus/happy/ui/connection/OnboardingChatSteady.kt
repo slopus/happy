@@ -97,6 +97,7 @@ internal fun SteadyChatPage(
     onPick: (ChatOption) -> Unit,
     onComplete: () -> Unit,
     onRetry: () -> Unit,
+    onContinue: () -> Unit,
     onBack: () -> Unit,
     canGoBack: Boolean,
     steps: SetupStepHost?,
@@ -210,7 +211,7 @@ internal fun SteadyChatPage(
                             is ChatRow.Choice -> Choice(row, live = true)
                             else -> ChatRowContent(
                                 row, state, gutter, agentMax, bubbleMax, ink, entering, dotted, room.opened, moving = { scroll.isScrollInProgress },
-                                steps = steps, onComplete = onComplete, onRetry = onRetry, after = OnboardingChatSpec.LANE_OUT,
+                                steps = steps, onComplete = onComplete, onRetry = onRetry, onContinue = onContinue, after = OnboardingChatSpec.LANE_OUT,
                             )
                         }
                     }

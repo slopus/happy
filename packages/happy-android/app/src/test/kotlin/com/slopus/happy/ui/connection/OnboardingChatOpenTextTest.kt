@@ -239,6 +239,8 @@ class OnboardingChatOpenTextTest {
         }
 
         override suspend fun complete(server: String): CloudServer = throw CloudException(CloudException.Reason.Failed)
+
+        override suspend fun continueManually(server: String): CloudServer = throw CloudException(CloudException.Reason.Failed)
     }
 
     private companion object {

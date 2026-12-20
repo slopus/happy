@@ -26,6 +26,9 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         /// The first answer is committed but answered 503, as a server
         /// whose reply was lost: the next read shows the item.
         case commitFails = "commitfails"
+        /// The agent fails after its first words (`fallback`): Something
+        /// went wrong, with Continue manually.
+        case fallback
     }
 
     public let scene: Scene
@@ -40,6 +43,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
     private var answered: [String: OnboardingChatItem] = [:]
     private var failures = 0
     private var started = false
+    private var fallback: OnboardingChatFallback?
     /// Wakes a long-poll when something changes.
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -102,9 +106,16 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         return CloudServer(id: temporary.id, name: named, url: "", role: .owner, displayName: named.capitalized)
     }
 
+    public func continueOnboardingChatManually(_ server: String) async throws -> CloudServer {
+        try await Task.sleep(for: .milliseconds(600))
+        status = .completed
+        return CloudServer(id: temporary.id, name: named, url: "", role: .owner, displayName: named.capitalized)
+    }
+
     private func read(after: Int, answer: OnboardingChatAnswer? = nil) -> OnboardingChatRead {
         OnboardingChatRead(status: status, items: Array(items.dropFirst(after)), input: status == .waiting ? input : .none,
-                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer)
+                           awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer,
+                           fallback: fallback)
     }
 
     @discardableResult
@@ -140,6 +151,12 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         switch scene {
         case .working:
             set(.working)
+        case .fallback:
+            say(.user, "Acme")
+            set(.working)
+            try? await Task.sleep(for: .milliseconds(900))
+            fallback = OnboardingChatFallback(reason: .agentFailed)
+            wake()
         case .text, .talk, .reconnecting, .invalid, .commitFails:
             set(.waiting, Self.ask)
         case .options:

@@ -2706,6 +2706,8 @@ extension TraditionalChineseText {
     public var native_cloudOnboardingChat_reconnecting: String { "正在重新連線…" }
     public var native_cloudOnboardingChat_notJoined: String { "此步驟無法連線到你的伺服器。正在重試…" }
     public var native_cloudOnboardingChat_stalled: String { "這花費的時間比預期更長。" }
+    public var native_cloudOnboardingChat_fallback: String { "發生問題。" }
+    public var native_cloudOnboardingChat_continueManually: String { "手動繼續" }
     public var native_cloudOnboardingChat_reason_read: String { "無法載入對話。" }
     public var native_cloudOnboardingChat_reason_send: String { "你的回答未被接受。" }
     public var native_cloudOnboardingChat_reason_complete: String { "無法設定你的伺服器。" }

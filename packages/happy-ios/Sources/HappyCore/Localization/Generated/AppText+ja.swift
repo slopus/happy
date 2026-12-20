@@ -2706,6 +2706,8 @@ extension JapaneseText {
     public var native_cloudOnboardingChat_reconnecting: String { "再接続中…" }
     public var native_cloudOnboardingChat_notJoined: String { "この手順のためにサーバーに接続できませんでした。再試行しています…" }
     public var native_cloudOnboardingChat_stalled: String { "通常より時間がかかっています。" }
+    public var native_cloudOnboardingChat_fallback: String { "問題が発生しました。" }
+    public var native_cloudOnboardingChat_continueManually: String { "手動で続ける" }
     public var native_cloudOnboardingChat_reason_read: String { "チャットを読み込めませんでした。" }
     public var native_cloudOnboardingChat_reason_send: String { "回答が受け付けられませんでした。" }
     public var native_cloudOnboardingChat_reason_complete: String { "サーバーを設定できませんでした。" }

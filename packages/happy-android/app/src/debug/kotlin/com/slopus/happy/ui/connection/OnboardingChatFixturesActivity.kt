@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.slopus.happy.connection.ChatAnswer
+import com.slopus.happy.connection.ChatFallback
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -41,8 +42,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `text`, `working`, `options`, `none` (waiting, no input), `completable`,
  * `error` (an answer that fails to reach the server four times, retried by
  * itself, "Reconnecting…" from the third), `invalid` (an answer refused
- * for good, `422`) and `readerror` (the transcript refused once, Try again
- * reading it). `--ez back true`: the account has other servers, so the chat
+ * for good, `422`), `readerror` (the transcript refused once, Try again
+ * reading it), `fallback` (the agent fails after the person's first answer:
+ * Something went wrong, with Continue manually) and `unavailable` (the chat
+ * off, `409`: the same row under the problem). `--ez back true`: the account has other servers, so the chat
  * has its back. The answer on its way is kept in its own prefs, cleared at
  * each start. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.OnboardingChatFixturesActivity --es chat text`.
@@ -77,6 +80,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
                     onRetry = { model.retry(done) },
                     onBack = ::finish,
                     canGoBack = intent.getBooleanExtra("back", false),
+                    onContinue = { model.continueManually(FakeOnboardingChat.SERVER, done) },
                 )
             }
         }
@@ -115,6 +119,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
             readRefusals--
             throw CloudException(CloudException.Reason.Failed)
         }
+        if (scene == "unavailable") throw OnboardingChatException(OnboardingChatException.Reason.Unavailable)
         val seen = after?.substringBefore('/')?.toIntOrNull() ?: 0
         val status = after?.substringAfter('/', "")
         val now = withTimeoutOrNull(wait * 1000L) { chat.first { after == null || it.items.size > seen || it.status.name != status } } ?: chat.value
@@ -148,6 +153,12 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         return ChatAnswer(answer(chat.value, 0), ChatOutcome.Accepted(user))
     }
 
+    override suspend fun continueManually(server: String): CloudServer {
+        delay(800)
+        chat.value = chat.value.copy(status = ChatStatus.Completed)
+        return SERVER.copy(name = "acme", url = "https://acme.happy-clusters.com/", displayName = "Acme", onboardingChatOpen = false)
+    }
+
     override suspend fun complete(server: String): CloudServer {
         delay(800)
         if (chat.value.status != ChatStatus.Completable && chat.value.status != ChatStatus.Completed) throw CloudException(CloudException.Reason.Failed)
@@ -175,6 +186,8 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         server = SERVER,
         cursor = "${chat.items.size}/${chat.status.name}",
         awaiting = chat.awaiting,
+        // `fallback`: the agent failed while working on its next turn.
+        fallback = ChatFallback.AgentFailed.takeIf { scene == "fallback" },
     )
 
     companion object {
@@ -196,7 +209,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
             val picked = purposed + item(ChatRole.User, "Building software", "code", 3)
             return when (scene) {
                 "walk" -> Chat(ChatStatus.Working, emptyList(), ChatInput.None)
-                "working" -> Chat(ChatStatus.Working, named, ChatInput.None)
+                "working", "fallback" -> Chat(ChatStatus.Working, named, ChatInput.None)
                 "options" -> Chat(ChatStatus.Waiting, purposed, ChatInput.Options(OPTIONS))
                 "none" -> Chat(ChatStatus.Waiting, purposed, ChatInput.None)
                 "completable" -> Chat(ChatStatus.Completable, picked + item(ChatRole.Agent, DONE, null, 4), ChatInput.None)

@@ -80,4 +80,6 @@
     <string name="cloud_chat_found_import_named">Importer %1$s</string>
     <string name="cloud_chat_found_where">Sur %1$s</string>
     <string name="cloud_chat_found_where_yours">Sur votre ordinateur</string>
+    <string name="cloud_chat_fallback">Un problème est survenu.</string>
+    <string name="cloud_chat_continue_manually">Continuer manuellement</string>
 </resources>

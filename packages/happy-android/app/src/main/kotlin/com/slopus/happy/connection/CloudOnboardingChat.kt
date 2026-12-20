@@ -2,6 +2,7 @@ package com.slopus.happy.connection
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -70,6 +71,35 @@ data class ChatLook(val id: String, val label: String) {
 data class ChatOption(val id: String, val label: String)
 
 /**
+ * Why the agent can't carry on (`fallback`): the person is offered Continue manually. The reason only says why; any
+ * reason, one this app doesn't know too ([Other]), offers it.
+ */
+enum class ChatFallback {
+    /** The agent failed: refused, out of credits, crashed. */
+    AgentFailed,
+
+    /** The agent hasn't moved on for far longer than it takes. */
+    Stalled,
+
+    /** The chat was handed to the person to finish. */
+    HandedOff,
+    Other;
+
+    companion object {
+        /** A read's `fallback`: null, absent or not an object is none. */
+        fun from(value: JsonElement?): ChatFallback? {
+            val fallback = value as? JsonObject ?: return null
+            return when ((fallback["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull) {
+                "agent_failed" -> AgentFailed
+                "stalled" -> Stalled
+                "handed_off" -> HandedOff
+                else -> Other
+            }
+        }
+    }
+}
+
+/**
  * What goes under the transcript: nothing, a text field, options to tap, a setup step's card
  * (the card is in the transcript, so nothing more under it) or the looks to pick from. It
  * matters only while [ChatStatus.Waiting]. A kind this app doesn't know reads as [Text].
@@ -106,6 +136,8 @@ data class OnboardingChat(
     val steady: Boolean = false,
     /** Null from a server before the faces. */
     val avatar: ChatAvatar? = null,
+    /** The agent can't carry on: Continue manually shows. Null while it can, and from a server before it. */
+    val fallback: ChatFallback? = null,
 )
 
 /** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
@@ -165,6 +197,12 @@ interface OnboardingChatApi {
 
     /** `POST …/complete`, only while [ChatStatus.Completable]: the server under its real name and URL. The same again when repeated. */
     suspend fun complete(server: String): CloudServer
+
+    /**
+     * `POST …/continue-manually`: the chat is left, the server kept as Complete would, and its setup goes on outside
+     * the chat. Answers as [complete] does.
+     */
+    suspend fun continueManually(server: String): CloudServer
 }
 
 /** [OnboardingChatApi] at Happy Cloud's API, as [account]. */
@@ -194,6 +232,9 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
     }
 
     override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete")))
+
+    override suspend fun continueManually(server: String): CloudServer =
+        server(answer(account.request("POST", "${path(server)}/continue-manually", JsonObject(emptyMap()))))
 
     private fun path(server: String) = "/v1/servers/${encode(server)}/onboarding-chat"
 
@@ -262,6 +303,7 @@ internal object OnboardingChatJson {
             textOpen = (body["text_open"] as? JsonPrimitive)?.booleanOrNull == true,
             steady = (body["text_open"] as? JsonPrimitive)?.booleanOrNull != null || ChatAvatar.from(body.text("avatar")) != null,
             avatar = ChatAvatar.from(body.text("avatar")),
+            fallback = ChatFallback.from(body["fallback"]),
         )
     }
 

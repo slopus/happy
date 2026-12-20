@@ -2706,6 +2706,8 @@ extension KoreanText {
     public var native_cloudOnboardingChat_reconnecting: String { "다시 연결하는 중…" }
     public var native_cloudOnboardingChat_notJoined: String { "이 단계를 위해 서버에 연결할 수 없습니다. 다시 시도하는 중…" }
     public var native_cloudOnboardingChat_stalled: String { "예상보다 오래 걸리고 있습니다." }
+    public var native_cloudOnboardingChat_fallback: String { "문제가 발생했습니다." }
+    public var native_cloudOnboardingChat_continueManually: String { "직접 계속하기" }
     public var native_cloudOnboardingChat_reason_read: String { "채팅을 불러올 수 없습니다." }
     public var native_cloudOnboardingChat_reason_send: String { "답변이 접수되지 않았습니다." }
     public var native_cloudOnboardingChat_reason_complete: String { "서버를 설정할 수 없습니다." }

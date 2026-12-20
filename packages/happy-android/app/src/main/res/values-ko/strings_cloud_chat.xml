@@ -80,4 +80,6 @@
     <string name="cloud_chat_found_import_named">%1$s 가져오기</string>
     <string name="cloud_chat_found_where">%1$s에 있음</string>
     <string name="cloud_chat_found_where_yours">내 컴퓨터에 있음</string>
+    <string name="cloud_chat_fallback">문제가 발생했습니다.</string>
+    <string name="cloud_chat_continue_manually">직접 계속하기</string>
 </resources>

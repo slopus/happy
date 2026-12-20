@@ -2706,6 +2706,8 @@ extension GermanText {
     public var native_cloudOnboardingChat_reconnecting: String { "Verbindung wird wiederhergestellt…" }
     public var native_cloudOnboardingChat_notJoined: String { "Für diesen Schritt konnte keine Verbindung zu deinem Server hergestellt werden. Neuer Versuch…" }
     public var native_cloudOnboardingChat_stalled: String { "Das dauert länger, als es sollte." }
+    public var native_cloudOnboardingChat_fallback: String { "Etwas ist schiefgelaufen." }
+    public var native_cloudOnboardingChat_continueManually: String { "Manuell fortfahren" }
     public var native_cloudOnboardingChat_reason_read: String { "Der Chat konnte nicht geladen werden." }
     public var native_cloudOnboardingChat_reason_send: String { "Deine Antwort wurde nicht übernommen." }
     public var native_cloudOnboardingChat_reason_complete: String { "Dein Server konnte nicht eingerichtet werden." }

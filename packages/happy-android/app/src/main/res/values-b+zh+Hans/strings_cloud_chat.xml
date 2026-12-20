@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">导入 %1$s</string>
     <string name="cloud_chat_found_where">在 %1$s 上</string>
     <string name="cloud_chat_found_where_yours">在你的电脑上</string>
+    <string name="cloud_chat_fallback">出了点问题。</string>
+    <string name="cloud_chat_continue_manually">手动继续</string>
 </resources>

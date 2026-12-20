@@ -2706,6 +2706,8 @@ extension RussianText {
     public var native_cloudOnboardingChat_reconnecting: String { "Повторное подключение…" }
     public var native_cloudOnboardingChat_notJoined: String { "Не удалось подключиться к вашему серверу для этого шага. Пробуем снова…" }
     public var native_cloudOnboardingChat_stalled: String { "Это занимает дольше, чем должно." }
+    public var native_cloudOnboardingChat_fallback: String { "Что-то пошло не так." }
+    public var native_cloudOnboardingChat_continueManually: String { "Продолжить вручную" }
     public var native_cloudOnboardingChat_reason_read: String { "Не удалось загрузить чат." }
     public var native_cloudOnboardingChat_reason_send: String { "Ваш ответ не принят." }
     public var native_cloudOnboardingChat_reason_complete: String { "Не удалось настроить ваш сервер." }

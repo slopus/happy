@@ -2706,6 +2706,8 @@ extension ItalianText {
     public var native_cloudOnboardingChat_reconnecting: String { "Riconnessione…" }
     public var native_cloudOnboardingChat_notJoined: String { "Impossibile connettersi al server per questo passaggio. Nuovo tentativo…" }
     public var native_cloudOnboardingChat_stalled: String { "Ci sta volendo più del previsto." }
+    public var native_cloudOnboardingChat_fallback: String { "Qualcosa è andato storto." }
+    public var native_cloudOnboardingChat_continueManually: String { "Continua manualmente" }
     public var native_cloudOnboardingChat_reason_read: String { "Impossibile caricare la chat." }
     public var native_cloudOnboardingChat_reason_send: String { "La tua risposta non è stata accettata." }
     public var native_cloudOnboardingChat_reason_complete: String { "Impossibile configurare il server." }

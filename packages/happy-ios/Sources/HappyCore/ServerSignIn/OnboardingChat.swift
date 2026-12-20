@@ -201,6 +201,36 @@ public enum InterviewAvatar: String, CaseIterable, Decodable, Sendable {
     }
 }
 
+/// The chat's agent can't carry on (`fallback`): the person is offered
+/// Continue manually. Its reason only says why; any reason, one this build
+/// doesn't know too, offers it.
+public struct OnboardingChatFallback: Decodable, Equatable, Sendable {
+    public enum Reason: Equatable, Sendable {
+        /// The agent failed: refused, out of credits, crashed.
+        case agentFailed
+        /// The agent hasn't moved on for far longer than it takes.
+        case stalled
+        /// The chat was handed to the person to finish.
+        case handedOff
+        case other(String)
+    }
+
+    public var reason: Reason
+    public init(reason: Reason) { self.reason = reason }
+
+    private enum CodingKeys: String, CodingKey { case reason }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        switch (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil {
+        case "agent_failed": reason = .agentFailed
+        case "stalled": reason = .stalled
+        case "handed_off": reason = .handedOff
+        case let other: reason = .other(other ?? "")
+        }
+    }
+}
+
 /// One read of the chat (`GET …/onboarding-chat`), and the answer to a
 /// message sent, which also says what became of it (`answer`).
 public struct OnboardingChatRead: Decodable, Equatable, Sendable {
@@ -219,15 +249,35 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var textOpen: Bool?
     /// nil from a server that doesn't say: no face is shown.
     public var avatar: InterviewAvatar?
+    /// The agent can't carry on: Continue manually shows. nil while it can,
+    /// and from a server that doesn't say.
+    public var fallback: OnboardingChatFallback?
 
-    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", avatar }
+    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", avatar, fallback }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
-                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, avatar: InterviewAvatar? = nil) {
+                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, avatar: InterviewAvatar? = nil,
+                fallback: OnboardingChatFallback? = nil) {
         self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
         self.answer = answer
         self.textOpen = textOpen
         self.avatar = avatar
+        self.fallback = fallback
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try c.decode(OnboardingChatStatus.self, forKey: .status)
+        items = try c.decode([OnboardingChatItem].self, forKey: .items)
+        input = try c.decode(OnboardingChatInput.self, forKey: .input)
+        awaiting = try c.decodeIfPresent(String.self, forKey: .awaiting)
+        server = try c.decode(CloudServer.self, forKey: .server)
+        cursor = try c.decode(String.self, forKey: .cursor)
+        answer = try c.decodeIfPresent(OnboardingChatAnswer.self, forKey: .answer)
+        textOpen = try c.decodeIfPresent(Bool.self, forKey: .textOpen)
+        avatar = try c.decodeIfPresent(InterviewAvatar.self, forKey: .avatar)
+        // Read leniently: a fallback this build can't read is no fallback.
+        fallback = (try? c.decodeIfPresent(OnboardingChatFallback.self, forKey: .fallback)) ?? nil
     }
 }
 
@@ -278,6 +328,10 @@ public protocol OnboardingChatAPI: Sendable {
     /// `POST …/complete`: the server under its real name; the same again
     /// when repeated.
     func completeOnboardingChat(_ server: String) async throws -> CloudServer
+    /// `POST …/continue-manually`: the chat is left, the server kept as
+    /// Complete would, and its setup goes on outside the chat. Answers as
+    /// Complete does.
+    func continueOnboardingChatManually(_ server: String) async throws -> CloudServer
 }
 
 extension CloudAccount: OnboardingChatAPI {
@@ -305,6 +359,10 @@ extension CloudAccount: OnboardingChatAPI {
 
     public func completeOnboardingChat(_ server: String) async throws -> CloudServer {
         try await chatCall("POST", Self.chatPath(server) + "/complete", body: Data("{}".utf8), as: ServerAnswer.self).server
+    }
+
+    public func continueOnboardingChatManually(_ server: String) async throws -> CloudServer {
+        try await chatCall("POST", Self.chatPath(server) + "/continue-manually", body: Data("{}".utf8), as: ServerAnswer.self).server
     }
 
     private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
@@ -451,15 +509,23 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var completing = false
     /// The account's session ended under the chat: nothing more is read.
     public var signedOut = false
+    /// Why the agent can't carry on, as the last read said (`fallback`).
+    public var fallback: OnboardingChatFallback.Reason?
+    /// The chat can't be reached: reads have failed for a while, or it is off
+    /// (`409 unavailable`). Cleared by the next read that answers.
+    public var unreachable = false
+    /// Continue manually is on its way.
+    public var continuing = false
     /// The words of a send refused for good, given back to the field.
     public var returned: String?
 
     public init() {}
 
     /// The agent is writing: the typing indicator. Before the first read
-    /// answers it is too, since the agent speaks first.
+    /// answers it is too, since the agent speaks first. Not once it can't
+    /// carry on (`fallback`).
     public var typing: Bool {
-        guard sending == nil, !signedOut else { return false }
+        guard sending == nil, !signedOut, fallback == nil else { return false }
         if case .read? = problem { return false }
         return status == nil || status == .working
     }
@@ -499,6 +565,10 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// Complete shows under the last agent item.
     public var completable: Bool { status == .completable || status == .completed }
 
+    /// Something went wrong, with Continue manually, under the chat: the
+    /// agent can't carry on, or the chat can't be reached. Never blocked.
+    public var fallbackShown: Bool { !signedOut && (fallback != nil || unreachable || continuing) }
+
     /// Whether `read` shows the answer on its way already landed: the
     /// person's item answering the same message, or the chat moved past it
     /// (it no longer waits on that message). Either way it is settled, so
@@ -534,6 +604,8 @@ public struct OnboardingChatState: Equatable, Sendable {
         if case .send? = problem, asking != awaiting { problem = nil }
         awaiting = asking
         server = read.server
+        fallback = read.fallback?.reason
+        unreachable = false
     }
 }
 
@@ -560,10 +632,16 @@ public actor OnboardingChat {
     private var generation = 0
     private var onScreen = false
     private var wantsComplete = false
+    /// When reads started failing, for `unreachable`; nil while they answer.
+    private var failingSince: Date?
     /// How long one read waits for something new.
     static let wait = 25
     /// Failed tries in a row before the hint shows.
     static let hintAfter = 3
+    /// How long reads fail before the chat counts as unreachable.
+    static let unreachableAfter: TimeInterval = 30
+    /// Tries of Continue manually before the server is connected to anyway.
+    static let continueTries = 3
 
     /// Seconds before try `n + 1` after `n + 1` failures: 1 s doubling to
     /// 30 s, then ±20%.
@@ -579,7 +657,8 @@ public actor OnboardingChat {
         self.changed = changed
     }
 
-    /// Called with the named server once Complete went through.
+    /// Called with the named server once Complete went through, and once
+    /// Continue manually did (or failed, with the chat's server as it is).
     public func onCompleted(_ completed: @escaping @Sendable (CloudServer) -> Void) { self.completed = completed }
 
     /// On screen: send what is pending (kept from before a kill), complete
@@ -593,6 +672,8 @@ public actor OnboardingChat {
     /// Off screen: nothing more is sent or read until `resume`.
     public func pause() {
         onScreen = false
+        // Continue manually goes through behind another app too.
+        guard !state.continuing else { return }
         stop()
     }
 
@@ -643,6 +724,37 @@ public actor OnboardingChat {
         next()
     }
 
+    /// Continue manually: the chat is left for the normal setup. Tried a
+    /// few times; whatever it answers, the server is connected to, the
+    /// one it names or else `server`, so the person is never stuck here.
+    public func continueManually(_ server: CloudServer) {
+        guard !state.continuing, !state.signedOut else { return }
+        state.continuing = true
+        stop()
+        generation += 1
+        let current = generation
+        work = Task { [weak self] in await self?.continuing(server, current) }
+    }
+
+    private func continuing(_ fallback: CloudServer, _ current: Int) async {
+        var named: CloudServer?
+        for attempt in 0..<Self.continueTries {
+            do {
+                named = try await api.continueOnboardingChatManually(server)
+                break
+            } catch {
+                guard generation == current, !Task.isCancelled, !(error is CancellationError) else { return }
+                if case CloudAccountError.signInRequired = error { return ended() }
+                if attempt + 1 < Self.continueTries { try? await Task.sleep(for: .seconds(Self.backoff(attempt))) }
+            }
+        }
+        guard generation == current else { return }
+        completed?(named ?? fallback)
+        // The flow connects; nothing more to read here.
+        onScreen = false
+        work = nil
+    }
+
     private func stop() {
         generation += 1
         work?.cancel()
@@ -652,7 +764,7 @@ public actor OnboardingChat {
 
     /// Whatever comes first: the answer pending, Complete, or reading.
     private func next() {
-        guard onScreen, work == nil, !state.signedOut else { return }
+        guard onScreen, work == nil, !state.signedOut, !state.continuing else { return }
         generation += 1
         let current = generation
         var readFailed = false
@@ -677,13 +789,16 @@ public actor OnboardingChat {
 
     /// Runs `call` until it answers or fails for good: a try that doesn't
     /// reach the server waits out the backoff and goes again. nil: cancelled.
-    private func tried<T: Sendable>(_ current: Int, _ call: () async throws -> T) async -> Result<T, any Error>? {
+    /// `reading`: a read's failures count toward `unreachable`.
+    private func tried<T: Sendable>(_ current: Int, _ call: () async throws -> T, reading: Bool = false) async -> Result<T, any Error>? {
         var failures = 0
         while generation == current, !Task.isCancelled {
+            let started = Date()
             do {
                 let value = try await call()
                 guard generation == current else { return nil }
                 state.reconnecting = false
+                if reading { failingSince = nil }
                 return .success(value)
             } catch {
                 guard generation == current, !Task.isCancelled, !(error is CancellationError) else { return nil }
@@ -693,6 +808,11 @@ public actor OnboardingChat {
                 }
                 failures += 1
                 if failures >= Self.hintAfter { state.reconnecting = true }
+                if reading {
+                    let since = failingSince ?? started
+                    failingSince = since
+                    if Date().timeIntervalSince(since) >= Self.unreachableAfter { state.unreachable = true }
+                }
                 try? await Task.sleep(for: .seconds(Self.backoff(failures - 1)))
             }
         }
@@ -719,13 +839,18 @@ public actor OnboardingChat {
         var wait = cursor == nil ? 0 : Self.wait
         while generation == current, onScreen {
             let after = cursor, seconds = wait
-            switch await tried(current, { try await api.onboardingChat(server, after: after, wait: seconds) }) {
+            switch await tried(current, { try await api.onboardingChat(server, after: after, wait: seconds) }, reading: true) {
             case .success(let read)?:
                 take(read)
                 wait = Self.wait
             case .failure(let error)?:
                 if case CloudAccountError.signInRequired = error { return ended() }
-                state.problem = .read(.init(error))
+                // Refused for good (the chat off, `409 unavailable`, or any
+                // other): Try again, and Continue manually beside it.
+                var next = state
+                next.problem = .read(.init(error))
+                next.unreachable = true
+                state = next
                 return finished(current)
             case nil: return
             }

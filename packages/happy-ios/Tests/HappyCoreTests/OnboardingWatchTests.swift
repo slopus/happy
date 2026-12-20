@@ -285,4 +285,5 @@ private final class ChatReads: OnboardingChatAPI, @unchecked Sendable {
     }
     func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.invalidResponse }
     func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.invalidResponse }
+    func continueOnboardingChatManually(_ server: String) async throws -> CloudServer { throw CloudAccountError.invalidResponse }
 }

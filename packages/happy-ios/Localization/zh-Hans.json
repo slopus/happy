@@ -1261,6 +1261,8 @@
   "native.cloudOnboardingChat.reconnecting": "正在重新连接…",
   "native.cloudOnboardingChat.notJoined": "此步骤无法连接到你的服务器。正在重试…",
   "native.cloudOnboardingChat.stalled": "耗时比预期更长。",
+  "native.cloudOnboardingChat.fallback": "出了点问题。",
+  "native.cloudOnboardingChat.continueManually": "手动继续",
   "native.cloudOnboardingChat.reason.read": "无法加载聊天。",
   "native.cloudOnboardingChat.reason.send": "你的回答未被接受。",
   "native.cloudOnboardingChat.reason.complete": "无法设置你的服务器。",

@@ -18,6 +18,11 @@ import UIKit
 /// (`OnboardingChat`), with a quiet Reconnecting… after a few tries. A
 /// refusal for good is said inline and gives the input back.
 ///
+/// Never blocked (Kirill, 2026-12-20): where the agent can't carry on (the
+/// read's `fallback`) or the chat can't be reached, Something went wrong.
+/// with Continue manually shows under it all. It leaves the chat as
+/// Complete does, and the server is connected to even if that call fails.
+///
 /// No title and no ⋯ (Steve, 2026-12-17): the bar holds Back only where
 /// the account has servers besides the chat's, the edge swipe off with it.
 /// The transcript grows from the bottom.
@@ -76,6 +81,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private let problem = ProblemView()
     /// The sign-in a step needs failed, or the chat hasn't moved for too long: said, with Try again.
     private let notice = ProblemView()
+    /// The agent can't carry on, or the chat can't be reached: Continue manually.
+    private let fallback = ProblemView(action: Strings.CloudOnboardingChat.continueManually)
     private let hint = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .right)
     private let complete = RoundButton(title: Strings.CloudOnboardingChat.complete)
     private let footer = UIView()
@@ -179,6 +186,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         var complete = false
         var bar = false
         var notice = false
+        var fallback = false
     }
 
     init(context: AppContext, api: any OnboardingChatAPI, store: OnboardingChatPendingStore = .standard) {
@@ -211,11 +219,15 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         notice.accessibilityIdentifier = "cloud-chat-notice"
         notice.retry.accessibilityIdentifier = "cloud-chat-notice-retry"
         notice.retry.onTap = { [weak self] in self?.noticeRetry() }
+        fallback.label.string = Strings.CloudOnboardingChat.fallback
+        fallback.accessibilityIdentifier = "cloud-chat-fallback"
+        fallback.retry.accessibilityIdentifier = "cloud-chat-continue-manually"
+        fallback.retry.onTap = { [weak self] in self?.continueManually() }
         hint.string = Strings.CloudOnboardingChat.reconnecting
         hint.accessibilityIdentifier = "cloud-chat-reconnecting"
         complete.accessibilityIdentifier = "cloud-chat-complete"
         complete.onTap = { [weak self] in self?.completeTapped() }
-        for subview in [typing, problem, notice, hint, complete] as [UIView] {
+        for subview in [typing, problem, notice, hint, complete, fallback] as [UIView] {
             subview.alpha = 0
             scroll.addSubview(subview)
         }
@@ -495,6 +507,13 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         Task { await chat.retry() }
     }
 
+    private func continueManually() {
+        guard let chat, let server = state.server ?? self.server, !fallback.retry.isLoading else { return }
+        fallback.retry.isLoading = true
+        view.endEditing(true)
+        Task { await chat.continueManually(server) }
+    }
+
     private func completeTapped() {
         guard let chat, !complete.isLoading else { return }
         complete.isLoading = true
@@ -605,6 +624,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if let noticed { notice.label.string = noticed }
         now.hint = state.reconnecting && (state.sending != nil || state.completing)
         now.complete = state.completable
+        now.fallback = state.fallbackShown && (!handedOff || state.continuing)
         let input = state.shownInput
         now.bar = state.textShown
         shows = now
@@ -614,6 +634,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             problem.offersRetry = { if case .read = shown { true } else { false } }()
         }
         complete.isLoading = state.completing || handedOff
+        fallback.retry.isLoading = state.continuing
         if now.bar {
             text.attributedPlaceholder = NSAttributedString(string: state.textPlaceholder ?? Strings.CloudOnboardingChat.placeholder,
                                                             attributes: [.foregroundColor: UIColor(Palette.startTextSecondary).withAlphaComponent(0.5)])
@@ -717,6 +738,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if now.problem, !was.problem { snapping.append(problem) }
         if now.notice, !was.notice { snapping.append(notice) }
         if now.hint, !was.hint { snapping.append(hint) }
+        if now.fallback, !was.fallback { snapping.append(fallback) }
         defer { snapping = [] }
 
         let settle = {
@@ -733,6 +755,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             self.problem.alpha = now.problem ? 1 : 0
             self.notice.alpha = now.notice ? 1 : 0
             self.hint.alpha = now.hint ? 1 : 0
+            self.fallback.alpha = now.fallback ? 1 : 0
             if !now.complete { self.complete.alpha = 0 }
             if !now.bar { self.bar.alpha = 0 }
             // On its way: dimmed, until taken.
@@ -838,6 +861,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         if shows.notice { rows.append((.problem(notice.size(width: column)), notice)) }
         if shows.complete { rows.append((.complete(complete.sizeThatFits(CGSize(width: min(column, Self.pill), height: 50))), complete)) }
         if shows.hint, shows.complete { rows.append((.problem(CGSize(width: column, height: hint.lineHeight)), hint)) }
+        // Last, under everything: the way on that never depends on the agent.
+        if shows.fallback { rows.append((.problem(fallback.size(width: column)), fallback)) }
         return (rows, turns)
     }
 
@@ -1211,15 +1236,17 @@ private final class TypingBubble: UIView {
     }
 }
 
-/// Something that didn't go through: why, and, for a read, Try again.
+/// Something that didn't go through: why, and, for a read, Try again (or
+/// `action`, such as Continue manually).
 private final class ProblemView: UIView {
     let label = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextSecondary, alignment: .center)
-    let retry = RoundButton(title: Strings.CloudOnboardingChat.tryAgain, size: .normal, display: .inverted)
+    let retry: RoundButton
     var offersRetry = true {
         didSet { retry.isHidden = !offersRetry; setNeedsLayout() }
     }
 
-    init() {
+    init(action: String = Strings.CloudOnboardingChat.tryAgain) {
+        retry = RoundButton(title: action, size: .normal, display: .inverted)
         super.init(frame: .zero)
         retry.accessibilityIdentifier = "cloud-chat-retry"
         retry.label.color = Palette.startText
