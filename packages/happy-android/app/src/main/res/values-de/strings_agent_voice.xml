@@ -6,7 +6,7 @@
     <string name="agent_voice_support_thanks_title">Danke, dass du Happy unterstützt</string>
     <string name="agent_voice_support_manage">Abo verwalten</string>
     <string name="agent_voice_support_thanks_spoken">Danke, dass du Happy unterstützt. Abo verwalten</string>
-    <string name="agent_voice_title">Sprache</string>
+    <string name="agent_voice_title">Sprachassistent</string>
     <string name="agent_voice_minutes_left">Noch %1$d Min.</string>
     <string name="agent_voice_used_up">Aufgebraucht</string>
     <string name="agent_voice_plan">Abo</string>

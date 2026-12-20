@@ -334,7 +334,7 @@ class CloudEmailTest {
         }
         assertEquals(false, "APP_EMAIL" in java.io.File("src/main/AndroidManifest.xml").readText())
         val catalogs = java.io.File("src/main/res").listFiles { dir -> dir.name.startsWith("values") }!!.map { java.io.File(it, "strings_cloud.xml") }.filter { it.exists() }
-        assertEquals("every language's", 10, catalogs.size)
+        assertEquals("every language's", 13, catalogs.size)
         for (strings in catalogs) {
             for (gone in listOf("cloud_email_paste", "cloud_email_open_mail")) assertEquals("$gone in ${strings.parentFile!!.name}", false, gone in strings.readText())
         }

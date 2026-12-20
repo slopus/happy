@@ -17,20 +17,21 @@ class LanguageTest {
     fun resolvesLikeIndexTs() {
         assertEquals("ja", Languages.resolve("ja", locales("ru-RU")).code)
         assertEquals("ru", Languages.resolve(null, locales("ru-RU")).code)
-        assertEquals("ru", Languages.resolve("xx", locales("fr-FR", "ru-RU")).code)
+        assertEquals("ru", Languages.resolve("xx", locales("sv-SE", "ru-RU")).code)
         assertEquals("zh-Hant", Languages.resolve(null, locales("zh-Hant-TW")).code)
         assertEquals("zh-Hans", Languages.resolve(null, locales("zh-Hans-CN")).code)
         assertEquals("zh-Hans", Languages.resolve(null, locales("zh-TW")).code)
-        assertEquals("en", Languages.resolve(null, locales("fr-FR", "de-DE")).code)
+        assertEquals("fr", Languages.resolve(null, locales("fr-CA", "de-DE")).code)
+        assertEquals("en", Languages.resolve(null, locales("sv-SE", "nl-NL")).code)
         assertEquals("en", Languages.resolve(null, emptyList()).code)
     }
 
     @Test
     fun detectedNameIsTheLanguageTheDeviceResolvesTo() {
         assertEquals("Русский", Languages.detectedName(locales("ru-RU", "ja")))
-        assertEquals("Русский", Languages.detectedName(locales("fr-FR", "ru")))
+        assertEquals("Русский", Languages.detectedName(locales("sv-SE", "ru")))
         assertEquals("中文(简体)", Languages.detectedName(locales("zh-Hans-CN")))
-        assertEquals("English", Languages.detectedName(locales("fr-FR")))
+        assertEquals("English", Languages.detectedName(locales("sv-SE")))
         assertEquals(13, Languages.supported.size)
     }
 
