@@ -50,6 +50,19 @@ public enum Plural {
         count == 1 ? one() : isMillions(count) ? many() : other()
     }
 
+    /// one: 1.
+    public static func german(_ count: Int, one: @autoclosure () -> String, other: @autoclosure () -> String) -> String {
+        count == 1 ? one() : other()
+    }
+
+    /// one: 0 and 1; many: a whole million ("1 000 000 de fichiers").
+    public static func french(_ count: Int, one: @autoclosure () -> String, many: @autoclosure () -> String, other: @autoclosure () -> String) -> String {
+        count == 0 || count == 1 ? one() : isMillions(count) ? many() : other()
+    }
+
+    /// One form.
+    public static func korean(_ count: Int, other: @autoclosure () -> String) -> String { other() }
+
     /// One form.
     public static func chinese(_ count: Int, other: @autoclosure () -> String) -> String { other() }
 
@@ -59,6 +72,14 @@ public enum Plural {
     /// happy-app's own helpers, for its shared catalogs (`PluralRule`).
     static func shared(_ rule: TranslationCatalog.PluralRule, _ count: Int, one: @autoclosure () -> String, other: @autoclosure () -> String) -> String {
         rule.category(count) == "one" ? one() : other()
+    }
+
+    static func shared(_ rule: TranslationCatalog.PluralRule, _ count: Int, one: @autoclosure () -> String, many: @autoclosure () -> String, other: @autoclosure () -> String) -> String {
+        switch rule.category(count) {
+        case "one": one()
+        case "many": many()
+        default: other()
+        }
     }
 
     static func shared(_ rule: TranslationCatalog.PluralRule, _ count: Int, one: @autoclosure () -> String, few: @autoclosure () -> String, many: @autoclosure () -> String) -> String {
@@ -75,8 +96,8 @@ public enum Plural {
         case "ru": slavic(count, oneIsExactlyOne: false).rawValue
         case "pl": slavic(count, oneIsExactlyOne: true).rawValue
         case "es", "it", "ca": count == 1 ? "one" : isMillions(count) ? "many" : "other"
-        case "pt": count == 0 || count == 1 ? "one" : isMillions(count) ? "many" : "other"
-        case "ja", "zh-Hans", "zh-Hant": "other"
+        case "pt", "fr": count == 0 || count == 1 ? "one" : isMillions(count) ? "many" : "other"
+        case "ja", "ko", "zh-Hans", "zh-Hant": "other"
         default: count == 1 ? "one" : "other"
         }
     }

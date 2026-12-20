@@ -56,7 +56,7 @@ final class TranslationCatalogTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 8980)
+        XCTAssertEqual(checked, 11674)
     }
 
     func testEveryCatalogHasEnglishsKeys() {
@@ -87,7 +87,7 @@ final class TranslationCatalogTests: XCTestCase {
     }
 
     func testAnUnknownLanguageIsEnglishAndAnUnknownKeyIsItself() {
-        XCTAssertEqual(TranslationCatalog.catalog(for: "fr").language, "en")
+        XCTAssertEqual(TranslationCatalog.catalog(for: "sv").language, "en")
         XCTAssertEqual(TranslationCatalog.catalog(for: "ru")("no.such.key"), "no.such.key")
         XCTAssertTrue(TranslationCatalog.catalog(for: "en") === TranslationCatalog.english, "decoded once")
     }
@@ -143,14 +143,17 @@ final class TranslationCatalogTests: XCTestCase {
     /// script, then English.
     func testTheLanguageTheAppSpeaks() {
         XCTAssertEqual(AppLanguage.resolve(preferred: "ru", deviceLanguages: ["ja-JP"]), "ru")
-        XCTAssertEqual(AppLanguage.resolve(preferred: "fr", deviceLanguages: ["ja-JP"]), "ja", "an unknown preference is Automatic")
-        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "pt-BR", "en-US"]), "pt")
+        XCTAssertEqual(AppLanguage.resolve(preferred: "sv", deviceLanguages: ["ja-JP"]), "ja", "an unknown preference is Automatic")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["sv-SE", "pt-BR", "en-US"]), "pt")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-Hant-TW"]), "zh-Hant")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-Hans-CN"]), "zh-Hans")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-TW"]), "zh-Hant", "no script subtag: Taiwan writes Traditional")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["zh-CN"]), "zh-Hans")
-        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "zh-Hant-HK", "ru"]), "zh-Hant", "Chinese ends the search")
-        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-FR", "de"]), "en")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["sv-SE", "zh-Hant-HK", "ru"]), "zh-Hant", "Chinese ends the search")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["sv-SE", "nl"]), "en")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["fr-CA"]), "fr")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["de-AT", "en-US"]), "de")
+        XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: ["ko-KR"]), "ko")
         XCTAssertEqual(AppLanguage.resolve(preferred: nil, deviceLanguages: []), "en")
         XCTAssertEqual(AppLanguage.resolve(preferred: "zh-Hant", deviceLanguages: ["en"]), "zh-Hant")
     }

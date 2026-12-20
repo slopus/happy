@@ -42,6 +42,9 @@ const info = {
     'zh-Hans': { type: 'SimplifiedChineseText', plural: 'chinese', forms: ['other'] },
     'zh-Hant': { type: 'TraditionalChineseText', plural: 'chinese', forms: ['other'] },
     ja: { type: 'JapaneseText', plural: 'japanese', forms: ['other'] },
+    de: { type: 'GermanText', plural: 'german', forms: ['one', 'other'] },
+    ko: { type: 'KoreanText', plural: 'korean', forms: ['other'] },
+    fr: { type: 'FrenchText', plural: 'french', forms: ['one', 'many', 'other'] },
 };
 
 const errors = [];
@@ -259,9 +262,9 @@ function body(code, key, entry) {
     const cases = value.c;
     if (value.k.startsWith('plural')) {
         // The shared catalog's own rules (happy-app's), as Android maps them.
-        const rule = { plural: 'oneOther', 'plural-ru': 'russian', 'plural-pl': 'polish' }[value.k];
+        const rule = { plural: 'oneOther', 'plural-ru': 'russian', 'plural-pl': 'polish', 'plural-fr': 'french' }[value.k];
         if (!rule) { fail(`shared ${code} ${key}: unknown rule ${value.k}`); return '""'; }
-        const forms = rule === 'oneOther' ? ['one', 'other'] : ['one', 'few', 'many'];
+        const forms = { oneOther: ['one', 'other'], french: ['one', 'many', 'other'] }[rule] ?? ['one', 'few', 'many'];
         for (const form of forms) if (typeof cases[form] !== 'string') fail(`shared ${code} ${key}: missing ${form}`);
         let expression = `Plural.shared(.${rule}, ${parameter}, ${forms.map(form => `${form}: ${swiftTemplate(cases[form] ?? '', value_)}`).join(', ')})`;
         for (const [number, text] of Object.entries(value.x ?? {}).reverse()) expression = `${parameter} == ${number} ? ${swiftTemplate(text, value_)} : ${expression}`;

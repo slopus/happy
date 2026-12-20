@@ -95,6 +95,9 @@ func guestText(for language: String) -> any GuestText {
     case "zh-Hans": GuestSimplifiedChineseText()
     case "zh-Hant": GuestTraditionalChineseText()
     case "ja": GuestJapaneseText()
+    case "de": GuestGermanText()
+    case "ko": GuestKoreanText()
+    case "fr": GuestFrenchText()
     default: GuestEnglishText()
     }
 }
@@ -507,4 +510,127 @@ struct GuestJapaneseText: GuestText {
     var reportSent: String { "ボットのオーナーに報告を送信しました。" }
     var reportFailed: String { "報告を送信できませんでした。もう一度お試しください。" }
     var left: String { "この会話から退出しました。" }
+}
+
+struct GuestGermanText: GuestText {
+    var intro: String { "Öffne eine Bot-Einladung, um den Chat zu starten." }
+    var message: String { "Nachricht" }
+    func messageAs(name: String) -> String { "Nachricht als \(name)" }
+    var yourName: String { "Dein Name" }
+    var join: String { "Beitreten" }
+    var joinNotice: String { "Alle, die diesem Link beitreten, können diesen Chat sehen, auch frühere Nachrichten.\nNamen werden selbst gewählt und nicht überprüft." }
+    var send: String { "Senden" }
+    var reconnect: String { "Neu verbinden" }
+    var more: String { "Mehr" }
+    var report: String { "Unterhaltung melden" }
+    var leave: String { "Unterhaltung verlassen" }
+    var invalidLink: String { "Dieser Einladungslink ist ungültig." }
+    var opening: String { "Einladung wird geöffnet…" }
+    var joinTitle: String { "Einem Happy-Bot beitreten" }
+    var enterName: String { "Gib deinen Namen ein, um den Chat zu starten." }
+    var openFailed: String { "Die sichere Gastsitzung konnte nicht geöffnet werden. Versuche es erneut." }
+    var nameRule: String { "Verwende 1–40 Buchstaben oder Ziffern. Leerzeichen sowie . ' - _ sind erlaubt." }
+    var joining: String { "Beitritt läuft…" }
+    var otherServer: String { "Öffne eine Einladung für diesen Server." }
+    var restoreFailed: String { "Die sichere Gastsitzung konnte nicht wiederhergestellt werden." }
+    var readOnly: String { "Nur Lesen · Du kannst diese Unterhaltung ansehen." }
+    var connecting: String { "Verbindung wird hergestellt…" }
+    var notConfirmed: String { "Nachricht nicht bestätigt. Verbinde dich neu, um es erneut zu versuchen." }
+    var botOffline: String { "Bot ist offline. Verbindung wird wiederhergestellt…" }
+    var guestNote: String { "Gastunterhaltung · Nur Zugriff per Einladung" }
+    var tooLong: String { "Verwende höchstens 4.000 Zeichen." }
+    var limitReached: String { "Nachrichtenlimit erreicht. Du kannst diese Unterhaltung weiterhin lesen." }
+    var rejected: String { "Nachricht abgelehnt. Bearbeite sie und sende sie erneut (höchstens 4.000 Zeichen)." }
+    var sending: String { "Wird gesendet…" }
+    var inviteFull: String { "Diese Einladung ist voll. Es gibt keine freien Plätze." }
+    var expired: String { "Diese Einladung ist abgelaufen. Bitte die Person, die den Bot verwaltet, um einen neuen Link." }
+    var revoked: String { "Diese Einladung ist nicht mehr verfügbar." }
+    var alreadyUsed: String { "Diese Einladung wurde bereits auf einem anderen Gerät verwendet." }
+    var offline: String { "Keine Verbindung. Prüfe deine Internetverbindung. Verbindung wird wiederhergestellt…" }
+    var removeFailed: String { "Zugriff beendet. Die gespeicherte Gastsitzung konnte nicht entfernt werden." }
+    var reportSent: String { "Meldung an die Person gesendet, die den Bot verwaltet." }
+    var reportFailed: String { "Die Meldung konnte nicht gesendet werden. Versuche es erneut." }
+    var left: String { "Du hast diese Unterhaltung verlassen." }
+}
+
+struct GuestKoreanText: GuestText {
+    var intro: String { "봇 초대를 열어 채팅을 시작하십시오." }
+    var message: String { "메시지" }
+    func messageAs(name: String) -> String { "\(name)(으)로 메시지 보내기" }
+    var yourName: String { "이름" }
+    var join: String { "참여" }
+    var joinNotice: String { "이 링크로 참여하는 모든 사람이 이전 메시지를 포함해 이 채팅을 볼 수 있습니다.\n이름은 멤버가 직접 정하며 확인되지 않습니다." }
+    var send: String { "보내기" }
+    var reconnect: String { "다시 연결" }
+    var more: String { "더 보기" }
+    var report: String { "대화 신고" }
+    var leave: String { "대화 나가기" }
+    var invalidLink: String { "이 초대 링크가 올바르지 않습니다." }
+    var opening: String { "초대 여는 중…" }
+    var joinTitle: String { "Happy 봇 참여" }
+    var enterName: String { "채팅을 시작하려면 이름을 입력하십시오." }
+    var openFailed: String { "보안 게스트 세션을 열 수 없습니다. 다시 시도하십시오." }
+    var nameRule: String { "문자 또는 숫자 1–40자를 사용하십시오. 공백과 . ' - _도 사용할 수 있습니다." }
+    var joining: String { "참여하는 중…" }
+    var otherServer: String { "이 서버의 초대를 여십시오." }
+    var restoreFailed: String { "보안 게스트 세션을 복원할 수 없습니다." }
+    var readOnly: String { "읽기 전용 · 이 대화를 볼 수 있습니다." }
+    var connecting: String { "연결하는 중…" }
+    var notConfirmed: String { "메시지가 확인되지 않았습니다. 다시 연결하여 재시도하십시오." }
+    var botOffline: String { "봇이 오프라인입니다. 다시 연결하는 중…" }
+    var guestNote: String { "게스트 대화 · 초대로만 접근 가능" }
+    var tooLong: String { "4,000자 이하로 입력하십시오." }
+    var limitReached: String { "메시지 한도에 도달했습니다. 이 대화는 계속 읽을 수 있습니다." }
+    var rejected: String { "메시지가 거부되었습니다. 수정한 후 다시 보내십시오(최대 4,000자)." }
+    var sending: String { "보내는 중…" }
+    var inviteFull: String { "이 초대는 정원이 찼습니다. 빈 자리가 없습니다." }
+    var expired: String { "이 초대가 만료되었습니다. 소유자에게 새 링크를 요청하십시오." }
+    var revoked: String { "이 초대는 더 이상 사용할 수 없습니다." }
+    var alreadyUsed: String { "이 초대는 이미 다른 기기에서 사용되었습니다." }
+    var offline: String { "연결할 수 없습니다. 인터넷 연결을 확인하십시오. 다시 연결하는 중…" }
+    var removeFailed: String { "접근이 종료되었습니다. 저장된 게스트 세션을 제거할 수 없습니다." }
+    var reportSent: String { "봇 소유자에게 신고가 전송되었습니다." }
+    var reportFailed: String { "신고를 보낼 수 없습니다. 다시 시도하십시오." }
+    var left: String { "이 대화에서 나갔습니다." }
+}
+
+struct GuestFrenchText: GuestText {
+    var intro: String { "Ouvrez l’invitation d’un bot pour commencer à discuter." }
+    var message: String { "Message" }
+    func messageAs(name: String) -> String { "Message en tant que \(name)" }
+    var yourName: String { "Votre nom" }
+    var join: String { "Rejoindre" }
+    var joinNotice: String { "Toute personne qui rejoint ce lien peut voir cette discussion, y compris les messages précédents.\nLes noms sont choisis par les membres et ne sont pas vérifiés." }
+    var send: String { "Envoyer" }
+    var reconnect: String { "Se reconnecter" }
+    var more: String { "Plus" }
+    var report: String { "Signaler la conversation" }
+    var leave: String { "Quitter la conversation" }
+    var invalidLink: String { "Ce lien d’invitation n’est pas valide." }
+    var opening: String { "Ouverture de l’invitation…" }
+    var joinTitle: String { "Rejoindre un bot Happy" }
+    var enterName: String { "Saisissez votre nom pour commencer à discuter." }
+    var openFailed: String { "Impossible d’ouvrir la session d’invitation sécurisée. Réessayez." }
+    var nameRule: String { "Utilisez 1 à 40 lettres ou chiffres. Les espaces et . ' - _ sont autorisés." }
+    var joining: String { "Connexion…" }
+    var otherServer: String { "Ouvrez une invitation pour ce serveur." }
+    var restoreFailed: String { "Impossible de restaurer la session d’invitation sécurisée." }
+    var readOnly: String { "Lecture seule · Vous pouvez consulter cette conversation." }
+    var connecting: String { "Connexion…" }
+    var notConfirmed: String { "Message non confirmé. Reconnectez-vous pour réessayer." }
+    var botOffline: String { "Le bot est hors ligne. Reconnexion…" }
+    var guestNote: String { "Conversation d’invitation · Accès par invitation uniquement" }
+    var tooLong: String { "Utilisez 4 000 caractères au maximum." }
+    var limitReached: String { "Limite de messages atteinte. Vous pouvez toujours lire cette conversation." }
+    var rejected: String { "Message rejeté. Modifiez-le et renvoyez-le (4 000 caractères maximum)." }
+    var sending: String { "Envoi…" }
+    var inviteFull: String { "Cette invitation est complète. Il n’y a plus de place libre." }
+    var expired: String { "Cette invitation a expiré. Demandez un nouveau lien à la personne propriétaire." }
+    var revoked: String { "Cette invitation n’est plus disponible." }
+    var alreadyUsed: String { "Cette invitation a déjà été utilisée sur un autre appareil." }
+    var offline: String { "Connexion impossible. Vérifiez votre connexion internet. Reconnexion…" }
+    var removeFailed: String { "Accès terminé. Impossible de supprimer la session d’invitation enregistrée." }
+    var reportSent: String { "Signalement envoyé à la personne propriétaire du bot." }
+    var reportFailed: String { "Impossible d’envoyer le signalement. Réessayez." }
+    var left: String { "Vous avez quitté cette conversation." }
 }

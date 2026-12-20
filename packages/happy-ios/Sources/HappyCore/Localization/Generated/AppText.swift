@@ -11417,6 +11417,9 @@ public func appText(for language: String) -> any AppText {
     case "zh-Hans": SimplifiedChineseText()
     case "zh-Hant": TraditionalChineseText()
     case "ja": JapaneseText()
+    case "de": GermanText()
+    case "ko": KoreanText()
+    case "fr": FrenchText()
     default: EnglishText()
     }
 }
