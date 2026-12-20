@@ -130,5 +130,5 @@
     <string name="conversation_preview_upgrade">Aggiorna Happy sul computer per aprire questa anteprima.</string>
     <string name="conversation_preview_no_computer">Nessun computer è collegato a questa chat.</string>
     <string name="conversation_preview_unavailable">Impossibile aprire l’anteprima. Riprova.</string>
-    <string name="send_unsupported_permission_mode">L’Happy CLI di questa sessione (v%2$s) non supporta la modalità di autorizzazione «%1$s». Scegli un’altra modalità per questa sessione o aggiorna l’Happy CLI su quel computer.</string>
+    <string name="send_unsupported_permission_mode">La versione di Happy CLI di questa sessione (v%2$s) non supporta la modalità di autorizzazione «%1$s». Scegli un’altra modalità per questa sessione o aggiorna Happy CLI su quel computer.</string>
 </resources>

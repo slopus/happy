@@ -58,8 +58,8 @@
         <item quantity="other">Altri %1$d file non sono mostrati</item>
     </plurals>
     <plurals name="tool_plan_progress">
-        <item quantity="one">piano · %1$d di %2$d passo fatto</item>
-        <item quantity="many">piano · %1$d di %2$d passi fatti</item>
-        <item quantity="other">piano · %1$d di %2$d passi fatti</item>
+        <item quantity="one">piano · %1$d di %2$d passaggio completato</item>
+        <item quantity="many">piano · %1$d di %2$d passaggi completati</item>
+        <item quantity="other">piano · %1$d di %2$d passaggi completati</item>
     </plurals>
 </resources>

@@ -218,8 +218,8 @@
     <string name="pipelines_child_pipeline">Pipeline figlia</string>
     <string name="pipelines_child_pipeline_words">Esegue la versione attuale di %1$s come esecuzione figlia.</string>
     <plurals name="pipelines_log_dropped">
-        <item quantity="one">Il server ha eliminato la voce più vecchia (%1$d).</item>
-        <item quantity="many">Il server ha eliminato le %1$d voci più vecchie.</item>
-        <item quantity="other">Il server ha eliminato le %1$d voci più vecchie.</item>
+        <item quantity="one">Il server ha scartato %1$d voce, la più vecchia.</item>
+        <item quantity="many">Il server ha scartato le %1$d voci più vecchie.</item>
+        <item quantity="other">Il server ha scartato le %1$d voci più vecchie.</item>
     </plurals>
 </resources>
