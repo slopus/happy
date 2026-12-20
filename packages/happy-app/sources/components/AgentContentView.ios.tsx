@@ -51,7 +51,7 @@ export const AgentContentView: React.FC<AgentContentViewProps> = React.memo(({ i
                 {placeholder && (
                     <Animated.ScrollView 
                         style={[{ position: 'absolute', top: conversationFirst ? 0 : safeArea.top + headerHeight, left: 0, right: 0, bottom: 0 }, animatePlaceholderdStyle]}
-                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', justifyContent: 'center', flex: 1 }}
+                        contentContainerStyle={conversationFirst ? { alignItems: 'stretch', flexGrow: 1 } : { alignItems: 'center', justifyContent: 'center', flexGrow: 1 }}
                         keyboardShouldPersistTaps="handled"
                         alwaysBounceVertical={false}
                     >

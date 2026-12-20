@@ -228,12 +228,25 @@ describe('Steward Bot UI & utilities (M1)', () => {
         expect(workers).toHaveLength(2);
     });
 
-    it('renders zero-opening-wall StewardBotEmptyState and wires starter chips', async () => {
+    it('renders zero-opening-wall StewardBotEmptyState with full-width Android-safe layout and wires starter chips', async () => {
         const onPickStarter = vi.fn();
         await act(async () => {
             tree = TestRenderer.create(<StewardBotEmptyState session={makeBotSession()} onPickStarter={onPickStarter} />);
         });
-        expect(tree.root.findByProps({ testID: 'steward-bot-empty-state' })).toBeTruthy();
+        const rootNode = tree.root.findByProps({ testID: 'steward-bot-empty-state' });
+        expect(rootNode).toBeTruthy();
+        // Root must stretch horizontally without flex: 1 so Android Yoga never collapses the checklist card or clips top/bottom.
+        expect(rootNode.props.style).toMatchObject({ alignSelf: 'stretch', width: '100%' });
+        expect(rootNode.props.style.flex).toBeUndefined();
+
+        const cardNode = tree.root.findByProps({ testID: 'steward-bot-empty-card' });
+        const cardStyles = Array.isArray(cardNode.props.style) ? Object.assign({}, ...cardNode.props.style) : cardNode.props.style;
+        expect(cardStyles).toMatchObject({ width: '100%', alignSelf: 'center' });
+        for (const textNode of cardNode.findAllByType('Text')) {
+            const flat = Array.isArray(textNode.props.style) ? Object.assign({}, ...textNode.props.style.filter(Boolean)) : (textNode.props.style ?? {});
+            expect(flat.flex).toBeUndefined();
+        }
+
         const starter0 = tree.root.findByProps({ testID: 'steward-bot-starter-0' });
         await act(async () => { starter0.props.onPress(); });
         expect(onPickStarter).toHaveBeenCalledWith('stewardBot.starter1');

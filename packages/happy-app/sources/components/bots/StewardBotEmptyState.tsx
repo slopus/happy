@@ -64,15 +64,20 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
     return (
         <View style={styles.root} testID="steward-bot-empty-state">
             <View style={[styles.avatarBox, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
-                <Ionicons name={getBotAvatarIonicon(avatar)} size={34} color={theme.colors.accent} />
+                <Ionicons name={getBotAvatarIonicon(avatar)} size={28} color={theme.colors.accent} />
             </View>
             <Text style={styles.title}>{name}</Text>
             <Text style={styles.subtitle}>{t('stewardBot.emptyDriver', { engine })}</Text>
 
-            <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
+            <View
+                style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
+                testID="steward-bot-empty-card"
+            >
                 <View style={styles.checkRow}>
-                    <Ionicons name="checkmark-circle" size={16} color={theme.colors.success} />
-                    <Text style={styles.checkText}>{t('stewardBot.emptyCheckLayer1')}</Text>
+                    <Ionicons name="checkmark-circle" size={16} color={theme.colors.success} style={styles.checkIcon} />
+                    <View style={styles.checkBody}>
+                        <Text style={styles.checkText}>{t('stewardBot.emptyCheckLayer1')}</Text>
+                    </View>
                 </View>
 
                 <View style={styles.checkRow}>
@@ -80,6 +85,7 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                         name={boundProject ? 'checkmark-circle' : 'ellipse-outline'}
                         size={16}
                         color={boundProject ? theme.colors.success : theme.colors.textSecondary}
+                        style={styles.checkIcon}
                     />
                     <View style={styles.checkBody}>
                         <Text style={[styles.checkText, !boundProject && styles.checkPending]}>
@@ -120,12 +126,15 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                         name={attachedSessions.length > 0 ? 'checkmark-circle' : 'ellipse-outline'}
                         size={16}
                         color={attachedSessions.length > 0 ? theme.colors.success : theme.colors.textSecondary}
+                        style={styles.checkIcon}
                     />
-                    <Text style={[styles.checkText, attachedSessions.length === 0 && styles.checkPending]}>
-                        {attachedSessions.length > 0
-                            ? t('stewardBot.emptyCheckSessionsBound', { count: attachedSessions.length })
-                            : t('stewardBot.emptyCheckSessionsUnbound')}
-                    </Text>
+                    <View style={styles.checkBody}>
+                        <Text style={[styles.checkText, attachedSessions.length === 0 && styles.checkPending]}>
+                            {attachedSessions.length > 0
+                                ? t('stewardBot.emptyCheckSessionsBound', { count: attachedSessions.length })
+                                : t('stewardBot.emptyCheckSessionsUnbound')}
+                        </Text>
+                    </View>
                     {supportsContextRpc ? (
                         <Pressable
                             accessibilityRole="button"
@@ -196,56 +205,62 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
 
 const stylesheet = StyleSheet.create((theme) => ({
     root: {
-        flex: 1,
+        alignSelf: 'stretch',
+        width: '100%',
         alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 28,
-        gap: 10,
+        paddingHorizontal: 16,
+        paddingTop: 14,
+        paddingBottom: 24,
+        gap: 8,
     },
     avatarBox: {
-        width: 68,
-        height: 68,
-        borderRadius: 18,
+        width: 56,
+        height: 56,
+        borderRadius: 15,
         borderWidth: StyleSheet.hairlineWidth,
         alignItems: 'center',
         justifyContent: 'center',
     },
     title: {
-        fontSize: 21,
+        fontSize: 19,
         color: theme.colors.text,
         ...Typography.default('semiBold'),
     },
     subtitle: {
-        fontSize: 13,
+        fontSize: 12.5,
         color: theme.colors.textSecondary,
         textAlign: 'center',
-        marginBottom: 4,
+        marginBottom: 2,
         ...Typography.default(),
     },
     card: {
         width: '100%',
         maxWidth: 440,
+        alignSelf: 'center',
         borderRadius: 12,
         borderWidth: StyleSheet.hairlineWidth,
         paddingHorizontal: 14,
-        paddingVertical: 12,
-        gap: 11,
+        paddingVertical: 11,
+        gap: 10,
     },
     checkRow: {
+        width: '100%',
         flexDirection: 'row',
         alignItems: 'center',
         gap: 9,
     },
+    checkIcon: {
+        flexShrink: 0,
+    },
     checkBody: {
         flex: 1,
         minWidth: 0,
-        gap: 1,
+        gap: 2,
     },
     checkText: {
-        flex: 1,
         fontSize: 13,
         lineHeight: 18,
+        flexShrink: 1,
         color: theme.colors.text,
         ...Typography.default(),
     },
@@ -275,19 +290,21 @@ const stylesheet = StyleSheet.create((theme) => ({
         ...Typography.default(),
     },
     starters: {
+        width: '100%',
+        maxWidth: 480,
+        alignSelf: 'center',
         flexDirection: 'row',
         flexWrap: 'wrap',
         justifyContent: 'center',
         gap: 8,
-        maxWidth: 520,
-        marginTop: 6,
+        marginTop: 4,
     },
     starterChip: {
         paddingHorizontal: 12,
         paddingVertical: 7,
-        borderRadius: 999,
+        borderRadius: 14,
         borderWidth: StyleSheet.hairlineWidth,
-        maxWidth: 320,
+        maxWidth: '100%',
     },
     starterText: {
         fontSize: 12.5,
