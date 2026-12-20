@@ -66,6 +66,8 @@ class NewTabFixturesActivity : ComponentActivity() {
         val setting = NewTabStartSetting(getSharedPreferences(NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
         intent.getStringExtra("newTab.start")?.let { saved -> NewTabStart.entries.firstOrNull { it.name == saved }?.let(setting::set) }
         val open = intent.getBooleanExtra("newTab.open", false)
+        val privateTasks = intent.getBooleanExtra("newTab.private", false)
+        val homeCards = intent.getBooleanExtra("newTab.cards", false)
         setContent {
             HappyTheme {
                 ProvideWindowLayout {
@@ -86,7 +88,7 @@ class NewTabFixturesActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        page<FixtureNewTab> { entry -> NewTabPage(nav, entry, setting) }
+                        page<FixtureNewTab> { entry -> NewTabPage(nav, entry, setting, privateTasks, homeCards) }
                         page<FixtureDestination> { entry ->
                             val route = entry.toRoute<FixtureDestination>()
                             Screen(header = { StackHeader(route.title, onBack = { nav.popBackStack() }) }) {
@@ -104,7 +106,7 @@ class NewTabFixturesActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NewTabPage(nav: NavHostController, entry: NavBackStackEntry, setting: NewTabStartSetting) {
+    private fun NewTabPage(nav: NavHostController, entry: NavBackStackEntry, setting: NewTabStartSetting, privateTasks: Boolean, homeCards: Boolean) {
         val start by setting.start.collectAsState()
         var channel by rememberSaveable(stateSaver = NewTabTarget.saver) { mutableStateOf<NewTabTarget?>(null) }
         var dm by rememberSaveable(stateSaver = NewTabTarget.saver) { mutableStateOf<NewTabTarget?>(null) }
@@ -151,9 +153,19 @@ class NewTabFixturesActivity : ComponentActivity() {
                 }
             },
         )
+        // As a real server has them: Shared | Private in the header, and home cards in the wand's place.
+        var choice by remember { mutableStateOf(WorkChoice()) }
         ConversationScreen(
-            remember { ConversationState(created = false, loaded = true, newWork = NewWork(WorkChoice(), bots = false)) },
-            remember { ConversationScreenActions(onBack = { nav.popBackStack() }, onSend = { words, _ -> replace("Thread", words); true }) },
+            ConversationState(created = false, loaded = true, newWork = NewWork(choice, bots = false, privateTasks = privateTasks)),
+            remember { ConversationScreenActions(onBack = { nav.popBackStack() }, onSend = { words, _ -> replace("Thread", words); true }, onChoiceChange = { choice = it }) },
+            homeCards = if (homeCards) remember {
+                HomeCardsShown(
+                    listOf(
+                        com.slopus.happy.agent.HomeCard("audit", "Audit the dependencies", "Find what is out of date and what it would take", com.slopus.happy.agent.HomeCard.Icon.Emoji("🔍"), "Audit"),
+                        com.slopus.happy.agent.HomeCard("triage", "Triage the inbox", "Sort what came in overnight", com.slopus.happy.agent.HomeCard.Icon.Emoji("📥"), "Triage"),
+                    ),
+                )
+            } else null,
             newTab = shown,
         )
     }

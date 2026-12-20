@@ -121,9 +121,10 @@ class NewTabLayoutTest {
 /** Every card, the slot and Start's row stand under the bar's foot, whatever is placed. */
 internal fun assertBelowHeader(rule: androidx.compose.ui.test.junit4.ComposeContentTestRule) {
     val header = rule.node(ConversationScreenTags.BAR).bounds.bottom
-    val tags = NewTabStart.entries.map { NewTabTags.start(it) } + listOf("spaces", "plugins", "automations").map { NewTabTags.goTo(it) } + NewTabTags.SLOT + NewTabTags.FIELD
+    val tags = NewTabStart.entries.map { NewTabTags.start(it) } + listOf("spaces", "plugins", "automations").map { NewTabTags.goTo(it) } + NewTabTags.SLOT + NewTabTags.FIELD + HomeCardsTags.GREETING + HomeCardsTags.STACK + com.slopus.happy.ui.chat.NewWorkTags.PANEL + NewTabTags.TARGET
     for (tag in tags) {
-        val nodes = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes()
+        // A part faded out is clipped where it lies and hidden from TalkBack; every other must keep under the header.
+        val nodes = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes()
         for (node in nodes.filter { it.layoutInfo.isPlaced }) {
             val top = with(rule.density) { node.boundsInRoot.top.toDp() }
             org.junit.Assert.assertTrue("$tag at $top is under the header ending at $header", top >= header)

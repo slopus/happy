@@ -3,8 +3,13 @@ package com.slopus.happy.ui.conversation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +46,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -49,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +80,7 @@ import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.messaging.MarkTile
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+import kotlin.math.roundToInt
 
 object NewTabTags {
     const val PANEL = "newTab"
@@ -95,7 +107,7 @@ object NewTabTags {
  * which keeps one height whichever is picked, so switching moves nothing.
  */
 object NewTabSpec {
-    /** A card, fixed: its mark, its name, and two lines of what it is (Steve: on phones too). */
+    /** A card, at least: its mark, its name, and two lines of what it is (Steve: on phones too); a larger font makes it taller, never cuts them. */
     val card = 112.dp
     val cardGap = 8.dp
     val cardRadius = 16.dp
@@ -114,6 +126,20 @@ object NewTabSpec {
     val target = 44.dp
     /** The composer at rest with its margins: the least the row leaves it under the bar before giving way. */
     val composerRoom = 64.dp
+    /** How much of the keyboard's travel a part fades over as the room it needs comes or goes. */
+    val fade = 60.dp
+    /** What a part fading out shrinks to, when animations are on. */
+    const val FADED_SCALE = 0.96f
+    /** Under this a fading part is neither touched nor read out. */
+    const val GONE_ALPHA = 0.1f
+
+    /**
+     * A part's opacity with [clear] room to spare this frame, of the [most] it has as the keyboard
+     * rests at its lower end (the layout's): it fades over [fade] of the keyboard's travel, or over
+     * all of the travel the part has when that is less, so it is never left half there at rest.
+     */
+    fun shown(clear: Int, most: Int, fade: Float): Float =
+        if (most <= 0) 0f else (clear / minOf(fade, most.toFloat())).coerceIn(0f, 1f)
     const val DISABLED_ALPHA = 0.4f
     val name = happyTextStyle(fontSize = 13, lineHeight = 16, weight = FontWeight.SemiBold)
     val description = happyTextStyle(fontSize = 12, lineHeight = 15)
@@ -229,10 +255,18 @@ class NewTabShown(
 }
 
 /** Laid out and kept in place, but neither seen, read out nor touched: another pick's room. */
-fun Modifier.inert(): Modifier = reserved().pointerInput(Unit) {
+fun Modifier.inert(): Modifier = reserved().untouched()
+
+/** Neither read out nor touched, however it is drawn: a part faded all but out. */
+fun Modifier.untouched(): Modifier = clearAndSetSemantics { hideFromAccessibility() }.pointerInput(Unit) {
     awaitPointerEventScope {
-        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach(::press)
     }
+}
+
+/** Takes a press from what is under it, but not a drag: a swipe over it still takes the keyboard down. */
+private fun press(change: androidx.compose.ui.input.pointer.PointerInputChange) {
+    if (change.pressed != change.previousPressed) change.consume()
 }
 
 /**
@@ -246,14 +280,21 @@ fun Modifier.inert(): Modifier = reserved().pointerInput(Unit) {
  * size or place, and nothing animates. [aboveFillsBlock] gives [above] the
  * cards' width; otherwise it takes what it needs, centred.
  *
- * Nothing is ever drawn under the bar: as the keyboard takes room (read
- * each frame where things are placed, so it follows the keyboard and
- * nothing is measured again), the whole page stays centred while it fits
- * with 12 over and under it; else only Start and the slot, 12 over the
- * composer; else Start alone; else nothing. While a finder's field has the
- * keyboard, the finder stays: Start goes first, then its list shrinks.
- * [shown] false fades it out over 0.2 s, as new work's block does.
+ * The keyboard is read each frame where things are placed and drawn, so
+ * the room follows it frame by frame, a swipe's finger too, and nothing is
+ * measured or composed again. The page stays centred while it fits with 12
+ * over and under it, and otherwise rests 12 over the composer, moving with
+ * it. Each part needs its top under the bar's foot: over the last
+ * [NewTabSpec.fade] of room before it would reach it, it fades and shrinks
+ * a little ([NewTabSpec.FADED_SCALE], a fade alone with animations off),
+ * the block over the cards first, then the slot, which Start then slides
+ * down into, then Start; the keyboard going gives each back the same way.
+ * A part fainter than [NewTabSpec.GONE_ALPHA] is neither touched nor read
+ * out. While a finder's field has the keyboard, the finder stays: Start
+ * goes first, then its list shrinks. [visible] false fades it out over
+ * 0.2 s, as new work's block does.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NewTabRoom(
     shown: NewTabShown,
@@ -261,9 +302,14 @@ fun NewTabRoom(
     modifier: Modifier = Modifier,
     visible: Boolean = true,
     aboveFillsBlock: Boolean = true,
+    headerBottom: () -> Int = { 0 },
     above: @Composable () -> Unit,
 ) {
     val reduceMotion = com.slopus.happy.ui.components.rememberReduceMotion()
+    // Where this room starts in the window, so the header's measured foot can be told in its own terms.
+    var rootTop by remember { mutableIntStateOf(0) }
+    // The header's foot in this room, measured, not assumed: nothing above it is ever drawn.
+    val ceiling = { height: Int -> (headerBottom() - rootTop).coerceIn(0, height) }
     val alpha by androidx.compose.animation.core.animateFloatAsState(
         if (visible) 1f else 0f,
         if (reduceMotion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(
@@ -273,19 +319,32 @@ fun NewTabRoom(
     )
     if (!visible && alpha == 0f) return
     var finderFocused by remember { mutableStateOf(false) }
-    // What the last placement left out, told back so TalkBack and tests don't find it either (a frame later).
-    var placed by remember { mutableIntStateOf(PLACED_ALL) }
-    fun Modifier.ifPlaced(part: Int) = if (placed and part != 0) this else clearAndSetSemantics {}
+    // Each part's opacity this frame, written as it is placed: what a touch on a faded part asks.
+    val faded = remember { FloatArray(PARTS) { 1f } }
+    // Which parts are gone, told back so TalkBack and tests don't find them either (a frame later, and only as it changes).
+    var gone by remember { mutableIntStateOf(0) }
+    fun Modifier.part(index: Int) =
+        (if (gone and (1 shl index) == 0) this else clearAndSetSemantics { hideFromAccessibility() }).pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (faded[index] < NewTabSpec.GONE_ALPHA) press(it) }
+            }
+        }
     val keepsFinder = finderFocused && shown.sendsElsewhere
     // With Channel or DM picked the block over the cards keeps its room unseen, so switching moves nothing.
     val blockShown = !shown.sendsElsewhere
     Layout(
         contents = listOf(
-            { Box((if (blockShown) Modifier else Modifier.inert()).ifPlaced(PLACED_BLOCK)) { above() } },
-            { Box(Modifier.ifPlaced(PLACED_START)) { NewTabStartRow(shown) } },
-            { Box(Modifier.ifPlaced(PLACED_SLOT)) { NewTabSlot(shown, onFinderFocus = { finderFocused = it }) } },
+            { Box(Modifier.part(BLOCK).then(if (blockShown) Modifier else Modifier.inert())) { above() } },
+            { Box(Modifier.part(START)) { NewTabStartRow(shown) } },
+            { Box(Modifier.part(SLOT)) { NewTabSlot(shown, onFinderFocus = { finderFocused = it }) } },
         ),
-        modifier = modifier.fillMaxSize().clipToBounds().testTag(NewTabTags.PANEL),
+        // Swiping down over the page takes the keyboard down with the finger (Android 11+).
+        modifier = modifier.fillMaxSize().clipToBounds()
+            .onGloballyPositioned { rootTop = it.positionInRoot().y.roundToInt() }
+            .drawWithContent { clipRect(top = ceiling(size.height.toInt()).toFloat()) { this@drawWithContent.drawContent() } }
+            .imeNestedScroll()
+            .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+            .testTag(NewTabTags.PANEL),
     ) { (aboveM, startM, slotM), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
@@ -293,57 +352,61 @@ fun NewTabRoom(
         val margin = com.slopus.happy.ui.chat.NewWorkSpec.margin.roundToPx()
         val toCards = NewTabSpec.blockToCards.roundToPx()
         val gap = NewTabSpec.groupGap.roundToPx()
+        val fade = NewTabSpec.fade.roundToPx().toFloat()
+        val slotFull = NewTabSpec.slot.roundToPx()
         val block = aboveM.single().measure(if (aboveFillsBlock) Constraints.fixedWidth(cardsWidth) else Constraints(maxWidth = width))
         val start = startM.single().measure(Constraints.fixedWidth(cardsWidth))
-        // A finder keeping the keyboard gives up its list's foot to the room the keyboard leaves.
-        val slotHeight = NewTabSpec.slot.roundToPx().let { full -> if (keepsFinder) minOf(full, (height - 2 * margin).coerceAtLeast(0)) else full }
+        // A finder keeping the keyboard gives up its list's foot to the room the keyboard leaves, frame by frame.
+        val slotHeight = if (keepsFinder) (height - ceiling(height) - keyboard.lift - 2 * margin).coerceIn(0, slotFull) else slotFull
         val slot = slotM.single().measure(Constraints.fixed(cardsWidth, slotHeight))
         layout(width, height) {
             // The composer's top this frame: the keyboard on its way draws it higher than it was laid out.
             val room = height - keyboard.lift
+            val foot = room - margin
+            val top = ceiling(height)
             val cards = start.height + gap + slot.height
             val whole = block.height + toCards + cards
-            fun fits(h: Int) = room >= h + 2 * margin
+            // Full while there is [fade] more room than a part needs to keep its top under the header, gone with none.
+            fun fits(needs: Int) = NewTabSpec.shown(foot - top - needs, height - margin - top - needs, fade)
+            val slotAlpha = if (keepsFinder) 1f else fits(start.height + gap + slot.height)
+            val startAlpha = if (keepsFinder) fits(start.height + gap + slotFull) else fits(start.height)
+            val blockAlpha = fits(whole)
+            // Centred while it all fits, then on the composer.
+            val bottom = minOf((top + room + whole) / 2, foot)
+            // Start comes down into the slot's room as the slot goes.
+            val startBottom = bottom - ((slot.height + gap) * (if (keepsFinder) 1f else slotAlpha)).roundToInt()
             val left = (width - cardsWidth) / 2
-            val foot = room - margin
-            fun place(p: androidx.compose.ui.layout.Placeable, x: Int, y: Int) = p.placeWithLayer(x, y) { this.alpha = alpha }
-            val parts = when {
-                !keepsFinder && fits(whole) -> {
-                    val top = (room - whole) / 2
-                    place(block, (width - block.width) / 2, top)
-                    place(start, left, top + block.height + toCards)
-                    place(slot, left, top + block.height + toCards + start.height + gap)
-                    PLACED_ALL
+            fun place(p: androidx.compose.ui.layout.Placeable, x: Int, y: Int, index: Int, part: Float) {
+                faded[index] = part
+                p.placeWithLayer(x, y) {
+                    this.alpha = alpha * part
+                    if (!reduceMotion) {
+                        val scale = NewTabSpec.FADED_SCALE + (1f - NewTabSpec.FADED_SCALE) * part
+                        scaleX = scale
+                        scaleY = scale
+                    }
                 }
-                fits(cards) -> {
-                    place(start, left, foot - cards)
-                    place(slot, left, foot - slot.height)
-                    PLACED_START or PLACED_SLOT
-                }
-                keepsFinder -> {
-                    place(slot, left, foot - slot.height)
-                    PLACED_SLOT
-                }
-                fits(start.height) -> {
-                    place(start, left, foot - start.height)
-                    PLACED_START
-                }
-                else -> 0
             }
-            if (parts != placed) placed = parts
+            place(block, (width - block.width) / 2, bottom - cards - toCards - block.height, BLOCK, blockAlpha)
+            place(start, left, startBottom - start.height, START, startAlpha)
+            place(slot, left, bottom - slot.height, SLOT, slotAlpha)
+            var now = 0
+            for (i in 0 until PARTS) if (faded[i] < NewTabSpec.GONE_ALPHA) now = now or (1 shl i)
+            if (now != gone) gone = now
         }
     }
 }
 
-private const val PLACED_BLOCK = 1
-private const val PLACED_START = 2
-private const val PLACED_SLOT = 4
-private const val PLACED_ALL = PLACED_BLOCK or PLACED_START or PLACED_SLOT
+private const val BLOCK = 0
+private const val START = 1
+private const val SLOT = 2
+private const val PARTS = 3
 
 /** Start's three cards in one row: Thread, Channel, DM, the one picked lit. */
 @Composable
 fun NewTabStartRow(shown: NewTabShown, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().testTag(NewTabTags.START), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+    // As tall as the tallest card: a larger font gives a description a third line on all three alike.
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(NewTabTags.START), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
         for (start in NewTabStart.entries) {
             val enabled = start == NewTabStart.Thread || shown.messaging
             NewTabCard(
@@ -365,7 +428,7 @@ fun NewTabStartRow(shown: NewTabShown, modifier: Modifier = Modifier) {
 fun NewTabSlot(shown: NewTabShown, modifier: Modifier = Modifier, onFinderFocus: (Boolean) -> Unit = {}) {
     Box(modifier.fillMaxSize().testTag(NewTabTags.SLOT)) {
         when (shown.start) {
-            NewTabStart.Thread -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
+            NewTabStart.Thread -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(NewTabSpec.cardGap)) {
                 for (place in shown.goTo) {
                     NewTabCard(
                         label = place.label,
@@ -443,7 +506,8 @@ private fun NewTabCard(
     Column(
         modifier
             .testTag(tag)
-            .height(NewTabSpec.card)
+            .heightIn(min = NewTabSpec.card)
+            .fillMaxHeight()
             .clip(shape)
             .background(if (selected) colors.surfaceSelected else colors.surfaceHigh)
             .border(if (selected) 1.5.dp else 1.dp, if (selected) colors.text else colors.divider, shape)
@@ -462,7 +526,7 @@ private fun NewTabCard(
         Spacer(Modifier.height(NewTabSpec.nameToDescription))
         Text(
             description, style = NewTabSpec.description, color = colors.textSecondary,
-            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
     }
 }

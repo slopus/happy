@@ -4235,20 +4235,37 @@ animates but the cards' pictures: the app's own state animations, untinted
 (`NewTabAnimation`: robot, mirror ball, open hands, magic wand, sparkles,
 owl, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
 once as the page shows and again on a tap, a still with animations off.
-Each card is a fixed 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
+Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
 inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
 A bot's go in its own conversation.
 
-The cards only ever use the room between the header's foot (Back and the
-Shared/Private pill) and the composer's top, never under the header
-(`NewTabRoom`, which reads the keyboard's lift as it places, so it follows
-the keyboard without animating). The whole block when it fits, else Start
-and the slot alone just above the composer, else Start alone, else nothing;
-everything comes back as the keyboard closes. A finder being typed in keeps
-its field and a shorter list, Start giving way first. The In: / To: row
-hides too when it would reach the header. `NewTabLayoutTest` and
-`NewTabShortScreenTest` check no card intersects the header.
+The cards only ever use the room between the header's foot and the
+composer's top, never under the header. The foot is measured, not assumed:
+the header's column (Back, the Shared/Private pill and what is pinned under
+them) reports its bottom in the window (`onGloballyPositioned`), and
+`NewTabRoom` both lays its parts out under it and clips its drawing there,
+so even a wrong sum can't draw over the header. It reads the keyboard's lift
+as it places and draws, so it follows the keyboard's own animation, or a
+finger swiping it down over the page (`imeNestedScroll`), frame by frame,
+composing and measuring nothing. Centred while it all fits, it otherwise
+rests 12 over the composer and moves with it. Nothing switches at a
+threshold: over the last `NewTabSpec.fade` (60) of the keyboard's travel
+before a part would reach the header it fades and shrinks to 0.96 (a fade
+alone with animations off), the block over the cards first, then the slot,
+which Start slides down into, then Start; opacity follows the keyboard, so
+a half swipe leaves them half faded. At rest a part is whole or gone, never
+half there (`NewTabSpec.shown`: the fade fits inside what travel the part
+has). Under `GONE_ALPHA` (0.1) a part takes no press and is hidden from
+TalkBack, while a drag over it still reaches the keyboard. A finder being
+typed in keeps its field and a list that shrinks with the room, Start
+giving way first. The In: / To: row keeps its room and fades the same way,
+from its own measured place, before it would reach the header. Cards are at
+least 112 and grow with the font, all three alike (a description may take a
+third line). `NewTabLayoutTest` and `NewTabShortScreenTest` check nothing
+shown intersects the header, with the pill and home cards at font 1.3 too.
+`NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
+`--ez newTab.cards true` (home cards).
 
 ### Hide subtasks
 

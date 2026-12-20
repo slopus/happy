@@ -50,6 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -416,7 +420,8 @@ fun ConversationScreen(
     val tabScope = rememberCoroutineScope()
     // The room under the bar, for whether the In: / To: row fits over the composer with the keyboard up.
     var screenHeight by remember { mutableIntStateOf(0) }
-    val navigation = WindowInsets.navigationBars
+    var headerBottom by remember { mutableIntStateOf(0) }
+    val headerFoot = remember { { headerBottom } }
     val sendTab: () -> Unit = {
         val shown = tab
         if (shown != null && !shown.sending) tabScope.launch {
@@ -483,7 +488,9 @@ fun ConversationScreen(
                     // While work runs (not on a question) the title and the status shimmer, as desktop's busy
                     // tab and working line do; both keep their colours, with the sheen wiping through.
                     val running = activityShimmers(state.activity)
-                    Column {
+                    // The header's foot in the window, Back, the Shared | Private pill and what is pinned under them
+                    // included, measured as it is laid out: the New Tab never draws above it.
+                    Column(Modifier.onGloballyPositioned { headerBottom = it.boundsInRoot().bottom.roundToInt() }) {
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
                         title = state.title ?: when {
@@ -573,11 +580,11 @@ fun ConversationScreen(
                             bottomPadding = dockHeight,
                             modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
-                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = dockHeight), aboveFillsBlock = false, above = above) } },
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = dockHeight), aboveFillsBlock = false, headerBottom = headerFoot, above = above) } },
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
                         if (newTab != null) {
-                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null) {
+                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     com.slopus.happy.ui.chat.NewWorkArt(shown.choice.art)
                                     Spacer(Modifier.height(com.slopus.happy.ui.chat.NewWorkSpec.artToKind))
@@ -659,12 +666,30 @@ fun ConversationScreen(
                                 modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(16.dp).testTag(ConversationScreenTags.READ_ONLY),
                             )
                         } else {
-                            // The In: / To: row goes where the keyboard leaves no room for it and the composer under the bar.
-                            if (tab != null) NewTabTargetRow(tab, onSend = sendTab, modifier = Modifier.layout { measurable, constraints ->
-                                val room = screenHeight - keyboard.rest - navigation.getBottom(this) - barFoot.roundToPx()
-                                if (room < (NewTabSpec.target + NewTabSpec.composerRoom).roundToPx()) layout(0, 0) {}
-                                else measurable.measure(constraints).let { row -> layout(row.width, row.height) { row.place(0, 0) } }
-                            })
+                            // The In: / To: row keeps its room and fades, frame by frame, over the last of the room the
+                            // keyboard leaves it and the composer under the bar: it never reaches the bar.
+                            if (tab != null) {
+                                // The row's top in the window as laid out; the keyboard on its way draws it higher.
+                                var rowTop by remember { mutableIntStateOf(Int.MAX_VALUE) }
+                                val density = LocalDensity.current
+                                val rowAlpha = remember(density) {
+                                    {
+                                        with(density) {
+                                            val most = rowTop - headerBottom - com.slopus.happy.ui.chat.NewWorkSpec.margin.roundToPx()
+                                            NewTabSpec.shown(most - keyboard.lift, most, NewTabSpec.fade.toPx())
+                                        }
+                                    }
+                                }
+                                val rowGone by remember(rowAlpha) { derivedStateOf { rowAlpha() < NewTabSpec.GONE_ALPHA } }
+                                NewTabTargetRow(
+                                    tab,
+                                    onSend = sendTab,
+                                    modifier = Modifier
+                                        .onGloballyPositioned { rowTop = it.positionInRoot().y.roundToInt() }
+                                        .graphicsLayer { alpha = rowAlpha() }
+                                        .then(if (rowGone) Modifier.untouched() else Modifier),
+                                )
+                            }
                             ConversationComposer(
                                 state = state,
                                 text = text,
