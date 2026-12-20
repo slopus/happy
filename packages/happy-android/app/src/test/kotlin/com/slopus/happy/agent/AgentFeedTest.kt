@@ -185,16 +185,23 @@ class AgentFeedTest {
         assertEquals(null, rows.getValue("ab2"))
         assertEquals(ArchiveTarget("agent", "as1"), rows.getValue("as1"))
         assertEquals(ArchiveTarget("agent", "as2"), rows.getValue("as2"))
-        // A task by its task ID; a project's or worktree's chat by its agent.
+        // A task by its task ID, which is left, never archived; a project's or worktree's chat by its agent, archived.
         assertEquals(ArchiveTarget("task", "t1"), rows.getValue("at1"))
         assertEquals(ArchiveTarget("task", "t2"), rows.getValue("at2"))
+        assertTrue(rows.getValue("at2")!!.leaves)
         assertEquals(ArchiveTarget("agent", "ap1"), rows.getValue("ap1"))
         assertEquals(ArchiveTarget("agent", "aw1"), rows.getValue("aw1"))
+        assertFalse(rows.getValue("ap1")!!.leaves)
 
-        // A task the person may not archive offers none, nor do its subtasks.
+        // A task the person may not archive is still theirs to leave; its subtasks offer nothing.
         val locked = JsonObject(Wire.task("t9", "Theirs", Wire.agent("at9", subtasks = listOf(Wire.agent("as9", subtask = true, parent = "at9")))) + ("canArchive" to JsonPrimitive(false)))
         val theirs = AgentFeed.derive(catalog(Wire.bootstrap(tasks = listOf(locked), memberships = listOf(Wire.membership("t9", "1"))))).conversations
-        assertEquals(listOf("at9" to null, "as9" to null), theirs.map { it.agentId to it.archive })
+        assertEquals(listOf("at9" to ArchiveTarget("task", "t9"), "as9" to null), theirs.map { it.agentId to it.archive })
+
+        // A draft is thrown away from its menu, not swiped away.
+        val draft = JsonObject(Wire.task("t8", "Draft", Wire.agent("at8")) + ("draft" to JsonPrimitive(true)))
+        val drafts = AgentFeed.derive(catalog(Wire.bootstrap(tasks = listOf(draft), memberships = listOf(Wire.membership("t8", "1"))))).conversations
+        assertEquals(listOf("at8" to null), drafts.map { it.agentId to it.archive })
     }
 
     @Test

@@ -770,17 +770,35 @@ internal fun AgentHomeCardRow(
             LaunchedEffect(layout, layout.carried) { held = false }
             ActionMenu(held, layout.menuOf(item.row.key, held)) { held = false }
         }
+        // In the new sidebar a swipe only takes an entry out of it, as iOS's does: nothing is left or archived.
+        val entry = layout?.keyOf(item.row.key)
+        val removeEntry: (() -> Unit)? = if (layout != null && entry != null) ({ layout.remove(entry) }) else null
         // An open folder's item stands a level in under it.
         Box(if (item.nested) Modifier.fillMaxSize().padding(start = AgentHomeSpec.indent) else Modifier.fillMaxSize()) { when (val row = item.row) {
-            // Swiped left, a row the person may archive uncovers Archive from the card's edge, as iOS's home does.
-            is AgentFeedRow.Conversation -> SwipeToArchive(
+            is AgentFeedRow.Conversation -> if (layout != null) SwipeToArchive(
+                enabled = removeEntry != null,
+                onArchive = { removeEntry?.invoke() },
+                modifier = Modifier.fillMaxSize(),
+                remove = true,
+                card = true,
+            ) { ConversationRow(row, onOpen, onHold) }
+            // Swiped left from the card's edge, as iOS's home does: a task uncovers Leave task, anything else Archive.
+            else SwipeToArchive(
                 enabled = onArchive != null && row.archive != null,
                 onArchive = { onArchive?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
+                leave = row.archive?.leaves == true,
                 card = true,
             ) { ConversationRow(row, onOpen, onHold) }
+            is AgentFeedRow.Folder -> if (layout != null) SwipeToArchive(
+                enabled = removeEntry != null,
+                onArchive = { removeEntry?.invoke() },
+                modifier = Modifier.fillMaxSize(),
+                remove = true,
+                card = true,
+            ) { FolderRow(row) }
             // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
-            is AgentFeedRow.Folder -> if (row.archive == null) FolderRow(row) else SwipeToArchive(
+            else if (row.archive == null) FolderRow(row) else SwipeToArchive(
                 enabled = onArchiveWorkspace != null,
                 onArchive = { onArchiveWorkspace?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
