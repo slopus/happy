@@ -6432,4 +6432,52 @@ extension RussianText {
         "Не удалось изменить значок «\(name)»."
     }
     public var native_entityIcons_failedUnnamed: String { "Не удалось изменить значок." }
+    public var native_handbook_title: String { "Справочник" }
+    public var native_handbook_search: String { "Поиск по справочнику" }
+    public var native_handbook_private: String { "Личное" }
+    public var native_handbook_alwaysInContext: String { "Всегда в контексте" }
+    public var native_handbook_security: String { "Документ безопасности" }
+    public var native_handbook_unapplied: String { "Неприменённые изменения" }
+    public var native_handbook_loading: String { "Загрузка справочника…" }
+    public var native_handbook_empty: String { "Справочник пуст" }
+    public var native_handbook_emptyDetail: String { "Здесь появляются страницы, где ваша команда описывает, как здесь работают." }
+    public var native_handbook_noResults: String { "Нет подходящих страниц" }
+    public var native_handbook_failed: String { "Не удалось загрузить справочник" }
+    public var native_handbook_unavailable: String { "На этом сервере нет справочника" }
+    public var native_handbook_draft: String { "Ещё не применена. Это черновик." }
+    public var native_handbook_pending: String { "Изменения на этой странице ещё не применены." }
+    public var native_handbook_pageEmpty: String { "На этой странице пока ничего нет." }
+    public var native_handbook_pageFailed: String { "Не удалось загрузить страницу" }
+    public var native_memory_title: String { "Память" }
+    public var native_memory_graph: String { "Граф" }
+    public var native_memory_table: String { "Таблица" }
+    public var native_memory_loading: String { "Загрузка памяти…" }
+    public var native_memory_empty: String { "Пока ничего не запомнено" }
+    public var native_memory_emptyDetail: String { "Здесь появляется то, что агенты узнают о вашей команде, людях и работе." }
+    public var native_memory_unavailable: String { "Память здесь недоступна" }
+    public var native_memory_failed: String { "Не удалось загрузить память" }
+    public var native_memory_name: String { "Название" }
+    public var native_memory_yes: String { "Да" }
+    public var native_memory_no: String { "Нет" }
+    public var native_memory_noRecords: String { "Записей пока нет" }
+    public var native_memory_class: String { "Класс" }
+    public var native_memory_links: String { "Связи" }
+    public var native_memory_linkedFrom: String { "Ссылаются сюда" }
+    public var native_memory_history: String { "История" }
+    public var native_memory_retracted: String { "Отозвано" }
+    public var native_memory_bySystem: String { "Система" }
+    public var native_memory_byAgent: String { "Агент" }
+    public var native_memory_byPerson: String { "Участник" }
+    public var native_memory_entityFailed: String { "Не удалось загрузить запись" }
+    public var native_memory_entityGone: String { "Этой записи нет в памяти" }
+    public var native_memory_disabled: String { "Отключено" }
+    public var native_files_title: String { "Файлы" }
+    public var native_files_loading: String { "Загрузка файлов…" }
+    public var native_files_empty: String { "Хранилищ пока нет" }
+    public var native_files_emptyDetail: String { "Здесь появляются хранилища, где ваша команда держит файлы." }
+    public var native_files_readOnly: String { "Только чтение" }
+    public var native_files_policy: String { "Политики" }
+    public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
+    public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
+    public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
 }

@@ -6432,4 +6432,52 @@ extension PolishText {
         "Nie udało się zmienić ikony „\(name)”."
     }
     public var native_entityIcons_failedUnnamed: String { "Nie udało się zmienić ikony." }
+    public var native_handbook_title: String { "Podręcznik" }
+    public var native_handbook_search: String { "Szukaj w podręczniku" }
+    public var native_handbook_private: String { "Prywatne" }
+    public var native_handbook_alwaysInContext: String { "Zawsze w kontekście" }
+    public var native_handbook_security: String { "Dokument bezpieczeństwa" }
+    public var native_handbook_unapplied: String { "Niezastosowane zmiany" }
+    public var native_handbook_loading: String { "Wczytywanie podręcznika…" }
+    public var native_handbook_empty: String { "Podręcznik jest pusty" }
+    public var native_handbook_emptyDetail: String { "Tutaj pojawiają się strony, które zespół pisze o tym, jak tu pracujecie." }
+    public var native_handbook_noResults: String { "Brak pasujących stron" }
+    public var native_handbook_failed: String { "Nie udało się wczytać podręcznika" }
+    public var native_handbook_unavailable: String { "Ten serwer nie ma podręcznika" }
+    public var native_handbook_draft: String { "Jeszcze niezastosowana. To jej wersja robocza." }
+    public var native_handbook_pending: String { "Zmiany na tej stronie nie są jeszcze zastosowane." }
+    public var native_handbook_pageEmpty: String { "Na tej stronie nic jeszcze nie ma." }
+    public var native_handbook_pageFailed: String { "Nie udało się wczytać tej strony" }
+    public var native_memory_title: String { "Pamięć" }
+    public var native_memory_graph: String { "Graf" }
+    public var native_memory_table: String { "Tabela" }
+    public var native_memory_loading: String { "Wczytywanie pamięci…" }
+    public var native_memory_empty: String { "Nic jeszcze nie zapamiętano" }
+    public var native_memory_emptyDetail: String { "Tutaj pojawia się to, czego agenci dowiadują się o zespole, ludziach i pracy." }
+    public var native_memory_unavailable: String { "Pamięć nie jest tu dostępna" }
+    public var native_memory_failed: String { "Nie udało się wczytać pamięci" }
+    public var native_memory_name: String { "Nazwa" }
+    public var native_memory_yes: String { "Tak" }
+    public var native_memory_no: String { "Nie" }
+    public var native_memory_noRecords: String { "Brak rekordów" }
+    public var native_memory_class: String { "Klasa" }
+    public var native_memory_links: String { "Powiązania" }
+    public var native_memory_linkedFrom: String { "Powiązane z" }
+    public var native_memory_history: String { "Historia" }
+    public var native_memory_retracted: String { "Wycofane" }
+    public var native_memory_bySystem: String { "System" }
+    public var native_memory_byAgent: String { "Agent" }
+    public var native_memory_byPerson: String { "Członek" }
+    public var native_memory_entityFailed: String { "Nie udało się wczytać tego wpisu" }
+    public var native_memory_entityGone: String { "Tego wpisu nie ma w pamięci" }
+    public var native_memory_disabled: String { "Wyłączone" }
+    public var native_files_title: String { "Pliki" }
+    public var native_files_loading: String { "Wczytywanie plików…" }
+    public var native_files_empty: String { "Brak skarbców" }
+    public var native_files_emptyDetail: String { "Tutaj pojawiają się skarbce, w których zespół trzyma pliki." }
+    public var native_files_readOnly: String { "Tylko do odczytu" }
+    public var native_files_policy: String { "Zasady" }
+    public var native_newTab_handbookDetail: String { "Przeczytaj, jak tu pracujemy" }
+    public var native_newTab_memoryDetail: String { "Zobacz, co pamięta zespół" }
+    public var native_newTab_filesDetail: String { "Przeglądaj skarbce zespołu" }
 }

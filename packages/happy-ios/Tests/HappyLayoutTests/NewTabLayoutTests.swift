@@ -28,19 +28,20 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.frame, CGRect(x: 0, y: 116, width: 402, height: layout.target.maxY - 116))
     }
 
-    func testThreeCardsAcrossTheStartsAndSixGoToCards() {
+    func testThreeCardsAcrossTheStartsAndNineGoToCards() {
         let layout = NewTabLayout(width: 402, top: 116, composer: composer)
         XCTAssertEqual(layout.starts, [
             CGRect(x: 0, y: 0, width: 118, height: M.cardHeight),
             CGRect(x: 126, y: 0, width: 118, height: M.cardHeight),
             CGRect(x: 252, y: 0, width: 118, height: M.cardHeight),
         ])
-        // Six Go to cards, two rows of three, in a slot of two cards' height.
-        XCTAssertEqual(M.slotHeight, 2 * M.cardHeight + M.cardGap)
-        XCTAssertEqual(layout.goTo.count, 6)
+        // Nine Go to cards, three rows of three, in a slot of three cards' height.
+        XCTAssertEqual(M.slotHeight, 3 * M.cardHeight + 2 * M.cardGap)
+        XCTAssertEqual(layout.goTo.count, 9)
         XCTAssertEqual(Array(layout.goTo[0..<3]), layout.starts)
         XCTAssertEqual(Array(layout.goTo[3..<6]), layout.starts.map { $0.offsetBy(dx: 0, dy: M.cardHeight + M.cardGap) })
-        XCTAssertEqual(layout.goTo[5].maxY, M.slotHeight)
+        XCTAssertEqual(Array(layout.goTo[6..<9]), layout.starts.map { $0.offsetBy(dx: 0, dy: 2 * (M.cardHeight + M.cardGap)) })
+        XCTAssertEqual(layout.goTo[8].maxY, M.slotHeight)
         XCTAssertEqual(layout.slot, CGRect(x: 0, y: 0, width: 370, height: M.slotHeight))
         XCTAssertEqual(layout.field, CGRect(x: M.fieldInset, y: M.fieldInset, width: 370 - 2 * M.fieldInset, height: M.fieldHeight))
         XCTAssertEqual(layout.list.maxY, M.slotHeight)

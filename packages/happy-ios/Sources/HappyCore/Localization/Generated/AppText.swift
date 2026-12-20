@@ -11624,6 +11624,150 @@ public protocol AppText: Sendable {
     func native_entityIcons_failed(name: String) -> String
     /// native.entityIcons.failedUnnamed: Could not change the icon.
     var native_entityIcons_failedUnnamed: String { get }
+    /// native.handbook.title: Handbook
+    /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
+    var native_handbook_title: String { get }
+    /// native.handbook.search: Search the handbook
+    /// - Note: Placeholder of the search field on the Handbook page.
+    var native_handbook_search: String { get }
+    /// native.handbook.private: Private
+    /// - Note: Section title: the reader's own handbook pages, which only they see.
+    var native_handbook_private: String { get }
+    /// native.handbook.alwaysInContext: Always in context
+    /// - Note: Small badge on a handbook page every agent always reads.
+    var native_handbook_alwaysInContext: String { get }
+    /// native.handbook.security: Security document
+    /// - Note: Small badge on a handbook page that is a security document, which the permission reviewer follows.
+    var native_handbook_security: String { get }
+    /// native.handbook.unapplied: Unapplied changes
+    /// - Note: Read by VoiceOver for the orange dot on a page whose changes are not applied yet.
+    var native_handbook_unapplied: String { get }
+    /// native.handbook.loading: Loading the handbook…
+    /// - Note: Placeholder while the handbook loads.
+    var native_handbook_loading: String { get }
+    /// native.handbook.empty: The handbook is empty
+    /// - Note: Title when the handbook has no pages.
+    var native_handbook_empty: String { get }
+    /// native.handbook.emptyDetail: Pages your team writes about how work is done here show up here.
+    /// - Note: Under the empty handbook’s title.
+    var native_handbook_emptyDetail: String { get }
+    /// native.handbook.noResults: No pages match
+    /// - Note: When a search of the handbook finds no page.
+    var native_handbook_noResults: String { get }
+    /// native.handbook.failed: Couldn’t load the handbook
+    /// - Note: When the handbook could not be read.
+    var native_handbook_failed: String { get }
+    /// native.handbook.unavailable: This server has no handbook
+    /// - Note: When the server keeps no handbook.
+    var native_handbook_unavailable: String { get }
+    /// native.handbook.draft: Not applied yet. This is its draft.
+    /// - Note: Over a handbook page that was never applied: what shows is its draft.
+    var native_handbook_draft: String { get }
+    /// native.handbook.pending: Changes to this page aren’t applied yet.
+    /// - Note: Over a handbook page whose draft has changes not applied yet; what shows is what was applied.
+    var native_handbook_pending: String { get }
+    /// native.handbook.pageEmpty: Nothing is written on this page yet.
+    /// - Note: A handbook page with nothing written on it.
+    var native_handbook_pageEmpty: String { get }
+    /// native.handbook.pageFailed: Couldn’t load this page
+    /// - Note: When a handbook page could not be read.
+    var native_handbook_pageFailed: String { get }
+    /// native.memory.title: Memory
+    /// - Note: Page and sidebar item name: the team's memory, a graph of what agents and the server record about people, projects and more.
+    var native_memory_title: String { get }
+    /// native.memory.graph: Graph
+    /// - Note: Segment: memory drawn as a graph of connected dots.
+    var native_memory_graph: String { get }
+    /// native.memory.table: Table
+    /// - Note: Segment: memory as a table, one class at a time.
+    var native_memory_table: String { get }
+    /// native.memory.loading: Loading memory…
+    /// - Note: Placeholder while memory loads.
+    var native_memory_loading: String { get }
+    /// native.memory.empty: Nothing is remembered yet
+    /// - Note: Title when memory holds nothing yet.
+    var native_memory_empty: String { get }
+    /// native.memory.emptyDetail: What agents learn about your team, its people and its work shows up here.
+    /// - Note: Under the empty memory’s title.
+    var native_memory_emptyDetail: String { get }
+    /// native.memory.unavailable: Memory isn’t available here
+    /// - Note: When the server or the reader’s account has no memory to read.
+    var native_memory_unavailable: String { get }
+    /// native.memory.failed: Couldn’t load memory
+    /// - Note: When memory could not be read.
+    var native_memory_failed: String { get }
+    /// native.memory.name: Name
+    /// - Note: Column title in the memory table: each record’s name.
+    var native_memory_name: String { get }
+    /// native.memory.yes: Yes
+    /// - Note: A yes/no value in memory: yes.
+    var native_memory_yes: String { get }
+    /// native.memory.no: No
+    /// - Note: A yes/no value in memory: no.
+    var native_memory_no: String { get }
+    /// native.memory.noRecords: No records yet
+    /// - Note: The memory table when no class has any records.
+    var native_memory_noRecords: String { get }
+    /// native.memory.class: Class
+    /// - Note: Button over the memory table that picks which class (kind of record) it shows.
+    var native_memory_class: String { get }
+    /// native.memory.links: Links
+    /// - Note: Section on an entity’s page: the entities it links to.
+    var native_memory_links: String { get }
+    /// native.memory.linkedFrom: Linked from
+    /// - Note: Section on an entity’s page: the entities that link to it.
+    var native_memory_linkedFrom: String { get }
+    /// native.memory.history: History
+    /// - Note: Section on an entity’s page: every statement made about it, newest first, retracted ones too.
+    var native_memory_history: String { get }
+    /// native.memory.retracted: Retracted
+    /// - Note: Read by VoiceOver for a statement in an entity’s history that was taken back.
+    var native_memory_retracted: String { get }
+    /// native.memory.bySystem: System
+    /// - Note: Who recorded a statement in memory: the server itself.
+    var native_memory_bySystem: String { get }
+    /// native.memory.byAgent: Agent
+    /// - Note: Who recorded a statement in memory: an agent.
+    var native_memory_byAgent: String { get }
+    /// native.memory.byPerson: Member
+    /// - Note: Who recorded a statement in memory: a team member, when their name is not known.
+    var native_memory_byPerson: String { get }
+    /// native.memory.entityFailed: Couldn’t load this entry
+    /// - Note: When an entity of memory could not be read.
+    var native_memory_entityFailed: String { get }
+    /// native.memory.entityGone: This entry isn’t in memory
+    /// - Note: When an entity of memory is not there for the reader.
+    var native_memory_entityGone: String { get }
+    /// native.memory.disabled: Disabled
+    /// - Note: Small badge on a memory entry that is disabled (its source is gone, or it is no longer believed).
+    var native_memory_disabled: String { get }
+    /// native.files.title: Files
+    /// - Note: Page and sidebar item name: every vault of the team, with its folders and files.
+    var native_files_title: String { get }
+    /// native.files.loading: Loading files…
+    /// - Note: Placeholder while the vaults load.
+    var native_files_loading: String { get }
+    /// native.files.empty: No vaults yet
+    /// - Note: Title when the team has no vaults the reader can see.
+    var native_files_empty: String { get }
+    /// native.files.emptyDetail: The vaults your team keeps files in show up here.
+    /// - Note: Under the empty Files page’s title.
+    var native_files_emptyDetail: String { get }
+    /// native.files.readOnly: Read only
+    /// - Note: Under a vault’s name on the Files page: the reader may look but not change it.
+    var native_files_readOnly: String { get }
+    /// native.files.policy: Policies
+    /// - Note: Under the Policy vault’s name on the Files page: the vault holding the server’s policies.
+    var native_files_policy: String { get }
+    /// native.newTab.handbookDetail: Read how work is done here
+    /// - Note: Under the Handbook card on the New Tab page.
+    var native_newTab_handbookDetail: String { get }
+    /// native.newTab.memoryDetail: See what your team remembers
+    /// - Note: Under the Memory card on the New Tab page.
+    var native_newTab_memoryDetail: String { get }
+    /// native.newTab.filesDetail: Browse your team’s vaults
+    /// - Note: Under the Files card on the New Tab page.
+    var native_newTab_filesDetail: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -11654,7 +11798,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5091)
+        index.reserveCapacity(5139)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17490,5 +17634,53 @@ extension TranslationCatalog {
         index["native.entityIcons.remove"] = { text, _ in text.native_entityIcons_remove }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
+        index["native.handbook.title"] = { text, _ in text.native_handbook_title }
+        index["native.handbook.search"] = { text, _ in text.native_handbook_search }
+        index["native.handbook.private"] = { text, _ in text.native_handbook_private }
+        index["native.handbook.alwaysInContext"] = { text, _ in text.native_handbook_alwaysInContext }
+        index["native.handbook.security"] = { text, _ in text.native_handbook_security }
+        index["native.handbook.unapplied"] = { text, _ in text.native_handbook_unapplied }
+        index["native.handbook.loading"] = { text, _ in text.native_handbook_loading }
+        index["native.handbook.empty"] = { text, _ in text.native_handbook_empty }
+        index["native.handbook.emptyDetail"] = { text, _ in text.native_handbook_emptyDetail }
+        index["native.handbook.noResults"] = { text, _ in text.native_handbook_noResults }
+        index["native.handbook.failed"] = { text, _ in text.native_handbook_failed }
+        index["native.handbook.unavailable"] = { text, _ in text.native_handbook_unavailable }
+        index["native.handbook.draft"] = { text, _ in text.native_handbook_draft }
+        index["native.handbook.pending"] = { text, _ in text.native_handbook_pending }
+        index["native.handbook.pageEmpty"] = { text, _ in text.native_handbook_pageEmpty }
+        index["native.handbook.pageFailed"] = { text, _ in text.native_handbook_pageFailed }
+        index["native.memory.title"] = { text, _ in text.native_memory_title }
+        index["native.memory.graph"] = { text, _ in text.native_memory_graph }
+        index["native.memory.table"] = { text, _ in text.native_memory_table }
+        index["native.memory.loading"] = { text, _ in text.native_memory_loading }
+        index["native.memory.empty"] = { text, _ in text.native_memory_empty }
+        index["native.memory.emptyDetail"] = { text, _ in text.native_memory_emptyDetail }
+        index["native.memory.unavailable"] = { text, _ in text.native_memory_unavailable }
+        index["native.memory.failed"] = { text, _ in text.native_memory_failed }
+        index["native.memory.name"] = { text, _ in text.native_memory_name }
+        index["native.memory.yes"] = { text, _ in text.native_memory_yes }
+        index["native.memory.no"] = { text, _ in text.native_memory_no }
+        index["native.memory.noRecords"] = { text, _ in text.native_memory_noRecords }
+        index["native.memory.class"] = { text, _ in text.native_memory_class }
+        index["native.memory.links"] = { text, _ in text.native_memory_links }
+        index["native.memory.linkedFrom"] = { text, _ in text.native_memory_linkedFrom }
+        index["native.memory.history"] = { text, _ in text.native_memory_history }
+        index["native.memory.retracted"] = { text, _ in text.native_memory_retracted }
+        index["native.memory.bySystem"] = { text, _ in text.native_memory_bySystem }
+        index["native.memory.byAgent"] = { text, _ in text.native_memory_byAgent }
+        index["native.memory.byPerson"] = { text, _ in text.native_memory_byPerson }
+        index["native.memory.entityFailed"] = { text, _ in text.native_memory_entityFailed }
+        index["native.memory.entityGone"] = { text, _ in text.native_memory_entityGone }
+        index["native.memory.disabled"] = { text, _ in text.native_memory_disabled }
+        index["native.files.title"] = { text, _ in text.native_files_title }
+        index["native.files.loading"] = { text, _ in text.native_files_loading }
+        index["native.files.empty"] = { text, _ in text.native_files_empty }
+        index["native.files.emptyDetail"] = { text, _ in text.native_files_emptyDetail }
+        index["native.files.readOnly"] = { text, _ in text.native_files_readOnly }
+        index["native.files.policy"] = { text, _ in text.native_files_policy }
+        index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
+        index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
+        index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
     }
 }

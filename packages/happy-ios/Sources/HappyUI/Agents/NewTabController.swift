@@ -79,6 +79,9 @@ final class NewTabController {
         if kinds.contains(WidgetRows.placeKind) { places.insert(.widgets) }
         if kinds.contains("artifacts") { places.insert(.artifacts) }
         if kinds.contains("feed") { places.insert(.activity) }
+        if kinds.contains("handbook") { places.insert(.handbook) }
+        if kinds.contains("memory") { places.insert(.memory) }
+        if kinds.contains("files") { places.insert(.files) }
         view.placesAvailable = places
         // A Start remembered on a server without messaging is a thread here;
         // what is remembered stays as it was.
@@ -213,6 +216,9 @@ final class NewTabController {
         case .widgets: WidgetsViewController(session: session)
         case .artifacts: ArtifactsViewController(session: session)
         case .activity: FeedViewController(session: session)
+        case .handbook: HandbookViewController(session: session)
+        case .memory: MemoryViewController(session: session)
+        case .files: FilesViewController(session: session)
         }
         host.view.endEditing(true)
         ComposeNavigation.replace(host, with: screen)

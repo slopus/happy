@@ -28,7 +28,7 @@ import UIKit
 /// with more beyond it. A switch of Start puts it back at its top.
 final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITableViewDelegate, UIScrollViewDelegate {
     enum Place: CaseIterable {
-        case spaces, plugins, automations, widgets, artifacts, activity
+        case spaces, plugins, automations, widgets, artifacts, activity, handbook, memory, files
     }
 
     /// The Start picked: the slot and the row follow it.
@@ -189,6 +189,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .widgets: .tickets
         case .artifacts: .cloudVariation
         case .activity: .llama
+        case .handbook: .wand
+        case .memory: .alienMonster
+        case .files: .closedLock
         }
     }
 
@@ -208,6 +211,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .widgets: Strings.NewTab.widgets
         case .artifacts: Strings.NewTab.artifacts
         case .activity: Strings.NewTab.activity
+        case .handbook: Strings.Handbook.title
+        case .memory: Strings.Memory.title
+        case .files: Strings.Files.title
         }
     }
 
@@ -219,6 +225,9 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         case .widgets: Strings.NewTab.widgetsDetail
         case .artifacts: Strings.NewTab.artifactsDetail
         case .activity: Strings.NewTab.activityDetail
+        case .handbook: Strings.NewTab.handbookDetail
+        case .memory: Strings.NewTab.memoryDetail
+        case .files: Strings.NewTab.filesDetail
         }
     }
 

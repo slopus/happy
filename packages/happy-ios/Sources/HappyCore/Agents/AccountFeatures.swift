@@ -23,6 +23,7 @@ public struct AccountFeature: Equatable, Sendable, Codable {
 /// the last `features.updated` said.
 public struct AccountFeatures: Equatable, Sendable {
     public static let pipelines = "pipelines"
+    public static let memory = Memory.feature
     /// The event that carries the whole list, private to the person.
     public static let updated = "features.updated"
 

@@ -816,6 +816,7 @@ actor ClusterServer: AgentTransport {
             return ok(answer.body, status: answer.status)
         }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
+        if ClusterTeamPlaces.served, method == "GET", let answer = ClusterTeamPlaces.answer(path) { return ok(answer) }
         if servesHomeCards, method == "GET", path == "/v0/home-cards" { return ok(Self.homeCards) }
         if servesHomeCards, method == "GET", path == "/v0/home-cards/images/d1" {
             if ProcessInfo.processInfo.arguments.contains("-slowcardimage") { try? await Task.sleep(for: .seconds(3)) }
@@ -845,6 +846,13 @@ actor ClusterServer: AgentTransport {
             if ProcessInfo.processInfo.arguments.contains("-widgets") {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"widgets":true,"#)
             }
+            // `-places`: the server keeps a handbook, for the Handbook page.
+            if ClusterTeamPlaces.served {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"handbook":true,"#)
+            }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -862,6 +870,7 @@ actor ClusterServer: AgentTransport {
         case ("GET", "/v0/health"):
             let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
+                + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -942,6 +951,7 @@ actor ClusterServer: AgentTransport {
             // A Files vault; beside it the flagged Policy vault while it is
             // kept (`-policyvault`) and as deployed before (`-production`).
             let policy = policyVault || production ? #",{"id":"policy","type":"vault","name":"Policy","access":"read","policyVault":true}"# : ""
+            if ClusterTeamPlaces.served { return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(ClusterTeamPlaces.surfaces)]}"#) }
             return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(policy)]}"#)
         case ("GET", "/v0/config/instructions") where !production: return ok(Self.document("instructions", instructions))
         case ("GET", "/v0/config/security") where !production: return ok(Self.document("policy", security))
@@ -1309,7 +1319,48 @@ final class ClusterHarness {
             let open = arguments.firstIndex(of: "-open").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
             try? await Task.sleep(for: .seconds(1))
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
+            // `-online`: the link as a live one, so titles say what they say then, not "Connecting…".
+            if arguments.contains("-online") { session.link.want(.online) }
             switch open {
+            // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
+            // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).
+            case let open? where ["handbook", "memory", "files"].contains(open.split(separator: ":").first.map(String.init) ?? ""):
+                let parts = open.split(separator: ":", maxSplits: 1).map(String.init)
+                switch parts[0] {
+                case "handbook":
+                    let handbook = HandbookViewController(session: session)
+                    navigation.pushViewController(handbook, animated: false)
+                    guard parts.count == 2 else { break }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    handbook.open("page:\(parts[1])")
+                case "memory":
+                    if parts.count == 2 {
+                        navigation.pushViewController(MemoryEntityViewController(session: session, entityId: parts[1]), animated: false)
+                        break
+                    }
+                    let memory = MemoryViewController(session: session)
+                    navigation.pushViewController(memory, animated: false)
+                    if arguments.contains("-table") { memory.show(.table) }
+                    // `-class <id>`: the table of that class.
+                    if let kind = value("-class", in: arguments) {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        memory.pick(kind)
+                    }
+                    if let id = value("-select", in: arguments) {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        memory.graphView.select(id)
+                        if let zoom = value("-zoom", in: arguments).flatMap(Double.init) { memory.graphView.zoomOnSelection(CGFloat(zoom)) }
+                    }
+                default:
+                    let files = FilesViewController(session: session)
+                    navigation.pushViewController(files, animated: false)
+                    guard parts.count == 2 else { break }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    files.open("vault:\(parts[1])")
+                }
+            case "drawer":
+                // The phone's drawer open over home, its places listed.
+                PhoneDrawer.of(navigation)?.open(animated: false)
             case "plugins":
                 let store = PluginsViewController(session: session)
                 navigation.pushViewController(store, animated: false)

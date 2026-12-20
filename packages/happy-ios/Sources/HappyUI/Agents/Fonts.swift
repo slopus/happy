@@ -117,6 +117,10 @@ enum Glyphs {
         case "pipeline": .ionicons("git-network-outline")
         // Widgets: live cards, laid out as a grid.
         case "widgets": .ionicons("grid-outline")
+        // The team's handbook, its memory (a graph of things linked) and its files.
+        case "handbook": .ionicons("book-outline")
+        case "memory": .ionicons("share-social-outline")
+        case "files": .ionicons("folder-outline")
         default: .ionicons(name)
         }
     }

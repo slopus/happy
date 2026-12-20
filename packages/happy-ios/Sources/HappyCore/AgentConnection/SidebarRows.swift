@@ -18,14 +18,15 @@ public enum SidebarRows {
     /// server's Plugins row under Artifacts (Steve: desktop has it in Settings
     /// alone, the phones and the iPad here too). `pipelines`: its Pipelines
     /// row, directly under that. `widgets`: the Widgets page's row, under
-    /// those. `messaging`: Happy Messaging's Channels
+    /// those; then `handbook`, `memory` and `files`, the team's Handbook,
+    /// Memory and Files pages (`PlaceRows`). `messaging`: Happy Messaging's Channels
     /// and Direct messages sections (`MessagingRows`), after the places.
     /// `brought`: tasks opened here and being joined or restored
     /// (`TaskAccess`), with when: listed, live and first in Tasks, until
     /// the server says. `shares`: what was shared with the person, newest
     /// first (`Shares`), merged into Tasks' Recent by when it was shared.
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, openedSpaces: [SpaceApp.Opened] = [], plugins: Bool = false, pipelines: Bool = false,
-                            automations: Bool = false, widgets: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
+                            automations: Bool = false, widgets: Bool = false, handbook: Bool = false, memory: Bool = false, files: Bool = false, messaging: [Row] = [], brought: [String: Double] = [:], shares: [Shares.Entry] = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         // Subtasks stay out, as the person asked (§11): reached from their parent instead.
@@ -141,6 +142,9 @@ public enum SidebarRows {
         }
         // Widgets (`capabilities.widgets`): its page, which no space pins by default.
         if widgets { rows.append(WidgetRows.place()) }
+        if handbook { rows.append(PlaceRows.handbook()) }
+        if memory { rows.append(PlaceRows.memory()) }
+        if files { rows.append(PlaceRows.files()) }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         let reads = Dictionary((desktop.conversationReads ?? []).map { ($0.agentId, $0) }, uniquingKeysWith: { first, _ in first })
         // A task's mentions are its conversations' together, subtasks' too.

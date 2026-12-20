@@ -6432,4 +6432,52 @@ extension TraditionalChineseText {
         "無法變更「\(name)」的圖示。"
     }
     public var native_entityIcons_failedUnnamed: String { "無法變更圖示。" }
+    public var native_handbook_title: String { "手冊" }
+    public var native_handbook_search: String { "搜尋手冊" }
+    public var native_handbook_private: String { "私人" }
+    public var native_handbook_alwaysInContext: String { "始終在上下文中" }
+    public var native_handbook_security: String { "安全文件" }
+    public var native_handbook_unapplied: String { "未套用的變更" }
+    public var native_handbook_loading: String { "正在載入手冊…" }
+    public var native_handbook_empty: String { "手冊是空的" }
+    public var native_handbook_emptyDetail: String { "團隊關於工作方式的頁面會顯示在這裡。" }
+    public var native_handbook_noResults: String { "沒有符合的頁面" }
+    public var native_handbook_failed: String { "無法載入手冊" }
+    public var native_handbook_unavailable: String { "此伺服器沒有手冊" }
+    public var native_handbook_draft: String { "尚未套用。這是草稿。" }
+    public var native_handbook_pending: String { "此頁面的變更尚未套用。" }
+    public var native_handbook_pageEmpty: String { "此頁面還沒有內容。" }
+    public var native_handbook_pageFailed: String { "無法載入此頁面" }
+    public var native_memory_title: String { "記憶" }
+    public var native_memory_graph: String { "圖譜" }
+    public var native_memory_table: String { "表格" }
+    public var native_memory_loading: String { "正在載入記憶…" }
+    public var native_memory_empty: String { "還沒有記住任何內容" }
+    public var native_memory_emptyDetail: String { "代理了解到的團隊、成員和工作資訊會顯示在這裡。" }
+    public var native_memory_unavailable: String { "此處無法使用記憶" }
+    public var native_memory_failed: String { "無法載入記憶" }
+    public var native_memory_name: String { "名稱" }
+    public var native_memory_yes: String { "是" }
+    public var native_memory_no: String { "否" }
+    public var native_memory_noRecords: String { "還沒有記錄" }
+    public var native_memory_class: String { "類別" }
+    public var native_memory_links: String { "連結" }
+    public var native_memory_linkedFrom: String { "連結自" }
+    public var native_memory_history: String { "歷史" }
+    public var native_memory_retracted: String { "已撤回" }
+    public var native_memory_bySystem: String { "系統" }
+    public var native_memory_byAgent: String { "代理" }
+    public var native_memory_byPerson: String { "成員" }
+    public var native_memory_entityFailed: String { "無法載入此項目" }
+    public var native_memory_entityGone: String { "記憶中沒有此項目" }
+    public var native_memory_disabled: String { "已停用" }
+    public var native_files_title: String { "檔案" }
+    public var native_files_loading: String { "正在載入檔案…" }
+    public var native_files_empty: String { "還沒有保管庫" }
+    public var native_files_emptyDetail: String { "團隊存放檔案的保管庫會顯示在這裡。" }
+    public var native_files_readOnly: String { "唯讀" }
+    public var native_files_policy: String { "政策" }
+    public var native_newTab_handbookDetail: String { "了解這裡的工作方式" }
+    public var native_newTab_memoryDetail: String { "查看團隊記住的內容" }
+    public var native_newTab_filesDetail: String { "瀏覽團隊的保管庫" }
 }

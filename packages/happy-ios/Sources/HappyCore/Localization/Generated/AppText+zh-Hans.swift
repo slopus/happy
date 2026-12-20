@@ -6432,4 +6432,52 @@ extension SimplifiedChineseText {
         "无法更改“\(name)”的图标。"
     }
     public var native_entityIcons_failedUnnamed: String { "无法更改图标。" }
+    public var native_handbook_title: String { "手册" }
+    public var native_handbook_search: String { "搜索手册" }
+    public var native_handbook_private: String { "私人" }
+    public var native_handbook_alwaysInContext: String { "始终在上下文中" }
+    public var native_handbook_security: String { "安全文档" }
+    public var native_handbook_unapplied: String { "未应用的更改" }
+    public var native_handbook_loading: String { "正在加载手册…" }
+    public var native_handbook_empty: String { "手册是空的" }
+    public var native_handbook_emptyDetail: String { "团队关于工作方式的页面会显示在这里。" }
+    public var native_handbook_noResults: String { "没有匹配的页面" }
+    public var native_handbook_failed: String { "无法加载手册" }
+    public var native_handbook_unavailable: String { "此服务器没有手册" }
+    public var native_handbook_draft: String { "尚未应用。这是草稿。" }
+    public var native_handbook_pending: String { "此页面的更改尚未应用。" }
+    public var native_handbook_pageEmpty: String { "此页面还没有内容。" }
+    public var native_handbook_pageFailed: String { "无法加载此页面" }
+    public var native_memory_title: String { "记忆" }
+    public var native_memory_graph: String { "图谱" }
+    public var native_memory_table: String { "表格" }
+    public var native_memory_loading: String { "正在加载记忆…" }
+    public var native_memory_empty: String { "还没有记住任何内容" }
+    public var native_memory_emptyDetail: String { "智能体了解到的团队、成员和工作信息会显示在这里。" }
+    public var native_memory_unavailable: String { "此处无法使用记忆" }
+    public var native_memory_failed: String { "无法加载记忆" }
+    public var native_memory_name: String { "名称" }
+    public var native_memory_yes: String { "是" }
+    public var native_memory_no: String { "否" }
+    public var native_memory_noRecords: String { "还没有记录" }
+    public var native_memory_class: String { "类" }
+    public var native_memory_links: String { "链接" }
+    public var native_memory_linkedFrom: String { "链接自" }
+    public var native_memory_history: String { "历史" }
+    public var native_memory_retracted: String { "已撤回" }
+    public var native_memory_bySystem: String { "系统" }
+    public var native_memory_byAgent: String { "智能体" }
+    public var native_memory_byPerson: String { "成员" }
+    public var native_memory_entityFailed: String { "无法加载此条目" }
+    public var native_memory_entityGone: String { "记忆中没有此条目" }
+    public var native_memory_disabled: String { "已停用" }
+    public var native_files_title: String { "文件" }
+    public var native_files_loading: String { "正在加载文件…" }
+    public var native_files_empty: String { "还没有保管库" }
+    public var native_files_emptyDetail: String { "团队存放文件的保管库会显示在这里。" }
+    public var native_files_readOnly: String { "只读" }
+    public var native_files_policy: String { "策略" }
+    public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
+    public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
+    public var native_newTab_filesDetail: String { "浏览团队的保管库" }
 }

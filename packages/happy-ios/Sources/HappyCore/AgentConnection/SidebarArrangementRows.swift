@@ -75,6 +75,9 @@ public enum SidebarArrangementRows {
         case "automations": return "nav:automations"
         case "pipelines": return "nav:pipelines"
         case "widgets": return Widget.navItem
+        case "handbook": return Handbook.navItem
+        case "memory": return Memory.navItem
+        case "files": return Files.navItem
         // A widget, drawn as its live card (`widgetRows`).
         case WidgetRows.kind: return row.targetId.map(Widget.item)
         default: return nil
