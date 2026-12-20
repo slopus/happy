@@ -300,7 +300,7 @@ export const DEFAULT_DARK_HTML_RENDER_THEME: HtmlRenderTheme = {
 };
 
 const BASE_CSS = [
-  'html,body{margin:0;padding:0;background:transparent;color:var(--foreground);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;overscroll-behavior:none;}',
+  'html,body{margin:0;padding:0;background:transparent;color:var(--foreground);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;}',
   'html{padding:4px;box-sizing:border-box;}',
   '*,*::before,*::after{box-sizing:border-box;}',
   'img,svg,canvas{max-width:100%;}',

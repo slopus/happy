@@ -109,6 +109,8 @@ describe('htmlRender wire protocol', () => {
     expect(first).toContain('id="paws-theme"');
     expect(first).toContain('id="paws-html-render-bootstrap"');
     expect(first).toContain('name="viewport"');
+    // Never set overscroll-behavior:none on the iframe root — it blocks wheel scroll chaining to the parent chat list.
+    expect(first).not.toContain('overscroll-behavior:none');
 
     const second = injectHtmlRenderBootstrap(first, {
       theme: DEFAULT_DARK_HTML_RENDER_THEME,
