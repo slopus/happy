@@ -186,7 +186,12 @@ const SidebarNavigatorContent = React.memo(() => {
                 } : {})}
                 {...(fixedRail ? {
                     // Only hovering pointers reveal the panel; touch uses the pin control.
-                    onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') setLeftSidebarHovered(true); },
+                    onPointerEnter: (event: React.PointerEvent) => {
+                        if (event.pointerType === 'touch') return;
+                        const target = event.target as HTMLElement | null;
+                        if (target?.closest?.('[data-testid="sidebar-usage-rail-footer"]')) return;
+                        setLeftSidebarHovered(true);
+                    },
                     onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') setLeftSidebarHovered(false); },
                     onFocus: (event: React.FocusEvent<HTMLElement>) => {
                         if (event.target.matches(':focus-visible')) setLeftSidebarFocused(true);
