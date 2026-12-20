@@ -79,9 +79,22 @@ vi.mock('@/components/DesktopReadingWidth', async () => {
 });
 vi.mock('@/components/MessageComposer', async () => {
     const ReactModule = await import('react');
-    const MessageComposer = ReactModule.forwardRef((props: any, _ref: any) => (
-        <div data-testid="composer-input-panel">{props.contextContent}</div>
-    ));
+    const { DesktopReadingWidthContext } = await import('@/components/DesktopReadingWidth');
+    const MessageComposer = ReactModule.forwardRef((props: any, _ref: any) => {
+        const readingWidth = ReactModule.useContext(DesktopReadingWidthContext);
+        return (
+            <div
+                data-testid="composer-input-panel"
+                data-horizontal-padding={props.horizontalPadding === undefined ? '' : String(props.horizontalPadding)}
+                data-compact={props.compact === undefined ? '' : String(props.compact)}
+                data-max-input-height={props.maxInputHeight === undefined ? '' : String(props.maxInputHeight)}
+                data-max-context-height={props.maxContextHeight === undefined ? '' : String(props.maxContextHeight)}
+                data-reading-width={String(readingWidth)}
+            >
+                {props.contextContent}
+            </div>
+        );
+    });
     return { MessageComposer };
 });
 vi.mock('@/sync/sideChatSession', async () => {
@@ -739,5 +752,67 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         await act(async () => { closeBtn.click(); });
         expect(document.querySelector('[data-testid="subagent-body-sub-2"]')).toBeNull();
         expect(document.querySelector('[data-testid="delegated-body-rev-1"]')).not.toBeNull();
+    });
+
+    it('aligns SideChatDraftView composer padding, bottom inset, reading width, and maxInputHeight with SessionView while keeping narrow compact mode', () => {
+        mocks.sessions['parent-align'] = makeSession('parent-align');
+        act(() => {
+            useSideChatWorkspaceStore.getState().openNewDraft('parent-align', { agent: 'codex', title: 'Align Draft' });
+        });
+
+        const renderStage = (stageWidth: number, stageHeight: number, composerBottomInset = 0) => (
+            <SideChatSplitStage
+                parentRootSessionId="parent-align"
+                parentExecutionSessionId="parent-align"
+                parentConversationSessionIds={['parent-align']}
+                parentSession={mocks.sessions['parent-align']}
+                visible
+                active
+                fuseMainHeader
+                canShowFilePanel
+                composerBottomInset={composerBottomInset}
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`live-${id}`}>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={stageWidth}
+                stageHeight={stageHeight}
+                onMainPaneRectChange={vi.fn()}
+                onCollapseSplit={vi.fn()}
+            />
+        );
+
+        // 1. Standard wide/tall desktop split (side pane >= 420 wide and body >= 760 tall)
+        act(() => root.render(renderStage(1400, 900, 0)));
+        let shell = document.querySelector('[data-testid="sidechat-draft-composer-shell"]') as HTMLDivElement;
+        let composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        const sideBody = document.querySelector('[data-testid="sidechat-workspace"]') as HTMLDivElement;
+        const wideSideWidth = Number.parseFloat(sideBody.style.width);
+        expect(wideSideWidth).toBeGreaterThanOrEqual(420);
+        expect(shell.style.paddingBottom).toBe('8px');
+        expect(composer.getAttribute('data-horizontal-padding')).toBe('12');
+        expect(composer.getAttribute('data-compact')).toBe('false');
+        expect(composer.getAttribute('data-max-input-height')).toBe('');
+        expect(composer.getAttribute('data-max-context-height')).toBe('');
+        expect(composer.getAttribute('data-reading-width')).toBe(String(wideSideWidth));
+
+        // 2. Narrow side pane (< 420 wide) preserves compact=true and forwards safe-area bottom inset
+        act(() => root.render(renderStage(800, 900, 12)));
+        shell = document.querySelector('[data-testid="sidechat-draft-composer-shell"]') as HTMLDivElement;
+        composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        const narrowSideWidth = Number.parseFloat((document.querySelector('[data-testid="sidechat-workspace"]') as HTMLDivElement).style.width);
+        expect(narrowSideWidth).toBeLessThan(420);
+        expect(shell.style.paddingBottom).toBe('20px');
+        expect(composer.getAttribute('data-horizontal-padding')).toBe('12');
+        expect(composer.getAttribute('data-compact')).toBe('true');
+        expect(composer.getAttribute('data-reading-width')).toBe(String(narrowSideWidth));
+
+        // 3. Short split pane (< 760 body height) applies the exact SessionView short-pane height formula
+        act(() => root.render(renderStage(1400, 448, 0)));
+        composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        // bodyHeight = 448 - 48 (PANE_HEADER_HEIGHT) = 400 -> floor(400 * 0.28) = 112, floor(400 * 0.18) = 72
+        expect(composer.getAttribute('data-compact')).toBe('false');
+        expect(composer.getAttribute('data-max-input-height')).toBe('112');
+        expect(composer.getAttribute('data-max-context-height')).toBe('72');
     });
 });

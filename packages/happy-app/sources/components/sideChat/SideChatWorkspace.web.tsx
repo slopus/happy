@@ -50,6 +50,11 @@ import { MessageComposer, type MessageComposerHandle } from '@/components/Messag
 import { useDictatingSplitTabIds } from '@/voice/dictatingSplitTabRegistry';
 import { DesktopReadingWidthContext } from '@/components/DesktopReadingWidth';
 import {
+    COMPOSER_DEFAULT_WEB_READING_WIDTH,
+    getDesktopComposerLayout,
+    resolveSessionReadingWidth,
+} from '@/components/composerLayout';
+import {
     annotationDraftStore,
     listAnnotationStorageSessionIds,
     useMessageAnnotations,
@@ -420,6 +425,26 @@ function SideChatLauncherView({
     );
 }
 
+function useWebWindowWidth(): number {
+    const [width, setWidth] = React.useState<number>(() => (
+        typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0
+            ? window.innerWidth
+            : 1280
+    ));
+    React.useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onResize = () => {
+            if (Number.isFinite(window.innerWidth) && window.innerWidth > 0) {
+                setWidth(current => (current === window.innerWidth ? current : window.innerWidth));
+            }
+        };
+        onResize();
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+    return width;
+}
+
 function SideChatDraftView({
     parentRootSessionId,
     parentExecutionSessionId,
@@ -427,6 +452,9 @@ function SideChatDraftView({
     parentSession,
     tab,
     active,
+    composerBottomInset = 0,
+    paneWidth,
+    paneHeight,
     onTransferAnnotationsToTarget,
     onReturnAnnotationsToParent,
 }: {
@@ -436,11 +464,15 @@ function SideChatDraftView({
     parentSession: Session;
     tab: SideChatDraftTab;
     active: boolean;
+    composerBottomInset?: number;
+    paneWidth?: number;
+    paneHeight?: number;
     onTransferAnnotationsToTarget: SideChatWorkspaceProps['onTransferAnnotationsToTarget'];
     onReturnAnnotationsToParent?: SideChatWorkspaceProps['onReturnAnnotationsToParent'];
 }) {
     const { theme } = useUnistyles();
     const c = theme.colors;
+    const windowWidth = useWebWindowWidth();
     const activeDrag = useActiveAnnotationDrag();
     const [dragOver, setDragOver] = React.useState(false);
     const [paneSize, setPaneSize] = React.useState({ width: 0, height: 0 });
@@ -585,7 +617,7 @@ function SideChatDraftView({
         updateDraft,
     ]);
 
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
         const el = dropRef.current;
         if (!el) return;
         const updateSize = () => {
@@ -1362,13 +1394,24 @@ function SideChatDraftView({
         updateDraft,
     ]);
 
-    const compactDraftComposer = paneSize.width > 0 && paneSize.width < 420;
-    const maxInputHeight = paneSize.height > 0
-        ? Math.max(48, Math.min(240, Math.floor(paneSize.height * 0.28)))
-        : 220;
-    const maxContextHeight = paneSize.height > 0
-        ? Math.max(44, Math.min(140, Math.floor(paneSize.height * 0.18)))
-        : 140;
+    const effectivePaneWidth = paneWidth !== undefined && paneWidth > 0 ? paneWidth : paneSize.width;
+    const effectivePaneHeight = paneHeight !== undefined && paneHeight > 0 ? paneHeight : paneSize.height;
+    const composerLayout = getDesktopComposerLayout({
+        isWeb: true,
+        isTablet: true,
+        windowWidth,
+        paneWidth: effectivePaneWidth,
+        paneHeight: effectivePaneHeight,
+        secondaryPane: true,
+        safeAreaBottom: composerBottomInset,
+    });
+    const draftReadingWidth = resolveSessionReadingWidth({
+        fullWidth: true,
+        paneWidth: effectivePaneWidth,
+        dreamskin: false,
+        desktopReadingWidth: COMPOSER_DEFAULT_WEB_READING_WIDTH,
+        defaultMaxWidth: COMPOSER_DEFAULT_WEB_READING_WIDTH,
+    });
 
     return (
         <div
@@ -1593,8 +1636,17 @@ function SideChatDraftView({
 
             {/* Reuse the real main-session MessageComposer (DreamSkin frosted surface, real AnnotationComposer
                 inside the composer card with bi-directional drag, and real SessionComposerModeSelector!). */}
-            <div style={{ width: '100%', minWidth: 0, flexShrink: 0 }}>
-                <DesktopReadingWidthContext.Provider value={paneSize.width || 720}>
+            <div
+                data-testid="sidechat-draft-composer-shell"
+                style={{
+                    width: '100%',
+                    minWidth: 0,
+                    flexShrink: 0,
+                    boxSizing: 'border-box',
+                    paddingBottom: composerLayout.bottomInset,
+                }}
+            >
+                <DesktopReadingWidthContext.Provider value={draftReadingWidth}>
                     <MessageComposer
                         ref={composerInputRef}
                         mode="session"
@@ -1606,9 +1658,10 @@ function SideChatDraftView({
                         isSendDisabled={sendDisabled}
                         editable={!tab.materializing}
                         paneVisible={active}
-                        compact={compactDraftComposer}
-                        maxInputHeight={maxInputHeight}
-                        maxContextHeight={maxContextHeight}
+                        horizontalPadding={composerLayout.horizontalPadding}
+                        compact={composerLayout.compact}
+                        maxInputHeight={composerLayout.maxInputHeight}
+                        maxContextHeight={composerLayout.maxContextHeight}
                         blockSend={false}
                         hasContext={draftAnnotations.length > 0 || tab.firstTurnAccepted}
                         contextContent={
@@ -2344,6 +2397,7 @@ export function SideChatWorkspace({
     onTransferAnnotationsToTarget,
     onReturnAnnotationsToParent,
     excludedTabIds,
+    composerBottomInset = 0,
 }: SideChatWorkspaceProps) {
     const { theme } = useUnistyles();
     const c = theme.colors;
@@ -2795,6 +2849,7 @@ export function SideChatWorkspace({
                                     parentSession={parentSession}
                                     tab={tab}
                                     active={active && isCurrent}
+                                    composerBottomInset={composerBottomInset}
                                     onTransferAnnotationsToTarget={onTransferAnnotationsToTarget}
                                     onReturnAnnotationsToParent={onReturnAnnotationsToParent}
                                 />
@@ -3013,6 +3068,7 @@ export function SideChatSplitStage({
     renderSubagentPane,
     resolveSubagentTabMeta,
     onCollapseSplit,
+    composerBottomInset = 0,
 }: SideChatSplitStageProps) {
     const stageVisible = visible !== false;
     const effectiveActive = active && stageVisible;
@@ -4797,6 +4853,9 @@ export function SideChatSplitStage({
                                         parentSession={parentSession}
                                         tab={tab}
                                         active={isBodyActive}
+                                        composerBottomInset={composerBottomInset}
+                                        paneWidth={bodyWidth}
+                                        paneHeight={bodyHeight}
                                         onTransferAnnotationsToTarget={onTransferAnnotationsToTarget}
                                         onReturnAnnotationsToParent={onReturnAnnotationsToParent}
                                     />

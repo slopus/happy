@@ -518,4 +518,22 @@ describe('MessageComposer unified context entry', () => {
         expect(String(onPersistedDraftChange.mock.calls.at(-1)?.[0])).toContain('\u0000paws-literal-draft-v1:');
     });
 
+    it('applies explicit horizontalPadding to the outer composer container and aligns autocomplete overlay padding', () => {
+        mocks.suggestions = [{ key: 'compact', text: '/compact', component: () => null }];
+        mount({ mode: 'session', autocompletePrefixes: ['/'], horizontalPadding: 12 });
+        type('/c');
+        const contentNode = renderer.root.findByProps({ testID: 'message-composer-content' });
+        expect([contentNode.parent?.props.style].flat(Infinity)).toContainEqual({ paddingHorizontal: 12 });
+        expect([renderer.root.findByProps({ testID: 'composer-autocomplete-overlay' }).props.style].flat(Infinity))
+            .toContainEqual({ paddingHorizontal: 0 });
+
+        mount({ mode: 'session', autocompletePrefixes: ['/'], horizontalPadding: 8 });
+        type('/c');
+        const compactContentNode = renderer.root.findByProps({ testID: 'message-composer-content' });
+        expect([compactContentNode.parent?.props.style].flat(Infinity)).toContainEqual({ paddingHorizontal: 8 });
+        expect([renderer.root.findByProps({ testID: 'composer-autocomplete-overlay' }).props.style].flat(Infinity))
+            .toContainEqual({ paddingHorizontal: 8 });
+        mocks.suggestions = [];
+    });
+
 });

@@ -69,6 +69,8 @@ export type SideChatWorkspaceProps = {
     ) => Promise<boolean>;
     /** Tab IDs currently retained hidden in SideChatSplitStage while finalizing voice dictation (V3R3-P1-2). */
     excludedTabIds?: ReadonlySet<string>;
+    /** Host safe-area bottom inset forwarded from SessionView so draft composers align with Main Chat. */
+    composerBottomInset?: number;
 };
 
 export type SideChatSplitStageProps = SideChatWorkspaceProps & {

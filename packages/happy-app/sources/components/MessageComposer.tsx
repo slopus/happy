@@ -12,6 +12,11 @@ import type { AttachmentGalleryPresentation } from '@/utils/attachmentGalleryLay
 import { generateThumbhash } from '@/utils/thumbhash';
 import { getImagesFromClipboard } from '@/utils/pasteImages.web';
 import { useDesktopReadingWidth } from './DesktopReadingWidth';
+import {
+    COMPOSER_HORIZONTAL_PADDING_COMPACT,
+    COMPOSER_HORIZONTAL_PADDING_REGULAR,
+    getComposerHorizontalPadding,
+} from './composerLayout';
 import { MultiTextInput, KeyPressEvent, MULTI_TEXT_INPUT_FONT_SIZE, MULTI_TEXT_INPUT_LINE_HEIGHT } from './MultiTextInput';
 import { Typography } from '@/constants/Typography';
 import { hapticsLight, hapticsError } from './haptics';
@@ -167,6 +172,8 @@ interface MessageComposerProps {
     maxInputHeight?: number;
     /** Cap context-chip strip height with internal vertical scroll in short panes (V2R1-P2-8). */
     maxContextHeight?: number;
+    /** Shared outer horizontal padding aligned with SessionView and SideChatWorkspace. */
+    horizontalPadding?: number;
     /** False when the hosting split pane / tab is hidden so voice dictation stops & finalizes cleanly (V3R1-P1-3). */
     paneVisible?: boolean;
 }
@@ -583,6 +590,10 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
     const { width: screenWidth } = useWindowDimensions();
     const isEditable = props.editable ?? true;
     const effectiveCompact = props.compact ?? (screenWidth < 600);
+    const resolvedHorizontalPadding = props.horizontalPadding ?? getComposerHorizontalPadding({
+        isWeb: Platform.OS === 'web',
+        windowWidth: screenWidth,
+    });
     const disableContextPickerRef = React.useRef(Boolean(props.disableContextPicker));
     disableContextPickerRef.current = Boolean(props.disableContextPicker);
     const [hoveredAction, setHoveredAction] = React.useState<'attach' | 'send' | 'new-session' | null>(null);
@@ -1295,7 +1306,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
     return (
         <View pointerEvents={Platform.OS === 'web' ? 'box-none' : 'auto'} style={[
             styles.container,
-            { paddingHorizontal: screenWidth > 700 ? 12 : 8 }
+            { paddingHorizontal: resolvedHorizontalPadding }
         ]}>
             <View pointerEvents={Platform.OS === 'web' ? 'box-none' : 'auto'} style={[
                 styles.innerContainer,
@@ -1305,7 +1316,11 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                 {!contextOpen && !autocompleteDismissed && suggestions.length > 0 && (
                     <View ref={autocompleteOverlayRef} testID="composer-autocomplete-overlay" style={[
                         styles.autocompleteOverlay,
-                        { paddingHorizontal: screenWidth > 700 ? 0 : 8 }
+                        {
+                            paddingHorizontal: resolvedHorizontalPadding >= COMPOSER_HORIZONTAL_PADDING_REGULAR
+                                ? 0
+                                : COMPOSER_HORIZONTAL_PADDING_COMPACT,
+                        }
                     ]}>
                         <AgentInputAutocomplete
                             suggestions={suggestions.map(s => {

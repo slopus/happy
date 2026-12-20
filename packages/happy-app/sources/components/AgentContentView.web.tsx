@@ -5,6 +5,7 @@ import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import { ChatComposerOverlayContext } from './ChatComposerOverlayContext';
+import { COMPOSER_WEB_OVERLAY_BOTTOM_INSET } from './composerLayout';
 
 interface AgentContentViewProps {
     input?: React.ReactNode | null;
@@ -49,7 +50,7 @@ export const AgentContentView = React.memo(function AgentContentView({ input, co
 const styles = StyleSheet.create(() => ({
     container: { flexBasis: 0, flexGrow: 1, flexShrink: 1, minHeight: 0 },
     content: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
-    input: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: 8, zIndex: 1 },
+    input: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: COMPOSER_WEB_OVERLAY_BOTTOM_INSET, zIndex: 1 },
     placeholder: { alignItems: 'center', justifyContent: 'center', flexGrow: 1 },
     conversationPlaceholder: { alignItems: 'stretch', flexGrow: 1 },
 }));

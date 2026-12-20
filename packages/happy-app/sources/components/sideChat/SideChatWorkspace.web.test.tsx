@@ -161,7 +161,15 @@ vi.mock('@/components/MessageComposer', async () => {
         const canSend = !props.isSending && !props.isSendDisabled && (text.trim().length > 0 || Boolean(props.hasContext));
         const modeSelector = props.modeSelector;
         return (
-            <div data-testid="composer-input-panel" data-mode={props.mode} data-disable-context-picker={String(Boolean(props.disableContextPicker))}>
+            <div
+                data-testid="composer-input-panel"
+                data-mode={props.mode}
+                data-disable-context-picker={String(Boolean(props.disableContextPicker))}
+                data-horizontal-padding={props.horizontalPadding === undefined ? '' : String(props.horizontalPadding)}
+                data-compact={props.compact === undefined ? '' : String(props.compact)}
+                data-max-input-height={props.maxInputHeight === undefined ? '' : String(props.maxInputHeight)}
+                data-max-context-height={props.maxContextHeight === undefined ? '' : String(props.maxContextHeight)}
+            >
                 <div data-testid="composer-context-slot">{props.contextContent}</div>
                 <textarea
                     data-testid="session-message-input"
@@ -1392,5 +1400,38 @@ describe('SideChatWorkspace.web', () => {
         const midRefreshTab = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs.find(t => t.id === draft4.id);
         expect(midRefreshTab?.kind === 'sidechat-draft' && midRefreshTab.materializing).toBe(true);
         await act(async () => { resolveRefresh(); });
+    });
+
+    it('applies the unified bottom inset, horizontal padding, and narrow compact fallback in standalone SideChatWorkspace drafts', () => {
+        const parent = makeParentSession();
+        mocks.sessions['parent-1'] = parent;
+        act(() => {
+            useSideChatWorkspaceStore.getState().openNewDraft('parent-1', { agent: 'codex', title: 'Panel Draft' });
+        });
+        act(() => {
+            root.render(
+                <SideChatWorkspace
+                    parentRootSessionId="parent-1"
+                    parentExecutionSessionId="parent-1"
+                    parentConversationSessionIds={['parent-1']}
+                    parentSession={parent}
+                    active
+                    canShowFilePanel
+                    composerBottomInset={6}
+                    onOpenFiles={vi.fn()}
+                    onOpenCapabilities={vi.fn()}
+                    renderEmbeddedSession={(id) => <div data-testid={`embedded-${id}`} />}
+                    onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                />,
+            );
+        });
+        const shell = document.querySelector('[data-testid="sidechat-draft-composer-shell"]') as HTMLDivElement;
+        const composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        expect(shell.style.paddingBottom).toBe('14px');
+        expect(composer.getAttribute('data-horizontal-padding')).toBe('12');
+        // Unmeasured jsdom pane (0x0) safely keeps secondary-pane compact=true and uncaps height until a short pane (< 760) is measured
+        expect(composer.getAttribute('data-compact')).toBe('true');
+        expect(composer.getAttribute('data-max-input-height')).toBe('');
+        expect(composer.getAttribute('data-max-context-height')).toBe('');
     });
 });

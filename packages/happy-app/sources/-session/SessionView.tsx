@@ -89,6 +89,7 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { DesktopSkinCanvas } from '@/components/DesktopSkinCanvas';
 import { useReducedTransparency } from '@/hooks/useReducedTransparency';
 import { DesktopReadingWidthContext, useDesktopReadingWidth } from '@/components/DesktopReadingWidth';
+import { getDesktopComposerLayout, resolveSessionReadingWidth } from '@/components/composerLayout';
 import { SessionHeaderChip } from '@/components/SessionHeaderChip';
 import { SessionInfoDropdown } from '@/components/SessionInfoDropdown';
 import { PublicSessionShareDialog } from '@/components/PublicSessionShareDialog';
@@ -2691,7 +2692,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                         <Text style={{ color: theme.colors.textSecondary, fontSize: 15, marginTop: 8, textAlign: 'center', paddingHorizontal: 32 }}>{t('errors.sessionDeletedDescription')}</Text>
                     </View>
                 ) : (
-                    <DesktopReadingWidthContext.Provider value={props.fullWidth ? desktopMainWidth || layout.maxWidth : dreamskin ? desktopReadingWidth : layout.maxWidth}>
+                    <DesktopReadingWidthContext.Provider value={resolveSessionReadingWidth({
+                        fullWidth: Boolean(props.fullWidth || orcaSplitStageActive),
+                        paneWidth: desktopMainWidth,
+                        dreamskin,
+                        desktopReadingWidth,
+                        defaultMaxWidth: layout.maxWidth,
+                    })}>
                         <SessionViewLoaded
                             key={sessionId}
                             emptyState={props.emptyState}
@@ -3147,6 +3154,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                                     parentSession={session}
                                     active={showDesktopRightPanel && desktopPanelMode === 'sideChat' && isFocused && !subagentSelection}
                                     canShowFilePanel={canShowFilePanel}
+                                    composerBottomInset={safeArea.bottom}
                                     excludedTabIds={orcaSplitStageMounted && !orcaSplitStageCanOwnStage ? dictatingSideTabIds : undefined}
                                     onOpenFiles={(mode) => {
                                         setSidebarMode(mode);
@@ -3186,6 +3194,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     active={orcaSplitStageActive && isFocused}
                     fuseMainHeader={showSessionHeader}
                     canShowFilePanel={canShowFilePanel}
+                    composerBottomInset={safeArea.bottom}
                     onOpenFiles={(mode) => {
                         setSidebarMode(mode);
                         setDesktopPanelMode('files');
@@ -3490,6 +3499,7 @@ function SessionViewLoaded({
     const router = useRouter();
     const isFocused = useIsFocused();
     const safeArea = useSafeAreaInsets();
+    const { width: windowWidth } = useWindowDimensions();
     const isLandscape = useIsLandscape();
     const deviceType = useDeviceType();
     const isTablet = useIsTablet();
@@ -3504,7 +3514,17 @@ function SessionViewLoaded({
     );
     const acknowledgedCliVersions = useLocalSetting('acknowledgedCliVersions');
     const zenMode = useLocalSetting('zenMode');
-    const sessionInputHorizontalPadding = Platform.OS === 'web' || isRunningOnMac() || isTablet ? 12 : 8;
+    const composerLayout = getDesktopComposerLayout({
+        isWeb: Platform.OS === 'web',
+        isTablet,
+        isMac: isRunningOnMac(),
+        windowWidth,
+        paneWidth: desktopMainWidth,
+        paneHeight: desktopMainHeight,
+        secondaryPane,
+        safeAreaBottom: safeArea.bottom,
+    });
+    const sessionInputHorizontalPadding = composerLayout.horizontalPadding;
 
     // Check if CLI version is outdated and not already acknowledged
     const cliVersion = session.metadata?.version;
@@ -4345,21 +4365,10 @@ function SessionViewLoaded({
             alwaysShowContextSize={alwaysShowContextSize}
             zenMode={zenMode}
             paneVisible={composerVisible && isFocused}
-            maxInputHeight={
-                Platform.OS === 'web' && desktopMainHeight > 0 && desktopMainHeight < 760
-                    ? Math.max(48, Math.min(260, Math.floor(desktopMainHeight * 0.28)))
-                    : undefined
-            }
-            maxContextHeight={
-                Platform.OS === 'web' && desktopMainHeight > 0 && desktopMainHeight < 760
-                    ? Math.max(44, Math.min(140, Math.floor(desktopMainHeight * 0.18)))
-                    : undefined
-            }
-            compact={
-                secondaryPane
-                    ? (desktopMainWidth > 0 ? desktopMainWidth < 420 : true)
-                    : (Platform.OS === 'web' && isTablet && desktopMainWidth > 0 ? desktopMainWidth < 420 : undefined)
-            }
+            horizontalPadding={composerLayout.horizontalPadding}
+            maxInputHeight={composerLayout.maxInputHeight}
+            maxContextHeight={composerLayout.maxContextHeight}
+            compact={composerLayout.compact}
             permissionSelector={discussing ? undefined : agentComposer?.permissionSelector ?? permissionSelector}
             modeSelector={agentComposer?.modeSelector ?? modeSelector}
             directorySelector={directorySelector}

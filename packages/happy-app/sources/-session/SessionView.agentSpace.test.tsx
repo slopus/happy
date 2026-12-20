@@ -2526,6 +2526,56 @@ describe('SessionView Agent-space boundary', () => {
         });
         const mainStyle = [renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean);
         expect(mainStyle).toContainEqual(expect.objectContaining({ borderRadius: 20, top: 0, height: 800 }));
+        expect(renderer.root.findByType('SideChatSplitStage').props.composerBottomInset).toBe(0);
+        expect(renderer.root.findByType('MessageComposer').props).toMatchObject({
+            horizontalPadding: 12,
+            compact: false,
+            maxInputHeight: undefined,
+            maxContextHeight: undefined,
+        });
+
+        // 3b. Wide split Main pane (> 800px) fills its pane width just like Side Chat, and short panes share maxInputHeight/maxContextHeight
+        act(() => {
+            renderer.root.findByType('SideChatSplitStage').props.onMainPaneRectChange({
+                visible: true,
+                paneId: 'pane-main',
+                x: 0,
+                y: 0,
+                width: 920,
+                height: 400,
+                fusedHeader: true,
+                canSplitMore: true,
+                isMaximized: false,
+                isCollapseHost: false,
+            });
+        });
+        expect(renderer.root.findByType('MessageComposer').props).toMatchObject({
+            horizontalPadding: 12,
+            compact: false,
+            maxInputHeight: 112,
+            maxContextHeight: 72,
+        });
+        const centeredInputContainer = renderer.root
+            .findByType(MessageStagingQueueView)
+            .parent;
+        expect(centeredInputContainer?.props.style).toEqual(expect.objectContaining({ maxWidth: 920 }));
+        expect(centeredInputContainer?.parent?.props.style).toEqual(expect.objectContaining({ paddingHorizontal: 12 }));
+
+        // Restore tall Main pane dimensions before subagent assertions
+        act(() => {
+            renderer.root.findByType('SideChatSplitStage').props.onMainPaneRectChange({
+                visible: true,
+                paneId: 'pane-main',
+                x: 0,
+                y: 0,
+                width: 700,
+                height: 800,
+                fusedHeader: true,
+                canSplitMore: true,
+                isMaximized: false,
+                isCollapseHost: false,
+            });
+        });
 
         // 4. Opening native subagents & delegated tasks routes into Orca Split Stage (keeping it mounted and auto-splitting 2nd pane)
         const { listLeaves } = await import('@/components/sideChat/splitPaneTree');
