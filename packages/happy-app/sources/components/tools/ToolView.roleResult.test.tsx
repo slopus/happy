@@ -28,7 +28,7 @@ vi.mock('@/hooks/useElapsedTime', () => ({ useElapsedTime: () => 1 }));
 vi.mock('@/hooks/useOpenSessionFile', () => ({ useOpenSessionFile: () => vi.fn() }));
 vi.mock('@/utils/toolDisplay', () => ({
     getTerminalToolCommand: () => null, isInlineAudioFileTool: () => false,
-    isInlineImageFileTool: () => false, isInlineVideoFileTool: () => false, shouldRenderToolCardHeader: () => true,
+    isInlineImageFileTool: () => false, isInlineVideoFileTool: () => false, isInlineHtmlRenderTool: () => false, shouldRenderToolCardHeader: () => true,
 }));
 vi.mock('./views/_all', () => ({ getToolViewComponent: () => null }));
 vi.mock('./views/MCPToolView', () => ({ formatMCPTitle: () => 'Manage roles' }));

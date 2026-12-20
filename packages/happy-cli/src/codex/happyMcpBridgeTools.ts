@@ -18,8 +18,18 @@ import { PROJECT_CANVAS_MCP_TOOLS, projectCanvasMcpCall, registerProjectCanvasTo
 import { registerMotionProjectContextTool } from '@/modules/motionWorkbench/contextTools';
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools } from '@/continuation/portableContextTools';
 import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools } from '@/daemon/scheduledTasks/mcpTools';
+import {
+  HTML_PREVIEW_TOOL_NAME,
+  HTML_RENDER_COLUMN_WIDTH,
+  HTML_RENDER_LAYOUT_GUIDE,
+  HTML_RENDER_MAX_HEIGHT,
+  HTML_RENDER_MAX_TITLE_LENGTH,
+  HTML_RENDER_MIN_HEIGHT,
+  HTML_RENDER_THEME_GUIDE,
+  HTML_RENDER_TOOL_NAME,
+} from '@slopus/happy-wire';
 
-export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, ...SCHEDULED_TASK_MCP_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview'] as const;
+export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, ...SCHEDULED_TASK_MCP_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview', HTML_PREVIEW_TOOL_NAME, HTML_RENDER_TOOL_NAME] as const;
 
 type HappyMcpBridgeToolName = typeof HAPPY_MCP_BRIDGE_TOOL_NAMES[number];
 
@@ -234,5 +244,57 @@ export function registerHappyBridgeTools(
       inputSchema: { previewId: z.string().uuid() },
     },
     async (args) => forwardHappyToolCall('close_preview', { previewId: args.previewId }, ensureHttpClient, 'Failed to close preview')
+  );
+
+  server.registerTool(
+    HTML_PREVIEW_TOOL_NAME,
+    {
+      description: `Inspect a self-contained HTML page before html_render. Returns PNG screenshot, contentHeight, heights, console output, and missingImages. ${HTML_RENDER_LAYOUT_GUIDE}`,
+      title: 'Preview Inline HTML',
+      inputSchema: {
+        html: z.string().min(1).max(10_000_000).optional(),
+        path: z.string().min(1).optional(),
+        width: z.number().int().min(240).max(1600).optional().describe(`Viewport width (default ${HTML_RENDER_COLUMN_WIDTH}).`),
+        appearance: z.enum(['light', 'dark']).optional(),
+      },
+    },
+    async (args) => forwardHappyToolCall(
+      HTML_PREVIEW_TOOL_NAME,
+      {
+        ...(args.html !== undefined ? { html: args.html } : {}),
+        ...(args.path !== undefined ? { path: args.path } : {}),
+        ...(args.width !== undefined ? { width: args.width } : {}),
+        ...(args.appearance !== undefined ? { appearance: args.appearance } : {}),
+      },
+      ensureHttpClient,
+      'Failed to preview HTML',
+    )
+  );
+
+  server.registerTool(
+    HTML_RENDER_TOOL_NAME,
+    {
+      description: `Render a self-contained HTML page inline directly above your final reply. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
+      title: 'Render Inline HTML',
+      inputSchema: {
+        html: z.string().min(1).max(10_000_000).optional(),
+        path: z.string().min(1).optional(),
+        title: z.string().trim().min(1).max(HTML_RENDER_MAX_TITLE_LENGTH),
+        height: z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT),
+        heights: z.array(z.tuple([z.number().int().min(1).max(10_000), z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT)])).max(24).optional(),
+      },
+    },
+    async (args) => forwardHappyToolCall(
+      HTML_RENDER_TOOL_NAME,
+      {
+        ...(args.html !== undefined ? { html: args.html } : {}),
+        ...(args.path !== undefined ? { path: args.path } : {}),
+        title: args.title,
+        height: args.height,
+        ...(args.heights !== undefined ? { heights: args.heights } : {}),
+      },
+      ensureHttpClient,
+      'Failed to render HTML',
+    )
   );
 }

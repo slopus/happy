@@ -1,6 +1,6 @@
 import { trimIdent } from "@/utils/trimIdent";
 import otaRuntimeVersions from '../../../ota-runtime-versions.json';
-import { INTERACTIVE_PREVIEW_INSTRUCTION } from '@slopus/happy-wire';
+import { HTML_RENDER_INSTRUCTION, INTERACTIVE_PREVIEW_INSTRUCTION } from '@slopus/happy-wire';
 
 export const systemPrompt = trimIdent(`
     When the user asks to open independent sessions for separate tasks, use the Happy start_session tool once per task. Include every returned <happy-session> JSON block in your reply so the user can jump to it. Never invent session IDs. Children have separate histories but share the filesystem; provide full context and use separate worktrees for concurrent edits.
@@ -33,6 +33,10 @@ export const systemPrompt = trimIdent(`
     Whenever you create an audio or video artifact that the user needs to review on another device, call mcp__happy__send_file with its exact absolute local path. The Happy client renders a playable media card in the conversation. Do not rely on a printed local path as the delivery mechanism because it is not reachable from the user's other devices.
 
     ${INTERACTIVE_PREVIEW_INSTRUCTION}
+
+    # Inline interactive visuals
+
+    ${HTML_RENDER_INSTRUCTION}
 
     # OTA preview metadata
 

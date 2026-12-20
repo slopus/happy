@@ -1913,6 +1913,19 @@ export const en = {
         expiresAt: 'Expires at',
     },
 
+    htmlRender: {
+        title: 'Interactive visual',
+        loading: 'Loading interactive visual…',
+        loadFailed: ({ title }: { title: string }) => `Unable to load "${title}"`,
+        retry: 'Retry',
+        fullscreen: 'Open full screen',
+        closeFullscreen: 'Close full screen',
+        scrollHint: 'Open full screen to scroll and inspect',
+        openExternalTitle: 'Open external link?',
+        openExternalConfirm: 'Open',
+        openExternalCancel: 'Cancel',
+    },
+
 
     settingsSkills: {
         title: 'Skills',

@@ -1850,6 +1850,19 @@ export const zhHans: TranslationStructure = {
         open: '打开预览', copy: '复制预览链接', expiresAt: '失效时间',
     },
 
+    htmlRender: {
+        title: '交互式视觉卡片',
+        loading: '正在加载交互视图…',
+        loadFailed: ({ title }: { title: string }) => `无法加载「${title}」`,
+        retry: '重试',
+        fullscreen: '全屏查看',
+        closeFullscreen: '关闭全屏',
+        scrollHint: '全屏查看完整内容与滚动',
+        openExternalTitle: '打开外部链接？',
+        openExternalConfirm: '打开',
+        openExternalCancel: '取消',
+    },
+
 
     settingsSkills: {
         title: 'Skills 预览',

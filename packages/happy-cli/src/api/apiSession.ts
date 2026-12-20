@@ -39,7 +39,7 @@ import { registerCommonHandlers } from '../modules/common/registerCommonHandlers
 import { registerGoalBoardHandlers } from '../modules/goalBoard/registerGoalBoardHandlers';
 import { calculateCost } from '@/utils/pricing';
 import { shouldReconnect } from '@/utils/lidState';
-import { createEnvelope, type InteractivePreviewEvent, type SessionEnvelope, type SessionTurnEndStatus } from '@slopus/happy-wire';
+import { createEnvelope, type HtmlRenderEvent, type InteractivePreviewEvent, type SessionEnvelope, type SessionTurnEndStatus } from '@slopus/happy-wire';
 import {
     closeClaudeTurnWithStatus,
     mapClaudeLogMessageToSessionEnvelopes,
@@ -1220,6 +1220,24 @@ export class ApiSessionClient extends EventEmitter {
 
     reportInteractivePreview(preview: InteractivePreviewEvent): void {
         this.sendSessionProtocolMessage(createEnvelope('agent', { t: 'interactive-preview', preview }));
+    }
+
+    async uploadHtmlRenderAttachment(bytes: Uint8Array, fileName: string): Promise<{ ref: string; size: number }> {
+        const key = await this.getBlobKey();
+        const encrypted = encryptBlob(bytes, key);
+        const descriptor = await requestAttachmentUpload(
+            configuration.serverUrl,
+            this.token,
+            this.sessionId,
+            fileName,
+            encrypted.length,
+        );
+        await uploadEncryptedBlob(descriptor, encrypted, this.token);
+        return { ref: descriptor.ref, size: bytes.byteLength };
+    }
+
+    reportHtmlRender(htmlRender: HtmlRenderEvent): void {
+        this.sendSessionProtocolMessage(createEnvelope('agent', { t: 'html-render', htmlRender }));
     }
 
     async publishInteractivePreview(workspace: ResolvedPreviewWorkspace) {

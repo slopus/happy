@@ -25,6 +25,20 @@ import { fetchFinanceChart } from "@/finance/financeChart";
 import { PreviewWorkspaceRegistry } from "@/previews/previewWorkspace";
 import { startCloudflarePreview } from '@/previews/cloudflarePreview';
 import { SessionPreviewSlots, type SessionPreviewStatus } from '@/previews/sessionPreviewSlots';
+import { prepareHtmlRender } from '@/htmlRender/prepareHtmlRender';
+import { previewHtmlRender, type HtmlPreviewResult } from '@/htmlRender/previewHtmlRender';
+import {
+    clampHtmlRenderHeight,
+    HTML_PREVIEW_TOOL_NAME,
+    HTML_RENDER_COLUMN_WIDTH,
+    HTML_RENDER_LAYOUT_GUIDE,
+    HTML_RENDER_MAX_HEIGHT,
+    HTML_RENDER_MAX_TITLE_LENGTH,
+    HTML_RENDER_MIN_HEIGHT,
+    HTML_RENDER_THEME_GUIDE,
+    HTML_RENDER_TOOL_NAME,
+    type HtmlRenderEvent,
+} from '@slopus/happy-wire';
 
 import {
     callDaemonMotionProjectContext,
@@ -98,6 +112,19 @@ type HappyMcpHandlers = {
     publishPreview: (previewId: string, mode?: 'tunnel' | 'hosted') => Promise<{ success: boolean; url?: string; expiresAt?: number; provider?: 'cloudflare'; mode?: 'tunnel' | 'hosted'; lifetime?: string; error?: string }>;
     listPreviews: () => Promise<SessionPreviewStatus>;
     closePreview: (previewId: string) => Promise<{ success: boolean; status: SessionPreviewStatus; error?: string }>;
+    htmlPreview: (input: {
+        html?: string;
+        path?: string;
+        width?: number;
+        appearance?: 'light' | 'dark';
+    }) => Promise<{ success: boolean; result?: HtmlPreviewResult; error?: string }>;
+    htmlRender: (input: {
+        html?: string;
+        path?: string;
+        title: string;
+        height: number;
+        heights?: Array<[number, number]>;
+    }) => Promise<{ success: boolean; htmlRender?: HtmlRenderEvent; error?: string }>;
 };
 
 type SendImageInput = {
@@ -448,6 +475,73 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
             : { content: [{ type: 'text', text: `Failed to close preview: ${response.error}` }], isError: true };
     });
 
+    mcp.registerTool(HTML_PREVIEW_TOOL_NAME, {
+        description: `Inspect a self-contained HTML page before html_render. Returns PNG screenshot, measured contentHeight, multi-breakpoint heights, console output, and missing images. Self-contained: inline <style> and <script>; local absolute image paths are safely inlined. ${HTML_RENDER_LAYOUT_GUIDE}`,
+        title: 'Preview Inline HTML',
+        inputSchema: {
+            html: z.string().min(1).max(10_000_000).optional().describe('Full self-contained HTML document starting with <!doctype html> or <html>.'),
+            path: z.string().min(1).optional().describe('Absolute path to a local .html document.'),
+            width: z.number().int().min(240).max(1600).optional().describe(`Viewport CSS width (default ${HTML_RENDER_COLUMN_WIDTH}, use ~375 for phones).`),
+            appearance: z.enum(['light', 'dark']).optional().describe('Preview color scheme (default light).'),
+        },
+    }, async (args) => {
+        const response = await handlers.htmlPreview(args);
+        if (!response.success || !response.result) {
+            return { content: [{ type: 'text', text: `Failed to preview HTML: ${response.error || 'Unknown error'}` }], isError: true };
+        }
+        const res = response.result;
+        if (!res.available) {
+            return {
+                content: [{
+                    type: 'text',
+                    text: JSON.stringify({ available: false, reason: res.reason, missingImages: res.missingImages }),
+                }],
+            };
+        }
+        const meta = {
+            available: true,
+            width: res.width,
+            contentHeight: res.contentHeight,
+            capturedHeight: res.capturedHeight,
+            heights: res.heights,
+            consoleMessages: res.consoleMessages,
+            missingImages: res.missingImages,
+        };
+        const content: CallToolResult['content'] = [
+            { type: 'text', text: JSON.stringify(meta) },
+        ];
+        if (res.screenshotBase64) {
+            content.push({ type: 'image', data: res.screenshotBase64, mimeType: res.screenshotMimeType });
+        }
+        return { content };
+    });
+
+    mcp.registerTool(HTML_RENDER_TOOL_NAME, {
+        description: `Render a finished self-contained HTML page (interactive prototype, comparison, chart, or diagram) inline directly above your final reply in this chat. Do not restate the full visual in your reply. ${HTML_RENDER_LAYOUT_GUIDE} ${HTML_RENDER_THEME_GUIDE}`,
+        title: 'Render Inline HTML',
+        inputSchema: {
+            html: z.string().min(1).max(10_000_000).optional().describe('Full self-contained HTML document starting with <!doctype html> or <html>.'),
+            path: z.string().min(1).optional().describe('Absolute path to a local .html document.'),
+            title: z.string().trim().min(1).max(HTML_RENDER_MAX_TITLE_LENGTH).describe('Concise title for the inline visual.'),
+            height: z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT).describe(`Initial frame height in CSS pixels (${HTML_RENDER_MIN_HEIGHT}-${HTML_RENDER_MAX_HEIGHT}). Use contentHeight from html_preview.`),
+            heights: z.array(z.tuple([z.number().int().min(1).max(10_000), z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT)])).max(24).optional().describe('Optional [width, height] breakpoint pairs returned by html_preview.'),
+        },
+    }, async (args) => {
+        const response = await handlers.htmlRender(args);
+        if (!response.success || !response.htmlRender) {
+            return { content: [{ type: 'text', text: `Failed to render HTML: ${response.error || 'Unknown error'}` }], isError: true };
+        }
+        return {
+            content: [{
+                type: 'text',
+                text: JSON.stringify({
+                    htmlRender: response.htmlRender,
+                    message: 'Shown inline above your final reply. Only add concise takeaways not already shown in the visual.',
+                }),
+            }],
+        };
+    });
+
     return mcp;
 }
 
@@ -687,6 +781,47 @@ export async function startHappyServer(
                 ? { success: true, status: previewSlots.status() }
                 : { success: false, status: previewSlots.status(), error: 'No active tunnel preview with this ID belongs to this session.' };
         },
+        htmlPreview: async (input) => {
+            logger.debug('[happyMCP] Previewing inline HTML');
+            try {
+                const result = await previewHtmlRender({
+                    ...(input.html !== undefined ? { html: input.html } : {}),
+                    ...(input.path !== undefined ? { path: input.path } : {}),
+                    ...(input.width !== undefined ? { width: input.width } : {}),
+                    ...(input.appearance !== undefined ? { appearance: input.appearance } : {}),
+                });
+                return { success: true, result };
+            } catch (error) {
+                return { success: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
+        htmlRender: async (input) => {
+            logger.debug('[happyMCP] Rendering inline HTML:', input.title);
+            try {
+                const prepared = await prepareHtmlRender({
+                    ...(input.html !== undefined ? { html: input.html } : {}),
+                    ...(input.path !== undefined ? { path: input.path } : {}),
+                    allowMissingImages: false,
+                });
+                const safeTitle = input.title.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || 'Interactive Visual';
+                const fileName = `${sanitizeFileName(safeTitle).slice(0, 80) || 'visual'}.html`;
+                const uploaded = await client.uploadHtmlRenderAttachment(prepared.bytes, fileName);
+                const event: HtmlRenderEvent = {
+                    version: 1,
+                    id: randomUUID(),
+                    ref: uploaded.ref,
+                    title: safeTitle,
+                    height: clampHtmlRenderHeight(input.height),
+                    ...(input.heights && input.heights.length > 0 ? { heights: input.heights } : {}),
+                    size: uploaded.size,
+                    encrypted: true,
+                };
+                client.reportHtmlRender(event);
+                return { success: true, htmlRender: event };
+            } catch (error) {
+                return { success: false, error: error instanceof Error ? error.message : String(error) };
+            }
+        },
     };
 
     const sessionMcpPath = `/mcp/${randomBytes(32).toString('hex')}`;
@@ -749,6 +884,8 @@ export async function startHappyServer(
             'publish_preview',
             'list_previews',
             'close_preview',
+            HTML_PREVIEW_TOOL_NAME,
+            HTML_RENDER_TOOL_NAME,
         ],
         stop: () => {
             logger.debug(`[happyMCP] server:stop sessionId=${client.sessionId}`);

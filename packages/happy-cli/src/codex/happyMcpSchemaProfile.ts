@@ -50,6 +50,36 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON object with schedule_task args (taskId?, title?, prompt?, scheduleType?, intervalMinutes?, time?, weekdays?, runAt?, timezone?, enabled?, bindToCurrentSession?, newChatEachRun?, directory?, agent?, permissionMode?, webhookFilters?).',
   },
+  html_preview: {
+    description:
+      'Preview self-contained HTML before html_render; returns PNG, heights, console.',
+    payloadDescription:
+      'JSON: {html?|path?, width?, appearance?:"light"|"dark"}.',
+  },
+  html_render: {
+    description:
+      'Render self-contained HTML inline above reply (transparent body, CSS vars, no vh).',
+    payloadDescription:
+      'JSON: {title, height, html?|path?, heights?}.',
+  },
+  report_browser_step: {
+    description:
+      'Report one browser step frame to Skills progress timeline.',
+    payloadDescription:
+      'JSON: {path, label, runId, skillName:"ego-browser"|"ego-ops"}.',
+  },
+  finance_chart: {
+    description:
+      'Fetch OHLC market chart data for stock, index, ETF, or crypto.',
+    payloadDescription:
+      'JSON: {query, range?:"5d"|"1mo"|"3mo"|"6mo"|"1y", interval?:"1d"}.',
+  },
+  project_canvas_save_scene: {
+    description:
+      'Save edited tldraw project scene with scene revision.',
+    payloadDescription:
+      'JSON: {revision, document, placements?:[{id,x,y}]}.',
+  },
 };
 
 const MAX_AGY_DESCRIPTION_CHARS = 148;

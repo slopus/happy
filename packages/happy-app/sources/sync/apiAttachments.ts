@@ -234,11 +234,11 @@ export async function downloadEncryptedAttachment(
     credentials: AuthCredentials,
     sessionId: string,
     ref: string,
-    options: { timeoutMs?: number; maxBytes?: number } = {},
+    options: { timeoutMs?: number; maxBytes?: number; signal?: AbortSignal } = {},
 ): Promise<Uint8Array> {
     const context = captureAttachmentContext(credentials, sessionId);
     const key = JSON.stringify([context.key, ref, options.timeoutMs ?? null, options.maxBytes ?? null]);
-    const existing = encryptedDownloadInFlight.get(key);
+    const existing = options.signal ? undefined : encryptedDownloadInFlight.get(key);
     if (existing) return existing;
     const download = (async () => {
         await context.assertCurrent();
@@ -285,14 +285,38 @@ export async function downloadEncryptedAttachment(
         };
         // Only explicitly bounded consumers opt in. This single deadline covers
         // both headers and body and releases the shared waiter on failure.
-        const bytes = options.timeoutMs === undefined ? await transfer()
-            : await withAttachmentDeadline(transfer, options.timeoutMs);
+        const transferWithSignals = async (deadlineSignal?: AbortSignal) => {
+            if (!options.signal || !deadlineSignal) {
+                return transfer(options.signal ?? deadlineSignal);
+            }
+            const controller = new AbortController();
+            const onCallerAbort = () => controller.abort(options.signal?.reason);
+            const onDeadlineAbort = () => controller.abort(deadlineSignal.reason);
+            if (options.signal.aborted) {
+                controller.abort(options.signal.reason);
+            } else {
+                options.signal.addEventListener('abort', onCallerAbort, { once: true });
+            }
+            if (deadlineSignal.aborted) {
+                controller.abort(deadlineSignal.reason);
+            } else {
+                deadlineSignal.addEventListener('abort', onDeadlineAbort, { once: true });
+            }
+            try {
+                return await transfer(controller.signal);
+            } finally {
+                options.signal.removeEventListener('abort', onCallerAbort);
+                deadlineSignal.removeEventListener('abort', onDeadlineAbort);
+            }
+        };
+        const bytes = options.timeoutMs === undefined ? await transferWithSignals()
+            : await withAttachmentDeadline(transferWithSignals, options.timeoutMs);
         await context.assertCurrent();
         if (context.history) await context.history.writeAttachment(sessionId, ref, bytes, context.fence!);
         await context.assertCurrent();
         return bytes;
-    })().finally(() => { if (encryptedDownloadInFlight.get(key) === download) encryptedDownloadInFlight.delete(key); });
-    encryptedDownloadInFlight.set(key, download);
+    })().finally(() => { if (!options.signal && encryptedDownloadInFlight.get(key) === download) encryptedDownloadInFlight.delete(key); });
+    if (!options.signal) encryptedDownloadInFlight.set(key, download);
     return download;
 }
 

@@ -8,6 +8,7 @@ import {
     sessionToolCallEndEventSchema,
     sessionToolCallStartEventSchema,
     interactivePreviewEventSchema,
+    htmlRenderEventSchema,
     asyncQuestionsSchema,
     getAsyncQuestions,
     type AsyncQuestion,
@@ -131,6 +132,11 @@ const sessionInteractivePreviewEventSchema = z.object({
     preview: interactivePreviewMessageEventSchema,
 });
 
+const sessionHtmlRenderEventSchema = z.object({
+    t: z.literal('html-render'),
+    htmlRender: htmlRenderEventSchema,
+});
+
 const sessionEventSchema = z.discriminatedUnion('t', [
     sessionTextEventSchema,
     sessionServiceMessageEventSchema,
@@ -142,6 +148,7 @@ const sessionEventSchema = z.discriminatedUnion('t', [
     sessionTurnEndEventSchema,
     sessionStopEventSchema,
     sessionInteractivePreviewEventSchema,
+    sessionHtmlRenderEventSchema,
 ]);
 
 const sessionEnvelopeSchema = z.object({
@@ -619,7 +626,7 @@ function normalizeSessionEnvelope(
 ): NormalizedMessage | null {
     // Session protocol requires turn id on all agent-originated envelopes.
     // Drop malformed agent events without turn to avoid attaching stray messages.
-    if (envelope.role === 'agent' && !envelope.turn && envelope.ev.t !== 'interactive-preview') {
+    if (envelope.role === 'agent' && !envelope.turn && envelope.ev.t !== 'interactive-preview' && envelope.ev.t !== 'html-render') {
         return null;
     }
 
@@ -701,6 +708,19 @@ function normalizeSessionEnvelope(
             content: [
                 { type: 'tool-call', id: callId, name: 'interactive-preview', input: envelope.ev.preview, description: null, uuid: contentUUID, parentUUID: null },
                 { type: 'tool-result', tool_use_id: callId, content: null, is_error: envelope.ev.preview.state === 'failed', status: envelope.ev.preview.state === 'failed' ? 'failed' : 'completed', uuid: `${contentUUID}-result`, parentUUID: null },
+            ],
+            meta,
+        } satisfies NormalizedMessage;
+    }
+
+    if (envelope.ev.t === 'html-render') {
+        if (envelope.role !== 'agent') return null;
+        const callId = `html-render-${envelope.ev.htmlRender.id}`;
+        return {
+            id: messageId, localId, createdAt: messageCreatedAt, role: 'agent', isSidechain: false,
+            content: [
+                { type: 'tool-call', id: callId, name: 'html-render', input: envelope.ev.htmlRender, description: null, uuid: contentUUID, parentUUID: null },
+                { type: 'tool-result', tool_use_id: callId, content: null, is_error: false, status: 'completed', uuid: `${contentUUID}-result`, parentUUID: null },
             ],
             meta,
         } satisfies NormalizedMessage;

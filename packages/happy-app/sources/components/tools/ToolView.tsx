@@ -18,7 +18,7 @@ import { PermissionFooter } from './PermissionFooter';
 import { parseToolUseError } from '@/utils/toolErrorParser';
 import { formatMCPTitle } from './views/MCPToolView';
 import { t } from '@/text';
-import { getTerminalToolCommand, isInlineAudioFileTool, isInlineImageFileTool, isInlineVideoFileTool, shouldRenderToolCardHeader } from '@/utils/toolDisplay';
+import { getTerminalToolCommand, isInlineAudioFileTool, isInlineHtmlRenderTool, isInlineImageFileTool, isInlineVideoFileTool, shouldRenderToolCardHeader } from '@/utils/toolDisplay';
 import { McpAppHost } from './McpAppHost';
 import { getEffectiveToolName } from '@/utils/toolIdentity';
 import { isTodoChecklistTool } from '@/utils/todoChecklist';
@@ -198,7 +198,8 @@ export const ToolView = React.memo<ToolViewProps>((props) => {
     const isInlineVideoFile = isInlineVideoFileTool(tool);
     const isInlineAudioFile = isInlineAudioFileTool(tool);
     const isInlineImageFile = isInlineImageFileTool(tool);
-    const isInlineMediaFile = isInlineVideoFile || isInlineAudioFile || isInlineImageFile;
+    const isInlineHtmlRender = isInlineHtmlRenderTool(tool);
+    const isInlineMediaFile = isInlineVideoFile || isInlineAudioFile || isInlineImageFile || isInlineHtmlRender;
     const renderCardHeader = !isInlineMediaFile && !isInlineTodoChecklist && shouldRenderToolCardHeader(tool.name, Platform.OS);
     const renderPermissionFooter = () => (
         !readOnly && tool.permission && sessionId && tool.name !== 'AskUserQuestion'

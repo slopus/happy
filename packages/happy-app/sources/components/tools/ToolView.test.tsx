@@ -31,6 +31,7 @@ vi.mock('@/utils/toolDisplay', () => ({
     isInlineAudioFileTool: (tool: { name?: string; input?: { kind?: string } }) => tool.name === 'file' && tool.input?.kind === 'audio',
     isInlineImageFileTool: () => false,
     isInlineVideoFileTool: () => false,
+    isInlineHtmlRenderTool: (tool: { name?: string }) => tool.name === 'html-render',
     shouldRenderToolCardHeader: () => true,
 }));
 vi.mock('./views/_all', () => ({ getToolViewComponent: () => null }));

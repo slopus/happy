@@ -26,6 +26,7 @@ const READ_ONLY_KNOWN_TOOLS = new Set<string>([
     'GeminiDiff',
     'AskUserQuestion',
     'interactive-preview',
+    'html-render',
     'ToolSearch',
 ]);
 

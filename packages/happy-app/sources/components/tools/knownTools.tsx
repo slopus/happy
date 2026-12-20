@@ -951,6 +951,12 @@ export const knownTools = {
         minimal: false,
         noStatus: true,
     },
+    'html-render': {
+        title: (opts: { tool: ToolCall }) => (typeof opts.tool.input?.title === 'string' && opts.tool.input.title.trim()) || t('htmlRender.title'),
+        icon: (size: number, color: string) => <Ionicons name="sparkles-outline" size={size} color={color} />,
+        minimal: false,
+        noStatus: true,
+    },
     // Internal Claude Code tool for loading deferred tools - no user-visible output
     'ToolSearch': {
         icon: ICON_SEARCH,

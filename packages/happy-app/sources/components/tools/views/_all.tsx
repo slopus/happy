@@ -19,6 +19,7 @@ import { GeminiEditView } from './GeminiEditView';
 import { GeminiExecuteView } from './GeminiExecuteView';
 import { FileView } from './FileView';
 import { InteractivePreviewCard } from './InteractivePreviewCard';
+import { HtmlRenderCard } from './htmlRender/HtmlRenderCard';
 
 export type ToolViewProps = {
     tool: ToolCall;
@@ -52,6 +53,7 @@ export const toolViewRegistry: Record<string, ToolViewComponent> = {
     // File attachment events
     file: FileView,
     'interactive-preview': InteractivePreviewCard,
+    'html-render': HtmlRenderCard,
 };
 
 export const toolFullViewRegistry: Record<string, ToolViewComponent> = {

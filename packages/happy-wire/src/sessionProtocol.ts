@@ -7,6 +7,7 @@
 import { createId, isCuid } from '@paralleldrive/cuid2';
 import * as z from 'zod';
 import { interactivePreviewEventSchema } from './interactivePreview';
+import { htmlRenderEventSchema } from './htmlRender';
 import { asyncQuestionsSchema } from './asyncQuestions';
 import { ToolPayloadBlobRefSchema } from './toolPayload';
 
@@ -146,6 +147,11 @@ export const sessionInteractivePreviewEventSchema = z.object({
   preview: interactivePreviewEventSchema,
 });
 
+export const sessionHtmlRenderEventSchema = z.object({
+  t: z.literal('html-render'),
+  htmlRender: htmlRenderEventSchema,
+});
+
 export const sessionEventSchema = z.discriminatedUnion('t', [
   sessionTextEventSchema,
   sessionServiceMessageEventSchema,
@@ -157,6 +163,7 @@ export const sessionEventSchema = z.discriminatedUnion('t', [
   sessionTurnEndEventSchema,
   sessionStopEventSchema,
   sessionInteractivePreviewEventSchema,
+  sessionHtmlRenderEventSchema,
 ]);
 
 export type SessionEvent = z.infer<typeof sessionEventSchema>;

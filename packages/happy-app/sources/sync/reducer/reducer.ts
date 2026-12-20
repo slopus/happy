@@ -387,7 +387,7 @@ function applyToolResult(
     // Interactive preview events carry complete, server-owned lifecycle snapshots.
     // Their paired synthetic result exists only to satisfy the normalized message
     // shape and must never override publishing/failed/recovery state from input.
-    if (message.tool?.name === 'interactive-preview') return true;
+    if (message.tool?.name === 'interactive-preview' || message.tool?.name === 'html-render') return true;
     if (!applyToolResultToMessage(message, toolUseId, result)) return false;
     if (message.tool?.name === 'TodoWrite' && !result.isError) {
         updateLatestTodos(state, message.tool.result?.newTodos, result.createdAt);
@@ -888,10 +888,12 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                             // ordinary tool patches, a terminal event must remove fields such as
                             // a previously-ready public URL rather than retain stale input.
                             const isInteractivePreview = c.name === 'interactive-preview';
+                            const isHtmlRender = c.name === 'html-render';
+                            const isSnapshotTool = isInteractivePreview || isHtmlRender;
                             const pendingArguments = c.inputBlob && state.permissions.get(c.id)?.status === 'pending'
                                 ? state.permissions.get(c.id)!.arguments : undefined;
                             message.tool.inputBlob = pendingArguments === undefined ? c.inputBlob : undefined;
-                            message.tool.input = pendingArguments ?? (isInteractivePreview ? c.input : mergeToolInputs(message.tool.input, c.input));
+                            message.tool.input = pendingArguments ?? (isSnapshotTool ? c.input : mergeToolInputs(message.tool.input, c.input));
                             message.tool.description = c.description;
                             message.tool.mcpApp = c.mcpApp;
                             message.tool.startedAt = msg.createdAt;
@@ -901,9 +903,15 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                                 message.tool.result = undefined;
                                 message.tool.failure = undefined;
                                 message.tool.cancellationReason = undefined;
+                            } else if (isHtmlRender) {
+                                message.tool.state = 'completed';
+                                message.tool.completedAt = msg.createdAt;
+                                message.tool.result = undefined;
+                                message.tool.failure = undefined;
+                                message.tool.cancellationReason = undefined;
                             }
                             // If permission was approved and shown as completed (no tool), now it's running
-                            if (!isInteractivePreview && message.tool.permission?.status === 'approved' && message.tool.state === 'completed') {
+                            if (!isSnapshotTool && message.tool.permission?.status === 'approved' && message.tool.state === 'completed') {
                                 message.tool.state = 'running';
                                 message.tool.completedAt = null;
                                 message.tool.result = undefined;
@@ -923,14 +931,20 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                         const permission = state.permissions.get(c.id);
 
                         const isInteractivePreview = c.name === 'interactive-preview';
-                        const initialState = isInteractivePreview ? interactivePreviewToolState(c.input) : 'running';
+                        const isHtmlRender = c.name === 'html-render';
+                        const isSnapshotTool = isInteractivePreview || isHtmlRender;
+                        const initialState = isInteractivePreview
+                            ? interactivePreviewToolState(c.input)
+                            : isHtmlRender
+                                ? 'completed'
+                                : 'running';
                         let toolCall: ToolCall = {
                             callId: c.id,
                             name: c.name,
                             state: initialState,
                             inputBlob: c.inputBlob && permission?.status === 'pending' ? undefined : c.inputBlob,
                             input: c.inputBlob && permission?.status === 'pending' ? permission.arguments
-                                : isInteractivePreview ? c.input : permission ? mergeToolInputs(permission.arguments, c.input) : c.input,
+                                : isSnapshotTool ? c.input : permission ? mergeToolInputs(permission.arguments, c.input) : c.input,
                             createdAt: permission ? permission.createdAt : msg.createdAt,  // Use permission timestamp if available
                             startedAt: msg.createdAt,
                             completedAt: initialState === 'running' ? null : msg.createdAt,

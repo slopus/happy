@@ -70,6 +70,10 @@ export function isInlineImageFileTool(tool: Pick<ToolCall, 'name' | 'input'>): b
     return tool.name === 'file' && (tool.input?.kind === undefined || tool.input?.kind === 'image');
 }
 
+export function isInlineHtmlRenderTool(tool: Pick<ToolCall, 'name'>): boolean {
+    return tool.name === 'html-render';
+}
+
 export function getToolSummaryCategory(toolName: string): ToolSummaryCategory {
     if (TERMINAL_TOOL_NAMES.has(toolName)) {
         return 'terminal';

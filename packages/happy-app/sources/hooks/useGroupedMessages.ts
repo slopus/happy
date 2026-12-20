@@ -712,9 +712,9 @@ function isInvisibleMessage(msg: Message): boolean {
     return false;
 }
 
-/** Delivered files and verified role-save receipts stay reachable in the transcript. */
+/** Delivered files, inline HTML visuals, and verified role-save receipts stay reachable in the transcript. */
 function isInlineToolResult(msg: Message): boolean {
-    return msg.kind === 'tool-call' && (msg.tool.name === 'file' || readAgentRoleResult(msg.tool) !== null);
+    return msg.kind === 'tool-call' && (msg.tool.name === 'file' || msg.tool.name === 'html-render' || readAgentRoleResult(msg.tool) !== null);
 }
 
 function isTodoChecklistMessage(msg: Message): boolean {

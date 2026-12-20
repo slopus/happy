@@ -26,7 +26,7 @@ vi.mock('@/text', () => ({
 }));
 vi.mock('@/hooks/useElapsedTime', () => ({ useElapsedTime: () => 1 }));
 vi.mock('@/utils/toolDisplay', () => ({
-    getTerminalToolCommand: (tool: any) => tool.name === 'CodexBash' ? tool.input?.command ?? null : null, isInlineAudioFileTool: () => false, isInlineImageFileTool: () => false, isInlineVideoFileTool: () => false, shouldRenderToolCardHeader: () => true,
+    getTerminalToolCommand: (tool: any) => tool.name === 'CodexBash' ? tool.input?.command ?? null : null, isInlineAudioFileTool: () => false, isInlineImageFileTool: () => false, isInlineVideoFileTool: () => false, isInlineHtmlRenderTool: () => false, shouldRenderToolCardHeader: () => true,
 }));
 vi.mock('./views/_all', () => ({ getToolViewComponent: () => null }));
 vi.mock('./views/MCPToolView', () => ({ formatMCPTitle: () => 'Demo App' }));
