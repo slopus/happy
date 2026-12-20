@@ -1189,10 +1189,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (a finger let it go, or it was told to go): the card folds now, with
     /// the keyboard, not once focus has gone after it.
     private var keyboardLeaving = false
-    /// How long the card's fold and open take (`ComposerMorph`); the
-    /// harness's `-morphDuration` sets it.
-    var morphDuration = ComposerMorph.duration
-    var morphBounce = ComposerMorph.bounce
 
     /// The person scrolled back down to the newest row: the card opens
     /// until they scroll away again or leave it.
@@ -3613,14 +3609,14 @@ extension ChatViewController: AgentInputCardDelegate {
     }
 
     /// The one-row card opens on focus, the first character or a scroll
-    /// back to the newest row, and closes once it is left empty.
+    /// back to the newest row, and closes once it is left empty. It is
+    /// either shape, never between: the change is drawn at once (a morph
+    /// fought the finger while it scrolled), only the chips fading in.
     private func reshapeCard() {
         guard card.configuration.compact != compactCard(short: compacts) else { return }
-        insetMotion = ChatUltraKeyboard.Change(transition: .easeInOut(morphDuration), compensates: !(ultra.list.isTracking || ultra.list.isDragging || ultra.list.isDecelerating))
-        defer { insetMotion = nil }
-        UIView.animate(springDuration: morphDuration, bounce: morphBounce, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
+        UIView.performWithoutAnimation {
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
         }
     }
 

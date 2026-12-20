@@ -387,9 +387,6 @@ final class AgentChatHarness {
                 }
             }
             // `-focusLoop`: the keyboard up for two seconds, down for two, over and over.
-            // `-morphDuration 0.6`, `-morphBounce 0.1`: the card's fold and open, tuned.
-            if let index = arguments.firstIndex(of: "-morphDuration"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphDuration = value }
-            if let index = arguments.firstIndex(of: "-morphBounce"), arguments.indices.contains(index + 1), let value = Double(arguments[index + 1]) { chat.morphBounce = value }
             // `-cardTrace`: the card's drawn frame every frame, printed and kept
             // in Documents/card-trace.txt, to time its fold against the keyboard.
             if arguments.contains("-cardTrace") || arguments.contains("-focusLoop") {

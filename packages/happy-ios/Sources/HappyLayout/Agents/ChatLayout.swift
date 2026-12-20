@@ -59,9 +59,10 @@ public struct ChatScreenLayout: Equatable, Sendable {
         }
 
         public static let standard = CardPlacement(sides: Metrics.paddingH, gap: Metrics.paddingBottom)
-        /// The agent chat's glass card: in as far as the messages' text,
+        /// The agent chat's glass card: its sides on the bubbles' line
+        /// (`MessageLayout.Metrics.faceInset`, where the person's own end),
         /// 12 over the keyboard, 24 over the screen's foot.
-        public static let glass = CardPlacement(sides: 16, gap: 12, fromBottom: 24)
+        public static let glass = CardPlacement(sides: MessageLayout.Metrics.faceInset, gap: 12, fromBottom: 24)
     }
 
     public var card: CGRect

@@ -1436,8 +1436,7 @@ public final class AgentInputCardView: UIView {
             collapseButton.setLayoutFrame(collapse)
         }
         // The chips stay in the hierarchy, unseen, while the options
-        // button holds them; faded, not hidden, so they go and come back
-        // with the card's fold.
+        // button holds them; faded, not hidden, so they fade back in.
         fadeChips(shown: !isCompact)
         middle.setLayoutFrame(layout.middle)
         let content = layout.middleContent
@@ -1519,33 +1518,33 @@ public final class AgentInputCardView: UIView {
         textView.textContainerInset.right = inset
     }
 
-    /// The chips going or coming with the card's fold: inside its
-    /// animation they leave quickly, before the text slides down over
-    /// their row, and come back only once the row has opened under them.
+    /// The chips as the card changes shape: gone at once as it folds, and
+    /// faded in on the layer as it opens, from where they are drawn now.
     private func fadeChips(shown: Bool) {
         middle.isUserInteractionEnabled = shown
         let alpha: CGFloat = shown ? 1 : 0
         guard middle.alpha != alpha else { return }
-        guard UIView.inheritedAnimationDuration > 0 else { return middle.alpha = alpha }
-        // Its own timing, not the fold's spring: a fade of its own on the
-        // layer, from where it is drawn now.
-        let timing = shown ? ComposerMorph.chipsIn : ComposerMorph.chipsOut
         let from = middle.layer.presentation()?.opacity ?? Float(middle.alpha)
+        middle.layer.removeAnimation(forKey: "chipsFade")
         UIView.performWithoutAnimation { middle.alpha = alpha }
+        guard shown, window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = from
         fade.toValue = Float(alpha)
-        fade.beginTime = CACurrentMediaTime() + timing.delay
-        fade.duration = timing.duration
-        fade.fillMode = .backwards
-        fade.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
+        fade.duration = ComposerMorph.chipsIn
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         middle.layer.add(fade, forKey: "chipsFade")
     }
 
+    /// Set where they stand, never carried there by an animation around
+    /// them (a changed label slid and stretched); the chip fades instead.
     private func place(_ chip: ComposerChipButton, _ frame: AgentInputCardLayout.ChipFrame?) {
         guard let frame else { return }
-        chip.setLayoutFrame(frame.frame)
-        chip.labelFrame = frame.label
+        UIView.performWithoutAnimation {
+            chip.setLayoutFrame(frame.frame)
+            chip.labelFrame = frame.label
+            chip.layoutIfNeeded()
+        }
     }
 
     // MARK: Configuration
@@ -1984,6 +1983,14 @@ final class ComposerChipButton: UIButton {
 
     func configure(_ configuration: AgentInputChipConfiguration?) {
         guard configuration != chipConfiguration else { return }
+        // A chip that comes or changes its words cross-fades on its layer.
+        if window != nil, !UIAccessibility.isReduceMotionEnabled, configuration?.content != chipConfiguration?.content {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = ComposerMorph.chipChange
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "chipChange")
+        }
         chipConfiguration = configuration
         isHidden = configuration == nil
         guard let configuration else { return }
