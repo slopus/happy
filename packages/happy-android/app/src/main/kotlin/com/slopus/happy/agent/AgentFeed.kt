@@ -281,7 +281,7 @@ sealed interface AgentFeedRow {
         val forms: com.slopus.happy.forms.PendingSummary? = null,
         /** What the task has as its content, where this app shows it: its mark, and what it is called before it has a name. */
         val content: com.slopus.happy.content.ContentKind? = null,
-        /** What archiving this row archives on the computer; null where the person may not archive it from home. */
+        /** What swiping this row away does on the computer ([ArchiveTarget]); null where home offers nothing. */
         val archive: ArchiveTarget? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
@@ -316,16 +316,20 @@ val AgentFeedRow.teamPage: Boolean
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
 /**
- * What a home row's archive asks the computer to archive
- * ([AgentSession.archive]): a task (`task`, its task ID), one conversation
+ * What swiping a home row away asks the computer: a task (`task`, its task
+ * ID) is left ([AgentSession.leave]), as iOS's home swipe leaves it, so a
+ * team's task is never archived for everyone by a swipe; one conversation
  * (`agent`, its agent ID: a project's chat or a subtask) or a worktree's
- * workspace (`workspace`, its workspace ID, with its chats). Desktop
- * archives the same ones from a conversation's tab or its sidebar: a task
- * only where the person may (`canArchive`), its subtasks likewise, a bot's
- * subtasks always, and never a bot itself.
+ * workspace (`workspace`, its workspace ID, with its chats) is archived
+ * ([AgentSession.archive]). A task's subtasks are archived only where the
+ * person may archive the task (`canArchive`), a bot's always, and never a
+ * bot itself.
  */
 @Immutable
-data class ArchiveTarget(val kind: String, val id: String)
+data class ArchiveTarget(val kind: String, val id: String) {
+    /** A task's is left: out of the person's list, the task itself untouched. */
+    val leaves: Boolean get() = kind == "task"
+}
 
 /** What a project's folder wears (API.md "Projects", `avatar`). */
 @Immutable
@@ -617,6 +621,7 @@ data class AgentFeed(
                 if (id != null && id in removed) return
                 // Desktop's `canArchive`: absent on a computer that doesn't say, where the task is the person's own.
                 val archivable = (task["canArchive"] as? JsonPrimitive)?.booleanOrNull != false
+                val draft = (task["draft"] as? JsonPrimitive)?.content == "true"
                 // A task's own icon first (happy-cluster's `avatar`). Without one, in a team a task wears its
                 // author's face (iOS a2597f4d6): the person's own from the profile, another member's as read,
                 // else that member's placeholder.
@@ -632,10 +637,11 @@ data class AgentFeed(
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
                     taskId = id, ownIcon = icon != null, icon = icon,
-                    draft = (task["draft"] as? JsonPrimitive)?.content == "true",
+                    draft = draft,
                     mentions = id?.let(taskMentions::get) ?: 0,
                     content = if (contents) catalog.contentOf(agentId, task) else null,
-                    archive = id?.takeIf { archivable }?.let { ArchiveTarget("task", it) },
+                    // Anyone in a task may leave it; a draft is thrown away from its menu instead.
+                    archive = id?.takeIf { !draft }?.let { ArchiveTarget("task", it) },
                     subtasksArchivable = archivable,
                 )
             }
