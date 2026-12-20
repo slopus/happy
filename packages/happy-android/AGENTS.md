@@ -4774,6 +4774,28 @@ way.
   or glyph, then its title on one line over its summary on two, on the
   text's 6% ground at radius 10; a tap opens the artifact. `fixture.scene
   channel` in debug `ReferencesFixturesActivity` shows it.
+- **@happy agents** (happy-cluster docs/channel-agents.md): every member has
+  their own agent per channel or DM, woken by their own `@happy`. Its
+  messages (`kind: "agent"`, `ChannelMessage.agent`; `authorUserId` is the
+  owner) are never the owner's bubble (`writtenBy`): they are another's,
+  signed "Happy" in Happy's one colour with "for <owner>" after it
+  (`PeerBubble.note`) and Happy's face (`ChiefOfStaffMark`), named and faced
+  even in a DM, and a run of their own. A reply (`replyToId`) is one quoted
+  line at the bubble's top in the quoted author's colour that brings the
+  original on screen (`ReplyQuoteLine`, `ChannelFeed.goTo`). Embeds
+  (`ConversationRow.Embeds`): artifacts and Spaces close the bubble as the
+  artifact link card does (`SpaceLinkCard`), Gen UI goes under it on the
+  bubble's ground, display-only (`EmbeddedGenUiCard`: nothing acts, its
+  `media/<n>` read by digest through `MessagingMediaAccess.digest`). The
+  literal `@happy` is a mention chip in every message (`HappyAgent.SUMMONS`,
+  the server's rule), and `@` offers Happy ("Your agent") first, which
+  writes `@happy ` and never a mention. "Happy (for Ann) is thinking…"
+  takes the status line after typing (`MessagingSource.working`: snapshots'
+  `agentsWorking`, `messaging.agent_working` between). The reader's own agent
+  (`ownAgents`, `GET …/agent`) opens from the details page's first row and a
+  hold on its messages. An own agent's reply is unread and heard by its
+  owner. Every new field is optional on the wire. `fixture.scene` in debug
+  `ChannelAgentsFixturesActivity` shows it all.
 - `MessagingLayoutTest` pins all of this, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.

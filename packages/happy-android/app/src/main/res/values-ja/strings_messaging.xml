@@ -89,6 +89,7 @@
     <string name="messaging_replying_to">%1$s への返信</string>
     <string name="messaging_replying_to_message">メッセージへの返信</string>
     <string name="messaging_open_my_agent">自分の Happy との会話を開く</string>
+    <string name="messaging_open_my_agent_short">自分の Happy</string>
     <string name="messaging_agent_thinking">Happy（%1$s さん用）が考え中…</string>
     <plurals name="messaging_agents_thinking">
         <item quantity="other">%1$d 件の Happy エージェントが考え中…</item>

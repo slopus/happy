@@ -587,7 +587,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val density = LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // Every member's Happy wears one colour: it is told apart by whom it is for.
-    val nameColor = if (person != null) PersonColors.of(if (agent != null) HappyAgentColorSeed else person.id, colors.dark) else colors.text
+    val nameColor = if (person != null) PersonColors.of(if (agent != null) com.slopus.happy.messaging.HappyAgent.COLOR_KEY else person.id, colors.dark) else colors.text
     val peer = person?.let {
         PeerBubble(
             name = it.name.takeIf { named },
@@ -656,7 +656,11 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 cards = if ((docs.isEmpty() && row.reply == null) || person?.deleted == true) null else {
                     {
                         Column {
-                            row.reply?.let { quote -> ReplyQuoteLine(quote, nameColor, actions.onOpenReply) }
+                            // The quoted author's own colour; white on the reader's own filled bubble.
+                            row.reply?.let { quote ->
+                                val accent = if (person?.own != false) Color.White else quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor
+                                ReplyQuoteLine(quote, accent, actions.onOpenReply)
+                            }
                             docs.forEach { ref -> PresentedFile(ref, actions, bare = true) }
                         }
                     }
@@ -677,9 +681,6 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
         ) { photos(row, actions, false) }
     }
 }
-
-/** Happy's name colour, the same for every member's agent ([PersonColors]). */
-private const val HappyAgentColorSeed = "happy"
 
 /**
  * What closes a bubble under its words: the artifact its words name, then

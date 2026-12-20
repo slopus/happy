@@ -95,6 +95,7 @@
     <string name="messaging_replying_to">Respondiendo a %1$s</string>
     <string name="messaging_replying_to_message">Respondiendo a un mensaje</string>
     <string name="messaging_open_my_agent">Abrir mi conversación con Happy</string>
+    <string name="messaging_open_my_agent_short">Abrir mi Happy</string>
     <string name="messaging_agent_thinking">Happy (para %1$s) está pensando…</string>
     <plurals name="messaging_agents_thinking">
         <item quantity="one">%1$d agente Happy está pensando…</item>

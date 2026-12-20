@@ -385,5 +385,7 @@ const val MAX_MENTIONS = 50
 object HappyAgent {
     const val NAME = "Happy"
     const val TOKEN = "@happy"
+    /** What picks Happy's name colour, the same for every member's agent. */
+    const val COLOR_KEY = "happy"
     val SUMMONS = Regex("(?i)(?<![\\p{L}\\p{N}_@.])@happy(?![\\p{L}\\p{N}_])")
 }
