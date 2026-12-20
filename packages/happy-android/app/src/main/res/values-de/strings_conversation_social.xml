@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Diese Nachricht ist nicht verfügbar</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d Reaktion</item>
+        <item quantity="other">%2$s: %1$d Reaktionen</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">und %d weitere</item>
+        <item quantity="other">und %d weitere</item>
+    </plurals>
+    <string name="conversation_pinned">Angeheftet</string>
+    <string name="conversation_pinned_of">Angeheftet · %1$d von %2$d</string>
+    <string name="conversation_pins_title">Angeheftete Nachrichten</string>
+    <string name="conversation_pins_too_many">Hier können bis zu 50 Nachrichten angeheftet werden</string>
+    <string name="conversation_typing_one">%1$s schreibt…</string>
+    <string name="conversation_typing_two">%1$s und %2$s schreiben…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d Person schreibt…</item>
+        <item quantity="other">%d Personen schreiben…</item>
+    </plurals>
+    <string name="receipts_read">Gelesen</string>
+    <string name="receipts_info">Info</string>
+    <string name="receipts_read_by_agent">Vom Agenten gelesen</string>
+    <string name="receipts_read_by_agent_at">Vom Agenten gelesen · %1$s</string>
+    <string name="receipts_read_by">Gelesen von %1$s</string>
+    <string name="receipts_read_by_at">Gelesen von %1$s · %2$s</string>
+    <string name="receipts_none">Noch nicht gelesen</string>
+    <string name="receipts_off">Lesebestätigungen sind in dieser Unterhaltung aus</string>
+    <string name="receipts_failed">Konnte nicht laden, wer diese Nachricht gelesen hat</string>
+    <string name="receipts_conversation">Lesebestätigungen</string>
+    <string name="receipts_conversation_footer">Zeigt, wer jede Nachricht gelesen hat. Wenn du das ausschaltest, sind Lesebestätigungen für alle in dieser Unterhaltung ausgeblendet.</string>
+    <string name="receipts_send">Lesebestätigungen senden</string>
+    <string name="receipts_send_footer">Wenn das aus ist, sehen andere nicht, wann du ihre Nachrichten gelesen hast.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">+%d weitere</item>
+        <item quantity="other">+%d weitere</item>
+    </plurals>
+    <string name="server_settings_title">Server</string>
+    <string name="server_settings_failed">Die Servereinstellungen konnten nicht geladen werden.</string>
+    <string name="server_settings_save_failed">Die Änderung konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="server_receipts_footer">Zeigt, wann Nachrichten gelesen wurden, vom Agenten oder von anderen. Wenn aus, zeigt jede Nachricht nur ein Häkchen.</string>
+    <string name="server_read_times">Lesezeiten aufbewahren</string>
+    <string name="server_read_times_footer">Wie lange gespeichert wird, wann jemand eine Nachricht gelesen hat. Ältere Lesevorgänge zählen weiter; nur ihre Uhrzeit entfällt.</string>
+    <string name="server_read_times_none">Nicht aufbewahren</string>
+    <string name="server_read_times_year">1 Jahr</string>
+    <string name="server_small_group">Lesezeiten in Unterhaltungen bis zu</string>
+    <string name="server_small_group_footer">Größere Unterhaltungen zeigen, wer eine Nachricht gelesen hat, aber nicht wann.</string>
+    <string name="server_default">%1$s (Standard)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s Mitglied</item>
+        <item quantity="other">%s Mitglieder</item>
+    </plurals>
+</resources>

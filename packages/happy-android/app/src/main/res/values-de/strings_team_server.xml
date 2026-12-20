@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_server_title">Bei einem Server anmelden</string>
+    <string name="team_server_checking">%1$s wird geprüft…</string>
+    <string name="team_server_continue_with">Weiter mit %1$s</string>
+    <string name="team_server_browser_host">Du meldest dich in deinem Browser bei %1$s an.</string>
+    <string name="team_server_waiting">Schließe die Anmeldung in deinem Browser ab.</string>
+    <string name="team_server_reopen">Browser erneut öffnen</string>
+    <string name="team_server_finishing">Anmeldung läuft…</string>
+    <string name="team_server_name_title">Wie heißt du?</string>
+    <string name="team_server_name_detail">Personen auf %1$s sehen diesen Namen.</string>
+    <string name="team_server_name_placeholder">Dein Name</string>
+    <string name="team_server_name_failed">Dein Name konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="team_server_failed">Anmeldung nicht möglich</string>
+    <string name="team_server_try_again">Erneut versuchen</string>
+    <string name="team_server_no_browser">Kein Browser kann die Anmeldeseite öffnen.</string>
+    <string name="team_server_error_invalid_address">Die Adresse dieses Servers ist keine gültige https://-Adresse.</string>
+    <string name="team_server_error_no_sign_in">Dieser Server bietet keine Anmeldung, die ein Telefon nutzen kann, daher kann er hier nicht hinzugefügt werden. Frag die Person, die den Server verwaltet.</string>
+    <string name="team_server_error_edge_blocked">Der Load Balancer des Servers hat die Anmeldung nicht durchgelassen. Bitte die Person, die den Server verwaltet, /v0/authentication ohne Anmeldung zu erlauben.</string>
+    <string name="team_server_error_unreachable">Happy konnte keine Verbindung herstellen. Prüfe die Adresse und deine Verbindung.</string>
+    <string name="team_server_error_denied">Die Anmeldung wurde abgebrochen oder abgelehnt.</string>
+    <string name="team_server_error_expired">Diese Anmeldung ist abgelaufen. Versuch es erneut.</string>
+    <string name="team_server_error_invalid_token">Der Anmeldedienst hat kein brauchbares Token zurückgegeben.</string>
+    <string name="team_server_error_rejected">Der Server hat diese Anmeldung nicht akzeptiert.</string>
+    <string name="team_server_error_sign_in_required">Deine Anmeldung bei diesem Server ist abgelaufen. Melde dich erneut an.</string>
+    <string name="team_server_sign_in_again">Erneut anmelden</string>
+    <string name="team_server_status_signed_out">abgemeldet</string>
+    <string name="team_server_settings_signed_out">Abgemeldet</string>
+    <string name="browser_tunnels_blocked">Das Netzwerk dieses Servers erlaubt keine Vorschauen.</string>
+    <string name="team_server_profile_required">Füge deinen Namen hinzu, um diesen Server weiter zu nutzen.</string>
+    <string name="team_server_add_name">Namen hinzufügen</string>
+    <string name="happy_link_unknown_title">Link kann nicht geöffnet werden</string>
+    <string name="happy_link_unknown_server">Dieser Link gehört zu einem Happy-Server, mit dem du nicht verbunden bist.</string>
+    <string name="happy_link_unknown_cloud_server">Dieser Link liegt auf %1$s, einem Happy Cloud-Server, dem du auf diesem Telefon nicht beigetreten bzw. bei dem du nicht angemeldet bist.</string>
+    <string name="team_server_code_invalid">Dieser Server-Code kann nicht verwendet werden. Scanne den Code erneut aus Happy auf deinem Computer.</string>
+    <string name="team_server_error_wrong_server">Dieser Code passt nicht zu dem Server, auf den er verweist.</string>
+    <string name="team_server_code_path">Dieser Server ist unter einem Webadress-Pfad eingerichtet, mit dem Happy für Android sich noch nicht verbinden kann.</string>
+    <string name="team_server_code_scan_only">Ein Server-Code funktioniert nur, wenn du ihn scannst. Scanne den Code aus Happy auf deinem Computer.</string>
+    <string name="team_server_error_cross_origin">Die Anmeldeeinstellungen dieses Servers würden deine Anmeldung an eine andere Website senden, daher können sie nicht verwendet werden.</string>
+    <string name="team_server_error_wrong_audience">Diese Anmeldung gilt für einen anderen Server.</string>
+    <string name="share_link_copy_task">Link zur Aufgabe kopieren</string>
+    <string name="share_link_copy_bot">Link zum Bot kopieren</string>
+    <string name="share_link_copy_subtask">Link zur Teilaufgabe kopieren</string>
+    <string name="share_link_copy_subagent">Link zum Subagenten kopieren</string>
+    <string name="share_link_copy_session">Link zur Unterhaltung kopieren</string>
+    <string name="share_link_copy_artifact">Link zum Artefakt kopieren</string>
+</resources>
