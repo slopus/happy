@@ -5,7 +5,7 @@
 -->
 <resources>
     <string name="tool_title_send_shell_input">シェルに入力を送信</string>
-    <string name="tool_title_read_shell_output">シェル出力の読み取り</string>
+    <string name="tool_title_read_shell_output">シェル出力を読み取り</string>
     <string name="tool_title_stop_shell">シェルを停止</string>
     <string name="tool_title_shell_session">シェルセッション</string>
     <string name="tool_title_start_collaborator">協力エージェントを開始</string>
@@ -35,7 +35,7 @@
     <string name="tool_title_create_secret">シークレットを作成</string>
     <string name="tool_title_update_secret">シークレットを更新</string>
     <string name="tool_title_attach_secret">シークレットを添付</string>
-    <string name="tool_title_detach_secret">シークレットを解除</string>
+    <string name="tool_title_detach_secret">シークレットの添付を解除</string>
     <string name="tool_title_call_mcp_tool">MCP ツールを呼び出し</string>
     <string name="tool_title_configure_mcp_server">MCP サーバーを設定</string>
     <string name="tool_title_reload_mcp_servers">MCP サーバーを再読み込み</string>

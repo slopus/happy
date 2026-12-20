@@ -25,7 +25,7 @@
         <item quantity="other">%1$d 个账户的平均值</item>
     </plurals>
     <plurals name="cloud_accounts_signed_out_count">
-        <item quantity="other">%1$d 个已退出</item>
+        <item quantity="other">%1$d 个已退出登录</item>
     </plurals>
     <plurals name="cloud_accounts_paused_count">
         <item quantity="other">%1$d 个已暂停</item>

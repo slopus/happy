@@ -98,5 +98,5 @@
     <plurals name="home_bot_name_too_long">
         <item quantity="other">机器人的名字最多 %1$d 个字符</item>
     </plurals>
-    <string name="machine_unknown_name">未知设备</string>
+    <string name="machine_unknown_name">未知机器</string>
 </resources>

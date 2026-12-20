@@ -218,6 +218,6 @@
     <string name="pipelines_child_pipeline">子パイプライン</string>
     <string name="pipelines_child_pipeline_words">%1$s の現在のバージョンを子実行として実行します。</string>
     <plurals name="pipelines_log_dropped">
-        <item quantity="other">サーバーが古いエントリを %1$d 件削除しました。</item>
+        <item quantity="other">サーバーが最も古いエントリ %1$d 件を破棄しました。</item>
     </plurals>
 </resources>

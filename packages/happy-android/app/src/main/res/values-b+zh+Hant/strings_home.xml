@@ -98,5 +98,5 @@
     <plurals name="home_bot_name_too_long">
         <item quantity="other">機器人的名稱最多 %1$d 個字元</item>
     </plurals>
-    <string name="machine_unknown_name">未知裝置</string>
+    <string name="machine_unknown_name">未知機器</string>
 </resources>

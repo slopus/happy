@@ -102,6 +102,6 @@
     </plurals>
     <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
     <plurals name="plugins_groups_on">
-        <item quantity="other">%2$d グループ中 %1$d がオン</item>
+        <item quantity="other">%1$d / %2$d グループがオン</item>
     </plurals>
 </resources>

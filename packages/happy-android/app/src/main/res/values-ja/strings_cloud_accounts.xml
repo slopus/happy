@@ -25,9 +25,9 @@
         <item quantity="other">%1$d 件のアカウントの平均</item>
     </plurals>
     <plurals name="cloud_accounts_signed_out_count">
-        <item quantity="other">サインアウト %1$d</item>
+        <item quantity="other">サインアウト済み %1$d 件</item>
     </plurals>
     <plurals name="cloud_accounts_paused_count">
-        <item quantity="other">一時停止 %1$d</item>
+        <item quantity="other">一時停止中 %1$d 件</item>
     </plurals>
 </resources>

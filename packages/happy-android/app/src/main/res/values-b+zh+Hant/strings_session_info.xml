@@ -4,7 +4,7 @@
     <string name="session_info_loading_delayed">載入工作階段詳細資訊所需的時間比預期長</string>
     <string name="session_info_copy_metadata_and_logs">複製工作階段中繼資料和用戶端記錄</string>
     <plurals name="session_bar_agents">
-        <item quantity="other">%1$d 個智慧代理</item>
+        <item quantity="other">%1$d 個代理</item>
     </plurals>
     <plurals name="session_bar_workflows">
         <item quantity="other">%1$d 個工作流程</item>
