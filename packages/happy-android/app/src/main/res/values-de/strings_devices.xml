@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devices_title">Geräte</string>
+    <string name="devices_footer">Alle Geräte, die bei deinem Happy-Konto angemeldet sind, zuletzt genutzte zuerst.</string>
+    <string name="devices_empty">Keine Geräte</string>
+    <string name="devices_failed">Deine Geräte konnten nicht gelesen werden.</string>
+    <string name="devices_unavailable">Dieser Server listet keine Geräte auf.</string>
+    <string name="devices_unsupported">Dieser Server kann noch keine Geräte auflisten.</string>
+    <string name="devices_kind_phone">Smartphone</string>
+    <string name="devices_kind_tablet">Tablet</string>
+    <string name="devices_kind_computer">Computer</string>
+    <string name="devices_kind_browser">Browser</string>
+    <string name="devices_unknown">Unbekanntes Gerät</string>
+    <string name="devices_account">Konto</string>
+    <string name="devices_hours_ago">vor %1$d Std.</string>
+</resources>

@@ -74,6 +74,7 @@ const val HARNESS_SETUP_HELP_URL = "https://happy.engineering/docs/quick-start/"
 /** The picker words, from the resources. */
 fun newSessionLabels(resources: Resources, now: () -> Long = System::currentTimeMillis) = NewSessionLabels(
     selectMachine = resources.getString(R.string.home_dock_select_machine),
+    unknownMachine = resources.getString(R.string.machine_unknown_name),
     project = resources.getString(R.string.home_dock_picker_project),
     projects = resources.getString(R.string.home_dock_picker_projects),
     noWorktree = resources.getString(R.string.home_dock_no_worktree),

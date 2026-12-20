@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="turn_completed">Terminé</string>
+    <string name="turn_completed_in">Terminé en %1$s</string>
+    <string name="turn_steered">Réorienté</string>
+    <string name="turn_steered_after">Réorienté après %1$s</string>
+    <string name="turn_stopped">Arrêté</string>
+    <string name="turn_stopped_after">Arrêté après %1$s</string>
+    <string name="turn_failed">Échec</string>
+    <string name="turn_failed_after">Échec après %1$s</string>
+    <string name="turn_worked">Travail effectué</string>
+    <string name="turn_worked_for">Travail : %1$s</string>
+    <string name="turn_copy_final">Copier le message final</string>
+    <string name="turn_final_copied">Message final copié</string>
+
+    <string name="turn_view_traces">Afficher les traces</string>
+    <string name="turn_hide_traces">Masquer les traces</string>
+    <plurals name="turn_tools">
+        <item quantity="one">%1$d outil</item>
+        <item quantity="many">%1$d d’outils</item>
+        <item quantity="other">%1$d outils</item>
+    </plurals>
+
+    <string name="turn_spawning">Lancement</string>
+    <string name="turn_spawned">Lancé</string>
+    <string name="turn_failed_to_spawn">Échec du lancement</string>
+    <string name="turn_sub_agent">sous-agent</string>
+    <string name="turn_sub_agent_model">sous-agent %1$s</string>
+    <string name="turn_searching">Recherche</string>
+    <string name="turn_searched">Recherché</string>
+    <string name="turn_exploring">Exploration</string>
+    <string name="turn_explored">Exploré</string>
+    <string name="turn_typing">Saisie</string>
+    <string name="turn_typed">Saisi</string>
+    <string name="turn_waiting">Attente</string>
+    <string name="turn_waited">Fin d’attente</string>
+    <string name="turn_for_subagents">des sous-agents</string>
+    <string name="turn_shell">Shell</string>
+    <string name="turn_reading">Lecture</string>
+    <string name="turn_read">Lu</string>
+    <string name="turn_editing">Modification</string>
+    <string name="turn_edited">Modifié</string>
+    <string name="turn_tool">Outil</string>
+    <string name="turn_used">Utilisé</string>
+    <string name="turn_edit">Modifié</string>
+    <string name="turn_added">Ajouté</string>
+    <string name="turn_deleted">Supprimé</string>
+    <string name="turn_creating">Création</string>
+    <string name="turn_created">Créé</string>
+    <string name="turn_updating">Mise à jour</string>
+    <string name="turn_updated">Mis à jour</string>
+    <string name="turn_opening">Ouverture</string>
+    <string name="turn_opened">Ouvert</string>
+    <string name="turn_reading_skill">Lecture du skill :</string>
+    <string name="turn_read_skill">Skill lu :</string>
+    <string name="turn_failed_call">Échec</string>
+    <string name="turn_artifact">artefact</string>
+    <string name="turn_is_running">%1$s en cours d’exécution</string>
+
+    <string name="turn_list">Lister %1$s</string>
+    <string name="turn_read_file">Lire %1$s</string>
+    <string name="turn_search">Rechercher %1$s</string>
+    <string name="turn_search_in">%1$s dans %2$s</string>
+
+    <string name="turn_image">Image</string>
+    <string name="turn_images">Images</string>
+    <string name="turn_video">Vidéo</string>
+    <string name="turn_videos">Vidéos</string>
+    <string name="turn_document">Document</string>
+    <string name="turn_documents">Documents</string>
+    <string name="turn_file">Fichier</string>
+    <string name="turn_files">Fichiers</string>
+
+    <plurals name="turn_more_lines">
+        <item quantity="one">%1$s … +%2$d ligne</item>
+        <item quantity="many">%1$s … +%2$d de lignes</item>
+        <item quantity="other">%1$s … +%2$d lignes</item>
+    </plurals>
+
+    <string name="turn_tool_subagent">Sous-agent</string>
+    <string name="turn_tool_compaction">Compactage du contexte</string>
+    <string name="turn_tool_terminal_input">Saisie dans le terminal</string>
+    <string name="turn_tool_task_list">Liste de tâches</string>
+    <string name="turn_tool_background_output">Sortie en arrière-plan</string>
+    <string name="turn_tool_start_subagent">Lancer un sous-agent</string>
+    <string name="turn_tool_wait_subagents">Attendre les sous-agents</string>
+    <string name="turn_tool_workflow">Workflow</string>
+    <string name="conversation_show_full">Tout afficher</string>
+    <string name="markdown_copy_code">Copier le code</string>
+    <string name="agent_settings_completion_sound">Son de fin</string>
+    <string name="agent_settings_completion_sound_always">Toujours</string>
+    <string name="agent_settings_completion_sound_focused">Au premier plan</string>
+    <string name="agent_settings_completion_sound_never">Jamais</string>
+    <string name="agent_settings_completion_sound_footer">Un carillon quand une conversation se termine. Sur ce téléphone, il retentit tant que cette connexion est ouverte : Au premier plan revient donc à Toujours. Chaque connexion garde votre choix, sur tous les appareils depuis lesquels vous l’utilisez.</string>
+    <string name="turn_kind_read">Lecture</string>
+    <string name="turn_kind_edit">Modification</string>
+    <string name="turn_kind_explore">Exploration</string>
+    <string name="turn_kind_search">Recherche</string>
+    <string name="turn_kind_type">Saisie</string>
+    <string name="turn_kind_wait">Attente</string>
+    <string name="turn_kind_ask">Question</string>
+    <string name="turn_kind_create">Création</string>
+    <string name="turn_kind_update">Mise à jour</string>
+    <string name="turn_kind_open">Ouverture</string>
+    <plurals name="turn_kinds_more">
+        <item quantity="one">+%1$d autre</item>
+        <item quantity="many">+%1$d autres</item>
+        <item quantity="other">+%1$d autres</item>
+    </plurals>
+    <string name="agent_settings_group_tool_calls">Regrouper les appels d’outils</string>
+    <string name="agent_settings_group_tool_calls_footer">Une série d’appels d’outils s’affiche sur une seule ligne : l’appel en cours pendant l’exécution, puis ce qu’il a fait et sa durée.</string>
+    <string name="agent_settings_highlight_subtasks">Mettre en évidence les sous-tâches non lues</string>
+    <string name="agent_settings_highlight_subtasks_footer">La ligne d’une sous-tâche sur l’accueil affiche le point non lu, comme celle d’une tâche. Si l’option est désactivée, seuls les tâches et les bots l’affichent.</string>
+    <string name="agent_settings_show_thinking">Afficher la réflexion</string>
+    <string name="agent_settings_show_thinking_footer">La réflexion de l’agent s’affiche en citation sous « Réflexion », toujours dépliée. Si l’option est désactivée, les discussions ne l’affichent pas.</string>
+    <string name="agent_settings_message_sound">Son des messages</string>
+    <string name="agent_settings_message_sound_footer">Un son quand une personne écrit dans un canal ou un message privé qui vous notifie. Ce n’est pas le carillon de l’agent, et il reste silencieux pour la conversation ouverte et lorsque le téléphone est en mode silencieux.</string>
+    <string name="notification_channel_humans">Messages de personnes</string>
+</resources>

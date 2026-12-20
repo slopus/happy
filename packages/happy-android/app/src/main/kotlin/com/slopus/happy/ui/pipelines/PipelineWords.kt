@@ -19,6 +19,9 @@ import com.slopus.happy.ui.components.ItemSpec
 import com.slopus.happy.ui.components.PageProgressIndicator
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.connection.usageTokens
+import java.text.NumberFormat
+import java.util.Currency
 import java.util.Locale
 
 /** What a node's state is called (desktop's `PIPELINE_NODE_STATE_LABEL`). */
@@ -102,18 +105,17 @@ internal fun failureTitle(resources: Resources, code: String): String {
     return if (words.isEmpty()) resources.getString(R.string.pipelines_state_failed) else words.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 }
 
-/** A token count at a glance: `840`, `12.4k`, `3.1M` (desktop's `pipelineTokensText`). */
-internal fun tokensText(count: Long): String = when {
-    count < 1_000 -> count.toString()
-    count < 1_000_000 -> String.format(Locale.US, if (count < 10_000) "%.1fk" else "%.0fk", count / 1_000.0)
-    else -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
-}
+/** A token count at a glance, in the app's locale: `840`, `12.4K`, `3.1M` in English (desktop's `pipelineTokensText`). */
+internal fun tokensText(count: Long): String = usageTokens(count)
 
-/** US dollars to the cent, and a hint below a cent (desktop's `pipelineCostText`). */
-internal fun costText(usd: Double): String = when {
-    usd == 0.0 -> "$0.00"
-    usd < 0.01 -> "< $0.01"
-    else -> String.format(Locale.US, "$%.2f", usd)
+/** US dollars to the cent in the app's locale, and a hint below a cent (desktop's `pipelineCostText`). */
+internal fun costText(usd: Double): String {
+    val format = NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+        currency = Currency.getInstance("USD")
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    return if (usd > 0.0 && usd < 0.01) "< ${format.format(0.01)}" else format.format(usd)
 }
 
 /** How long a command or tool call took: "840ms" under a second, else as [durationText]. */

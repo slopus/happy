@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_providers_title">Inférence</string>
+    <string name="cloud_providers_included">Inclus</string>
+    <string name="cloud_providers_team">Serveur</string>
+    <string name="cloud_providers_mine">Mon compte</string>
+    <string name="cloud_providers_free">Happy (gratuit)</string>
+    <string name="cloud_providers_off">Désactivé</string>
+    <string name="cloud_providers_attention">Action requise</string>
+    <string name="cloud_providers_empty">Rien d’ajouté pour l’instant</string>
+    <string name="cloud_providers_add">Ajouter</string>
+    <string name="cloud_providers_add_chatgpt">Se connecter avec ChatGPT</string>
+    <string name="cloud_providers_add_setup_token">Utiliser un jeton de configuration Claude</string>
+    <string name="cloud_providers_add_key">Ajouter une clé API</string>
+    <string name="cloud_providers_save_to">Enregistrer dans</string>
+    <string name="cloud_providers_waiting">En attente de la fin de l’opération…</string>
+    <string name="cloud_providers_setup_token">Jeton de configuration</string>
+    <string name="cloud_providers_setup_token_hint">Obtenu avec `claude setup-token` sur votre ordinateur.</string>
+    <string name="cloud_providers_key">Clé API</string>
+    <string name="cloud_providers_checking">Vérification de la clé…</string>
+    <string name="cloud_providers_chatgpt_done">ChatGPT connecté</string>
+    <string name="cloud_providers_claude_done">Claude connecté</string>
+    <string name="cloud_providers_key_done">Clé API ajoutée</string>
+    <string name="cloud_providers_failed">Échec de la connexion</string>
+    <string name="cloud_providers_key_failed">Impossible d’ajouter la clé</string>
+    <string name="cloud_providers_try_again">Réessayer</string>
+    <string name="cloud_providers_unavailable">Impossible de charger les fournisseurs.</string>
+    <plurals name="cloud_providers_credentials">
+        <item quantity="one">%1$d identifiant</item>
+        <item quantity="many">%1$d d’identifiants</item>
+        <item quantity="other">%1$d identifiants</item>
+    </plurals>
+    <string name="cloud_loopback_signed_in">Connexion réussie</string>
+    <string name="cloud_loopback_signed_in_body">Revenez dans Happy pour terminer.</string>
+    <string name="cloud_loopback_failed">La connexion n’a pas abouti</string>
+    <string name="cloud_loopback_failed_body">Revenez dans Happy pour réessayer.</string>
+    <string name="cloud_loopback_return">Revenir dans Happy</string>
+    <string name="cloud_loopback_channel">Connexion</string>
+    <string name="cloud_loopback_notification">En attente de la connexion ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">Impossible de lancer la connexion. Réessayez.</string>
+    <string name="cloud_providers_chatgpt_expired">La connexion a expiré. Réessayez.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Connexion impossible</string>
+    <string name="cloud_loopback_wrong_sign_in">Ce n’est pas la connexion qu’attend Happy.</string>
+</resources>

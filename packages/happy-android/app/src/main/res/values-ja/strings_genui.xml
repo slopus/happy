@@ -111,8 +111,6 @@
     <string name="genui_form_clear">クリア</string>
     <string name="genui_form_required">必須</string>
     <string name="genui_form_required_on">続行するにはオンにしてください</string>
-    <string name="genui_form_too_short">%1$d文字以上</string>
-    <string name="genui_form_too_long">%1$d文字以内</string>
     <string name="genui_form_email">メールアドレスを入力してください</string>
     <string name="genui_form_url">https:// で始まるウェブアドレスを入力してください</string>
     <string name="genui_form_number">数値を入力してください</string>
@@ -122,4 +120,10 @@
     <string name="genui_form_too_few">%1$d個以上選んでください</string>
     <string name="genui_form_too_many">%1$d個まで選んでください</string>
     <string name="genui_form_other_empty">回答を入力してください</string>
+    <plurals name="genui_form_too_short">
+        <item quantity="other">%1$d文字以上</item>
+    </plurals>
+    <plurals name="genui_form_too_long">
+        <item quantity="other">%1$d文字以内</item>
+    </plurals>
 </resources>

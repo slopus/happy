@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">Este nó foi ignorado; não fez nada.</string>
     <string name="pipelines_log_pending">Este nó ainda não começou.</string>
     <string name="pipelines_log_not_run">Este nó não foi executado.</string>
-    <string name="pipelines_log_dropped">O servidor descartou as %1$d entradas mais antigas.</string>
     <string name="pipelines_log_out_of_date">O log pode estar desatualizado: a última leitura falhou.</string>
     <string name="pipelines_log_exit">Saída %1$d</string>
     <string name="pipelines_log_exit_unknown">Saída ?</string>
@@ -218,4 +217,9 @@
     <string name="pipelines_instructions_none">Sem instruções.</string>
     <string name="pipelines_child_pipeline">Pipeline filho</string>
     <string name="pipelines_child_pipeline_words">Executa a versão atual de %1$s como execução filha.</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">O servidor descartou %1$d entrada, a mais antiga.</item>
+        <item quantity="many">O servidor descartou as %1$d entradas mais antigas.</item>
+        <item quantity="other">O servidor descartou as %1$d entradas mais antigas.</item>
+    </plurals>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_recorded_notice">As chamadas são gravadas. Todos na chamada podem reproduzi-las.</string>
+    <string name="calls_recorded_notice">As chamadas são gravadas. Todo mundo na chamada pode reproduzi-las.</string>
     <string name="calls_recorded">Gravada</string>
     <string name="calls_start">Iniciar chamada</string>
     <string name="calls_start_title">Iniciar uma chamada?</string>

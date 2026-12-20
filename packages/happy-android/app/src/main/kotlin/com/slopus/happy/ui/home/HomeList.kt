@@ -158,6 +158,7 @@ data class HomeListInputs(
     val expandedProjects: Set<String>,
     val unreadSessionIds: Set<String>,
     val archivingSessionIds: Set<String>,
+    val homeName: String = "Home",
 )
 
 /**
@@ -169,7 +170,7 @@ fun deriveHomeList(inputs: HomeListInputs, zone: ZoneId, today: LocalDate): Home
     val snapshot = inputs.snapshot
     val machines = snapshot.machines.associateBy { it.id }
     val all = buildSessionListViewData(
-        SessionListInputs(snapshot.sessions, machines, snapshot.projects, inputs.unreadSessionIds, inputs.archivingSessionIds, snapshot.gitStatuses),
+        SessionListInputs(snapshot.sessions, machines, snapshot.projects, inputs.unreadSessionIds, inputs.archivingSessionIds, snapshot.gitStatuses, inputs.homeName),
         zone,
         today,
     )
@@ -251,6 +252,8 @@ class HomeListModel(
     scope: CoroutineScope,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     zone: () -> ZoneId = ZoneId::systemDefault,
+    /** The home folder's project name, read at each derivation so a language change shows on the next. */
+    homeName: () -> String = { "Home" },
 ) {
     val state: StateFlow<HomeListState?> = combine(
         snapshots,
@@ -260,7 +263,7 @@ class HomeListModel(
         archivingSessionIds,
     ) { snapshot, (grouping, archiveHidden), expanded, unread, archiving ->
         // Missing snapshots must reach combine and scan to release the old account's metadata graph.
-        snapshot?.takeIf { it.ready }?.let { HomeListInputs(it, grouping, archiveHidden, expanded, unread, archiving) }
+        snapshot?.takeIf { it.ready }?.let { HomeListInputs(it, grouping, archiveHidden, expanded, unread, archiving, homeName()) }
     }
         .distinctUntilChanged()
         .map { inputs ->

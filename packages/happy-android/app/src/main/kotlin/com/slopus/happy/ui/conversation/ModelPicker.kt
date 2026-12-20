@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -220,13 +221,25 @@ internal data class ChipLabels(val model: String, val effort: String? = null, va
         }
 }
 
+/** A speed tier's words: the server's, else the app's own for the tiers it knows. */
+@Composable
+internal fun speedLabel(option: ServiceTierOption): String {
+    if (option.label != ServiceTierOption.label(option.id)) return option.label
+    return when (option.id) {
+        null -> stringResource(R.string.conversation_speed_regular)
+        "priority" -> stringResource(R.string.conversation_speed_fast)
+        ServiceTierOption.ULTRAFAST -> stringResource(R.string.conversation_speed_ultrafast)
+        else -> option.label
+    }
+}
+
 /** The chips' words for the selection. */
 @Composable
 internal fun modelChipLabels(menus: ModelMenus?): ChipLabels {
     if (menus == null || menus.isEmpty) return ChipLabels(stringResource(R.string.conversation_models_not_configured))
-    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let(ModeOptions::effortDisplayName) }
+    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) } }
     val speed = menus.speed?.takeIf { menus.offersSpeed }
-    return ChipLabels(menus.current?.name ?: menus.selection.modelId, effort, speed?.label, tiered = speed?.id != null)
+    return ChipLabels(menus.current?.name ?: menus.selection.modelId, effort, speed?.let { speedLabel(it) }, tiered = speed?.id != null)
 }
 
 /** `usageAge`: how long ago, in a word. */
@@ -307,7 +320,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
                 checked = account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
                 disabled = model.disabled,
                 detail = model.model.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
-                ultrafast = model.model.serviceTierOptions.firstOrNull { it.id == ServiceTierOption.ULTRAFAST }?.label?.takeIf { !model.disabled },
+                ultrafast = model.model.serviceTierOptions.firstOrNull { it.id == ServiceTierOption.ULTRAFAST }?.let { speedLabel(it) }?.takeIf { !model.disabled },
             )
         }
     }
@@ -324,7 +337,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
 internal fun effortLines(menus: ModelMenus): List<PickerLine> {
     val lines = ArrayList<PickerLine>()
     menus.current?.efforts.orEmpty().mapTo(lines) { level ->
-        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level), checked = level == menus.effort, disabled = false)
+        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level, LocalResources.current::getString), checked = level == menus.effort, disabled = false)
     }
     if (menus.offersSpeed) {
         if (lines.isNotEmpty()) lines += PickerLine.Separator
@@ -332,7 +345,7 @@ internal fun effortLines(menus: ModelMenus): List<PickerLine> {
         lines += PickerLine.Heading(title, null, emptyList(), null, title)
         val checked = menus.speed
         menus.speeds.mapTo(lines) { option ->
-            PickerLine.Option(PickerKeys.speed(option.id), option.label, checked = option == checked, disabled = false)
+            PickerLine.Option(PickerKeys.speed(option.id), speedLabel(option), checked = option == checked, disabled = false)
         }
     }
     return lines

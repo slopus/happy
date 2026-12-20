@@ -10,7 +10,7 @@
     <string name="conversation_empty">Aún no hay mensajes.</string>
     <string name="conversation_read_only">Esta conversación la dirige otro agente y no admite mensajes.</string>
     <string name="conversation_archived">Esta conversación está archivada.</string>
-    <string name="conversation_task_archived">Esta tarea está archivada. Solo su propietario o un propietario del equipo puede recuperarla.</string>
+    <string name="conversation_task_archived">Esta tarea está archivada. Solo su titular o alguien con el rol de titular del equipo puede recuperarla.</string>
     <string name="conversation_task_archiving">Archivando…</string>
     <string name="conversation_activity_awaiting_answer">Esperando tu respuesta</string>
     <string name="conversation_activity_waiting_for_model">Esperando al modelo…</string>
@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Actualiza Happy en el ordenador para abrir esta vista previa.</string>
     <string name="conversation_preview_no_computer">No hay ningún ordenador conectado a este chat.</string>
     <string name="conversation_preview_unavailable">No se pudo abrir la vista previa. Vuelve a intentarlo.</string>
+    <string name="send_unsupported_permission_mode">Happy CLI de esta sesión (v%2$s) no admite el modo de permisos «%1$s». Elige otro modo para esta sesión o actualiza Happy CLI en esa máquina.</string>
 </resources>

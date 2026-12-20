@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">请更新电脑上的 Happy 以打开此预览。</string>
     <string name="conversation_preview_no_computer">此聊天未连接电脑。</string>
     <string name="conversation_preview_unavailable">无法打开预览。请重试。</string>
+    <string name="send_unsupported_permission_mode">此会话的 Happy CLI (v%2$s) 不支持“%1$s”权限模式。请为此会话选择其他模式，或在那台机器上更新 Happy CLI。</string>
 </resources>

@@ -91,9 +91,15 @@
     <string name="home_first_message_failed">Не удалось отправить первое сообщение</string>
     <string name="home_not_signed_in">Вход не выполнен</string>
     <string name="home_bot_name_empty">Дайте боту имя</string>
-    <string name="home_bot_name_too_long">Имя бота — не больше %1$d символов</string>
     <string name="home_bot_name_control">Имя бота не может содержать переносы строк и управляющие символы</string>
     <string name="home_worktree_unreachable">Не удалось подключиться к машине</string>
     <string name="home_worktree_not_git">Это не Git-репозиторий</string>
     <string name="home_worktree_failed">Не удалось создать worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">Имя бота — не больше %1$d символа</item>
+        <item quantity="few">Имя бота — не больше %1$d символов</item>
+        <item quantity="many">Имя бота — не больше %1$d символов</item>
+        <item quantity="other">Имя бота — не больше %1$d символа</item>
+    </plurals>
+    <string name="machine_unknown_name">Неизвестная машина</string>
 </resources>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sharing_tasks">Aderir às tarefas de outras pessoas</string>
-    <string name="sharing_surfaces">Aderir aos documentos, listas e calendários de outras pessoas</string>
-    <string name="sharing_footer">Exceto os que abandonou. Ao desativar, mantém aqueles a que já aderiu.</string>
-    <string name="sharing_update">Atualize o Happy Agent desta ligação para alterar esta preferência.</string>
-    <string name="sharing_unsupported">Esta ligação não disponibiliza definições de utilizador.</string>
+    <string name="sharing_tasks">Entrar nas tarefas de outras pessoas</string>
+    <string name="sharing_surfaces">Entrar nos documentos, listas e calendários de outras pessoas</string>
+    <string name="sharing_footer">Exceto aqueles de que você saiu. Ao desativar, você continua nos que já entrou.</string>
+    <string name="sharing_update">Atualize o Happy Agent desta conexão para alterar esta preferência.</string>
+    <string name="sharing_unsupported">Esta conexão não oferece configurações pessoais.</string>
 </resources>

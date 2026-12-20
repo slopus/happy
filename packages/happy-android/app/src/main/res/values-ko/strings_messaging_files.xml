@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_messaging_files.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="messaging_attachment_limit">파일은 최대 10개까지 첨부할 수 있습니다.</string>
+    <string name="messaging_attachment_camera_denied">사진을 찍으려면 카메라 액세스를 허용하세요.</string>
+    <string name="messaging_attachment_opening">여는 중…</string>
+    <string name="messaging_attachment_open">열기</string>
+    <string name="messaging_attachment_share">공유</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="other">%1$d페이지</item>
+    </plurals>
+</resources>

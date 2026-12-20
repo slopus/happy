@@ -29,12 +29,12 @@
     <string name="guest_status_too_long">Usa al massimo 4.000 caratteri.</string>
     <string name="guest_status_limit_reached">Limite di messaggi raggiunto. Puoi ancora leggere questa conversazione.</string>
     <string name="guest_status_rejected">Messaggio rifiutato. Modificalo e invialo di nuovo (massimo 4.000 caratteri).</string>
-    <string name="guest_status_report_sent">Segnalazione inviata al proprietario del bot.</string>
+    <string name="guest_status_report_sent">Segnalazione inviata a chi gestisce il bot.</string>
     <string name="guest_status_report_failed">Impossibile inviare la segnalazione. Riprova.</string>
     <string name="guest_status_invite_full">Questo invito è al completo. Non ci sono posti liberi.</string>
-    <string name="guest_status_expired">Questo invito è scaduto. Chiedi un nuovo link al proprietario.</string>
+    <string name="guest_status_expired">Questo invito è scaduto. Chiedi un nuovo link a chi ne è titolare.</string>
     <string name="guest_status_revoked">Questo invito non è più disponibile.</string>
     <string name="guest_status_already_used">Questo invito è già stato usato su un altro dispositivo.</string>
-    <string name="guest_status_left">Sei uscito da questa conversazione.</string>
+    <string name="guest_status_left">Hai lasciato questa conversazione.</string>
     <string name="guest_status_remove_failed">Accesso terminato. Impossibile rimuovere la sessione ospite salvata.</string>
 </resources>

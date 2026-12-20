@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The New Tab page (ui/conversation/NewTab.kt): Start's cards, the finders in their slot and the
+  In: / To: row over the composer. Words agreed with desktop and iOS.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="new_tab_thread">스레드</string>
+    <string name="new_tab_channel">채널</string>
+    <string name="new_tab_dm">DM</string>
+    <string name="new_tab_in">위치:</string>
+    <string name="new_tab_to">받는 사람:</string>
+    <string name="new_tab_create_and_send">만들고 보내기</string>
+    <string name="new_tab_find_channel">채널을 찾거나 새 이름 입력…</string>
+    <string name="new_tab_new_channel">새 채널</string>
+    <string name="new_tab_create_channel">#%1$s 만들기</string>
+    <string name="new_tab_find_dm">사람, 봇 또는 에이전트 찾기…</string>
+    <string name="new_tab_new_group_dm">새 그룹 DM</string>
+    <string name="new_tab_pick_channel">채널 선택</string>
+    <string name="new_tab_pick_person">상대 선택</string>
+    <string name="new_tab_thread_description">에이전트와 대화</string>
+    <string name="new_tab_channel_description">팀에 게시</string>
+    <string name="new_tab_dm_description">사람이나 봇에게 메시지</string>
+    <string name="new_tab_spaces_description">앱 만들기 및 열기</string>
+    <string name="new_tab_plugins_description">도구와 스킬 추가</string>
+    <string name="new_tab_automations_description">일정에 따라 실행</string>
+</resources>

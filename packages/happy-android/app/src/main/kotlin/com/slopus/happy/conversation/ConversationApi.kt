@@ -228,8 +228,8 @@ open class ConversationApi(
                 "text",
                 when {
                     text.isNotEmpty() -> text
-                    pictures > 0 && files == 0 -> if (pictures == 1) "Attached image." else "Attached images."
-                    files > 0 -> if (pictures + files == 1) "Attached file." else "Attached files."
+                    pictures > 0 && files == 0 -> if (pictures == 1) "Attached image." else "Attached images." // i18n-ignore: message text the agent reads
+                    files > 0 -> if (pictures + files == 1) "Attached file." else "Attached files." // i18n-ignore: message text the agent reads
                     else -> text
                 },
             )

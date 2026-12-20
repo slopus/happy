@@ -28,12 +28,15 @@
     <string name="attach_files_recent">Recent files</string>
     <string name="attach_caption_hint">Add a caption…</string>
     <string name="attach_send">Send</string>
-    <string name="attach_limit_message">You can send up to %1$d items at once.</string>
     <string name="attach_unsupported_title">Can\'t Send This File</string>
     <string name="attach_unsupported_message">\"%1$s\" is a type of file this chat doesn\'t take.</string>
     <string name="attach_unreadable_message">\"%1$s\" could not be read and was not sent.</string>
     <plurals name="attach_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">You can send up to %1$d item at once.</item>
+        <item quantity="other">You can send up to %1$d items at once.</item>
     </plurals>
 </resources>

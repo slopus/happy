@@ -27,7 +27,7 @@
     <string name="cloud_team_everyone_in">服务器上的所有人都已在此团队中。</string>
     <string name="cloud_team_remove">从团队中移除</string>
     <string name="cloud_team_remove_title">将 %1$s 从 %2$s 中移除？</string>
-    <string name="cloud_team_remove_message">他们将失去此团队授予的权限，但仍留在服务器上。</string>
+    <string name="cloud_team_remove_message">该成员将失去此团队授予的权限，但仍会留在服务器上。</string>
     <string name="cloud_team_remove_confirm">移除</string>
     <string name="cloud_team_nobody">此团队还没有任何人。</string>
     <string name="cloud_team_gone">此团队已被删除。</string>

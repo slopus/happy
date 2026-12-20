@@ -3,6 +3,8 @@ package com.slopus.happy.ui.settings
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,16 +33,11 @@ class LanguageLayoutTest {
     val rule = createComposeRule()
 
     @Test
-    fun choosingALanguageAsksToRestartFirst() {
+    fun choosingALanguageAppliesAtOnce() {
         val selected = mutableListOf<String?>()
         rule.setHappyContent { LanguageScreen(preferredLanguage = null, detectedLanguageName = "English", onSelect = { selected += it }, onBack = {}) }
-        rule.onNodeWithText("Detect from device settings (English)").assertIsDisplayed()
+        rule.onNodeWithText("System").assertIsDisplayed()
         rule.onNodeWithText("日本語").performScrollTo().performClick()
-        rule.onNodeWithText("The app needs to restart to apply the new language setting.").assertIsDisplayed()
-        rule.onNodeWithText("Cancel").performClick()
-        assertEquals(emptyList<String?>(), selected)
-        rule.onNodeWithText("日本語").performScrollTo().performClick()
-        rule.onNodeWithText("OK").performClick()
         assertEquals(listOf<String?>("ja"), selected)
     }
 
@@ -49,16 +46,17 @@ class LanguageLayoutTest {
         val selected = mutableListOf<String?>()
         rule.setHappyContent { LanguageScreen(preferredLanguage = "ru", detectedLanguageName = "English", onSelect = { selected += it }, onBack = {}) }
         rule.onNodeWithText("Русский").performScrollTo().performClick()
-        rule.onNodeWithText("Automatic").performClick()
-        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("System").performClick()
         assertEquals(listOf<String?>(null), selected)
     }
 
     @Test
     fun rowsAreStandardItems() {
         rule.setHappyContent { LanguageScreen(preferredLanguage = "en", detectedLanguageName = "English", onSelect = {}, onBack = {}) }
-        val row = rule.onNodeWithText("English").performScrollTo()
-        assertDp("title-only row: 16 + 32 icon + 16", 64, rule.node(LanguageTags.row(com.slopus.happy.model.settings.Languages.supported.first().code)).bounds.let { it.bottom - it.top })
+        // System's subtitle names the detected language too: English's own row, by its tag.
+        val english = LanguageTags.row("en")
+        val row = rule.onNode(hasTestTag(english) and hasText("English")).performScrollTo()
+        assertDp("title-only row: 16 + 32 icon + 16", 64, rule.node(english).bounds.let { it.bottom - it.top })
         row.assertIsDisplayed()
     }
 

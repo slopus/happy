@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_page.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_page_started">Gestartet</string>
+    <string name="agent_page_media">Medien</string>
+    <string name="agent_page_links">Links</string>
+    <string name="agent_page_family">Verwandte</string>
+    <string name="agent_page_show_more">Mehr anzeigen</string>
+    <string name="agent_page_completed">Abgeschlossen</string>
+    <string name="agent_page_subtask">Teilaufgabe</string>
+    <string name="agent_page_subagent">Subagent</string>
+    <string name="agent_page_awaiting_answer">Wartet auf Antwort</string>
+    <string name="agent_page_started_today">Heute, %1$s</string>
+    <string name="agent_page_started_yesterday">Gestern, %1$s</string>
+    <string name="agent_page_age_just_now">Gerade eben</string>
+    <string name="agent_page_status_closed">geschlossen</string>
+    <string name="agent_page_status_done">fertig</string>
+    <string name="agent_page_status_thinking">denkt nach</string>
+    <string name="agent_page_status_running_tools">nutzt Tools</string>
+    <string name="agent_page_status_working">arbeitet</string>
+    <string name="agent_page_terminal_running">läuft</string>
+    <string name="agent_page_tokens">%1$s Tokens</string>
+    <string name="agent_page_details">Details</string>
+    <string name="agent_page_provider">Anbieter</string>
+    <string name="agent_page_parent">Gestartet von</string>
+    <string name="agent_page_context">Kontext</string>
+    <string name="agent_page_context_value">%1$s von %2$s</string>
+    <string name="agent_page_expanded">Ausgeklappt</string>
+    <string name="agent_page_collapsed">Eingeklappt</string>
+    <plurals name="agent_page_age_minutes">
+        <item quantity="one">%1$d Min.</item>
+        <item quantity="other">%1$d Min.</item>
+    </plurals>
+    <plurals name="agent_page_age_hours">
+        <item quantity="one">%1$d Stunde</item>
+        <item quantity="other">%1$d Stunden</item>
+    </plurals>
+    <plurals name="agent_page_age_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="agent_page_age_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+    <plurals name="agent_page_age_years">
+        <item quantity="one">%1$d Jahr</item>
+        <item quantity="other">%1$d Jahre</item>
+    </plurals>
+</resources>

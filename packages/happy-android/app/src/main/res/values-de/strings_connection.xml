@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="connection_title">Verbindung</string>
+    <string name="connection_status">Status</string>
+    <string name="connection_type">Typ</string>
+    <string name="connection_server">Server</string>
+    <string name="connection_network">Netzwerk verfügbar</string>
+    <string name="connection_last_error">Letzter Fehler</string>
+    <string name="connection_open_flows">Offene App-Flows</string>
+    <string name="connection_tunnels">Tailcat-Tunnel</string>
+    <string name="connection_tunnel">Tunnel %1$d</string>
+    <string name="connection_path">Pfad</string>
+    <string name="connection_direct">Direkt</string>
+    <string name="connection_relayed">Über Relay</string>
+    <string name="connection_relay">Konfiguriertes Relay</string>
+    <string name="connection_copy">Diagnose kopieren</string>
+    <string name="connection_copy_failed">Diagnose konnte nicht kopiert werden</string>
+</resources>

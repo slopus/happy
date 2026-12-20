@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_attach.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="attach_title">Joindre</string>
+    <string name="attach_tab_gallery">Galerie</string>
+    <string name="attach_tab_files">Fichier</string>
+    <string name="attach_photo_label">Photo</string>
+    <string name="attach_video_label">Vidéo, %1$s</string>
+    <string name="attach_pick">Sélectionner</string>
+    <string name="attach_unpick">Désélectionner</string>
+    <string name="attach_access_title">Vos photos et vidéos</string>
+    <string name="attach_access_message">Autorisez l’accès pour afficher ici vos photos et vidéos récentes.</string>
+    <string name="attach_access_blocked">L’accès aux photos et vidéos est désactivé. Activez-le pour Happy dans les Paramètres.</string>
+    <string name="attach_access_allow">Autoriser l’accès</string>
+    <string name="attach_access_settings">Ouvrir les Paramètres</string>
+    <string name="attach_partial_message">Happy ne voit que les photos et vidéos que vous avez choisies.</string>
+    <string name="attach_partial_manage">Gérer</string>
+    <string name="attach_gallery_empty">Aucune photo ni vidéo pour l’instant</string>
+    <string name="attach_files_browse">Parcourir</string>
+    <string name="attach_files_browse_detail">Envoyer un fichier de ce téléphone</string>
+    <string name="attach_files_gallery">Galerie</string>
+    <string name="attach_files_gallery_detail">Envoyer des photos et vidéos en tant que fichiers</string>
+    <string name="attach_files_paste">Coller</string>
+    <string name="attach_files_paste_detail">Envoyer l’image du presse-papiers</string>
+    <string name="attach_files_recent">Fichiers récents</string>
+    <string name="attach_caption_hint">Ajouter une légende…</string>
+    <string name="attach_send">Envoyer</string>
+    <string name="attach_unsupported_title">Impossible d’envoyer ce fichier</string>
+    <string name="attach_unsupported_message">Cette discussion n’accepte pas ce type de fichier : « %1$s ».</string>
+    <string name="attach_unreadable_message">« %1$s » n’a pas pu être lu et n’a pas été envoyé.</string>
+    <plurals name="attach_selected">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Vous pouvez envoyer jusqu’à %1$d élément à la fois.</item>
+        <item quantity="many">Vous pouvez envoyer jusqu’à %1$d d’éléments à la fois.</item>
+        <item quantity="other">Vous pouvez envoyer jusqu’à %1$d éléments à la fois.</item>
+    </plurals>
+</resources>

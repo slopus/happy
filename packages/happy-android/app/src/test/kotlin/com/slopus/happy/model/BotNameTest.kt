@@ -17,7 +17,7 @@ class BotNameTest {
         assertTrue(isValidBotName("  Ada "))
         assertFalse(isValidBotName("   "))
         assertEquals(Words.ours(R.string.home_bot_name_empty), describeBotNameProblem(" "))
-        assertEquals(Words.ours(R.string.home_bot_name_too_long, 256), describeBotNameProblem("x".repeat(257)))
+        assertEquals(Words.counted(R.plurals.home_bot_name_too_long, 256, 256), describeBotNameProblem("x".repeat(257)))
         assertEquals(Words.ours(R.string.home_bot_name_control), describeBotNameProblem("a\u0007b"))
         assertNull(describeBotNameProblem("Ada"))
     }

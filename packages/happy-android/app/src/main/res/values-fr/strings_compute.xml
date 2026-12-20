@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_compute.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="compute_title">Ressources de calcul</string>
+    <string name="compute_permission">L’utilisation des ressources de calcul nécessite l’autorisation compute.use.</string>
+    <string name="compute_action_failed">L’opération n’a pas abouti</string>
+    <string name="compute_requests_title">Demandes d’accès</string>
+    <string name="compute_requests_footer">Vos agents demandent à rejoindre vos ordinateurs privés. Un agent approuvé peut utiliser l’ordinateur jusqu’à ce qu’il le quitte.</string>
+    <string name="compute_request_agent">Un agent</string>
+    <string name="compute_request_line">Veut rejoindre %1$s · %2$s</string>
+    <string name="compute_request_line_unnamed">Veut rejoindre votre ordinateur · %1$s</string>
+    <string name="compute_approve">Approuver</string>
+    <string name="compute_deny">Refuser</string>
+    <string name="compute_empty_title">Aucune ressource de calcul pour l’instant</string>
+    <string name="compute_empty_manage">Ajoutez un ordinateur pour que les agents aient un endroit où s’exécuter.</string>
+    <string name="compute_empty_use">Aucun ordinateur n’a encore rejoint ce serveur. Vous pouvez ajouter votre propre ordinateur privé.</string>
+    <string name="compute_computers_title">Ordinateurs</string>
+    <string name="compute_computers_footer_manage">Les agents choisissent un ordinateur et le rejoignent. Les agents de n’importe quel membre peuvent utiliser un ordinateur partagé ; un ordinateur privé est réservé aux agents de la personne à qui il appartient.</string>
+    <string name="compute_computers_footer_use">Les agents choisissent un ordinateur et le rejoignent. Vous pouvez ajouter votre propre ordinateur privé.</string>
+    <string name="compute_no_computers">Aucun ordinateur n’a encore rejoint le serveur.</string>
+    <string name="compute_add">Ajouter un ordinateur</string>
+    <string name="compute_status_online">En ligne</string>
+    <string name="compute_status_full">Complet</string>
+    <string name="compute_status_offline">Hors ligne</string>
+    <string name="compute_status_draining">Vidage</string>
+    <string name="compute_status_joining">Connexion</string>
+    <string name="compute_access_title">Qui peut l’utiliser</string>
+    <string name="compute_access_shared">Partagé</string>
+    <string name="compute_access_private">Privé</string>
+    <string name="compute_access_shared_about">Pour tout le serveur. Les agents de n’importe quel membre peuvent y travailler.</string>
+    <string name="compute_access_private_about">Rien que pour vous. Seuls vos agents peuvent le rejoindre, et vous approuvez chacun d’eux.</string>
+    <string name="compute_access_member_footer">Les ordinateurs partagés nécessitent l’autorisation de gérer les ordinateurs. Vous pouvez ajouter votre propre ordinateur privé.</string>
+    <string name="compute_yours">À vous</string>
+    <string name="compute_owner_named">De %1$s</string>
+    <string name="compute_owner_member">D’un membre</string>
+    <plurals name="compute_agents_count">
+        <item quantity="one">%1$d agent sur %2$d</item>
+        <item quantity="many">%1$d d’agents sur %2$d</item>
+        <item quantity="other">%1$d agents sur %2$d</item>
+    </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="many">%1$d d’agents</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <string name="compute_no_agents">Aucun agent ne travaille ici.</string>
+    <string name="compute_remove">Retirer</string>
+    <string name="compute_remove_confirm">Retirer %1$s ?</string>
+    <string name="compute_remove_message">L’agent arrête de travailler sur cet ordinateur, et sa place est libérée.</string>
+    <string name="compute_boundary_title">Les commandes restreintes ne peuvent pas s’exécuter ici</string>
+    <string name="compute_boundary_footer">Seules les commandes en accès complet s’exécutent sur cet ordinateur.</string>
+    <string name="compute_concurrency_title">Agents simultanés</string>
+    <string name="compute_concurrency_footer">Nombre d’agents pouvant travailler en même temps sur cet ordinateur, de 1 à %1$d.</string>
+    <string name="compute_concurrency_unlimited">Illimité</string>
+    <string name="compute_concurrency_unlimited_footer">Cet ordinateur accepte un nombre illimité d’agents en même temps.</string>
+    <string name="compute_concurrency_fewer">Moins d’agents</string>
+    <string name="compute_concurrency_more">Plus d’agents</string>
+    <string name="compute_gone">Cet ordinateur n’est plus répertorié.</string>
+    <string name="compute_add_title">Ajouter un ordinateur</string>
+    <string name="compute_create_failed">Aucune commande d’installation</string>
+    <string name="compute_no_command">Happy Cloud n’a pas envoyé de commande d’installation.</string>
+    <string name="compute_create">Créer la commande d’installation</string>
+    <string name="compute_install_shared">Exécutez ceci avec des droits d’administration sur l’ordinateur que les agents du serveur utiliseront. La commande installe le superviseur Happy pour tout le système et ajoute l’ordinateur en tant qu’ordinateur partagé.</string>
+    <string name="compute_install_private">Exécutez ceci sur votre propre ordinateur, avec votre session. La commande installe le superviseur Happy et ajoute l’ordinateur en tant que vôtre.</string>
+    <string name="compute_command_note">La commande ne fonctionne qu’une fois et contient un secret : gardez-la privée.</string>
+    <string name="compute_expires">Expire à %1$s</string>
+    <string name="compute_expired">Commande expirée à %1$s</string>
+    <string name="compute_command_unix">macOS et Linux</string>
+    <string name="compute_server">Serveur</string>
+    <string name="compute_join_token">Jeton d’accès</string>
+    <string name="compute_done">Terminé</string>
+</resources>

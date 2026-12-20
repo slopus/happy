@@ -51,7 +51,7 @@
     <string name="cloud_onboarding_notifications_failed">Nie udało się włączyć powiadomień. Spróbuj ponownie.</string>
     <string name="cloud_onboarding_waiting_body_owner">Zanim zaczniesz, właściciel tego serwera musi ukończyć krok „%1$s”. Daj znać właścicielowi, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
     <string name="cloud_onboarding_waiting_body_one">Zanim zaczniesz, %1$s musi ukończyć krok „%2$s”. Daj tej osobie znać, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
-    <string name="cloud_onboarding_waiting_body_owners">Zanim zaczniesz, %1$s musi ukończyć krok „%2$s”. Daj znać właścicielowi, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
+    <string name="cloud_onboarding_waiting_body_owners">Zanim zaczniesz, %1$s musi ukończyć krok „%2$s”. Daj znać jednemu z właścicieli, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
     <string name="cloud_onboarding_owners_or">%1$s lub %2$s</string>
     <string name="cloud_onboarding_step_computer">Komputer</string>
     <string name="cloud_onboarding_connect">Połącz</string>
@@ -68,7 +68,7 @@
     <string name="cloud_onboarding_tools_more_pitch">I więcej w bibliotece\nponad %1$d wtyczek</string>
     <string name="cloud_onboarding_tools_more_pitch_plain">I więcej w naszej\nbibliotece wtyczek</string>
     <string name="cloud_onboarding_tools_more_note">Własną wtyczkę stworzysz jednym promptem</string>
-    <string name="cloud_setup_wait_body">Otwórz Happy Cloud na komputerze, zalogowany na to samo konto i serwer. Happy otworzy się tutaj po zakończeniu konfiguracji.</string>
+    <string name="cloud_setup_wait_body">Otwórz Happy Cloud na komputerze, na tym samym koncie i serwerze. Happy otworzy się tutaj po zakończeniu konfiguracji.</string>
     <string name="cloud_onboarding_card_title">Dodaj kartę</string>
     <string name="cloud_onboarding_add_card">Dodaj kartę</string>
     <string name="cloud_onboarding_card_body">Zapisz kartę, aby później doładować środki jednym krokiem. Teraz nic nie zostanie pobrane.</string>

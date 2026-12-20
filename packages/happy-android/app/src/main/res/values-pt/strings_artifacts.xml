@@ -69,7 +69,7 @@
     <string name="reference_unavailable_workspace">um espaço de trabalho indisponível</string>
     <string name="reference_unavailable_project">um projeto indisponível</string>
     <string name="reference_unavailable_service">um serviço indisponível</string>
-    <string name="reference_unavailable_user">um usuário indisponível</string>
+    <string name="reference_unavailable_user">uma conta indisponível</string>
     <string name="reference_unavailable_surface">um espaço indisponível</string>
     <string name="reference_unavailable">uma referência indisponível</string>
     <string name="reference_no_access_agent">um agente ao qual você não tem acesso</string>
@@ -85,7 +85,7 @@
     <string name="artifact_diff_since">Alterações desde a versão %1$s</string>
 
     <string name="artifact_delete_title">Excluir “%1$s”?</string>
-    <string name="artifact_delete_message">Ele é excluído para todos neste computador. As conversas que o mostravam dirão que foi excluído.</string>
+    <string name="artifact_delete_message">Ele é excluído para todo mundo neste computador. As conversas que o mostravam dirão que foi excluído.</string>
     <string name="artifact_delete_failed">Não foi possível excluir este artefato.</string>
 
     <string name="feed_activity">Atividade</string>
@@ -160,7 +160,7 @@
     <string name="artifact_picture_change">Alterar imagem…</string>
     <string name="artifact_picture_remove">Remover imagem</string>
     <string name="artifact_picture_failed">Não foi possível alterar a imagem.</string>
-    <string name="feed_team_view">Equipa</string>
-    <string name="feed_team_empty_title">Ainda nada da equipa</string>
+    <string name="feed_team_view">Equipe</string>
+    <string name="feed_team_empty_title">Ainda nada da equipe</string>
     <string name="feed_team_empty">Aqui aparecem as tarefas que outras pessoas iniciam neste servidor.</string>
 </resources>

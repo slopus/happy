@@ -70,6 +70,7 @@ import com.slopus.happy.agent.EndpointModel
 import com.slopus.happy.agent.EndpointModelList
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.ServerPermissions
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.ProviderIcon
 import com.slopus.happy.model.ProviderIconKind
 import com.slopus.happy.ui.components.HappyTextField
@@ -370,8 +371,8 @@ private fun AccountGroup(tag: String, title: String, whose: String, empty: Strin
     val meta = listOfNotNull(
         whose,
         count.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cloud_accounts_count, it, it) },
-        signedOut.takeIf { it > 0 }?.let { stringResource(R.string.cloud_accounts_signed_out_count, it) },
-        paused.takeIf { it > 0 }?.let { stringResource(R.string.cloud_accounts_paused_count, it) },
+        signedOut.takeIf { it > 0 }?.let { pluralResource(R.plurals.cloud_accounts_signed_out_count, it, it) },
+        paused.takeIf { it > 0 }?.let { pluralResource(R.plurals.cloud_accounts_paused_count, it, it) },
     ).joinToString(" · ")
     // A named connection made before groups went away keeps its name before its vendor's.
     val sections = connections.flatMap { connection ->

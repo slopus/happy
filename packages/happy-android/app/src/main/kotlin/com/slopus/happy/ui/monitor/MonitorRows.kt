@@ -11,6 +11,10 @@ import com.slopus.happy.monitor.SystemMonitorFeed
 import com.slopus.happy.monitor.SystemMonitorSample
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.RowTile
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +46,7 @@ internal fun monitorStatus(status: SystemMonitorFeed.Status, short: Boolean = fa
 /** All number/date formatting, list filtering and ordering stays off the UI thread. */
 internal fun monitorRows(state: SystemMonitorFeed.State, filter: String, sort: ProcessTable.Sort, table: ProcessTable, words: Resources, dark: Boolean): List<MonitorRow> = buildList {
     fun s(id: Int, vararg values: Any) = words.getString(id, *values)
+    val locale = words.configuration.locales[0]
     fun quantity(id: Int, count: Int) = words.getQuantityString(id, count, F.count(count))
     if (state.status == SystemMonitorFeed.Status.Missing || state.status == SystemMonitorFeed.Status.Unsupported) {
         add(MonitorRow.Note("unavailable", s(monitorStatus(state.status))))
@@ -57,7 +62,7 @@ internal fun monitorRows(state: SystemMonitorFeed.State, filter: String, sort: P
     }
     add(MonitorRow.Heading("overview", s(R.string.monitor_overview)))
     add(MonitorRow.Host(sample?.host?.hostname ?: s(R.string.monitor_title), sample?.host?.let {
-        s(R.string.monitor_host_meta, it.osName, it.arch, F.uptime(it.uptimeSeconds))
+        s(R.string.monitor_host_meta, it.osName, it.arch, uptimeText(it.uptimeSeconds, locale))
     } ?: s(R.string.monitor_waiting_host), s(monitorStatus(state.status, true)), s(monitorStatus(state.status)),
         live = state.status == SystemMonitorFeed.Status.Ready, loading = state.status == SystemMonitorFeed.Status.Loading))
     if (state.failed) add(MonitorRow.Note("unreachable", s(R.string.monitor_unreachable)))
@@ -130,6 +135,18 @@ internal fun monitorRows(state: SystemMonitorFeed.State, filter: String, sort: P
     }
     val seconds = if (history.size > 1) ((history.last().sampledAt - history.first().sampledAt) / 1000).roundToInt() else null
     val activity = seconds?.let { words.getQuantityString(R.plurals.monitor_activity, it, it) } ?: s(R.string.monitor_collecting)
-    val sampled = sample?.let { s(R.string.monitor_sampled, SimpleDateFormat("h:mm:ss a", Locale.US).format(Date(it.sampledAt.toLong())), F.number(it.intervalMs / 1000, 3)) } ?: s(R.string.monitor_waiting_sample)
+    val time = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "jmmss"), locale)
+    val sampled = sample?.let { s(R.string.monitor_sampled, time.format(Date(it.sampledAt.toLong())), F.number(it.intervalMs / 1000, 3)) } ?: s(R.string.monitor_waiting_sample)
     add(MonitorRow.Note("footer", "$activity · $sampled"))
+}
+
+/** How long a machine has been up, "3d 4h" past a day, else "4h 12m", in [locale]'s narrow units. */
+internal fun uptimeText(seconds: Double, locale: Locale): String {
+    val (days, hours, minutes) = F.uptimeParts(seconds)
+    val format = MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.NARROW)
+    return if (days > 0) {
+        format.formatMeasures(Measure(days, MeasureUnit.DAY), Measure(hours, MeasureUnit.HOUR))
+    } else {
+        format.formatMeasures(Measure(hours, MeasureUnit.HOUR), Measure(minutes, MeasureUnit.MINUTE))
+    }
 }

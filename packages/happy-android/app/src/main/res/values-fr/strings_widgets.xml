@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widgets (ui/widgets/, widgets/): the Widgets page, widgets pinned in the new sidebar and presented in a chat.
+  Words follow desktop's and iOS's. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="widgets_title">Widgets</string>
+    <string name="widgets_create">Créer un widget</string>
+    <string name="widgets_create_body">Demandez à votre Chief of Staff de créer un widget : une carte en direct pour tout ce que vous voulez surveiller</string>
+    <string name="widgets_add_to_sidebar">Ajouter à la barre latérale</string>
+    <string name="widgets_remove_from_sidebar">Retirer de la barre latérale</string>
+    <string name="widgets_delete">Supprimer</string>
+    <string name="widgets_delete_confirm">Supprimer « %1$s » ?</string>
+    <string name="widgets_delete_body">Il disparaît pour tout le monde sur le serveur, ainsi que de toutes les barres latérales.</string>
+    <string name="widgets_delete_failed">Impossible de supprimer le widget</string>
+    <string name="widgets_removed">Widget supprimé : %1$s</string>
+    <string name="widgets_removed_unnamed">Widget supprimé</string>
+    <string name="widgets_open">Ouvrir dans Widgets</string>
+    <string name="widgets_delete_widget">Supprimer le widget</string>
+</resources>

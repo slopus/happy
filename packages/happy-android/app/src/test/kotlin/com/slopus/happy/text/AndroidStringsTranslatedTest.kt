@@ -55,7 +55,7 @@ class AndroidStringsTranslatedTest {
 
     @Test
     fun theLanguagesAreTheCatalogs() {
-        assertEquals(listOf("values-b+zh+Hans", "values-b+zh+Hant", "values-ca", "values-es", "values-it", "values-ja", "values-pl", "values-pt", "values-ru"), locales)
+        assertEquals(listOf("values-b+zh+Hans", "values-b+zh+Hant", "values-ca", "values-de", "values-es", "values-fr", "values-it", "values-ja", "values-ko", "values-pl", "values-pt", "values-ru"), locales)
         assertTrue(sources.size >= 13)
     }
 
@@ -103,6 +103,9 @@ class AndroidStringsTranslatedTest {
             "values-ja" to setOf("other"),
             "values-b+zh+Hans" to setOf("other"),
             "values-b+zh+Hant" to setOf("other"),
+            "values-de" to setOf("one", "other"),
+            "values-ko" to setOf("other"),
+            "values-fr" to setOf("one", "many", "other"),
         )
     }
 }

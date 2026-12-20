@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.text.listResource
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.IconButton
@@ -284,7 +285,7 @@ private fun InvitesButton(pending: Int, onClick: () -> Unit) {
 @Composable
 internal fun memberStanding(member: TeamMember, team: Team): String {
     val teams = member.teams ?: return member.role?.let { team.roleName(it) ?: builtInRoleName(it) } ?: stringResource(R.string.cloud_role_member)
-    val names = teams.joinToString(", ") { team.teamName(it) ?: it }
+    val names = listResource(teams.map { team.teamName(it) ?: it })
     val owner = stringResource(R.string.cloud_role_owner)
     return when {
         member.isOwner && names.isNotEmpty() -> "$owner · $names"

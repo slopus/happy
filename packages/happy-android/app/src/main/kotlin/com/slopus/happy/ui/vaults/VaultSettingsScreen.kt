@@ -279,7 +279,7 @@ private fun presetSubtitle(preset: VaultRetentionPreset, retention: VaultRetenti
 private fun days(count: Int): String = pluralResource(R.plurals.vaults_days, count, count)
 
 @Composable
-private fun everyDays(count: Int): String = if (count == 1) stringResource(R.string.vaults_one_a_day) else pluralResource(R.plurals.vaults_one_every_days, count, count)
+private fun everyDays(count: Int): String = if (count == 1) stringResource(R.string.vaults_one_a_day) else pluralResource(R.plurals.vaults_one_every_days, count, count) // i18n-ignore: a daily cadence has its own phrase; other counts take the plural
 
 @Composable
 private fun retentionProblem(problem: VaultRetentionPreset.Problem): String = stringResource(

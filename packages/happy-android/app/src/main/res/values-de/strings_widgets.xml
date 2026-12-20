@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widgets (ui/widgets/, widgets/): the Widgets page, widgets pinned in the new sidebar and presented in a chat.
+  Words follow desktop's and iOS's. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="widgets_title">Widgets</string>
+    <string name="widgets_create">Widget erstellen</string>
+    <string name="widgets_create_body">Bitte deinen Chief of Staff, ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten willst</string>
+    <string name="widgets_add_to_sidebar">Zur Seitenleiste hinzufügen</string>
+    <string name="widgets_remove_from_sidebar">Aus der Seitenleiste entfernen</string>
+    <string name="widgets_delete">Löschen</string>
+    <string name="widgets_delete_confirm">„%1$s“ löschen?</string>
+    <string name="widgets_delete_body">Es verschwindet für alle auf dem Server, auch aus jeder Seitenleiste.</string>
+    <string name="widgets_delete_failed">Widget konnte nicht gelöscht werden</string>
+    <string name="widgets_removed">Widget entfernt: %1$s</string>
+    <string name="widgets_removed_unnamed">Widget entfernt</string>
+    <string name="widgets_open">In Widgets öffnen</string>
+    <string name="widgets_delete_widget">Widget löschen</string>
+</resources>

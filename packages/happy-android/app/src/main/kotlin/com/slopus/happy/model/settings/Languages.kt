@@ -9,7 +9,7 @@ data class Language(val code: String, val nativeName: String, val englishName: S
 }
 
 object Languages {
-    /** _all.ts's order. */
+    /** _all.ts's order, then the languages added since (packages/happy-i18n catalogs.mjs). */
     val supported = listOf(
         Language("en", "English", "English"),
         Language("ru", "Русский", "Russian"),
@@ -21,6 +21,9 @@ object Languages {
         Language("zh-Hans", "中文(简体)", "Chinese (Simplified)"),
         Language("zh-Hant", "中文(繁體)", "Chinese (Traditional)"),
         Language("ja", "日本語", "Japanese"),
+        Language("de", "Deutsch", "German"),
+        Language("ko", "한국어", "Korean"),
+        Language("fr", "Français", "French"),
     )
 
     const val DEFAULT = "en"
@@ -48,12 +51,8 @@ object Languages {
     }
 
     /**
-     * The name language.tsx and appearance.tsx show for "Automatic": the
-     * first device locale's language if it is a supported code as is, else
-     * English's. (So a Chinese device shows English here, as in happy-app.)
+     * The name "System" shows: the language the device's locales resolve to,
+     * as Android picks resources (the first supported one in the list).
      */
-    fun detectedName(deviceLocales: List<Locale>): String {
-        val language = deviceLocales.firstOrNull()?.language?.lowercase() ?: "en"
-        return (byCode(language) ?: byCode(DEFAULT)!!).nativeName
-    }
+    fun detectedName(deviceLocales: List<Locale>): String = resolve(null, deviceLocales).nativeName
 }

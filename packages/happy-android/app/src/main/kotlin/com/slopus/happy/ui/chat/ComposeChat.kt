@@ -320,7 +320,7 @@ fun rememberComposeChat(graph: AppGraph, routeId: String): ComposeChat? {
  * harness (a Happy Agent's own catalog, by provider), so what they show
  * is what the start sends. Nothing to pick until the computers are known.
  */
-fun composeChatModes(options: NewSessionOptions?): ComposerModes {
+fun composeChatModes(options: NewSessionOptions?, translate: (Int) -> String): ComposerModes {
     if (options == null) return ComposerModes.None
     val models = options.models.flatMap { section ->
         // HomeDock's one untitled section is a flat list, not a provider.
@@ -328,7 +328,7 @@ fun composeChatModes(options: NewSessionOptions?): ComposerModes {
         section.options.map { ModeOption(it.key, it.name, it.description, providerId = provider, providerName = section.title, providerKind = provider) }
     }
     // A Happy Agent's levels are its bare keys.
-    val efforts = options.efforts.map { ModeOption(it.key, if (it.name == it.key) ModeOptions.effortDisplayName(it.key) else it.name, it.description) }
+    val efforts = options.efforts.map { ModeOption(it.key, if (it.name == it.key) ModeOptions.effortDisplayName(it.key, translate) else it.name, it.description) }
     val permissions = options.permissions.map { ModeOption(it.key, it.name, it.description) }
     return ComposerModes(
         availableModes = permissions,

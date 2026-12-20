@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_viewers.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="viewers_title">Qui est là</string>
+    <string name="viewers_show">Voir qui est là</string>
+    <string name="viewers_here_now">ici en ce moment</string>
+    <string name="viewers_minutes_short">%1$d min</string>
+    <string name="viewers_editing">en train de modifier</string>
+    <string name="viewers_someone">Quelqu’un</string>
+</resources>

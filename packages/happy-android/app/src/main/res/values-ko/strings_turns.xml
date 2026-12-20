@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="turn_completed">완료됨</string>
+    <string name="turn_completed_in">%1$s 만에 완료됨</string>
+    <string name="turn_steered">방향 전환됨</string>
+    <string name="turn_steered_after">%1$s 후 방향 전환됨</string>
+    <string name="turn_stopped">중지됨</string>
+    <string name="turn_stopped_after">%1$s 후 중지됨</string>
+    <string name="turn_failed">실패함</string>
+    <string name="turn_failed_after">%1$s 후 실패함</string>
+    <string name="turn_worked">작업함</string>
+    <string name="turn_worked_for">%1$s 동안 작업함</string>
+    <string name="turn_copy_final">최종 메시지 복사</string>
+    <string name="turn_final_copied">최종 메시지 복사됨</string>
+
+    <string name="turn_view_traces">추적 보기</string>
+    <string name="turn_hide_traces">추적 숨기기</string>
+    <plurals name="turn_tools">
+        <item quantity="other">도구 %1$d개</item>
+    </plurals>
+
+    <string name="turn_spawning">생성 중</string>
+    <string name="turn_spawned">생성함</string>
+    <string name="turn_failed_to_spawn">생성 실패</string>
+    <string name="turn_sub_agent">하위 에이전트</string>
+    <string name="turn_sub_agent_model">%1$s 하위 에이전트</string>
+    <string name="turn_searching">검색 중</string>
+    <string name="turn_searched">검색함</string>
+    <string name="turn_exploring">탐색 중</string>
+    <string name="turn_explored">탐색함</string>
+    <string name="turn_typing">입력 중</string>
+    <string name="turn_typed">입력함</string>
+    <string name="turn_waiting">대기 중</string>
+    <string name="turn_waited">대기함</string>
+    <string name="turn_for_subagents">하위 에이전트</string>
+    <string name="turn_shell">셸</string>
+    <string name="turn_reading">읽는 중</string>
+    <string name="turn_read">읽음</string>
+    <string name="turn_editing">편집 중</string>
+    <string name="turn_edited">편집함</string>
+    <string name="turn_tool">도구</string>
+    <string name="turn_used">사용함</string>
+    <string name="turn_edit">편집</string>
+    <string name="turn_added">추가됨</string>
+    <string name="turn_deleted">삭제됨</string>
+    <string name="turn_creating">만드는 중</string>
+    <string name="turn_created">만듦</string>
+    <string name="turn_updating">업데이트 중</string>
+    <string name="turn_updated">업데이트함</string>
+    <string name="turn_opening">여는 중</string>
+    <string name="turn_opened">열었음</string>
+    <string name="turn_reading_skill">스킬 읽는 중:</string>
+    <string name="turn_read_skill">스킬 읽음:</string>
+    <string name="turn_failed_call">실패</string>
+    <string name="turn_artifact">아티팩트</string>
+    <string name="turn_is_running">%1$s 실행 중</string>
+
+    <string name="turn_list">%1$s 목록 보기</string>
+    <string name="turn_read_file">%1$s 읽기</string>
+    <string name="turn_search">%1$s 검색</string>
+    <string name="turn_search_in">%2$s에서 %1$s</string>
+
+    <string name="turn_image">이미지</string>
+    <string name="turn_images">이미지</string>
+    <string name="turn_video">동영상</string>
+    <string name="turn_videos">동영상</string>
+    <string name="turn_document">문서</string>
+    <string name="turn_documents">문서</string>
+    <string name="turn_file">파일</string>
+    <string name="turn_files">파일</string>
+
+    <plurals name="turn_more_lines">
+        <item quantity="other">%1$s … +%2$d줄</item>
+    </plurals>
+
+    <string name="turn_tool_subagent">하위 에이전트</string>
+    <string name="turn_tool_compaction">컨텍스트 압축</string>
+    <string name="turn_tool_terminal_input">터미널 입력</string>
+    <string name="turn_tool_task_list">작업 목록</string>
+    <string name="turn_tool_background_output">백그라운드 출력</string>
+    <string name="turn_tool_start_subagent">하위 에이전트 시작</string>
+    <string name="turn_tool_wait_subagents">하위 에이전트 대기</string>
+    <string name="turn_tool_workflow">워크플로</string>
+    <string name="conversation_show_full">전체 보기</string>
+    <string name="markdown_copy_code">코드 복사</string>
+    <string name="agent_settings_completion_sound">완료 알림음</string>
+    <string name="agent_settings_completion_sound_always">항상</string>
+    <string name="agent_settings_completion_sound_focused">포커스 상태일 때</string>
+    <string name="agent_settings_completion_sound_never">안 함</string>
+    <string name="agent_settings_completion_sound_footer">대화가 끝나면 알림음이 울립니다. 이 휴대폰에서는 이 연결이 열려 있는 동안 재생되므로 ‘포커스 상태일 때’는 ‘항상’과 같습니다. 선택한 설정은 연결별로 저장되며 그 연결을 사용하는 모든 기기에 적용됩니다.</string>
+    <string name="turn_kind_read">읽기</string>
+    <string name="turn_kind_edit">편집</string>
+    <string name="turn_kind_explore">탐색</string>
+    <string name="turn_kind_search">검색</string>
+    <string name="turn_kind_type">입력</string>
+    <string name="turn_kind_wait">대기</string>
+    <string name="turn_kind_ask">질문</string>
+    <string name="turn_kind_create">생성</string>
+    <string name="turn_kind_update">업데이트</string>
+    <string name="turn_kind_open">열기</string>
+    <plurals name="turn_kinds_more">
+        <item quantity="other">+%1$d개 더</item>
+    </plurals>
+    <string name="agent_settings_group_tool_calls">도구 호출 묶기</string>
+    <string name="agent_settings_group_tool_calls_footer">연속된 도구 호출이 한 줄로 표시됩니다. 실행 중에는 진행 중인 호출을, 끝나면 수행한 작업과 걸린 시간을 보여 줍니다.</string>
+    <string name="agent_settings_highlight_subtasks">읽지 않은 하위 작업 강조</string>
+    <string name="agent_settings_highlight_subtasks_footer">홈에서 하위 작업 행에도 작업처럼 읽지 않음 점이 표시됩니다. 끄면 작업과 봇에만 표시됩니다.</string>
+    <string name="agent_settings_show_thinking">생각 과정 표시</string>
+    <string name="agent_settings_show_thinking_footer">에이전트의 생각 과정이 “생각 중” 아래에 인용문으로 항상 펼쳐진 상태로 표시됩니다. 끄면 채팅에 표시되지 않습니다.</string>
+    <string name="agent_settings_message_sound">메시지 알림음</string>
+    <string name="agent_settings_message_sound_footer">나에게 알림이 오는 채널이나 다이렉트 메시지에 누군가 글을 쓰면 소리가 납니다. 에이전트 완료 알림음과는 별개이며, 열려 있는 대화와 휴대폰이 무음일 때는 울리지 않습니다.</string>
+    <string name="notification_channel_humans">사람이 보낸 메시지</string>
+</resources>

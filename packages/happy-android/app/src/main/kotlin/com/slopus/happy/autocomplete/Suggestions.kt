@@ -72,10 +72,12 @@ class SessionSuggestions(
     private val sessionId: String,
     private val metadata: () -> SessionMetadata?,
     private val files: FileSearchCache,
+    /** A command description's resource in the person's language. */
+    private val describe: (Int) -> String,
 ) : SuggestionSource {
     override suspend fun suggestions(query: String): List<Suggestion> = try {
         when {
-            query.startsWith("/") -> searchCommands(metadata(), query.substring(1), SUGGESTION_LIMIT)
+            query.startsWith("/") -> searchCommands(metadata(), query.substring(1), describe, SUGGESTION_LIMIT)
                 .map { Suggestion.Command(it.command, it.description) }
             query.startsWith("@") -> files.search(sessionId, query.substring(1), SUGGESTION_LIMIT)
                 .map { Suggestion.FileMention(it.fileName, it.filePath, it.fullPath, it.fileType) }

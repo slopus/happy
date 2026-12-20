@@ -65,4 +65,7 @@
     <string name="cloud_settings_move_server_about">サーバーのエージェントに付与でき、サーバーのシークレットを管理する人が変更できます。値はそのままです。</string>
     <string name="cloud_settings_move_mine_about">あなたのものになり、自分のエージェントにだけ付与できます。値はそのままです。</string>
     <string name="cloud_settings_move_failed">このシークレットを移せませんでした</string>
+    <string name="settings_language_system">システム</string>
+    <string name="settings_language_system_named">システム（%1$s）</string>
+    <string name="settings_language_device_footer">この端末にのみ適用されます。Android 13 以降では、システム設定の Happy のアプリ情報ページでも同じ設定を選べます。</string>
 </resources>

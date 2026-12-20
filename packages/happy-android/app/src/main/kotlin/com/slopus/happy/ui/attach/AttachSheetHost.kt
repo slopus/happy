@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.attach
 
 import androidx.compose.runtime.DisposableEffect
+import com.slopus.happy.text.plural
 import com.slopus.happy.ui.components.WindowDialog
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
@@ -208,7 +209,7 @@ fun AttachSheet(
         if (selection.toggle(item)) {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         } else {
-            say(R.string.image_upload_limit_title, resources.getString(R.string.attach_limit_message, selection.maxItems))
+            say(R.string.image_upload_limit_title, resources.plural(R.plurals.attach_limit_message, selection.maxItems, selection.maxItems))
         }
     }
 
@@ -269,7 +270,7 @@ fun AttachSheet(
                     picked.removeAll { it.uri == file.uri }
                     picked.add(0, RecentFile(file.uri, file.name, file.mimeType, file.size, System.currentTimeMillis()))
                     if (!selection.pick(file)) {
-                        say(R.string.image_upload_limit_title, resources.getString(R.string.attach_limit_message, selection.maxItems))
+                        say(R.string.image_upload_limit_title, resources.plural(R.plurals.attach_limit_message, selection.maxItems, selection.maxItems))
                         return
                     }
                 }
@@ -422,7 +423,7 @@ fun AttachSheet(
             maxBytes = accepts.maxFileBytes,
             hasRoom = {
                 if (selection.count < selection.maxItems) true else {
-                    say(R.string.image_upload_limit_title, resources.getString(R.string.attach_limit_message, accepts.maxItems))
+                    say(R.string.image_upload_limit_title, resources.plural(R.plurals.attach_limit_message, accepts.maxItems, accepts.maxItems))
                     false
                 }
             },

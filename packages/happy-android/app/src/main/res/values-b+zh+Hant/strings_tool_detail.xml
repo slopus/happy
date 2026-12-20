@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">開啟詳細資訊</string>
     <string name="tool_open_file">開啟檔案</string>
-    <string name="tool_plan_progress">計畫 · 已完成 %1$d/%2$d</string>
     <string name="tool_unavailable">此工具呼叫已不在對話中。</string>
     <string name="tool_reading_whole">正在讀取完整呼叫…</string>
     <string name="tool_whole_failed">無法讀取完整呼叫。顯示的是聊天中已有的內容。</string>
@@ -53,5 +52,8 @@
     </plurals>
     <plurals name="tool_diff_more_files">
         <item quantity="other">還有 %1$d 個檔案未顯示</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="other">計畫 · 已完成 %1$d/%2$d</item>
     </plurals>
 </resources>

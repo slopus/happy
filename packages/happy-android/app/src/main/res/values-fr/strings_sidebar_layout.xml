@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_sidebar_layout.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="sidebar_layout_pin_icon">Épingler en icône</string>
+    <string name="sidebar_layout_remove">Retirer de la barre latérale</string>
+    <string name="sidebar_layout_rename_space">Renommer l’espace</string>
+    <string name="sidebar_layout_space_name">Nom de l’espace</string>
+    <string name="sidebar_layout_add_list">Ajouter une liste épinglée</string>
+    <string name="sidebar_layout_add_icons">Ajouter des icônes épinglées</string>
+    <string name="sidebar_layout_delete_space">Supprimer l’espace</string>
+    <string name="sidebar_layout_new_space">Nouvel espace</string>
+    <string name="sidebar_layout_space_default">Espace %1$d</string>
+    <string name="sidebar_layout_remove_list">Retirer la liste épinglée</string>
+    <string name="sidebar_layout_remove_icons">Retirer les icônes épinglées</string>
+    <string name="sidebar_layout_empty_list">Maintenez une ligne et faites-la glisser ici pour l’épingler</string>
+    <string name="sidebar_layout_empty_icons">Faites glisser ici pour épingler en icônes</string>
+    <string name="sidebar_layout_failed">Impossible de modifier la barre latérale</string>
+    <string name="sidebar_layout_removed">Retiré de la barre latérale</string>
+    <string name="sidebar_layout_undo">Annuler</string>
+    <string name="sidebar_layout_new">Nouveau</string>
+    <string name="sidebar_layout_space_options">Options de %1$s</string>
+    <string name="sidebar_layout_spaces">Espaces</string>
+    <string name="sidebar_layout_pin_avatar">Épingler en grand avatar</string>
+    <string name="sidebar_layout_add_avatars">Ajouter de grands avatars de bots</string>
+    <string name="sidebar_layout_remove_avatars">Retirer les grands avatars de bots</string>
+    <string name="sidebar_layout_empty_avatars">Faites glisser un bot ici pour l’épingler en grand avatar</string>
+</resources>

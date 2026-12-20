@@ -391,6 +391,8 @@ internal fun StartMenu(
                     onClick()
                 },
                 modifier = Modifier.testTag(tag),
+                // The menu's max width cuts longer languages' labels (ru's Restore) on one line.
+                labelMaxLines = 2,
             )
         }
         if (onEnterLink != null) {

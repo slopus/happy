@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_voice_support_title">Happy est open source</string>
+    <string name="agent_voice_support_line">Soutenez-nous en nous offrant un boba et obtenez 2 heures d’appels avec vos agents</string>
+    <string name="agent_voice_support_spoken">Happy est open source. Soutenez-nous en nous offrant un boba et obtenez 2 heures d’appels avec vos agents</string>
+    <string name="agent_voice_support_thanks_title">Merci de soutenir Happy</string>
+    <string name="agent_voice_support_manage">Gérer votre abonnement</string>
+    <string name="agent_voice_support_thanks_spoken">Merci de soutenir Happy. Gérer votre abonnement</string>
+    <string name="agent_voice_title">Voix</string>
+    <string name="agent_voice_minutes_left">Encore %1$d min</string>
+    <string name="agent_voice_used_up">Épuisé</string>
+    <string name="agent_voice_plan">Forfait</string>
+    <string name="agent_voice_free">Gratuit</string>
+    <string name="agent_voice_free_time">Voix gratuite</string>
+    <string name="agent_voice_free_time_value">20 min / 30 jours</string>
+    <string name="agent_voice_left">Restant</string>
+    <string name="agent_voice_minutes">%1$d min</string>
+    <string name="agent_voice_back">De nouveau disponible</string>
+    <string name="agent_voice_about">La voix utilise ElevenLabs pour vous permettre de parler à vos agents. Le micro n’est activé que pendant un appel.</string>
+    <string name="agent_voice_subscribe">Obtenir 2 h de voix</string>
+    <string name="agent_voice_not_yet">Pas encore en vente</string>
+    <string name="agent_voice_not_yet_hint">Les abonnements voix ne sont pas encore en vente.</string>
+    <string name="agent_voice_coming_footer">Offrir un boba chaque mois soutiendra Happy et inclura 2 heures de voix en temps réel. Pas encore en vente.</string>
+    <string name="agent_voice_restore">Restaurer les achats</string>
+    <string name="agent_voice_restore_unavailable">Indisponible</string>
+    <string name="agent_voice_restore_hint">Rien à restaurer tant que les abonnements voix ne sont pas en vente.</string>
+    <string name="agent_voice_sheet_title">Soutenir Happy, logiciel open source</string>
+    <string name="agent_voice_sheet_body">Happy est open source. Soutenez-nous en nous offrant un boba et obtenez 2 heures d’appels avec vos agents</string>
+    <string name="agent_voice_sheet_not_yet">Les contributions ne sont pas encore ouvertes.</string>
+    <string name="agent_voice_sheet_pledge">Contribuer %1$s/mois</string>
+    <string name="agent_voice_sheet_subscribed">Votre abonnement : %1$s/mois.</string>
+    <string name="agent_voice_sheet_subscribed_no_price">Abonnement actif.</string>
+    <string name="agent_voice_sheet_thanks">Merci pour votre soutien !</string>
+</resources>

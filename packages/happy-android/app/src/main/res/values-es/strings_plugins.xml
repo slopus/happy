@@ -40,7 +40,7 @@
     <string name="plugins_uninstall">Desinstalar</string>
     <string name="plugins_uninstall_title">¿Desinstalar %1$s?</string>
     <string name="plugins_uninstall_body">%1$s se ocultará para ti en todos los servidores a los que perteneces. No se borra nada y, al instalarlo de nuevo, todo vuelve.</string>
-    <string name="plugins_feature_note">Solo para ti, en todos los servidores a los que perteneces. Desinstalar oculta %1$s y conserva todos sus datos: lo que otros hicieron con él se queda y, al instalarlo de nuevo, todo vuelve.</string>
+    <string name="plugins_feature_note">Solo para ti, en todos los servidores a los que perteneces. Desinstalar oculta %1$s y conserva todos sus datos: lo que otras personas hicieron con él se queda y, al instalarlo de nuevo, todo vuelve.</string>
     <string name="plugins_configure">Configurar</string>
     <string name="plugins_open">Abrir</string>
     <string name="plugins_search">Buscar plugins</string>
@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">Conectado</string>
     <string name="plugins_connected_body">Los agentes ya pueden usar %1$s.</string>
     <string name="plugins_guide">Guía</string>
-    <string name="plugins_groups_on">%1$d de %2$d grupos activados</string>
     <string name="plugins_done">Listo</string>
     <string name="plugins_play_video">Reproducir vídeo</string>
     <plurals name="plugins_action_count">
@@ -106,4 +105,9 @@
         <item quantity="other">en %1$d grupos</item>
     </plurals>
     <string name="plugins_discover_empty">Ya has instalado todos los plugins.</string>
+    <plurals name="plugins_groups_on">
+        <item quantity="one">Grupos activados: %1$d de %2$d</item>
+        <item quantity="many">Grupos activados: %1$d de %2$d</item>
+        <item quantity="other">Grupos activados: %1$d de %2$d</item>
+    </plurals>
 </resources>

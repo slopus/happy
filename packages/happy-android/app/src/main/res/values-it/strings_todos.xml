@@ -2,8 +2,6 @@
     <string name="todo_empty">Qui non c’è ancora nulla. Cosa c’è da fare?</string>
     <string name="todo_loading">Caricamento delle cose da fare…</string>
     <string name="todo_missing">Questo elenco non è qui. Potrebbe appartenere a un Happy Agent che questo agente non può raggiungere.</string>
-    <string name="todo_show_completed">Mostra completate: %1$d</string>
-    <string name="todo_hide_completed">Nascondi completate: %1$d</string>
     <string name="todo_completed">Cose completate</string>
     <string name="todo_deleted_todos">Cose eliminate</string>
     <string name="todo_deleted_empty">Nessuna cosa eliminata.</string>
@@ -34,4 +32,14 @@
     <string name="todo_history_restored">Ripristinato</string>
     <string name="todo_history_moved">Spostato</string>
     <string name="todo_history_changed_and">Modificato e %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Mostra completate: %1$d</item>
+        <item quantity="many">Mostra completate: %1$d</item>
+        <item quantity="other">Mostra completate: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Nascondi completate: %1$d</item>
+        <item quantity="many">Nascondi completate: %1$d</item>
+        <item quantity="other">Nascondi completate: %1$d</item>
+    </plurals>
 </resources>

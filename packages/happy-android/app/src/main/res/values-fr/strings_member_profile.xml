@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_member_profile.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="member_profile_tasks">Tâches</string>
+    <string name="member_profile_active_tasks">Tâches actives</string>
+    <string name="member_profile_active_days">Jours actifs, 30 derniers jours</string>
+    <string name="member_profile_last_active">Dernière activité</string>
+    <string name="member_profile_usage">Utilisation</string>
+    <string name="member_profile_tokens">Tokens</string>
+    <string name="member_profile_window_hour">Dernière heure</string>
+    <string name="member_profile_window_day">Dernier jour</string>
+    <string name="member_profile_window_week">Dernière semaine</string>
+    <string name="member_profile_window_month">Dernier mois</string>
+    <string name="member_profile_recent">Activité récente</string>
+    <string name="member_profile_no_tasks">Aucune tâche pour l’instant</string>
+    <string name="member_profile_unknown">Cette personne n’est pas sur ce serveur.</string>
+    <string name="member_profile_archived">Archivée</string>
+    <string name="agent_search_people">Personnes</string>
+</resources>

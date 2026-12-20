@@ -801,9 +801,9 @@ tools/translations/  generates string resources from shared JSON catalogs
 
 ## Localization
 
-Shared UI text comes from the ten JSON catalogs in
+Shared UI text comes from the thirteen JSON catalogs in
 `packages/happy-i18n/translations`, generated into
-`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant}/strings.xml`.
+`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant,de,ko,fr}/strings.xml`.
 After the JSON catalogs change, regenerate and commit the output:
 
 ```
@@ -812,6 +812,62 @@ node tools/translations/generate.mjs
 
 `TranslationResourcesTest` fails until you do.
 
+**Every build checks the translations** (app/build.gradle.kts):
+
+- `generate.mjs` refuses catalogs where a language misses or adds a key, a
+  plural uses another language's rule (`plural-ru`, `plural-pl`,
+  `plural-fr`, else `plural`) or misses one of its CLDR categories, or a template's
+  placeholders differ from English's. It lists every problem and writes
+  nothing.
+- `checkTranslations` runs before `preBuild`. It fails on `Text("…")` or
+  `contentDescription = "…"` with words in the literal (string templates
+  don't count), hand-written plurals (`if (n == 1) "file" else "files"`,
+  `== 1) stringResource(…)`, `else "s"`), and `Locale.US`/`ENGLISH`/`UK` in
+  ui/. It also fails on languages that disagree between
+  `res/xml/locales_config.xml` and the values-* folders, and on strings.xml
+  generated from older catalogs. A line that must keep English (a brand,
+  code, sample input, text for a model or a machine) ends with
+  `// i18n-ignore: <reason>`.
+- `assemble<Variant>` and `bundle<Variant>` depend on `lint<Variant>`. That
+  lint checks only MissingTranslation, ExtraTranslation, MissingQuantity,
+  ImpliedQuantity, PluralsCandidate, StringFormatMatches, StringFormatInvalid,
+  StringFormatCount, SetTextI18n and HardcodedText, as errors;
+  `-Phappy.lint=all` runs every check. It is up to date when nothing changed,
+  else it takes a few minutes (4 on happy-arm under load). For a quick local
+  loop `-x lintDebug` skips it; never for a build anyone else gets. A count
+  followed by a noun is a `<plurals>`. Where a number isn't a count
+  ("between 1 and 5"), reword the string so no word follows the number;
+  for a shared catalog key, add it to `notPlurals` in generate.mjs.
+- `androidResources.localeFilters` keeps only the thirteen languages, so
+  dependencies' other translations don't ship.
+
+**The app's language** is Android's per-app language
+(`model/settings/LanguageController.kt`): System, the device's locales
+resolved to one of the thirteen (`Languages.resolve`), unless the person picks
+one in Settings > Language, which applies at once. On Android 13+ it is the
+platform's `LocaleManager` setting, the same one as App info > Language
+(fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
+reads it again on create. It belongs to the device, not the account: a
+sign-out keeps it, and an agent connection's Settings has the Language row
+too (after Appearance and Server; iOS shows it on a Happy CLI account's
+page alone). The device's own locales come from
+`LocaleManager.systemLocales` on 13+, since the platform puts the per-app
+language into `Resources.getSystem()` as well. The account's `preferredLanguage` is still written for
+other clients, but it is never read back. `LanguageController.locale` (the
+language with the device's region where the device speaks it) drives
+`LocalizedContent` and is the process's default locale. Format dates,
+numbers, currency and lists for people in it: `DateFormat.getBestDateTimePattern`,
+`ofLocalizedTime`, `NumberFormat`, `CompactDecimalFormat`, `MeasureFormat`,
+`Resources.list`/`listResource` (text/Translations.kt). Keep `Locale.ROOT`
+for machine formats and comparisons.
+
+**Wording for people is gender-neutral in every language**, for the person
+using the app and for anyone else (teammates, invitees, `%1$s`): no
+participles, past tenses, adjectives or pronouns that agree with a person's
+gender. Rephrase with a noun, an impersonal or passive form, the name
+instead of a pronoun, or (Russian) the polite plural. Never use slash or
+parenthesis forms.
+
 A string happy-app's catalogs don't have (iOS's words, Android's own) first
 reuses a catalog key whose English and meaning match exactly
 (`session_new_chat`, `common_back`, `settings_account_status`…). Otherwise it
@@ -819,8 +875,8 @@ goes in `res/values/strings_<area>.xml` (`strings_settings.xml`,
 `strings_conversation.xml`, `strings_android.xml`…) **and** in every
 language, `values-<locale>/strings_<area>.xml` under the same name, with the
 same placeholders and each plural with that language's categories (one/few/
-many/other in Russian and Polish, one/many/other in the Romance languages,
-other alone in Japanese and Chinese). `AndroidStringsTranslatedTest` fails
+many/other in Russian and Polish, one/many/other in the Romance languages and
+French, one/other in German, other alone in Japanese, Chinese and Korean). `AndroidStringsTranslatedTest` fails
 while one is missing, stale or mismatched. Brand and product names and
 literal examples (`Happy`, `Happy Cloud`, `Chief of Staff`, `deploy-api`) are
 `translatable="false"`.
@@ -840,12 +896,30 @@ alerts are a `Problem`, an agent turn's failure a `FailureReason`
 a start refusal carries `StartRefusal.text`, and spawn, worktree, bot name
 and changes errors are `Words` (`text/Words.kt`): `Words.Ours` for our
 sentence, `Words.Said` for what the server, daemon or git said, shown as it
-came. Raw agent, daemon and server messages are never translated, but our
-wrapper around them is. What stays a Kotlin literal: tool titles
-(`chat/tools`), slash-command descriptions (`autocomplete`), reducer events,
-the developer-only voice diagnostics, and brand and product names ("Claude
-Code", "OpenAI Codex", "Happy Engineering"). When happy-app moves one of these
-into its catalogs, switch to the key.
+came, and `Words.Counted` for a plural. An exception the screen shows
+carries its words as `Worded` (`RpcException`, `SendException`,
+`SignedOutException`); screens say it with `Words.of(e, fallback)` or
+`Resources.errorText(e)`. Where the app wrote an English fallback only
+because the daemon or server said nothing (`Unknown error`, `Failed to
+delete session`), leave the message null or empty so the screen's own
+localized fallback says it. Raw agent, daemon and server messages are never
+translated, but our wrapper around them is.
+
+Everything a person sees is translated (Steve), tool titles (`chat/tools`,
+`strings_tools.xml`), slash-command descriptions (`autocomplete`,
+`strings_commands.xml`), effort levels and model descriptions included.
+What stays an English Kotlin literal: brand and product names ("Claude
+Code", "OpenAI Codex", "Happy Engineering"), what echoes code
+(`grep(pattern: …)`, `Bash(cmd)`), raw agent, daemon and server messages,
+text the agent or the voice model reads (a message's "Attached file:", the
+call's tool results and context), reducer events, logs, HTTP status
+phrases, the developer-only voice diagnostics and the connection report
+copied for support. A count is never followed by an English noun chosen
+with `== 1`; it is a `<plurals>`. The build's guard fails on `Text("…")`
+and `contentDescription = "…"` with letters and on hand-written plurals;
+a line that must keep one (a brand, code, sample input, words for a model)
+ends with `// i18n-ignore: <reason>`. When happy-app moves a string into
+its catalogs, switch to the key.
 
 How a catalog entry becomes a resource:
 

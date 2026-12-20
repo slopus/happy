@@ -27,7 +27,6 @@
     <string name="attach_files_recent">Ostatnie pliki</string>
     <string name="attach_caption_hint">Dodaj podpis…</string>
     <string name="attach_send">Wyślij</string>
-    <string name="attach_limit_message">Jednorazowo możesz wysłać do %1$d elementów.</string>
     <string name="attach_unsupported_title">Nie można wysłać pliku</string>
     <string name="attach_unsupported_message">Ten czat nie przyjmuje plików typu „%1$s”.</string>
     <string name="attach_unreadable_message">Nie udało się odczytać „%1$s”, plik nie został wysłany.</string>
@@ -36,5 +35,11 @@
         <item quantity="few">Wybrano %1$d elementy</item>
         <item quantity="many">Wybrano %1$d elementów</item>
         <item quantity="other">Wybrano %1$d elementu</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Jednorazowo możesz wysłać do %1$d elementu.</item>
+        <item quantity="few">Jednorazowo możesz wysłać do %1$d elementów.</item>
+        <item quantity="many">Jednorazowo możesz wysłać do %1$d elementów.</item>
+        <item quantity="other">Jednorazowo możesz wysłać do %1$d elementu.</item>
     </plurals>
 </resources>

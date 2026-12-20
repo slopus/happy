@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_timer">Timer</string>
+    <string name="camera_timer_seconds">%1$d s</string>
+    <string name="camera_shape">Fotoformat</string>
+    <string name="camera_grid">Raster</string>
+    <string name="camera_flash">Blitz</string>
+    <string name="camera_flash_auto">Auto</string>
+    <string name="camera_on">An</string>
+    <string name="camera_off">Aus</string>
+    <string name="camera_flip">Kamera wechseln</string>
+    <string name="camera_exposure">Belichtung</string>
+    <string name="camera_ae_af_lock">AE/AF-SPERRE</string>
+    <string name="camera_af_lock">AF-SPERRE</string>
+    <string name="camera_ae_lock">AE-SPERRE</string>
+    <string name="camera_zoom">Zoom %1$s</string>
+    <string name="camera_take_photo">Foto aufnehmen</string>
+    <string name="camera_permission">Erlaube Happy in den Einstellungen den Kamerazugriff, um Fotos aufzunehmen.</string>
+    <string name="camera_no_camera">Dieses Gerät hat keine Kamera.</string>
+    <string name="camera_unavailable">Die Kamera konnte nicht gestartet werden. Versuche es erneut.</string>
+    <string name="camera_in_use">Die Kamera wird von einer anderen App verwendet.</string>
+    <string name="camera_capture_failed">Das Foto konnte nicht aufgenommen werden. Versuche es erneut.</string>
+    <string name="camera_viewfinder">Sucher</string>
+</resources>

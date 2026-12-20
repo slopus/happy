@@ -32,7 +32,7 @@
     <string name="messaging_editing">Editando a mensagem</string>
     <string name="messaging_delete">Apagar mensagem</string>
     <string name="messaging_delete_title">Apagar esta mensagem?</string>
-    <string name="messaging_delete_body">Ela some para todos na conversa.</string>
+    <string name="messaging_delete_body">Ela some para todo mundo na conversa.</string>
     <string name="messaging_sending">Enviando…</string>
     <string name="messaging_not_sent">Não enviada</string>
     <string name="messaging_send">Enviar</string>
@@ -61,11 +61,11 @@
     <string name="messaging_join">Entrar</string>
     <string name="messaging_browse_empty">Não há outros canais públicos para entrar.</string>
     <string name="messaging_loading">Carregando…</string>
-    <string name="messaging_admin">Administrador</string>
+    <string name="messaging_admin">Admin</string>
     <string name="messaging_remove_member">Remover do canal</string>
     <string name="messaging_archive">Arquivar canal</string>
     <string name="messaging_archive_title">Arquivar #%1$s?</string>
-    <string name="messaging_archive_body">Ele some para todos. As mensagens são mantidas.</string>
+    <string name="messaging_archive_body">Ele some para todo mundo. As mensagens são mantidas.</string>
     <string name="messaging_leave_title">Sair de #%1$s?</string>
     <string name="messaging_leave_public_body">Você pode entrar de novo em Explorar canais.</string>
     <string name="messaging_leave_private_body">Alguém do canal terá que adicionar você de novo.</string>

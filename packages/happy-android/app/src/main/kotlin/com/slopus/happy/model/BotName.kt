@@ -23,7 +23,7 @@ fun describeBotNameProblem(name: String): Words? {
     val trimmed = name.trim()
     return when {
         trimmed.isEmpty() -> Words.ours(R.string.home_bot_name_empty)
-        trimmed.length > BOT_NAME_MAX_LENGTH -> Words.ours(R.string.home_bot_name_too_long, BOT_NAME_MAX_LENGTH)
+        trimmed.length > BOT_NAME_MAX_LENGTH -> Words.counted(R.plurals.home_bot_name_too_long, BOT_NAME_MAX_LENGTH, BOT_NAME_MAX_LENGTH)
         CONTROL_CHARACTERS.containsMatchIn(trimmed) -> Words.ours(R.string.home_bot_name_control)
         else -> null
     }

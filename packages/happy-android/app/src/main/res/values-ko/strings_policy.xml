@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="policy_instructions">지침</string>
+    <string name="policy_security">보안 정책</string>
+    <string name="policy_about_instructions">이 서버의 모든 에이전트는 이 지침(AGENTS.md)을 따릅니다.</string>
+    <string name="policy_about_security">이 서버의 모든 에이전트는 이 보안 정책(SECURITY.md)을 반드시 따라야 합니다.</string>
+    <string name="policy_owners_only">소유자만 변경할 수 있습니다. 에이전트는 변경할 수 없습니다.</string>
+    <string name="policy_empty">아직 내용이 없습니다.</string>
+    <string name="policy_load_failed">불러올 수 없습니다.</string>
+    <string name="policy_try_again">다시 시도</string>
+    <string name="policy_save_failed">저장할 수 없습니다. 다시 시도하세요.</string>
+    <string name="policy_not_allowed">소유자만 변경할 수 있습니다.</string>
+    <string name="policy_too_long">너무 깁니다. 서버는 최대 %1$d KB까지 저장합니다.</string>
+    <string name="policy_discard_title">변경 사항을 삭제할까요?</string>
+    <string name="policy_discard">삭제</string>
+    <string name="policy_keep_editing">계속 편집</string>
+</resources>

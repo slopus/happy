@@ -52,6 +52,7 @@ import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -362,7 +363,7 @@ fun BotSettingsScreen(
 @Composable
 internal fun botNameProblem(problem: BotEditForm.Problem?): String? = when (problem) {
     BotEditForm.Problem.NameBlank -> stringResource(R.string.bot_settings_name_blank)
-    BotEditForm.Problem.NameTooLong -> stringResource(R.string.bot_settings_name_too_long, BotEditForm.NAME_MAX)
+    BotEditForm.Problem.NameTooLong -> pluralResource(R.plurals.bot_settings_name_too_long, BotEditForm.NAME_MAX, BotEditForm.NAME_MAX)
     BotEditForm.Problem.NameControl -> stringResource(R.string.bot_settings_name_control)
     BotEditForm.Problem.InstructionsTooLong, null -> null
 }

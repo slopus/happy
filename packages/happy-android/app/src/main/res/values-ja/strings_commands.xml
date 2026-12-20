@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What a slash command the composer offers does (suggestionCommands.ts).
+-->
+<resources>
+    <string name="command_desc_compact">会話履歴を圧縮</string>
+    <string name="command_desc_clear">会話をクリア</string>
+    <string name="command_desc_goal">セッションの目標を設定</string>
+    <string name="command_desc_mcp">接続中の MCP サーバーを表示</string>
+    <string name="command_desc_skills">使用できるスキルを表示</string>
+    <string name="command_desc_help">使用できるコマンドを表示</string>
+    <string name="command_desc_reset">セッションをリセット</string>
+    <string name="command_desc_export">会話をエクスポート</string>
+    <string name="command_desc_debug">デバッグ情報を表示</string>
+    <string name="command_desc_status">接続状態を表示</string>
+    <string name="command_desc_stop">現在の操作を停止</string>
+    <string name="command_desc_abort">現在の操作を中止</string>
+    <string name="command_desc_cancel">現在の操作をキャンセル</string>
+</resources>

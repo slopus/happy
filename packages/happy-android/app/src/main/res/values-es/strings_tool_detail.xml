@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">Abrir detalles</string>
     <string name="tool_open_file">Abrir archivo</string>
-    <string name="tool_plan_progress">plan · %1$d de %2$d hechos</string>
     <string name="tool_unavailable">Esta llamada de herramienta ya no está en la conversación.</string>
     <string name="tool_reading_whole">Leyendo la llamada completa…</string>
     <string name="tool_whole_failed">No se pudo leer la llamada completa. Se muestra lo que tenía el chat.</string>
@@ -37,7 +36,7 @@
     <string name="tool_review_unproven">Sin revisar</string>
     <string name="tool_review_why">Motivo</string>
     <string name="tool_review_timed_out">La revisión agotó el tiempo</string>
-    <string name="tool_review_unavailable">El revisor no estaba disponible</string>
+    <string name="tool_review_unavailable">La revisión no estaba disponible</string>
     <string name="tool_review_risk">Riesgo</string>
     <string name="tool_review_asked">Pedido</string>
     <string name="tool_review_access">Acceso</string>
@@ -57,5 +56,10 @@
         <item quantity="one">No se muestra %1$d archivo más</item>
         <item quantity="many">No se muestran %1$d archivos más</item>
         <item quantity="other">No se muestran %1$d archivos más</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">plan · progreso: %1$d de %2$d</item>
+        <item quantity="many">plan · progreso: %1$d de %2$d</item>
+        <item quantity="other">plan · progreso: %1$d de %2$d</item>
     </plurals>
 </resources>

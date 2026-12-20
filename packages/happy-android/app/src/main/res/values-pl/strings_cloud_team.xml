@@ -34,7 +34,7 @@
     <string name="cloud_team_remove_confirm">Usuń</string>
     <string name="cloud_team_nobody">W tym zespole nikogo jeszcze nie ma.</string>
     <string name="cloud_team_gone">Ten zespół został usunięty.</string>
-    <string name="cloud_team_refused_not_held">Możesz dawać i odbierać tylko to, co sam masz, a to dałoby lub odebrało uprawnienie, którego nie masz.</string>
+    <string name="cloud_team_refused_not_held">Możesz dawać i odbierać tylko to, co masz, a to dałoby lub odebrało uprawnienie, którego nie masz.</string>
     <string name="cloud_team_refused_not_owner">Tylko właściciel nadaje lub odbiera flagę właściciela albo zaprasza właściciela.</string>
     <string name="cloud_team_refused_built_in">Właściciele i Członkowie podążają za ludźmi serwera: nikt nie jest do nich dodawany ani usuwany, żaden zespół nie trafia do ich środka i nie można ich usunąć.</string>
     <string name="cloud_team_refused_taken">Zespół o identyfikatorze z tej nazwy już istnieje. Wybierz inną nazwę.</string>

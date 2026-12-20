@@ -24,7 +24,7 @@
     <string name="conversation_tool_running">W toku</string>
     <string name="conversation_tool_failed">Niepowodzenie</string>
     <string name="conversation_from_agent">Od innego agenta</string>
-    <string name="conversation_self_message">Wiadomość do samego siebie</string>
+    <string name="conversation_self_message">Wiadomość do siebie</string>
     <string name="conversation_failure_resolved">Ponowiono</string>
     <string name="conversation_compacting">Kompaktowanie rozmowy…</string>
     <string name="conversation_compacted">Rozmowa skompaktowana</string>
@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Aby otworzyć podgląd, zaktualizuj Happy na komputerze.</string>
     <string name="conversation_preview_no_computer">Z tym czatem nie jest połączony żaden komputer.</string>
     <string name="conversation_preview_unavailable">Nie udało się otworzyć podglądu. Spróbuj ponownie.</string>
+    <string name="send_unsupported_permission_mode">Happy CLI tej sesji (v%2$s) nie obsługuje trybu uprawnień „%1$s”. Wybierz inny tryb dla tej sesji lub zaktualizuj Happy CLI na tamtym komputerze.</string>
 </resources>

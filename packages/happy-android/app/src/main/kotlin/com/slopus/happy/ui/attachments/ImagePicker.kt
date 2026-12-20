@@ -192,7 +192,7 @@ fun rememberImagePicker(): ImagePicker {
             ok = resources.getString(R.string.common_ok),
             cancel = resources.getString(R.string.common_cancel),
             limitTitle = resources.getString(R.string.image_upload_limit_title),
-            limitMessage = resources.getString(R.string.image_upload_limit_message, MAX_IMAGES_PER_MESSAGE),
+            limitMessage = resources.plural(R.plurals.image_upload_limit_message, MAX_IMAGES_PER_MESSAGE, MAX_IMAGES_PER_MESSAGE),
             tooLargeTitle = resources.getString(R.string.image_upload_file_too_large_title),
             tooLargeMessage = { name, maxMb -> resources.getString(R.string.image_upload_file_too_large_message, name, maxMb) },
             uploadFailedTitle = resources.getString(R.string.image_upload_upload_failed_title),

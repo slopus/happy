@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalResources
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -556,7 +557,7 @@ private fun Tiles(state: AgentPageState, now: Long) {
     val tokens = state.detail?.tokens
     val tiles = buildList {
         add((state.modelName ?: mode?.modelId ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_model))
-        add((mode?.effort?.let(ModeOptions::effortDisplayName) ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_effort))
+        add((mode?.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) } ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_effort))
         add((created?.let { profileStartedText(it, now) } ?: none.takeUnless { reading }) to stringResource(R.string.agent_page_started))
         if (tokens != null) add(DetailFormat.tokens(tokens) to stringResource(R.string.usage_tokens))
     }

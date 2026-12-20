@@ -38,4 +38,5 @@
     <string name="cloud_providers_chatgpt_unavailable">无法开始登录，请重试。</string>
     <string name="cloud_providers_chatgpt_expired">登录已过期，请重试。</string>
     <string name="cloud_providers_chatgpt_failed_title">无法登录</string>
+    <string name="cloud_loopback_wrong_sign_in">这不是 Happy 正在等待的登录。</string>
 </resources>

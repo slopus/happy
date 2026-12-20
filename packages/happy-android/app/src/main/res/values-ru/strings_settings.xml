@@ -65,4 +65,7 @@
     <string name="cloud_settings_move_server_about">Его можно будет выдать агентам сервера, а изменять — тем, кто управляет секретами сервера. Значения останутся прежними.</string>
     <string name="cloud_settings_move_mine_about">Он станет вашим: выдать его можно будет только вашим агентам. Значения останутся прежними.</string>
     <string name="cloud_settings_move_failed">Не удалось перенести секрет</string>
+    <string name="settings_language_system">Системный</string>
+    <string name="settings_language_system_named">Системный (%1$s)</string>
+    <string name="settings_language_device_footer">Действует только на этом устройстве. В Android 13 и новее тот же выбор есть на странице «О приложении» Happy в настройках системы.</string>
 </resources>

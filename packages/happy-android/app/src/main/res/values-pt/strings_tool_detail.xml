@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">Abrir detalhes</string>
     <string name="tool_open_file">Abrir arquivo</string>
-    <string name="tool_plan_progress">plano · %1$d de %2$d concluídos</string>
     <string name="tool_unavailable">Esta chamada de ferramenta não está mais na conversa.</string>
     <string name="tool_reading_whole">Lendo a chamada completa…</string>
     <string name="tool_whole_failed">Não foi possível ler a chamada completa. Mostrando o que o chat tinha.</string>
@@ -57,5 +56,10 @@
         <item quantity="one">Mais %1$d arquivo não é mostrado</item>
         <item quantity="many">Mais %1$d arquivos não são mostrados</item>
         <item quantity="other">Mais %1$d arquivos não são mostrados</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">plano · %1$d de %2$d etapa concluída</item>
+        <item quantity="many">plano · %1$d de %2$d etapas concluídas</item>
+        <item quantity="other">plano · %1$d de %2$d etapas concluídas</item>
     </plurals>
 </resources>

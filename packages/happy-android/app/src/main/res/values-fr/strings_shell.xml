@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_shell.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="account_kind_add_cli_account">Ajouter un compte Happy CLI</string>
+    <string name="account_kind_new_cli_account">Nouveau compte Happy CLI</string>
+    <string name="account_kind_connect_agent">Connecter Happy Agent</string>
+    <string name="account_kind_restore_cli_account">Restaurer un compte Happy CLI</string>
+    <string name="account_kind_cli_server">Serveur Happy CLI</string>
+    <string name="account_kind_disconnect_agent_title">Déconnecter Happy Agent ?</string>
+    <string name="account_kind_sign_out_cli_title">Se déconnecter de Happy CLI ?</string>
+    <string name="account_kind_device_needs_account_title">Aucun compte à partager</string>
+    <string name="account_kind_device_needs_cli_account">Ce code demande un compte Happy CLI. Ajoutez-en d’abord un sur ce téléphone.</string>
+    <string name="account_kind_account_not_shareable">Ce compte a été créé pour votre ordinateur, et sa clé ne quitte jamais ce téléphone. Seul un compte Happy CLI doté d’une clé secrète à sauvegarder peut être relié à un autre appareil.</string>
+    <string name="account_kind_enter_link_message">Collez le lien fourni par Happy CLI sur votre ordinateur ou par Happy Agent.</string>
+    <string name="account_kind_agent_unreachable">Impossible de joindre %1$s.\nVérifiez la connexion à Happy Agent, puis rechargez.</string>
+    <string name="account_kind_restore_another_cli_account">Restaurer un compte Happy CLI</string>
+    <string name="account_kind_restore_another_footer">Connectez-vous à un autre compte Happy CLI avec sa clé secrète, ou avec un téléphone qui l’a. Ce compte reste ici.</string>
+    <string name="tablet_hide_sidebar">Masquer la barre latérale</string>
+    <string name="tablet_show_sidebar">Afficher la barre latérale</string>
+    <string name="drawer_open">Ouvrir le menu</string>
+</resources>

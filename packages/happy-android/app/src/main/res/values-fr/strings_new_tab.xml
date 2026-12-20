@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The New Tab page (ui/conversation/NewTab.kt): Start's cards, the finders in their slot and the
+  In: / To: row over the composer. Words agreed with desktop and iOS.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="new_tab_thread">Fil</string>
+    <string name="new_tab_channel">Canal</string>
+    <string name="new_tab_dm">MP</string>
+    <string name="new_tab_in">Dans :</string>
+    <string name="new_tab_to">À :</string>
+    <string name="new_tab_create_and_send">Créer et envoyer</string>
+    <string name="new_tab_find_channel">Rechercher un canal ou saisir un nouveau nom…</string>
+    <string name="new_tab_new_channel">Nouveau canal</string>
+    <string name="new_tab_create_channel">Créer #%1$s</string>
+    <string name="new_tab_find_dm">Rechercher une personne, un bot ou un agent…</string>
+    <string name="new_tab_new_group_dm">Nouveau MP de groupe</string>
+    <string name="new_tab_pick_channel">Choisir un canal</string>
+    <string name="new_tab_pick_person">Choisir une personne</string>
+    <string name="new_tab_thread_description">Parler à un agent</string>
+    <string name="new_tab_channel_description">Publier pour votre équipe</string>
+    <string name="new_tab_dm_description">Écrire à une personne ou un bot</string>
+    <string name="new_tab_spaces_description">Créer et ouvrir des apps</string>
+    <string name="new_tab_plugins_description">Ajouter des outils et des skills</string>
+    <string name="new_tab_automations_description">Exécuter selon un planning</string>
+</resources>

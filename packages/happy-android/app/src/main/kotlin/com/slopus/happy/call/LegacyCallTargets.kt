@@ -366,7 +366,7 @@ class LegacyCallTargets(
         }
         val session = when (result) {
             is SpawnSessionResult.Success -> result.sessionId
-            is SpawnSessionResult.Error -> return CallSendOutcome.Refused(result.errorMessage)
+            is SpawnSessionResult.Error -> return CallSendOutcome.Refused(result.errorMessage.ifEmpty { "It didn't start on the computer." })
             is SpawnSessionResult.Pending -> return CallSendOutcome.Refused("It's still starting on the computer; look for it in the app.")
             is SpawnSessionResult.RequestToApproveDirectoryCreation -> return CallSendOutcome.Refused(CallContext.CLI_NEW_WORK_REFUSED)
         }

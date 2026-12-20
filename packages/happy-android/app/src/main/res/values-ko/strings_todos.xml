@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="todo_empty">아직 아무것도 없습니다. 무엇을 해야 하나요?</string>
+    <string name="todo_loading">할 일 불러오는 중…</string>
+    <string name="todo_missing">이 할 일 목록을 찾을 수 없습니다. 이 Happy Agent가 연결할 수 없는 다른 Happy Agent의 목록일 수 있습니다.</string>
+    <string name="todo_completed">완료된 할 일</string>
+    <string name="todo_deleted_todos">삭제된 할 일</string>
+    <string name="todo_deleted_empty">삭제된 할 일이 없습니다.</string>
+    <string name="todo_deleted_loading">삭제된 할 일 읽는 중…</string>
+    <string name="todo_undo">실행 취소</string>
+    <string name="todo_deleted">“%1$s” 삭제됨</string>
+    <string name="todo_failure">변경 사항을 저장하지 못해 되돌렸습니다: %1$s</string>
+    <string name="todo_failure_generic">변경 사항을 저장하지 못해 되돌렸습니다.</string>
+    <string name="todo_text">할 일 내용</string>
+    <string name="todo_not_sent">아직 전송되지 않음</string>
+    <string name="todo_move_up">위로 이동</string>
+    <string name="todo_move_down">아래로 이동</string>
+    <string name="todo_someone">누군가</string>
+    <string name="todo_agent">에이전트</string>
+    <string name="todo_mark_done">“%1$s” 완료로 표시</string>
+    <string name="todo_mark_not_done">“%1$s” 미완료로 표시</string>
+    <string name="todo_delete_heading">제목 “%1$s” 삭제</string>
+    <string name="todo_added_by">%1$s 님이 추가함</string>
+    <string name="todo_done">완료</string>
+    <string name="todo_not_done">미완료</string>
+    <string name="todo_heading">제목</string>
+    <string name="todo_history_empty">표시할 기록이 없습니다.</string>
+    <string name="todo_history_unavailable">기록을 읽지 못했습니다. 컴퓨터가 켜져 있는지 확인하세요.</string>
+    <string name="todo_history_loading">기록 읽는 중…</string>
+    <string name="todo_history_edited">“%1$s”에서 변경됨</string>
+    <string name="todo_history_done">완료로 표시됨</string>
+    <string name="todo_history_not_done">미완료로 표시됨</string>
+    <string name="todo_history_restored">복원됨</string>
+    <string name="todo_history_moved">이동됨</string>
+    <string name="todo_history_changed_and">변경 후 %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="other">완료된 항목 %1$d개 보기</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="other">완료된 항목 %1$d개 숨기기</item>
+    </plurals>
+</resources>

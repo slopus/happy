@@ -4,9 +4,10 @@ import androidx.compose.runtime.Immutable
 
 /**
  * One thing a `configuration` record says changed, as its line reads it:
- * [before] and [after] are names, except for [Field.Permissions] (the
- * modes, `auto` or `full_access`) and [Field.Speed] (the tier's label, a
- * raw tier, or null for the default), which the line words itself. An
+ * [before] and [after] are names, except for [Field.Effort] (the level's
+ * key), [Field.Permissions] (the modes, `auto` or `full_access`) and
+ * [Field.Speed] (the tier's label, a raw tier, or null for the default),
+ * which the line words itself. An
  * [Field.Account] without both labels is "Account changed".
  */
 @Immutable
@@ -20,18 +21,6 @@ data class ConfigurationChange(val field: Field, val before: String?, val after:
  * only names it, and a model or account it doesn't list keeps its ID.
  */
 object ConfigurationChanges {
-    private val EFFORTS = mapOf(
-        "none" to "None",
-        "minimal" to "Minimal",
-        "low" to "Low",
-        "medium" to "Medium",
-        "high" to "High",
-        "xhigh" to "Extra high",
-        "max" to "Maximum",
-        "ultra" to "Ultra",
-        "persistent" to "Persistent",
-    )
-
     fun of(block: Block.Configuration, catalog: ModeCatalog?): List<ConfigurationChange> {
         val before = block.before ?: return emptyList()
         val after = block.after
@@ -55,7 +44,7 @@ object ConfigurationChanges {
             changes += ConfigurationChange(ConfigurationChange.Field.Provider, providerName(before.providerId), providerName(after.providerId))
         }
         if (before.effort != after.effort) {
-            changes += ConfigurationChange(ConfigurationChange.Field.Effort, EFFORTS[before.effort] ?: before.effort, EFFORTS[after.effort] ?: after.effort)
+            changes += ConfigurationChange(ConfigurationChange.Field.Effort, before.effort, after.effort)
         }
         // Retired modes read as Auto, so a change to or from one may say nothing.
         val access = HappyAgentPermission.read(before.permissionMode) to HappyAgentPermission.read(after.permissionMode)

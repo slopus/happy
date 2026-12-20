@@ -10,7 +10,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A failed connect call, with the server's message where it gave one. */
-class ConnectException(message: String) : Exception(message)
+/** A connect call that failed; [message] is the server's words, null where it gave none. */
+class ConnectException(message: String? = null) : Exception(message)
 
 /**
  * Connected accounts: happy-app sync/apiGithub.ts and sync/apiServices.ts.
@@ -36,35 +37,35 @@ interface ConnectApi {
 
 /** [ConnectApi] over [HappyHttp] with the account's [token]. */
 class HttpConnectApi(private val http: HappyHttp, private val token: () -> String?) : ConnectApi {
-    private fun bearer() = token() ?: throw ConnectException("Not signed in")
+    private fun bearer() = token() ?: throw ConnectException()
 
     override suspend fun gitHubOAuthUrl(): String = try {
         HappyJson.decodeFromString(OAuthParams.serializer(), http.send("GET", "/v1/connect/github/params", bearer())).url
     } catch (e: HttpStatusException) {
-        throw if (e.status == 400) ConnectException(errorOf(e) ?: "GitHub OAuth not configured") else ConnectException("Failed to get GitHub OAuth params: ${e.status}")
+        throw if (e.status == 400) ConnectException(errorOf(e)) else ConnectException()
     }
 
-    override suspend fun disconnectGitHub() = disconnect("/v1/connect/github", "GitHub account not connected", "GitHub")
+    override suspend fun disconnectGitHub() = disconnect("/v1/connect/github")
 
-    override suspend fun disconnectService(service: String) = disconnect("/v1/connect/$service", "$service account not connected", service)
+    override suspend fun disconnectService(service: String) = disconnect("/v1/connect/$service")
 
     override suspend fun connectService(service: String, token: JsonElement) {
         val result = try {
             val body = HappyJson.encodeToString(RegisterBody.serializer(), RegisterBody(token.toString()))
             HappyJson.decodeFromString(Success.serializer(), http.send("POST", "/v1/connect/$service/register", bearer(), body))
         } catch (e: HttpStatusException) {
-            throw ConnectException("Failed to connect $service: ${e.status}")
+            throw ConnectException()
         }
-        if (!result.success) throw ConnectException("Failed to connect $service account")
+        if (!result.success) throw ConnectException()
     }
 
-    private suspend fun disconnect(path: String, notConnected: String, name: String) {
+    private suspend fun disconnect(path: String) {
         val result = try {
             HappyJson.decodeFromString(Success.serializer(), http.send("DELETE", path, bearer()))
         } catch (e: HttpStatusException) {
-            throw if (e.status == 404) ConnectException(errorOf(e) ?: notConnected) else ConnectException("Failed to disconnect $name: ${e.status}")
+            throw if (e.status == 404) ConnectException(errorOf(e)) else ConnectException()
         }
-        if (!result.success) throw ConnectException("Failed to disconnect $name account")
+        if (!result.success) throw ConnectException()
     }
 
     private fun errorOf(e: HttpStatusException): String? = try {

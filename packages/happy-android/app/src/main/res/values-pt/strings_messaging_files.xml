@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="messaging_attachment_limit">Pode anexar até 10 ficheiros.</string>
+    <string name="messaging_attachment_limit">Você pode anexar até 10 arquivos.</string>
     <string name="messaging_attachment_camera_denied">Permita o acesso à câmara para tirar uma fotografia.</string>
     <string name="messaging_attachment_opening">A abrir…</string>
     <string name="messaging_attachment_open">Abrir</string>
-    <string name="messaging_attachment_share">Partilhar</string>
+    <string name="messaging_attachment_share">Compartilhar</string>
     <plurals name="messaging_attachment_pages">
         <item quantity="one">%1$d página</item>
         <item quantity="many">%1$d páginas</item>

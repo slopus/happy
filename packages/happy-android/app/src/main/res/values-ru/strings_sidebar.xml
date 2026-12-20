@@ -24,11 +24,11 @@
     <string name="inbox_mark_all_read">Отметить все как прочитанные</string>
     <string name="inbox_unread">Не прочитано</string>
     <string name="inbox_an_agent">Агент</string>
-    <string name="inbox_mentioned">%1$s упомянул(а) вас</string>
-    <string name="inbox_mentioned_in">%1$s упомянул(а) вас в %2$s</string>
-    <string name="inbox_reacted">%1$s отреагировал(а) %2$s на ваше сообщение</string>
-    <string name="inbox_reacted_in">%1$s отреагировал(а) %2$s на ваше сообщение в %3$s</string>
-    <string name="inbox_pinned">%1$s закрепил(а) ваше сообщение</string>
-    <string name="inbox_pinned_in">%1$s закрепил(а) ваше сообщение в %2$s</string>
+    <string name="inbox_mentioned">%1$s упоминает вас</string>
+    <string name="inbox_mentioned_in">%1$s упоминает вас в %2$s</string>
+    <string name="inbox_reacted">%1$s реагирует %2$s на ваше сообщение</string>
+    <string name="inbox_reacted_in">%1$s реагирует %2$s на ваше сообщение в %3$s</string>
+    <string name="inbox_pinned">%1$s закрепляет ваше сообщение</string>
+    <string name="inbox_pinned_in">%1$s закрепляет ваше сообщение в %2$s</string>
     <string name="inbox_more">Показать более ранние</string>
 </resources>

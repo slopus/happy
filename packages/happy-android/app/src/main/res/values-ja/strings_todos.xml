@@ -2,8 +2,6 @@
     <string name="todo_empty">まだ何もありません。何をする必要がありますか？</string>
     <string name="todo_loading">ToDo を読み込み中…</string>
     <string name="todo_missing">この ToDo リストはここにありません。このエージェントから接続できない Happy Agent に属している可能性があります。</string>
-    <string name="todo_show_completed">完了済み %1$d 件を表示</string>
-    <string name="todo_hide_completed">完了済み %1$d 件を非表示</string>
     <string name="todo_completed">完了済みの ToDo</string>
     <string name="todo_deleted_todos">削除済みの ToDo</string>
     <string name="todo_deleted_empty">削除済みの ToDo はありません。</string>
@@ -34,4 +32,10 @@
     <string name="todo_history_restored">復元しました</string>
     <string name="todo_history_moved">移動しました</string>
     <string name="todo_history_changed_and">変更して%1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="other">完了済み %1$d 件を表示</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="other">完了済み %1$d 件を非表示</item>
+    </plurals>
 </resources>

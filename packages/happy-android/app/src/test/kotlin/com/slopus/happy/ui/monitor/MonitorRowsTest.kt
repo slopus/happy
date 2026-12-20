@@ -47,7 +47,7 @@ class MonitorRowsTest {
         assertEquals(listOf(1234), rows(SystemMonitorFeed.State(sample), "node 1234").filterIsInstance<MonitorRow.Process>().map { it.pid })
         val none = rows(SystemMonitorFeed.State(sample), "python")
         assertEquals("No matching processes", (none.first { it.key == "processes:empty" } as MonitorRow.Detail).label)
-        assertTrue((none.first { it.key == "processes:footer" } as MonitorRow.Note).text.startsWith("0 of 123 sampled"))
+        assertTrue((none.first { it.key == "processes:footer" } as MonitorRow.Note).text.startsWith("Sampled: 0 of 123"))
     }
 
     @Test fun processAndThreadCountsUseTheConfiguredLanguagesPluralRules() {

@@ -27,7 +27,6 @@
     <string name="attach_files_recent">Fitxers recents</string>
     <string name="attach_caption_hint">Afegeix un peu…</string>
     <string name="attach_send">Envia</string>
-    <string name="attach_limit_message">Pots enviar fins a %1$d elements alhora.</string>
     <string name="attach_unsupported_title">No es pot enviar el fitxer</string>
     <string name="attach_unsupported_message">Aquest xat no accepta fitxers com \"%1$s\".</string>
     <string name="attach_unreadable_message">No s\'ha pogut llegir \"%1$s\" i no s\'ha enviat.</string>
@@ -35,5 +34,10 @@
         <item quantity="one">%1$d seleccionat</item>
         <item quantity="many">%1$d seleccionats</item>
         <item quantity="other">%1$d seleccionats</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Pots enviar fins a %1$d element alhora.</item>
+        <item quantity="many">Pots enviar fins a %1$d elements alhora.</item>
+        <item quantity="other">Pots enviar fins a %1$d elements alhora.</item>
     </plurals>
 </resources>

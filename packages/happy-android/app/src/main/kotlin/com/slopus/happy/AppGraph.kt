@@ -174,6 +174,9 @@ class AppGraph(
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
+    /** A string resource in the app's current language, for services that outlive a screen. */
+    fun string(id: Int): String = appContext.resources.getString(id)
+
     private val services = HashMap<Any, Any>()
 
     /**
@@ -285,8 +288,10 @@ class AppGraph(
 
     private val removals = AccountRemovals(context.getSharedPreferences(AccountRemovals.PREFS_NAME, Context.MODE_PRIVATE))
 
-    /** A sign-out an earlier run didn't finish took the last account: the language goes back to the device's once it can. */
-    private val wipedAtStart = finishInterruptedRemovals(databaseName != null)
+    init {
+        // A sign-out an earlier run didn't finish.
+        finishInterruptedRemovals(databaseName != null)
+    }
 
     /**
      * Sign-outs the process didn't live to finish ([AccountRemovals]): the
@@ -463,10 +468,11 @@ class AppGraph(
     /** The account's synced settings; a change is uploaded by the next sync. */
     val settings = SettingsRepository(store, scope, onChanged = ::requestSync)
 
-    /** The UI language (text/index.ts), from the synced preferredLanguage at start. */
+    /**
+     * The UI language: the system's, or the one picked for Happy on this device
+     * (Android's per-app language). Not the account's: a sign-out keeps it.
+     */
     val language = LanguageController(context, context.getSharedPreferences(LanguageController.PREFS_NAME, Context.MODE_PRIVATE))
-        .also { if (wipedAtStart) it.apply(null) }
-        .also { it.follow(settings.settings, scope) }
 
     /** The newest What's New entry the user has seen (changelog/storage.ts). */
     val changelog = ChangelogReadMarker(context.getSharedPreferences(ChangelogReadMarker.PREFS_NAME, Context.MODE_PRIVATE))
@@ -1157,7 +1163,7 @@ class AppGraph(
                     val metadata = chat.session?.metadata
                     val mirror = chat.session?.id?.let { sync.composer.mirrors.value[it] } ?: ComposerMirror()
                     val composer = ComposerModeResolver.resolve(metadata, mirror, settings.settings.value.agentDefaultOverrides, resources::getString)
-                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata) }
+                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata, resources::getString) }
                 }
                 override suspend fun setModes(sessionId: String, model: String?, effort: String?) {
                     val patch = buildMap {
@@ -1295,7 +1301,7 @@ class AppGraph(
         }
     }
 
-    /** With the last account gone: this phone's preferences go, and the language goes back to the device's. */
+    /** With the last account gone: this phone's preferences go. */
     private suspend fun wipeLastAccount() {
         withContext(Dispatchers.IO) {
             // persistence.ts clearPersistence: with the last account, everything in the default MMKV goes.
@@ -1304,8 +1310,6 @@ class AppGraph(
             for (name in WIPED_PREFS) appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
         wipeHooks.forEach { it() }
-        // The language was the account's setting: back to the device's, as after happy-app's reload.
-        language.apply(null)
     }
 
     /**

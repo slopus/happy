@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="connection_title">Ligação</string>
+    <string name="connection_title">Conexão</string>
     <string name="connection_status">Estado</string>
     <string name="connection_type">Tipo</string>
     <string name="connection_server">Servidor</string>

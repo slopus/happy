@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Восстановлено из корзины в %1$s</string>
     <string name="vaults_activity_unpinned">Откреплена версия %1$d</string>
     <string name="vaults_activity_version">Создана версия %1$d</string>
-    <string name="vaults_activity_version_restored">Создана версия %1$d из версии %2$d</string>
+    <string name="vaults_activity_version_restored">Создана версия %1$d (из версии %2$d)</string>
     <string name="vaults_actor_via">%1$s через %2$s</string>
     <string name="vaults_add">Добавить</string>
     <string name="vaults_add_tier">Добавить шаг</string>

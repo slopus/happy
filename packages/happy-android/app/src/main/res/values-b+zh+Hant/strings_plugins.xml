@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">已連接</string>
     <string name="plugins_connected_body">代理現在可以使用 %1$s 了。</string>
     <string name="plugins_guide">指南</string>
-    <string name="plugins_groups_on">已開啟 %1$d / %2$d 組</string>
     <string name="plugins_done">完成</string>
     <string name="plugins_play_video">播放影片</string>
     <plurals name="plugins_action_count">
@@ -102,4 +101,7 @@
         <item quantity="other">%1$d 組</item>
     </plurals>
     <string name="plugins_discover_empty">您已安裝所有外掛程式。</string>
+    <plurals name="plugins_groups_on">
+        <item quantity="other">已開啟 %1$d / %2$d 組</item>
+    </plurals>
 </resources>

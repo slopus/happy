@@ -40,5 +40,5 @@
     <string name="call_restore_done">A sua assinatura foi restaurada.</string>
     <string name="call_restore_none">Não foi encontrada nenhuma assinatura de voz nesta conta da loja.</string>
     <string name="call_restore_failed">Não foi possível contactar a loja. Tente mais tarde.</string>
-    <string name="call_purchase_unconfirmed">A sua compra ainda não está confirmada. O Happy volta a verificar quando regressar.</string>
+    <string name="call_purchase_unconfirmed">Sua compra ainda não foi confirmada. O Happy verifica de novo quando você voltar.</string>
 </resources>

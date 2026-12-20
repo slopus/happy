@@ -21,4 +21,17 @@
     <plurals name="markdown_diff_unchanged">
         <item quantity="other">変更のない %1$d 個のブロックを表示</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent から Happy が読み取れない応答が返りました。</string>
+    <string name="files_git_unavailable">このセッションでは Git の変更を利用できません。</string>
+    <string name="files_git_too_large">このファイルは大きすぎてスマートフォンでプレビューできません。</string>
+    <string name="files_git_binary">バイナリファイルの変更はプレビューできません。</string>
+    <string name="files_git_no_side">このファイルには比較対象がありません。</string>
+    <string name="files_git_image_empty">画像が空です。</string>
+    <string name="files_git_too_many_lines">このファイルは行数が多すぎてここではプレビューできません。</string>
+    <string name="files_git_not_utf8">このファイルは有効な UTF-8 テキストではありません。</string>
+    <string name="files_git_binary_data">このファイルにはバイナリデータが含まれているため、テキストとして表示できません。</string>
+    <string name="files_git_conflicted">このファイルには未解決のコンフリクトがあるため、プレビューできません。</string>
+    <string name="files_git_submodule">サブモジュールの変更はプレビューできません。</string>
+    <string name="files_git_type_changed">このファイルは種類が変わったため、プレビューできません。</string>
+    <string name="diff_too_large">この差分は大きすぎてこのデバイスでは表示できません。</string>
 </resources>

@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -193,9 +194,10 @@ class SessionOpsTest {
         val archive = ops.archive("bot")
         val delete = ops.delete("bot")
         assertFalse(archive.success)
-        assertTrue(archive.message!!.contains("machine"))
+        // The screens word the refusal (home_bot_archive_offline); delete is never offered.
+        assertNull(archive.message)
         assertFalse(delete.success)
-        assertTrue(delete.message!!.contains("continuous"))
+        assertNull(delete.message)
         assertEquals(0, rpcCalls())
         assertNotNull(server.session("bot"))
     }
@@ -229,7 +231,7 @@ class SessionOpsTest {
         h.startAndSync()
         assertEquals(OpResult(true), ops.archive("cli"))
         assertFalse(server.session("cli")!!.active)
-        assertEquals(OpResult(false, "Server error: 404"), ops.archive("missing"))
+        assertEquals(OpResult(false), ops.archive("missing"))
     }
 
     @Test

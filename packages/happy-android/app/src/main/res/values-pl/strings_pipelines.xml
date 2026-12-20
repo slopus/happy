@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">Ten węzeł został pominięty i nic nie zrobił.</string>
     <string name="pipelines_log_pending">Ten węzeł jeszcze się nie rozpoczął.</string>
     <string name="pipelines_log_not_run">Ten węzeł nie został uruchomiony.</string>
-    <string name="pipelines_log_dropped">Serwer usunął najstarsze wpisy: %1$d.</string>
     <string name="pipelines_log_out_of_date">Dziennik może być nieaktualny: ostatni odczyt się nie powiódł.</string>
     <string name="pipelines_log_exit">Kod wyjścia %1$d</string>
     <string name="pipelines_log_exit_unknown">Kod wyjścia ?</string>
@@ -186,7 +185,7 @@
     <string name="pipelines_version_latest">%1$s · Najnowsza</string>
     <string name="pipelines_version_no_message">Bez opisu</string>
     <string name="pipelines_version_title">Wersja %1$d</string>
-    <string name="pipelines_version_by">Opublikował(a)</string>
+    <string name="pipelines_version_by">Opublikowana przez</string>
     <string name="pipelines_version_published">Opublikowano</string>
     <string name="pipelines_version_loading">Wczytywanie wersji…</string>
     <string name="pipelines_version_failed">Nie udało się wczytać wersji</string>
@@ -218,4 +217,10 @@
     <string name="pipelines_instructions_none">Brak instrukcji.</string>
     <string name="pipelines_child_pipeline">Pipeline podrzędny</string>
     <string name="pipelines_child_pipeline_words">Uruchamia bieżącą wersję %1$s jako uruchomienie podrzędne.</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">Serwer usunął %1$d najstarszy wpis.</item>
+        <item quantity="few">Serwer usunął %1$d najstarsze wpisy.</item>
+        <item quantity="many">Serwer usunął %1$d najstarszych wpisów.</item>
+        <item quantity="other">Serwer usunął %1$d najstarszego wpisu.</item>
+    </plurals>
 </resources>

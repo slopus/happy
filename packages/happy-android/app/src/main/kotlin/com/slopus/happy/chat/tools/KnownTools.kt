@@ -127,7 +127,7 @@ val KnownTools: Map<String, KnownTool> = mapOf(
     ),
     "Grep" to KnownTool(
         icon = ToolIcon.Read,
-        title = { ctx -> ctx.str("pattern")?.let { "grep(pattern: $it)" } ?: "Search Content" },
+        title = { ctx -> ctx.str("pattern")?.let { ctx.text.string(R.string.tools_desc_grep_pattern, it) } ?: ctx.text.string(R.string.tools_names_search_content) },
         minimal = { true },
     ),
     "LS" to KnownTool(
@@ -243,7 +243,7 @@ val KnownTools: Map<String, KnownTool> = mapOf(
     "CodexReasoning" to reasoning(),
     "GeminiReasoning" to reasoning(),
     "think" to reasoning(),
-    "change_title" to KnownTool(icon = ToolIcon.Edit, title = { "Change Title" }, hidden = true, minimal = { true }, noStatus = true),
+    "change_title" to KnownTool(icon = ToolIcon.Edit, title = { it.text.string(R.string.tool_title_change_title) }, hidden = true, minimal = { true }, noStatus = true),
     "search" to KnownTool(icon = ToolIcon.Search, title = { it.text.string(R.string.tools_names_search) }, minimal = { true }),
     "edit" to KnownTool(
         icon = ToolIcon.Edit,

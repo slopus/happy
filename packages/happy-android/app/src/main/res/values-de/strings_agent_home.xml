@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_home_working">Arbeitet…</string>
+    <string name="agent_home_empty_title">Noch keine Unterhaltungen</string>
+    <string name="agent_home_empty_body">Starte einen Chat mit diesem Agenten, dann erscheint er hier.</string>
+    <string name="agent_home_revoked">Dieses Smartphone wurde in Happy Agent entfernt. Verbinde den Agenten erneut, um ihn zu nutzen.</string>
+    <string name="agent_home_update_required">Dieser Agent braucht eine neuere Version von Happy. Aktualisiere die App, um ihn zu nutzen.</string>
+
+    <string name="agent_artifacts_untitled">Ohne Titel</string>
+    <string name="agent_surface_add_todo">To-do hinzufügen</string>
+    <string name="agent_surface_open_on_computer">Öffne das auf deinem Computer, um es zu nutzen.</string>
+
+    <string name="agent_search_clear">Löschen</string>
+    <string name="agent_search_actions">Schnellaktionen</string>
+    <string name="agent_search_open_settings">Einstellungen öffnen</string>
+    <string name="agent_search_todos">To-dos</string>
+    <string name="agent_search_kind_todo">To-do-Liste</string>
+    <string name="agent_search_kind_document">Dokument</string>
+    <string name="agent_search_kind_calendar">Kalender</string>
+    <string name="agent_search_kind_system_monitor">Systemmonitor</string>
+    <string name="agent_search_kind_chat">Chat</string>
+    <string name="agent_search_kind_web_page">Webseite</string>
+    <string name="agent_search_kind_image">Bild</string>
+    <string name="agent_search_kind_image_series">Bildserie</string>
+    <string name="agent_search_kind_video">Video</string>
+    <string name="agent_search_kind_artifact">Artefakt</string>
+    <string name="agent_search_kind_shared">Geteilt</string>
+    <string name="agent_search_by_agent">Agent</string>
+    <string name="agent_search_task_not_joined">Aufgabe, der du nicht beigetreten bist</string>
+    <string name="agent_search_not_joined">nicht beigetreten</string>
+
+    <string name="agent_settings_edit_name">Namen des Agenten ändern</string>
+    <string name="agent_settings_edit_avatar">Avatar des Agenten ändern</string>
+    <string name="agent_settings_edit_name_prefix">"Ändere deinen Namen in "</string>
+    <string name="agent_settings_edit_avatar_prefix">"Ändere deinen Avatar in "</string>
+    <string name="agent_settings_connected">Verbunden</string>
+    <string name="agent_settings_connecting">Wird verbunden</string>
+    <string name="agent_settings_revoked">Aus Happy Agent entfernt</string>
+    <string name="agent_settings_update">Update erforderlich</string>
+    <string name="agent_settings_remove_message">Happy vergisst diesen Agenten auf diesem Smartphone. Happy Agent führt das Smartphone weiter auf, bis du es auch dort entfernst.</string>
+</resources>

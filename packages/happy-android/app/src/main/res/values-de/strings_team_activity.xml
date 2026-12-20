@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="team_activity_this_week">Diese Woche</string>
+    <string name="team_activity_active_days">Aktive Tage</string>
+    <string name="team_activity_active_this_week">Diese Woche aktiv</string>
+    <string name="team_activity_of">%1$s von %2$s</string>
+    <string name="team_activity_everyone">Alle</string>
+    <string name="team_activity_messages">Nachrichten</string>
+    <string name="team_activity_empty_title">Noch keine Aktivität</string>
+    <string name="team_activity_empty_detail">Jeder Tag, an dem jemand aus dem Team mit einem Agenten spricht, wird hier eingetragen.</string>
+    <string name="team_activity_failed">Die Aktivität des Teams konnte nicht gelesen werden.</string>
+    <string name="team_activity_day">%1$s · %2$s: %3$s</string>
+</resources>

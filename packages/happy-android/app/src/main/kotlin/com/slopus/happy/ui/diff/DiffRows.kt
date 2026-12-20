@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.diff
 
+import com.slopus.happy.text.pluralResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +136,7 @@ internal fun DiffRowCode(row: DiffRow, palette: DiffPalette, metrics: DiffMetric
 
 @Composable
 private fun hunkText(row: DiffRow.Hunk, palette: DiffPalette, canExpand: Boolean, withSection: Boolean): AnnotatedString {
-    val unchanged = row.hidden?.takeIf { it > 0 }?.let { stringResource(R.string.diff_unchanged_lines, it) }
+    val unchanged = row.hidden?.takeIf { it > 0 }?.let { pluralResource(R.plurals.diff_unchanged_lines, it, it) }
     return buildAnnotatedString {
         append(if (unchanged != null) "${if (canExpand) "⤢" else "⋯"} $unchanged" else row.text)
         if (withSection && row.section.isNotEmpty()) withStyle(SpanStyle(color = palette.sectionText)) { append("   ${row.section}") }
