@@ -3,7 +3,9 @@
 `translations/` holds plain JSON catalogs shared by native iOS and Android.
 Each locale has the same flat keys. Values are strings, `{ "t": "…${name}…" }`
 templates, or selections with `p` (parameter), `k` (boolean, enum or plural
-rule), `c` (cases) and optional `x` (exact-number overrides). `parameters.json`
+rule: `plural` for one/other, `plural-ru`, `plural-pl` and `plural-fr`, whose
+`one` is 0 and 1 and `many` exact millions), `c` (cases) and optional `x`
+(exact-number overrides). `parameters.json`
 defines ordered parameter names and kinds (`text`, `number`, `bool` or
 `{ "values": […] }`). Keep parameter order stable: Android uses positional
 format arguments. The catalogs preserve the retired client's wording and
