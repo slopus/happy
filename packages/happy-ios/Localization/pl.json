@@ -954,6 +954,7 @@
   "native.artifacts.kind_9": "Lista zadań",
   "native.artifacts.kind_10": "Kalendarz",
   "native.artifacts.kind_11": "Artefakt",
+  "native.artifacts.kindModel": "Model 3D",
   "native.artifacts.dateWords.bucket.previous7Days": "Poprzednie 7 dni",
   "native.artifacts.dateWords.bucket.previous30Days": "Poprzednie 30 dni",
   "native.attachMenu.gallery": "Galeria",

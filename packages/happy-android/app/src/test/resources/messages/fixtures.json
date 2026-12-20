@@ -803,6 +803,60 @@
           }
         ]
       }
+    },
+    {
+      "name": "artifact of a type this build does not know",
+      "message": {
+        "id": "a-unknown-type",
+        "role": "agent",
+        "createdAt": 1700000001000,
+        "content": [
+          {
+            "type": "tool_call",
+            "id": "c",
+            "name": "x",
+            "status": "completed",
+            "presentation": {
+              "type": "artifact",
+              "artifactId": "a",
+              "version": 1,
+              "artifactType": "spreadsheet",
+              "title": "T"
+            }
+          }
+        ],
+        "metadata": {
+          "providerId": "claude",
+          "modelId": "anthropic/opus-5"
+        }
+      }
+    },
+    {
+      "name": "3D model artifact",
+      "message": {
+        "id": "a-model",
+        "role": "agent",
+        "createdAt": 1700000001000,
+        "content": [
+          {
+            "type": "tool_call",
+            "id": "c",
+            "name": "x",
+            "status": "completed",
+            "presentation": {
+              "type": "artifact",
+              "artifactId": "a",
+              "version": 1,
+              "artifactType": "model",
+              "title": "T"
+            }
+          }
+        ],
+        "metadata": {
+          "providerId": "claude",
+          "modelId": "anthropic/opus-5"
+        }
+      }
     }
   ],
   "invalid": [
@@ -1203,7 +1257,7 @@
       "problem": "/content/0/failureReason: expected null, got a string"
     },
     {
-      "name": "unknown artifact type",
+      "name": "artifact type not a string",
       "message": {
         "id": "bad14",
         "role": "agent",
@@ -1218,7 +1272,7 @@
               "type": "artifact",
               "artifactId": "a",
               "version": 1,
-              "artifactType": "spreadsheet",
+              "artifactType": 3,
               "title": "T"
             }
           }
@@ -1228,7 +1282,7 @@
           "modelId": "anthropic/opus-5"
         }
       },
-      "problem": "/content/0/presentation/artifactType: expected one of markdown|html|image|image_series|video|document|gen_ui, got a string"
+      "problem": "/content/0/presentation/artifactType: expected a string, got a number"
     },
     {
       "name": "review risk out of the enum",

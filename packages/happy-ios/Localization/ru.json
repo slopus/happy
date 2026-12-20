@@ -955,6 +955,7 @@
   "native.artifacts.kind_9": "Список дел",
   "native.artifacts.kind_10": "Календарь",
   "native.artifacts.kind_11": "Артефакт",
+  "native.artifacts.kindModel": "3D-модель",
   "native.artifacts.dateWords.bucket.previous7Days": "Предыдущие 7 дней",
   "native.artifacts.dateWords.bucket.previous30Days": "Предыдущие 30 дней",
   "native.attachMenu.gallery": "Галерея",

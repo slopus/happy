@@ -750,6 +750,7 @@ internal fun feedTile(kind: FeedSubjectKind, artifactType: String?): Pair<Ionico
         "image_series" -> Ionicon.AlbumsOutline to RowTile.Orange
         "video" -> Ionicon.FilmOutline to RowTile.Red
         "gen_ui" -> Ionicon.CodeWorkingOutline to RowTile.Teal
+        "model" -> Ionicon.CubeOutline to RowTile.Indigo
         else -> Ionicon.DocumentOutline to RowTile.Indigo
     }
 }

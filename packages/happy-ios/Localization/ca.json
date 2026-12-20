@@ -940,6 +940,7 @@
   "native.artifacts.kind_9": "Llista de pendents",
   "native.artifacts.kind_10": "Calendari",
   "native.artifacts.kind_11": "Artefacte",
+  "native.artifacts.kindModel": "Model 3D",
   "native.artifacts.dateWords.bucket.previous7Days": "7 dies anteriors",
   "native.artifacts.dateWords.bucket.previous30Days": "30 dies anteriors",
   "native.attachMenu.gallery": "Galeria",

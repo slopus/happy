@@ -2252,6 +2252,7 @@ extension FrenchText {
     public var native_artifacts_kind_9: String { "Liste de to-do" }
     public var native_artifacts_kind_10: String { "Calendrier" }
     public var native_artifacts_kind_11: String { "Artefact" }
+    public var native_artifacts_kindModel: String { "Modèle 3D" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "7 derniers jours" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "30 derniers jours" }
     public var native_attachMenu_gallery: String { "Photothèque" }

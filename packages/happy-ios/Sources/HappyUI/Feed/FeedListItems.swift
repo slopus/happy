@@ -69,6 +69,7 @@ enum FeedListItems {
             case "image_series": return (.ionicons("albums-outline"), Palette.tileOrange, Palette.tileOrangeFill)
             case "video": return (.ionicons("film-outline"), Palette.tileRed, Palette.tileRedFill)
             case "gen_ui": return (.ionicons("apps-outline"), Palette.tileGreen, Palette.tileGreenFill)
+            case "model": return (.ionicons("cube-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
             default: return (.ionicons("document-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
             }
         }

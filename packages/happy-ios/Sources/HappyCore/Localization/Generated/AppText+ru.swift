@@ -2252,6 +2252,7 @@ extension RussianText {
     public var native_artifacts_kind_9: String { "Список дел" }
     public var native_artifacts_kind_10: String { "Календарь" }
     public var native_artifacts_kind_11: String { "Артефакт" }
+    public var native_artifacts_kindModel: String { "3D-модель" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "Предыдущие 7 дней" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "Предыдущие 30 дней" }
     public var native_attachMenu_gallery: String { "Галерея" }

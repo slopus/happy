@@ -2252,6 +2252,7 @@ extension PortugueseText {
     public var native_artifacts_kind_9: String { "Lista de tarefas" }
     public var native_artifacts_kind_10: String { "Calendário" }
     public var native_artifacts_kind_11: String { "Artefato" }
+    public var native_artifacts_kindModel: String { "Modelo 3D" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "Últimos 7 dias" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "Últimos 30 dias" }
     public var native_attachMenu_gallery: String { "Galeria" }

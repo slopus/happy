@@ -49,6 +49,7 @@ extension Strings {
             case "rich_document": return L.native_artifacts_kind_8
             case "todo": return L.native_artifacts_kind_9
             case "calendar": return L.native_artifacts_kind_10
+            case "model": return L.native_artifacts_kindModel
             default: return type.isEmpty ? L.native_artifacts_kind_11 : type.replacingOccurrences(of: "_", with: " ").capitalized
             }
         }

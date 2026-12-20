@@ -913,6 +913,7 @@
   "native.artifacts.kind_9": "할 일 목록",
   "native.artifacts.kind_10": "캘린더",
   "native.artifacts.kind_11": "아티팩트",
+  "native.artifacts.kindModel": "3D 모델",
   "native.artifacts.dateWords.bucket.previous7Days": "지난 7일",
   "native.artifacts.dateWords.bucket.previous30Days": "지난 30일",
   "native.attachMenu.gallery": "갤러리",

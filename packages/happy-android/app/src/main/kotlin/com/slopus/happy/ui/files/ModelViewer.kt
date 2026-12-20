@@ -99,6 +99,23 @@ object ModelFormats {
         val dot = name.lastIndexOf('.')
         return if (dot > 0) EXTENSION_FORMAT[name.substring(dot + 1)] else null
     }
+
+    /** The `model/` media types the viewer reads ([ofMimeType]); `model/mtl` is an OBJ's materials, not a model. */
+    private val MIME_FORMAT = mapOf(
+        "3mf" to "3mf", "gltf-binary" to "glb", "gltf+json" to "gltf", "iges" to "iges", "obj" to "obj",
+        "step" to "step", "stl" to "stl", "vnd.collada+xml" to "dae", "vnd.usdz+zip" to "usdz", "vrml" to "wrl",
+    )
+
+    /** The format a `model/` [mimeType] names (`model/x-stl` as `model/stl`), or null for any other. */
+    fun ofMimeType(mimeType: String): String? {
+        val type = mimeType.substringBefore(';').trim().lowercase()
+        if (!type.startsWith("model/")) return null
+        val subtype = type.removePrefix("model/")
+        return MIME_FORMAT[subtype] ?: MIME_FORMAT[subtype.removePrefix("x-")] ?: EXTENSION_FORMAT[subtype.removePrefix("x-")]
+    }
+
+    /** A presented file's format: its name's, else its `model/` media type's, so a model with an odd name still opens. */
+    fun of(name: String, mimeType: String): String? = of(name) ?: ofMimeType(mimeType)
 }
 
 /** desktop FilePreview's `model` kind: a 3D model the viewer draws ([ModelViewer]). */

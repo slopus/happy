@@ -239,6 +239,7 @@ extension Strings {
         case "todo": L.native_agents_artifactKind_7
         case "calendar": L.native_agents_artifactKind_8
         case "gen_ui": L.native_agents_artifactKind_9
+        case "model": L.native_artifacts_kindModel
         default: L.native_agents_artifactKind_10
         }
     }

@@ -55,6 +55,7 @@
     <string name="artifact_kind_video">Vídeo</string>
     <string name="artifact_kind_document">Fitxer</string>
     <string name="artifact_kind_unknown">Artefacte</string>
+    <string name="artifact_kind_model">Model 3D</string>
     <string name="artifact_kind_app">Aplicació</string>
 
     <string name="artifact_card_kind_image_series">Sèrie d\'imatges</string>

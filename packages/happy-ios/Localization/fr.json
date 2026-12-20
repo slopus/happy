@@ -945,6 +945,7 @@
   "native.artifacts.kind_9": "Liste de to-do",
   "native.artifacts.kind_10": "Calendrier",
   "native.artifacts.kind_11": "Artefact",
+  "native.artifacts.kindModel": "Modèle 3D",
   "native.artifacts.dateWords.bucket.previous7Days": "7 derniers jours",
   "native.artifacts.dateWords.bucket.previous30Days": "30 derniers jours",
   "native.attachMenu.gallery": "Photothèque",

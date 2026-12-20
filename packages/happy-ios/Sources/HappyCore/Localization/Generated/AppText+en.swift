@@ -2252,6 +2252,7 @@ extension EnglishText {
     public var native_artifacts_kind_9: String { "Todo list" }
     public var native_artifacts_kind_10: String { "Calendar" }
     public var native_artifacts_kind_11: String { "Artifact" }
+    public var native_artifacts_kindModel: String { "3D model" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "Previous 7 Days" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "Previous 30 Days" }
     public var native_attachMenu_gallery: String { "Gallery" }

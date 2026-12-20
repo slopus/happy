@@ -46,6 +46,7 @@
     <string name="artifact_kind_video">동영상</string>
     <string name="artifact_kind_document">파일</string>
     <string name="artifact_kind_unknown">아티팩트</string>
+    <string name="artifact_kind_model">3D 모델</string>
     <string name="artifact_kind_app">앱</string>
     <string name="artifact_card_kind_image_series">이미지 시리즈</string>
     <string name="artifact_card_kind_document">문서</string>

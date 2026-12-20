@@ -2252,6 +2252,7 @@ extension CatalanText {
     public var native_artifacts_kind_9: String { "Llista de pendents" }
     public var native_artifacts_kind_10: String { "Calendari" }
     public var native_artifacts_kind_11: String { "Artefacte" }
+    public var native_artifacts_kindModel: String { "Model 3D" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "7 dies anteriors" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "30 dies anteriors" }
     public var native_attachMenu_gallery: String { "Galeria" }

@@ -288,7 +288,8 @@ public enum MessageSchema {
         case "artifact":
             _ = try presentation.string("artifactId")
             _ = try presentation.integer("version")
-            _ = try presentation.oneOf("artifactType", ["markdown", "html", "image", "image_series", "video", "document", "gen_ui"])
+            // A type this app doesn't know (a newer daemon's) is shown as an artifact all the same.
+            _ = try presentation.string("artifactType")
             _ = try presentation.string("title")
             // A `shows` this app doesn't know means "version".
             _ = try presentation.optionalString("shows")

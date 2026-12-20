@@ -93,6 +93,7 @@ extension Search {
         case "todo": L.native_searchShown_todoList
         case "calendar": L.native_searchShown_calendar
         case "gen_ui": L.native_searchShown_genUi
+        case "model": L.native_artifacts_kindModel
         default: L.native_searchShown_artifact
         }
     }
@@ -105,6 +106,7 @@ extension Search {
         case "gen_ui": "apps-outline"
         case "todo": "tasks"
         case "calendar": "calendar"
+        case "model": "cube-outline"
         default: "doc"
         }
     }

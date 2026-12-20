@@ -926,6 +926,7 @@
   "native.artifacts.kind_9": "To-do-Liste",
   "native.artifacts.kind_10": "Kalender",
   "native.artifacts.kind_11": "Artefakt",
+  "native.artifacts.kindModel": "3D-Modell",
   "native.artifacts.dateWords.bucket.previous7Days": "Letzte 7 Tage",
   "native.artifacts.dateWords.bucket.previous30Days": "Letzte 30 Tage",
   "native.attachMenu.gallery": "Galerie",

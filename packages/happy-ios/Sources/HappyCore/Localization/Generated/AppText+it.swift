@@ -2252,6 +2252,7 @@ extension ItalianText {
     public var native_artifacts_kind_9: String { "Elenco di cose da fare" }
     public var native_artifacts_kind_10: String { "Calendario" }
     public var native_artifacts_kind_11: String { "Artefatto" }
+    public var native_artifacts_kindModel: String { "Modello 3D" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "Ultimi 7 giorni" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "Ultimi 30 giorni" }
     public var native_attachMenu_gallery: String { "Libreria" }

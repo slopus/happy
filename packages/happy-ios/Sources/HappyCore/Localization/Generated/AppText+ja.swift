@@ -2252,6 +2252,7 @@ extension JapaneseText {
     public var native_artifacts_kind_9: String { "ToDo リスト" }
     public var native_artifacts_kind_10: String { "カレンダー" }
     public var native_artifacts_kind_11: String { "アーティファクト" }
+    public var native_artifacts_kindModel: String { "3Dモデル" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "過去 7 日間" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "過去 30 日間" }
     public var native_attachMenu_gallery: String { "ギャラリー" }

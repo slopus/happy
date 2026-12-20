@@ -940,6 +940,7 @@
   "native.artifacts.kind_9": "Elenco di cose da fare",
   "native.artifacts.kind_10": "Calendario",
   "native.artifacts.kind_11": "Artefatto",
+  "native.artifacts.kindModel": "Modello 3D",
   "native.artifacts.dateWords.bucket.previous7Days": "Ultimi 7 giorni",
   "native.artifacts.dateWords.bucket.previous30Days": "Ultimi 30 giorni",
   "native.attachMenu.gallery": "Libreria",

@@ -2252,6 +2252,7 @@ extension SimplifiedChineseText {
     public var native_artifacts_kind_9: String { "待办事项列表" }
     public var native_artifacts_kind_10: String { "日历" }
     public var native_artifacts_kind_11: String { "工件" }
+    public var native_artifacts_kindModel: String { "3D 模型" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "过去 7 天" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "过去 30 天" }
     public var native_attachMenu_gallery: String { "图库" }

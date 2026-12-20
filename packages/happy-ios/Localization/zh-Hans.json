@@ -913,6 +913,7 @@
   "native.artifacts.kind_9": "待办事项列表",
   "native.artifacts.kind_10": "日历",
   "native.artifacts.kind_11": "工件",
+  "native.artifacts.kindModel": "3D 模型",
   "native.artifacts.dateWords.bucket.previous7Days": "过去 7 天",
   "native.artifacts.dateWords.bucket.previous30Days": "过去 30 天",
   "native.attachMenu.gallery": "图库",

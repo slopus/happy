@@ -2252,6 +2252,7 @@ extension PolishText {
     public var native_artifacts_kind_9: String { "Lista zadań" }
     public var native_artifacts_kind_10: String { "Kalendarz" }
     public var native_artifacts_kind_11: String { "Artefakt" }
+    public var native_artifacts_kindModel: String { "Model 3D" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "Poprzednie 7 dni" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "Poprzednie 30 dni" }
     public var native_attachMenu_gallery: String { "Galeria" }

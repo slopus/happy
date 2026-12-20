@@ -913,6 +913,7 @@
   "native.artifacts.kind_9": "ToDo リスト",
   "native.artifacts.kind_10": "カレンダー",
   "native.artifacts.kind_11": "アーティファクト",
+  "native.artifacts.kindModel": "3Dモデル",
   "native.artifacts.dateWords.bucket.previous7Days": "過去 7 日間",
   "native.artifacts.dateWords.bucket.previous30Days": "過去 30 日間",
   "native.attachMenu.gallery": "ギャラリー",

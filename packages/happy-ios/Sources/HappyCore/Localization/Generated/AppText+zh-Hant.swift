@@ -2252,6 +2252,7 @@ extension TraditionalChineseText {
     public var native_artifacts_kind_9: String { "待辦清單" }
     public var native_artifacts_kind_10: String { "日曆" }
     public var native_artifacts_kind_11: String { "成品" }
+    public var native_artifacts_kindModel: String { "3D 模型" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "過去 7 天" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "過去 30 天" }
     public var native_attachMenu_gallery: String { "圖庫" }

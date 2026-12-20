@@ -1705,6 +1705,10 @@
     "t": "Artifact",
     "note": "A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it."
   },
+  "native.artifacts.kindModel": {
+    "t": "3D model",
+    "note": "A 3D model artifact's kind, as its row, card and search result name it."
+  },
   "native.artifacts.dateWords.bucket.previous7Days": {
     "t": "Previous 7 Days",
     "note": "main thread when the screen is built (`localized` is the main thread's), so the work off it never reads the screens' language. A date bucket's heading."

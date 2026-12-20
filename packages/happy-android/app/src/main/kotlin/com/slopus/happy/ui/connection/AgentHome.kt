@@ -756,6 +756,7 @@ private fun artifactTypeName(type: String): Int = when (type) {
     CollaborativeType.TODO -> R.string.agent_search_kind_todo
     CollaborativeType.CALENDAR -> R.string.agent_search_kind_calendar
     "gen_ui" -> R.string.artifact_kind_gen_ui
+    "model" -> R.string.artifact_kind_model
     else -> R.string.agent_search_kind_artifact
 }
 

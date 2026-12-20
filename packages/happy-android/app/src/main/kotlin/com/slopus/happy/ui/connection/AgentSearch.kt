@@ -926,6 +926,7 @@ private fun artifactGlyph(type: String): Ionicon = when (type) {
     CollaborativeType.TODO -> Ionicon.CheckboxOutline
     CollaborativeType.CALENDAR -> Ionicon.CalendarOutline
     "gen_ui" -> Ionicon.CodeWorkingOutline
+    "model" -> Ionicon.CubeOutline
     else -> Ionicon.CubeOutline
 }
 

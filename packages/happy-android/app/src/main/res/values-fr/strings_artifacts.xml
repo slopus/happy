@@ -54,6 +54,7 @@
     <string name="artifact_kind_video">Vidéo</string>
     <string name="artifact_kind_document">Fichier</string>
     <string name="artifact_kind_unknown">Artefact</string>
+    <string name="artifact_kind_model">Modèle 3D</string>
     <string name="artifact_kind_app">App</string>
     <string name="artifact_card_kind_image_series">Série d’images</string>
     <string name="artifact_card_kind_document">Document</string>

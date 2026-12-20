@@ -2252,6 +2252,7 @@ extension KoreanText {
     public var native_artifacts_kind_9: String { "할 일 목록" }
     public var native_artifacts_kind_10: String { "캘린더" }
     public var native_artifacts_kind_11: String { "아티팩트" }
+    public var native_artifacts_kindModel: String { "3D 모델" }
     public var native_artifacts_dateWords_bucket_previous7Days: String { "지난 7일" }
     public var native_artifacts_dateWords_bucket_previous30Days: String { "지난 30일" }
     public var native_attachMenu_gallery: String { "갤러리" }

@@ -51,6 +51,7 @@ enum ArtifactListItems {
         case "rich_document": return (.ionicons("document-text-outline"), Palette.tileBlue, Palette.tileBlueFill)
         case "todo": return (.ionicons("checkbox-outline"), Palette.tileGreen, Palette.tileGreenFill)
         case "calendar": return (.ionicons("calendar-outline"), Palette.tileRed, Palette.tileRedFill)
+        case "model": return (.ionicons("cube-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
         default: return (.ionicons("document-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
         }
     }
