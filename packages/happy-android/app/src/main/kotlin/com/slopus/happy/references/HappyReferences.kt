@@ -91,6 +91,13 @@ object HappyReferences {
     /** Whether [url] names a person: a mention, drawn in the strong face and opening nothing. */
     fun mention(url: String): Boolean = reference(url)?.first?.kind == "user"
 
+    /**
+     * Whether a link to [url] shows as "@Name" in the composer (desktop's
+     * composerDraftParse): a person or an agent. Only what the field shows;
+     * [mention] stays a person alone.
+     */
+    fun composerMention(url: String): Boolean = reference(url)?.first?.kind.let { it == "user" || it == "agent" }
+
     /** Whether [url] mentions [userId]. */
     fun mentions(url: String, userId: String): Boolean = reference(url)?.first?.let { it.kind == "user" && it.id == userId } == true
 
