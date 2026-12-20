@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyWire
 import UIKit
 
 /// Does the onboarding chat's setup steps for its cards, on the server the
@@ -237,15 +238,21 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         }
     }
 
-    /// The scanner over the chat. The colorful H a new Happy Desktop shows
-    /// is its sign-in request: the person approves it for this server, and
-    /// the card then waits until the server sees the computer (the gate
-    /// turns done when Desktop has signed in and paired). Any other code
-    /// goes where every scan sends it.
+    /// The scanner over the chat. The colorful H a new Happy Desktop shows,
+    /// or its QR code (`#1/sign-in?`), is its sign-in request: the person
+    /// approves it for this server, and the card then waits until the
+    /// server sees the computer (the gate turns done when Desktop has
+    /// signed in and paired). Any other code goes where every scan sends it.
     private func scan(from screen: UIViewController, key: String) async {
         begin(key)
         guard let reading = await HappyScan.read(from: screen) else { return end(key) }
-        guard case .request(let link) = reading else {
+        // Either form is this server's: every scan's own route would approve
+        // it for the server open behind the chat, an older one of the account's.
+        let request: SignInRequestLink? = switch reading {
+        case .request(let link): link
+        case .text(let text): if case .signInRequest(let link) = HappyCode(text) { link } else { nil }
+        }
+        guard let link = request else {
             _ = await HappyScan.open(reading, intent: .addAccount, context: context, on: screen)
             await read()
             return end(key)
