@@ -31,6 +31,8 @@ data class OutgoingMessage(
     /** Null while it is being sent; why it wasn't once it gave up. */
     val failed: MessagingRefusal? = null,
     val attachments: List<MessagingFile> = emptyList(),
+    /** Its author picked `@channel` ([ChannelMention]). */
+    val mentionsChannel: Boolean = false,
 )
 
 /** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
@@ -352,13 +354,13 @@ class ChannelFeed internal constructor(
         source.markUnread(channelId, message?.seq)
     }
 
-    /** Sends [text] naming [mentions]: shown at once, then sent under the same ids until the server takes it or refuses. */
-    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList()) {
+    /** Sends [text] naming [mentions], and everyone with [mentionsChannel]: shown at once, then sent under the same ids until the server takes it or refuses. */
+    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false) {
         val words = text.trim()
         if (words.isEmpty() && attachments.isEmpty()) return
         holdRead = false
         jumpToLatest()
-        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments)
+        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments, mentionsChannel = mentionsChannel)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing)
     }
@@ -379,7 +381,7 @@ class ChannelFeed internal constructor(
             var repaired = false
             while (true) {
                 try {
-                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments)
+                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel)
                     state.update { it.copy(messages = merge(it.messages, listOf(sent)), pending = it.pending.filter { p -> p.id != outgoing.id }) }
                     source.sent(sent)
                     return@launch

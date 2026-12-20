@@ -297,7 +297,7 @@ class MessagingLayoutTest {
             androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {
             ChannelScreen(
-                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
+                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions, _ -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
                 onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
             )
         }
@@ -796,7 +796,7 @@ class MessagingLayoutTest {
         rule.setHappyContent {
             ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
                 draftFiles = draft.value, onAddAttachments = {},
-                onSendAttached = { text, _ -> attached += text; true })
+                onSendAttached = { text, _, _ -> attached += text; true })
         }
         rule.node(ConversationComposerTags.MORE).assertExists()
         rule.node(ConversationComposerTags.PICTURES).assertExists()

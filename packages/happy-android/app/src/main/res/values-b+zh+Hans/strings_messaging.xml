@@ -86,6 +86,7 @@
     </plurals>
     <string name="messaging_agent_for">为 %1$s</string>
     <string name="messaging_your_agent">你的代理</string>
+    <string name="messaging_mention_channel">通知此频道中的所有人</string>
     <string name="messaging_replying_to">回复 %1$s</string>
     <string name="messaging_replying_to_message">回复一条消息</string>
     <string name="messaging_open_my_agent">打开我的 Happy 对话</string>

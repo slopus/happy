@@ -92,6 +92,7 @@
     </plurals>
     <string name="messaging_agent_for">para %1$s</string>
     <string name="messaging_your_agent">Seu agente</string>
+    <string name="messaging_mention_channel">Notificar todos neste canal</string>
     <string name="messaging_replying_to">Respondendo a %1$s</string>
     <string name="messaging_replying_to_message">Respondendo a uma mensagem</string>
     <string name="messaging_open_my_agent">Abrir minha conversa com o Happy</string>

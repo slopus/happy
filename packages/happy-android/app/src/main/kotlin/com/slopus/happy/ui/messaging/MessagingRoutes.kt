@@ -289,9 +289,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
-            onSend = { text, mentions ->
+            onSend = { text, mentions, everyone ->
                 typing.stop()
-                feed.send(text, mentions)
+                feed.send(text, mentions, mentionsChannel = everyone)
             },
             onEdit = { message, text, mentions -> work.run(context) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(context) { feed.delete(message) } },
@@ -383,11 +383,11 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },
         onPasteAttachments = draft?.let { queue -> { uris -> queue.add(context, uris) } },
         onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
-        onSendAttached = { text, mentions ->
+        onSendAttached = { text, mentions, everyone ->
             typing.stop()
             val files = draft?.takeReady()
             if (files.isNullOrEmpty()) false else {
-                feed.send(text, mentions, files)
+                feed.send(text, mentions, files, everyone)
                 true
             }
         },

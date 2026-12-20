@@ -26,6 +26,8 @@ data class ConversationFeatures(
     val readReceipts: Boolean = false,
     /** `shares`: Spaces and automata are shared with people (`/v0/shares`), and their viewers are kept. */
     val shares: Boolean = false,
+    /** `channelMentions`: a channel message may mention everyone (`mentionsChannel`, `@channel`). */
+    val channelMentions: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -34,6 +36,7 @@ data class ConversationFeatures(
             return ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
+                channelMentions = flag("channelMentions"),
             )
         }
     }

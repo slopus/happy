@@ -65,7 +65,7 @@ class ServiceMessageTest {
         override suspend fun hide(channelId: String, hidden: Boolean): Membership = error("unused")
         override suspend fun openDm(userIds: List<String>): JoinedChannel = error("unused")
         override suspend fun messages(channelId: String, beforeSeq: Long?, afterSeq: Long?, limit: Int): MessagePage = error("unused")
-        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage = error("unused")
+        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean): ChannelMessage = error("unused")
         override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage = error("unused")
         override suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage = error("unused")
         override suspend fun read(channelId: String, seq: Long): ReadState = error("unused")

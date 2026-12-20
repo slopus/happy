@@ -136,6 +136,39 @@ class ChannelAgentRowsTest {
     }
 
     @Test
+    fun channelIsOfferedOnlyWhereEveryoneMayBeMentioned() = runBlocking {
+        val people = MessagingFixtures.people.values.filter { it.id != me }
+        var picked = 0
+        val source = ChannelMentionSuggestions(people, everyone = true, onEveryone = { picked++ })
+        assertEquals(listOf(Suggestion.Happy, Suggestion.Channel), source.suggestions("@").take(2))
+        assertEquals(Suggestion.Channel, source.suggestions("@cha").first())
+        assertFalse(Suggestion.Channel in source.suggestions("@Gra"))
+        assertFalse(Suggestion.Channel in ChannelMentionSuggestions(people).suggestions("@cha"))
+        assertEquals("@channel", Suggestion.Channel.text)
+        assertFalse("it completes, never runs", source.pick(Suggestion.Channel))
+        source.pick(Suggestion.Happy)
+        assertEquals(1, picked)
+        assertTrue(channelMentionsEveryone(true, "@channel lunch is here"))
+        assertFalse("never picked", channelMentionsEveryone(false, "@channel lunch is here"))
+        assertFalse("picked, then deleted", channelMentionsEveryone(true, "lunch is here"))
+        assertFalse(channelMentionsEveryone(true, "@channels or me@channel"))
+    }
+
+    @Test
+    fun channelIsAChipAndTheReadersOwnWhereItMentionsThem() {
+        fun styles(everyone: Boolean) = channelMarkdown("@channel lunch", emptyList(), me, everyone) { "" }
+            .filterIsInstance<MarkdownBlock.Text>().flatMap { it.content }.single { it.text == "@channel" }.styles
+        assertTrue(SpanStyle.OwnMention in styles(true))
+        assertTrue(SpanStyle.Mention in styles(false))
+        assertFalse(SpanStyle.OwnMention in styles(false))
+        val message = ChannelMessage.parse(Json.parseToJsonElement("""{"id":"m","channelId":"c","seq":1,"authorUserId":"u-grace","text":"@channel","mentionsChannel":true}"""))!!
+        assertTrue(message.mentionsChannel)
+        assertTrue(message.mentioning(me))
+        assertFalse("not its author", message.mentioning("u-grace"))
+        assertFalse(message.copy(mentionsChannel = false).mentioning(me))
+    }
+
+    @Test
     fun theBarSaysWhoseHappyIsThinking() {
         val working = view.copy(agentsWorking = listOf(AgentWorking("a-grace", "u-grace", now, "m3")))
         rule.setHappyContent { ChannelScreen(working, me, MessagingFixtures.people, ChannelScreenActions()) }

@@ -71,7 +71,8 @@ interface MessagingBackend {
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
     /** The page around [messageId] (`?aroundId=`, happy-cluster's §3.5); NotFound where it is no message here. */
     suspend fun messagesAround(channelId: String, messageId: String, limit: Int = PAGE): MessagePage = throw MessagingException(MessagingRefusal.NotFound)
-    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList()): ChannelMessage
+    /** [mentionsChannel]: the author picked `@channel` ([ChannelMention]), so every member is mentioned. */
+    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false): ChannelMessage
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage
     /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: its reactions after, `{reactions, myReactions}`. */
@@ -208,11 +209,12 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         )
     }
 
-    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage = refusals {
+    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean): ChannelMessage = refusals {
         val body = buildJsonObject {
             put("id", id)
             put("text", text)
             put("mentions", JsonArray(mentions.map(::JsonPrimitive)))
+            if (mentionsChannel) put("mentionsChannel", true)
             put("mutationId", mutationId)
             if (attachments.isNotEmpty()) put("attachments", JsonArray(attachments.map { file -> buildJsonObject {
                 put("digest", file.digest)

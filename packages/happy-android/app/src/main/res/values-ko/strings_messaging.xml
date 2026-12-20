@@ -86,6 +86,7 @@
     </plurals>
     <string name="messaging_agent_for">%1$s 님의</string>
     <string name="messaging_your_agent">내 에이전트</string>
+    <string name="messaging_mention_channel">이 채널의 모든 사람에게 알림</string>
     <string name="messaging_replying_to">%1$s 님에게 답장</string>
     <string name="messaging_replying_to_message">메시지에 답장</string>
     <string name="messaging_open_my_agent">내 Happy 대화 열기</string>

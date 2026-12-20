@@ -4905,6 +4905,15 @@ way.
   hold on its messages. An own agent's reply is unread and heard by its
   owner. Every new field is optional on the wire. `fixture.scene` in debug
   `ChannelAgentsFixturesActivity` shows it all.
+- **@channel** (health's `capabilities.channelMentions`): in a channel, never
+  a DM, and not while editing, `@` offers `@channel` ("Notify everyone in
+  this channel") after Happy (`Suggestion.Channel`). Picking it writes the
+  plain `@channel `; a send carries `mentionsChannel: true` only when it was
+  picked and the words still hold it (`channelMentionsEveryone`); the server
+  never reads the text, and an edit keeps the flag. A message's
+  `mentionsChannel` mentions every member but its author
+  (`ChannelMessage.mentioning`, for the local mention count and sound), and
+  `@channel` is a chip, the reader's own where it mentions them.
 - `MessagingLayoutTest` pins all of this, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.

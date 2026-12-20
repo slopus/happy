@@ -105,7 +105,7 @@ object ChannelSpec {
 class ChannelScreenActions(
     val onBack: () -> Unit = {},
     val onDetails: () -> Unit = {},
-    val onSend: (text: String, mentions: List<String>) -> Unit = { _, _ -> },
+    val onSend: (text: String, mentions: List<String>, everyone: Boolean) -> Unit = { _, _, _ -> },
     val onEdit: (ChannelMessage, text: String, mentions: List<String>) -> Unit = { _, _, _ -> },
     val onDelete: (ChannelMessage) -> Unit = {},
     val onMarkUnread: (ChannelMessage) -> Unit = {},
@@ -201,7 +201,7 @@ internal fun ChannelScreen(
     media: MessagingMediaAccess? = null,
     onRemoveAttachment: (String) -> Unit = {},
     onRetryAttachment: (String) -> Unit = {},
-    onSendAttached: (String, List<String>) -> Boolean = { _, _ -> false },
+    onSendAttached: (String, List<String>, Boolean) -> Boolean = { _, _, _ -> false },
     onAttachmentError: (Int) -> Unit = {},
     bubbleColor: String? = null,
     /** What the messages' Happy references read as ([ChannelReferences]); null reads them as written. */
@@ -381,6 +381,7 @@ internal fun ChannelScreen(
                                 },
                                 members = view.members.map { it.userId }.filter { it != me },
                                 people = people,
+                                everyone = channel?.isDm == false && com.slopus.happy.ui.conversation.LocalConversationFeatures.current.channelMentions,
                                 glass = glass,
                                 flight = flight,
                                 editing = editing,
@@ -392,16 +393,16 @@ internal fun ChannelScreen(
                                 onRemoveAttachment = onRemoveAttachment,
                                 onRetryAttachment = onRetryAttachment,
                                 onCancelEdit = { editingId = null },
-                                onSend = { text, mentions ->
+                                onSend = { text, mentions, everyone ->
                                     val edited = editing
                                     if (edited != null) {
                                         actions.onEdit(edited, text, mentions)
                                         editingId = null
                                         true
                                     } else if (draftFiles.isNotEmpty()) {
-                                        onSendAttached(text, mentions)
+                                        onSendAttached(text, mentions, everyone)
                                     } else {
-                                        actions.onSend(text, mentions)
+                                        actions.onSend(text, mentions, everyone)
                                         true
                                     }
                                 },

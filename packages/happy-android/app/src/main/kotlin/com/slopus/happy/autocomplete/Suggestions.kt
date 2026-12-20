@@ -40,6 +40,15 @@ sealed interface Suggestion {
         override val text get() = com.slopus.happy.messaging.HappyAgent.TOKEN
     }
 
+    /**
+     * `@channel`, in a channel's mention list where the server takes it:
+     * picking it writes the plain `@channel ` that mentions every member.
+     */
+    data object Channel : Suggestion {
+        override val key get() = "channel-everyone"
+        override val text get() = com.slopus.happy.messaging.ChannelMention.TOKEN
+    }
+
     /** Someone on the team; picking them writes their mention ([mentionMarkdown]), which the composer shows as "@Name". */
     data class Person(val user: TeamUser, override val text: String) : Suggestion {
         override val key get() = "user-${user.id}"

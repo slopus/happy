@@ -30,7 +30,7 @@ class PosterRequiredTest {
 
     private class Backend(private val refusals: Int) : MessagingBackend {
         var sends = 0
-        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage {
+        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean): ChannelMessage {
             sends++
             if (sends <= refusals) {
                 throw ClusterMessaging.refusal(

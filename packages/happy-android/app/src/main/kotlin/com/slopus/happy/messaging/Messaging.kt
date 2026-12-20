@@ -293,12 +293,17 @@ data class ChannelMessage(
     val embeds: List<MessageEmbed> = emptyList(),
     /** A person's message whose `@happy` woke their own agent. */
     val summonsHappy: Boolean = false,
+    /** Its author picked `@channel` ([ChannelMention]): every member but them is mentioned. */
+    val mentionsChannel: Boolean = false,
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
 
     /** Written by [userId] themselves: neither the server's line nor their agent's. */
     fun writtenBy(userId: String?): Boolean = userId != null && agent == null && service == null && authorUserId == userId
+
+    /** Mentions [userId]: by name, or through `@channel`, which leaves out only its author. */
+    fun mentioning(userId: String?): Boolean = userId != null && (userId in mentions || mentionsChannel && !writtenBy(userId))
 
     companion object {
         fun parse(value: JsonElement?): ChannelMessage? {
@@ -325,6 +330,7 @@ data class ChannelMessage(
                 replyToId = o["replyToId"].str,
                 embeds = MessageEmbed.list(o["embeds"]),
                 summonsHappy = kind != "agent" && kind != "service" && o["summonsHappy"].bool == true,
+                mentionsChannel = o["mentionsChannel"].bool == true,
             )
         }
     }
@@ -388,4 +394,14 @@ object HappyAgent {
     /** What picks Happy's name colour, the same for every member's agent. */
     const val COLOR_KEY = "happy"
     val SUMMONS = Regex("(?i)(?<![\\p{L}\\p{N}_@.])@happy(?![\\p{L}\\p{N}_])")
+}
+
+/**
+ * `@channel`, which mentions every member of a channel but its author
+ * (health's `capabilities.channelMentions`). The server never reads it out
+ * of the text: the composer that wrote it sends `mentionsChannel`.
+ */
+object ChannelMention {
+    const val TOKEN = "@channel"
+    val WORD = Regex("(?<![\\p{L}\\p{N}_@.])@channel(?![\\p{L}\\p{N}_])")
 }

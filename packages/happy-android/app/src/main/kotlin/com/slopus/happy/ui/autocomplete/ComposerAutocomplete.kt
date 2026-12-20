@@ -339,6 +339,7 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     is Suggestion.FileMention -> FileMentionSuggestion(suggestion)
                     is Suggestion.Person -> PersonSuggestion(suggestion)
                     Suggestion.Happy -> HappySuggestion()
+                    Suggestion.Channel -> ChannelSuggestion()
                 }
             }
         }
@@ -503,6 +504,42 @@ private fun RowScope.HappySuggestion() {
     )
     Text(
         stringResource(R.string.messaging_your_agent),
+        style = AutocompleteSpec.description,
+        color = colors.textSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).testTag(AutocompleteTags.LABEL),
+    )
+}
+
+/**
+ * `@channel`, after Happy in a channel's mention list: the people glyph (18)
+ * in the 32 surfaceHigh circle, 12 before "@channel" (14 semibold), then
+ * "Notify everyone in this channel" (13 secondary), 12 after.
+ */
+@Composable
+private fun RowScope.ChannelSuggestion() {
+    val colors = HappyTheme.colors
+    Box(
+        modifier = Modifier
+            .padding(end = AutocompleteSpec.iconGap)
+            .testTag(AutocompleteTags.ICON)
+            .requiredSize(AutocompleteSpec.iconCircle)
+            .clip(CircleShape)
+            .background(colors.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Ionicon.PeopleOutline, AutocompleteSpec.icon, colors.textSecondary)
+    }
+    Text(
+        com.slopus.happy.messaging.ChannelMention.TOKEN,
+        style = AutocompleteSpec.command,
+        color = colors.text,
+        maxLines = 1,
+        modifier = Modifier.padding(end = AutocompleteSpec.commandGap),
+    )
+    Text(
+        stringResource(R.string.messaging_mention_channel),
         style = AutocompleteSpec.description,
         color = colors.textSecondary,
         maxLines = 1,

@@ -86,6 +86,7 @@
     </plurals>
     <string name="messaging_agent_for">%1$s さん用</string>
     <string name="messaging_your_agent">あなたのエージェント</string>
+    <string name="messaging_mention_channel">このチャンネルの全員に通知</string>
     <string name="messaging_replying_to">%1$s への返信</string>
     <string name="messaging_replying_to_message">メッセージへの返信</string>
     <string name="messaging_open_my_agent">自分の Happy との会話を開く</string>

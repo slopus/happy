@@ -27,7 +27,7 @@ class HumanSoundWatch(private val clock: () -> Long = System::currentTimeMillis)
         val told = when (joined?.membership?.notify ?: return false) {
             NotifyLevel.All -> true
             // The reader's own @happy agent answering them tells them, as its push does.
-            NotifyLevel.Mentions -> me in message.mentions || message.agent?.ownerUserId == me
+            NotifyLevel.Mentions -> message.mentioning(me) || message.agent?.ownerUserId == me
             NotifyLevel.None -> false
         }
         if (!told || message.channelId == onScreen) return false

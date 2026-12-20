@@ -340,7 +340,7 @@ class MessagingSource(
             message.writtenBy(me()) -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
             else -> advanced.copy(
                 unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),
-                mentions = (advanced.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
+                mentions = (advanced.mentions + if (message.mentioning(me())) 1 else 0).coerceAtMost(ReadState.CAP),
             )
         }
         // A new message shows a hidden channel again to every member, as the server does.

@@ -41,6 +41,7 @@ import com.slopus.happy.autocomplete.findActiveWord
 import com.slopus.happy.autocomplete.mentionMarkdown
 import com.slopus.happy.autocomplete.searchPeople
 import com.slopus.happy.autocomplete.shownDraft
+import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.HappyAgent
 import com.slopus.happy.messaging.MAX_MENTIONS
@@ -70,18 +71,34 @@ private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FIL
 /**
  * Channels offer the reader's own Happy first ([Suggestion.Happy], where the
  * server has channel agents, [happy]) while the word could still be `@happy`,
- * then only their own members, with the agent composer's person rows and
- * caret handling.
+ * then `@channel` ([Suggestion.Channel], in a channel whose server takes it,
+ * [everyone]) while the word could still be that, then only their own
+ * members, with the agent composer's person rows and caret handling.
+ * [onEveryone] hears `@channel` picked, so the send can say so.
  */
-internal class ChannelMentionSuggestions(private val members: List<TeamUser>, private val happy: Boolean = true) : SuggestionSource {
+internal class ChannelMentionSuggestions(
+    private val members: List<TeamUser>,
+    private val happy: Boolean = true,
+    private val everyone: Boolean = false,
+    private val onEveryone: () -> Unit = {},
+) : SuggestionSource {
     override fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, listOf('@'))?.activeWord
 
     override suspend fun suggestions(query: String): List<Suggestion> {
         val typed = query.removePrefix("@")
         val agent = if (happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Happy) else emptyList()
-        return agent + searchPeople(members, typed, self = null).mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+        val channel = if (everyone && ChannelMention.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Channel) else emptyList()
+        return agent + channel + searchPeople(members, typed, self = null).mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+    }
+
+    override fun pick(suggestion: Suggestion): Boolean {
+        if (suggestion == Suggestion.Channel) onEveryone()
+        return false
     }
 }
+
+/** Whether a send mentions everyone: `@channel` was picked ([picked]) and the words still hold it. */
+internal fun channelMentionsEveryone(picked: Boolean, words: String): Boolean = picked && ChannelMention.WORD.containsMatchIn(words)
 
 /** The draft carries explicit user links; the wire carries plain text and separate IDs. */
 internal fun channelDraftMessage(draft: String, members: Collection<String>): Pair<String, List<String>> {
@@ -156,6 +173,8 @@ internal fun ChannelComposerDock(
     placeholder: String,
     members: List<String>,
     people: Map<String, TeamUser>,
+    /** `@channel` is offered: a channel, not a DM, whose server takes it. */
+    everyone: Boolean = false,
     glass: GlassSource,
     flight: SendFlight,
     editing: ChannelMessage?,
@@ -168,7 +187,8 @@ internal fun ChannelComposerDock(
     onRemoveAttachment: (String) -> Unit,
     onRetryAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
-    onSend: (String, List<String>) -> Boolean,
+    /** The words, the members they name, and whether they mention everyone (`@channel`). */
+    onSend: (String, List<String>, Boolean) -> Boolean,
 ) {
     val resources = LocalResources.current
     val context = LocalContext.current
@@ -179,10 +199,15 @@ internal fun ChannelComposerDock(
     var queuedCount by remember { mutableIntStateOf(0) }
     val text = draft.text
     val changeText = draft.change
+    // `@channel` counts only once picked from the list, and while the draft still holds it; an edit can't change it.
+    var everyonePicked by rememberSaveable(editing?.id) { mutableStateOf(false) }
     fun submit(words: String): Boolean {
         val (plain, ids) = channelDraftMessage(words, members)
-        val sent = onSend(plain, ids)
-        if (sent && editing == null) changeText("")
+        val sent = onSend(plain, ids, editing == null && everyone && channelMentionsEveryone(everyonePicked, plain))
+        if (sent && editing == null) {
+            changeText("")
+            everyonePicked = false
+        }
         return sent
     }
     LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
@@ -195,7 +220,9 @@ internal fun ChannelComposerDock(
         }
     }
     BackHandler(enabled = editing != null, onBack = onCancelEdit)
-    val suggestions = remember(members, people) { ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }) }
+    val suggestions = remember(members, people, everyone, editing == null) {
+        ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }, everyone = everyone && editing == null, onEveryone = { everyonePicked = true })
+    }
     val autocomplete = rememberComposerAutocomplete(text, suggestions, changeText)
     val transfers = if (editing != null || onAddAttachments == null) null else ComposerAttachmentBridge(
         accepts = ChannelFiles,

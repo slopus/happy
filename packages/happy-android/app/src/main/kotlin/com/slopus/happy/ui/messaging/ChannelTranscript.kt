@@ -33,6 +33,7 @@ import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
 import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.Problem
+import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.HappyAgent
@@ -157,7 +158,7 @@ internal fun channelRows(
         val embeds = if (message.deleted) null else embedsOf(key, message.embeds, references)
         rows += ConversationRow.User(
             key = key, messageId = message.id, text = references.plain(words),
-            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, nameOf),
+            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, everyone = message.mentioning(me), nameOf = nameOf),
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = if (agent != null) {
@@ -186,7 +187,7 @@ internal fun channelRows(
         val key = "message:${pending.id}"
         rows += ConversationRow.User(
             key = key, messageId = pending.id, text = references.plain(pending.text),
-            blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf), pictures = emptyList(),
+            blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf = nameOf), pictures = emptyList(),
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) },
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
@@ -267,16 +268,18 @@ internal fun ChannelReferences?.plain(text: String): String =
  * ([HappyAgent.SUMMONS]) as a mention whether or not it summoned anyone;
  * preserve the regular Markdown block tree.
  */
-internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameOf: (String) -> String): List<MarkdownBlock> {
+internal fun channelMarkdown(text: String, ids: List<String>, me: String?, everyone: Boolean = false, nameOf: (String) -> String): List<MarkdownBlock> {
     val blocks = parseMessageMarkdown(text)
     val names = ids.associate { "@${nameOf(it)}" to (if (it == me) SpanStyle.OwnMention else SpanStyle.Mention) }
     val people = ids.associateBy { "@${nameOf(it)}" }
     val summons = HappyAgent.SUMMONS.containsMatchIn(text)
-    if (names.isEmpty() && !summons) return blocks
+    val channel = ChannelMention.WORD.containsMatchIn(text)
+    if (names.isEmpty() && !summons && !channel) return blocks
     val pattern = if (names.isEmpty()) null else Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
     fun spans(items: List<MarkdownSpan>) = items.flatMap { span ->
         if (span.url != null || span.math != null || SpanStyle.Code in span.styles) return@flatMap listOf(span)
-        val matches = (pattern?.findAll(span.text).orEmpty() + if (summons) HappyAgent.SUMMONS.findAll(span.text) else emptySequence())
+        val matches = (pattern?.findAll(span.text).orEmpty() + (if (summons) HappyAgent.SUMMONS.findAll(span.text) else emptySequence()) +
+            if (channel) ChannelMention.WORD.findAll(span.text) else emptySequence())
             .sortedBy { it.range.first }.toList()
         if (matches.isEmpty()) return@flatMap listOf(span)
         buildList {
@@ -287,10 +290,13 @@ internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameO
                 if (start > offset) add(span.copy(text = span.text.substring(offset, start)))
                 val person = people[match.value]
                 // The person's own link: a tap opens them where the page opens people ([com.slopus.happy.ui.browser.LocalPersonOpener]).
-                // `@happy` is nobody's: a chip that opens nothing.
+                // `@happy` and `@channel` are nobody's: chips that open nothing, `@channel` the reader's own where it mentions them.
                 add(
-                    if (person != null) span.copy(text = match.value, styles = span.styles + names.getValue(match.value), url = "happy://users/$person")
-                    else span.copy(text = match.value, styles = span.styles + SpanStyle.Mention),
+                    when {
+                        person != null -> span.copy(text = match.value, styles = span.styles + names.getValue(match.value), url = "happy://users/$person")
+                        everyone && match.value == ChannelMention.TOKEN -> span.copy(text = match.value, styles = span.styles + SpanStyle.OwnMention)
+                        else -> span.copy(text = match.value, styles = span.styles + SpanStyle.Mention)
+                    },
                 )
                 offset = match.range.last + 1
             }
