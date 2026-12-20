@@ -4262,31 +4262,31 @@ Each card is at least 112 high: picture, name, two lines of what it is. Wherever
 inclusive). A channel's or DM's words go to `ChannelRoute(send)`, which
 sends them once as its own composer would; pictures wait in its composer.
 
-The cards only ever use the room between the header's foot and the
-composer's top, never under the header. The foot is measured, not assumed:
-the header's column (Back, the Shared/Private pill and what is pinned under
+The cards only ever use the room between the header's foot and the In: /
+To: row, never under the header. The foot is measured, not assumed: the
+header's column (Back, the Shared/Private pill and what is pinned under
 them) reports its bottom in the window (`onGloballyPositioned`), and
-`NewTabRoom` both lays its parts out under it and clips its drawing there,
-so even a wrong sum can't draw over the header. It reads the keyboard's lift
-as it places and draws, so it follows the keyboard's own animation, or a
-finger swiping it down over the page (`imeNestedScroll`), frame by frame,
-composing and measuring nothing. Centred while it all fits, it otherwise
-rests 12 over the composer and moves with it. Nothing switches at a
-threshold: over the last `NewTabSpec.fade` (60) of the keyboard's travel
-before a part would reach the header it fades and shrinks to 0.96 (a fade
-alone with animations off), the block over the cards first, then the slot,
-which Start slides down into, then Start; opacity follows the keyboard, so
-a half swipe leaves them half faded. At rest a part is whole or gone, never
-half there (`NewTabSpec.shown`: the fade fits inside what travel the part
-has). Under `GONE_ALPHA` (0.1) a part takes no press and is hidden from
-TalkBack, while a drag over it still reaches the keyboard. A finder being
-typed in keeps its field and a list that shrinks with the room, Start
-giving way first. The In: / To: row keeps its room and fades the same way,
-from its own measured place, before it would reach the header. Cards are at
-least 112 and grow with the font, all three alike (a description may take a
-third line). `NewTabLayoutTest` and `NewTabShortScreenTest` check nothing
-shown intersects the header, with the pill and home cards at font 1.3 too.
-`NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
+`NewTabRoom` lays its parts out under it and clips its drawing there. It
+reads the keyboard's lift as it places and draws, so the room follows the
+keyboard frame by frame. While it all fits it is centred, or rests 12 over
+the In: row; the block over the cards (new work's picture and note, or the
+home cards) fades over the last `NewTabSpec.fade` (60) of the keyboard's
+travel before it would reach the header. Start and the slot are never
+hidden or faded: short of room they scroll (`NewTabScroll`, a
+`scrollable` whose range each frame's placement sets), Start held at the top
+while it leaves the slot `scrollPeek` (48), else scrolling too, the slot
+going under it with a 24 soft edge (`NewTabClip`) wherever more scrolls past.
+A new pick starts at the top, at once. A focused finder keeps its field and a
+list that shrinks with the room, Start giving way when it would leave less
+than `scrollLeast` (96). A drag over the cards scrolls them first and takes
+the keyboard down only from the top (`imeNestedScroll`, the finder's list too
+while its field is focused); with the keyboard down a drag up never brings it
+(`NewTabKeepsKeyboardDown`). The In: / To: row keeps its room and fades
+before it would reach the header. Cards are at least 112 and grow with the
+font, all three alike (a description may take a third line).
+`NewTabLayoutTest` and `NewTabShortScreenTest` check nothing shown intersects
+the header, with the pill and home cards at font 1.3 too, and that short
+screens scroll instead of hiding. `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
 `--ez newTab.cards true` (home cards).
 
 A draft task with no title of its own is called "New Tab" wherever it is
