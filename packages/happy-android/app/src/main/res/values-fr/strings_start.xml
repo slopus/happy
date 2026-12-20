@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_start.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="start_connect">Connecter</string>
+    <string name="start_more">Plus</string>
+    <string name="start_enter_link">Saisir le lien manuellement</string>
+    <string name="start_enter_link_title">Saisir le lien</string>
+    <string name="start_slide_happy_title">Tous\u00A0les\u00A0modèles. Votre\u00A0équipe. Une\u00A0seule\u00A0app.</string>
+    <string name="start_slide_happy_body">Happy réunit modèles, équipes et puissance de calcul dans une seule app open source.</string>
+    <string name="start_slide_team_title">Multijoueur par nature</string>
+    <string name="start_slide_team_body">Réunissez votre équipe et tous vos agents dans une même session.</string>
+    <string name="start_slide_mix_title">Une\u00A0app. Tous\u00A0les\u00A0agents.</string>
+    <string name="start_slide_mix_body">Laissez Claude planifier, Codex coder et Grok relire, ou faites-les tourner côte à côte.</string>
+    <string name="start_slide_open_title">À\u00A0vous\u00A0de\u00A0l’exécuter. À\u00A0vous\u00A0de\u00A0le\u00A0modifier.</string>
+    <string name="start_slide_open_body">Faites-le tourner sur votre matériel, dans votre cloud ou dans le nôtre.</string>
+    <string name="start_install_choose">Choisissez Link\u00A0Mobile\u00A0App pendant la configuration.</string>
+    <string name="start_install_settings">Ou allez dans Settings\u00A0›\u00A0Mobile\u00A0access.</string>
+    <string name="start_install_download">Télécharger sur %1$s</string>
+    <string name="start_install_step_download">Téléchargez Happy sur\u00A0votre\u00A0ordinateur depuis\u00A0%1$s</string>
+    <string name="start_install_step_setup">Suivez la configuration jusqu’à voir un\u00A0QR\u00A0code.</string>
+    <string name="start_cloud">Utiliser Happy Cloud</string>
+    <string name="start_toggle_self_hosted">Auto-hébergé</string>
+    <string name="start_toggle_beta">Bêta</string>
+    <string name="start_toggle_beta_waitlist">Bêta · Liste d’attente</string>
+    <string name="start_computer_action">Associer mon ordinateur</string>
+    <string name="start_close">Fermer</string>
+    <string name="start_or">ou</string>
+    <string name="start_no_computer">Pas d’ordinateur sous la main ?</string>
+    <string name="scan_retired_sign_in">Ce code provient d’une ancienne version de Happy. Mettez à jour Happy sur votre ordinateur et scannez son nouveau code.</string>
+    <string name="phone_sign_in_gone">Ce code a expiré ou a déjà été utilisé. Obtenez un nouveau code sur votre ordinateur.</string>
+    <string name="phone_sign_in_title">Confirmez sur votre ordinateur</string>
+    <string name="phone_sign_in_body">Vérifiez que votre ordinateur affiche les quatre mêmes emoji.</string>
+    <string name="phone_sign_in_denied">La session de votre ordinateur a expiré. Reconnectez-vous sur votre ordinateur, puis scannez son nouveau code.</string>
+    <string name="scan_switch_title">Changer de configuration ?</string>
+    <string name="scan_switch_pair">Continuez vers la configuration auto-hébergée pour relier votre ordinateur.</string>
+    <string name="scan_switch_server">Continuez pour vous connecter à un serveur auto-hébergé.</string>
+    <string name="scan_switch_phone">Continuez vers Happy Cloud pour vous connecter sur ce téléphone.</string>
+    <string name="scan_switch_computer">Continuez vers Happy Cloud pour vous connecter sur votre ordinateur.</string>
+    <string name="scan_switch_invite">Continuez pour ouvrir une invitation Happy Cloud.</string>
+    <string name="scan_switch_terminal">Continuez pour relier un terminal à Happy CLI.</string>
+    <string name="scan_switch_content">Quittez la configuration pour ouvrir ce lien sur son serveur.</string>
+    <string name="phone_sign_in_rescan">Ce code a été utilisé, mais le serveur n’a pas pu être enregistré. Obtenez un nouveau QR code sur votre ordinateur, scannez-le et confirmez à nouveau.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_profile.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_profile_title">Créez votre profil</string>
+    <string name="cloud_profile_detail">Ce que votre équipe voit de vous sur %1$s.</string>
+    <string name="cloud_profile_change_later">Vous pourrez toujours le modifier plus tard.</string>
+    <string name="cloud_profile_add_photo">Ajouter une photo</string>
+    <string name="cloud_profile_change_photo">Changer de photo</string>
+    <string name="cloud_profile_name_failed">Impossible d’enregistrer votre nom. Vérifiez votre connexion et réessayez.</string>
+    <string name="cloud_profile_photo_failed">Votre photo n’a pas été importée. Vous pourrez l’ajouter plus tard dans Paramètres › Profil.</string>
+</resources>

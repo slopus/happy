@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_desktop_migration.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="desktop_migration_close">Fermer</string>
+    <string name="desktop_migration_desktop_title">Happy est maintenant sur ordinateur</string>
+    <string name="desktop_migration_desktop_body">Multijoueur pour les serveurs distants, latence réduite, meilleure prise en charge des pièces jointes et bien plus. Migrez, s’il vous plaît ! Cela prend environ 5 minutes, un peu plus si vous avez plusieurs machines.</string>
+    <string name="desktop_migration_agent_connection_title">Passer à la connexion directe</string>
+    <string name="desktop_migration_agent_connection_body">Vous utilisez Happy Agent via le serveur Happy. Connectez-vous directement pour une latence minimale et les dernières fonctionnalités.</string>
+    <string name="desktop_migration_settings_step">Allez dans Settings\u00A0›\u00A0Mobile\u00A0access.</string>
+    <string name="desktop_migration_up_to_date">Vérifiez que Happy Desktop est à jour.</string>
+    <string name="desktop_migration_server_step">Vous utilisez Happy sur un serveur ?</string>
+    <string name="desktop_migration_server_step_detail">Sélectionnez-le dans Happy Desktop et scannez son code.\nPour configurer un nouveau serveur distant, demandez simplement au bot Chief of Staff dans Happy Desktop.</string>
+    <string name="desktop_migration_learn_more">En savoir plus</string>
+    <string name="desktop_migration_server_code_title">Ceci est un code de serveur Happy</string>
+    <string name="desktop_migration_server_code_body">Ce code relie votre ordinateur via le serveur Happy, et non directement. Si Happy Desktop affiche un code de connexion directe, scannez plutôt celui-ci. Vous devrez peut-être mettre à jour Happy Desktop.</string>
+    <string name="desktop_migration_link_anyway">Relier quand même</string>
+</resources>
