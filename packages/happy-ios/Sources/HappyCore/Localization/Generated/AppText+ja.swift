@@ -6351,6 +6351,7 @@ extension JapaneseText {
         "ボット \(bot) の名前を次に変更して: "
     }
     public var native_messaging_yourAgent: String { "あなたのエージェント" }
+    public var native_messaging_notifyChannel: String { "このチャンネルの全員に通知" }
     public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
     public var native_messaging_noHappyYet: String { "Happy との会話はまだありません" }
     public var native_messaging_noHappyYetBody: String { "ここで @happy にメンションすると、あなたの Happy に頼めます。会話が始まると、ここから開けます。" }

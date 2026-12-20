@@ -15,6 +15,8 @@ public actor ChannelFeed {
         public var mutationId: String
         public var text: String
         public var mentions: [String]
+        /// Its `@channel` mentions everyone; nil (kept before it was) is no.
+        public var mentionsChannel: Bool?
         public var files: [MessagingDraftFile]?
         public var createdAt: Double
         /// Refused, or out of retries: it waits for the person.
@@ -468,10 +470,11 @@ public actor ChannelFeed {
     /// Shows the message at once and sends it.
     @discardableResult
     /// `id` is the message's, pending and once posted.
-    public func send(id: String = ClientID.make(), text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
+    public func send(id: String = ClientID.make(), text: String, mentions: [String], mentionsChannel: Bool = false, files: [MessagingDraftFile] = [],
+                     now: Double = Date().timeIntervalSince1970 * 1000) -> String {
         // Sent from a window far back: the channel is followed from its newest again.
         returnToNewest()
-        let pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
+        let pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, mentionsChannel: mentionsChannel ? true : nil, files: files, createdAt: now)
         state.pending.append(pending)
         publish()
         deliver()
@@ -532,7 +535,7 @@ public actor ChannelFeed {
                 }
                 try Task.checkCancellation()
                 let post = { [routes, channelId] in
-                    try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, attachments: attachments, mutationId: next.mutationId)
+                    try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, mentionsChannel: next.mentionsChannel == true, attachments: attachments, mutationId: next.mutationId)
                 }
                 let message: MessagingWire.Message
                 do {

@@ -6351,6 +6351,7 @@ extension RussianText {
         "Переименуй бота \(bot) в "
     }
     public var native_messaging_yourAgent: String { "Ваш агент" }
+    public var native_messaging_notifyChannel: String { "Уведомить всех в этом канале" }
     public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
     public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
     public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }

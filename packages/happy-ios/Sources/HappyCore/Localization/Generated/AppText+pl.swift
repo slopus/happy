@@ -6351,6 +6351,7 @@ extension PolishText {
         "Zmień nazwę bota \(bot) na "
     }
     public var native_messaging_yourAgent: String { "Twój agent" }
+    public var native_messaging_notifyChannel: String { "Powiadom wszystkich na tym kanale" }
     public var native_messaging_openMyHappy: String { "Otwórz moją rozmowę z Happy" }
     public var native_messaging_noHappyYet: String { "Nie ma jeszcze rozmowy z Happy" }
     public var native_messaging_noHappyYetBody: String { "Wspomnij tu @happy, aby zapytać swojego Happy. Jego rozmowa otworzy się stąd, gdy się rozpocznie." }

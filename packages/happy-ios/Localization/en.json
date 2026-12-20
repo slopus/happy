@@ -9118,6 +9118,10 @@
     "t": "Your agent",
     "note": "Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent."
   },
+  "native.messaging.notifyChannel": {
+    "t": "Notify everyone in this channel",
+    "note": "Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere."
+  },
   "native.messaging.openMyHappy": {
     "t": "Open my Happy conversation",
     "note": "Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it."

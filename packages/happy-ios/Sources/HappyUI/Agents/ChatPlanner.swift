@@ -712,12 +712,18 @@ actor ChatPlanner {
         let ranges = item.mentions.isEmpty ? [] : MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
         // In a channel `@happy` is a chip whether or not it summoned: the writer's own agent.
         let happy = people.messaging ? MessagingRules.happyRanges(in: string.string) : []
-        guard !ranges.isEmpty || !happy.isEmpty else { return string }
+        // `@channel` is lit only where its writer meant everyone.
+        let everyone = item.mentionsChannel ? MessagingRules.channelRanges(in: string.string) : []
+        guard !ranges.isEmpty || !happy.isEmpty || !everyone.isEmpty else { return string }
         let lit = NSMutableAttributedString(attributedString: string)
         let strong = ChatTextStyles.text.with(ChatTextStyles.text.strongFace).font(in: environment)
         for range in happy where NSMaxRange(range) <= lit.length {
             lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.agentName), .font: strong], range: range)
             if ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.replyQuoteFill), range: range) }
+        }
+        for range in everyone where NSMaxRange(range) <= lit.length {
+            lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.mention), .font: strong], range: range)
+            if item.author != people.me, ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.mentionMe), range: range) }
         }
         for (range, userId) in ranges where NSMaxRange(range) <= lit.length {
             lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.mention), .font: strong], range: range)

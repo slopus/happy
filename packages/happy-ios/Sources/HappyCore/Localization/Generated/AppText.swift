@@ -11425,6 +11425,9 @@ public protocol AppText: Sendable {
     /// native.messaging.yourAgent: Your agent
     /// - Note: Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent.
     var native_messaging_yourAgent: String { get }
+    /// native.messaging.notifyChannel: Notify everyone in this channel
+    /// - Note: Under @channel in the @ mention picker in a channel: picking it mentions every member. Keep @channel untranslated elsewhere.
+    var native_messaging_notifyChannel: String { get }
     /// native.messaging.openMyHappy: Open my Happy conversation
     /// - Note: Menu item and settings row in a channel: open the person's own conversation with their Happy agent. Happy is the product/agent name; keep it.
     var native_messaging_openMyHappy: String { get }
@@ -11647,7 +11650,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5088)
+        index.reserveCapacity(5089)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17413,6 +17416,7 @@ extension TranslationCatalog {
         index["native.chatPrefill.botPicture"] = { text, values in text.native_chatPrefill_botPicture(bot: values.text("bot")) }
         index["native.chatPrefill.botRename"] = { text, values in text.native_chatPrefill_botRename(bot: values.text("bot")) }
         index["native.messaging.yourAgent"] = { text, _ in text.native_messaging_yourAgent }
+        index["native.messaging.notifyChannel"] = { text, _ in text.native_messaging_notifyChannel }
         index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
         index["native.messaging.noHappyYet"] = { text, _ in text.native_messaging_noHappyYet }
         index["native.messaging.noHappyYetBody"] = { text, _ in text.native_messaging_noHappyYetBody }

@@ -4482,6 +4482,7 @@
   "native.chatPrefill.botPicture": "Смени картинку бота ${bot} на ",
   "native.chatPrefill.botRename": "Переименуй бота ${bot} в ",
   "native.messaging.yourAgent": "Ваш агент",
+  "native.messaging.notifyChannel": "Уведомить всех в этом канале",
   "native.messaging.openMyHappy": "Открыть мой разговор с Happy",
   "native.messaging.noHappyYet": "Разговора с Happy пока нет",
   "native.messaging.noHappyYetBody": "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся.",

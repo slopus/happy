@@ -149,12 +149,19 @@ extension AgentClient {
     }
 
     /// Sends a message under the client's own `id`, so a retry after a lost
-    /// answer is the same message.
-    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message {
+    /// answer is the same message. `mentionsChannel`: its `@channel`
+    /// mentions every member but the writer.
+    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message {
         var body: [String: JSONValue] = ["id": .string(id), "text": .string(text), "mutationId": .string(mutationId)]
         if !mentions.isEmpty { body["mentions"] = .array(mentions.map(JSONValue.string)) }
+        if mentionsChannel { body["mentionsChannel"] = .bool(true) }
         if !attachments.isEmpty { body["attachments"] = try JSONValue.decode(JSONEncoder().encode(attachments)) }
         return try await messagingValue(MessagingWire.Message.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body), key: "message")
+    }
+
+    /// Whether the server takes `@channel` (`capabilities.channelMentions`).
+    public func channelMentionsOffered() async throws -> Bool {
+        try await served()["capabilities"]?["channelMentions"]?.boolValue == true
     }
 
     public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message {

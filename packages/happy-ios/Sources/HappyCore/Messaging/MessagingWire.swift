@@ -394,6 +394,9 @@ public enum MessagingWire {
         public var embeds: [Embed]
         /// A person's message whose `@happy` woke their agent.
         public var summonsHappy: Bool
+        /// Its writer's `@channel`: every member but them is mentioned. Set
+        /// by the client that wrote it, never read out of the text.
+        public var mentionsChannel: Bool
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -407,7 +410,8 @@ public enum MessagingWire {
 
         public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
                     attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "",
-                    agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false) {
+                    agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false, mentionsChannel: Bool = false) {
+            self.mentionsChannel = mentionsChannel
             self.agent = agent
             self.replyToId = replyToId
             self.embeds = embeds
@@ -430,7 +434,7 @@ public enum MessagingWire {
 
         enum CodingKeys: String, CodingKey {
             case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision,
-                 agent, replyToId, embeds, summonsHappy
+                 agent, replyToId, embeds, summonsHappy, mentionsChannel
         }
 
         public init(from decoder: Decoder) throws {
@@ -459,6 +463,7 @@ public enum MessagingWire {
             replyToId = (try? c.decodeIfPresent(String.self, forKey: .replyToId)) ?? nil
             embeds = ((try? c.decodeIfPresent([Lossy<Embed>].self, forKey: .embeds)) ?? []).compactMap(\.value)
             summonsHappy = (try? c.decodeIfPresent(Bool.self, forKey: .summonsHappy)) ?? false
+            mentionsChannel = (try? c.decodeIfPresent(Bool.self, forKey: .mentionsChannel)) ?? false
         }
 
         public var isService: Bool { kind == .service }
@@ -468,6 +473,9 @@ public enum MessagingWire {
         /// Written by `me` themselves: not a service line, and not their
         /// agent's message, which is someone else's to them.
         public func isOwn(_ me: String?) -> Bool { kind == .user && me != nil && authorUserId == me }
+
+        /// Mentions `me`: by name, or by its writer's `@channel`.
+        public func mentions(_ me: String) -> Bool { mentions.contains(me) || (mentionsChannel && authorUserId != me) }
     }
 
     /// A page of `GET /channels/:id/messages`, oldest first.

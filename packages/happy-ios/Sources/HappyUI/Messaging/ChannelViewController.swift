@@ -105,6 +105,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var dividerDecided = false
     /// The people picked in the draft, by ID, with their names.
     private var picked: [String: String] = [:]
+    /// `@channel` was picked in the draft: sent while the text still says it.
+    private var pickedChannel = false
+    /// The server takes `@channel` (`capabilities.channelMentions`).
+    private var channelMentionsServed = false
     private var lastReadSent: Int?
     private var visible = false
     /// Marked unread here: nothing is marked read again until the reader scrolls.
@@ -218,6 +222,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         joinBar.addAction(UIAction { [weak self] _ in self?.join() }, for: .primaryActionTriggered)
         view.addSubview(joinBar)
         mentions.offersHappy = true
+        Task { [weak self, library] in
+            let served = await library.channelMentionsOffered()
+            guard let self, served else { return }
+            channelMentionsServed = true
+            updateMentionPeople()
+        }
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(mentions.list)
@@ -420,6 +430,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateMentionPeople() {
         let teammates = feedState.members.compactMap { people[$0.userId] }.filter { !$0.name.isEmpty }
         mentions.update(teammates: teammates, me: session.home.userId)
+        // Everyone, in a channel only: a DM's people are named.
+        mentions.offersChannel = channelMentionsServed && joined?.channel.kind == .channel
     }
 
     /// The preview's Join in the composer's place, or the composer.
@@ -888,6 +900,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             restoringDraft = true
             lastDraftEdit = draft.updatedAt
             picked = draft.mentions ?? [:]
+            pickedChannel = draft.mentionsChannel == true
             card.setText(draft.text, selection: NSRange(location: (draft.text as NSString).length, length: 0), animatesHeight: false)
             restoringDraft = false
             updatePrimary()
@@ -897,8 +910,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func draftEdited(_ text: String) {
         let at = max((Date().timeIntervalSince1970 * 1000).rounded(), lastDraftEdit + 1)
         lastDraftEdit = at
-        let (store, id, mentions) = (session.drafts, channelId, picked)
-        Task { await store.keepChannel(id, text: text, mentions: mentions, at: at) }
+        let (store, id, mentions, everyone) = (session.drafts, channelId, picked, pickedChannel)
+        Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, at: at) }
     }
 
     func agentInputCardDidPressExpand(_ card: AgentInputCardView) {
@@ -927,6 +940,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
             return
         }
+        // Everyone: `@channel` in the text, sent as `mentionsChannel` while it stays.
+        if case .channel = person.kind {
+            pickedChannel = true
+            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
+            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+            return
+        }
         guard case .person(let teammate) = person.kind else { return }
         picked[teammate.id] = teammate.name
         let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
@@ -941,6 +961,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         updatePrimary()
         typing?.stopped()
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
+        let everyone = MessagingRules.mentionsChannel(in: text, picked: pickedChannel)
         let original = pictures.images.map(\.id)
         let directory = library.attachmentDirectory
         // Telegram's send: at the foot the message flies in from the
@@ -966,10 +987,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                         throw error
                     }
                 }.value
-                await feed.send(id: id, text: text, mentions: mentioned, files: files)
+                await feed.send(id: id, text: text, mentions: mentioned, mentionsChannel: everyone, files: files)
                 // Text the person typed during file preparation is still their draft.
                 if card.text == typed {
                     picked = [:]
+                    pickedChannel = false
                     card.setText("", selection: NSRange(location: 0, length: 0))
                 }
                 pictures.removeSent(selection.map(\.id))

@@ -153,6 +153,8 @@ extension Strings {
         static let happy = "Happy" // localization: ignore (the agent's name)
         /// Under Happy's name in the `@` picker.
         static var yourAgent: String { L.native_messaging_yourAgent }
+        /// Under `@channel` in the `@` picker.
+        static var notifyChannel: String { L.native_messaging_notifyChannel }
         static var openMyHappy: String { L.native_messaging_openMyHappy }
         static var noHappyYet: String { L.native_messaging_noHappyYet }
         static var noHappyYetBody: String { L.native_messaging_noHappyYetBody }

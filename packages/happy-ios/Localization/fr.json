@@ -4423,6 +4423,7 @@
   "native.chatPrefill.botPicture": "Remplace l’image du bot ${bot} par ",
   "native.chatPrefill.botRename": "Renomme le bot ${bot} en ",
   "native.messaging.yourAgent": "Votre agent",
+  "native.messaging.notifyChannel": "Notifier tout le monde dans ce canal",
   "native.messaging.openMyHappy": "Ouvrir ma conversation Happy",
   "native.messaging.noHappyYet": "Aucune conversation Happy pour le moment",
   "native.messaging.noHappyYetBody": "Mentionnez @happy ici pour demander à votre Happy. La conversation s'ouvrira ici une fois démarrée.",

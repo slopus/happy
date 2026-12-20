@@ -4271,6 +4271,7 @@
   "native.chatPrefill.botPicture": "ボット ${bot} の画像を次に変更して: ",
   "native.chatPrefill.botRename": "ボット ${bot} の名前を次に変更して: ",
   "native.messaging.yourAgent": "あなたのエージェント",
+  "native.messaging.notifyChannel": "このチャンネルの全員に通知",
   "native.messaging.openMyHappy": "自分の Happy との会話を開く",
   "native.messaging.noHappyYet": "Happy との会話はまだありません",
   "native.messaging.noHappyYetBody": "ここで @happy にメンションすると、あなたの Happy に頼めます。会話が始まると、ここから開けます。",

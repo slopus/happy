@@ -12,12 +12,15 @@ public struct Draft: Codable, Equatable, Sendable {
     /// Selected channel mentions, kept locally with their visible text.
     /// The agent draft wire protocol does not use this field.
     public var mentions: [String: String]?
+    /// `@channel` was picked in a channel's draft, kept locally like `mentions`.
+    public var mentionsChannel: Bool?
 
-    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil) {
+    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil) {
         self.text = text
         self.updatedAt = updatedAt
         self.synced = synced
         self.mentions = mentions
+        self.mentionsChannel = mentionsChannel
     }
 }
 
@@ -41,10 +44,10 @@ public actor Drafts {
         loaded()[agentId]
     }
 
-    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], at: Double) {
+    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], mentionsChannel: Bool = false, at: Double) {
         let key = "messaging:" + channelId
         guard (loaded()[key]?.updatedAt ?? -.infinity) < at else { return }
-        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions))
+        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions, mentionsChannel: mentionsChannel ? true : nil))
     }
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }

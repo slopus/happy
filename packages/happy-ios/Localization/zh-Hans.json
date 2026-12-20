@@ -4269,6 +4269,7 @@
   "native.chatPrefill.botPicture": "把机器人 ${bot} 的图片换成：",
   "native.chatPrefill.botRename": "把机器人 ${bot} 重命名为：",
   "native.messaging.yourAgent": "你的智能体",
+  "native.messaging.notifyChannel": "通知此频道中的所有人",
   "native.messaging.openMyHappy": "打开我的 Happy 对话",
   "native.messaging.noHappyYet": "还没有 Happy 对话",
   "native.messaging.noHappyYetBody": "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。",

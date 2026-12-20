@@ -4333,6 +4333,7 @@
   "native.chatPrefill.botPicture": "Ändere das Bild des Bots ${bot} in ",
   "native.chatPrefill.botRename": "Benenne den Bot ${bot} um in ",
   "native.messaging.yourAgent": "Dein Agent",
+  "native.messaging.notifyChannel": "Alle in diesem Kanal benachrichtigen",
   "native.messaging.openMyHappy": "Meine Happy-Unterhaltung öffnen",
   "native.messaging.noHappyYet": "Noch keine Happy-Unterhaltung",
   "native.messaging.noHappyYetBody": "Erwähne @happy hier, um dein Happy zu fragen. Die Unterhaltung lässt sich von hier öffnen, sobald sie begonnen hat.",

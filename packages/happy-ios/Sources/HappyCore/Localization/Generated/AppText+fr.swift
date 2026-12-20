@@ -6351,6 +6351,7 @@ extension FrenchText {
         "Renomme le bot \(bot) en "
     }
     public var native_messaging_yourAgent: String { "Votre agent" }
+    public var native_messaging_notifyChannel: String { "Notifier tout le monde dans ce canal" }
     public var native_messaging_openMyHappy: String { "Ouvrir ma conversation Happy" }
     public var native_messaging_noHappyYet: String { "Aucune conversation Happy pour le moment" }
     public var native_messaging_noHappyYetBody: String { "Mentionnez @happy ici pour demander à votre Happy. La conversation s'ouvrira ici une fois démarrée." }

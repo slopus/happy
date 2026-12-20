@@ -86,6 +86,7 @@ enum ChannelChat {
             // The server holds it: one check, two once read where receipts say so.
             if message.isOwn(me) { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
             item.mentions = deleted ? [] : message.mentions
+            item.mentionsChannel = !deleted && message.mentionsChannel
             item.edited = message.editedAt != nil && !deleted
             item.deleted = deleted
             item.continues = !MessagingRules.startsGroup(message, after: previous)
@@ -120,6 +121,7 @@ enum ChannelChat {
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
             item.mentions = pending.mentions
+            item.mentionsChannel = pending.mentionsChannel == true
             item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - (lastTime ?? 0) <= MessagingRules.groupWindow
             items.append(item)
             lastAuthor = me

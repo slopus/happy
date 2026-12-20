@@ -6351,6 +6351,7 @@ extension CatalanText {
         "Canvia el nom del bot \(bot) a "
     }
     public var native_messaging_yourAgent: String { "El teu agent" }
+    public var native_messaging_notifyChannel: String { "Notifica tothom en aquest canal" }
     public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
     public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
     public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }

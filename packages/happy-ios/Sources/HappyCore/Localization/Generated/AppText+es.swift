@@ -6351,6 +6351,7 @@ extension SpanishText {
         "Cambia el nombre del bot \(bot) a "
     }
     public var native_messaging_yourAgent: String { "Tu agente" }
+    public var native_messaging_notifyChannel: String { "Notificar a todos en este canal" }
     public var native_messaging_openMyHappy: String { "Abrir mi conversación con Happy" }
     public var native_messaging_noHappyYet: String { "Aún no hay conversación con Happy" }
     public var native_messaging_noHappyYetBody: String { "Menciona a @happy aquí para preguntarle a tu Happy. Su conversación se abrirá desde aquí en cuanto empiece." }

@@ -6351,6 +6351,7 @@ extension GermanText {
         "Benenne den Bot \(bot) um in "
     }
     public var native_messaging_yourAgent: String { "Dein Agent" }
+    public var native_messaging_notifyChannel: String { "Alle in diesem Kanal benachrichtigen" }
     public var native_messaging_openMyHappy: String { "Meine Happy-Unterhaltung öffnen" }
     public var native_messaging_noHappyYet: String { "Noch keine Happy-Unterhaltung" }
     public var native_messaging_noHappyYetBody: String { "Erwähne @happy hier, um dein Happy zu fragen. Die Unterhaltung lässt sich von hier öffnen, sobald sie begonnen hat." }

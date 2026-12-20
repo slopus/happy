@@ -6351,6 +6351,7 @@ extension KoreanText {
         "봇 \(bot)의 이름을 다음으로 바꿔 줘: "
     }
     public var native_messaging_yourAgent: String { "내 에이전트" }
+    public var native_messaging_notifyChannel: String { "이 채널의 모든 사람에게 알림" }
     public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
     public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
     public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }

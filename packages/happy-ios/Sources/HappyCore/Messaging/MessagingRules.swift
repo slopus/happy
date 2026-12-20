@@ -229,7 +229,7 @@ public enum MessagingRules {
                 joined.read.markedUnread = false
             } else if message.status == .active, !message.isService, message.seq > joined.read.readSeq {
                 joined.read.unread = min(100, joined.read.unread + 1)
-                if let me, message.mentions.contains(me) { joined.read.mentions = min(100, joined.read.mentions + 1) }
+                if let me, message.mentions(me) { joined.read.mentions = min(100, joined.read.mentions + 1) }
             }
             next[index] = joined
             return .changed(sorted(next))
@@ -281,7 +281,7 @@ public enum MessagingRules {
         if message.agent?.ownerUserId == me { return joined.membership.notify == .none ? nil : message.channelId }
         switch joined.membership.notify {
         case .all: return message.channelId
-        case .mentions: return message.mentions.contains(me) ? message.channelId : nil
+        case .mentions: return message.mentions(me) ? message.channelId : nil
         case .none: return nil
         }
     }
@@ -367,6 +367,26 @@ public enum MessagingRules {
         }
         return found.sorted { $0.0.location < $1.0.location }
     }
+
+    // MARK: @channel
+
+    /// The token that mentions every member of a channel but its writer.
+    public static let channelToken = "@channel"
+
+    /// Whether a draft whose `@channel` was picked (`picked`) still says
+    /// it, standalone: the flag its send carries. The text alone never
+    /// mentions everyone.
+    public static func mentionsChannel(in text: String, picked: Bool) -> Bool {
+        picked && !channelRanges(in: text).isEmpty
+    }
+
+    /// Where `text` says `@channel` standalone, as the composer writes it.
+    public static func channelRanges(in text: String) -> [NSRange] {
+        guard text.contains(channelToken) else { return [] }
+        return channelPattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map { $0.range(at: 2) }
+    }
+
+    nonisolated(unsafe) private static let channelPattern = try! NSRegularExpression(pattern: "(^|[^\\w@.])(@channel)\\b")
 
     // MARK: @happy
 

@@ -6351,6 +6351,7 @@ extension TraditionalChineseText {
         "把機器人 \(bot) 重新命名為："
     }
     public var native_messaging_yourAgent: String { "你的代理" }
+    public var native_messaging_notifyChannel: String { "通知此頻道中的所有人" }
     public var native_messaging_openMyHappy: String { "開啟我的 Happy 對話" }
     public var native_messaging_noHappyYet: String { "還沒有 Happy 對話" }
     public var native_messaging_noHappyYetBody: String { "在這裡提及 @happy 即可詢問你的 Happy。它開始後，可從這裡開啟其對話。" }

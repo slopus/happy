@@ -205,6 +205,9 @@ public struct ComposerSuggestion: Equatable, Sendable {
         /// The writer's own @happy agent in a channel: picked, the draft
         /// says `@happy`, which summons it; no one is mentioned.
         case happy
+        /// Everyone in the channel: picked, the draft says `@channel`,
+        /// which mentions every member but the writer.
+        case channel
     }
 
     public var key: String

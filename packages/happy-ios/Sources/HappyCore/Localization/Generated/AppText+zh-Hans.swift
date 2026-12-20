@@ -6351,6 +6351,7 @@ extension SimplifiedChineseText {
         "把机器人 \(bot) 重命名为："
     }
     public var native_messaging_yourAgent: String { "你的智能体" }
+    public var native_messaging_notifyChannel: String { "通知此频道中的所有人" }
     public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
     public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
     public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }

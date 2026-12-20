@@ -4269,6 +4269,7 @@
   "native.chatPrefill.botPicture": "把機器人 ${bot} 的圖片換成：",
   "native.chatPrefill.botRename": "把機器人 ${bot} 重新命名為：",
   "native.messaging.yourAgent": "你的代理",
+  "native.messaging.notifyChannel": "通知此頻道中的所有人",
   "native.messaging.openMyHappy": "開啟我的 Happy 對話",
   "native.messaging.noHappyYet": "還沒有 Happy 對話",
   "native.messaging.noHappyYetBody": "在這裡提及 @happy 即可詢問你的 Happy。它開始後，可從這裡開啟其對話。",

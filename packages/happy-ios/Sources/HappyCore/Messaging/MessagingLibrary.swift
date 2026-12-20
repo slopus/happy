@@ -27,7 +27,7 @@ public protocol MessagingRoutes: Sendable {
     func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
     func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer
     func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
     func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
@@ -36,6 +36,7 @@ public protocol MessagingRoutes: Sendable {
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
     func channelAgent(_ id: String) async throws -> String?
+    func channelMentionsOffered() async throws -> Bool
 }
 
 extension AgentClient: MessagingRoutes {}
@@ -534,6 +535,12 @@ public actor MessagingLibrary {
             publish()
         }
         return channel
+    }
+
+    /// Whether the server takes `@channel` (`capabilities.channelMentions`);
+    /// no when it can't be told.
+    public func channelMentionsOffered() async -> Bool {
+        (try? await routes.channelMentionsOffered()) ?? false
     }
 
     public func browse() async throws -> [MessagingWire.Channel] {

@@ -4267,6 +4267,7 @@
   "native.chatPrefill.botPicture": "봇 ${bot}의 사진을 다음으로 바꿔 줘: ",
   "native.chatPrefill.botRename": "봇 ${bot}의 이름을 다음으로 바꿔 줘: ",
   "native.messaging.yourAgent": "내 에이전트",
+  "native.messaging.notifyChannel": "이 채널의 모든 사람에게 알림",
   "native.messaging.openMyHappy": "내 Happy 대화 열기",
   "native.messaging.noHappyYet": "아직 Happy 대화가 없어요",
   "native.messaging.noHappyYetBody": "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요.",

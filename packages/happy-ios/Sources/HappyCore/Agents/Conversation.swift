@@ -195,6 +195,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The people a person's message mentions, by user ID: their "@Name"
     /// is lit where the transcript knows people (a channel).
     public var mentions: [String] = [] { didSet { revision = 0 } }
+    /// Its writer's `@channel` mentions everyone: lit as a mention, the
+    /// reader's own unless they wrote it.
+    public var mentionsChannel = false { didSet { revision = 0 } }
     /// The message was changed after it was sent: its time says so.
     public var edited = false { didSet { revision = 0 } }
     /// The message was deleted: only a line saying so is left.
@@ -269,7 +272,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
-            && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
+            && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
             && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo
     }
