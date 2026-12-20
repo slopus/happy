@@ -1236,7 +1236,7 @@ extension FrenchText {
     public var native_desktopMigration_desktopBody: String { "Multijoueur pour les serveurs distants, latence réduite, meilleure prise en charge des pièces jointes et bien plus. Passez à la nouvelle version ! Comptez environ 5 minutes, un peu plus si vous avez plusieurs machines." }
     public var native_desktopMigration_agentConnectionTitle: String { "Passer à la connexion directe" }
     public var native_desktopMigration_agentConnectionBody: String { "Vous utilisez Happy Agent via le serveur Happy. Connectez-vous directement pour une latence minimale et les dernières nouveautés." }
-    public var native_desktopMigration_settingsStep: String { "Allez dans Settings › Mobile access." }
+    public var native_desktopMigration_settingsStep: String { "Allez dans Settings › Mobile access." }
     public var native_desktopMigration_serverStep: String { "Vous utilisez Happy sur un serveur ?" }
     public var native_desktopMigration_serverStepDetail: String { "Sélectionnez-le dans Happy Desktop et scannez son code.\nPour configurer un nouveau serveur distant, demandez simplement au bot Chief of Staff dans Happy Desktop." }
     public var native_desktopMigration_learnMore: String { "En savoir plus" }
