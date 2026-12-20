@@ -1299,12 +1299,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let newWorkPanel, !newWorkPanelGone else { return }
         let layout = newWorkPanel.layout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: view.safeAreaInsets.top, bottom: card.minY)
         newWorkPanel.place(layout)
-        if let tab = newTab?.view {
-            let finding: CGFloat = tab.isFinding ? 1 : 0
-            if finding != newTabFinding.to { newTabFinding = (newTabFindingNow, finding, CACurrentMediaTime()) }
-            // Held, the card's motion is placed from its next frame.
-            if !newTabHeld { followNewTab(now: true) }
-        }
+        // Held, the card's motion is placed from its next frame.
+        if newTab != nil, !newTabHeld { followNewTab(now: true) }
         if let homeCardsView {
             if homeCardsView.frame != view.bounds { homeCardsView.frame = view.bounds }
             homeCardsView.room = (view.safeAreaInsets.top, card.minY, LayoutInsets(view.safeAreaInsets))
@@ -1336,24 +1332,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     // MARK: New Tab
 
-    /// How far the finder being typed into has the New Tab page give way
-    /// its own way (`NewTabLayout`'s `finding`), and the change under way
-    /// to `to`, eased over `findingChange` from `start`.
-    private var newTabFinding: (from: CGFloat, to: CGFloat, start: CFTimeInterval) = (0, 0, 0)
-    private static let findingChange: CFTimeInterval = 0.3
     /// The card is about to be given its motion: the page stays as drawn
     /// until the motion is on the card, so its first frame is the card's.
     private var newTabHeld = false
 
-    private var newTabFindingNow: CGFloat {
-        let (from, to, start) = newTabFinding
-        let time = min(1, max(0, (CACurrentMediaTime() - start) / Self.findingChange))
-        return from + (to - from) * time * time * (3 - 2 * time)
-    }
-
     /// The New Tab page placed now, unless the card has just been given a
     /// motion that its presentation shows only from the next frame, and on
-    /// every frame after while the card or the finder's change moves.
+    /// every frame after while the card moves.
     private func followNewTab(now: Bool = false) {
         newTabHeld = false
         guard let tab = newTab?.view else { return }
@@ -1370,9 +1355,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
         let moving = card.layer.animationKeys()?.isEmpty == false
         let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        let finding = newTabFindingNow
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: finding))
-        return moving || finding != newTabFinding.to
+        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding))
+        return moving
     }
 
     /// The header's foot in this view, its floating buttons (Back,
@@ -1398,7 +1382,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Private is a thread's: it shows while Thread is picked. Nothing
         // else moves, and nothing animates.
         tab.onStart = { [weak self] _ in self?.showHeader(animated: false) }
-        tab.view.onFinding = { [weak self] in self?.view.setNeedsLayout() }
+        tab.view.onFinding = { [weak self, weak tab] in
+            tab?.view.findingChanged()
+            self?.view.setNeedsLayout()
+        }
         view.addSubview(tab.view)
         applyHomeCards()
     }

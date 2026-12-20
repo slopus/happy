@@ -3,13 +3,15 @@ import XCTest
 /// Drives the New Tab page's keyboard for a screen recording: the keyboard
 /// comes up from a tap, then a finger drags it half way down, back up and
 /// away. `NEWTAB_MOTION` (`TEST_RUNNER_NEWTAB_MOTION`) is `thread` (the
-/// composer) or `channel` (the finder); unset, it is skipped.
+/// composer), `channel` (the finder) or `scroll` (the composer, then the
+/// cards scrolled up and back and dragged on down past the area's top,
+/// which carries the keyboard away); unset, it is skipped.
 @MainActor
 final class NewTabMotionUITests: XCTestCase {
     func testKeyboardMotion() throws {
         guard let mode = ProcessInfo.processInfo.environment["NEWTAB_MOTION"] else { throw XCTSkip("no NEWTAB_MOTION") }
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "cluster", "-open", "newwork", "-newtab", mode == "channel" ? "channel" : "thread", "-nokeyboard", "-messaging"]
+        app.launchArguments = ["-screen", "cluster", "-botkinds", "-spaces", "-widgets", "-open", "newwork", "-newtab", mode == "channel" ? "channel" : "thread", "-nokeyboard", "-messaging"]
         app.launch()
         Thread.sleep(forTimeInterval: 4)
         let size = app.windows.firstMatch.frame.size
@@ -20,11 +22,40 @@ final class NewTabMotionUITests: XCTestCase {
         Pointer.lift(tap, at: 0.05)
         try Pointer.synthesize(tap)
         Thread.sleep(forTimeInterval: 2.5)
+        if mode == "scroll" {
+            // On the cards, in the area: up, held, back, then on down.
+            let x = size.width / 2
+            let low = CGPoint(x: x, y: size.height * 0.33), high = CGPoint(x: x, y: size.height * 0.13)
+            let path = Pointer.path(at: low)
+            var time = 0.0
+            func move(to point: CGPoint, from: CGPoint, over seconds: Double) {
+                let steps = Int(seconds * 60)
+                for step in 1...steps {
+                    time += seconds / Double(steps)
+                    Pointer.move(path, to: CGPoint(x: x, y: from.y + (point.y - from.y) * CGFloat(step) / CGFloat(steps)), at: time)
+                }
+            }
+            move(to: high, from: low, over: 1.0)
+            time += 0.8
+            Pointer.move(path, to: high, at: time)
+            move(to: low, from: high, over: 1.0)
+            time += 0.6
+            Pointer.move(path, to: low, at: time)
+            move(to: high, from: low, over: 0.8)
+            time += 0.4
+            Pointer.move(path, to: high, at: time)
+            move(to: CGPoint(x: x, y: size.height - 4), from: high, over: 1.8)
+            Pointer.lift(path, at: time + 0.05)
+            try Pointer.synthesize(path)
+            Thread.sleep(forTimeInterval: 2)
+            return
+        }
         // At the left edge, beside the cards, just over the composer: the
         // transcript's.
         let x: CGFloat = 6
         let start = CGPoint(x: x, y: size.height * 0.42)
-        let half = CGPoint(x: x, y: size.height * 0.84)
+        // The finder's keyboard has no suggestions bar: half way down it is higher.
+        let half = CGPoint(x: x, y: size.height * (mode == "channel" ? 0.76 : 0.84))
         let back = CGPoint(x: x, y: size.height * 0.67)
         let end = CGPoint(x: x, y: size.height - 4)
         let path = Pointer.path(at: start)
