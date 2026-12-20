@@ -41,5 +41,5 @@
     <string name="cloud_providers_chatgpt_unavailable">Не удалось начать вход. Попробуйте ещё раз.</string>
     <string name="cloud_providers_chatgpt_expired">Время входа истекло. Попробуйте ещё раз.</string>
     <string name="cloud_providers_chatgpt_failed_title">Не удалось войти</string>
-    <string name="cloud_loopback_wrong_sign_in">Happy ждёт другой вход.</string>
+    <string name="cloud_loopback_wrong_sign_in">Это не тот вход, которого ждёт Happy.</string>
 </resources>

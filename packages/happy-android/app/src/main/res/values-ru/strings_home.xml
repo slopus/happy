@@ -101,5 +101,5 @@
         <item quantity="many">Имя бота — не больше %1$d символов</item>
         <item quantity="other">Имя бота — не больше %1$d символа</item>
     </plurals>
-    <string name="machine_unknown_name">Неизвестный компьютер</string>
+    <string name="machine_unknown_name">Неизвестная машина</string>
 </resources>

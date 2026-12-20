@@ -2,7 +2,7 @@
 <resources>
     <string name="session_info_branch">Ветка</string>
     <string name="session_info_loading_delayed">Загрузка сведений о сессии занимает больше времени, чем ожидалось</string>
-    <string name="session_info_copy_metadata_and_logs">Копировать метаданные сеанса и журналы клиента</string>
+    <string name="session_info_copy_metadata_and_logs">Копировать метаданные сессии и журналы клиента</string>
     <plurals name="session_bar_agents">
         <item quantity="one">%1$d агент</item>
         <item quantity="few">%1$d агента</item>
