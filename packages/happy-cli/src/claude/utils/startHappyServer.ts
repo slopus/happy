@@ -524,10 +524,18 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
             path: z.string().min(1).optional().describe('Absolute path to a local .html document.'),
             title: z.string().trim().min(1).max(HTML_RENDER_MAX_TITLE_LENGTH).describe('Concise title for the inline visual.'),
             height: z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT).describe(`Initial frame height in CSS pixels (${HTML_RENDER_MIN_HEIGHT}-${HTML_RENDER_MAX_HEIGHT}). Use contentHeight from html_preview.`),
-            heights: z.array(z.tuple([z.number().int().min(1).max(10_000), z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT)])).max(24).optional().describe('Optional [width, height] breakpoint pairs returned by html_preview.'),
+            // Use homogeneous 2-element integer arrays instead of z.tuple so OpenAI/Codex MCP tool converters accept the schema.
+            heights: z.array(z.array(z.number().int().min(1).max(10_000)).min(2).max(2)).max(24).optional().describe('Optional [width, height] breakpoint pairs returned by html_preview.'),
         },
     }, async (args) => {
-        const response = await handlers.htmlRender(args);
+        const { heights, ...rest } = args;
+        const normalizedHeights = heights?.map(
+            ([w, h]): [number, number] => [w, clampHtmlRenderHeight(h)],
+        );
+        const response = await handlers.htmlRender({
+            ...rest,
+            ...(normalizedHeights ? { heights: normalizedHeights } : {}),
+        });
         if (!response.success || !response.htmlRender) {
             return { content: [{ type: 'text', text: `Failed to render HTML: ${response.error || 'Unknown error'}` }], isError: true };
         }

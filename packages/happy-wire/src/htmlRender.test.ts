@@ -214,5 +214,22 @@ describe('htmlRender wire protocol', () => {
     const themeMsg = createHtmlRenderThemeMessage(DEFAULT_DARK_HTML_RENDER_THEME);
     expect(themeMsg.method).toBe(HTML_RENDER_RPC_METHODS.themeChanged);
     expect(themeMsg.params.css).toBe(buildHtmlRenderThemeCss(DEFAULT_DARK_HTML_RENDER_THEME));
+    expect(themeMsg.params.css.startsWith(':root:root{')).toBe(true);
+
+    expect(
+      readHtmlRenderHostMessage({
+        jsonrpc: '2.0',
+        method: HTML_RENDER_RPC_METHODS.userScroll,
+        params: { deltaY: -120, deltaX: 0 },
+      }),
+    ).toEqual({ type: 'user-scroll', deltaY: -120, deltaX: 0 });
+
+    expect(
+      readHtmlRenderHostMessage({
+        jsonrpc: '2.0',
+        method: HTML_RENDER_RPC_METHODS.userScroll,
+        params: { deltaY: 0, deltaX: 0 },
+      }),
+    ).toBeNull();
   });
 });

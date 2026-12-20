@@ -18,6 +18,7 @@ export const HTML_RENDER_RPC_METHODS = {
   themeChanged: 'paws/html-render/theme-changed',
   openLink: 'paws/html-render/open-link',
   openImage: 'paws/html-render/open-image',
+  userScroll: 'paws/html-render/user-scroll',
 } as const;
 
 /** CSP shared by the native frame, web iframe, and local headless preview. */
@@ -217,7 +218,9 @@ export function buildHtmlRenderThemeCss(theme: HtmlRenderTheme): string {
     .filter(([key]) => /^--[a-z0-9-]+$/i.test(key))
     .map(([key, value]) => `${key}:${sanitizeCssValue(value)};`)
     .join('');
-  return `:root{color-scheme:${theme.appearance};${declarations}}`;
+  // Use :root:root (specificity 0,2,0) so host light/dark theme variables always
+  // take precedence over fallback `:root { ... }` declarations authored later in <head>.
+  return `:root:root{color-scheme:${theme.appearance};${declarations}}`;
 }
 
 export const DEFAULT_LIGHT_HTML_RENDER_THEME: HtmlRenderTheme = {
@@ -297,7 +300,7 @@ export const DEFAULT_DARK_HTML_RENDER_THEME: HtmlRenderTheme = {
 };
 
 const BASE_CSS = [
-  'html,body{margin:0;padding:0;background:transparent;color:var(--foreground);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;}',
+  'html,body{margin:0;padding:0;background:transparent;color:var(--foreground);font-family:var(--font-sans);-webkit-font-smoothing:antialiased;overscroll-behavior:none;}',
   'html{padding:4px;box-sizing:border-box;}',
   '*,*::before,*::after{box-sizing:border-box;}',
   'img,svg,canvas{max-width:100%;}',
@@ -368,6 +371,27 @@ document.addEventListener("click",function(ev){
     }
   }
 },true);
+function canScrollVertically(target,dy){
+  var el=target instanceof Element?target:null;
+  while(el&&el!==document.body&&el!==document.documentElement){
+    var cs=getComputedStyle(el);
+    if((cs.overflowY==="auto"||cs.overflowY==="scroll")&&el.scrollHeight>el.clientHeight+1){
+      if(dy<0&&el.scrollTop>0)return true;
+      if(dy>0&&el.scrollTop+el.clientHeight<el.scrollHeight-1)return true;
+    }
+    el=el.parentElement;
+  }
+  return false;
+}
+var lastScrollNotify=0;
+window.addEventListener("wheel",function(ev){
+  if(ev.defaultPrevented||!ev.deltaY)return;
+  if(canScrollVertically(ev.target,ev.deltaY))return;
+  var now=Date.now();
+  if(now-lastScrollNotify<16)return;
+  lastScrollNotify=now;
+  postHost({method:${JSON.stringify(m.userScroll)},params:{deltaY:ev.deltaY,deltaX:ev.deltaX||0}});
+},{passive:true});
 function startObservers(){
   reportSize();
   if(typeof ResizeObserver==="function"){var ro=new ResizeObserver(scheduleReport);ro.observe(document.documentElement);if(document.body)ro.observe(document.body);}
@@ -490,6 +514,7 @@ export function createHtmlRenderThemeMessage(theme: HtmlRenderTheme) {
 export type HtmlRenderHostMessage =
   | { readonly type: 'size-changed'; readonly height: number }
   | { readonly type: 'open-link'; readonly url: string }
+  | { readonly type: 'user-scroll'; readonly deltaY: number; readonly deltaX: number }
   | {
       readonly type: 'open-image';
       readonly src: string;
@@ -528,6 +553,14 @@ export function readHtmlRenderHostMessage(raw: unknown): HtmlRenderHostMessage |
   if (record.method === HTML_RENDER_RPC_METHODS.openLink) {
     if (typeof p.url === 'string' && /^https?:\/\//i.test(p.url)) {
       return { type: 'open-link', url: p.url };
+    }
+    return null;
+  }
+
+  if (record.method === HTML_RENDER_RPC_METHODS.userScroll) {
+    if (typeof p.deltaY === 'number' && Number.isFinite(p.deltaY) && p.deltaY !== 0) {
+      const deltaX = typeof p.deltaX === 'number' && Number.isFinite(p.deltaX) ? p.deltaX : 0;
+      return { type: 'user-scroll', deltaY: p.deltaY, deltaX };
     }
     return null;
   }

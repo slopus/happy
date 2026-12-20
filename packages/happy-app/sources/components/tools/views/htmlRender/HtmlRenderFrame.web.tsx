@@ -76,11 +76,23 @@ export const HtmlRenderFrame = React.memo(function HtmlRenderFrameWeb({
         callbacksRef.current.onOpenLink?.(parsed.url);
       } else if (parsed.type === 'open-image') {
         callbacksRef.current.onOpenImage?.(parsed);
+      } else if (parsed.type === 'user-scroll' && !fullscreen) {
+        const frameEl = frameRef.current;
+        if (frameEl && typeof WheelEvent === 'function') {
+          frameEl.dispatchEvent(
+            new WheelEvent('wheel', {
+              deltaY: parsed.deltaY,
+              deltaX: parsed.deltaX,
+              bubbles: true,
+              cancelable: false,
+            }),
+          );
+        }
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [fullscreen]);
 
   return React.createElement('iframe', {
     ref: frameRef,
@@ -88,6 +100,7 @@ export const HtmlRenderFrame = React.memo(function HtmlRenderFrameWeb({
     srcDoc,
     // Opaque origin sandbox: interactive scripts/forms work; host cookies/storage/API, popups, downloads, and top navigation remain blocked.
     sandbox: 'allow-scripts allow-forms',
+    scrolling: fullscreen ? 'yes' : 'no',
     allow: "camera 'none'; microphone 'none'; geolocation 'none'",
     referrerPolicy: 'no-referrer',
     onLoad: postTheme,

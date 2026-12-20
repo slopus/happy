@@ -187,6 +187,8 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
     const userScrollStarted = React.useRef(false);
     const userScrollDirection = React.useRef<'older' | 'newer' | undefined>(undefined);
     const userScrollOffset = React.useRef<number | null>(null);
+    const lastScrollOffsetRef = React.useRef<number | null>(null);
+    const claimWebScrollRef = React.useRef<((delta?: number) => void) | null>(null);
     const viewportRange = React.useRef<HistoryViewportReader>(() => undefined);
     const boundaryFill = React.useRef<{ direction: 'older' | 'newer'; key: string } | null>(null);
     const boundaryAttemptKey = React.useCallback((direction: 'older' | 'newer') => {
@@ -743,6 +745,20 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const distanceFromBottom = inverted
             ? offsetY
             : Math.max(0, contentSize.height - layoutMeasurement.height - offsetY - Math.max(0, extent.current.trailing));
+        const previousOffsetY = lastScrollOffsetRef.current;
+        lastScrollOffsetRef.current = offsetY;
+        // Cross-origin / sandboxed iframes (e.g. inline HTML visual cards) capture
+        // wheel events internally while scroll-chaining into the outer scroller.
+        // If scrollTop moves upward while hovering an iframe before the bridged
+        // WheelEvent arrives, synchronously claim user scroll intent so layoutLatestNow
+        // never snaps the viewport back to the bottom.
+        if (Platform.OS === 'web' && !inverted && !userScrollStarted.current
+            && previousOffsetY !== null && offsetY < previousOffsetY - 1 && distanceFromBottom > 24) {
+            const scrollNode = (flatListRef.current as any)?.getScrollableNode?.() as HTMLElement | undefined;
+            if (scrollNode?.querySelector?.('iframe:hover')) {
+                claimWebScrollRef.current?.(offsetY - previousOffsetY);
+            }
+        }
         reading.scroll(offsetY, distanceFromBottom);
         const distanceFromTop = inverted ? Math.max(0, contentSize.height - layoutMeasurement.height - offsetY) : Math.max(0, offsetY - Math.max(0, extent.current.leading));
         setBoundaries(previous => previous.older === (distanceFromTop <= 24) && previous.newer === (distanceFromBottom <= 24)
@@ -885,6 +901,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         userScrollStarted.current = false;
         userScrollDirection.current = undefined;
         userScrollOffset.current = null;
+        lastScrollOffsetRef.current = null;
         followLatestRequestRef.current = 0;
         setBoundaries({ older: false, newer: false });
     }, [props.sessionId]);
@@ -1048,7 +1065,9 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         node.addEventListener('touchend', touchend);
         node.addEventListener('touchcancel', touchend);
         node.addEventListener('wheel', handler, { passive: true });
+        claimWebScrollRef.current = claim;
         return () => {
+            if (claimWebScrollRef.current === claim) claimWebScrollRef.current = null;
             node.removeEventListener('wheel', handler);
             node.removeEventListener('keydown', keydown);
             node.removeEventListener('pointerdown', pointerdown);

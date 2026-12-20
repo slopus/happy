@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { BROWSER_STEP_TOOL_DESCRIPTION } from '@/browser/browserStepReportingPrompt';
 import {
@@ -247,5 +248,50 @@ describe('registerHappyBridgeTools', () => {
             content: [{ type: 'text', text: 'Failed to send image: HTTP MCP unavailable' }],
             isError: true,
         });
+    });
+
+    it('emits Codex/OpenAI-compatible array schemas without tuple array-form items or prefixItems', async () => {
+        const server = new McpServer({ name: 'schema-compat-test', version: '1.0.0' });
+        registerHappyBridgeTools(server, async () => ({ callTool: vi.fn() }) as unknown as Client);
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+        await server.connect(serverTransport);
+        const client = new Client({ name: 'schema-compat-client', version: '1.0.0' });
+        await client.connect(clientTransport);
+        try {
+            const { tools } = await client.listTools();
+            const walk = (node: unknown, path: string): void => {
+                if (!node || typeof node !== 'object') return;
+                if (Array.isArray(node)) {
+                    node.forEach((child, idx) => walk(child, `${path}[${idx}]`));
+                    return;
+                }
+                const obj = node as Record<string, unknown>;
+                if ('items' in obj) {
+                    expect(Array.isArray(obj.items), `Tuple array-form items found at ${path}`).toBe(false);
+                }
+                expect('prefixItems' in obj, `prefixItems found at ${path}`).toBe(false);
+                expect('additionalItems' in obj, `additionalItems found at ${path}`).toBe(false);
+                for (const [key, value] of Object.entries(obj)) {
+                    walk(value, `${path}.${key}`);
+                }
+            };
+            for (const tool of tools) {
+                walk(tool.inputSchema, tool.name);
+            }
+            const htmlRender = tools.find((tool) => tool.name === 'html_render');
+            expect(htmlRender).toBeDefined();
+            expect((htmlRender?.inputSchema as any)?.properties?.heights).toMatchObject({
+                type: 'array',
+                items: {
+                    type: 'array',
+                    items: { type: 'integer' },
+                    minItems: 2,
+                    maxItems: 2,
+                },
+            });
+        } finally {
+            await client.close();
+            await server.close();
+        }
     });
 });

@@ -281,7 +281,9 @@ export function registerHappyBridgeTools(
         path: z.string().min(1).optional(),
         title: z.string().trim().min(1).max(HTML_RENDER_MAX_TITLE_LENGTH),
         height: z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT),
-        heights: z.array(z.tuple([z.number().int().min(1).max(10_000), z.number().int().min(HTML_RENDER_MIN_HEIGHT).max(HTML_RENDER_MAX_HEIGHT)])).max(24).optional(),
+        // Use homogeneous 2-element integer arrays instead of z.tuple so the emitted JSON Schema
+        // uses object-form `items` (Codex/OpenAI drops tools with tuple array-form `items: [...]`).
+        heights: z.array(z.array(z.number().int().min(1).max(10_000)).min(2).max(2)).max(24).optional().describe('Optional [width, height] breakpoint pairs returned by html_preview.'),
       },
     },
     async (args) => forwardHappyToolCall(
