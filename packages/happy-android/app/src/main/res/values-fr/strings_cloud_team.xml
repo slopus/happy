@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_team.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_teams">Équipes</string>
+    <string name="cloud_members_you">%1$s (vous)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d personne</item>
+        <item quantity="many">%1$d personnes</item>
+        <item quantity="other">%1$d personnes</item>
+    </plurals>
+    <string name="cloud_members_reading">Lecture des membres…</string>
+    <string name="cloud_teams_reading">Lecture des équipes…</string>
+    <string name="cloud_teams_built_in">Intégrées</string>
+    <string name="cloud_teams_everyone">Tout le monde sur le serveur</string>
+    <string name="cloud_teams_new">Nouvelle équipe</string>
+    <string name="cloud_teams_name">Nom</string>
+    <string name="cloud_teams_create">Créer l’équipe</string>
+    <string name="cloud_teams_read_only">Seules les personnes dont les équipes peuvent gérer les équipes peuvent les modifier.</string>
+    <string name="cloud_team_more">Plus d’options</string>
+    <string name="cloud_team_rename_title">Renommer l’équipe</string>
+    <string name="cloud_team_delete">Supprimer l’équipe</string>
+    <string name="cloud_team_delete_title">Supprimer %1$s ?</string>
+    <string name="cloud_team_delete_message">Ses membres perdent ce qu’elle leur accordait. Elle est retirée de toutes les équipes, coffres et secrets qui la mentionnent.</string>
+    <string name="cloud_team_built_in_note">Propriétaires et Membres suivent les personnes du serveur : on n’y ajoute ni n’en retire personne, et leurs noms ne changent pas.</string>
+    <string name="cloud_team_people">Personnes</string>
+    <string name="cloud_team_directly">Directement</string>
+    <string name="cloud_team_through">Via %1$s</string>
+    <string name="cloud_team_add_people">Ajouter des personnes</string>
+    <string name="cloud_team_add_count">Ajouter %1$d</string>
+    <string name="cloud_team_everyone_in">Tout le monde sur le serveur fait déjà partie de cette équipe.</string>
+    <string name="cloud_team_remove">Retirer de l’équipe</string>
+    <string name="cloud_team_remove_title">Retirer %1$s de %2$s ?</string>
+    <string name="cloud_team_remove_message">Cette personne perd ce que cette équipe lui accorde, mais reste sur le serveur.</string>
+    <string name="cloud_team_remove_confirm">Retirer</string>
+    <string name="cloud_team_nobody">Cette équipe n’a encore aucun membre.</string>
+    <string name="cloud_team_gone">Cette équipe a été supprimée.</string>
+    <string name="cloud_team_refused_not_held">Vous ne pouvez accorder ou retirer que ce que vous détenez vous-même, et cette action accorderait ou retirerait une autorisation que vous n’avez pas.</string>
+    <string name="cloud_team_refused_not_owner">Seules les personnes propriétaires peuvent accorder ou retirer le rôle Propriétaire, ou inviter une personne propriétaire.</string>
+    <string name="cloud_team_refused_built_in">Propriétaires et Membres suivent les personnes du serveur : on n’y ajoute ni n’en retire personne, aucune équipe ne peut y être incluse, et ces équipes ne peuvent pas être supprimées.</string>
+    <string name="cloud_team_refused_taken">Une équipe avec l’ID correspondant à ce nom existe déjà. Choisissez un autre nom.</string>
+    <string name="cloud_team_refused_too_many">Ce serveur a déjà atteint son nombre maximal d’équipes.</string>
+    <string name="cloud_team_refused_stale">Cette équipe a été modifiée entre-temps. Sa dernière version est maintenant affichée ; réessayez.</string>
+    <string name="cloud_team_refused_gone">Cette équipe ou cette personne ne fait plus partie du serveur.</string>
+    <string name="cloud_invites">Invitations</string>
+    <string name="cloud_invites_email">E-mail</string>
+    <string name="cloud_invites_create_link">Créer un lien</string>
+    <string name="cloud_invites_joins_as">Les nouvelles personnes rejoignent le serveur avec le rôle %1$s.</string>
+    <string name="cloud_invites_link_made">Toute personne disposant de ce lien peut rejoindre le serveur. Il n’est affiché qu’une seule fois.</string>
+    <string name="cloud_invites_copy_link">Copier le lien</string>
+    <string name="cloud_invites_share_link">Partager le lien</string>
+    <string name="cloud_invites_sent">Envoyée à %1$s</string>
+    <string name="cloud_invites_email_failed">Impossible d’envoyer un e-mail à %1$s. L’invitation a été créée, mais son e-mail n’est pas parti.</string>
+    <string name="cloud_invites_no_email">Ce serveur ne peut pas encore envoyer d’e-mails. Créez plutôt un lien.</string>
+    <string name="cloud_invites_rate_limited">Trop d’invitations viennent d’être créées. Réessayez dans une minute.</string>
+    <string name="cloud_invites_not_pending">Cette invitation a déjà été acceptée, révoquée ou a expiré.</string>
+    <string name="cloud_invites_pending">En attente</string>
+    <string name="cloud_invites_past">Passées</string>
+    <string name="cloud_invites_none">Aucune invitation en attente.</string>
+    <string name="cloud_invites_reading">Lecture des invitations…</string>
+    <string name="cloud_invites_link">Lien</string>
+    <string name="cloud_invites_resend">Renvoyer</string>
+    <string name="cloud_invites_revoke">Révoquer</string>
+    <string name="cloud_invites_revoke_title">Révoquer cette invitation ?</string>
+    <string name="cloud_invites_revoke_message">%1$s ne fonctionnera plus. Vous pourrez renvoyer une invitation plus tard.</string>
+    <string name="cloud_invites_the_link">Le lien</string>
+    <string name="cloud_invites_accepted">Acceptée</string>
+    <string name="cloud_invites_expired">Expirée</string>
+    <string name="cloud_invites_revoked">Révoquée</string>
+    <string name="cloud_invites_used_up">Épuisée</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Expire dans %1$d jour</item>
+        <item quantity="many">Expire dans %1$d jours</item>
+        <item quantity="other">Expire dans %1$d jours</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Expire dans %1$d heure</item>
+        <item quantity="many">Expire dans %1$d heures</item>
+        <item quantity="other">Expire dans %1$d heures</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d invitation en attente</item>
+        <item quantity="many">%1$d invitations en attente</item>
+        <item quantity="other">%1$d invitations en attente</item>
+    </plurals>
+    <string name="cloud_invites_email_failed_short">Échec de l’e-mail</string>
+    <string name="cloud_invites_link_note">Toute personne disposant d’un lien peut l’utiliser pour rejoindre le serveur. Un lien n’est affiché qu’une seule fois : copiez-le avant de le fermer.</string>
+</resources>

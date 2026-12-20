@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_devices.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="devices_title">Appareils</string>
+    <string name="devices_footer">Tous les appareils connectés à votre compte Happy, du plus récemment utilisé au plus ancien.</string>
+    <string name="devices_empty">Aucun appareil</string>
+    <string name="devices_failed">Impossible de lire vos appareils.</string>
+    <string name="devices_unavailable">Ce serveur ne liste pas les appareils.</string>
+    <string name="devices_unsupported">Ce serveur ne peut pas encore lister les appareils.</string>
+    <string name="devices_kind_phone">Téléphone</string>
+    <string name="devices_kind_tablet">Tablette</string>
+    <string name="devices_kind_computer">Ordinateur</string>
+    <string name="devices_kind_browser">Navigateur</string>
+    <string name="devices_unknown">Appareil inconnu</string>
+    <string name="devices_account">Compte</string>
+    <string name="devices_hours_ago">il y a %1$d h</string>
+</resources>

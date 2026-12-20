@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_spaces.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_space">Space</string>
+    <string name="spaces_left">Quitté</string>
+    <string name="spaces_joined">Rejoint</string>
+    <string name="spaces_draft_version">Brouillon v%1$d</string>
+    <string name="spaces_live_version">En ligne v%1$d</string>
+    <string name="spaces_search">Rechercher des Spaces</string>
+    <string name="spaces_no_matches">Aucun Space correspondant.</string>
+    <string name="spaces_joined_empty">Les Spaces que vous rejoignez apparaîtront ici.</string>
+    <string name="spaces_discover_empty">Aucun autre Space à découvrir.</string>
+    <string name="spaces_unavailable">Les Spaces sont indisponibles. Vérifiez votre connexion et vos accès.</string>
+    <string name="spaces_conflict">Ce Space a changé. Consultez la dernière version et réessayez.</string>
+    <string name="spaces_open_live">Ouvrir la version en ligne</string>
+    <string name="spaces_open_draft">Prévisualiser le brouillon</string>
+    <string name="spaces_fork">Dupliquer en brouillon privé</string>
+    <string name="spaces_sharing">Gérer l’accès</string>
+    <string name="spaces_publish">Publier le brouillon</string>
+    <string name="spaces_confirm_publish">Toutes les personnes ayant accès à « %1$s » verront cette version.</string>
+    <string name="spaces_confirm_discard">Abandonner le brouillon de « %1$s » ? Cette action est irréversible.</string>
+    <string name="spaces_everyone">Tout le monde sur ce serveur</string>
+    <string name="spaces_only_owner">Seule la personne propriétaire y a accès.</string>
+    <string name="spaces_memory">Accès à la Mémoire</string>
+    <string name="spaces_memory_preview">Accès à la Mémoire en aperçu</string>
+    <string name="spaces_memory_missing">La Mémoire n’est pas installée sur ce serveur.</string>
+    <string name="spaces_memory_granted">« %1$s » peut lire et modifier la Mémoire de l’équipe en votre nom. Révoquer l’accès en écriture rétablit l’accès en lecture seule.</string>
+    <string name="spaces_memory_read_only">« %1$s » peut uniquement lire la Mémoire de l’équipe.</string>
+    <string name="spaces_memory_request">« %1$s » peut lire la Mémoire de l’équipe. Autoriser cette version et les suivantes à la modifier en votre nom ?</string>
+    <string name="spaces_memory_warning">Les modifications faites dans cet aperçu affectent la vraie Mémoire de votre équipe.</string>
+    <string name="spaces_memory_revoke">Révoquer l’accès en écriture</string>
+    <string name="spaces_memory_allow">Autoriser l’écriture</string>
+    <string name="spaces_remove_shortcut">Retirer de la barre latérale, %1$s</string>
+    <string name="spaces_preview_ended">Cet aperçu est terminé. Revenez aux Artefacts pour voir les versions disponibles.</string>
+    <string name="spaces_retrying">Impossible de charger ce Space. Nouvel essai…</string>
+</resources>
