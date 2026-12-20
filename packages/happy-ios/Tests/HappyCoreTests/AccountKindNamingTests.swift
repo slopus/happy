@@ -34,6 +34,9 @@ final class AccountKindNamingTests: XCTestCase {
         "zh-Hans": #"(?i)legacy|旧版账户|传统账户|遗留"#,
         "zh-Hant": #"(?i)legacy|舊版帳戶|傳統帳戶|遺留"#,
         "ja": #"(?i)legacy|レガシー|旧アカウント|従来のアカウント"#,
+        "de": #"(?i)legacy|(altes|veraltetes) konto|alt-konto"#,
+        "ko": #"(?i)legacy|레거시|구형 계정|기존 계정"#,
+        "fr": #"(?i)legacy|compte (hérité|ancien)|ancien compte"#,
     ]
 
     override func setUp() async throws {

@@ -4,7 +4,7 @@ import Foundation
 /// made one (Settings › Language), else the nearest of the app's languages
 /// to the device's, else English. The Clip has only the device's.
 enum GuestLanguage {
-    static let supported: Set<String> = ["en", "ru", "pl", "es", "it", "pt", "ca", "zh-Hans", "zh-Hant", "ja"]
+    static let supported: Set<String> = ["en", "ru", "pl", "es", "it", "pt", "ca", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr"]
 
     static var words: any GuestText { guestText(for: current) }
 
@@ -16,7 +16,8 @@ enum GuestLanguage {
         return "en"
     }
 
-    /// "zh-Hant-TW", "zh-HK" → zh-Hant; "zh-CN" → zh-Hans; "pt-PT" → pt.
+    /// "zh-Hant-TW", "zh-HK" → zh-Hant; "zh-CN" → zh-Hans; "pt-PT" → pt;
+    /// "fr-CA" → fr; "de-AT" → de; "ko-KR" → ko.
     static func nearest(_ identifier: String) -> String? {
         let locale = Locale(identifier: identifier)
         guard let language = locale.language.languageCode?.identifier else { return nil }

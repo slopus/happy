@@ -21,6 +21,9 @@ public enum AppLanguage {
         Language(code: "zh-Hans", nativeName: "中文(简体)"),
         Language(code: "zh-Hant", nativeName: "中文(繁體)"),
         Language(code: "ja", nativeName: "日本語"),
+        Language(code: "de", nativeName: "Deutsch"),
+        Language(code: "ko", nativeName: "한국어"),
+        Language(code: "fr", nativeName: "Français"),
     ]
 
     public static func nativeName(_ code: String) -> String? {

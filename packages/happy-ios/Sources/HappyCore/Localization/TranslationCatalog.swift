@@ -56,6 +56,8 @@ public final class TranslationCatalog: Sendable {
         case russian
         /// Polish: one (exactly 1), few (…2-4 but not …12-14), many.
         case polish
+        /// French: one (0 and 1), many (a whole million), other.
+        case french
 
         /// ru.ts's and pl.ts's `Math.abs(count)` is taken as a magnitude:
         /// `abs` would trap on `Int.min`.
@@ -64,6 +66,9 @@ public final class TranslationCatalog: Sendable {
             switch self {
             case .oneOther:
                 return value == 1 ? "one" : "other"
+            case .french:
+                if n <= 1 { return "one" }
+                return n % 1_000_000 == 0 ? "many" : "other"
             case .russian:
                 if n10 == 1 && n100 != 11 { return "one" }
                 if (2...4).contains(n10) && (n100 < 10 || n100 >= 20) { return "few" }
