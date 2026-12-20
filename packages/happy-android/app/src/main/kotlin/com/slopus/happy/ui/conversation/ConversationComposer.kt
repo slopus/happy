@@ -591,7 +591,7 @@ class ComposerReturn(val selection: TextRange, val focused: Boolean, val serial:
 /**
  * The full-screen editor's button (iOS `expandButton`): send's size, centred
  * over send, as far in from the card's top as send is from its foot; its
- * glyph 18 in the text colour. It shows where it stands, fading in over 0.1 s.
+ * glyph 18, two thin arrows in a faint secondary grey. It shows where it stands, fading in over 0.1 s.
  */
 @Composable
 private fun ExpandButton(reduceMotion: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -603,11 +603,11 @@ private fun ExpandButton(reduceMotion: Boolean, modifier: Modifier, onClick: () 
             onClick = onClick,
             modifier = Modifier.size(ConversationComposerSpec.primary).testTag(ConversationComposerTags.EXPAND),
         ) {
-            com.slopus.happy.ui.components.Icon(
-                com.slopus.happy.ui.components.Ionicon.ExpandOutline,
-                ConversationComposerSpec.expandGlyph,
-                colors.text,
+            Icon(
+                com.slopus.happy.ui.components.MaterialSymbols.OpenInFull,
                 contentDescription = stringResource(R.string.conversation_editor_expand),
+                modifier = Modifier.size(ConversationComposerSpec.expandGlyph),
+                tint = colors.textSecondary.copy(alpha = 0.55f),
             )
         }
     }

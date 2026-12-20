@@ -20,6 +20,18 @@ object MaterialSymbols {
         ImageVector.Builder("CameraFlashAuto", 24.dp, 24.dp, 24f, 24f)
             .addPath(addPathNodes("M7,2v11h3v9l7,-12h-4l4,-8H7z"), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f).build()
     }
+    /** iOS's `arrow.up.left.and.arrow.down.right`, slimmed: two thin corner arrows, no frame. */
+    val OpenInFull: ImageVector by lazy {
+        ImageVector.Builder("OpenInFull", 24.dp, 24.dp, 24f, 24f)
+            .addPath(
+                addPathNodes("M14.5,5H19V9.5M19,5L13.75,10.25M9.5,19H5V14.5M5,19L10.25,13.75"),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ).build()
+    }
     val CameraFlashOff: ImageVector by lazy { icon("CameraFlashOff", "M3.27,2L2,3.27 7,8.27V13h3v9l3.58,-6.14L20.73,23 22,21.73 3.27,2zM17,10h-4l4,-8H7v1.18l8.45,8.45L17,10z") }
     val ArrowBack: ImageVector by lazy { icon("ArrowBack", "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z", mirrored = true) }
     /** iPadOS's `sidebar.left`: a window with its leading column ruled off. */
