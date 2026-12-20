@@ -432,7 +432,7 @@ public final class AgentInputCardView: UIView {
             guard usesGlass != oldValue else { return }
             surface.layer.cornerRadius = shellRadius
             if usesGlass, glassView == nil {
-                let glass = GlassCapsuleView(interactive: false, tinted: false, shaded: true)
+                let glass = GlassCapsuleView(interactive: false, tinted: false)
                 glass.isUserInteractionEnabled = false
                 glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
                 insertSubview(glass, belowSubview: surface)
