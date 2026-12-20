@@ -49,4 +49,12 @@
     <string name="model_desc_unavailable">%1$s · 利用不可</string>
     <string name="mode_unavailable_in_catalog">現在の Happy モードカタログでは利用できません</string>
     <string name="model_desc_1m_context">1M コンテキスト</string>
+    <string name="conversation_speed_regular">通常</string>
+    <string name="conversation_speed_ultrafast">超高速</string>
+    <string name="mode_name_auto">自動</string>
+    <string name="mode_name_edits">編集</string>
+    <string name="mode_name_plan">プラン</string>
+    <string name="mode_name_default">デフォルト</string>
+    <string name="mode_name_workspace">ワークスペース</string>
+    <string name="mode_name_read">読み取り</string>
 </resources>

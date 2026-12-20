@@ -3,4 +3,30 @@
     <string name="session_info_branch">Branch</string>
     <string name="session_info_loading_delayed">Il caricamento dei dettagli della sessione sta richiedendo più tempo del previsto</string>
     <string name="session_info_copy_metadata_and_logs">Copia metadati della sessione e log del client</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d agente</item>
+        <item quantity="many">%1$d agenti</item>
+        <item quantity="other">%1$d agenti</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d flusso di lavoro</item>
+        <item quantity="many">%1$d flussi di lavoro</item>
+        <item quantity="other">%1$d flussi di lavoro</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d processo</item>
+        <item quantity="many">%1$d processi</item>
+        <item quantity="other">%1$d processi</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d attività</item>
+        <item quantity="many">%1$d attività</item>
+        <item quantity="other">%1$d attività</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d in coda</item>
+        <item quantity="many">+%1$d in coda</item>
+        <item quantity="other">+%1$d in coda</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
 </resources>

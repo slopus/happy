@@ -8,4 +8,28 @@
     <string name="session_info_branch">Branch</string>
     <string name="session_info_loading_delayed">Session details are taking longer than expected</string>
     <string name="session_info_copy_metadata_and_logs">Copy session metadata &amp; client logs</string>
+    <!-- A chat's activity bar: how many subagents, workflows, processes or tasks run. -->
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d workflow</item>
+        <item quantity="other">%1$d workflows</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d process</item>
+        <item quantity="other">%1$d processes</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <!-- Added after the count: %1$d more wait in line. -->
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d queued</item>
+        <item quantity="other">+%1$d queued</item>
+    </plurals>
+    <!-- A count (%1$s) and what waits behind it (%2$s). -->
+    <string name="session_bar_activity">%1$s %2$s</string>
 </resources>

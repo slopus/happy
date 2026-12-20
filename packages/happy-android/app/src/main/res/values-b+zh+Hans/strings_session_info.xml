@@ -3,4 +3,20 @@
     <string name="session_info_branch">分支</string>
     <string name="session_info_loading_delayed">加载会话详情所需的时间比预期长</string>
     <string name="session_info_copy_metadata_and_logs">复制会话元数据和客户端日志</string>
+    <plurals name="session_bar_agents">
+        <item quantity="other">%1$d 个智能体</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="other">%1$d 个工作流</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="other">%1$d 个进程</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="other">%1$d 个任务</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="other">+%1$d 个排队中</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
 </resources>

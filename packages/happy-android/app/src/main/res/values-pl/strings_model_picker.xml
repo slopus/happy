@@ -49,4 +49,12 @@
     <string name="model_desc_unavailable">%1$s · niedostępny</string>
     <string name="mode_unavailable_in_catalog">Niedostępny w bieżącym katalogu trybów Happy</string>
     <string name="model_desc_1m_context">Kontekst 1M</string>
+    <string name="conversation_speed_regular">Zwykła</string>
+    <string name="conversation_speed_ultrafast">Ultraszybka</string>
+    <string name="mode_name_auto">Auto</string>
+    <string name="mode_name_edits">Edycje</string>
+    <string name="mode_name_plan">Plan</string>
+    <string name="mode_name_default">Domyślny</string>
+    <string name="mode_name_workspace">Obszar roboczy</string>
+    <string name="mode_name_read">Odczyt</string>
 </resources>

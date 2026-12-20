@@ -49,4 +49,12 @@
     <string name="model_desc_unavailable">%1$s · 無法使用</string>
     <string name="mode_unavailable_in_catalog">目前 Happy 模式目錄中無法使用</string>
     <string name="model_desc_1m_context">1M 上下文</string>
+    <string name="conversation_speed_regular">一般</string>
+    <string name="conversation_speed_ultrafast">超快</string>
+    <string name="mode_name_auto">自動</string>
+    <string name="mode_name_edits">編輯</string>
+    <string name="mode_name_plan">計畫</string>
+    <string name="mode_name_default">預設</string>
+    <string name="mode_name_workspace">工作區</string>
+    <string name="mode_name_read">唯讀</string>
 </resources>

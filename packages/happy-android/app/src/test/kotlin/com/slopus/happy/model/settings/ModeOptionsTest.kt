@@ -20,14 +20,14 @@ class ModeOptionsTest {
     fun permissionModesPerHarness() {
         val claude = ModeOptions.permissionModes("claude", translate)
         assertEquals(listOf("auto", "acceptEdits", "plan", "bypassPermissions", "default"), claude.map { it.key })
-        assertEquals(listOf("Auto", "Edits", "Plan", "Yolo", "Default"), claude.map { it.name })
+        assertEquals(listOf(translate(R.string.mode_name_auto), translate(R.string.mode_name_edits), translate(R.string.mode_name_plan), "Yolo", translate(R.string.mode_name_default)), claude.map { it.name })
         assertEquals("string:${R.string.agent_input_permission_mode_plan}", claude[2].description)
         assertEquals(AgentDefaults.CLI_VERSION_WITH_AUTO, claude[0].sinceCliVersion)
         assertNull(claude[1].sinceCliVersion)
 
         val codex = ModeOptions.permissionModes("codex", translate)
         assertEquals(listOf("auto", "safe-yolo", "read-only", "yolo", "default"), codex.map { it.key })
-        assertEquals(listOf("Auto", "Workspace", "Read", "Yolo", "Default"), codex.map { it.name })
+        assertEquals(listOf(translate(R.string.mode_name_auto), translate(R.string.mode_name_workspace), translate(R.string.mode_name_read), "Yolo", translate(R.string.mode_name_default)), codex.map { it.name })
         assertEquals("string:${R.string.agent_input_codex_permission_mode_safe_yolo_description}", codex[1].description)
 
         assertEquals(listOf("yolo", "default"), ModeOptions.permissionModes("gemini", translate).map { it.key })

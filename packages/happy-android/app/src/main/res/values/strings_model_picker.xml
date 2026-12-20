@@ -49,4 +49,14 @@
     <string name="model_desc_unavailable">%1$s · unavailable</string>
     <string name="mode_unavailable_in_catalog">Unavailable in the current Happy mode catalog</string>
     <string name="model_desc_1m_context">1M context</string>
+    <!-- A model's speed tiers when the server gave them no words. -->
+    <string name="conversation_speed_regular">Regular</string>
+    <string name="conversation_speed_ultrafast">Ultrafast</string>
+    <!-- Permission modes' short names on the composer's chip; Yolo stays as it is. -->
+    <string name="mode_name_auto">Auto</string>
+    <string name="mode_name_edits">Edits</string>
+    <string name="mode_name_plan">Plan</string>
+    <string name="mode_name_default">Default</string>
+    <string name="mode_name_workspace">Workspace</string>
+    <string name="mode_name_read">Read</string>
 </resources>

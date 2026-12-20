@@ -228,7 +228,7 @@ class ComposerModesTest {
         // Started with `happy --model default`: the chip has a row for it, and messages
         // and resume keep `--model default` rather than dropping the model.
         val chip = ComposerModeResolver.resolve(session, ComposerMirror(), null, translate).modelMode
-        assertEquals("default" to "Default", chip?.key to chip?.name)
+        assertEquals("default" to translate(R.string.model_default), chip?.key to chip?.name)
         assertEquals(Present("default"), MessageMetaResolver.mode(session, ComposerMirror(), null).model)
 
         // The app's own `default` pick is its reset: still sent as null.

@@ -44,36 +44,36 @@ data class ModelProviderGroup(val key: String, val title: String?, val models: L
  */
 object ModeOptions {
     private fun claudePermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("auto", "Auto", translate(R.string.agent_input_permission_mode_auto), AgentDefaults.CLI_VERSION_WITH_AUTO),
-        ModeOption("acceptEdits", "Edits", translate(R.string.agent_input_permission_mode_accept_edits)),
-        ModeOption("plan", "Plan", translate(R.string.agent_input_permission_mode_plan)),
+        ModeOption("auto", translate(R.string.mode_name_auto), translate(R.string.agent_input_permission_mode_auto), AgentDefaults.CLI_VERSION_WITH_AUTO),
+        ModeOption("acceptEdits", translate(R.string.mode_name_edits), translate(R.string.agent_input_permission_mode_accept_edits)),
+        ModeOption("plan", translate(R.string.mode_name_plan), translate(R.string.agent_input_permission_mode_plan)),
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_bypass_permissions)),
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_default)),
     )
 
     private fun codexPermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("auto", "Auto", translate(R.string.agent_input_codex_permission_mode_auto_description), AgentDefaults.CLI_VERSION_WITH_AUTO),
-        ModeOption("safe-yolo", "Workspace", translate(R.string.agent_input_codex_permission_mode_safe_yolo_description)),
-        ModeOption("read-only", "Read", translate(R.string.agent_input_codex_permission_mode_read_only_description)),
+        ModeOption("auto", translate(R.string.mode_name_auto), translate(R.string.agent_input_codex_permission_mode_auto_description), AgentDefaults.CLI_VERSION_WITH_AUTO),
+        ModeOption("safe-yolo", translate(R.string.mode_name_workspace), translate(R.string.agent_input_codex_permission_mode_safe_yolo_description)),
+        ModeOption("read-only", translate(R.string.mode_name_read), translate(R.string.agent_input_codex_permission_mode_read_only_description)),
         ModeOption("yolo", "Yolo", translate(R.string.agent_input_codex_permission_mode_yolo_description)),
-        ModeOption("default", "Default", translate(R.string.agent_input_codex_permission_mode_default_description)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_codex_permission_mode_default_description)),
     )
 
     // Only the keys runGemini honours.
     private fun geminiPermissionModes(translate: (Int) -> String) = listOf(
         ModeOption("yolo", "Yolo", translate(R.string.agent_input_gemini_permission_mode_yolo)),
-        ModeOption("default", "Default", translate(R.string.agent_input_gemini_permission_mode_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_gemini_permission_mode_default)),
     )
 
     // runOpenClaw never reads permissionMode; both rows say so.
     private fun openClawPermissionModes(translate: (Int) -> String) = listOf(
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_openclaw_inert)),
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_openclaw_inert)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_openclaw_inert)),
     )
 
     // agy's own sandboxed launch default leads, against the shared ranking.
     private fun agyPermissionModes(translate: (Int) -> String) = listOf(
-        ModeOption("default", "Default", translate(R.string.agent_input_permission_mode_agy_default)),
+        ModeOption("default", translate(R.string.mode_name_default), translate(R.string.agent_input_permission_mode_agy_default)),
         ModeOption("bypassPermissions", "Yolo", translate(R.string.agent_input_permission_mode_bypass_permissions)),
     )
 
@@ -383,7 +383,7 @@ object ModeOptions {
         }
         val published = metadataModels(metadata?.models)
         if (published.isNotEmpty()) {
-            if (flavor == "codex" && published.none { it.key == "default" }) return listOf(ModeOption("default", "default model")) + published
+            if (flavor == "codex" && published.none { it.key == "default" }) return listOf(ModeOption("default", translate(R.string.model_default_model))) + published
             return published
         }
         val models = filterModelModesForCli(modelModes(flavor, translate), metadata?.version, AgentDefaults.retireModelMode(flavor, selectedKey))

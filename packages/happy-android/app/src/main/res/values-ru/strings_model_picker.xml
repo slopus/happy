@@ -49,4 +49,12 @@
     <string name="model_desc_unavailable">%1$s · недоступна</string>
     <string name="mode_unavailable_in_catalog">Недоступен в текущем каталоге режимов Happy</string>
     <string name="model_desc_1m_context">Контекст 1M</string>
+    <string name="conversation_speed_regular">Обычная</string>
+    <string name="conversation_speed_ultrafast">Сверхбыстрая</string>
+    <string name="mode_name_auto">Авто</string>
+    <string name="mode_name_edits">Правки</string>
+    <string name="mode_name_plan">План</string>
+    <string name="mode_name_default">По умолчанию</string>
+    <string name="mode_name_workspace">Рабочая папка</string>
+    <string name="mode_name_read">Чтение</string>
 </resources>

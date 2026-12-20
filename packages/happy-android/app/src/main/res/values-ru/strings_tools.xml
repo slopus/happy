@@ -22,10 +22,10 @@
     <string name="tool_title_rename_workspace">Переименование рабочего пространства</string>
     <string name="tool_title_archive_workspace">Архивация рабочего пространства</string>
     <string name="tool_title_set_project_avatar">Установка аватара проекта</string>
-    <string name="tool_title_run_workflow">Запуск процесса</string>
-    <string name="tool_title_wait_workflow">Ожидание процесса</string>
-    <string name="tool_title_cancel_workflow">Отмена процесса</string>
-    <string name="tool_title_resume_workflow">Возобновление процесса</string>
+    <string name="tool_title_run_workflow">Запуск рабочего процесса</string>
+    <string name="tool_title_wait_workflow">Ожидание рабочего процесса</string>
+    <string name="tool_title_cancel_workflow">Отмена рабочего процесса</string>
+    <string name="tool_title_resume_workflow">Возобновление рабочего процесса</string>
     <string name="tool_title_wait">Ожидание</string>
     <string name="tool_title_wait_until">Ожидание до времени</string>
     <string name="tool_title_schedule_message">Планирование сообщения</string>
@@ -49,7 +49,7 @@
     <string name="tool_title_list_tasks">Список задач</string>
     <string name="tool_title_list_workspaces">Список рабочих пространств</string>
     <string name="tool_title_list_projects">Список проектов</string>
-    <string name="tool_title_list_workflows">Список процессов</string>
+    <string name="tool_title_list_workflows">Список рабочих процессов</string>
     <string name="tool_title_list_scheduled_messages">Список запланированных сообщений</string>
     <string name="tool_title_list_presences">Список статусов</string>
     <string name="tool_title_list_secrets">Список ссылок на секреты</string>
@@ -66,8 +66,8 @@
     <string name="tool_title_read_goal">Чтение цели</string>
     <string name="tool_title_read_workspace">Чтение рабочего пространства</string>
     <string name="tool_title_read_branch_metadata">Чтение метаданных ветки</string>
-    <string name="tool_title_check_workflow">Проверка процесса</string>
-    <string name="tool_title_read_workflow_logs">Чтение журнала процесса</string>
+    <string name="tool_title_check_workflow">Проверка рабочего процесса</string>
+    <string name="tool_title_read_workflow_logs">Чтение журнала рабочего процесса</string>
     <string name="tool_title_read_answer">Чтение ответа</string>
     <string name="tool_title_check_presence">Проверка статуса</string>
     <string name="tool_title_read_secret_reference">Чтение ссылки на секрет</string>
