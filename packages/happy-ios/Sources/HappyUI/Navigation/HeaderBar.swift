@@ -55,8 +55,9 @@ enum HeaderBar {
         return item
     }
 
+    /// New work: a plus, home's alone (Steve); a conversation has none.
     static func composeItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: .composeIcon(), primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(image: .newWorkIcon(), primaryAction: UIAction { _ in action() })
         item.accessibilityLabel = Strings.newWork
         item.accessibilityIdentifier = "compose"
         return item

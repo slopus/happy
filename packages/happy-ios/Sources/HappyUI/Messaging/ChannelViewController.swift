@@ -478,15 +478,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         card.configuration = configuration
     }
 
-    /// Compose, at the bar's right, as an agent conversation's.
-    private lazy var composeItems = HeaderBar.trailing([
-        .compose: HeaderBar.composeItem { [weak self] in self?.compose() },
-    ])
-
+    /// The call button at the bar's right, as an agent conversation's;
+    /// compose is home's alone (Steve).
     private func showHeader(animated: Bool) {
-        var items = mayWrite ? composeItems : []
-        // The call button, as an agent conversation's: outermost but for compose.
-        if let call = calls.headerItem() { items = HeaderBar.trailing([.call: call]) + items }
+        let items = calls.headerItem().map { HeaderBar.trailing([.call: $0]) } ?? []
         ConversationHeader.show(true, title: header, items: items, on: navigationItem, animated: animated)
     }
 
@@ -523,7 +518,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             let task = await store.newTask(drafts: session.drafts)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), traits: card.textView, keyboardUp: card.textView.isFirstResponder)
+            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
         }
     }
 

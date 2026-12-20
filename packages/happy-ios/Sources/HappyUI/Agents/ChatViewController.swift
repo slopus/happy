@@ -40,7 +40,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (they name only the agent): home's row names it, wherever it is.
     private let unnamed: Bool
     private let opensFocused: Bool
-    /// New work brings the keyboard up as it opens, unless it opens on the "+" sheet.
+    /// New work brings the keyboard up as it opens (`NewWork` says when).
     var focusesOnOpen = true
     /// Opened on the "+" sheet: the first thing added brings the keyboard up, once.
     var focusesAfterPick = false
@@ -462,6 +462,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 AgentInputAttachmentPreview(id: $0.id, fileURL: $0.attachment.fileURL, name: $0.attachment.name, mimeType: $0.attachment.mimeType, preparing: $0.preparing)
             }
             updatePrimary()
+            showWriting()
         }
         if newWorkPanel != nil { followGlobalSkills() }
         if let newWorkPanel, let newTask {
@@ -1092,6 +1093,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             self.view.layoutIfNeeded()
         }
         keyboardHeading(top >= view.bounds.maxY ? .down : .up)
+        keyboardMotionEnds = CACurrentMediaTime() + duration
+        rideGoTo()
         followNewTab()
     }
 
@@ -1152,6 +1155,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // put straight back up (a swipe back let go) has no heading: up is
         // where it is.
         keyboardHeading(change.heading ?? ((ultraKeyboard?.height ?? 0) > 0 ? .up : nil))
+        if change.transition.curve == .keyboardSpring, !change.transition.isImmediate {
+            keyboardMotionEnds = CACurrentMediaTime() + change.transition.duration
+            rideGoTo()
+        }
         followNewTab()
     }
 
@@ -1350,8 +1357,47 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let tab = newTab?.view, !tab.isHidden, !newWorkPanelGone else { return false }
         let moving = card.layer.animationKeys()?.isEmpty == false
         let drawn = moving ? card.layer.presentation()?.frame ?? card.frame : card.frame
-        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow))
+        if let ride = goToRide {
+            if moving, tab.isRiding {
+                tab.ride(NewTabMotion.ridden(from: ride.from, to: ride.to, at: drawn.minY))
+            } else {
+                goToRide = nil
+                tab.endRide()
+            }
+        }
+        tab.place(NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets), top: headerFoot, composer: drawn, finding: tab.isFinding, row: tab.showsRow, goTo: tab.goToShown))
         return moving
+    }
+
+    /// The composer is written in, or no longer: Go to gives way to it, or
+    /// comes back, riding the keyboard's motion where the keyboard comes or
+    /// goes with it (`rideGoTo`), else on its own spring.
+    private func showWriting() {
+        guard let tab = newTab?.view, !newWorkPanelGone else { return }
+        let writing = card.isTextFocused || !composerIsEmpty
+        guard tab.writing != writing else { return }
+        tab.writing = writing
+        // The keyboard's notification came first: its motion is on the card.
+        if CACurrentMediaTime() < keyboardMotionEnds { rideGoTo() }
+        if !newTabHeld { followNewTab() }
+    }
+
+    /// When the keyboard's last motion on the card ends.
+    private var keyboardMotionEnds: CFTimeInterval = 0
+
+    /// The composer's move Go to rides: its top from where it is drawn to
+    /// where it is laid out.
+    private var goToRide: (from: CGFloat, to: CGFloat)?
+
+    /// The composer has just been given the keyboard's motion: Go to, on
+    /// its way, rides it from here, so the Starts glide one way only. The
+    /// keyboard's alone: the card reshaping on focus is too short a move.
+    private func rideGoTo() {
+        guard let tab = newTab?.view, tab.goToMoving, card.layer.animationKeys()?.isEmpty == false else { return }
+        let from = card.layer.presentation()?.frame.minY ?? card.frame.minY
+        guard abs(card.frame.minY - from) >= 1 else { return }
+        goToRide = (from, card.frame.minY)
+        tab.beginRide()
     }
 
     /// The header's foot in this view, its floating buttons (Back,
@@ -1414,6 +1460,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         view.addSubview(tab.view)
         applyHomeCards()
+        showWriting()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1481,9 +1528,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showHeader(animated: true)
     }
 
-    /// Compose, at the bar's right.
-    private lazy var composeItem = HeaderBar.composeItem { [weak self] in self?.compose() }
-
     /// New work's Shared | Private, at the bar's right until its first
     /// send, where the server makes private tasks.
     private lazy var privateItem: TaskModeItem = {
@@ -1517,10 +1561,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// New work's header is Back alone until its first send
-    /// (`ConversationHeader`); every other conversation's has its name and
-    /// Compose.
+    /// (`ConversationHeader`); every other conversation's has its name.
+    /// Compose is home's alone (Steve), never a conversation's.
     private func showHeader(animated: Bool) {
-        var items: [HeaderBar.Trailing: UIBarButtonItem] = mayWrite == true ? [.compose: composeItem] : [:]
+        var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
         if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
@@ -1636,8 +1680,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 card.focus()
                 return
             }
-            // The keyboard, up or not, goes to the new screen with its push.
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), traits: card.textView, keyboardUp: ownsKeyboard)
+            // New work opens with the keyboard down (`NewWork`).
+            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
         }
     }
 
@@ -3565,6 +3609,7 @@ extension ChatViewController: AgentInputCardDelegate {
         reshapeCard()
         updatePrimary()
         newTab?.textChanged()
+        showWriting()
         updateSlash()
         updateMentions()
         guard !showingDraft else { return }
@@ -3608,6 +3653,9 @@ extension ChatViewController: AgentInputCardDelegate {
 
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
         if card.isTextFocused { keyboardLeaving = false }
+        // Before the card reshapes: a keyboard already on its way is the
+        // motion Go to rides.
+        showWriting()
         reshapeCard()
     }
 

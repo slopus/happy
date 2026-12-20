@@ -13,7 +13,7 @@ final class NewTabLayoutTests: XCTestCase {
     private typealias M = NewTabLayout.Metrics
     private let composer = CGRect(x: 8, y: 729, width: 386, height: 103)
 
-    func testTheBlockStandsAtTheFootOfTheAreaJustOverTheRow() {
+    func testTheBlockStandsInTheMiddleOfTheArea() {
         let layout = NewTabLayout(width: 402, top: 116, composer: composer)
         XCTAssertTrue(layout.fits)
         XCTAssertFalse(layout.scrolls)
@@ -21,7 +21,7 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(layout.area, CGRect(x: 0, y: 116, width: 402, height: layout.target.minY - 116))
         XCTAssertEqual(layout.contentHeight, layout.area.height)
         XCTAssertEqual(layout.startsRow.width, 402 - 2 * M.side)
-        XCTAssertEqual(layout.slot.maxY, layout.area.height - M.margin)
+        XCTAssertEqual(layout.startsRow.minY, ((layout.area.height - M.blockHeight) / 2).rounded(.down))
         XCTAssertEqual(layout.slot.minY, layout.startsRow.minY + M.slotTop)
         XCTAssertEqual(layout.slot.height, M.slotHeight)
         XCTAssertEqual(layout.frame, CGRect(x: 0, y: 116, width: 402, height: layout.target.maxY - 116))
@@ -74,10 +74,9 @@ final class NewTabLayoutTests: XCTestCase {
         }
     }
 
-    /// Thread shows no row: short of room its scroll view runs on over the
-    /// row's room to the composer, while what lies in it stays where it
-    /// is for Channel and DM, so switching moves nothing; with room it is
-    /// all as theirs.
+    /// Thread shows no row: its scroll view runs on over the row's room to
+    /// the composer, while what lies in it stays where it is for Channel
+    /// and DM, so switching moves nothing.
     func testShortOfRoomThreadScrollsOverTheRowsRoom() {
         for y in stride(from: CGFloat(140), through: 800, by: 3) {
             let composer = CGRect(x: 8, y: y, width: 386, height: 103)
@@ -87,12 +86,12 @@ final class NewTabLayoutTests: XCTestCase {
             XCTAssertEqual(thread.startsRow, channel.startsRow, "y \(y)")
             XCTAssertEqual(thread.slot, channel.slot, "y \(y)")
             XCTAssertEqual(thread.frame, channel.frame, "y \(y)")
+            XCTAssertEqual(thread.area.maxY, max(116, thread.target.maxY), "y \(y)")
+            XCTAssertLessThanOrEqual(thread.area.maxY, composer.minY - M.targetToComposer)
+            XCTAssertLessThanOrEqual(thread.maxOffset, channel.maxOffset, "y \(y)")
             if channel.fits {
-                XCTAssertEqual(thread, channel, "y \(y)")
-            } else {
-                XCTAssertEqual(thread.area.maxY, max(116, thread.target.maxY), "y \(y)")
-                XCTAssertLessThanOrEqual(thread.area.maxY, composer.minY - M.targetToComposer)
-                XCTAssertLessThanOrEqual(thread.maxOffset, channel.maxOffset, "y \(y)")
+                XCTAssertEqual(thread.contentHeight, channel.contentHeight, "y \(y)")
+                XCTAssertFalse(thread.scrolls, "y \(y)")
             }
         }
     }
@@ -170,5 +169,98 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(parts.send, CGRect(x: 370 - M.targetSide - 40, y: 0, width: 40, height: 36))
         XCTAssertEqual(parts.value.minX, parts.label.maxX + M.labelToValue)
         XCTAssertEqual(parts.value.maxX, parts.send.minX - M.valueToSend)
+    }
+
+    // MARK: Go to giving way
+
+    /// Gone, the block is the Starts alone, in the middle of the room as
+    /// the whole block was; the slot lies under them, faded out.
+    func testGoneTheStartsStandWhereTheSlotDid() {
+        let full = NewTabLayout(width: 402, top: 116, composer: composer, row: false)
+        let gone = NewTabLayout(width: 402, top: 116, composer: composer, row: false, goTo: 0)
+        XCTAssertTrue(gone.fits)
+        let room = full.target.minY - 116
+        XCTAssertEqual(gone.startsRow.minY, ((room - M.cardHeight) / 2).rounded(.down))
+        XCTAssertEqual(gone.slot.minY, gone.startsRow.minY + M.slotTop)
+        XCTAssertEqual(gone.slot.size, full.slot.size)
+        XCTAssertEqual(gone.slotAlpha, 0)
+        XCTAssertEqual(gone.slotScale, M.goToLeastScale)
+        XCTAssertEqual(full.slotAlpha, 1)
+        XCTAssertEqual(full.slotScale, 1)
+        // Nothing else moves: the row, the area and the frame.
+        XCTAssertEqual(gone.target, full.target)
+        XCTAssertEqual(gone.area, full.area)
+        XCTAssertEqual(gone.frame, full.frame)
+    }
+
+    /// Keyboard up, there is room for the Starts alone: they stand in its
+    /// middle, and nothing scrolls.
+    func testWithTheKeyboardUpTheStartsAloneFit() {
+        let room = 2 * M.margin + M.cardHeight + 40
+        let full = layout(room: room)
+        let gone = NewTabLayout(width: 402, top: 116, composer: CGRect(x: 8, y: 116 + room + M.targetHeight + M.targetToComposer, width: 386, height: 103), goTo: 0)
+        XCTAssertFalse(full.fits)
+        XCTAssertTrue(gone.fits)
+        XCTAssertFalse(gone.scrolls)
+        XCTAssertEqual(gone.startsRow.minY, ((room - M.cardHeight) / 2).rounded(.down))
+    }
+
+    /// On its way the Starts glide without a jump, down as Go to goes, and
+    /// the slot is gone by the time `goToFadeEnd` of it is left.
+    func testOnItsWayTheStartsGlideWithoutAJump() {
+        for y in stride(from: CGFloat(300), through: 800, by: 50) {
+            let composer = CGRect(x: 8, y: y, width: 386, height: 103)
+            var last: NewTabLayout?
+            for step in stride(from: 1000, through: 0, by: -1) {
+                let goTo = CGFloat(step) / 1000
+                let layout = NewTabLayout(width: 402, top: 116, composer: composer, row: false, goTo: goTo)
+                XCTAssertEqual(layout.slotAlpha, max(0, (goTo - M.goToFadeEnd) / (1 - M.goToFadeEnd)), accuracy: 0.0001)
+                if let last {
+                    let glide = layout.startsRow.minY - last.startsRow.minY
+                    XCTAssertGreaterThanOrEqual(glide, -0.0001, "y \(y) goTo \(goTo)")
+                    XCTAssertLessThanOrEqual(glide, (M.blockHeight - M.cardHeight) / 1000 + 1, "y \(y) goTo \(goTo)")
+                    XCTAssertEqual(layout.area, last.area, "y \(y) goTo \(goTo)")
+                    XCTAssertLessThanOrEqual(layout.slotAlpha, last.slotAlpha)
+                }
+                last = layout
+            }
+        }
+    }
+
+    /// A critically damped spring: no overshoot, at rest within half a
+    /// second, the same however the time is cut into frames, and a change
+    /// of mind partway keeps its speed.
+    func testTheSpringSettlesWithoutOvershootWhateverTheFrames() {
+        var (value, velocity): (CGFloat, CGFloat) = (1, 0)
+        var time: CGFloat = 0
+        while time < 0.5 {
+            (value, velocity) = NewTabMotion.step(value: value, velocity: velocity, target: 0, dt: 1.0 / 120)
+            time += 1.0 / 120
+            XCTAssertGreaterThanOrEqual(value, 0)
+            XCTAssertLessThanOrEqual(value, 1)
+        }
+        XCTAssertLessThan(value, 0.02)
+        var coarse: (value: CGFloat, velocity: CGFloat) = (1, 0)
+        for _ in 0..<6 { coarse = NewTabMotion.step(value: coarse.value, velocity: coarse.velocity, target: 0, dt: 1.0 / 60) }
+        var fine: (value: CGFloat, velocity: CGFloat) = (1, 0)
+        for _ in 0..<12 { fine = NewTabMotion.step(value: fine.value, velocity: fine.velocity, target: 0, dt: 1.0 / 120) }
+        XCTAssertEqual(coarse.value, fine.value, accuracy: 0.0001)
+        XCTAssertEqual(coarse.velocity, fine.velocity, accuracy: 0.001)
+        // Turned back partway: still heading down at first, then back up.
+        let turned = NewTabMotion.step(value: fine.value, velocity: fine.velocity, target: 1, dt: 1.0 / 120)
+        XCTAssertLessThan(fine.velocity, 0)
+        XCTAssertLessThan(turned.value, fine.value)
+        let rest = NewTabMotion.step(value: 0.9999, velocity: 0, target: 1, dt: 1.0 / 120)
+        XCTAssertEqual(rest.value, 1)
+        XCTAssertEqual(rest.velocity, 0)
+    }
+
+    /// Riding the keyboard, Go to goes as far as the composer has come.
+    func testRiddenFollowsTheComposer() {
+        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 760), 0)
+        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 610), 0.5)
+        XCTAssertEqual(NewTabMotion.ridden(from: 760, to: 460, at: 400), 1)
+        XCTAssertEqual(NewTabMotion.ridden(from: 460, to: 760, at: 535), 0.25)
+        XCTAssertEqual(NewTabMotion.ridden(from: 500, to: 500.5, at: 500), 1)
     }
 }

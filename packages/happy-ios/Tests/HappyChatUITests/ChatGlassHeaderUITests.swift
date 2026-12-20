@@ -40,28 +40,23 @@ final class ChatGlassHeaderUITests: XCTestCase {
         let title = app.descendants(matching: .any)["chat-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 15), "no title in \(label)")
         let bar = app.navigationBars.firstMatch
-        let compose = app.buttons["compose"]
         let back = bar.buttons.element(boundBy: 0)
-        XCTAssertTrue(compose.waitForExistence(timeout: 5))
-        XCTAssertTrue(back.exists)
-        // Back, the name, and Compose: no More, no debug button.
-        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "compose", "chat-title"].contains($0.identifier) && $0.frame != back.frame }
-        XCTAssertEqual(others.map(\.identifier), [], "more than Back, the name and Compose in \(label)")
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        // Back and the name: no Compose (home's alone), no More, no debug button.
+        XCTAssertFalse(app.buttons["compose"].exists, "a conversation has Compose in \(label)")
+        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "chat-title"].contains($0.identifier) && $0.frame != back.frame }
+        XCTAssertEqual(others.map(\.identifier), [], "more than Back and the name in \(label)")
         XCTAssertFalse(app.buttons["chat-more"].exists)
         // Messages are in and placed.
         Thread.sleep(forTimeInterval: 2)
         keep("chat-header-\(label)")
         // The capsule shares Back's line; the name is the upper of its two lines.
         XCTAssertEqual(title.frame.midY, back.frame.midY - 8, accuracy: 1, "the name is off the bar's line in \(label)")
-        for button in [back, compose] {
-            XCTAssertFalse(title.frame.intersects(button.frame), "the name runs under \(button.identifier) in \(label)")
-        }
-        // Compose is one circle, as Back is.
-        XCTAssertEqual(compose.frame.width, compose.frame.height, accuracy: 4, "Compose isn't a circle in \(label)")
-        // The capsule's ends are 12 past the name; the buttons' glass is
-        // past their frames.
+        XCTAssertFalse(title.frame.intersects(back.frame), "the name runs under Back in \(label)")
+        // The capsule's ends are 12 past the name; Back's glass is past its
+        // frame, and the screen's edge as far past on the right.
         XCTAssertLessThan(back.frame.maxX, title.frame.minX - 12)
-        XCTAssertLessThan(title.frame.maxX + 12, compose.frame.minX)
+        XCTAssertLessThan(title.frame.maxX + 12, app.frame.maxX - back.frame.minX)
         let capsule = app.descendants(matching: .any)["chat-capsule"]
         XCTAssertTrue(capsule.exists, "no capsule in \(label)")
         if kind != "long" {
@@ -75,10 +70,8 @@ final class ChatGlassHeaderUITests: XCTestCase {
             XCTAssertGreaterThan(capsule.frame.width, 179, "a medium name's capsule didn't grow in \(label)")
             XCTAssertEqual(capsule.frame.width, title.frame.width + 28, accuracy: 1, "a medium capsule isn't its name and 14 each side in \(label)")
         } else {
-            // Back and Compose are circles alike: a long name fills the room
-            // between them, as far from each, never past the middle's right.
+            // A long name stays clear of Back, never past the middle's right.
             XCTAssertLessThanOrEqual(title.frame.midX, app.frame.midX + 1, "a long name moved right in \(label)")
-            XCTAssertEqual(title.frame.minX - back.frame.maxX, compose.frame.minX - title.frame.maxX, accuracy: 6, "a long name doesn't fill the room in \(label)")
         }
 
         guard top else { return }

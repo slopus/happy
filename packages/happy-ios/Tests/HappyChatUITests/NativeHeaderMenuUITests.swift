@@ -31,16 +31,17 @@ final class NativeHeaderMenuUITests: XCTestCase {
         print("NATIVE_LEGACY_MENU_VIDEO_BEGIN")
         Thread.sleep(forTimeInterval: 2)
 
-        // Back, the name, and Compose, in every build: no More, no fixtures.
+        // Back and the name, in every build: no Compose (home's alone), no
+        // More, no fixtures.
         let bar = app.navigationBars.firstMatch
-        XCTAssertTrue(app.buttons["compose"].exists)
+        XCTAssertFalse(app.buttons["compose"].exists)
         XCTAssertFalse(app.buttons["chat-more"].exists)
         XCTAssertFalse(bar.buttons["Fixture chats"].exists)
         let title = bar.descendants(matching: .any)["chat-title"]
         XCTAssertTrue(title.exists)
         let back = bar.buttons.element(boundBy: 0)
-        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "compose", "chat-title"].contains($0.identifier) && $0.frame != back.frame }
-        XCTAssertEqual(others.map(\.label), [], "more than Back, the name and Compose")
+        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "chat-title"].contains($0.identifier) && $0.frame != back.frame }
+        XCTAssertEqual(others.map(\.label), [], "more than Back and the name")
         keep("legacy header")
 
         // The name opens the session's info, where the permission mode is

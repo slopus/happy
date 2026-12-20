@@ -182,6 +182,17 @@ public actor NewTask {
         }
     }
 
+    /// A draft made before (an earlier launch, its row opened), opened again
+    /// as new work: made already, as the computer keeps it.
+    public func adopt(agentId: String, isPrivate: Bool) {
+        guard madeAgentId == nil else { return }
+        var kept = choice
+        kept.isPrivate = isPrivate
+        choice = kept
+        told = kept.privacy
+        made(agentId)
+    }
+
     /// Waits until the task is made, for the conversation to follow it.
     /// Cancelled, it throws.
     public func made() async throws -> String {

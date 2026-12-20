@@ -1049,12 +1049,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         applyHeaderBranch()
     }
 
-    /// At the right only Compose, a glass circle as Back is: the session's
-    /// permission mode and details are on its profile, which the title opens.
-    private var composeItems: [UIBarButtonItem] {
-        [HeaderBar.composeItem { [weak self] in self?.compose() }]
-    }
-
     /// The name as the header says it (`updateHeader`).
     private var headerTitle = ""
     /// The session's status as the header says it: the composer's
@@ -1099,8 +1093,9 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     }
 
     /// ChatHeaderView's glass capsule over the scrim, with the back button
-    /// at the left; the iPad's main panel keeps it (docs/IPAD.md). At the
-    /// right only Compose (`composeItems`), set with the title in `init`.
+    /// at the left; the iPad's main panel keeps it (docs/IPAD.md). Nothing
+    /// at the right: compose is home's alone (Steve), and the session's
+    /// permission mode and details are on its profile, which the title opens.
     private func applyHeaderBranch() {
         navigationItem.titleView = header
         applyTitleAndStatus()
@@ -1601,7 +1596,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         let shown = !isComposing || composing?.isStarting == true
         guard shown != headerShown else { return }
         headerShown = shown
-        ConversationHeader.show(shown, title: header, items: composeItems, on: navigationItem, animated: animated)
+        ConversationHeader.show(shown, title: header, items: [], on: navigationItem, animated: animated)
     }
 
     /// What the first send makes and where it goes; while it starts the

@@ -86,7 +86,8 @@ enum Glyphs {
     static func icon(_ name: String) -> Icon {
         switch name {
         case "search": .ionicons("search-outline")
-        case "compose": .ionicons("create-outline")
+        // New work, as home's plus draws it (`newWorkIcon`).
+        case "compose": .ionicons("add")
         case "tasks": .ionicons("checkbox-outline")
         case "agents": .ionicons("person-circle-outline")
         case "doc": .ionicons("document-text-outline")

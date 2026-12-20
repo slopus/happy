@@ -205,13 +205,12 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
 
     func testTheDetailsPermissionModeKeepsTheDraft() throws {
         let baseline = try startAgent()
-        let compose = app.buttons["compose"]
-        XCTAssertTrue(compose.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["chat-more"].exists, "Back, the name, and Compose alone")
-        let composeFrame = compose.frame
+        // Back and the name alone: compose is home's.
+        XCTAssertFalse(app.navigationBars.firstMatch.buttons["compose"].exists, "a conversation has Compose")
+        XCTAssertFalse(app.buttons["chat-more"].exists, "Back and the name alone")
         let titleFrame = try rectangle(baseline["headerTitleFrame"])
-        XCTAssertLessThanOrEqual(titleFrame.maxX, composeFrame.minX + 1, "title must fit before Compose")
-        let headerFrames = XCTAttachment(string: "title=\(titleFrame) compose=\(composeFrame)")
+        XCTAssertLessThanOrEqual(titleFrame.maxX, app.windows.firstMatch.frame.maxX, "title must fit on screen")
+        let headerFrames = XCTAttachment(string: "title=\(titleFrame)")
         headerFrames.name = "actual portrait header frames"
         headerFrames.lifetime = .keepAlways
         add(headerFrames)

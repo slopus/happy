@@ -1125,7 +1125,7 @@ final class ClusterHarness {
     /// composer; `-send` sends; `-go spaces|plugins|automations` taps Go
     /// to. Each writes the stack's screens after to `newtab-stack.txt`.
     private func newTabSteps(chat: ChatViewController, session: Session, navigation: UINavigationController, arguments: [String]) async {
-        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go", "-findfocus", "-measure"]
+        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go", "-findfocus", "-measure", "-writing"]
         guard steps.contains(where: arguments.contains) else { return }
         try? await Task.sleep(for: .seconds(1.5))
         guard let tab = Self.find(NewTabView.self, in: chat.view) else { return }
@@ -1144,6 +1144,16 @@ final class ClusterHarness {
             }
             lines.append("kinds: " + Set(session.home.allRows.compactMap(\.targetKind)).sorted().joined(separator: ",") + " spaces=\(session.snapshot.references.servesSpaces)")
             try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-frames.txt"), atomically: true, encoding: .utf8)
+        }
+        // `-writing`: the composer takes the keyboard and gives it up, twice,
+        // so a recording shows Go to giving way and coming back.
+        if arguments.contains("-writing") {
+            for _ in 0..<2 {
+                chat.card.focus()
+                try? await Task.sleep(for: .seconds(2))
+                chat.view.endEditing(true)
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
         if let words = value("-query", in: arguments) {
             tab.field.text = words

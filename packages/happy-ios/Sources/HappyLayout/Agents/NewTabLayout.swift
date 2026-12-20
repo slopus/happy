@@ -13,14 +13,21 @@ import CoreGraphics
 ///
 /// The cards are the plain content of one scroll view, the room between
 /// the header's foot and that row, which moves with the composer on every
-/// frame of the keyboard. With room for all of it the block stands at its
-/// foot, just over the row, and nothing scrolls. Short of room nothing is
+/// frame of the keyboard. With room for all of it the block stands in its
+/// middle, and nothing scrolls. Short of room nothing is
 /// hidden: the block lies top to bottom and scrolls as one, clipped at
-/// the header; with no row to show (Thread) the scroll view then runs on
-/// over the row's room to the composer, so no room is wasted. While the
+/// the header. With no row to show (Thread) the scroll view runs on over
+/// the row's room to the composer, so no room is wasted. While the
 /// finder is typed into, it fills what the room leaves under the Starts,
 /// its list scrolling inside it, so that scrolled to the end its field
 /// shows.
+///
+/// While the composer is being written in (focused, or holding words or
+/// pictures), Thread's Go to gives way: `goTo` runs from 1 (shown) to 0
+/// (gone) with the keyboard's motion or on a spring (`NewTabMotion`), and
+/// the block is the Starts and that much of the slot, still in the
+/// middle. The Starts glide down to the middle, the one thing that moves,
+/// as the slot fades and sinks under them.
 ///
 ///     bar ─────────────────────────     area's top
 ///          [Thread] [Channel] [DM]      starts, 100 high, three across
@@ -67,6 +74,10 @@ public struct NewTabLayout: Equatable, Sendable {
         public static let nameInset: CGFloat = 6
         /// The room kept over and under the block, in the area.
         public static let margin: CGFloat = 12
+        /// Go to giving way: faded out by the time this much of it is
+        /// left, and this small by the time it is gone.
+        public static let goToFadeEnd: CGFloat = 0.45
+        public static let goToLeastScale: CGFloat = 0.94
         public static var blockHeight: CGFloat { cardHeight + startsToSlot + slotHeight }
         /// The finder's field alone.
         public static var leastField: CGFloat { 2 * fieldInset + fieldHeight }
@@ -99,6 +110,10 @@ public struct NewTabLayout: Equatable, Sendable {
     public var target: CGRect
     /// There is room for the whole block in the area.
     public var fits: Bool
+    /// The slot's opacity and its scale about its centre, as Go to gives
+    /// way: gone well before the slot has sunk from under the Starts.
+    public var slotAlpha: CGFloat
+    public var slotScale: CGFloat
 
     /// The view's own frame, the screen's width from the area's top to the
     /// row's foot; the area and the row in it.
@@ -111,8 +126,10 @@ public struct NewTabLayout: Equatable, Sendable {
     /// The block stands centred in what the safe area's `sides` leave of
     /// the screen's `width`, at most `maxWidth` wide. `finding` is whether
     /// the finder is typed into, and `row` whether the "In:" or "To:" row
-    /// shows (Channel and DM).
-    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect, finding: Bool = false, row: Bool = true) {
+    /// shows (Channel and DM). `goTo` is how much of the slot the block
+    /// holds, 1 whole and 0 none, as Thread's Go to gives way to the
+    /// composer.
+    public init(width: CGFloat, sides: LayoutInsets = .zero, top: CGFloat, composer: CGRect, finding: Bool = false, row: Bool = true, goTo: CGFloat = 1) {
         typealias M = Metrics
         let band = sides.sides(of: CGSize(width: width, height: 0))
         let blockWidth = max(0, min(M.maxWidth, band.width - 2 * M.side))
@@ -123,17 +140,25 @@ public struct NewTabLayout: Equatable, Sendable {
         // Whether it fits is the row's room alone, whichever is picked, so
         // switching moves nothing.
         let room = max(0, target.minY - top)
-        fits = room >= 2 * M.margin + M.blockHeight
-        let foot = fits || row ? target.minY : target.maxY
+        let shown = min(1, max(0, goTo))
+        let block = M.cardHeight + shown * (M.blockHeight - M.cardHeight)
+        fits = room >= 2 * M.margin + block
+        // With no row (Thread) the scroll view runs on over the row's room
+        // to the composer, so Go to sinks behind the composer's edge, not
+        // at a line in mid-air; what lies in it stays where it is.
+        let foot = row ? target.minY : target.maxY
         area = CGRect(x: 0, y: top, width: width, height: max(0, foot - top))
         // Typed into, the finder fills what is left under the Starts.
         let slotHeight = fits || !finding ? M.slotHeight : min(M.slotHeight, max(M.leastField, room - 2 * M.margin))
-        let startsY = fits ? room - M.margin - M.blockHeight : M.margin
-        contentHeight = fits ? room : 2 * M.margin + M.slotTop + slotHeight
+        // With room, in the middle of it (Steve), not at its foot.
+        let startsY = fits ? ((room - block) / 2).rounded(.down) : M.margin
+        contentHeight = fits ? room : 2 * M.margin + M.cardHeight + shown * (M.startsToSlot + slotHeight)
+        slotAlpha = min(1, max(0, (shown - M.goToFadeEnd) / (1 - M.goToFadeEnd)))
+        slotScale = M.goToLeastScale + shown * (1 - M.goToLeastScale)
         startsRow = CGRect(x: blockX, y: startsY, width: blockWidth, height: M.cardHeight)
         slot = CGRect(x: blockX, y: startsY + M.slotTop, width: blockWidth, height: slotHeight)
         starts = Self.thirds(width: blockWidth, y: 0, height: M.cardHeight)
-        goTo = (0..<M.goToRows).flatMap { Self.thirds(width: blockWidth, y: CGFloat($0) * (M.cardHeight + M.cardGap), height: M.cardHeight) }
+        self.goTo = (0..<M.goToRows).flatMap { Self.thirds(width: blockWidth, y: CGFloat($0) * (M.cardHeight + M.cardGap), height: M.cardHeight) }
         field = CGRect(x: M.fieldInset, y: M.fieldInset, width: max(0, blockWidth - 2 * M.fieldInset), height: M.fieldHeight)
         let listTop = field.maxY + M.fieldToList
         list = CGRect(x: 0, y: listTop, width: blockWidth, height: max(0, slotHeight - listTop))
@@ -174,5 +199,41 @@ public struct NewTabLayout: Equatable, Sendable {
             let x = CGFloat(index) * (each + gap)
             return CGRect(x: x, y: y, width: index == 2 ? max(0, width - x) : each, height: height)
         }
+    }
+}
+
+/// How Thread's Go to gives way and comes back: with the keyboard, on its
+/// motion (`ridden`); without it (a hardware keyboard, words left in the
+/// composer), on a spring, critically damped, about 0.35 s, so it never
+/// overshoots, and a change of mind partway keeps its speed. Stepped once a
+/// frame by the New Tab page.
+public enum NewTabMotion {
+    /// Its natural frequency, ω, in radians a second.
+    public static let frequency: CGFloat = 2 * .pi / 0.4
+    /// Close enough to rest to stop.
+    public static let rest: CGFloat = 0.001
+
+    /// How far the composer has come on a move from `from` to `to` (its
+    /// top, as drawn at `at`), 0 to 1: Go to changing with the keyboard
+    /// rides its motion instead of the spring, so the Starts glide one way
+    /// only, however fast the keyboard goes.
+    public static func ridden(from: CGFloat, to: CGFloat, at: CGFloat) -> CGFloat {
+        guard abs(to - from) >= 1 else { return 1 }
+        return min(1, max(0, (at - from) / (to - from)))
+    }
+
+    /// `value` and `velocity` after `dt` seconds towards `target`: the
+    /// exact solution of a critically damped spring, so a long frame lands
+    /// where many short ones would.
+    public static func step(value: CGFloat, velocity: CGFloat, target: CGFloat, dt: CGFloat) -> (value: CGFloat, velocity: CGFloat) {
+        let w = frequency
+        let x0 = value - target
+        let t = max(0, dt)
+        let decay = CGFloat(exp(Double(-w * t)))
+        let b = velocity + w * x0
+        let x = (x0 + b * t) * decay
+        let v = (velocity - w * b * t) * decay
+        if abs(x) < rest, abs(v) < rest { return (target, 0) }
+        return (target + x, v)
     }
 }

@@ -92,7 +92,7 @@ final class ViewersUITests: XCTestCase {
 
     func testAServerWithoutViewersShowsNoSlot() {
         let app = launch("chat", "old")
-        XCTAssertTrue(app.buttons["compose"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.descendants(matching: .any)["chat-title"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 3)
         XCTAssertFalse(app.buttons["viewers"].exists)
         keep("viewers-old-chat")

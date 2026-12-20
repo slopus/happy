@@ -296,6 +296,25 @@ final class NewTaskTests: XCTestCase {
         XCTAssertFalse(next === typedOver, "a published draft was opened as new work")
     }
 
+    /// The draft an empty new work left in Recent, its row opened: the same
+    /// new work, which opens on the New Tab page, not a plain conversation.
+    /// A draft this store doesn't know is none to open as new work.
+    func testADraftsRowOpensTheSameNewWork() async throws {
+        let computer = TaskComputer(makesDrafts: true)
+        let store = Store(client: AgentClient(transport: computer, token: "t"))
+        let drafts = Drafts(offline: nil)
+        let task = await store.newTask(drafts: drafts)
+        _ = try await task.made()
+        let opened = await store.newTask(openingDraft: task.identity.taskId)
+        XCTAssertTrue(opened === task, "the draft's row didn't open its new work")
+        let unknown = await store.newTask(openingDraft: "not-a-draft")
+        XCTAssertNil(unknown)
+        let again = await store.newTask(drafts: drafts)
+        XCTAssertTrue(again === task)
+        let creates = await computer.writes.filter { $0.path == "/v0/tasks" }
+        XCTAssertEqual(creates.count, 1, "opening the draft made another task")
+    }
+
     /// Without the capability, compose still makes nothing until the first message.
     func testWithoutTheCapabilityNothingIsMadeOnCompose() async throws {
         let computer = TaskComputer()
