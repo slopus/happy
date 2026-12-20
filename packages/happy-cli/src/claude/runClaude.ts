@@ -267,7 +267,27 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
 
     logger.debug(`Session created: ${response.id}`);
 
-    // Always report to daemon if it exists
+    // SDK metadata (tools, slash commands) is now extracted from the
+    // system.init message in claudeRemote.ts via onSDKMetadata callback
+
+    // Create realtime session
+    const session = api.sessionSyncClient(response);
+
+    // On reconnect, un-archive the session and skip replaying old messages.
+    if (reconnectSessionId) {
+        session.suppressNextArchiveSignal();
+        await session.skipExistingMessages();
+        session.updateMetadata((meta) => ({
+            ...meta,
+            lifecycleState: 'running',
+            archivedBy: undefined,
+            // This process starts over on the configured model, whatever the last one ran.
+            currentModelCode: configuredModel,
+        }));
+    }
+
+    // Report after the reconnect skip has finished: the app sends as soon as
+    // the daemon says the session is up, and that message must not be skipped.
     try {
         logger.debug(`[START] Reporting session ${response.id} to daemon`);
         const result = await notifyDaemonSessionStarted(response.id, metadata, {
@@ -284,25 +304,6 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         }
     } catch (error) {
         logger.debug('[START] Failed to report to daemon (may not be running):', error);
-    }
-
-    // SDK metadata (tools, slash commands) is now extracted from the
-    // system.init message in claudeRemote.ts via onSDKMetadata callback
-
-    // Create realtime session
-    const session = api.sessionSyncClient(response);
-
-    // On reconnect, un-archive the session and skip replaying old messages.
-    if (reconnectSessionId) {
-        session.suppressNextArchiveSignal();
-        session.skipExistingMessages();
-        session.updateMetadata((meta) => ({
-            ...meta,
-            lifecycleState: 'running',
-            archivedBy: undefined,
-            // This process starts over on the configured model, whatever the last one ran.
-            currentModelCode: configuredModel,
-        }));
     }
 
     // Fork backfill: when this Happy session was just spawned as a fork

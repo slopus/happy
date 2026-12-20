@@ -468,6 +468,21 @@ struct ComposeChatSender: ChatSending {
     func discard(localId: String) async throws {}
 }
 
+/// A session's sends that first resume it when it is disconnected and can
+/// resume (`resumeIfInactive`, which answers the id it came back as).
+struct ResumingChatSender: ChatSending {
+    let base: any ChatSending
+    let resumeIfInactive: @MainActor @Sendable () async throws -> String?
+
+    func send(_ message: OutgoingMessage, sessionId: String) async throws -> String {
+        let target = try await resumeIfInactive() ?? sessionId
+        return try await base.send(message, sessionId: target)
+    }
+
+    func retry(localId: String) async throws { try await base.retry(localId: localId) }
+    func discard(localId: String) async throws { try await base.discard(localId: localId) }
+}
+
 /// A `compose-chat:` composer's draft: the account's new-session draft,
 /// which outlives the screen, so leaving and composing again finds it.
 struct ComposeDraftStorage: ComposerStorage {
