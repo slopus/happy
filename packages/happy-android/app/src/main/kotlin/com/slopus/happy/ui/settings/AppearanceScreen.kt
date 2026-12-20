@@ -355,16 +355,6 @@ fun AppearanceScreen(
                 )
             }
 
-            ItemGroup(title = stringResource(R.string.settings_appearance_input), footer = stringResource(R.string.settings_appearance_input_description)) {
-                SwitchItem(
-                    stringResource(R.string.settings_appearance_always_show_context_size),
-                    stringResource(R.string.settings_appearance_always_show_context_size_description),
-                    Ionicon.AnalyticsOutline, violet,
-                    settings.alwaysShowContextSize,
-                    control = com.slopus.happy.analytics.Control.SettingContextRing,
-                ) { value -> onSettingsChange { it.copy(alwaysShowContextSize = value) } }
-            }
-
             ItemGroup(title = stringResource(R.string.settings_appearance_display), footer = stringResource(R.string.settings_appearance_display_description)) {
                 val project = settings.sessionListGrouping == SessionListGrouping.Project
                 Item(

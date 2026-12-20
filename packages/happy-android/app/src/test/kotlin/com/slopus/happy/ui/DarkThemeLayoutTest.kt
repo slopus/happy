@@ -39,8 +39,6 @@ import com.slopus.happy.ui.diff.LocalDiffSyntax
 import com.slopus.happy.ui.home.BotKindTags
 import com.slopus.happy.ui.home.BotKindHeader
 import com.slopus.happy.ui.theme.rgba
-import com.slopus.happy.ui.usage.ContextGauge
-import com.slopus.happy.ui.usage.UsageRowTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,8 +57,6 @@ import org.robolectric.annotation.GraphicsMode
  * - Code blocks (MarkdownView): the card on surfaceHighest #282828, the
  *   copy button on it with a divider #2A2A2A border; keywords in
  *   syntaxKeyword #569CD6 (SimpleSyntaxHighlighter).
- * - ContextGaugeIcon: the track in divider #2A2A2A, the used share white
- *   (rgba(255, 255, 255, 0.35 + 0.65 x used)), never black.
  * - LongPressCopyable's menu: surface #161616 under a divider border.
  * - The CLI warning pill (SessionView): #FFF3CD in both themes.
  * - AgentInputAttachmentStrip: the remove button on surfaceHigh #1E1E1E.
@@ -117,20 +113,6 @@ class DarkThemeLayoutTest {
         val code = rule.onNodeWithText("const x = 1", useUnmergedTree = true).fetchSemanticsNode()
             .config.getOrNull(SemanticsProperties.Text)!!.single()
         assertTrue("const in syntaxKeyword: ${code.spanStyles}", code.spanStyles.any { it.item.color == hex(0x569CD6) && code.substring(it.start, it.end) == "const" })
-    }
-
-    @Test
-    fun theContextGaugeInksWhite() {
-        rule.setHappyContent(dark = true) { Box(Modifier.padding(4.dp)) { ContextGauge(100) } }
-        val colors = rule.node(UsageRowTags.GAUGE).paints()
-        assertTrue("full ring in white", painted(colors, Color.White))
-        assertFalse("no black ink", painted(colors, Color.Black))
-    }
-
-    @Test
-    fun theGaugeTrackIsTheDarkDivider() {
-        rule.setHappyContent(dark = true) { Box(Modifier.padding(4.dp)) { ContextGauge(0) } }
-        assertTrue(painted(rule.node(UsageRowTags.GAUGE).paints(), hex(0x2A2A2A)))
     }
 
     @Test

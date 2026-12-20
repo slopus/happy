@@ -111,7 +111,8 @@ internal fun ConversationModelChips(
                 UsageRing(warning.left, warning.tone)
                 Spacer(Modifier.width(UsageRingSpec.gap))
             }
-            Text(model, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = HappyTheme.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Quiet beside the words being written: the secondary ink, the name a little heavier than the effort.
+            Text(model, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium), color = HappyTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val second = labels.second
         if (second != null) {
@@ -122,7 +123,7 @@ internal fun ConversationModelChips(
             Text(
                 second,
                 style = MaterialTheme.typography.labelLarge,
-                color = HappyTheme.colors.text,
+                color = HappyTheme.colors.textSecondary,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)

@@ -87,7 +87,6 @@ import com.slopus.happy.R
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.attachments.PendingPicture
 import com.slopus.happy.conversation.AccountUsage
-import com.slopus.happy.conversation.ContextGauge
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.InlinePictures
 import com.slopus.happy.conversation.Mode
@@ -182,7 +181,6 @@ private object Slot {
     const val LABEL = "label"
     const val PRIMARY = "primary"
     const val EXPAND = "expand"
-    const val METER = "meter"
 }
 
 /**
@@ -386,14 +384,11 @@ internal fun ConversationComposer(
     val minimumField = lineHeight + 24.dp
     val minimumActions = maxOf(ConversationComposerSpec.rest, labelHeight + 24.dp)
     val minimumCompact = maxOf(minimumField, minimumActions)
-    // There is no meter while history is read, nor for new work before its first message: nothing to measure yet.
-    val gauge = if (state?.loaded == true && state.created) ContextGauge.derive(state.catalog, state.context, state.mode ?: state.catalog?.defaults) else null
     val warning = state?.catalog?.let { catalog -> (state.mode ?: catalog.defaults)?.let { usage[it.providerId]?.warning } }
     ComposerViewport(
         minimumField + minimumActions + if (attached.isEmpty()) 0.dp else 76.dp,
         minimumCompact,
         modifier,
-        meter = gauge?.let { { ContextMeter(it) } },
         keep = barFoot?.let { it + ConversationComposerSpec.transcriptMin } ?: 0.dp,
     ) { compact ->
         // Telegram's expand: once the words scroll (past the card's eight lines, or the one row's one).
@@ -693,16 +688,14 @@ private fun ComposerLayout(
 /**
  * Keep the full card when it fits and leaves [keep] above it, judged from
  * the card with one line so neither typing nor going to one row flips it;
- * otherwise use one row and spend spare height on margins. With a [meter], its 20 row stands under the full card,
- * the bar's end under send (iOS `ChatScreenLayout.meter`); the one-row
- * composer has none, as the transcript needs every point.
+ * otherwise use one row and spend spare height on margins. The card stands
+ * 8 above the foot either way, so opening it never moves its bottom edge.
  */
 @Composable
 private fun ComposerViewport(
     minimumOpen: Dp,
     minimumCompact: Dp,
     modifier: Modifier,
-    meter: (@Composable () -> Unit)? = null,
     /** Room the full card must leave above itself, or it is one row: decided from the card with one line, never as it is. */
     keep: Dp = 0.dp,
     content: @Composable (Boolean) -> Unit,
@@ -710,23 +703,19 @@ private fun ComposerViewport(
     // The margins are worked out where it measures, so the room round it changing (the keyboard
     // settling) measures the pill again and composes it only when it changes shape.
     SubcomposeLayout(modifier.fillMaxWidth().testTag(ConversationComposerTags.COMPOSER)) { constraints ->
-        val below = if (meter != null) ContextMeterSpec.height else 8.dp
-        val compact = constraints.hasBoundedHeight && constraints.maxHeight.toDp() < minimumOpen + 8.dp + below + keep
+        val compact = constraints.hasBoundedHeight && constraints.maxHeight.toDp() < minimumOpen + 8.dp + 8.dp + keep
         // Split whole spare pixels so rounding each margin cannot steal
         // one pixel from the minimum touch surface at fractional densities.
         val vertical = if (compact) ((constraints.maxHeight - minimumCompact.roundToPx()).coerceAtLeast(0) / 2).coerceAtMost(8.dp.roundToPx()) else 8.dp.roundToPx()
-        val bottom = if (compact || meter == null) vertical else ContextMeterSpec.height.roundToPx()
+        val bottom = vertical
         val horizontal = ConversationComposerSpec.inset.roundToPx()
         val inner = constraints.copy(minWidth = 0, minHeight = 0).offset(-2 * horizontal, -vertical - bottom)
         val placeables = subcompose(Unit) { content(compact) }.map { it.measure(inner) }
-        val shown = if (compact) null else meter?.let { row -> subcompose(Slot.METER, row).map { it.measure(Constraints()) } }
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (placeables.maxOfOrNull { it.width } ?: 0) + 2 * horizontal
         val pill = placeables.maxOfOrNull { it.height } ?: 0
         val height = constraints.constrainHeight(pill + vertical + bottom)
         layout(width, height) {
             placeables.forEach { it.place(horizontal, vertical) }
-            val end = width - horizontal - ContextMeterSpec.trailingInset.roundToPx()
-            shown?.forEach { it.place(end - it.width, vertical + pill) }
         }
     }
 }

@@ -75,8 +75,6 @@ import com.slopus.happy.ui.files.MessageDetailRoute
 import com.slopus.happy.ui.files.toolPressRoute
 import com.slopus.happy.ui.home.SessionViewingEffect
 import com.slopus.happy.ui.home.resumeAvailability
-import com.slopus.happy.ui.usage.LocalUsageDisplay
-import com.slopus.happy.ui.usage.UsageDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -348,7 +346,6 @@ private fun ChatRoute(
         LocalSessionAttachments provides rememberSessionAttachments(graph, sessionId),
         LocalComposerImages provides images,
         LocalSuggestionSource provides rememberSessionSuggestions(graph, sessionId, state.session?.metadata),
-        LocalUsageDisplay provides UsageDisplay(settings.alwaysShowContextSize, settings.usageLimitShowRemaining),
     ) {
         // The account's link, as home reads it: its socket, its catch-up and the network (iOS's LegacyLink).
         val socket by graph.connectionStatus.collectAsStateWithLifecycle()
