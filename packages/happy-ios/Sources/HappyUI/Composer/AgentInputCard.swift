@@ -451,7 +451,7 @@ public final class AgentInputCardView: UIView {
     private let inputGroup = PassthroughView()
     private let actionsGroup = PassthroughView()
     private let placeholderLabel = UILabel()
-    private let expandButton = ComposerIconButton(icon: .ionicons("expand-outline"), size: AgentInputCardLayout.Metrics.expandIconSize)
+    private let expandButton = ComposerLineIconButton(.expand, size: AgentInputCardLayout.Metrics.expandIconSize)
     private let attachmentStrip = AttachmentStripView()
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
     /// The "+", for what it opens to sit over (the iPad's attachment card).
@@ -644,7 +644,6 @@ public final class AgentInputCardView: UIView {
         placeholderLabel.isUserInteractionEnabled = false
         inputGroup.addSubview(placeholderLabel)
         expandButton.isHidden = true
-        expandButton.tint = Palette.text
         expandButton.accessibilityLabel = Strings.Composer.expandEditor
         expandButton.accessibilityIdentifier = "composer-expand"
         expandButton.addTarget(self, action: #selector(expandTapped), for: .touchUpInside)
@@ -1866,6 +1865,33 @@ final class ComposerIconButton: ComposerPressableButton {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
         iconView.frame = bounds
+    }
+}
+
+/// The full-screen editor's button: a `LineIcon` centred, faint in the
+/// secondary grey so it stays out of the words' way.
+final class ComposerLineIconButton: ComposerPressableButton {
+    private let iconView: LineIconView
+    private let size: CGFloat
+
+    init(_ icon: LineIcon, size: CGFloat) {
+        iconView = LineIconView(icon, tint: Palette.textSecondary)
+        self.size = size
+        super.init(frame: .zero)
+        iconView.alpha = 0.55
+        addSubview(iconView)
+        accessibilityTraits = .button
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        iconView.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
     }
 }
 
