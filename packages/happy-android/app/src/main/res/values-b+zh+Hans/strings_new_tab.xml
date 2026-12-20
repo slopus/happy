@@ -22,4 +22,7 @@
     <string name="new_tab_widgets_description">速览实时信息</string>
     <string name="new_tab_artifacts_description">文档、页面和文件</string>
     <string name="new_tab_activity_description">你的智能体在做什么</string>
+    <string name="new_tab_handbook_description">这里的工作方式</string>
+    <string name="new_tab_memory_description">团队记住的内容</string>
+    <string name="new_tab_files_description">团队的保险库</string>
 </resources>

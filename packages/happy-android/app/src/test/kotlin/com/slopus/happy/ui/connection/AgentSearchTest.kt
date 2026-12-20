@@ -49,6 +49,9 @@ class AgentSearchTest {
             AgentFeedRow.Pipelines -> "Pipelines"
             AgentFeedRow.Automations -> "Automations"
             AgentFeedRow.Widgets -> "Widgets"
+            AgentFeedRow.Handbook -> "Handbook"
+            AgentFeedRow.Memory -> "Memory"
+            AgentFeedRow.Files -> "Files"
             is AgentFeedRow.Widget -> row.widget.name
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"

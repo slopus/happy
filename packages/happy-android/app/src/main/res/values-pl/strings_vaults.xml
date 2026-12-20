@@ -150,4 +150,12 @@
         <item quantity="other">%1$d wersji</item>
     </plurals>
     <string name="vaults_no_access">Nie masz dostępu do tego sejfu.</string>
+    <string name="vaults_files_title">Pliki</string>
+    <string name="vaults_files_loading">Wczytywanie sejfów…</string>
+    <string name="vaults_files_empty_title">Brak jeszcze sejfów</string>
+    <string name="vaults_files_empty_body">Tutaj pojawią się sejfy, w których zespół trzyma pliki.</string>
+    <string name="vaults_files_untitled">Sejf bez nazwy</string>
+    <string name="vaults_files_read_only">Tylko do odczytu</string>
+    <string name="vaults_files_no_access">Brak dostępu</string>
+    <string name="vaults_files_policy">Sejf zasad</string>
 </resources>

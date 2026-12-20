@@ -23,10 +23,13 @@ object SidebarItem {
     const val ARTIFACTS = "nav:artifacts"
     const val AUTOMATIONS = "nav:automations"
     const val PIPELINES = "nav:pipelines"
+    const val HANDBOOK = "nav:handbook"
+    const val MEMORY = "nav:memory"
+    const val FILES = "nav:files"
     /** The Widgets page: no space pins it by default. */
     const val WIDGETS = com.slopus.happy.widgets.Widget.NAV_ITEM
 
-    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS)
+    private val NAV = setOf(ACTIVITY, ARTIFACTS, AUTOMATIONS, PIPELINES, WIDGETS, HANDBOOK, MEMORY, FILES)
     private val KINDS = setOf("nav", "bot", "task", "channel", "automaton", "space", "widget")
 
     fun bot(id: String) = "bot:$id"

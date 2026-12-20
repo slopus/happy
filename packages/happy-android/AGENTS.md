@@ -4407,6 +4407,47 @@ above. With it, home and the phone's drawer draw the server's layout.
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
   tests are `SidebarLayoutTest`.
 
+### Handbook, Memory and Files
+
+Three team pages, each a place on home and the drawer, a sidebar item
+(`nav:handbook`, `nav:memory`, `nav:files`; the keys aren't gated) and a
+"Go to" card on New Tab, as Widgets and Artifacts are. `AgentFeedRow`
+`Handbook`, `Memory` and `Files` are `homePage` rows (`teamPage`), opened
+through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
+`agentPlaceRoute`; on a tablet each is its own `MainPanelKey`.
+
+- **When shown.** Handbook: health's `capabilities.handbook`
+  (`AgentSession.handbookAvailable`, kept). Memory has no health flag (it is
+  the `memory` feature plugin): it shows where the handbook does and the
+  feature isn't known off; a `403 feature_not_installed` from its routes
+  notes it off (`features.note`). Files: `capabilities.vaults`.
+- **Data.** `handbook/Handbook.kt` reads `GET /v0/handbook` and
+  `/v0/handbook/{id}` (a page with no applied text reads `?seq=draftSeq`
+  and says it is a draft); `memory/Memory.kt` reads `GET /v0/memory/graph`
+  and `/v0/memory/entities/{id}`. `ui/knowledge/KnowledgeSource.kt`'s
+  `rememberLive` shows the kept copy first, reads on HELLO and on its event
+  (`handbook.*`, `memory.changed`), and keeps what it shows through a
+  network failure; 403/404/501 is "not available". Labels are the server's:
+  `crm/billing_contact` is "Billing contact" (`Memory.labelOf`, a
+  predicate's hint label first).
+- **Handbook** (`ui/handbook/`): search, then loose pages, each top-level
+  category (its subfolders' pages in it), the reader's private folder last,
+  each an `ItemGroup`. Badges are pills; unapplied changes are faces then
+  an orange dot. Read-only.
+- **Memory** (`ui/memory/`): Graph and Table. `MemoryLayout` is a
+  deterministic force layout (classes held apart, turned to run down a
+  phone); classes take home's tile tones by their rank in the graph
+  (`MemoryColors.learn`), so the largest seven never share one. Names are
+  placed selection first, then classes, and never cross. The table has one
+  column per field, links as chips. An entity's page is its Gen UI card
+  (only HTTPS opens), its links and its history.
+- **Files** (`ui/vaults/FilesScreen.kt`): every vault Surface the reader
+  sees; a row opens the vault viewer (`openSurface`).
+- **Fixtures.** `KnowledgeFixturesActivity` (debug):
+  `--es knowledge.open handbook|page|draft|memory|table|entity|files`,
+  `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
+  Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
+
 ### Sharing Spaces and automata
 
 Behind health's `capabilities.shares` (`ConversationFeatures.shares`,

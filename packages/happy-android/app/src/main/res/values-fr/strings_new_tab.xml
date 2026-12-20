@@ -27,4 +27,7 @@
     <string name="new_tab_widgets_description">Infos en direct en un coup d’œil</string>
     <string name="new_tab_artifacts_description">Documents, pages et fichiers</string>
     <string name="new_tab_activity_description">Ce que font vos agents</string>
+    <string name="new_tab_handbook_description">Comment on travaille ici</string>
+    <string name="new_tab_memory_description">Ce dont l’équipe se souvient</string>
+    <string name="new_tab_files_description">Les coffres de l’équipe</string>
 </resources>

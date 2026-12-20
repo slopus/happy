@@ -258,6 +258,9 @@ object MainPanelKey {
     const val PIPELINES = "pipelines"
     const val AUTOMATIONS = "automations"
     const val WIDGETS = "widgets"
+    const val HANDBOOK = "handbook"
+    const val MEMORY = "memory"
+    const val FILES = "files"
     const val FEED = "feed"
     const val INBOX = "inbox"
     const val NEW_SESSION = "newSession"
@@ -289,6 +292,9 @@ object MainPanelKey {
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<com.slopus.happy.ui.automations.AutomationsRoute>() -> AUTOMATIONS
             destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() -> WIDGETS
+            destination.hasRoute<com.slopus.happy.ui.knowledge.HandbookRoute>() -> HANDBOOK
+            destination.hasRoute<com.slopus.happy.ui.knowledge.MemoryRoute>() -> MEMORY
+            destination.hasRoute<com.slopus.happy.ui.vaults.FilesRoute>() -> FILES
             destination.hasRoute<AgentFeedRoute>() -> FEED
             destination.hasRoute<com.slopus.happy.ui.inbox.InboxRoute>() -> INBOX
             destination.hasRoute<com.slopus.happy.ui.messaging.ChannelRoute>() -> channel(entry.toRoute<com.slopus.happy.ui.messaging.ChannelRoute>().channelId)

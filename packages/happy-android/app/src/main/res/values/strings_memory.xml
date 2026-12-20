@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The team's memory (ui/memory): its graph, its tables by class and an entity's page.
+  Android's own words, translated in values-*/strings_memory.xml.
+-->
+<resources>
+    <string name="memory_title">Memory</string>
+    <string name="memory_graph">Graph</string>
+    <string name="memory_table">Table</string>
+    <string name="memory_class">Class</string>
+    <string name="memory_name">Name</string>
+    <string name="memory_updated">Updated</string>
+    <string name="memory_links">Links</string>
+    <string name="memory_history">History</string>
+    <string name="memory_retracted">Retracted</string>
+    <string name="memory_evidence">Evidence: %1$s</string>
+    <string name="memory_disabled">Disabled</string>
+    <string name="memory_open">Open</string>
+    <string name="memory_fit">Show the whole graph</string>
+    <string name="memory_truncated">A large memory: showing its most recent part</string>
+    <string name="memory_no_records">No records of this class yet</string>
+    <string name="memory_empty_title">Nothing remembered yet</string>
+    <string name="memory_empty_body">What your team’s agents learn shows up here.</string>
+    <string name="memory_unavailable_title">Memory isn’t available</string>
+    <string name="memory_unavailable_body">Memory isn’t turned on for this account on this server.</string>
+    <string name="memory_load_failed">Couldn’t load memory</string>
+    <string name="memory_load_failed_body">Happy couldn’t connect to load memory. Check your connection and try again.</string>
+    <string name="memory_entity_gone">This entry is gone</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d link</item>
+        <item quantity="other">%1$d links</item>
+    </plurals>
+</resources>

@@ -146,4 +146,12 @@
         <item quantity="other">%1$d versões</item>
     </plurals>
     <string name="vaults_no_access">Você não tem acesso a este cofre.</string>
+    <string name="vaults_files_title">Arquivos</string>
+    <string name="vaults_files_loading">Carregando cofres…</string>
+    <string name="vaults_files_empty_title">Ainda não há cofres</string>
+    <string name="vaults_files_empty_body">Os cofres onde a equipe guarda arquivos aparecem aqui.</string>
+    <string name="vaults_files_untitled">Cofre sem título</string>
+    <string name="vaults_files_read_only">Somente leitura</string>
+    <string name="vaults_files_no_access">Sem acesso</string>
+    <string name="vaults_files_policy">Cofre de políticas</string>
 </resources>

@@ -150,9 +150,12 @@ class HomeRowOpeners(
     val onOpenAutomations: () -> Unit = {},
     /** The Widgets page, on the widget given (a `widget:` entry's own) or at its top. */
     val onOpenWidgets: (String?) -> Unit = {},
+    /** Handbook, Memory or Files. */
+    val onOpenTeamPage: (AgentFeedRow) -> Unit = {},
 ) {
     fun open(row: AgentFeedRow) {
         when (row) {
+            AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> onOpenTeamPage(row)
             is AgentFeedRow.Conversation -> onOpen(row.agentId)
             AgentFeedRow.Artifacts -> onOpenArtifacts()
             is AgentFeedRow.OpenSpace -> onOpenSpace(row.id, row.preview)
@@ -555,6 +558,7 @@ private fun tileLabel(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
     AgentFeedRow.Automations -> stringResource(R.string.automations_title)
     AgentFeedRow.Widgets -> stringResource(R.string.widgets_title)
+    AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> teamPageTitle(row)
     is AgentFeedRow.Widget -> row.widget.name
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)

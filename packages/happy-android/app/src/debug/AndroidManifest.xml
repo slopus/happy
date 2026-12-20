@@ -21,6 +21,10 @@
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"
             android:exported="true" />
+        <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
+        <activity
+            android:name=".ui.knowledge.KnowledgeFixturesActivity"
+            android:exported="true" />
         <!-- The Pipelines page over an in-memory Happy Cloud server (ui/pipelines/PipelinesFixturesActivity). -->
         <activity
             android:name=".ui.pipelines.PipelinesFixturesActivity"

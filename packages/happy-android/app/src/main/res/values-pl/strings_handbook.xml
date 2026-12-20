@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">Podręcznik</string>
+    <string name="handbook_search">Szukaj w podręczniku</string>
+    <string name="handbook_search_clear">Wyczyść wyszukiwanie</string>
+    <string name="handbook_private">Prywatne</string>
+    <string name="handbook_untitled">Strona bez tytułu</string>
+    <string name="handbook_untitled_folder">Folder bez nazwy</string>
+    <string name="handbook_always_in_context">Zawsze w kontekście</string>
+    <string name="handbook_security">Dokument bezpieczeństwa</string>
+    <string name="handbook_unapplied">Niezastosowane zmiany</string>
+    <string name="handbook_unapplied_note">Ta strona ma zmiany, które nie zostały jeszcze zastosowane. Tu widać to, co już zastosowano.</string>
+    <string name="handbook_draft_only">Ta strona nie została jeszcze zastosowana. To jej wersja robocza.</string>
+    <string name="handbook_empty_title">Podręcznik jest pusty</string>
+    <string name="handbook_empty_body">Tutaj pojawią się strony pisane przez zespół i jego agentów.</string>
+    <string name="handbook_no_results">Brak stron pasujących do „%1$s”</string>
+    <string name="handbook_unavailable_title">Brak podręcznika</string>
+    <string name="handbook_unavailable_body">Ten serwer nie prowadzi podręcznika.</string>
+    <string name="handbook_load_failed">Nie udało się wczytać podręcznika</string>
+    <string name="handbook_load_failed_body">Happy nie może się połączyć, aby wczytać podręcznik. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="handbook_page_gone">Tej strony już nie ma</string>
+</resources>

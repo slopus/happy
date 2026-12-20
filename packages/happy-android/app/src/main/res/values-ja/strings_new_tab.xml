@@ -22,4 +22,7 @@
     <string name="new_tab_widgets_description">ライブ情報をひと目で</string>
     <string name="new_tab_artifacts_description">ドキュメント、ページ、ファイル</string>
     <string name="new_tab_activity_description">エージェントの動き</string>
+    <string name="new_tab_handbook_description">ここでの仕事の進め方</string>
+    <string name="new_tab_memory_description">チームが覚えていること</string>
+    <string name="new_tab_files_description">チームのボールト</string>
 </resources>

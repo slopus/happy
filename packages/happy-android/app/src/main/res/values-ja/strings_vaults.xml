@@ -138,4 +138,12 @@
         <item quantity="other">%1$d バージョン</item>
     </plurals>
     <string name="vaults_no_access">このボールトへのアクセス権がありません。</string>
+    <string name="vaults_files_title">ファイル</string>
+    <string name="vaults_files_loading">ボールトを読み込み中…</string>
+    <string name="vaults_files_empty_title">ボールトはまだありません</string>
+    <string name="vaults_files_empty_body">チームがファイルを保管するボールトがここに表示されます。</string>
+    <string name="vaults_files_untitled">無題のボールト</string>
+    <string name="vaults_files_read_only">閲覧のみ</string>
+    <string name="vaults_files_no_access">アクセス権なし</string>
+    <string name="vaults_files_policy">ポリシーボールト</string>
 </resources>

@@ -142,4 +142,12 @@
         <item quantity="other">버전 %1$d개</item>
     </plurals>
     <string name="vaults_no_access">이 볼트에 액세스할 권한이 없습니다.</string>
+    <string name="vaults_files_title">파일</string>
+    <string name="vaults_files_loading">볼트 불러오는 중…</string>
+    <string name="vaults_files_empty_title">아직 볼트가 없습니다</string>
+    <string name="vaults_files_empty_body">팀이 파일을 보관하는 볼트가 여기에 표시됩니다.</string>
+    <string name="vaults_files_untitled">제목 없는 볼트</string>
+    <string name="vaults_files_read_only">보기 전용</string>
+    <string name="vaults_files_no_access">접근 권한 없음</string>
+    <string name="vaults_files_policy">정책 볼트</string>
 </resources>

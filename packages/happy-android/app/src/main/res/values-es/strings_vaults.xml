@@ -146,4 +146,12 @@
         <item quantity="other">%1$d versiones</item>
     </plurals>
     <string name="vaults_no_access">No tienes acceso a esta bóveda.</string>
+    <string name="vaults_files_title">Archivos</string>
+    <string name="vaults_files_loading">Cargando bóvedas…</string>
+    <string name="vaults_files_empty_title">Aún no hay bóvedas</string>
+    <string name="vaults_files_empty_body">Aquí aparecen las bóvedas donde tu equipo guarda archivos.</string>
+    <string name="vaults_files_untitled">Bóveda sin título</string>
+    <string name="vaults_files_read_only">Solo lectura</string>
+    <string name="vaults_files_no_access">Sin acceso</string>
+    <string name="vaults_files_policy">Bóveda de políticas</string>
 </resources>
