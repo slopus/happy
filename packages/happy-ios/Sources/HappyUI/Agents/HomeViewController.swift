@@ -186,7 +186,10 @@ final class HomeViewController: UIViewController {
             self?.session?.warm.intent(agentId)
         }
         sidebar.preview = { [weak self] row in self?.preview(for: row) }
-        sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
+        sidebar.onOpenPreview = { [weak self] row in
+            self?.open(row, animated: false)
+            return self?.navigationController?.topViewController
+        }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onSwipe = { [weak self] row in self?.swiped(row) }
         sidebar.menu = { [weak self] row in self?.menu(row) }

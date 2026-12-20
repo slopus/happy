@@ -128,6 +128,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var fingerOnKeyboard = false
     /// The reader scrolled the preview: it opens where they left it.
     private var previewDragged = false
+    /// What waits for the first rows to show (`holdWhenShown`), and the
+    /// frames it is looked for on.
+    private var shownWaiters: [() -> Void] = []
+    private var shownWatch: CADisplayLink?
+    private var shownSince: CFTimeInterval?
     /// The keyboard as the transcript's list has it while the screen is
     /// shown (`ChatUltraKeyboard`, as the sessions' chat has): a finger
     /// dragging the transcript down carries it, and every show and hide
@@ -3745,13 +3750,43 @@ extension ChatViewController: UIGestureRecognizerDelegate {
 }
 
 extension ChatViewController: HoldPreview {
+    var holdRows: CGRect { ultra.convert(ultra.rowsBand, to: view) }
+
+    /// Its rows are measured and placed off the main thread, so they show
+    /// a few frames after they are given: each frame looks for them.
+    func holdWhenShown(_ shown: @escaping () -> Void) {
+        if rowsShown { return shown() }
+        shownWaiters.append(shown)
+        guard shownWatch == nil else { return }
+        let watch = CADisplayLink(target: self, selector: #selector(lookForRows))
+        watch.add(to: .main, forMode: .common)
+        shownWatch = watch
+    }
+
+    private var rowsShown: Bool { isViewLoaded && view.window != nil && !ultra.list.loadedItemViews.isEmpty }
+
+    /// Given up on after two seconds: whoever waits has its own limit.
+    @objc private func lookForRows() {
+        guard let watch = shownWatch else { return }
+        if shownSince == nil { shownSince = watch.timestamp }
+        let shown = rowsShown
+        guard shown || watch.timestamp - (shownSince ?? watch.timestamp) > 2 else { return }
+        watch.invalidate()
+        shownWatch = nil
+        shownSince = nil
+        let waiters = shownWaiters
+        shownWaiters = []
+        if shown { waiters.forEach { $0() } }
+    }
+
     var holdPreviewMoving: Bool { ultra.list.isTracking || ultra.list.isDecelerating }
 
     /// Scrolled, the conversation opens on what the preview showed last,
     /// as Telegram carries its held chat into the navigation.
-    func holdPreviewWillOpen() {
-        guard previewing, previewDragged else { return }
-        session.scrollPlaces[shownAgentId] = ultra.place
+    func holdPreviewWillOpen() -> Bool {
+        guard previewing, previewDragged, let place = ultra.place else { return false }
+        session.scrollPlaces[shownAgentId] = place
+        return true
     }
 }
 
