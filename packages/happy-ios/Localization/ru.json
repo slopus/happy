@@ -986,7 +986,7 @@
   "native.upload.uploading": "загрузка, ${percent}%",
   "native.upload.failed": "не отправлено, дважды коснитесь, чтобы повторить",
   "native.upload.cancel": "Убрать из сообщения",
-  "native.backupRestore.title": "Резервная копия и восстановление",
+  "native.backupRestore.title": "Копирование и восстановление",
   "native.backupRestore.showKey": "Показать секретный ключ",
   "native.backupRestore.hideKey": "Скрыть секретный ключ",
   "native.backupRestore.copyKey": "Скопировать секретный ключ",

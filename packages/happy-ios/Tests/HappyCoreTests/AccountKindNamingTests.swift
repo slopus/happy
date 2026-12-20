@@ -44,11 +44,11 @@ final class AccountKindNamingTests: XCTestCase {
 
     func testEveryLanguageHasTheKindsWords() {
         let languages = AppLanguage.supported.map(\.code)
-        XCTAssertEqual(Set(TranslationCatalog.nativeSources.keys), Set(languages))
-        let english = TranslationCatalog.nativeSources["en"] ?? [:]
+        XCTAssertEqual(Set(LocalizationSources.native.keys), Set(languages))
+        let english = LocalizationSources.native["en"] ?? [:]
         XCTAssertEqual(Set(english.keys.filter { $0.hasPrefix("native.accountKind.") }), Set(Self.kindKeys))
         for language in languages {
-            let words = TranslationCatalog.nativeSources[language] ?? [:]
+            let words = LocalizationSources.native[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)
             XCTAssertEqual(Set(words.keys), Set(english.keys), language)
             for key in Self.kindKeys {
@@ -70,9 +70,9 @@ final class AccountKindNamingTests: XCTestCase {
 
     /// happy-app's catalogs and this app's own words, in every language.
     func testNoLanguageCallsAKindLegacy() throws {
-        for (code, json) in TranslationCatalog.sources {
+        for (code, json) in LocalizationSources.shared {
             let pattern = try NSRegularExpression(pattern: try XCTUnwrap(Self.legacyWords[code], code))
-            let texts = [json] + (TranslationCatalog.nativeSources[code] ?? [:]).values
+            let texts = [json] + (LocalizationSources.native[code] ?? [:]).values
             for text in texts {
                 let found = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
                 XCTAssertNil(found, "\(code): \(found.flatMap { Range($0.range, in: text) }.map { String(text[$0]) } ?? "")")

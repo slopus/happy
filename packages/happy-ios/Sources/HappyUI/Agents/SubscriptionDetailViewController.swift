@@ -48,7 +48,7 @@ enum SubscriptionRows {
     static func date(_ value: Date) -> String {
         // Preserve end-of-day deadlines such as 23:59:59.
         let seconds = Calendar.current.component(.second, from: value) != 0
-        return value.formatted(date: .abbreviated, time: seconds ? .standard : .shortened)
+        return value.formatted(Date.FormatStyle(date: .abbreviated, time: seconds ? .standard : .shortened).locale(AppLocalization.locale))
     }
 
     static func timeline(_ item: Plan) -> String {

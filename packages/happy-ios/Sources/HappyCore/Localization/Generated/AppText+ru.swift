@@ -2282,7 +2282,7 @@ extension RussianText {
     }
     public var native_upload_failed: String { "не отправлено, дважды коснитесь, чтобы повторить" }
     public var native_upload_cancel: String { "Убрать из сообщения" }
-    public var native_backupRestore_title: String { "Резервная копия и восстановление" }
+    public var native_backupRestore_title: String { "Копирование и восстановление" }
     public var native_backupRestore_showKey: String { "Показать секретный ключ" }
     public var native_backupRestore_hideKey: String { "Скрыть секретный ключ" }
     public var native_backupRestore_copyKey: String { "Скопировать секретный ключ" }

@@ -105,7 +105,7 @@ extension Strings {
         }
         static func expires(_ at: Date, now: Date = Date()) -> String {
             guard at > now else { return L.native_compute_expired }
-            let time = at.formatted(date: .omitted, time: .shortened)
+            let time = at.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale))
             return L.native_compute_expiresAt(time: time)
         }
         static func installFooter(_ install: ComputeInstall, now: Date = Date()) -> String {

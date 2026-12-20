@@ -46,11 +46,11 @@ final class DesktopMigrationTests: XCTestCase {
     /// Every language has every word, the products keep their names as
     /// often as English says them, and only English is English.
     func testEveryLanguageHasTheWords() {
-        let english = TranslationCatalog.desktopMigrationSources["en"] ?? [:]
-        XCTAssertEqual(Set(TranslationCatalog.desktopMigrationSources.keys), Set(AppLanguage.supported.map(\.code)))
+        let english = LocalizationSources.native(prefix: "native.desktopMigration.")["en"] ?? [:]
+        XCTAssertEqual(Set(LocalizationSources.native(prefix: "native.desktopMigration.").keys), Set(AppLanguage.supported.map(\.code)))
         XCTAssertEqual(english.count, 13)
         for language in AppLanguage.supported.map(\.code) {
-            let words = TranslationCatalog.desktopMigrationSources[language] ?? [:]
+            let words = LocalizationSources.native(prefix: "native.desktopMigration.")[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)
             XCTAssertEqual(Set(words.keys), Set(english.keys), language)
             for (key, text) in words {

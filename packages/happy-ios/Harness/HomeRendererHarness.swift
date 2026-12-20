@@ -20,6 +20,7 @@ final class HomeRendererHarness {
     private var account: AccountController?
     private var archiveProbe: HomeArchiveProbe?
     private var qaProbe: ChatUltraQAProbe?
+    private var language: ScreensLanguage?
     init(window: UIWindow, arguments: [String]) {
         func option(_ name: String) -> String? {
             arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
@@ -128,15 +129,33 @@ final class HomeRendererHarness {
                     try store.addPendingSettings(["sessionListGrouping": .string(grouping), "hideInactiveSessions": .bool(archiveCount > 0 && !arguments.contains("-showArchive"))])
                 }.value
                 let context = AppContext(account: controller, variant: .development, version: "home-harness")
-                let home = LegacyHomeViewController(context: context, session: session)
-                let navigation = UINavigationController(rootViewController: home)
-                AppCoordinator.applyAppearance(to: navigation.navigationBar)
-                let shell = ShellViewController(context: context, phone: navigation)
-                window.rootViewController = shell
+                @MainActor func install() {
+                    let home = LegacyHomeViewController(context: context, session: session)
+                    let navigation = UINavigationController(rootViewController: home)
+                    AppCoordinator.applyAppearance(to: navigation.navigationBar)
+                    let shell = ShellViewController(context: context, phone: navigation)
+                    window.rootViewController = shell
+                    shell.updateMode()
+                }
+                // In `-language <code>`, else System, whatever an earlier
+                // launch chose, and built again from the root for Settings ›
+                // Language's choices, as the app's coordinator does.
+                AppLanguage.setDeviceChoice(option("-language"))
+                let deviceChoice = AppLanguage.deviceChoice()
+                let deviceLanguages = Locale.preferredLanguages
+                let language = ScreensLanguage(holding: window)
+                self.language = language
+                await withCheckedContinuation { (installed: CheckedContinuation<Void, Never>) in
+                    language.request(
+                        for: session,
+                        resolve: { AppLanguage.resolve(preferred: deviceChoice.flatMap(AppLanguage.selection), deviceLanguages: deviceLanguages) },
+                        install: { install(); installed.resume() }
+                    )
+                }
+                language.takeChoices { changed in if changed { install() } }
                 if arguments.contains("-qaProbe"), let window = window as? HarnessWindow {
                     qaProbe = ChatUltraQAProbe(window: window, chat: nil)
                 }
-                shell.updateMode()
                 if let script = option("-desktopCard") { DesktopCardScript.run(script, in: window) }
                 if archiveCount > 0, let window = window as? HarnessWindow {
                     archiveProbe = HomeArchiveProbe(window: window, snapshots: store.homeSnapshots())
