@@ -77,6 +77,10 @@ const mocks = vi.hoisted(() => {
     cancelOutcome: 'cancelled' as 'cancelled' | 'end_turn',
     disposeCalls: 0,
     disposeError: null as Error | null,
+    supportsSteer: false,
+    steers: [] as Array<{ sessionId: string; prompt: string; images?: unknown[] }>,
+    holdSteer: null as Promise<void> | null,
+    steerError: null as Error | null,
     constructorArgs: null as any,
     delegatedLaunch: null as null | { parentSessionId: string; taskId: string; readOnly?: true },
   };
@@ -242,6 +246,16 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
       mocks.backendState.disposeCalls += 1;
       if (mocks.backendState.disposeError) throw mocks.backendState.disposeError;
     }
+
+    supportsSteer() {
+      return mocks.backendState.supportsSteer;
+    }
+
+    async steerPrompt(sessionId: string, prompt: string, images?: unknown[]) {
+      mocks.backendState.steers.push({ sessionId, prompt, ...(images?.length ? { images } : {}) });
+      if (mocks.backendState.holdSteer) await mocks.backendState.holdSteer;
+      if (mocks.backendState.steerError) throw mocks.backendState.steerError;
+    }
   },
 }));
 
@@ -301,6 +315,10 @@ describe('runAcp', () => {
     mocks.backendState.cancelOutcome = 'cancelled';
     mocks.backendState.disposeCalls = 0;
     mocks.backendState.disposeError = null;
+    mocks.backendState.supportsSteer = false;
+    mocks.backendState.steers = [];
+    mocks.backendState.holdSteer = null;
+    mocks.backendState.steerError = null;
     mocks.backendState.constructorArgs = null;
     mocks.backendState.delegatedLaunch = null;
 
@@ -2565,5 +2583,213 @@ describe('runAcp', () => {
 
     await mocks.getKillHandler()!();
     await run;
+  });
+
+  describe('Antigravity mid-turn steer wiring and edge cases', () => {
+    const startSteerableAgy = async () => {
+      let currentMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid, capabilities: { acpPermissionPolicy: true } };
+      mocks.mockSession.getMetadata.mockImplementation(() => currentMeta);
+      mocks.mockSession.updateMetadata.mockImplementation((updater: (m: any) => any) => {
+        currentMeta = updater(currentMeta);
+      });
+      mocks.backendState.supportsSteer = true;
+      const run = runAcp({
+        credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+        agentName: 'antigravity',
+        command: '/fixture/agy',
+        args: ['acp'],
+        startedBy: 'daemon',
+      });
+      await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+      return { run, getMeta: () => currentMeta };
+    };
+
+    const protocolEnvelopes = () => (mocks.mockSession.sendSessionProtocolMessage.mock.calls as Array<[any]>).map(([env]) => env);
+
+    it('advertises capabilities.steer, registers steer RPC, rebinds on session swap, and omits both when unsupported', async () => {
+      const { run, getMeta } = await startSteerableAgy();
+      try {
+        expect(getMeta().capabilities?.steer).toBe(true);
+        expect(mocks.sessionHandlers.get('steer')).toBeTypeOf('function');
+
+        const swappedHandlers = new Map<string, any>();
+        const nextSession = {
+          ...mocks.mockSession,
+          rpcHandlerManager: { registerHandler: (name: string, handler: any) => swappedHandlers.set(name, handler) },
+        };
+        mocks.mockSetupOfflineReconnection.mock.calls[0][0].onSessionSwap(nextSession);
+        expect(swappedHandlers.get('steer')).toBeTypeOf('function');
+      } finally {
+        await mocks.getKillHandler()!();
+        await run;
+      }
+
+      // When backend.supportsSteer() is false, neither capabilities.steer nor the steer RPC is exposed.
+      mocks.sessionHandlers.clear();
+      mocks.backendState.supportsSteer = false;
+      let nonSteerMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid, capabilities: { acpPermissionPolicy: true } };
+      mocks.mockSession.getMetadata.mockImplementation(() => nonSteerMeta);
+      mocks.mockSession.updateMetadata.mockImplementation((updater: (m: any) => any) => {
+        nonSteerMeta = updater(nonSteerMeta);
+      });
+      mocks.mockSession.processorReady.mockClear();
+      const runOld = runAcp({
+        credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+        agentName: 'antigravity',
+        command: '/fixture/agy',
+        args: ['acp'],
+        startedBy: 'daemon',
+      });
+      try {
+        await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
+        expect(nonSteerMeta.capabilities?.steer).toBeUndefined();
+        expect(mocks.sessionHandlers.has('steer')).toBe(false);
+      } finally {
+        await mocks.getKillHandler()!();
+        await runOld;
+      }
+    });
+
+    it('accepts two consecutive mid-turn steers within the same turn without splitting turn lifecycle', async () => {
+      let releasePrompt!: () => void;
+      mocks.backendState.holdPrompt = new Promise<void>((resolve) => { releasePrompt = resolve; });
+      const { run } = await startSteerableAgy();
+      try {
+        mocks.getUserMessageHandler()!({
+          role: 'user',
+          content: { type: 'text', text: 'busy long command' },
+          meta: { permissionMode: 'bypassPermissions' },
+        });
+        await vi.waitFor(() => expect(mocks.backendState.promptRunning).toBe(true));
+
+        const turnId = mocks.mockSession.getCurrentRootTurnId()!;
+        expect(turnId).toBeTruthy();
+        const steer = mocks.sessionHandlers.get('steer')!;
+
+        await expect(steer({ text: 'first note', expectedTurnId: turnId, clientMessageId: 'seq-1' }))
+          .resolves.toEqual({ accepted: true, turnId, clientMessageId: 'seq-1' });
+        await expect(steer({ text: 'second note', expectedTurnId: turnId, clientMessageId: 'seq-2' }))
+          .resolves.toEqual({ accepted: true, turnId, clientMessageId: 'seq-2' });
+
+        releasePrompt();
+        await vi.waitFor(() => expect(protocolEnvelopes().some((e) => e.ev.t === 'turn-end' && e.turn === turnId)).toBe(true));
+
+        const turnEnvs = protocolEnvelopes().filter((e) => e.turn === turnId);
+        expect(mocks.backendState.steers.map((s) => s.prompt)).toEqual(['first note', 'second note']);
+        expect(turnEnvs.filter((e) => e.ev.t === 'turn-start')).toHaveLength(1);
+        expect(turnEnvs.filter((e) => e.ev.t === 'turn-end')).toEqual([
+          expect.objectContaining({ turn: turnId, ev: expect.objectContaining({ t: 'turn-end', status: 'completed' }) }),
+        ]);
+        expect(turnEnvs.filter((e) => e.id?.startsWith('acp-steer:')).map((e) => e.id)).toEqual([
+          'acp-steer:seq-1',
+          'acp-steer:seq-2',
+        ]);
+      } finally {
+        releasePrompt();
+        await mocks.getKillHandler()!();
+        await run;
+      }
+    });
+
+    it('deduplicates concurrent and replayed clientMessageId steers and rejects conflicting payloads without disrupting the turn', async () => {
+      let releasePrompt!: () => void;
+      let releaseSteer!: () => void;
+      mocks.backendState.holdPrompt = new Promise<void>((resolve) => { releasePrompt = resolve; });
+      mocks.backendState.holdSteer = new Promise<void>((resolve) => { releaseSteer = resolve; });
+      const { run } = await startSteerableAgy();
+      try {
+        mocks.getUserMessageHandler()!({
+          role: 'user',
+          content: { type: 'text', text: 'busy idem command' },
+          meta: { permissionMode: 'bypassPermissions' },
+        });
+        await vi.waitFor(() => expect(mocks.backendState.promptRunning).toBe(true));
+
+        const turnId = mocks.mockSession.getCurrentRootTurnId()!;
+        const steer = mocks.sessionHandlers.get('steer')!;
+        const req = { text: 'idem payload', expectedTurnId: turnId, clientMessageId: 'idem-1' };
+
+        const concurrentA = steer(req);
+        const concurrentB = steer(req);
+        await vi.waitFor(() => expect(mocks.backendState.steers).toHaveLength(1));
+
+        // Conflicting input for the in-flight ID rejects immediately.
+        await expect(steer({ text: 'conflicting payload', expectedTurnId: turnId, clientMessageId: 'idem-1' }))
+          .rejects.toThrow('cannot be reused with different input');
+
+        releaseSteer();
+        const expected = { accepted: true, turnId, clientMessageId: 'idem-1' };
+        await expect(concurrentA).resolves.toEqual(expected);
+        await expect(concurrentB).resolves.toEqual(expected);
+
+        // Post-ACK replay returns cached result without calling steerPrompt again.
+        await expect(steer(req)).resolves.toEqual(expected);
+        await expect(steer({ text: 'late conflict', expectedTurnId: turnId, clientMessageId: 'idem-1' }))
+          .rejects.toThrow('cannot be reused with different input');
+
+        releasePrompt();
+        await vi.waitFor(() => expect(protocolEnvelopes().some((e) => e.ev.t === 'turn-end' && e.turn === turnId)).toBe(true));
+
+        expect(mocks.backendState.steers).toHaveLength(1);
+        const steerEnvs = protocolEnvelopes().filter((e) => e.id === 'acp-steer:idem-1');
+        expect(steerEnvs).toHaveLength(1);
+        expect(steerEnvs[0].ev).toEqual({ t: 'text', text: 'idem payload' });
+      } finally {
+        releaseSteer();
+        releasePrompt();
+        await mocks.getKillHandler()!();
+        await run;
+      }
+    });
+
+    it('accepts pre-end steer, rejects stale expectedTurnId immediately after turn-end, and keeps subsequent turns healthy', async () => {
+      let releasePrompt!: () => void;
+      mocks.backendState.holdPrompt = new Promise<void>((resolve) => { releasePrompt = resolve; });
+      const { run } = await startSteerableAgy();
+      try {
+        mocks.getUserMessageHandler()!({
+          role: 'user',
+          content: { type: 'text', text: 'busy closing turn' },
+          meta: { permissionMode: 'bypassPermissions' },
+        });
+        await vi.waitFor(() => expect(mocks.backendState.promptRunning).toBe(true));
+
+        const turnId = mocks.mockSession.getCurrentRootTurnId()!;
+        const steer = mocks.sessionHandlers.get('steer')!;
+
+        // Pre-end window: accepted while turn is still active.
+        await expect(steer({ text: 'pre-end note', expectedTurnId: turnId, clientMessageId: 'race-pre' }))
+          .resolves.toEqual({ accepted: true, turnId, clientMessageId: 'race-pre' });
+
+        // End the turn and wait until activeRoot is cleared and turn-end is emitted.
+        releasePrompt();
+        await vi.waitFor(() => expect(protocolEnvelopes().some((e) => e.ev.t === 'turn-end' && e.turn === turnId)).toBe(true));
+        await vi.waitFor(() => expect(mocks.mockSession.getCurrentRootTurnId()).toBeUndefined());
+
+        // Post-end stale expectedTurnId: deterministically rejected with zero ghost envelope.
+        await expect(steer({ text: 'stale post-end note', expectedTurnId: turnId, clientMessageId: 'race-stale' }))
+          .rejects.toThrow('The active turn changed before steering could be applied.');
+        expect(protocolEnvelopes().some((e) => e.id === 'acp-steer:race-stale')).toBe(false);
+        expect(mocks.backendState.steers).toHaveLength(1);
+
+        // Follow-up normal turn starts with a fresh turnId and completes cleanly.
+        mocks.getUserMessageHandler()!({
+          role: 'user',
+          content: { type: 'text', text: 'follow-up liveness check' },
+          meta: { permissionMode: 'bypassPermissions' },
+        });
+        await vi.waitFor(() => expect(protocolEnvelopes().filter((e) => e.ev.t === 'turn-end')).toHaveLength(2));
+
+        const turnEnds = protocolEnvelopes().filter((e) => e.ev.t === 'turn-end');
+        expect(turnEnds[0].turn).toBe(turnId);
+        expect(turnEnds[0].ev.status).toBe('completed');
+        expect(turnEnds[1].turn).not.toBe(turnId);
+        expect(turnEnds[1].ev.status).toBe('completed');
+      } finally {
+        releasePrompt();
+        await mocks.getKillHandler()!();
+        await run;
+      }
+    });
   });
 });

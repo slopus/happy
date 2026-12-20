@@ -86,4 +86,63 @@ describe('ACP steer RPC', () => {
     await expect(handler({ text: 'two', expectedTurnId: 'turn-1', clientMessageId: 'msg-dup' }))
       .rejects.toThrow('cannot be reused');
   });
+
+  it('replays the cached acknowledgement after completion without invoking steerTurn or sendMessage again', async () => {
+    const steerTurn = vi.fn().mockResolvedValue({ turnId: 'turn-1' });
+    const sendMessage = vi.fn();
+    const handler = createAcpSteerHandler({ steerTurn, sendMessage });
+    const request = { text: 'steady note', expectedTurnId: 'turn-1', clientMessageId: 'msg-replay' };
+
+    const first = await handler(request);
+    const replay = await handler(request);
+
+    expect(first).toEqual({ accepted: true, turnId: 'turn-1', clientMessageId: 'msg-replay' });
+    expect(replay).toEqual(first);
+    expect(steerTurn).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a conflicting payload while the original clientMessageId is still in flight without disrupting it', async () => {
+    let accept!: (result: { turnId: string }) => void;
+    const steerTurn = vi.fn(() => new Promise<{ turnId: string }>((resolve) => { accept = resolve; }));
+    const sendMessage = vi.fn();
+    const handler = createAcpSteerHandler({ steerTurn, sendMessage });
+
+    const inFlight = handler({ text: 'original', expectedTurnId: 'turn-1', clientMessageId: 'msg-race-dup' });
+    await expect(handler({ text: 'different', expectedTurnId: 'turn-1', clientMessageId: 'msg-race-dup' }))
+      .rejects.toThrow('cannot be reused with different input');
+
+    accept({ turnId: 'turn-1' });
+    await expect(inFlight).resolves.toEqual({ accepted: true, turnId: 'turn-1', clientMessageId: 'msg-race-dup' });
+    expect(steerTurn).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'acp-steer:msg-race-dup',
+      ev: { t: 'text', text: 'original' },
+    }));
+  });
+
+  it('accepts consecutive distinct clientMessageId steers within the same turn in order', async () => {
+    const steerTurn = vi.fn().mockResolvedValue({ turnId: 'turn-1' });
+    const sendMessage = vi.fn();
+    const handler = createAcpSteerHandler({ steerTurn, sendMessage });
+
+    await expect(handler({ text: 'first steer', expectedTurnId: 'turn-1', clientMessageId: 'msg-seq-1' }))
+      .resolves.toEqual({ accepted: true, turnId: 'turn-1', clientMessageId: 'msg-seq-1' });
+    await expect(handler({ text: 'second steer', expectedTurnId: 'turn-1', clientMessageId: 'msg-seq-2' }))
+      .resolves.toEqual({ accepted: true, turnId: 'turn-1', clientMessageId: 'msg-seq-2' });
+
+    expect(steerTurn).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      id: 'acp-steer:msg-seq-1',
+      turn: 'turn-1',
+      ev: { t: 'text', text: 'first steer' },
+    }));
+    expect(sendMessage).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      id: 'acp-steer:msg-seq-2',
+      turn: 'turn-1',
+      ev: { t: 'text', text: 'second steer' },
+    }));
+  });
 });

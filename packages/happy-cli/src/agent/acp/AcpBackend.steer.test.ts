@@ -205,4 +205,83 @@ describe('AcpBackend mid-turn steering', () => {
     const { backend: opencode } = connectedAntigravityBackend(connection, { agentName: 'opencode', version: '1.19.5' });
     await expect(opencode.steerPrompt('logical-session', 'note')).rejects.toThrow('not supported');
   });
+
+  it('handles a closing-window steer when the steered prompt settles immediately before the prior prompt', async () => {
+    const p1 = deferred<{ stopReason: string }>();
+    const p2 = deferred<{ stopReason: string }>();
+    const connection = {
+      prompt: vi.fn()
+        .mockReturnValueOnce(p1.promise)
+        .mockReturnValueOnce(p2.promise),
+      cancel: vi.fn().mockResolvedValue(undefined),
+    };
+    const { backend } = connectedAntigravityBackend(connection);
+
+    let turnFinished = false;
+    const turn = backend.sendPrompt('logical-session', 'short closing task').then(() => {
+      turnFinished = true;
+    });
+
+    const steer = backend.steerPrompt('logical-session', 'CLOSING_TOKEN');
+    // Simulate steered prompt settling before p1 resolves (steered_settled branch).
+    p2.resolve({ stopReason: 'end_turn' });
+    await steer;
+    await Promise.resolve();
+    expect(turnFinished).toBe(false);
+
+    // Once p1 resolves, sendPrompt observes activePrompt=p2 (already resolved) and completes cleanly.
+    p1.resolve({ stopReason: 'end_turn' });
+    await turn;
+    expect(turnFinished).toBe(true);
+    expect(Reflect.get(backend, 'activePrompt')).toBeNull();
+  });
+
+  it('rejects a queued steerPrompt on steerTail when the active turn terminates before it runs', async () => {
+    const p1 = deferred<{ stopReason: string }>();
+    const p2 = deferred<{ stopReason: string }>();
+    const connection = {
+      prompt: vi.fn()
+        .mockReturnValueOnce(p1.promise)
+        .mockReturnValueOnce(p2.promise),
+      cancel: vi.fn().mockResolvedValue(undefined),
+    };
+    const { backend } = connectedAntigravityBackend(connection);
+
+    const turn = backend.sendPrompt('logical-session', 'finishing task');
+    // First steer enters run(); second steer queues behind it on steerTail.
+    const steer1 = backend.steerPrompt('logical-session', 'FIRST_CLOSING');
+    const steer2 = backend.steerPrompt('logical-session', 'QUEUED_AFTER_FAILURE');
+
+    // If p1 fails mid-handoff, steer1 clears activePrompt so the queued steer2 rejects without invoking prompt again.
+    p1.reject(new Error('turn ended unexpectedly'));
+    await expect(steer1).rejects.toThrow('turn ended unexpectedly');
+    await expect(steer2).rejects.toThrow('No active ACP turn to steer');
+    await expect(turn).rejects.toThrow('turn ended unexpectedly');
+
+    expect(connection.prompt).toHaveBeenCalledTimes(2);
+    expect(Reflect.get(backend, 'activePrompt')).toBeNull();
+  });
+
+  it('rejects steerPrompt immediately after a steered turn finishes naturally', async () => {
+    const p1 = deferred<{ stopReason: string }>();
+    const p2 = deferred<{ stopReason: string }>();
+    const connection = {
+      prompt: vi.fn()
+        .mockReturnValueOnce(p1.promise)
+        .mockReturnValueOnce(p2.promise),
+      cancel: vi.fn().mockResolvedValue(undefined),
+    };
+    const { backend } = connectedAntigravityBackend(connection);
+
+    const turn = backend.sendPrompt('logical-session', 'short task');
+    const steer = backend.steerPrompt('logical-session', 'PRE_END');
+    p1.resolve({ stopReason: 'end_turn' });
+    await steer;
+    p2.resolve({ stopReason: 'end_turn' });
+    await turn;
+
+    await expect(backend.steerPrompt('logical-session', 'POST_END')).rejects.toThrow('No active ACP turn to steer');
+    expect(connection.prompt).toHaveBeenCalledTimes(2);
+    expect(Reflect.get(backend, 'activePrompt')).toBeNull();
+  });
 });
