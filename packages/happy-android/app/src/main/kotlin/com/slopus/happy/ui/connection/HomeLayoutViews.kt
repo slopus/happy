@@ -331,7 +331,8 @@ internal fun LayoutEmptyCard(item: AgentHomeItem.LayoutEmpty, layout: HomeLayout
 /**
  * An icons widget's tiles: its entries' marks, [HomeLayoutSpec.TILE_COLUMNS]
  * to a row, in its order; an avatars widget's ([AgentHomeItem.Tiles.large]),
- * each bot's avatar over its name, [HomeLayoutSpec.AVATAR_COLUMNS] to a row.
+ * each bot's avatar over its name, [HomeLayoutSpec.AVATAR_COLUMNS] to a row,
+ * a row short of full centered.
  * Each tile is a small card of its own, [HomeLayoutSpec.tileGap] apart. A tap
  * opens the entry as its row would; a hold offers its menu, and held and
  * moved it is carried ([HomeLayout]). Every tile and the grid tell the layout
@@ -366,7 +367,10 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
             val rows = (placeables.size + columns - 1) / columns
             layout(constraints.maxWidth, (rows * height + (rows - 1).coerceAtLeast(0) * gap).coerceAtLeast(0)) {
                 placeables.forEachIndexed { index, placeable ->
-                    placeable.place((index % columns) * (width + gap), (index / columns) * (height + gap))
+                    // Large tiles center a row short of full, as desktop does.
+                    val inRow = if (large) minOf(columns, placeables.size - index / columns * columns) else columns
+                    val offset = (columns - inRow) * (width + gap) / 2
+                    placeable.place(offset + (index % columns) * (width + gap), (index / columns) * (height + gap))
                 }
             }
         }

@@ -10,7 +10,7 @@ import CoreGraphics
 ///
 /// An avatars widget's tiles are the same grid drawn large (`Grid.avatars`,
 /// desktop's `SidebarAvatarGrid`): three to a line, each its bot's picture
-/// over its name.
+/// over its name. A line short of three stands centred, as on desktop.
 public enum SidebarTilesLayout {
     public static let columns = 4
     /// Between two tiles, across and down; and between a grid and the card
@@ -27,11 +27,13 @@ public enum SidebarTilesLayout {
         public var columns: Int
         public var tileHeight: CGFloat
         public var radius: CGFloat
+        /// A last line short of `columns` tiles stands centred across.
+        public var centersShortLine = false
 
         /// An icons widget's.
         public static let icons = Grid(columns: SidebarTilesLayout.columns, tileHeight: SidebarTilesLayout.tileHeight, radius: SidebarTilesLayout.radius)
         /// An avatars widget's: the bot's picture over one line of its name.
-        public static let avatars = Grid(columns: 3, tileHeight: Avatar.top + Avatar.picture + Avatar.nameGap + Avatar.nameLine + Avatar.bottom, radius: Avatar.radius)
+        public static let avatars = Grid(columns: 3, tileHeight: Avatar.top + Avatar.picture + Avatar.nameGap + Avatar.nameLine + Avatar.bottom, radius: Avatar.radius, centersShortLine: true)
     }
 
     /// An avatars widget's tile (desktop's `.sidebar-avatar-tile`): its
@@ -68,8 +70,10 @@ public enum SidebarTilesLayout {
         let width = max(0, (box.width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         return (0..<max(0, count)).map { index in
             let column = CGFloat(index % columns), line = CGFloat(index / columns)
-            let x = pixel(box.minX + column * (width + gap))
-            let right = pixel(box.minX + column * (width + gap) + width)
+            let inLine = grid.centersShortLine ? min(columns, count - index / columns * columns) : columns
+            let left = box.minX + CGFloat(columns - inLine) * (width + gap) / 2 + column * (width + gap)
+            let x = pixel(left)
+            let right = pixel(left + width)
             return CGRect(x: x, y: box.minY + line * (grid.tileHeight + gap), width: right - x, height: grid.tileHeight)
         }
     }
