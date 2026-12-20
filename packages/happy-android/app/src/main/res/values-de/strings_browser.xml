@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_browser.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="browser_stop">Stopp</string>
+    <string name="browser_try_again">Erneut versuchen</string>
+    <string name="browser_problem_offline_title">Du bist offline</string>
+    <string name="browser_problem_offline_message">Dieses Handy ist nicht mit dem Internet verbunden. Seiten öffnen sich, sobald es verbunden ist.</string>
+    <string name="browser_problem_unreachable_title">%1$s nicht erreichbar</string>
+    <string name="browser_problem_unreachable_message">Seiten werden über %1$s geöffnet, aber es kommt keine Antwort. Stelle sicher, dass das Gerät wach ist und Happy dort läuft.</string>
+    <string name="browser_problem_unavailable_title">Seite kann nicht geöffnet werden</string>
+    <string name="browser_problem_unavailable_message">Seiten werden über einen Computer mit Happy Agent geöffnet, und es gibt keine Verbindung, über die sich diese öffnen lässt.</string>
+    <string name="browser_problem_live_unavailable_title">Computer der Seite nicht verfügbar</string>
+    <string name="browser_problem_live_unavailable_message">Diese Seite läuft auf dem Computer, auf dem der Agent arbeitet, der sie geteilt hat. Dieser Computer ist gerade nicht verfügbar, oder die Seite wird nicht mehr geteilt.</string>
+    <string name="browser_problem_compute_disconnected_title">Computer getrennt</string>
+    <string name="browser_problem_compute_disconnected_message">Der Computer, auf dem dieser Agent arbeitet, wurde getrennt. Die Seite öffnet sich wieder, sobald er zurück ist.</string>
+    <string name="browser_problem_host_not_found_title">Server nicht gefunden</string>
+    <string name="browser_problem_host_not_found_message">%1$s konnte „%2$s“ nicht finden. Prüfe die Adresse.</string>
+    <string name="browser_problem_host_not_found_message_no_host">%1$s konnte den Server nicht finden. Prüfe die Adresse.</string>
+    <string name="browser_problem_server_title">Server antwortet nicht</string>
+    <string name="browser_problem_server_message">Der Server auf deinem Computer unter „%1$s“ antwortet nicht. Stelle sicher, dass er läuft, und versuche es dann erneut.</string>
+    <string name="browser_problem_server_message_no_host">Der Server auf deinem Computer antwortet nicht. Stelle sicher, dass er läuft, und versuche es dann erneut.</string>
+    <string name="browser_problem_timed_out_title">Zeitüberschreitung</string>
+    <string name="browser_problem_timed_out_message">„%1$s“ hat nicht rechtzeitig geantwortet.</string>
+    <string name="browser_problem_timed_out_message_no_host">Der Server hat nicht rechtzeitig geantwortet.</string>
+    <string name="browser_problem_insecure_title">Keine sichere Verbindung</string>
+    <string name="browser_problem_insecure_message">Es konnte keine sichere Verbindung zu „%1$s“ hergestellt werden.</string>
+    <string name="browser_problem_insecure_message_no_host">Es konnte keine sichere Verbindung zum Server hergestellt werden.</string>
+    <string name="browser_problem_cleartext_message">Android öffnet unverschlüsselte http://-Seiten nur von localhost. Öffne „%1$s“ stattdessen mit https://.</string>
+    <string name="browser_problem_cleartext_message_no_host">Android öffnet unverschlüsselte http://-Seiten nur von localhost. Verwende stattdessen eine https://-Adresse.</string>
+    <string name="browser_problem_http_title">Seitenfehler %1$d</string>
+    <string name="browser_problem_http_message">Der Server hat mit „%1$s“ geantwortet, ohne etwas anzuzeigen.</string>
+    <string name="browser_problem_http_message_no_reason">Der Server hat mit einem Fehler geantwortet, ohne etwas anzuzeigen.</string>
+    <string name="browser_problem_crashed_title">Seite funktioniert nicht mehr</string>
+    <string name="browser_problem_crashed_message">Beim Laden trat wiederholt ein Problem auf. Versuche, die Seite erneut zu öffnen.</string>
+    <string name="browser_problem_unsupported_title">Link kann nicht geöffnet werden</string>
+    <string name="browser_problem_unsupported_message">Keine App auf diesem Handy öffnet „%1$s:“-Links.</string>
+    <string name="browser_problem_unsupported_message_no_scheme">Keine App auf diesem Handy öffnet diesen Link.</string>
+    <string name="browser_allow">Erlauben</string>
+    <string name="browser_dont_allow">Nicht erlauben</string>
+    <string name="browser_permission_camera">„%1$s“ den Zugriff auf deine Kamera erlauben?</string>
+    <string name="browser_permission_microphone">„%1$s“ den Zugriff auf dein Mikrofon erlauben?</string>
+    <string name="browser_permission_camera_microphone">„%1$s“ den Zugriff auf deine Kamera und dein Mikrofon erlauben?</string>
+    <string name="browser_permission_message">„%1$s“ kann den Zugriff nur nutzen, solange diese Seite geöffnet ist.</string>
+</resources>

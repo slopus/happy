@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_chat.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="chat_send_failed">Nachricht konnte nicht gesendet werden.</string>
+    <string name="chat_no_messages">Noch keine Nachrichten</string>
+    <string name="chat_created">Erstellt %1$s</string>
+    <string name="chat_permissions_in_terminal">Berechtigungen werden nur im Terminal angezeigt. Setze zurück oder sende eine Nachricht, um sie in der App zu steuern.</string>
+    <string name="chat_stop">Stopp</string>
+    <string name="chat_send">Senden</string>
+    <string name="chat_markdown_image">Markdown-Bild</string>
+    <string name="chat_remove_image">%1$s entfernen</string>
+    <string name="chat_add_photo">Foto hinzufügen</string>
+    <string name="diff_badge_new">NEU</string>
+    <string name="diff_badge_deleted">GELÖSCHT</string>
+    <string name="diff_badge_renamed">UMBENANNT</string>
+    <string name="files_no_session_path">Kein Sitzungspfad</string>
+    <string name="files_outside_root">Die Datei liegt außerhalb des Sitzungsverzeichnisses.</string>
+    <string name="files_decode_failed">Datei konnte nicht dekodiert werden</string>
+    <string name="files_diff_failed">Diff konnte nicht abgerufen werden</string>
+    <string name="files_load_failed">Datei konnte nicht geladen werden</string>
+    <string name="files_contents_match">Der Dateiinhalt stimmt mit der Vergleichsbasis überein.</string>
+    <string name="files_truncated">%1$s von %2$s geänderten Dateien werden angezeigt. Öffne den Arbeitsbereich auf deinem Computer, um die vollständige Liste zu sehen.</string>
+    <string name="files_counts_approximate">Die Anzahl der Änderungen ist für diesen Arbeitsbereich ungefähr.</string>
+    <string name="files_conflicted">Dieser Arbeitsbereich hat ungelöste Merge-Konflikte.</string>
+    <string name="files_changes_failed">Änderungen konnten nicht von Happy Agent geladen werden.</string>
+    <string name="files_file_failed">Diese Datei konnte nicht geladen werden. Lade die Änderungen neu, um es erneut zu versuchen.</string>
+    <string name="files_update_agent">Aktualisiere Happy Agent auf deinem Computer, um Änderungen in dieser Sitzung zu sehen.</string>
+    <string name="files_no_comparison">Für diesen Arbeitsbereich ist kein Vergleich mit origin/main verfügbar.</string>
+    <string name="files_no_details">Für diesen Vergleich sind keine Dateidetails verfügbar.</string>
+    <string name="link_status_updating">wird aktualisiert…</string>
+    <string name="link_status_connecting">verbindet…</string>
+    <string name="link_status_waiting_for_network">wartet auf Netzwerk…</string>
+    <string name="link_status_restarting">Agent startet neu…</string>
+    <string name="message_select">Auswählen</string>
+</resources>

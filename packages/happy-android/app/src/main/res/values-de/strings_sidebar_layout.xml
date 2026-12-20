@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_sidebar_layout.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="sidebar_layout_pin_icon">Als Symbol anheften</string>
+    <string name="sidebar_layout_remove">Aus Seitenleiste entfernen</string>
+    <string name="sidebar_layout_rename_space">Space umbenennen</string>
+    <string name="sidebar_layout_space_name">Name des Space</string>
+    <string name="sidebar_layout_add_list">Angeheftete Liste hinzufügen</string>
+    <string name="sidebar_layout_add_icons">Angeheftete Symbole hinzufügen</string>
+    <string name="sidebar_layout_delete_space">Space löschen</string>
+    <string name="sidebar_layout_new_space">Neuer Space</string>
+    <string name="sidebar_layout_space_default">Space %1$d</string>
+    <string name="sidebar_layout_remove_list">Angeheftete Liste entfernen</string>
+    <string name="sidebar_layout_remove_icons">Angeheftete Symbole entfernen</string>
+    <string name="sidebar_layout_empty_list">Halte eine Zeile gedrückt und zieh sie hierher, um sie anzuheften</string>
+    <string name="sidebar_layout_empty_icons">Hierher ziehen, um als Symbole anzuheften</string>
+    <string name="sidebar_layout_failed">Seitenleiste konnte nicht geändert werden</string>
+    <string name="sidebar_layout_removed">Aus Seitenleiste entfernt</string>
+    <string name="sidebar_layout_undo">Rückgängig</string>
+    <string name="sidebar_layout_new">Neu</string>
+    <string name="sidebar_layout_space_options">Optionen für %1$s</string>
+    <string name="sidebar_layout_spaces">Spaces</string>
+</resources>
