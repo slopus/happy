@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_member_profile.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="member_profile_tasks">작업</string>
+    <string name="member_profile_active_tasks">진행 중인 작업</string>
+    <string name="member_profile_active_days">활동일(최근 30일)</string>
+    <string name="member_profile_last_active">마지막 활동</string>
+    <string name="member_profile_usage">사용량</string>
+    <string name="member_profile_tokens">토큰</string>
+    <string name="member_profile_window_hour">지난 1시간</string>
+    <string name="member_profile_window_day">지난 1일</string>
+    <string name="member_profile_window_week">지난 1주</string>
+    <string name="member_profile_window_month">지난 1개월</string>
+    <string name="member_profile_recent">최근 활동</string>
+    <string name="member_profile_no_tasks">아직 작업이 없습니다</string>
+    <string name="member_profile_unknown">이 사람은 이 서버에 없습니다.</string>
+    <string name="member_profile_archived">보관됨</string>
+    <string name="agent_search_people">사람</string>
+</resources>

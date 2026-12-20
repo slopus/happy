@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_team_activity.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="team_activity_this_week">이번 주</string>
+    <string name="team_activity_active_days">활동일</string>
+    <string name="team_activity_active_this_week">이번 주 활동</string>
+    <string name="team_activity_of">%1$s/%2$s</string>
+    <string name="team_activity_everyone">모든 사람</string>
+    <string name="team_activity_messages">메시지</string>
+    <string name="team_activity_empty_title">아직 활동이 없습니다</string>
+    <string name="team_activity_empty_detail">팀원이 에이전트와 대화한 날마다 여기에 표시됩니다.</string>
+    <string name="team_activity_failed">팀 활동을 불러오지 못했습니다.</string>
+    <string name="team_activity_day">%1$s · %2$s: %3$s</string>
+</resources>

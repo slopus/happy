@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_tablet.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="tablet_install_description">연결하려면 컴퓨터에 Happy를 설치하고 실행하세요.</string>
+</resources>
