@@ -2680,6 +2680,10 @@
     "t": "Use ${name}",
     "note": "The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried."
   },
+  "native.cloudOnboardingChat.continueAction": {
+    "t": "Continue",
+    "note": "Under options that are ticked several at a time: sends those ticked."
+  },
   "native.cloudOnboardingChat.tryAgain": {
     "t": "Try again",
     "note": "The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried."

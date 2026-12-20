@@ -2698,6 +2698,7 @@ extension FrenchText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "Utiliser \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "Continuer" }
     public var native_cloudOnboardingChat_tryAgain: String { "Réessayer" }
     public var native_cloudOnboardingChat_listedTitle: String { "Nouveau serveur" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "Terminer la configuration" }

@@ -1268,6 +1268,7 @@
   "native.cloudOnboardingChat.send": "Senden",
   "native.cloudOnboardingChat.complete": "Abschließen",
   "native.cloudOnboardingChat.useTheme": "${name} verwenden",
+  "native.cloudOnboardingChat.continueAction": "Weiter",
   "native.cloudOnboardingChat.tryAgain": "Erneut versuchen",
   "native.cloudOnboardingChat.listedTitle": "Neuer Server",
   "native.cloudOnboardingChat.listedSubtitle": "Einrichtung abschließen",

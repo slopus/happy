@@ -1294,6 +1294,7 @@
   "native.cloudOnboardingChat.send": "Envoyer",
   "native.cloudOnboardingChat.complete": "Terminer",
   "native.cloudOnboardingChat.useTheme": "Utiliser ${name}",
+  "native.cloudOnboardingChat.continueAction": "Continuer",
   "native.cloudOnboardingChat.tryAgain": "Réessayer",
   "native.cloudOnboardingChat.listedTitle": "Nouveau serveur",
   "native.cloudOnboardingChat.listedSubtitle": "Terminer la configuration",

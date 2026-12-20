@@ -1307,6 +1307,7 @@
   "native.cloudOnboardingChat.send": "Отправить",
   "native.cloudOnboardingChat.complete": "Завершить",
   "native.cloudOnboardingChat.useTheme": "Использовать ${name}",
+  "native.cloudOnboardingChat.continueAction": "Продолжить",
   "native.cloudOnboardingChat.tryAgain": "Повторить",
   "native.cloudOnboardingChat.listedTitle": "Новый сервер",
   "native.cloudOnboardingChat.listedSubtitle": "Завершите настройку",

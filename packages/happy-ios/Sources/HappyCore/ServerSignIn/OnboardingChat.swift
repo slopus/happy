@@ -19,6 +19,12 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     public var text: String
     /// The option a person's item picked.
     public var optionId: String?
+    /// The options a person's item ticked, where the input took several
+    /// (`multiple`); its text is their labels.
+    public var optionIds: [String]?
+    /// What an agent's item shows under its words: pictures and recordings
+    /// inline, links and files as rows that open in the app.
+    public var attachments: [OnboardingChatAttachment] = []
     /// The agent item a person's item answered; nil from a server that
     /// doesn't say yet.
     public var replyTo: String?
@@ -32,14 +38,15 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     public var offersFocus: String?
     public var createdAt: String
 
-    public init(id: String, role: Role, text: String, optionId: String? = nil, replyTo: String? = nil, step: OnboardingStepResult? = nil,
-                offersStep: String? = nil, offersFocus: String? = nil, createdAt: String = "") {
-        self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.replyTo = replyTo; self.createdAt = createdAt
-        self.step = step; self.offersStep = offersStep; self.offersFocus = offersFocus
+    public init(id: String, role: Role, text: String, optionId: String? = nil, optionIds: [String]? = nil, replyTo: String? = nil, step: OnboardingStepResult? = nil,
+                offersStep: String? = nil, offersFocus: String? = nil, attachments: [OnboardingChatAttachment] = [], createdAt: String = "") {
+        self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.optionIds = optionIds; self.replyTo = replyTo; self.createdAt = createdAt
+        self.step = step; self.offersStep = offersStep; self.offersFocus = offersFocus; self.attachments = attachments
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, role, text, optionId = "option_id", replyTo = "reply_to", createdAt = "created_at", step, offersStep = "offers_step", offersFocus = "offers_focus"
+        case id, role, text, optionId = "option_id", optionIds = "option_ids", replyTo = "reply_to", createdAt = "created_at", step,
+             offersStep = "offers_step", offersFocus = "offers_focus", attachments
     }
 
     /// A step this build can't read (an outcome it doesn't know) is left
@@ -50,11 +57,136 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
         role = try c.decode(Role.self, forKey: .role)
         text = try c.decode(String.self, forKey: .text)
         optionId = try c.decodeIfPresent(String.self, forKey: .optionId)
+        optionIds = (try? c.decodeIfPresent([String].self, forKey: .optionIds)) ?? nil
         replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
         step = try? c.decodeIfPresent(OnboardingStepResult.self, forKey: .step)
         offersStep = (try? c.decodeIfPresent(String.self, forKey: .offersStep)).flatMap { $0.isEmpty ? nil : $0 }
         offersFocus = offersStep == nil ? nil : try? c.decodeIfPresent(String.self, forKey: .offersFocus)
+        // Each one read on its own: one this build can't show is left out.
+        let listed = ((try? c.decodeIfPresent([Lossy<OnboardingChatAttachment>].self, forKey: .attachments)) ?? nil) ?? []
+        attachments = listed.compactMap(\.value)
         createdAt = try c.decode(String.self, forKey: .createdAt)
+    }
+}
+
+/// A picture, wherever the chat shows one: under an agent's words, on an
+/// option's tile, as the Chief of Staff's face. One kind of picture for all
+/// of them (Steve, 2026-12-20: "no dedicated generated image since it is
+/// just image"): its bytes are at an https address, or in the chat's own
+/// media by their SHA-256, read with the chat's sign-in
+/// (`OnboardingChatAPI.onboardingChatMedia`).
+public struct OnboardingChatImage: Codable, Hashable, Sendable {
+    public enum Source: Hashable, Sendable {
+        case url(URL)
+        /// The SHA-256 of the bytes, in lowercase hex.
+        case media(String)
+    }
+
+    public var source: Source
+    public var mime: String?
+    /// Its pixels, where the server says them.
+    public var width: Double?
+    public var height: Double?
+
+    public init(_ source: Source, mime: String? = nil, width: Double? = nil, height: Double? = nil) {
+        self.source = source; self.mime = mime; self.width = width; self.height = height
+    }
+
+    private enum CodingKeys: String, CodingKey { case url, media, mime, width, height }
+
+    /// `{media, mime, width?, height?}` or `{url}`; an address that isn't
+    /// https, or longer than 2048 bytes, isn't one.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let digest = try c.decodeIfPresent(String.self, forKey: .media), Self.isDigest(digest) {
+            source = .media(digest.lowercased())
+        } else if let url = Self.web(try c.decodeIfPresent(String.self, forKey: .url)) {
+            source = .url(url)
+        } else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "an image is a url or media"))
+        }
+        mime = try? c.decodeIfPresent(String.self, forKey: .mime)
+        width = (try? c.decodeIfPresent(Double.self, forKey: .width)).flatMap { $0 }.flatMap { $0 > 0 ? $0 : nil }
+        height = (try? c.decodeIfPresent(Double.self, forKey: .height)).flatMap { $0 }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch source {
+        case .url(let url): try c.encode(url.absoluteString, forKey: .url)
+        case .media(let digest): try c.encode(digest, forKey: .media)
+        }
+        try c.encodeIfPresent(mime, forKey: .mime)
+        try c.encodeIfPresent(width, forKey: .width)
+        try c.encodeIfPresent(height, forKey: .height)
+    }
+
+    static func isDigest(_ text: String) -> Bool {
+        text.utf8.count == 64 && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) || (65...70).contains($0) }
+    }
+
+    /// An https address of at most 2048 bytes, as the chat allows any.
+    static func web(_ text: String?) -> URL? {
+        guard let text, text.utf8.count <= 2048, let url = URL(string: text), url.scheme?.lowercased() == "https", url.host?.isEmpty == false else { return nil }
+        return url
+    }
+}
+
+/// What an agent's message shows under its words.
+public enum OnboardingChatAttachment: Codable, Equatable, Sendable {
+    /// Inline, as the app's other chats show a picture; tapped, full screen.
+    case image(OnboardingChatImage)
+    /// Inline, its first frame under a play button; tapped, it plays.
+    case video(URL, title: String?)
+    /// A row that opens the page in the app, never outside it.
+    case link(URL, title: String?)
+    /// A row that opens the file in the app's preview.
+    case file(URL, title: String?)
+
+    private enum CodingKeys: String, CodingKey { case kind, url, title }
+
+    /// A kind this build doesn't know, or one without an https address
+    /// where it needs one, isn't read (and is left out of the message).
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(String.self, forKey: .kind)
+        if kind == "image" {
+            self = .image(try OnboardingChatImage(from: decoder))
+            return
+        }
+        guard let url = OnboardingChatImage.web(try c.decodeIfPresent(String.self, forKey: .url)) else {
+            throw DecodingError.dataCorruptedError(forKey: .url, in: c, debugDescription: "an https url")
+        }
+        let title = (try? c.decodeIfPresent(String.self, forKey: .title)).flatMap { $0 }.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        switch kind {
+        case "video": self = .video(url, title: title)
+        case "link": self = .link(url, title: title)
+        case "file": self = .file(url, title: title)
+        default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown kind \(kind)")
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .image(let image):
+            try image.encode(to: encoder)
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode("image", forKey: .kind)
+        case .video(let url, let title), .link(let url, let title), .file(let url, let title):
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            let kind = if case .video = self { "video" } else if case .link = self { "link" } else { "file" }
+            try c.encode(kind, forKey: .kind)
+            try c.encode(url.absoluteString, forKey: .url)
+            try c.encodeIfPresent(title, forKey: .title)
+        }
+    }
+
+    /// A picture or a recording: shown inline.
+    public var isVisual: Bool {
+        switch self {
+        case .image, .video: true
+        case .link, .file: false
+        }
     }
 }
 
@@ -91,7 +223,20 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
     public struct Option: Codable, Equatable, Sendable, Identifiable {
         public var id: String
         public var label: String
-        public init(id: String, label: String) { self.id = id; self.label = label }
+        /// Shown as a tile with its label under it (the Chief of Staff's
+        /// face to pick, say); nil: a pill.
+        public var image: OnboardingChatImage?
+        public init(id: String, label: String, image: OnboardingChatImage? = nil) { self.id = id; self.label = label; self.image = image }
+
+        private enum CodingKeys: String, CodingKey { case id, label, image }
+
+        /// A picture this build can't read leaves the option a pill.
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            label = try c.decode(String.self, forKey: .label)
+            image = (try? c.decodeIfPresent(OnboardingChatImage.self, forKey: .image)) ?? nil
+        }
     }
 
     /// No input at all: hidden, not disabled.
@@ -99,7 +244,8 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
     case text(placeholder: String?)
     /// Options to tap. Where the server also takes words for them
     /// (`text_open`, the input's `text`), `placeholder` is the text bar's.
-    case options([Option], placeholder: String? = nil)
+    /// `multiple`: one or more are ticked, then Continue sends them.
+    case options([Option], placeholder: String? = nil, multiple: Bool = false)
     /// One setup step's card, under the agent's words; `focus` narrows a
     /// `plugins` card to one plugin.
     case step(id: String, focus: String?)
@@ -135,7 +281,7 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
         public static let standard = [Look(id: "system", label: "System"), Look(id: "light", label: "Light"), Look(id: "dark", label: "Dark")]
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, placeholder, options, step, focus, themes, text }
+    private enum CodingKeys: String, CodingKey { case kind, placeholder, options, step, focus, themes, text, multiple }
     private struct Words: Decodable { var placeholder: String? }
 
     public init(from decoder: any Decoder) throws {
@@ -144,7 +290,8 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
         case "text": self = .text(placeholder: try container.decodeIfPresent(String.self, forKey: .placeholder))
         case "options":
             let words = (try? container.decodeIfPresent(Words.self, forKey: .text)) ?? nil
-            self = .options(try container.decode([Option].self, forKey: .options), placeholder: words?.placeholder)
+            let multiple = ((try? container.decodeIfPresent(Bool.self, forKey: .multiple)) ?? nil) ?? false
+            self = .options(try container.decode([Option].self, forKey: .options), placeholder: words?.placeholder, multiple: multiple)
         case "step":
             guard let id = try? container.decodeIfPresent(String.self, forKey: .step), !id.isEmpty else { self = .none; return }
             self = .step(id: id, focus: try? container.decodeIfPresent(String.self, forKey: .focus))
@@ -231,15 +378,19 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     }
 }
 
-/// What the person sends: their words, or an option picked.
+/// What the person sends: their words, an option picked, or the options
+/// ticked where the input takes several (in the options' order).
 public enum OnboardingChatReply: Codable, Equatable, Sendable {
     case text(String)
     case option(OnboardingChatInput.Option)
+    case options([OnboardingChatInput.Option])
 
+    /// As the server writes the person's item: a pick's label, the ticks' joined.
     public var text: String {
         switch self {
         case .text(let text): text
         case .option(let option): option.label
+        case .options(let options): options.map(\.label).joined(separator: ", ")
         }
     }
 }
@@ -278,6 +429,9 @@ public protocol OnboardingChatAPI: Sendable {
     /// `POST …/complete`: the server under its real name; the same again
     /// when repeated.
     func completeOnboardingChat(_ server: String) async throws -> CloudServer
+    /// `GET …/media/{sha256}`: the bytes of a picture the chat shows by its
+    /// digest (`OnboardingChatImage.Source.media`), only the chat's own.
+    func onboardingChatMedia(_ server: String, digest: String) async throws -> Data
 }
 
 extension CloudAccount: OnboardingChatAPI {
@@ -295,12 +449,12 @@ extension CloudAccount: OnboardingChatAPI {
     }
 
     public func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
-        var body = ["reply_to": replyTo]
-        switch reply {
-        case .text(let text): body["text"] = text
-        case .option(let option): body["option_id"] = option.id
-        }
-        return try await chatCall("POST", Self.chatPath(server) + "/messages", body: try JSONEncoder().encode(body), as: OnboardingChatRead.self)
+        try await chatCall("POST", Self.chatPath(server) + "/messages", body: try JSONEncoder().encode(OnboardingChatAnswerBody(replyTo: replyTo, reply: reply)), as: OnboardingChatRead.self)
+    }
+
+    public func onboardingChatMedia(_ server: String, digest: String) async throws -> Data {
+        let path = Self.chatPath(server) + "/media/" + (digest.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? digest)
+        return try await send("GET", url: URL(string: HappyCloud.api + path)!, accept: "*/*", refuse: { Self.chatRefusal($0) }).body
     }
 
     public func completeOnboardingChat(_ server: String) async throws -> CloudServer {
@@ -336,6 +490,25 @@ extension CloudAccount: OnboardingChatAPI {
         default: return refusal(response)
         }
     }
+}
+
+/// `POST …/messages`'s body: exactly one of `text`, `option_id` or `option_ids`.
+struct OnboardingChatAnswerBody: Encodable, Equatable {
+    var replyTo: String
+    var text: String?
+    var optionId: String?
+    var optionIds: [String]?
+
+    init(replyTo: String, reply: OnboardingChatReply) {
+        self.replyTo = replyTo
+        switch reply {
+        case .text(let text): self.text = text
+        case .option(let option): optionId = option.id
+        case .options(let options): optionIds = options.map(\.id)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", text, optionId = "option_id", optionIds = "option_ids" }
 }
 
 /// The answer on its way, kept on the phone until the server has said what
@@ -491,7 +664,7 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// The text bar's placeholder, as the input shown gives one.
     public var textPlaceholder: String? {
         switch shownInput {
-        case .text(let placeholder), .options(_, let placeholder): placeholder
+        case .text(let placeholder), .options(_, let placeholder, _): placeholder
         default: nil
         }
     }
@@ -603,7 +776,7 @@ public actor OnboardingChat {
         switch reply {
         case .text: target = state.textReplyTo
         // A look picked answers as an option does.
-        case .option: target = state.status == .waiting ? state.awaiting : nil
+        case .option, .options: target = state.status == .waiting ? state.awaiting : nil
         }
         guard let awaiting = target else { return }
         let pending = OnboardingChatPendingStore.Pending(replyTo: awaiting, reply: reply)

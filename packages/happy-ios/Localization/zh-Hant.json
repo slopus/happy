@@ -1253,6 +1253,7 @@
   "native.cloudOnboardingChat.send": "傳送",
   "native.cloudOnboardingChat.complete": "完成",
   "native.cloudOnboardingChat.useTheme": "使用 ${name}",
+  "native.cloudOnboardingChat.continueAction": "繼續",
   "native.cloudOnboardingChat.tryAgain": "再試一次",
   "native.cloudOnboardingChat.listedTitle": "新伺服器",
   "native.cloudOnboardingChat.listedSubtitle": "完成設定",

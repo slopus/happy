@@ -13,6 +13,8 @@ extension Strings {
         /// The theme picker's pill, naming the look tried.
         static func useTheme(_ name: String) -> String { L.native_cloudOnboardingChat_useTheme(name: name) }
         static var tryAgain: String { L.native_cloudOnboardingChat_tryAgain }
+        /// Under options ticked several at a time: sends those ticked.
+        static var continueAction: String { L.native_cloudOnboardingChat_continueAction }
         /// A server in Your servers whose chat is still open.
         static var listedTitle: String { L.native_cloudOnboardingChat_listedTitle }
         static var listedSubtitle: String { L.native_cloudOnboardingChat_listedSubtitle }

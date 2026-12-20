@@ -2698,6 +2698,7 @@ extension TraditionalChineseText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "使用 \(name)"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "繼續" }
     public var native_cloudOnboardingChat_tryAgain: String { "再試一次" }
     public var native_cloudOnboardingChat_listedTitle: String { "新伺服器" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "完成設定" }

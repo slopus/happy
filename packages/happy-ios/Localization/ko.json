@@ -1253,6 +1253,7 @@
   "native.cloudOnboardingChat.send": "보내기",
   "native.cloudOnboardingChat.complete": "완료",
   "native.cloudOnboardingChat.useTheme": "${name} 사용",
+  "native.cloudOnboardingChat.continueAction": "계속",
   "native.cloudOnboardingChat.tryAgain": "다시 시도",
   "native.cloudOnboardingChat.listedTitle": "새 서버",
   "native.cloudOnboardingChat.listedSubtitle": "설정 마무리하기",

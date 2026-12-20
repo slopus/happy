@@ -1300,6 +1300,7 @@
   "native.cloudOnboardingChat.send": "Wyślij",
   "native.cloudOnboardingChat.complete": "Gotowe",
   "native.cloudOnboardingChat.useTheme": "Użyj: ${name}",
+  "native.cloudOnboardingChat.continueAction": "Dalej",
   "native.cloudOnboardingChat.tryAgain": "Spróbuj ponownie",
   "native.cloudOnboardingChat.listedTitle": "Nowy serwer",
   "native.cloudOnboardingChat.listedSubtitle": "Dokończ konfigurację",

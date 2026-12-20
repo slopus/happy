@@ -2698,6 +2698,7 @@ extension KoreanText {
     public func native_cloudOnboardingChat_useTheme(name: String) -> String {
         "\(name) 사용"
     }
+    public var native_cloudOnboardingChat_continueAction: String { "계속" }
     public var native_cloudOnboardingChat_tryAgain: String { "다시 시도" }
     public var native_cloudOnboardingChat_listedTitle: String { "새 서버" }
     public var native_cloudOnboardingChat_listedSubtitle: String { "설정 마무리하기" }
