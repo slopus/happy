@@ -74,4 +74,59 @@ class OnboardingChatContractTest {
         assertNull(ChatAvatar.from("robot"))
         assertEquals(ChatAvatar.Happy, chat(""""input":null,"avatar":"happy"""").avatar)
     }
+
+    @Test fun aMultipleInputIsTickedTogetherAndItsItemSaysWhichOnes() {
+        val read = chat(
+            """"input":{"kind":"options","multiple":true,"options":[{"id":"a","label":"Research"},{"id":"b","label":"Code"}],"text":{}},"text_open":true""",
+            """{"id":"u1","role":"user","text":"Research, Code","option_ids":["a","b"],"reply_to":"a0","created_at":"t"}""",
+        )
+        assertEquals(ChatInput.Options(listOf(ChatOption("a", "Research"), ChatOption("b", "Code")), multiple = true), read.input)
+        assertEquals(listOf("a", "b"), read.items.single().optionIds)
+        assertNull(read.items.single().optionId)
+        // Without it, one pick as before.
+        assertFalse((chat(""""input":{"kind":"options","options":[{"id":"a","label":"Research"}]}""").input as ChatInput.Options).multiple)
+    }
+
+    @Test fun anOptionMayHaveAPictureByUrlOrByTheChatsOwnMedia() {
+        val digest = "ab".repeat(32)
+        val read = chat(
+            """"input":{"kind":"options","options":[
+                {"id":"a1","label":"Calm","image":{"media":"$digest","mime":"image/png","width":1024,"height":1024}},
+                {"id":"a2","label":"Bright","image":{"url":"https://cdn.example.com/a2.png"}},
+                {"id":"bad","label":"Odd","image":{"url":"http://example.com/x.png"}},
+                {"id":"again","label":"Try again"}]}""",
+        )
+        val options = (read.input as ChatInput.Options).options
+        assertEquals(ChatImage(null, digest, "image/png", 1024, 1024), options[0].image)
+        assertEquals(ChatImage("https://cdn.example.com/a2.png", null), options[1].image)
+        // A picture this app can't read leaves a plain option; a plain one stays plain.
+        assertNull(options[2].image)
+        assertNull(options[3].image)
+        assertEquals("onboarding-chat/media/$digest", options[0].image?.key)
+    }
+
+    @Test fun anAgentItemsAttachmentsAreReadAndWhatCannotBeShownIsLeftOut() {
+        val digest = "0f".repeat(32)
+        val read = chat(
+            """"input":null""",
+            """{"id":"a1","role":"agent","text":"Done.","created_at":"t","attachments":[
+                {"kind":"image","media":"$digest","mime":"image/png","width":512,"height":512},
+                {"kind":"video","url":"https://cdn.example.com/tour.mp4","title":"A tour"},
+                {"kind":"link","url":"https://happy.engineering/terms","title":"Terms of use\nand more"},
+                {"kind":"file","url":"https://happy.engineering/terms.pdf","title":"Terms of use (PDF)"},
+                {"kind":"link","url":"javascript:alert(1)"},
+                {"kind":"image","media":"not-a-digest"},
+                {"kind":"audio","url":"https://cdn.example.com/a.mp3"}]}""",
+        )
+        assertEquals(
+            listOf(
+                ChatAttachment.Image(ChatImage(null, digest, "image/png", 512, 512)),
+                ChatAttachment.Video(ChatImage("https://cdn.example.com/tour.mp4", null), "A tour"),
+                // One line of a title.
+                ChatAttachment.Link("https://happy.engineering/terms", "Terms of use"),
+                ChatAttachment.Link("https://happy.engineering/terms.pdf", "Terms of use (PDF)", file = true),
+            ),
+            read.items.single().attachments,
+        )
+    }
 }

@@ -162,7 +162,7 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
     }
 
     override fun save(server: String, pending: PendingChatMessage) {
-        val fields = mutableMapOf("reply_to" to JsonPrimitive(pending.replyTo), "label" to JsonPrimitive(pending.label))
+        val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("reply_to" to JsonPrimitive(pending.replyTo), "label" to JsonPrimitive(pending.label))
         when (val message = pending.message) {
             is ChatMessage.Text -> fields["text"] = JsonPrimitive(message.text)
             is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
