@@ -56,4 +56,6 @@
     <string name="mode_name_default">Par défaut</string>
     <string name="mode_name_workspace">Espace de travail</string>
     <string name="mode_name_read">Lecture</string>
+    <string name="effort_picker_xhigh">Très élevé</string>
+    <string name="effort_picker_max">Maximum</string>
 </resources>

@@ -9,7 +9,7 @@ data class Language(val code: String, val nativeName: String, val englishName: S
 }
 
 object Languages {
-    /** _all.ts's order. */
+    /** _all.ts's order, then the languages added since (packages/happy-i18n catalogs.mjs). */
     val supported = listOf(
         Language("en", "English", "English"),
         Language("ru", "Русский", "Russian"),
@@ -21,6 +21,9 @@ object Languages {
         Language("zh-Hans", "中文(简体)", "Chinese (Simplified)"),
         Language("zh-Hant", "中文(繁體)", "Chinese (Traditional)"),
         Language("ja", "日本語", "Japanese"),
+        Language("de", "Deutsch", "German"),
+        Language("ko", "한국어", "Korean"),
+        Language("fr", "Français", "French"),
     )
 
     const val DEFAULT = "en"

@@ -18,7 +18,7 @@ import java.util.Locale
  * The pick is Android's per-app language ([LocaleManager.setApplicationLocales];
  * AppCompat's wrapper needs an AppCompatActivity, which this app hasn't), so
  * on Android 13+ it is the same setting as the system's App info > Language
- * page (res/xml/locales_config.xml lists the ten), and a change made there
+ * page (res/xml/locales_config.xml lists the thirteen), and a change made there
  * reaches the app when its activity is recreated ([refresh]). Before Android
  * 13 the platform keeps no per-app language, so the pick is kept in [prefs].
  *

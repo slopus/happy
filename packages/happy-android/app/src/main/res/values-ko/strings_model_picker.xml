@@ -56,4 +56,6 @@
     <string name="mode_name_default">기본</string>
     <string name="mode_name_workspace">작업 공간</string>
     <string name="mode_name_read">읽기</string>
+    <string name="effort_picker_xhigh">매우 높음</string>
+    <string name="effort_picker_max">최대</string>
 </resources>

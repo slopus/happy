@@ -41,7 +41,7 @@ class TranslationResourcesTest {
     /** _all.ts's languages and the locale each one's resources serve. */
     private val locales = mapOf(
         "en" to "en", "ru" to "ru", "pl" to "pl", "es" to "es", "it" to "it", "pt" to "pt", "ca" to "ca",
-        "zh-Hans" to "zh-Hans", "zh-Hant" to "zh-Hant", "ja" to "ja",
+        "zh-Hans" to "zh-Hans", "zh-Hant" to "zh-Hant", "ja" to "ja", "de" to "de", "ko" to "ko", "fr" to "fr",
     )
 
     private fun resources(tag: String): Resources {

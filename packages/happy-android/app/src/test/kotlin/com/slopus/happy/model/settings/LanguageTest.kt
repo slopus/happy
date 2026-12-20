@@ -31,7 +31,7 @@ class LanguageTest {
         assertEquals("Русский", Languages.detectedName(locales("fr-FR", "ru")))
         assertEquals("中文(简体)", Languages.detectedName(locales("zh-Hans-CN")))
         assertEquals("English", Languages.detectedName(locales("fr-FR")))
-        assertEquals(10, Languages.supported.size)
+        assertEquals(13, Languages.supported.size)
     }
 
     /** A pick applies at once and is kept for the next start; null is the system's language again. */

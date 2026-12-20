@@ -1,4 +1,4 @@
-// Generates Android string resources from the ten shared JSON catalogs
+// Generates Android string resources from the thirteen shared JSON catalogs
 // (packages/happy-i18n/translations).
 //
 // - app/src/main/res/values{,-<qualifier>}/strings.xml: one per language.
@@ -66,6 +66,9 @@ const languages = [
     ['zh-Hans', 'zh-Hans.json', 'zhHans', 'values-b+zh+Hans', 'none'],
     ['zh-Hant', 'zh-Hant.json', 'zhHant', 'values-b+zh+Hant', 'none'],
     ['ja', 'ja.json', 'ja', 'values-ja', 'none'],
+    ['de', 'de.json', 'de', 'values-de', 'en'],
+    ['ko', 'ko.json', 'ko', 'values-ko', 'none'],
+    ['fr', 'fr.json', 'fr', 'values-fr', 'fr'],
 ];
 
 // Android's (CLDR's) plural rules for integers, by the categories each
@@ -78,6 +81,11 @@ const rules = {
     },
     pt: {
         // Brazilian Portuguese, which values-pt serves: 0 and 1 are `one`.
+        categories: ['one', 'many', 'other'],
+        select: (n) => (n === 0 || n === 1 ? 'one' : n % 1_000_000 === 0 ? 'many' : 'other'),
+    },
+    fr: {
+        // 0 and 1 are `one`, as in Portuguese.
         categories: ['one', 'many', 'other'],
         select: (n) => (n === 0 || n === 1 ? 'one' : n % 1_000_000 === 0 ? 'many' : 'other'),
     },
@@ -278,14 +286,13 @@ function sampleArgs(types, p) {
 //   `plural`) with a case for each category that rule has;
 // - a language's templates use the same placeholders as English's, and only
 //   declared parameters.
-const pluralKinds = { ru: 'plural-ru', pl: 'plural-pl' };
+const pluralKinds = { ru: 'plural-ru', pl: 'plural-pl', fr: 'plural-fr' };
 const pluralCategories = {
     'plural-ru': ['one', 'few', 'many'],
     'plural-pl': ['one', 'few', 'many'],
+    'plural-fr': ['one', 'many', 'other'],
     plural: ['one', 'other'],
 };
-// Japanese and Chinese have one form; their `plural` needs `other` alone.
-const oneForm = new Set(['zh-Hans', 'zh-Hant', 'ja']);
 const templatesOf = (value) => (typeof value === 'string' ? [value] : value.t !== undefined ? [value.t] : [...Object.values(value.c ?? {}), ...Object.values(value.x ?? {})]);
 const placeholdersOf = (value) => new Set(templatesOf(value).flatMap((t) => [...String(t).matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1])));
 {
@@ -302,7 +309,8 @@ const placeholdersOf = (value) => new Set(templatesOf(value).flatMap((t) => [...
             if (typeof value !== 'string' && value.k?.startsWith('plural')) {
                 const kind = pluralKinds[code] ?? 'plural';
                 if (value.k !== kind) problems.push(`${code}: ${key} uses ${value.k}, ${code} needs ${kind}`);
-                const needed = oneForm.has(code) ? ['other'] : pluralCategories[value.k] ?? [];
+                // render() picks `one` for 1 under `plural` even in Japanese, Chinese and Korean, so those need it too.
+                const needed = pluralCategories[value.k] ?? [];
                 for (const category of needed) if (typeof value.c?.[category] !== 'string') problems.push(`${code}: ${key} has no "${category}" case`);
             }
             const used = placeholdersOf(value);

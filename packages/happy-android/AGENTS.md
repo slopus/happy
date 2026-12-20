@@ -801,9 +801,9 @@ tools/translations/  generates string resources from shared JSON catalogs
 
 ## Localization
 
-Shared UI text comes from the ten JSON catalogs in
+Shared UI text comes from the thirteen JSON catalogs in
 `packages/happy-i18n/translations`, generated into
-`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant}/strings.xml`.
+`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant,de,ko,fr}/strings.xml`.
 After the JSON catalogs change, regenerate and commit the output:
 
 ```
@@ -815,8 +815,8 @@ node tools/translations/generate.mjs
 **Every build checks the translations** (app/build.gradle.kts):
 
 - `generate.mjs` refuses catalogs where a language misses or adds a key, a
-  plural uses another language's rule (`plural-ru`, `plural-pl`, else
-  `plural`) or misses one of its CLDR categories, or a template's
+  plural uses another language's rule (`plural-ru`, `plural-pl`,
+  `plural-fr`, else `plural`) or misses one of its CLDR categories, or a template's
   placeholders differ from English's. It lists every problem and writes
   nothing.
 - `checkTranslations` runs before `preBuild`. It fails on `Text("…")` or
@@ -838,12 +838,12 @@ node tools/translations/generate.mjs
   followed by a noun is a `<plurals>`. Where a number isn't a count
   ("between 1 and 5"), reword the string so no word follows the number;
   for a shared catalog key, add it to `notPlurals` in generate.mjs.
-- `androidResources.localeFilters` keeps only the ten languages, so
+- `androidResources.localeFilters` keeps only the thirteen languages, so
   dependencies' other translations don't ship.
 
 **The app's language** is Android's per-app language
 (`model/settings/LanguageController.kt`): System, the device's locales
-resolved to one of the ten (`Languages.resolve`), unless the person picks
+resolved to one of the thirteen (`Languages.resolve`), unless the person picks
 one in Settings > Language, which applies at once. On Android 13+ it is the
 platform's `LocaleManager` setting, the same one as App info > Language
 (fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
@@ -875,8 +875,8 @@ goes in `res/values/strings_<area>.xml` (`strings_settings.xml`,
 `strings_conversation.xml`, `strings_android.xml`…) **and** in every
 language, `values-<locale>/strings_<area>.xml` under the same name, with the
 same placeholders and each plural with that language's categories (one/few/
-many/other in Russian and Polish, one/many/other in the Romance languages,
-other alone in Japanese and Chinese). `AndroidStringsTranslatedTest` fails
+many/other in Russian and Polish, one/many/other in the Romance languages and
+French, one/other in German, other alone in Japanese, Chinese and Korean). `AndroidStringsTranslatedTest` fails
 while one is missing, stale or mismatched. Brand and product names and
 literal examples (`Happy`, `Happy Cloud`, `Chief of Staff`, `deploy-api`) are
 `translatable="false"`.

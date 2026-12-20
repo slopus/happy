@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The app's languages for Android 13+'s per-app language setting (App info > Language),
-  the same ten as Languages.supported, the values-* string resources and
+  the same thirteen as Languages.supported, the values-* string resources and
   androidResources.localeFilters (app/build.gradle.kts, checkTranslations keeps them equal).
   The first is the language of res/values.
 -->
@@ -16,4 +16,7 @@
     <locale android:name="zh-Hans" />
     <locale android:name="zh-Hant" />
     <locale android:name="ja" />
+    <locale android:name="de" />
+    <locale android:name="ko" />
+    <locale android:name="fr" />
 </locale-config>

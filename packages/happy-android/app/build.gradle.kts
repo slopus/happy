@@ -142,8 +142,8 @@ fun signingKey(variant: String): SigningKey? {
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
 // The app's languages, as BCP 47 tags: Languages.supported, res/xml/locales_config.xml
-// and the values-* string resources say the same ten (checkTranslations).
-val appLocales = listOf("en", "ru", "pl", "es", "it", "pt", "ca", "zh-Hans", "zh-Hant", "ja")
+// and the values-* string resources say the same thirteen (checkTranslations).
+val appLocales = listOf("en", "ru", "pl", "es", "it", "pt", "ca", "zh-Hans", "zh-Hant", "ja", "de", "ko", "fr")
 /** A tag's resource qualifier: `zh-Hans` -> `b+zh+Hans`. */
 fun resourceQualifier(tag: String): String = if ('-' in tag) "b+" + tag.replace('-', '+') else tag
 val translationLintChecks = listOf(
@@ -259,7 +259,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // The ten languages and nothing else: dependencies' other translations would make
+    // The thirteen languages and nothing else: dependencies' other translations would make
     // Android think the app speaks them (and pick their words for parts of the screen).
     androidResources {
         localeFilters += appLocales.map(::resourceQualifier)
