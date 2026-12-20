@@ -218,7 +218,7 @@
     <string name="pipelines_child_pipeline">Pipeline hijo</string>
     <string name="pipelines_child_pipeline_words">Ejecuta la versión actual de %1$s como ejecución hija.</string>
     <plurals name="pipelines_log_dropped">
-        <item quantity="one">El servidor descartó la entrada más antigua (%1$d).</item>
+        <item quantity="one">El servidor descartó %1$d entrada, la más antigua.</item>
         <item quantity="many">El servidor descartó las %1$d entradas más antiguas.</item>
         <item quantity="other">El servidor descartó las %1$d entradas más antiguas.</item>
     </plurals>
