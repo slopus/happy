@@ -171,7 +171,7 @@
     <string name="pipelines_grants_agents">메시지 보낼 에이전트</string>
     <string name="pipelines_grants_pipelines">실행할 파이프라인</string>
     <string name="pipelines_grants_hosts">접근 가능한 호스트</string>
-    <string name="pipelines_grants_pools">컴퓨트 풀</string>
+    <string name="pipelines_grants_pools">컴퓨팅 풀</string>
     <string name="pipelines_grants_computers">컴퓨터</string>
     <string name="pipelines_grants_max_leases">동시 사용 컴퓨터 수</string>
     <string name="pipelines_compute_acquires">확보</string>

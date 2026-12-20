@@ -100,7 +100,7 @@
     <string name="cloud_server_open_label">%1$s 열기</string>
     <string name="cloud_last_used">최근 사용</string>
     <string name="cloud_waitlist_title">대기자 명단에 등록되었습니다</string>
-    <string name="cloud_waitlist_body">자리가 생기는 대로 바로 들여보내 드릴게요. 곧 다시 확인해 주세요.</string>
+    <string name="cloud_waitlist_body">자리가 나는 대로 바로 이용할 수 있게 해 드리겠습니다. 곧 다시 확인해 주세요.</string>
     <string name="cloud_banned_title">이 서버를 사용할 수 없습니다</string>
     <string name="cloud_banned_body">이 Happy Cloud 서버는 정지되었습니다. 착오라고 생각되면 지원팀에 문의하세요.</string>
     <string name="cloud_create_server">서버 만들기</string>

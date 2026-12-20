@@ -12,7 +12,7 @@
     <string name="shares_error_not_visible">더 이상 이 항목에 접근할 수 없습니다.</string>
     <string name="shares_error_bad_users">일부 사람은 이 항목을 받을 수 없습니다.</string>
     <string name="shares_error_too_many">한 번에 너무 많은 사람을 선택했습니다. 인원을 줄이세요.</string>
-    <string name="shares_error_failed">공유하기 위해 연결할 수 없습니다. 다시 시도하세요.</string>
+    <string name="shares_error_failed">연결하지 못해 공유할 수 없습니다. 다시 시도하세요.</string>
     <string name="shares_new">새 항목</string>
     <string name="shares_shared_by">%1$s 님이 공유함</string>
 </resources>

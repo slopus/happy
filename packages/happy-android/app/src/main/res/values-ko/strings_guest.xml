@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="guest_more">더 보기</string>
+    <string name="guest_more">더보기</string>
     <string name="guest_report">대화 신고</string>
     <string name="guest_leave">대화 나가기</string>
     <string name="guest_join_title">Happy 봇 참여</string>

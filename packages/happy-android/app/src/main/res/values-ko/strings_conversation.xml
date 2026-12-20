@@ -4,7 +4,7 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="conversation_details">채팅 세부정보</string>
+    <string name="conversation_details">채팅 세부 정보</string>
     <string name="conversation_offline">오프라인</string>
     <string name="conversation_unavailable">이 기기에서는 이 에이전트 연결을 사용할 수 없습니다.</string>
     <string name="conversation_empty">아직 메시지가 없습니다.</string>
@@ -102,7 +102,7 @@
     <string name="conversation_failure_rate_limited">%1$s 요청 한도에 걸렸습니다. 잠시 후 다시 시도하세요.</string>
     <string name="conversation_failure_provider_unavailable">지금 %1$s에 요청이 몰려 있습니다. 잠시 후 다시 시도하세요.</string>
     <string name="conversation_failure_network">%1$s에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.</string>
-    <string name="conversation_failure_context_too_long">초기화한 뒤에도 이 대화는 %1$s에 비해 너무 깁니다.</string>
+    <string name="conversation_failure_context_too_long">초기화한 뒤에도 이 대화는 %1$s에서 처리하기에 너무 깁니다.</string>
     <string name="conversation_failure_provider_disabled">%1$s이(가) 꺼져 있습니다. 설정에서 켠 뒤 다시 시도하세요.</string>
     <string name="conversation_failure_internal">문제가 발생했습니다: %1$s</string>
     <string name="conversation_editor_expand">펼치기</string>
@@ -120,12 +120,12 @@
     <string name="conversation_change_speed">속도 %1$s → %2$s</string>
     <string name="conversation_speed_default">기본</string>
     <string name="conversation_speed_fast">빠름</string>
-    <string name="conversation_failure_details">세부정보</string>
+    <string name="conversation_failure_details">세부 정보</string>
     <string name="conversation_failure_endpoint_url">엔드포인트 URL</string>
     <string name="conversation_failure_model_sent">전송된 모델</string>
     <string name="conversation_failure_http_status">HTTP 상태</string>
     <string name="conversation_failure_error_code">오류 코드</string>
-    <string name="conversation_failure_copy_details">세부정보 복사</string>
+    <string name="conversation_failure_copy_details">세부 정보 복사</string>
     <string name="conversation_failure_copied">복사됨</string>
     <string name="conversation_preview_open">미리보기 열기 · %1$s</string>
     <string name="conversation_preview_offline">컴퓨터가 오프라인 상태입니다.</string>

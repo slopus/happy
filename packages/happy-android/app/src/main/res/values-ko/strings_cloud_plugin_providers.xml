@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_plugin_note">이 서버의 모든 사람이 쓸 모델을 선택하세요. 접근 권한은 %1$s 플러그인이 관리합니다. 사용량은 서버의 Happy 크레딧으로 청구됩니다.</string>
-    <string name="cloud_plugin_add">공급자 추가</string>
-    <string name="cloud_plugin_remove">공급자 제거</string>
+    <string name="cloud_plugin_add">제공자 추가</string>
+    <string name="cloud_plugin_remove">제공자 제거</string>
     <string name="cloud_plugin_remove_title">%1$s을(를) 제거할까요?</string>
-    <string name="cloud_plugin_remove_body">이 공급자의 모델이 모든 사람의 모델 선택기에서 사라집니다. %1$s 플러그인은 설치된 상태로 유지됩니다.</string>
+    <string name="cloud_plugin_remove_body">이 제공자의 모델이 모든 사람의 모델 선택기에서 사라집니다. %1$s 플러그인은 설치된 상태로 유지됩니다.</string>
     <plurals name="cloud_plugin_models">
         <item quantity="other">모델 %1$d개</item>
     </plurals>

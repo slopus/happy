@@ -8,7 +8,7 @@
     <string name="cloud_onboarding_skip_action">건너뛰기</string>
     <string name="cloud_onboarding_check_again">다시 확인</string>
     <string name="cloud_onboarding_couldnt_skip">이 단계를 건너뛰지 못했습니다. 다시 시도하세요.</string>
-    <string name="cloud_onboarding_couldnt_check">Happy가 연결하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
+    <string name="cloud_onboarding_couldnt_check">연결하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
     <string name="cloud_onboarding_update_title">계속하려면 Happy를 업데이트하세요</string>
     <string name="cloud_onboarding_update_body">이 서버가 요청하는 단계를 이 버전의 Happy에서는 표시할 수 없습니다. 최신 Happy를 설치한 뒤 다시 로그인하세요. 바로 이 단계부터 이어서 진행됩니다.</string>
     <string name="cloud_onboarding_update_action">Google Play 열기</string>

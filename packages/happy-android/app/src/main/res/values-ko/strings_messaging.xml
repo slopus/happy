@@ -65,12 +65,12 @@
     <string name="messaging_remove_member">채널에서 내보내기</string>
     <string name="messaging_archive">채널 보관</string>
     <string name="messaging_archive_title">#%1$s을(를) 보관할까요?</string>
-    <string name="messaging_archive_body">모든 사람에게서 사라집니다. 메시지는 보존됩니다.</string>
+    <string name="messaging_archive_body">모든 사람에게 보관됩니다. 메시지는 유지됩니다.</string>
     <string name="messaging_leave_title">#%1$s에서 나갈까요?</string>
     <string name="messaging_leave_public_body">채널 둘러보기에서 다시 참여할 수 있습니다.</string>
     <string name="messaging_leave_private_body">채널에 있는 누군가가 다시 추가해야 합니다.</string>
     <string name="messaging_channel_name_taken">같은 이름의 채널이 이미 있습니다.</string>
-    <string name="messaging_error_offline">Happy에 연결하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
+    <string name="messaging_error_offline">연결하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.</string>
     <string name="messaging_error_failed">실패했습니다. 다시 시도하세요.</string>
     <string name="messaging_error_poster">이 동영상에는 아직 미리보기 이미지가 없습니다. 다시 보내세요.</string>
     <string name="messaging_error_missing">더 이상 존재하지 않습니다.</string>

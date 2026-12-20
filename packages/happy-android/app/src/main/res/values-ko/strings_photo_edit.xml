@@ -22,7 +22,7 @@
     <string name="photo_edit_size">크기</string>
     <string name="photo_edit_color">색상</string>
     <string name="photo_edit_colors">색상</string>
-    <string name="photo_edit_grid">그리드</string>
+    <string name="photo_edit_grid">격자</string>
     <string name="photo_edit_spectrum">스펙트럼</string>
     <string name="photo_edit_opacity">불투명도</string>
     <string name="photo_edit_eyedropper">사진에서 색상 선택</string>

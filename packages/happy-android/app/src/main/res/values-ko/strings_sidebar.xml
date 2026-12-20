@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sidebar_new_bot">새 봇</string>
-    <string name="sidebar_new_bot_ask">"새 봇을 만들도록 도와줘. 설정하기 전에 필요한 것을 먼저 물어봐 줘. 내가 원하는 봇은 "</string>
+    <string name="sidebar_new_bot_ask">"새 봇을 만들도록 도와주세요. 설정하기 전에 필요한 것을 먼저 물어봐 주세요. 제가 원하는 봇은 "</string>
     <string name="sidebar_rename_bot">봇 이름 변경</string>
     <string name="sidebar_bot_change_failed">봇을 변경하지 못했습니다. 다시 시도하세요.</string>
     <string name="messaging_join_channel">#%1$s 참여</string>

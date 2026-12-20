@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cloud_families_title">공급자 추가</string>
+    <string name="cloud_families_title">제공자 추가</string>
     <string name="cloud_families_chatgpt">ChatGPT</string>
     <string name="cloud_families_claude">Claude</string>
     <string name="cloud_families_grok">Grok</string>

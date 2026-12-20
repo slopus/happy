@@ -46,7 +46,7 @@
     <string name="genui_cluster_name_placeholder">부를 이름</string>
     <string name="genui_cluster_name_problem">이름은 1~100자여야 합니다.</string>
     <string name="genui_cluster_description_problem">2,000자 이하로 입력하세요.</string>
-    <string name="genui_cluster_targets">전송 대상(이곳에만)</string>
+    <string name="genui_cluster_targets">다음 호스트에만 전송</string>
     <string name="genui_cluster_add_target">호스트 추가</string>
     <string name="genui_cluster_targets_problem">각 호스트에는 이름이 필요하며 경로는 /로 시작해야 합니다.</string>
     <string name="genui_cluster_headers">헤더</string>
@@ -60,7 +60,7 @@
     <string name="genui_cluster_hosts_problem">호스트를 하나 이상 입력하세요.</string>
     <string name="genui_cluster_private_key">개인 키</string>
     <string name="genui_cluster_passphrase">암호 문구(키에 있는 경우)</string>
-    <string name="genui_cluster_key_problem">개인 키를 붙여 넣으세요.</string>
+    <string name="genui_cluster_key_problem">개인 키를 붙여넣으세요.</string>
     <string name="genui_cluster_server">서버</string>
     <string name="genui_cluster_server_problem">서버 이름을 입력하세요.</string>
     <string name="genui_cluster_method">로그인 방법</string>
