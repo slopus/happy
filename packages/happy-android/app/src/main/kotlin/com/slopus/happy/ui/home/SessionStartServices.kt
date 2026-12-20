@@ -82,7 +82,7 @@ class LiveFirstMessageSender(
         if (!plan.send || (text.isBlank() && plan.records.isEmpty())) return FirstSend(false, plan.notices)
         return when (val result = sender.send(sessionId, text, SendOptions(source = "new_session", attachments = plan.records, isCurrent = isCurrent))) {
             is SendResult.Accepted -> FirstSend(true, plan.notices)
-            is SendResult.NotSent -> result.message?.let { throw SendException(it) } ?: FirstSend(false, plan.notices)
+            is SendResult.NotSent -> result.message?.let { throw SendException(it, result.words) } ?: FirstSend(false, plan.notices)
         }
     }
 }

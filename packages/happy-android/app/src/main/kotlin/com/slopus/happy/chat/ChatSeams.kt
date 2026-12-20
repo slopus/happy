@@ -1,5 +1,6 @@
 package com.slopus.happy.chat
 
+import com.slopus.happy.R
 import com.slopus.happy.data.HappyStore
 import com.slopus.happy.data.MessageRecord
 import com.slopus.happy.data.OutboxRecord
@@ -16,6 +17,8 @@ import com.slopus.happy.sync.SendResult
 import com.slopus.happy.sync.SessionComposer
 import com.slopus.happy.sync.SessionOps
 import com.slopus.happy.sync.SpawnSessionResult
+import com.slopus.happy.text.SignedOutException
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -179,7 +182,7 @@ object NoLivePresence : ChatPresenceSource {
 
 /** Actions that only fail, for builds without Sync's sender. */
 object UnavailableChatActions : ChatActions {
-    private fun unavailable(): Nothing = throw UnsupportedOperationException("Not signed in")
+    private fun unavailable(): Nothing = throw SignedOutException()
     override suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject>, awaitDelivery: Boolean) =
         unavailable()
     override suspend fun abort(sessionId: String) = unavailable()
@@ -196,13 +199,13 @@ object UnavailableChatActions : ChatActions {
  * new sign-in is picked up.
  */
 class SyncChatActions(private val account: () -> AccountSync?) : ChatActions {
-    private fun account(): AccountSync = account.invoke() ?: throw SendException("Not signed in")
+    private fun account(): AccountSync = account.invoke() ?: throw SendException("Not signed in", Words.ours(R.string.home_not_signed_in))
     private fun ops(): SessionOps = account().sessionOps
 
     override suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject>, awaitDelivery: Boolean) {
         val options = SendOptions(extraMeta = meta, attachments = attachments, awaitDelivery = awaitDelivery)
         val result = account().sender.send(sessionId, text, options)
-        if (result is SendResult.NotSent) throw SendException(result.message.orEmpty())
+        if (result is SendResult.NotSent) throw SendException(result.message.orEmpty(), result.words)
     }
 
     override suspend fun retry(sessionId: String, localId: String) = account().sender.retry(sessionId, localId)

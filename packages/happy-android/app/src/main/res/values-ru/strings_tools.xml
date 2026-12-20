@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">Отправка ввода в оболочку (%1$s)</string>
     <string name="tool_title_waiting_shell_output">Ожидание вывода оболочки</string>
     <string name="tool_title_waiting_shell_output_id">Ожидание вывода оболочки (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s с</string>
+    <string name="tool_command_no_output">[Команда выполнена без вывода]</string>
 </resources>

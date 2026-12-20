@@ -116,7 +116,7 @@ internal fun CommandView(
                 if (error != null) Text(error, style = outputStyle, color = chat.terminalError, modifier = Modifier.padding(top = 8.dp))
                 if (stdout.isNullOrEmpty() && stderr.isNullOrEmpty() && error == null && !hideEmptyOutput) {
                     Text(
-                        "[Command completed with no output]",
+                        stringResource(R.string.tool_command_no_output),
                         style = outputStyle.copy(fontStyle = FontStyle.Italic),
                         color = chat.terminalEmptyOutput,
                         modifier = Modifier.padding(top = 8.dp),

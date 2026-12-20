@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Чтобы открыть предпросмотр, обновите Happy на компьютере.</string>
     <string name="conversation_preview_no_computer">К этому чату не подключён компьютер.</string>
     <string name="conversation_preview_unavailable">Не удалось открыть предпросмотр. Повторите попытку.</string>
+    <string name="send_unsupported_permission_mode">Happy CLI этого сеанса (v%2$s) не поддерживает режим разрешений «%1$s». Выберите другой режим для этого сеанса или обновите Happy CLI на том компьютере.</string>
 </resources>

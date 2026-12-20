@@ -17,6 +17,8 @@ import com.slopus.happy.model.Settings
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.isRigV1
 import com.slopus.happy.net.HttpStatusException
+import com.slopus.happy.text.Worded
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -84,15 +86,18 @@ data class SendOptions(
     val onAccepted: () -> Unit = {},
 )
 
-/** A message that was not queued; the message is the server's words for the user, empty when it gave none. */
-class SendException(message: String) : IllegalStateException(message)
+/**
+ * A message that was not queued; the message is the server's words for the
+ * user, empty when it gave none, and [words] the app's own where it decided why.
+ */
+class SendException(message: String, override val words: Words? = null) : IllegalStateException(message), Worded
 
 sealed interface SendResult {
     /** In the outbox; not necessarily delivered yet. */
     data class Accepted(val localId: String) : SendResult
 
-    /** Nothing was queued. [message] is for the user, when there is something to tell them. */
-    data class NotSent(val message: String?) : SendResult
+    /** Nothing was queued. [message] is for the user, when there is something to tell them; [words] the app's own. */
+    data class NotSent(val message: String?, val words: Words? = null) : SendResult
 }
 
 /**
@@ -152,7 +157,7 @@ class MessageSender internal constructor(
     suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject> = emptyList()): String =
         when (val result = send(sessionId, text, SendOptions(extraMeta = meta, attachments = attachments))) {
             is SendResult.Accepted -> result.localId
-            is SendResult.NotSent -> throw SendException(result.message.orEmpty())
+            is SendResult.NotSent -> throw SendException(result.message.orEmpty(), result.words)
         }
 
     /** sync.ts `sendMessage`. */
@@ -173,7 +178,7 @@ class MessageSender internal constructor(
             val overrides = withContext(io) { Settings.parse(store.effectiveSettings()).agentDefaultOverrides }
             MessageMetaResolver.mode(metadata, mirror, overrides)
         } catch (e: UnsupportedPermissionModeException) {
-            return SendResult.NotSent(e.message)
+            return SendResult.NotSent(e.message, e.words)
         }
         val thinking = isThinking(sessionId)
         val deliveryMeta = options.deliveryMeta ?: MessageMetaResolver.delivery(

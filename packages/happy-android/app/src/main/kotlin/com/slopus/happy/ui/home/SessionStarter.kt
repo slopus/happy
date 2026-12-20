@@ -173,7 +173,7 @@ class SessionStarter(
                 } catch (e: WorktreeException) {
                     StartResult.Failed(e.words)
                 } catch (e: Exception) {
-                    StartResult.Failed(Words.said(e.message, R.string.home_start_failed))
+                    StartResult.Failed(Words.of(e, R.string.home_start_failed))
                 },
             )
         }

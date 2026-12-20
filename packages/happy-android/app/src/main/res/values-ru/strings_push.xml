@@ -48,4 +48,6 @@
     <string name="push_not_enabled">Push-уведомления на этом устройстве пока не включены.</string>
     <string name="push_refresh_failed">Не удалось обновить push-токен этого устройства.</string>
     <string name="push_delete_failed">Не удалось удалить push-токен.</string>
+    <string name="notification_channel_default">Основные</string>
+    <string name="notification_channel_messages">Сообщения</string>
 </resources>

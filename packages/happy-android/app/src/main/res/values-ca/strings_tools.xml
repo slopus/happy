@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">S’està enviant l’entrada al shell (%1$s)</string>
     <string name="tool_title_waiting_shell_output">S’està esperant la sortida del shell</string>
     <string name="tool_title_waiting_shell_output_id">S’està esperant la sortida del shell (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s s</string>
+    <string name="tool_command_no_output">[L’ordre ha acabat sense sortida]</string>
 </resources>

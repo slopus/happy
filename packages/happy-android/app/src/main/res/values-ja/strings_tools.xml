@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">シェルに入力を送信中 (%1$s)</string>
     <string name="tool_title_waiting_shell_output">シェル出力を待機中</string>
     <string name="tool_title_waiting_shell_output_id">シェル出力を待機中 (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s秒</string>
+    <string name="tool_command_no_output">[コマンドは出力なしで完了しました]</string>
 </resources>

@@ -2,4 +2,5 @@
 <resources>
     <string name="session_info_branch">Branch</string>
     <string name="session_info_loading_delayed">Il caricamento dei dettagli della sessione sta richiedendo più tempo del previsto</string>
+    <string name="session_info_copy_metadata_and_logs">Copia metadati della sessione e log del client</string>
 </resources>

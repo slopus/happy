@@ -40,4 +40,5 @@
     <string name="cloud_providers_chatgpt_unavailable">No s\'ha pogut iniciar la sessió. Torna-ho a provar.</string>
     <string name="cloud_providers_chatgpt_expired">L\'inici de sessió ha caducat. Torna-ho a provar.</string>
     <string name="cloud_providers_chatgpt_failed_title">No s\'ha pogut iniciar la sessió</string>
+    <string name="cloud_loopback_wrong_sign_in">Aquest no és l’inici de sessió que Happy està esperant.</string>
 </resources>

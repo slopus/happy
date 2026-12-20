@@ -7,4 +7,5 @@
 <resources>
     <string name="session_info_branch">Branch</string>
     <string name="session_info_loading_delayed">Session details are taking longer than expected</string>
+    <string name="session_info_copy_metadata_and_logs">Copy session metadata &amp; client logs</string>
 </resources>

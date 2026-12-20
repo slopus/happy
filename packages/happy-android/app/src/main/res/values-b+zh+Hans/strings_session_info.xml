@@ -2,4 +2,5 @@
 <resources>
     <string name="session_info_branch">分支</string>
     <string name="session_info_loading_delayed">加载会话详情所需的时间比预期长</string>
+    <string name="session_info_copy_metadata_and_logs">复制会话元数据和客户端日志</string>
 </resources>

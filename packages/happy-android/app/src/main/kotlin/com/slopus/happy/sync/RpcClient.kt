@@ -4,6 +4,7 @@ import com.slopus.happy.crypto.PayloadCipher
 import com.slopus.happy.data.HappyStore
 import com.slopus.happy.net.SocketIoClient
 import com.slopus.happy.net.SocketIoException
+import com.slopus.happy.text.Worded
 import com.slopus.happy.text.Words
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ import java.io.IOException
  * answered with something unreadable. [words] say it to the person where the
  * app decided why; null where [message] is the other side's.
  */
-class RpcException(message: String, val words: Words? = null) : IOException(message)
+class RpcException(message: String, override val words: Words? = null) : IOException(message), Worded
 
 /**
  * The transport underneath [SessionOps] and [MachineOps] (apiSocket.ts

@@ -119,7 +119,7 @@ object WorkspaceUploads {
     /** The message's words, then [names] as [text] lists paths: how a Happy Cloud message's files read in its bubble. */
     fun listed(text: String, names: List<String>): String {
         if (names.isEmpty()) return text
-        val heading = if (names.size == 1) "Attached file:" else "Attached files:"
+        val heading = if (names.size == 1) "Attached file:" else "Attached files:" // i18n-ignore: message text the agent reads
         val lines = names.joinToString("\n") { "- $it" }
         return (if (text.isEmpty()) "" else "$text\n\n") + heading + "\n" + lines
     }

@@ -3,6 +3,7 @@ package com.slopus.happy.ui.chat
 import com.slopus.happy.connection.accountLinkState
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.net.ConnectionStatus
+import com.slopus.happy.text.errorText
 import com.slopus.happy.ui.page
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -244,7 +245,7 @@ private fun ChatRoute(
     val foreground by graph.isForeground.collectAsState()
 
     fun report(e: Exception) {
-        failure = e.message?.takeIf { it.isNotBlank() } ?: notSent
+        failure = resources.errorText(e)?.takeIf { it.isNotBlank() } ?: notSent
     }
 
     val latestCompose by rememberUpdatedState(onCompose)

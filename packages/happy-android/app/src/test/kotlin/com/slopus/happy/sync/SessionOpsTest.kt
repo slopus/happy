@@ -229,7 +229,7 @@ class SessionOpsTest {
         h.startAndSync()
         assertEquals(OpResult(true), ops.archive("cli"))
         assertFalse(server.session("cli")!!.active)
-        assertEquals(OpResult(false, "Server error: 404"), ops.archive("missing"))
+        assertEquals(OpResult(false), ops.archive("missing"))
     }
 
     @Test

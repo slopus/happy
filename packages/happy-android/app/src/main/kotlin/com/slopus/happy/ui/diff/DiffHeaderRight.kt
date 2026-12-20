@@ -73,7 +73,7 @@ fun DiffHeaderRight(
             .semantics { contentDescription = label }
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text("\u00B7\u2192", style = happyTextStyle(fontSize = 13, family = AppMono), color = if (ignoreWhitespace) colors.text else colors.textSecondary)
+        Text("·→", style = happyTextStyle(fontSize = 13, family = AppMono), color = if (ignoreWhitespace) colors.text else colors.textSecondary)
     }
     if (fileCount != null) {
         Text(

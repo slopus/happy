@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">Enviando entrada ao shell (%1$s)</string>
     <string name="tool_title_waiting_shell_output">Aguardando a saída do shell</string>
     <string name="tool_title_waiting_shell_output_id">Aguardando a saída do shell (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s s</string>
+    <string name="tool_command_no_output">[Comando concluído sem saída]</string>
 </resources>

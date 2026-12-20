@@ -1,5 +1,6 @@
 package com.slopus.happy.chat
 
+import com.slopus.happy.R
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.settings.ModeOption
 import com.slopus.happy.model.settings.ModeOptions
@@ -92,7 +93,7 @@ class ComposerModesTest {
         val last = ModeOptions.availableModels("codex", missing, translate, selectedKey = "other:local").takeLast(2)
         assertEquals(listOf("custom-provider:temporarily-missing", "other:local"), last.map { it.key })
         assertTrue(last.all { it.disabled })
-        assertEquals("other · unavailable", last[1].description)
+        assertEquals(translate(R.string.model_desc_unavailable).format("other"), last[1].description)
     }
 
     @Test
@@ -100,7 +101,7 @@ class ComposerModesTest {
         val modes = ModeOptions.availablePermissionModes("codex", rig(), translate, selectedKey = "plan_only")
         assertEquals("plan_only", modes.first().key)
         assertTrue(modes.first().disabled)
-        assertEquals("Unavailable in the current Happy mode catalog", modes.first().description)
+        assertEquals(translate(R.string.mode_unavailable_in_catalog), modes.first().description)
     }
 
     @Test

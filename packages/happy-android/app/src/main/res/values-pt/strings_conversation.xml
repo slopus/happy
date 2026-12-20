@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Atualize o Happy no computador para abrir esta prévia.</string>
     <string name="conversation_preview_no_computer">Não há nenhum computador conectado a esta conversa.</string>
     <string name="conversation_preview_unavailable">Não foi possível abrir a prévia. Tente novamente.</string>
+    <string name="send_unsupported_permission_mode">O Happy CLI desta sessão (v%2$s) não oferece suporte ao modo de permissão “%1$s”. Escolha outro modo para esta sessão ou atualize o Happy CLI nesse computador.</string>
 </resources>

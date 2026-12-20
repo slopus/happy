@@ -223,7 +223,7 @@ class HomeServices private constructor(private val graph: AppGraph) {
                 val sender = account.value?.sender ?: return false
                 return when (val result = sender.send(sessionId, text, SendOptions(source = "new_session"))) {
                     is SendResult.Accepted -> true
-                    is SendResult.NotSent -> result.message?.let { throw SendException(it) } ?: false
+                    is SendResult.NotSent -> result.message?.let { throw SendException(it, result.words) } ?: false
                 }
             }
 

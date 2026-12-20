@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Actualitza el Happy a l’ordinador per obrir aquesta previsualització.</string>
     <string name="conversation_preview_no_computer">No hi ha cap ordinador connectat a aquest xat.</string>
     <string name="conversation_preview_unavailable">No s’ha pogut obrir la previsualització. Torna-ho a provar.</string>
+    <string name="send_unsupported_permission_mode">El Happy CLI d’aquesta sessió (v%2$s) no admet el mode de permisos «%1$s». Tria un altre mode per a aquesta sessió o actualitza el Happy CLI en aquell ordinador.</string>
 </resources>

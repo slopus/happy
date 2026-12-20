@@ -40,4 +40,5 @@
     <string name="cloud_providers_chatgpt_unavailable">Não foi possível iniciar o login. Tente de novo.</string>
     <string name="cloud_providers_chatgpt_expired">O login expirou. Tente de novo.</string>
     <string name="cloud_providers_chatgpt_failed_title">Não foi possível entrar</string>
+    <string name="cloud_loopback_wrong_sign_in">Este não é o login que o Happy está esperando.</string>
 </resources>

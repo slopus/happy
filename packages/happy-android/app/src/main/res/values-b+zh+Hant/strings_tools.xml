@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">正在向 Shell 傳送輸入 (%1$s)</string>
     <string name="tool_title_waiting_shell_output">正在等待 Shell 輸出</string>
     <string name="tool_title_waiting_shell_output_id">正在等待 Shell 輸出 (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s秒</string>
+    <string name="tool_command_no_output">[指令已完成，無輸出]</string>
 </resources>

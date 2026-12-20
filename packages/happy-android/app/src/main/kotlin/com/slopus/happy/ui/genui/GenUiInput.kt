@@ -79,6 +79,7 @@ import com.slopus.happy.genui.IconName
 import com.slopus.happy.genui.ImageRole
 import com.slopus.happy.genui.InputKind
 import com.slopus.happy.genui.InputOption
+import com.slopus.happy.genui.OtherOption
 import com.slopus.happy.genui.SelectLayout
 import com.slopus.happy.genui.Tone
 import com.slopus.happy.text.pluralResource
@@ -405,7 +406,7 @@ private fun SelectField(key: String, e: Element.Input, value: FormValue.Select, 
 private fun SelectList(e: Element.Input, value: FormValue.Select, editable: Boolean, pick: (String?) -> Unit) {
     Column {
         e.options.forEach { option -> OptionRow(e, option.label, option.description, option, option.value in value.selected, editable, GenUiFormTags.OPTION + e.name + "." + option.value) { pick(option.value) } }
-        e.other?.let { other -> OptionRow(e, other.label, null, null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) } }
+        e.other?.let { other -> OptionRow(e, otherLabel(other), null, null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) } }
     }
 }
 
@@ -440,7 +441,7 @@ private fun OptionRow(e: Element.Input, label: String, description: String?, opt
 private fun SelectChips(e: Element.Input, value: FormValue.Select, editable: Boolean, pick: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         e.options.forEach { option -> Chip(option.label, option.icon, option.value in value.selected, editable, GenUiFormTags.OPTION + e.name + "." + option.value) { pick(option.value) } }
-        e.other?.let { Chip(it.label, null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) } }
+        e.other?.let { Chip(otherLabel(it), null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) } }
     }
 }
 
@@ -471,7 +472,7 @@ private fun SelectDropdown(e: Element.Input, value: FormValue.Select, editable: 
     val colors = HappyTheme.colors
     var open by remember { mutableStateOf(false) }
     val shown = when {
-        value.otherPicked -> e.other?.label
+        value.otherPicked -> e.other?.let { otherLabel(it) }
         else -> value.selected.firstOrNull()?.let { v -> e.options.firstOrNull { it.value == v }?.label }
     }
     Box {
@@ -499,7 +500,7 @@ private fun SelectDropdown(e: Element.Input, value: FormValue.Select, editable: 
             }
             e.other?.let { other ->
                 DropdownMenuItem(
-                    text = { Text(other.label, style = InputSpec.option) },
+                    text = { Text(otherLabel(other), style = InputSpec.option) },
                     onClick = { open = false; pick(null) },
                     modifier = Modifier.testTag(GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER),
                 )
@@ -529,7 +530,7 @@ private fun SelectCards(key: String, e: Element.Input, value: FormValue.Select, 
             }
         }
         e.other?.let { other ->
-            OptionRow(e, other.label, null, null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) }
+            OptionRow(e, otherLabel(other), null, null, value.otherPicked, editable, GenUiFormTags.OPTION + e.name + "." + GenUiFormTags.OTHER) { pick(null) }
         }
     }
 }
@@ -572,3 +573,7 @@ internal fun formNote(form: GenUiForm?, draft: FormDraft): String? = when {
     form?.open == true -> draft.failure
     else -> null
 }
+
+/** An Other option's words: the form's, else the app's own. */
+@Composable
+private fun otherLabel(other: OtherOption): String = other.label ?: stringResource(R.string.tools_ask_user_question_other)

@@ -840,12 +840,30 @@ alerts are a `Problem`, an agent turn's failure a `FailureReason`
 a start refusal carries `StartRefusal.text`, and spawn, worktree, bot name
 and changes errors are `Words` (`text/Words.kt`): `Words.Ours` for our
 sentence, `Words.Said` for what the server, daemon or git said, shown as it
-came. Raw agent, daemon and server messages are never translated, but our
-wrapper around them is. What stays a Kotlin literal: tool titles
-(`chat/tools`), slash-command descriptions (`autocomplete`), reducer events,
-the developer-only voice diagnostics, and brand and product names ("Claude
-Code", "OpenAI Codex", "Happy Engineering"). When happy-app moves one of these
-into its catalogs, switch to the key.
+came, and `Words.Counted` for a plural. An exception the screen shows
+carries its words as `Worded` (`RpcException`, `SendException`,
+`SignedOutException`); screens say it with `Words.of(e, fallback)` or
+`Resources.errorText(e)`. Where the app wrote an English fallback only
+because the daemon or server said nothing (`Unknown error`, `Failed to
+delete session`), leave the message null or empty so the screen's own
+localized fallback says it. Raw agent, daemon and server messages are never
+translated, but our wrapper around them is.
+
+Everything a person sees is translated (Steve), tool titles (`chat/tools`,
+`strings_tools.xml`), slash-command descriptions (`autocomplete`,
+`strings_commands.xml`), effort levels and model descriptions included.
+What stays an English Kotlin literal: brand and product names ("Claude
+Code", "OpenAI Codex", "Happy Engineering"), what echoes code
+(`grep(pattern: …)`, `Bash(cmd)`), raw agent, daemon and server messages,
+text the agent or the voice model reads (a message's "Attached file:", the
+call's tool results and context), reducer events, logs, HTTP status
+phrases, the developer-only voice diagnostics and the connection report
+copied for support. A count is never followed by an English noun chosen
+with `== 1`; it is a `<plurals>`. The build's guard fails on `Text("…")`
+and `contentDescription = "…"` with letters and on hand-written plurals;
+a line that must keep one (a brand, code, sample input, words for a model)
+ends with `// i18n-ignore: <reason>`. When happy-app moves a string into
+its catalogs, switch to the key.
 
 How a catalog entry becomes a resource:
 

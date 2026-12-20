@@ -413,7 +413,7 @@ private fun ElapsedView(from: Long, modifier: Modifier = Modifier) {
         }
     }
     Text(
-        "%.1fs".format(seconds.toDouble()),
+        stringResource(R.string.tool_elapsed_seconds, "%.1f".format(seconds.toDouble())),
         style = ToolSpec.elapsed,
         color = HappyTheme.colors.textSecondary,
         maxLines = 1,

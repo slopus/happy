@@ -88,4 +88,7 @@
     <string name="tool_title_sending_shell_input_id">Sending input to shell (%1$s)</string>
     <string name="tool_title_waiting_shell_output">Waiting for shell output</string>
     <string name="tool_title_waiting_shell_output_id">Waiting for shell output (%1$s)</string>
+    <!-- A running tool's time so far: %1$s is seconds, "12.0". -->
+    <string name="tool_elapsed_seconds">%1$ss</string>
+    <string name="tool_command_no_output">[Command completed with no output]</string>
 </resources>

@@ -24,7 +24,7 @@ import org.junit.Test
  * a second tap while one runs is dropped (useHappyAction).
  */
 class SessionResumeTest {
-    private val texts = ResumeTexts(unexpectedDirectory = "unexpected directory", unknownError = "unknown")
+    private val texts = ResumeTexts(unexpectedDirectory = "unexpected directory", unknownError = "unknown") { mode, version -> "unsupported $mode on $version" }
 
     private fun metadata(flavor: String = "claude", version: String? = null, currentModelCode: String? = null): SessionMetadata = SessionMetadata.parse(buildJsonObject {
         put("path", "/repo")
@@ -94,10 +94,7 @@ class SessionResumeTest {
         val ops = FakeOps(ComposerMirror(permissionMode = "auto"))
         val outcome = resume(ops, metadata(version = "1.0.0"))
         assertEquals(
-            ResumeOutcome.Failed(
-                "This session's Happy CLI (v1.0.0) does not support the 'auto' permission mode. " +
-                    "Pick a different mode for this session, or update the Happy CLI on that machine.",
-            ),
+            ResumeOutcome.Failed("unsupported auto on 1.0.0"),
             outcome,
         )
         assertEquals(emptyList<String>(), ops.calls)

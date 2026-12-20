@@ -88,4 +88,6 @@
     <string name="tool_title_sending_shell_input_id">Wysyłanie danych do powłoki (%1$s)</string>
     <string name="tool_title_waiting_shell_output">Oczekiwanie na wynik powłoki</string>
     <string name="tool_title_waiting_shell_output_id">Oczekiwanie na wynik powłoki (%1$s)</string>
+    <string name="tool_elapsed_seconds">%1$s s</string>
+    <string name="tool_command_no_output">[Polecenie zakończone bez wyniku]</string>
 </resources>
