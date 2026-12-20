@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_tab_thread">スレッド</string>
+    <string name="new_tab_channel">チャンネル</string>
+    <string name="new_tab_dm">DM</string>
+    <string name="new_tab_in">場所:</string>
+    <string name="new_tab_to">宛先:</string>
+    <string name="new_tab_create_and_send">作成して送信</string>
+    <string name="new_tab_find_channel">チャンネルを検索、または新しい名前を入力…</string>
+    <string name="new_tab_new_channel">新しいチャンネル</string>
+    <string name="new_tab_create_channel">#%1$s を作成</string>
+    <string name="new_tab_find_dm">人、ボット、エージェントを検索…</string>
+    <string name="new_tab_new_group_dm">新しいグループDM</string>
+    <string name="new_tab_pick_channel">チャンネルを選択</string>
+    <string name="new_tab_pick_person">相手を選択</string>
+    <string name="new_tab_thread_description">エージェントと話す</string>
+    <string name="new_tab_channel_description">チームに投稿</string>
+    <string name="new_tab_dm_description">人やボットにメッセージ</string>
+    <string name="new_tab_spaces_description">アプリを作って開く</string>
+    <string name="new_tab_plugins_description">ツールとスキルを追加</string>
+    <string name="new_tab_automations_description">スケジュールで実行</string>
+</resources>

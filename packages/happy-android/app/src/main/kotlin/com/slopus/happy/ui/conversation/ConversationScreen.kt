@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -283,6 +284,8 @@ fun ConversationScreen(
     homeCards: HomeCardsShown? = null,
     /** The GenUI forms waiting here ([com.slopus.happy.ui.forms.FormTray]), over the composer; nothing where the server raises none. */
     formTray: @Composable () -> Unit = {},
+    /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
+    newTab: NewTabShown? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -404,6 +407,22 @@ fun ConversationScreen(
     // frame, nothing laid out), and is in the layout only at one end, read where things are laid
     // out and placed: it settling composes nothing.
     val keyboard = rememberKeyboardLift()
+    // The composer's pictures, held here so the New Tab's row can send them with the words.
+    val composerPictures = com.slopus.happy.ui.attachments.rememberComposerImages(enabled = true)
+    // The New Tab's cards and row, while the page is still new work; they go as its block does.
+    val tab = newTab?.takeIf { state.newWork != null }
+    val tabScope = rememberCoroutineScope()
+    val sendTab: () -> Unit = {
+        val shown = tab
+        if (shown != null && !shown.sending) tabScope.launch {
+            val pictures = composerPictures?.images.orEmpty().toList()
+            if (shown.onSend(text, pictures)) {
+                composerPictures?.state?.images?.removeAll(pictures.toSet())
+                text = ""
+                actions.onDraftChange("")
+            }
+        }
+    }
     // The transcript slides under the bar as it rides: the bar blurs what the whole way passes under it once.
     glass.travel = keyboard.travel
     // A message sent at the newest end flies from the composer to its row.
@@ -485,7 +504,7 @@ fun ConversationScreen(
                     ) {
                         if (state.created) viewers()
                         // New work's Shared | Private, where its server makes private tasks.
-                        state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task }?.let { work ->
+                        state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task && tab?.sendsElsewhere != true }?.let { work ->
                             TaskModeSwitch(work.choice.private, enabled = !work.locked) { private -> actions.onChoiceChange(work.choice.copy(private = private)) }
                         }
                         ConversationHeaderActions(state, actions, composes = roleCanCompose)
@@ -541,15 +560,24 @@ fun ConversationScreen(
                     val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
                     val cardsShowing = remember { booleanArrayOf(false) }
                     if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
+                    // The New Tab's cards stand under either; with Channel or DM picked, the block above them keeps its room unseen.
+                    val tabCards: (@Composable () -> Unit)? = newTab?.let { shown -> { NewTabCards(shown) } }
+                    val blockShown = newTab?.sendsElsewhere != true
                     if (cards != null && cardsWork != null) {
                         HomeCardsRoom(
                             cards,
                             bottomPadding = dockHeight,
                             modifier = Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard),
                             collapsedModifier = Modifier.padding(bottom = dockHeight),
+                            footer = tabCards,
+                            footerGap = NewTabSpec.blockToCards,
+                            blockShown = blockShown,
                         )
                     } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
-                        NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
+                        NewWorkRoom(
+                            state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art,
+                            footer = tabCards, footerGap = NewTabSpec.blockToCards, blockShown = blockShown,
+                        ) {
                             NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
                         }
                     }
@@ -622,12 +650,18 @@ fun ConversationScreen(
                                 modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(16.dp).testTag(ConversationScreenTags.READ_ONLY),
                             )
                         } else {
+                            if (tab != null) NewTabTargetRow(tab, onSend = sendTab)
                             ConversationComposer(
                                 state = state,
                                 text = text,
                                 onTextChange = onComposerText,
                                 onSend = { words, attachments ->
                                     place?.cancel()
+                                    // Channel or DM on the New Tab: the words go where its row says, not to new work.
+                                    if (tab != null && tab.sendsElsewhere) {
+                                        flight.grounded = true
+                                        return@ConversationComposer tab.onSend(words, attachments).also { went -> if (went) actions.onDraftChange("") }
+                                    }
                                     // "/name" and what follows runs that command; its words are never a message. A new chat's
                                     // first skill is its first message, drawn as one while the agent is made (Conversation.send).
                                     val invoked = if (attachments.isEmpty() && state.created) SlashCommands.invocation(words.trim(), state.commands) else null
@@ -673,6 +707,7 @@ fun ConversationScreen(
                                 // Sideways with the keyboard up, one row once the full card would leave the transcript too little.
                                 barFoot = barFoot,
                                 workspace = workspace,
+                                pictures = composerPictures,
                             )
                         }
                     }

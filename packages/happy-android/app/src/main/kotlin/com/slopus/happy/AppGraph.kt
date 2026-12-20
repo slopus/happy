@@ -215,6 +215,9 @@ class AppGraph(
     private val humanSound by lazy { com.slopus.happy.messaging.HumanSound(appContext) }
     val thinkingShown = com.slopus.happy.config.ThinkingShownSetting(context.getSharedPreferences(com.slopus.happy.config.ThinkingShownSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
+    /** The New Tab page's last Thread, Channel or DM, kept on this phone for every connection. */
+    val newTabStart = com.slopus.happy.config.NewTabStartSetting(context.getSharedPreferences(com.slopus.happy.config.NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
     /** Whether a subtask's row on home wears the unread dot, kept on this phone for every connection. */
     val subtasksHighlighted = com.slopus.happy.config.SubtasksHighlightedSetting(context.getSharedPreferences(com.slopus.happy.config.SubtasksHighlightedSetting.PREFS_NAME, Context.MODE_PRIVATE))
 

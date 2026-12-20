@@ -46,7 +46,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /** One channel or DM of a connection's Happy Messaging; with [messageId], opened at that message ([com.slopus.happy.ui.conversation.openMessage]). */
-@Serializable data class ChannelRoute(val connectionId: String, val channelId: String, val messageId: String? = null)
+@Serializable data class ChannelRoute(
+    val connectionId: String,
+    val channelId: String,
+    val messageId: String? = null,
+    /** Words written elsewhere (the New Tab page), sent here once as the page opens, as its composer would. */
+    val send: String? = null,
+)
 
 /** A channel's or DM's details and settings. */
 @Serializable data class ChannelSettingsRoute(val connectionId: String, val channelId: String)
@@ -267,6 +273,14 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(listed) {
         if (listed) wasListed = true
         else if (wasListed && nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
+    }
+    // The New Tab's words, sent once with the members a mention may name; a rotation or process death sends nothing again.
+    if (route.send != null) LaunchedEffect(view.loaded) {
+        if (!view.loaded || entry.savedStateHandle.get<Boolean>(SENT_FROM_NEW_TAB) == true) return@LaunchedEffect
+        entry.savedStateHandle[SENT_FROM_NEW_TAB] = true
+        val members = view.members.map { it.userId } + view.channel?.dmUserIds.orEmpty()
+        val (plain, ids) = channelDraftMessage(route.send, members)
+        feed.send(plain, ids)
     }
     val actions = remember(feed, work, resources, context, features.reactions) {
         ChannelScreenActions(
@@ -611,3 +625,5 @@ private fun BrowsePage(source: MessagingSource, connectionId: String, nav: NavHo
 
 /** A DM's others: nine people in all, the reader one of them. */
 const val MAX_DM_OTHERS = 8
+
+private const val SENT_FROM_NEW_TAB = "sentFromNewTab"

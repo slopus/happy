@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_tab_thread">Тред</string>
+    <string name="new_tab_channel">Канал</string>
+    <string name="new_tab_dm">ЛС</string>
+    <string name="new_tab_in">В:</string>
+    <string name="new_tab_to">Кому:</string>
+    <string name="new_tab_create_and_send">Создать и отправить</string>
+    <string name="new_tab_find_channel">Найдите канал или введите новое название…</string>
+    <string name="new_tab_new_channel">Новый канал</string>
+    <string name="new_tab_create_channel">Создать #%1$s</string>
+    <string name="new_tab_find_dm">Найдите человека, бота или агента…</string>
+    <string name="new_tab_new_group_dm">Новый групповой чат</string>
+    <string name="new_tab_pick_channel">Выберите канал</string>
+    <string name="new_tab_pick_person">Выберите, кому</string>
+    <string name="new_tab_thread_description">Поговорить с агентом</string>
+    <string name="new_tab_channel_description">Написать команде</string>
+    <string name="new_tab_dm_description">Написать человеку или боту</string>
+    <string name="new_tab_spaces_description">Создавайте и открывайте приложения</string>
+    <string name="new_tab_plugins_description">Добавьте инструменты и навыки</string>
+    <string name="new_tab_automations_description">Запуск по расписанию</string>
+</resources>

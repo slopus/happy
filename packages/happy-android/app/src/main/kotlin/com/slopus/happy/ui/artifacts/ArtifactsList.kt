@@ -346,8 +346,10 @@ fun ArtifactsScreen(
     spaces: (@Composable (String) -> Unit)? = null,
     /** Makes a [CollaborativeType] artifact of that title and opens it; null where this Happy Agent makes none, and then there is no +. */
     onNew: (suspend (type: String, title: String) -> Unit)? = null,
+    /** Opens on Spaces rather than Recent. */
+    opensSpaces: Boolean = false,
 ) {
-    var spacesPicked by rememberSaveable { mutableStateOf(false) }
+    var spacesPicked by rememberSaveable { mutableStateOf(opensSpaces) }
     val showingSpaces = spacesPicked && spaces != null
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }

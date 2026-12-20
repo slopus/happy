@@ -1,0 +1,112 @@
+package com.slopus.happy.ui.conversation
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.config.NewTabStart
+import com.slopus.happy.conversation.ConversationState
+import com.slopus.happy.conversation.NewWork
+import com.slopus.happy.conversation.WorkChoice
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.chat.NewWorkTags
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The New Tab page (NewTab.kt): new work's block, then Start's three cards
+ * and group 2's slot under it, each card a fixed 112 and the slot a fixed
+ * 200; picking Thread, Channel or DM moves none of them, nor the composer.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class NewTabLayoutTest {
+    @get:Rule
+    val rule = createComposeRuleForNewTab()
+
+    private var start by mutableStateOf(NewTabStart.Thread)
+    private val opened = mutableListOf<String>()
+
+    private fun shown() = NewTabShown(
+        start = start,
+        onStart = { start = it },
+        messaging = true,
+        goTo = listOf(
+            NewTabGoTo("spaces", "Spaces", "Build and open apps", NewTabAnimation.Spaces, true) { opened += "spaces" },
+            NewTabGoTo("plugins", "Plugins", "Add tools and skills", NewTabAnimation.Plugins, true) { opened += "plugins" },
+            NewTabGoTo("automations", "Automations", "Run on a schedule", NewTabAnimation.Automations, true) { opened += "automations" },
+        ),
+        channels = NewTabFinder("Find a channel or type a new name…", "New channel", {}, emptyList(), emptyList()) { NewTabTarget.NewChannel(it) },
+        dms = NewTabFinder("Find a person, bot or agent…", "New group DM", {}, emptyList(), emptyList()),
+        target = null,
+        onTarget = {},
+        sending = false,
+        notice = null,
+        onSend = { _, _ -> false },
+    )
+
+    private fun show() = rule.setHappyContent {
+        ConversationScreen(
+            ConversationState(created = false, loaded = true, newWork = NewWork(WorkChoice())),
+            ConversationScreenActions(),
+            newTab = shown(),
+        )
+    }
+
+    private fun places(): List<DpRect> = listOf(
+        rule.node(NewTabTags.start(NewTabStart.Thread)).bounds,
+        rule.node(NewTabTags.start(NewTabStart.Channel)).bounds,
+        rule.node(NewTabTags.start(NewTabStart.Dm)).bounds,
+        rule.node(NewTabTags.SLOT).bounds,
+        rule.node(ConversationComposerTags.PILL).bounds,
+    )
+
+    @Test fun `cards and slot have fixed heights, under new work's block`() {
+        show()
+        assertDp("card", NewTabSpec.card, rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.height)
+        assertDp("go to card", NewTabSpec.card, rule.node(NewTabTags.goTo("spaces")).bounds.height)
+        assertDp("slot", NewTabSpec.slot, rule.node(NewTabTags.SLOT).bounds.height)
+        val block = rule.node(NewWorkTags.PANEL).bounds
+        assertDp("cards under the block", block.bottom + NewTabSpec.blockToCards, rule.node(NewTabTags.start(NewTabStart.Thread)).bounds.top)
+        rule.onNodeWithText("Talk to an agent").assertExists()
+        rule.onNodeWithText("Run on a schedule").assertExists()
+    }
+
+    @Test fun `switching Thread, Channel and DM moves nothing`() {
+        show()
+        val thread = places()
+        rule.node(NewTabTags.start(NewTabStart.Channel)).performClick()
+        rule.waitForIdle()
+        rule.node(NewTabTags.start(NewTabStart.Channel)).assertIsSelected()
+        rule.node(NewTabTags.TARGET).assertExists()
+        assertEquals(thread, places())
+        rule.node(NewTabTags.start(NewTabStart.Dm)).performClick()
+        rule.waitForIdle()
+        assertEquals(thread, places())
+        rule.node(NewTabTags.start(NewTabStart.Thread)).performClick()
+        rule.waitForIdle()
+        assertEquals(thread, places())
+    }
+
+    @Test fun `go to opens its section`() {
+        show()
+        rule.node(NewTabTags.goTo("plugins")).performClick()
+        assertEquals(listOf("plugins"), opened)
+    }
+}
+
+private fun createComposeRuleForNewTab() = androidx.compose.ui.test.junit4.createComposeRule()
