@@ -95,10 +95,10 @@ class ModeOptionsTest {
 
     @Test
     fun effortLevelsPerModel() {
-        assertEquals(translate(R.string.effort_xhigh), ModeOptions.effortDisplayName("xhigh", translate))
+        assertEquals(translate(R.string.effort_picker_xhigh), ModeOptions.effortDisplayName("xhigh", translate))
         assertEquals("Turbo", ModeOptions.effortDisplayName("turbo", translate))
 
-        assertEquals(listOf(R.string.effort_low, R.string.effort_medium, R.string.effort_high, R.string.effort_xhigh, R.string.effort_max).map(translate), ModeOptions.effortLevelsForModel("claude", "claude-haiku-5-5", translate).map { it.name })
+        assertEquals(listOf(R.string.effort_low, R.string.effort_medium, R.string.effort_high, R.string.effort_picker_xhigh, R.string.effort_picker_max).map(translate), ModeOptions.effortLevelsForModel("claude", "claude-haiku-5-5", translate).map { it.name })
         assertEquals(listOf("low", "medium", "high", "xhigh", "max", "ultra"), ModeOptions.effortLevelsForModel("codex", "gpt-6.2-astra", translate).map { it.key })
         assertEquals(listOf("low", "medium", "high", "xhigh", "max", "ultra"), ModeOptions.effortLevelsForModel("codex", "gpt-6.2-sol", translate).map { it.key })
         assertEquals(listOf("low", "medium", "high", "xhigh", "max", "ultra"), ModeOptions.effortLevelsForModel("codex", "gpt-6.1-sol", translate).map { it.key })

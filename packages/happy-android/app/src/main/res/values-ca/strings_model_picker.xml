@@ -35,6 +35,8 @@
     <string name="effort_max">Màxim</string>
     <string name="effort_ultra">Ultra</string>
     <string name="effort_persistent">Persistent</string>
+    <string name="effort_picker_xhigh">Molt alt</string>
+    <string name="effort_picker_max">Màxim</string>
     <string name="model_desc_latest_most_capable">el més recent i capaç</string>
     <string name="model_desc_latest_fast">el més recent i ràpid</string>
     <string name="model_desc_latest_fastest">el més recent i el més ràpid</string>

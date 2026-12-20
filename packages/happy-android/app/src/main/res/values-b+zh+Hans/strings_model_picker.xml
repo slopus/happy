@@ -35,6 +35,8 @@
     <string name="effort_max">最大</string>
     <string name="effort_ultra">极致</string>
     <string name="effort_persistent">持续</string>
+    <string name="effort_picker_xhigh">超高</string>
+    <string name="effort_picker_max">最大</string>
     <string name="model_desc_latest_most_capable">最新且最强</string>
     <string name="model_desc_latest_fast">最新且快速</string>
     <string name="model_desc_latest_fastest">最新且最快</string>

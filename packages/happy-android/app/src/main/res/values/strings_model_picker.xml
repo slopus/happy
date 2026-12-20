@@ -31,11 +31,13 @@
     <string name="effort_low">Low</string>
     <string name="effort_medium">Medium</string>
     <string name="effort_high">High</string>
-    <!-- English keeps the pickers' spelling, as on iOS (effortDisplayName). -->
-    <string name="effort_xhigh">xHigh</string>
-    <string name="effort_max">Max</string>
+    <string name="effort_xhigh">Extra high</string>
+    <string name="effort_max">Maximum</string>
     <string name="effort_ultra">Ultra</string>
     <string name="effort_persistent">Persistent</string>
+    <!-- A picker's name for the level, where English keeps the harness's spelling (iOS effortDisplayName); a change row says effort_xhigh. -->
+    <string name="effort_picker_xhigh">xHigh</string>
+    <string name="effort_picker_max">Max</string>
     <string name="model_desc_latest_most_capable">latest &amp; most capable</string>
     <string name="model_desc_latest_fast">latest &amp; fast</string>
     <string name="model_desc_latest_fastest">latest &amp; fastest</string>

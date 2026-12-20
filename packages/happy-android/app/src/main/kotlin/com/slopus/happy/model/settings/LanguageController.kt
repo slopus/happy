@@ -28,7 +28,7 @@ import java.util.Locale
 class LanguageController(
     context: Context,
     prefs: SharedPreferences,
-    private val systemLocales: () -> List<Locale> = ::systemLocaleList,
+    private val systemLocales: () -> List<Locale> = { systemLocaleList(context) },
     private val appLocales: AppLocales = AppLocales.Platform(context, prefs),
 ) {
     private val picked = MutableStateFlow(Languages.byCode(appLocales.read())?.code)
@@ -125,9 +125,17 @@ class LanguageController(
         const val PREFS_NAME = "language"
         private const val KEY_PREFERRED = "preferredLanguage"
 
-        /** The system's locales, not the app's override (expo-localization's getLocales). */
-        fun systemLocaleList(): List<Locale> {
-            val locales = Resources.getSystem().configuration.locales
+        /**
+         * The system's locales, not the app's override (expo-localization's getLocales).
+         * On Android 13+ the platform puts the per-app language into
+         * `Resources.getSystem()` as well, so only [LocaleManager] still has the device's.
+         */
+        fun systemLocaleList(context: Context): List<Locale> {
+            val locales = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.getSystemService(LocaleManager::class.java)?.systemLocales ?: Resources.getSystem().configuration.locales
+            } else {
+                Resources.getSystem().configuration.locales
+            }
             return (0 until locales.size()).map { locales[it] }
         }
     }

@@ -848,7 +848,11 @@ one in Settings > Language, which applies at once. On Android 13+ it is the
 platform's `LocaleManager` setting, the same one as App info > Language
 (fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
 reads it again on create. It belongs to the device, not the account: a
-sign-out keeps it. The account's `preferredLanguage` is still written for
+sign-out keeps it, and an agent connection's Settings has the Language row
+too (after Appearance and Server; iOS shows it on a Happy CLI account's
+page alone). The device's own locales come from
+`LocaleManager.systemLocales` on 13+, since the platform puts the per-app
+language into `Resources.getSystem()` as well. The account's `preferredLanguage` is still written for
 other clients, but it is never read back. `LanguageController.locale` (the
 language with the device's region where the device speaks it) drives
 `LocalizedContent` and is the process's default locale. Format dates,

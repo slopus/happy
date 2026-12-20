@@ -35,6 +35,8 @@
     <string name="effort_max">Максимальное</string>
     <string name="effort_ultra">Ультра</string>
     <string name="effort_persistent">Постоянное</string>
+    <string name="effort_picker_xhigh">Очень высокое</string>
+    <string name="effort_picker_max">Максимальное</string>
     <string name="model_desc_latest_most_capable">новейшая и самая мощная</string>
     <string name="model_desc_latest_fast">новейшая и быстрая</string>
     <string name="model_desc_latest_fastest">новейшая и самая быстрая</string>

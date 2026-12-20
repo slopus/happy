@@ -179,9 +179,15 @@ object ModeOptions {
         "persistent" to R.string.effort_persistent,
     )
 
+    /** Where a picker names a level otherwise than a change row does: English keeps xHigh and Max. */
+    private val EFFORT_PICKER_NAMES: Map<String, Int> = mapOf(
+        "xhigh" to R.string.effort_picker_xhigh,
+        "max" to R.string.effort_picker_max,
+    )
+
     /** effortDisplayName: a known level in the person's language; any other key capitalised. */
     fun effortDisplayName(key: String, translate: (Int) -> String): String =
-        EFFORT_NAMES[key]?.let(translate) ?: key.replaceFirstChar { it.uppercaseChar() }
+        (EFFORT_PICKER_NAMES[key] ?: EFFORT_NAMES[key])?.let(translate) ?: key.replaceFirstChar { it.uppercaseChar() }
 
     private fun effortLevels(keys: List<String>, translate: (Int) -> String) = keys.map { ModeOption(it, effortDisplayName(it, translate)) }
 
