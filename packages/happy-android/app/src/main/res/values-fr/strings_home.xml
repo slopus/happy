@@ -47,16 +47,16 @@
     <string name="home_dock_row_project">PROJET</string>
     <string name="home_dock_row_worktree">WORKTREE</string>
     <string name="home_dock_row_workspace">ESPACE DE TRAVAIL</string>
-    <string name="home_dock_row_harness">ENVIRONNEMENT</string>
+    <string name="home_dock_row_harness">HARNAIS</string>
     <string name="home_dock_harness_help">Aide</string>
     <string name="home_dock_happy_agent_offline">Happy Agent est hors ligne sur cet ordinateur</string>
-    <string name="home_dock_harness_help_label">Aide à la configuration de l’environnement</string>
+    <string name="home_dock_harness_help_label">Aide à la configuration du harnais</string>
     <string name="home_dock_picker_machine">Machine</string>
     <string name="home_dock_picker_project">Projet</string>
     <string name="home_dock_picker_projects">Projets</string>
     <string name="home_dock_picker_worktree">Worktree</string>
     <string name="home_dock_picker_workspace">Espace de travail</string>
-    <string name="home_dock_picker_harness">Environnement</string>
+    <string name="home_dock_picker_harness">Harnais</string>
     <string name="home_dock_select_machine">Choisir une machine</string>
     <string name="home_dock_no_worktree">Aucun worktree</string>
     <string name="home_dock_main">Principal</string>
@@ -82,7 +82,7 @@
     <string name="home_start_happy_cli_missing">Happy CLI n’est pas disponible sur votre ordinateur. Exécutez `happy daemon start` sur votre ordinateur, puis réessayez.</string>
     <string name="home_start_happy_cli_offline">Happy CLI est hors ligne sur votre ordinateur. Exécutez `happy daemon start` sur votre ordinateur, puis réessayez.</string>
     <string name="home_start_cannot_start_happy_agent">Cette machine ne peut pas démarrer de sessions Happy Agent</string>
-    <string name="home_start_project_needs_happy_agent">Seul Happy Agent sait où se trouve ce projet : aucun autre environnement ne peut l’ouvrir. Revenez à Happy Agent, ou choisissez le dossier du projet.</string>
+    <string name="home_start_project_needs_happy_agent">Seul Happy Agent sait où se trouve ce projet : aucun autre harnais ne peut l’ouvrir. Revenez au harnais Happy Agent, ou choisissez le dossier du projet.</string>
     <string name="home_start_workspace_unavailable">L’espace de travail Happy Agent sélectionné n’est plus disponible.</string>
     <string name="home_start_bots_unsupported">Happy Agent sur cet ordinateur ne peut pas encore créer de bots. Mettez-le à jour et réessayez.</string>
     <string name="home_start_configuration_unavailable">La configuration d’agent sélectionnée n’est pas disponible</string>
@@ -97,7 +97,7 @@
     <string name="home_worktree_failed">Impossible de créer le worktree</string>
     <plurals name="home_bot_name_too_long">
         <item quantity="one">Le nom d’un bot ne doit pas dépasser %1$d caractère</item>
-        <item quantity="many">Le nom d’un bot ne doit pas dépasser %1$d caractères</item>
+        <item quantity="many">Le nom d’un bot ne doit pas dépasser %1$d de caractères</item>
         <item quantity="other">Le nom d’un bot ne doit pas dépasser %1$d caractères</item>
     </plurals>
     <string name="machine_unknown_name">Machine inconnue</string>

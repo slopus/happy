@@ -37,22 +37,22 @@
     </plurals>
     <plurals name="agent_page_age_hours">
         <item quantity="one">%1$d heure</item>
-        <item quantity="many">%1$d heures</item>
+        <item quantity="many">%1$d d’heures</item>
         <item quantity="other">%1$d heures</item>
     </plurals>
     <plurals name="agent_page_age_days">
         <item quantity="one">%1$d jour</item>
-        <item quantity="many">%1$d jours</item>
+        <item quantity="many">%1$d de jours</item>
         <item quantity="other">%1$d jours</item>
     </plurals>
     <plurals name="agent_page_age_months">
         <item quantity="one">%1$d mois</item>
-        <item quantity="many">%1$d mois</item>
+        <item quantity="many">%1$d de mois</item>
         <item quantity="other">%1$d mois</item>
     </plurals>
     <plurals name="agent_page_age_years">
         <item quantity="one">%1$d an</item>
-        <item quantity="many">%1$d ans</item>
+        <item quantity="many">%1$d d’ans</item>
         <item quantity="other">%1$d ans</item>
     </plurals>
 </resources>

@@ -10,8 +10,8 @@
     <string name="compose_offline_computer">Cet ordinateur est hors ligne. Lancez Happy dessus ou choisissez-en un autre.</string>
     <string name="compose_offline_happy_agent">Happy Agent est hors ligne sur cet ordinateur. Lancez-le ou choisissez un autre ordinateur.</string>
     <string name="compose_offline_happy_cli">Happy CLI est hors ligne sur cet ordinateur. Exécutez `happy daemon start` dessus ou choisissez un autre ordinateur.</string>
-    <string name="compose_machines_bots">Ordinateurs dont Happy Agent crée des bots</string>
-    <string name="compose_machines_tasks">Ordinateurs dont Happy Agent crée des tâches</string>
+    <string name="compose_machines_bots">Ordinateurs dont le Happy Agent peut créer des bots</string>
+    <string name="compose_machines_tasks">Ordinateurs dont le Happy Agent peut créer des tâches</string>
     <string name="compose_chip_happy_agent_offline">Happy Agent hors ligne</string>
     <string name="compose_chip_happy_cli_offline">Happy CLI hors ligne</string>
     <string name="compose_ago_now">maintenant</string>
@@ -20,7 +20,7 @@
     <string name="compose_ago_days">%1$d j</string>
     <string name="compose_ago_weeks">%1$d sem.</string>
     <string name="compose_ago_months">%1$d mois</string>
-    <string name="compose_ago_years">%1$d an</string>
+    <string name="compose_ago_years">%1$d a</string>
     <string name="task_leave">Quitter la tâche</string>
     <string name="task_archive">Archiver la tâche</string>
     <string name="task_failed_to_leave">Impossible de quitter la tâche</string>

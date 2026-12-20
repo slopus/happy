@@ -75,7 +75,7 @@
       "k": "plural-fr",
       "c": {
         "one": "il y a ${count} minute",
-        "many": "il y a ${count} minutes",
+        "many": "il y a ${count} de minutes",
         "other": "il y a ${count} minutes"
       }
     },
@@ -84,7 +84,7 @@
       "k": "plural-fr",
       "c": {
         "one": "il y a ${count} heure",
-        "many": "il y a ${count} heures",
+        "many": "il y a ${count} d’heures",
         "other": "il y a ${count} heures"
       }
     },
@@ -93,7 +93,7 @@
       "k": "plural-fr",
       "c": {
         "one": "il y a ${count} jour",
-        "many": "il y a ${count} jours",
+        "many": "il y a ${count} de jours",
         "other": "il y a ${count} jours"
       }
     },
@@ -111,7 +111,7 @@
       "k": "plural-fr",
       "c": {
         "one": "Afficher ${count} machine hors ligne",
-        "many": "Afficher ${count} machines hors ligne",
+        "many": "Afficher ${count} de machines hors ligne",
         "other": "Afficher ${count} machines hors ligne"
       }
     },
@@ -173,7 +173,7 @@
     "settingsAppearance.themeOptions.adaptive": "Adaptatif",
     "settingsAppearance.themeOptions.light": "Clair",
     "settingsAppearance.themeOptions.dark": "Sombre",
-    "settingsAppearance.themeDescriptions.adaptive": "Suivre les réglages du système",
+    "settingsAppearance.themeDescriptions.adaptive": "Suivre les paramètres du système",
     "settingsAppearance.themeDescriptions.light": "Toujours utiliser le thème clair",
     "settingsAppearance.themeDescriptions.dark": "Toujours utiliser le thème sombre",
     "settingsAppearance.themeOnlyThisDevice": "Uniquement sur cet appareil",
@@ -224,7 +224,7 @@
       "k": "plural-fr",
       "c": {
         "one": "${count} onglet",
-        "many": "${count} onglets",
+        "many": "${count} d’onglets",
         "other": "${count} onglets"
       }
     },
@@ -253,7 +253,7 @@
       "k": "plural-fr",
       "c": {
         "one": "Vous pouvez joindre jusqu’à ${max} image par message.",
-        "many": "Vous pouvez joindre jusqu’à ${max} images par message.",
+        "many": "Vous pouvez joindre jusqu’à ${max} d’images par message.",
         "other": "Vous pouvez joindre jusqu’à ${max} images par message."
       }
     },
@@ -273,7 +273,7 @@
       "k": "plural-fr",
       "c": {
         "one": "${count} image n’a pas pu être importée et n’a pas été envoyée.",
-        "many": "${count} images n’ont pas pu être importées et n’ont pas été envoyées.",
+        "many": "${count} d’images n’ont pas pu être importées et n’ont pas été envoyées.",
         "other": "${count} images n’ont pas pu être importées et n’ont pas été envoyées."
       }
     },
@@ -324,7 +324,7 @@
       "k": "plural-fr",
       "c": {
         "one": "Nouvel essai dans ${seconds} seconde",
-        "many": "Nouvel essai dans ${seconds} secondes",
+        "many": "Nouvel essai dans ${seconds} de secondes",
         "other": "Nouvel essai dans ${seconds} secondes"
       }
     },
@@ -355,7 +355,7 @@
       "k": "plural-fr",
       "c": {
         "one": "il y a ${count} jour",
-        "many": "il y a ${count} jours",
+        "many": "il y a ${count} de jours",
         "other": "il y a ${count} jours"
       }
     },
@@ -479,7 +479,7 @@
     "components.emptyMainScreen.harnessDescription": "Utilisez Claude Code ou Codex, ou essayez Happy Harness. Votre compte reste lié entre votre ordinateur et votre téléphone.",
     "components.emptyMainScreen.getDesktop": "Obtenir Happy Desktop",
     "components.emptyMainScreen.terminalAlternative": "Vous préférez le terminal ? Installez Happy CLI",
-    "components.emptyMainScreen.readyToCode": "C’est parti ?",
+    "components.emptyMainScreen.readyToCode": "Envie de coder ?",
     "components.emptyMainScreen.installCli": "Installez Happy CLI",
     "components.emptyMainScreen.runIt": "Lancez-la",
     "components.emptyMainScreen.scanQrCode": "Scannez le code QR",
@@ -741,7 +741,7 @@
       "k": "plural-fr",
       "c": {
         "one": "${count} fichier modifié",
-        "many": "${count} fichiers modifiés",
+        "many": "${count} de fichiers modifiés",
         "other": "${count} fichiers modifiés"
       }
     },
@@ -770,7 +770,7 @@
       "k": "plural-fr",
       "c": {
         "one": "${count} ligne inchangée",
-        "many": "${count} lignes inchangées",
+        "many": "${count} de lignes inchangées",
         "other": "${count} lignes inchangées"
       }
     },
@@ -778,7 +778,7 @@
     "diff.binaryFile": "Fichier binaire non affiché",
     "sideChat.panelTitle": "Discussion annexe",
     "sideChat.emptyTitle": "Démarrer une discussion annexe",
-    "sideChat.emptySubtitle": "Posez une question à l’agent en aparté. Elle hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale.",
+    "sideChat.emptySubtitle": "Posez une question à l’agent en aparté. La discussion annexe hérite du contexte de cette discussion mais reste isolée : rien ici n’affecte la conversation principale.",
     "sideChat.startButton": "Démarrer une discussion annexe",
     "sideChat.creating": "Démarrage de la discussion annexe…",
     "sideChat.unavailable": "Cette session ne peut pas encore démarrer de discussion annexe : attendez que l’agent soit en ligne.",
@@ -800,7 +800,7 @@
       "k": "plural-fr",
       "c": {
         "one": "${count} langue disponible",
-        "many": "${count} langues disponibles",
+        "many": "${count} de langues disponibles",
         "other": "${count} langues disponibles"
       }
     },
@@ -814,7 +814,7 @@
     "settingsVoice.bypassToken": "Connexion directe",
     "settingsVoice.bypassTokenSubtitle": "Contourner le serveur Happy et se connecter directement à ElevenLabs",
     "settingsVoice.promptGuideTitle": "Guide du prompt de l’agent",
-    "settingsVoice.promptGuideDescription": "Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre la personne et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail.",
+    "settingsVoice.promptGuideDescription": "Votre agent ElevenLabs a besoin de :\n\n• Outil : sendMessageToSession — paramètres : sessionId (string), message (string). Envoie un message à la session de code indiquée.\n• Outil : processPermissionRequest — paramètres : requestId (string), decision (\"allow\" ou \"deny\"). Approuve ou refuse une autorisation d’outil en attente.\n• Variable dynamique : {{initialConversationContext}} — reçoit l’historique et le contexte de la session au démarrage.\n\nL’agent sert de pont vocal entre vous et les agents de code. Il doit être concis, ne répondre que lorsqu’on s’adresse à lui et signaler quand un agent de code a terminé son travail.",
     "settingsVoice.usageTitle": "Utilisation (30 derniers jours)",
     "settingsVoice.usageFooter": "Temps de voix utilisé ces 30 derniers jours. Offre gratuite : 20 min. Avec abonnement : 2 heures. Maximum 100 conversations par mois.",
     "settingsVoice.usageLabel": "Temps de voix",
@@ -859,7 +859,7 @@
     "settingsLanguage.description": "Choisissez la langue de l’interface de l’app. Ce réglage est synchronisé sur tous vos appareils.",
     "settingsLanguage.currentLanguage": "Langue actuelle",
     "settingsLanguage.automatic": "Automatique",
-    "settingsLanguage.automaticSubtitle": "Détecter selon les réglages de l’appareil",
+    "settingsLanguage.automaticSubtitle": "Détecter selon les paramètres de l’appareil",
     "settingsLanguage.needsRestart": "Langue modifiée",
     "settingsLanguage.needsRestartMessage": "L’app doit redémarrer pour appliquer la nouvelle langue.",
     "settingsLanguage.restartNow": "Redémarrer maintenant",
@@ -1025,7 +1025,7 @@
     "machine.stopDaemon": "Arrêter le daemon",
     "machine.lastKnownPid": "Dernier PID connu",
     "machine.lastKnownHttpPort": "Dernier port HTTP connu",
-    "machine.startedAt": "Démarré le",
+    "machine.startedAt": "Date de démarrage",
     "machine.cliVersion": "Version de la CLI",
     "machine.daemonStateVersion": "Version de l’état du daemon",
     "machine.activeSessions": {
@@ -1148,7 +1148,7 @@
     "friends.status.none": "Pas en contact",
     "friends.status.requested": "Demande envoyée",
     "friends.status.pending": "Demande en attente",
-    "friends.status.friend": "Contact",
+    "friends.status.friend": "En contact",
     "friends.status.rejected": "Refusée",
     "friends.acceptRequest": "Accepter la demande",
     "friends.removeFriend": "Retirer le contact",
@@ -1170,9 +1170,9 @@
     "usage.today": "Aujourd’hui",
     "usage.last7Days": "7 derniers jours",
     "usage.last30Days": "30 derniers jours",
-    "usage.totalTokens": "Total des jetons",
+    "usage.totalTokens": "Total des tokens",
     "usage.totalCost": "Coût total",
-    "usage.tokens": "Jetons",
+    "usage.tokens": "Tokens",
     "usage.cost": "Coût",
     "usage.usageOverTime": "Utilisation dans le temps",
     "usage.byModel": "Par modèle",

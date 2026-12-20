@@ -2,7 +2,7 @@
 <resources>
     <string name="todo_empty">Rien pour l’instant. Que faut-il faire ?</string>
     <string name="todo_loading">Chargement des tâches à faire…</string>
-    <string name="todo_missing">Cette liste de tâches à faire est introuvable. Elle appartient peut-être à un Happy Agent inaccessible depuis celui-ci.</string>
+    <string name="todo_missing">Cette liste de tâches est introuvable. Elle appartient peut-être à un Happy Agent inaccessible depuis celui-ci.</string>
     <string name="todo_completed">Tâches à faire terminées</string>
     <string name="todo_deleted_todos">Tâches à faire supprimées</string>
     <string name="todo_deleted_empty">Aucune tâche à faire supprimée.</string>

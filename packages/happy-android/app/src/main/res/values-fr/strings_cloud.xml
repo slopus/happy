@@ -25,12 +25,12 @@
     <string name="cloud_connecting">Connexion à %1$s…</string>
     <string name="cloud_connect_timed_out">Happy n’a pas pu se connecter à %1$s à temps. Vérifiez votre connexion et réessayez, ou revenez à Vos serveurs.</string>
     <string name="cloud_back_to_servers">Retour à Vos serveurs</string>
-    <string name="cloud_session_expired">Votre session Happy Cloud a expiré. Reconnectez-vous pour ouvrir, créer ou rejoindre un serveur. Les serveurs déjà présents sur ce téléphone restent connectés.</string>
+    <string name="cloud_session_expired">Votre connexion à Happy Cloud a expiré. Reconnectez-vous pour ouvrir, créer ou rejoindre un serveur. Les serveurs déjà présents sur ce téléphone restent connectés.</string>
     <string name="cloud_members">Membres</string>
     <string name="cloud_leave">Quitter le serveur</string>
     <string name="cloud_leave_confirm_title">Quitter %1$s ?</string>
     <string name="cloud_leave_confirm_message">Vous perdrez ses agents et ses tâches sur tous vos appareils. Vous pourrez revenir avec un nouveau lien d’invitation.</string>
-    <string name="cloud_leave_last_owner">Vous êtes son unique Propriétaire : impossible de le quitter.</string>
+    <string name="cloud_leave_last_owner">Vous êtes son unique propriétaire : impossible de le quitter.</string>
     <string name="cloud_test_title">Connectez-vous avec un compte de test.</string>
     <string name="cloud_test_login">Identifiant</string>
     <string name="cloud_test_password">Mot de passe</string>
@@ -47,9 +47,9 @@
     <string name="cloud_slide_permissions_title">Autorisations programmables</string>
     <string name="cloud_slide_permissions_body">Décidez de ce que chaque agent peut voir et faire, et isolez-les les uns des autres.</string>
     <string name="cloud_slide_yours_title">Aucune dépendance</string>
-    <string name="cloud_slide_yours_body">Ne dépendez jamais de la puissance de calcul d’un autre. Utilisez la nôtre ou la vôtre, et prenez vos tokens et votre RAM où vous voulez.</string>
+    <string name="cloud_slide_yours_body">Ne dépendez jamais de la puissance de calcul d’autrui. Utilisez la nôtre ou la vôtre, et prenez vos tokens et votre RAM où vous voulez.</string>
     <string name="cloud_slide_source_title">Open source privé</string>
-    <string name="cloud_slide_source_body">Nous partageons chaque ligne de Happy Cloud avec une sélection de clients et d’entreprises de sécurité pour qu’ils l’auditent.</string>
+    <string name="cloud_slide_source_body">Nous partageons chaque ligne de Happy Cloud avec une sélection de clients et d’entreprises de sécurité, pour audit.</string>
     <string name="cloud_servers_detail">Ouvrez n’importe quel serveur auquel votre compte appartient.</string>
     <string name="cloud_create_first_detail">Nommez le premier serveur de votre équipe. Vous pourrez toujours changer ce nom plus tard.</string>
     <string name="cloud_sign_in_apple">Se connecter avec Apple</string>

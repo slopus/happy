@@ -63,7 +63,7 @@
     <string name="plugins_fact_pricing">Tarif</string>
     <string name="plugins_pricing_free">Gratuit</string>
     <string name="plugins_pricing_pay_per_use">Paiement à l’usage</string>
-    <string name="plugins_pricing_own_account">Votre abonnement</string>
+    <string name="plugins_pricing_own_account">Votre forfait</string>
     <string name="plugins_fact_setup">Configuration</string>
     <string name="plugins_setup_none">Aucune</string>
     <string name="plugins_setup_none_detail">Fonctionne immédiatement</string>
@@ -100,12 +100,12 @@
     <string name="plugins_play_video">Lire la vidéo</string>
     <plurals name="plugins_action_count">
         <item quantity="one">%1$d action</item>
-        <item quantity="many">%1$d actions</item>
+        <item quantity="many">%1$d d’actions</item>
         <item quantity="other">%1$d actions</item>
     </plurals>
     <plurals name="plugins_group_count">
         <item quantity="one">dans %1$d groupe</item>
-        <item quantity="many">dans %1$d groupes</item>
+        <item quantity="many">dans %1$d de groupes</item>
         <item quantity="other">dans %1$d groupes</item>
     </plurals>
     <string name="plugins_discover_empty">Vous avez installé tous les plugins.</string>

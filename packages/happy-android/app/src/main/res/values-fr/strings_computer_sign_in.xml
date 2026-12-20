@@ -29,5 +29,5 @@
     <string name="computer_step_download">Téléchargez Happy depuis %1$s sur votre ordinateur et ouvrez-le.</string>
     <string name="computer_step_switch">Passez à %1$s en haut, puis cliquez sur le bouton arc-en-ciel « %2$s ».</string>
     <string name="computer_step_scan">Touchez le bouton arc-en-ciel « %1$s » ci-dessous et scannez le code affiché sur votre ordinateur.</string>
-    <string name="computer_step_not_code">Ce n’est pas un code de connexion. Scannez le QR code que Happy affiche sur votre ordinateur.</string>
+    <string name="computer_step_not_code">Ce n’est pas un code de connexion. Scannez le code QR que Happy affiche sur votre ordinateur.</string>
 </resources>

@@ -17,7 +17,7 @@
     <string name="billing_activity">Activité</string>
     <string name="billing_nothing_yet">Rien pour l’instant</string>
     <string name="billing_nothing_yet_detail">Les rechargements et les dépenses des agents apparaissent ici.</string>
-    <string name="billing_show_older">Afficher plus ancien</string>
+    <string name="billing_show_older">Afficher les entrées plus anciennes</string>
     <string name="billing_balance_after">Solde %1$s</string>
     <string name="billing_entry_top_up">Rechargement</string>
     <string name="billing_entry_charge">Travail d’agent</string>

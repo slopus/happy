@@ -33,7 +33,7 @@
     <string name="vaults_delete_folder_message">Tout son contenu sera également supprimé. Vous pourrez le restaurer depuis la corbeille.</string>
     <string name="vaults_delete_message">Vous pourrez le restaurer depuis la corbeille.</string>
     <string name="vaults_delete_title">Placer « %1$s » dans la corbeille ?</string>
-    <string name="vaults_deleted_from">Supprimé %1$s de %2$s</string>
+    <string name="vaults_deleted_from">%1$s supprimé de %2$s</string>
     <string name="vaults_download_vault">Télécharger le coffre en zip</string>
     <string name="vaults_downloading">Téléchargement de « %1$s »</string>
     <string name="vaults_edit_tier">Modifier l’étape</string>
@@ -131,22 +131,22 @@
     <string name="vaults_versions_footer">La version la plus récente et les versions épinglées sont toujours conservées. Les modifications s’appliquent dans l’heure.</string>
     <plurals name="vaults_days">
         <item quantity="one">%1$d jour</item>
-        <item quantity="many">%1$d jours</item>
+        <item quantity="many">%1$d de jours</item>
         <item quantity="other">%1$d jours</item>
     </plurals>
     <plurals name="vaults_one_every_days">
-        <item quantity="one">une tous les %1$d jours</item>
+        <item quantity="one">une tous les %1$d jour</item>
         <item quantity="many">une tous les %1$d jours</item>
         <item quantity="other">une tous les %1$d jours</item>
     </plurals>
     <plurals name="vaults_trash_note">
         <item quantity="one">Les éléments sont définitivement supprimés après %1$d jour dans la corbeille.</item>
-        <item quantity="many">Les éléments sont définitivement supprimés après %1$d jours dans la corbeille.</item>
+        <item quantity="many">Les éléments sont définitivement supprimés après %1$d de jours dans la corbeille.</item>
         <item quantity="other">Les éléments sont définitivement supprimés après %1$d jours dans la corbeille.</item>
     </plurals>
     <plurals name="vaults_versions_count">
         <item quantity="one">%1$d version</item>
-        <item quantity="many">%1$d versions</item>
+        <item quantity="many">%1$d de versions</item>
         <item quantity="other">%1$d versions</item>
     </plurals>
     <string name="vaults_no_access">Vous n’avez pas accès à ce coffre.</string>

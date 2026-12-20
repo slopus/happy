@@ -26,7 +26,7 @@
     <string name="cloud_onboarding_step_payment">Crédit</string>
     <string name="cloud_onboarding_step_unknown">Plus</string>
     <string name="cloud_onboarding_inference_title">Connectez votre IA</string>
-    <string name="cloud_onboarding_inference_body">Utilisez un abonnement que vous payez déjà, ou une clé API.</string>
+    <string name="cloud_onboarding_inference_body">Utilisez un forfait que vous payez déjà, ou une clé API.</string>
     <string name="cloud_onboarding_plugins_title">Connectez vos outils</string>
     <string name="cloud_onboarding_set_up">Configurer</string>
     <string name="cloud_onboarding_connected">Connecté</string>
@@ -79,14 +79,14 @@
     <string name="cloud_onboarding_card_bonus_title">Obtenez %1$s de crédit offert</string>
     <plurals name="cloud_onboarding_card_body_bonus">
         <item quantity="one">Ajoutez une carte pour en profiter, valable %1$d jour. Aucun prélèvement maintenant.</item>
-        <item quantity="many">Ajoutez une carte pour en profiter, valable %1$d jours. Aucun prélèvement maintenant.</item>
+        <item quantity="many">Ajoutez une carte pour en profiter, valable %1$d de jours. Aucun prélèvement maintenant.</item>
         <item quantity="other">Ajoutez une carte pour en profiter, valable %1$d jours. Aucun prélèvement maintenant.</item>
     </plurals>
     <string name="cloud_onboarding_card_waiting">Terminez l’ajout de votre carte dans le navigateur. Cette page avancera d’elle-même.</string>
     <string name="cloud_onboarding_card_unavailable">Ce serveur ne peut pas accepter de carte pour le moment. Vous pouvez passer cette étape et en ajouter une plus tard.</string>
     <string name="cloud_onboarding_card_failed">Impossible d’ouvrir la page de la carte. Réessayez.</string>
     <string name="cloud_onboarding_credit_title">Ajoutez du crédit</string>
-    <string name="cloud_onboarding_credit_body">Le crédit paie Happy Inference, l’IA qu’utilisent vos agents. Un seul paiement via Stripe, sans renouvellement.</string>
+    <string name="cloud_onboarding_credit_body">Le crédit sert à payer Happy Inference, l’IA qu’utilisent vos agents. Un seul paiement via Stripe, sans renouvellement.</string>
     <string name="cloud_onboarding_credit_body_required">Vos agents fonctionnent avec Happy Inference, qui nécessite du crédit pour démarrer. Un seul paiement via Stripe, sans renouvellement.</string>
     <string name="cloud_onboarding_add_credit">Ajouter %1$s</string>
     <string name="cloud_onboarding_credit_waiting">Terminez le paiement dans votre navigateur. Cette page avancera d’elle-même.</string>

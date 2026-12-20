@@ -58,7 +58,7 @@
     <string name="tool_title_list_mcp_resources">Lister les ressources MCP</string>
     <string name="tool_title_list_mcp_resource_templates">Lister les modèles de ressources MCP</string>
     <string name="tool_title_list_mcp_prompts">Lister les prompts MCP</string>
-    <string name="tool_title_list_skills">Lister les compétences</string>
+    <string name="tool_title_list_skills">Lister les skills</string>
     <string name="tool_title_list_bots">Lister les bots</string>
     <string name="tool_title_search_web">Rechercher sur le web</string>
     <string name="tool_title_search_x">Rechercher sur X</string>
@@ -73,7 +73,7 @@
     <string name="tool_title_read_secret_reference">Lire la référence du secret</string>
     <string name="tool_title_read_mcp_resource">Lire une ressource MCP</string>
     <string name="tool_title_read_mcp_prompt">Lire un prompt MCP</string>
-    <string name="tool_title_read_skill">Lire une compétence</string>
+    <string name="tool_title_read_skill">Lire un skill</string>
     <string name="tool_title_read_token_usage">Lire la consommation de tokens</string>
     <string name="tool_title_read_agent_tree_usage">Lire la consommation de l’arbre d’agents</string>
     <string name="tool_title_read_agent_history">Lire l’historique de l’agent</string>
