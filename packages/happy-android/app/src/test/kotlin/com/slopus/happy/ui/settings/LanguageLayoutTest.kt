@@ -31,16 +31,11 @@ class LanguageLayoutTest {
     val rule = createComposeRule()
 
     @Test
-    fun choosingALanguageAsksToRestartFirst() {
+    fun choosingALanguageAppliesAtOnce() {
         val selected = mutableListOf<String?>()
         rule.setHappyContent { LanguageScreen(preferredLanguage = null, detectedLanguageName = "English", onSelect = { selected += it }, onBack = {}) }
-        rule.onNodeWithText("Detect from device settings (English)").assertIsDisplayed()
+        rule.onNodeWithText("System").assertIsDisplayed()
         rule.onNodeWithText("日本語").performScrollTo().performClick()
-        rule.onNodeWithText("The app needs to restart to apply the new language setting.").assertIsDisplayed()
-        rule.onNodeWithText("Cancel").performClick()
-        assertEquals(emptyList<String?>(), selected)
-        rule.onNodeWithText("日本語").performScrollTo().performClick()
-        rule.onNodeWithText("OK").performClick()
         assertEquals(listOf<String?>("ja"), selected)
     }
 
@@ -49,8 +44,7 @@ class LanguageLayoutTest {
         val selected = mutableListOf<String?>()
         rule.setHappyContent { LanguageScreen(preferredLanguage = "ru", detectedLanguageName = "English", onSelect = { selected += it }, onBack = {}) }
         rule.onNodeWithText("Русский").performScrollTo().performClick()
-        rule.onNodeWithText("Automatic").performClick()
-        rule.onNodeWithText("OK").performClick()
+        rule.onNodeWithText("System").performClick()
         assertEquals(listOf<String?>(null), selected)
     }
 

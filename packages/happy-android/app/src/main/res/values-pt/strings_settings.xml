@@ -65,4 +65,7 @@
     <string name="cloud_settings_move_server_about">Poderá ser concedido aos agentes do servidor, e quem gerencia os segredos do servidor poderá alterá-lo. Os valores continuam os mesmos.</string>
     <string name="cloud_settings_move_mine_about">Passa a ser seu: só poderá ser concedido aos seus próprios agentes. Os valores continuam os mesmos.</string>
     <string name="cloud_settings_move_failed">Não foi possível mover este segredo</string>
+    <string name="settings_language_system">Sistema</string>
+    <string name="settings_language_system_named">Sistema (%1$s)</string>
+    <string name="settings_language_device_footer">Vale só neste dispositivo. No Android 13 ou mais recente, a página de informações do app Happy nas configurações do sistema oferece a mesma opção.</string>
 </resources>

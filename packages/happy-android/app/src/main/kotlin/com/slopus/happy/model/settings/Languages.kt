@@ -48,12 +48,8 @@ object Languages {
     }
 
     /**
-     * The name language.tsx and appearance.tsx show for "Automatic": the
-     * first device locale's language if it is a supported code as is, else
-     * English's. (So a Chinese device shows English here, as in happy-app.)
+     * The name "System" shows: the language the device's locales resolve to,
+     * as Android picks resources (the first supported one in the list).
      */
-    fun detectedName(deviceLocales: List<Locale>): String {
-        val language = deviceLocales.firstOrNull()?.language?.lowercase() ?: "en"
-        return (byCode(language) ?: byCode(DEFAULT)!!).nativeName
-    }
+    fun detectedName(deviceLocales: List<Locale>): String = resolve(null, deviceLocales).nativeName
 }
