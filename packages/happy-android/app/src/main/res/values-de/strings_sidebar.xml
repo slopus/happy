@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_new_bot">Neuer Bot</string>
+    <string name="sidebar_new_bot_ask">"Hilf mir, einen neuen Bot zu erstellen. Frag mich, was ich brauche, bevor du ihn einrichtest. Ich hätte gern einen Bot, der "</string>
+    <string name="sidebar_rename_bot">Bot umbenennen</string>
+    <string name="sidebar_bot_change_failed">Der Bot konnte nicht geändert werden. Versuch es erneut.</string>
+    <string name="messaging_join_channel">#%1$s beitreten</string>
+    <string name="settings_hide_subtasks">Teilaufgaben ausblenden</string>
+    <string name="settings_hide_subtasks_footer">Teilaufgaben erscheinen nicht in der Seitenleiste. Öffne sie aus der Unterhaltung, die sie gestartet hat, über die Suche oder über einen Link. Gilt auf all deinen Geräten.</string>
+    <string name="search_kind_automaton">Automatisierung</string>
+    <string name="search_kind_channel">Kanal</string>
+    <string name="inbox_new">Neu</string>
+    <string name="inbox_earlier">Früher</string>
+    <string name="inbox_loading">Wird geladen…</string>
+    <string name="inbox_failed">Dein Posteingang konnte nicht geladen werden</string>
+    <string name="inbox_empty">Erwähnungen von dir, Reaktionen auf und angeheftete deiner Nachrichten sowie mit dir geteilte Ordner erscheinen hier.</string>
+    <string name="inbox_mark_all_read">Alle als gelesen markieren</string>
+    <string name="inbox_unread">Ungelesen</string>
+    <string name="inbox_an_agent">Ein Agent</string>
+    <string name="inbox_mentioned">%1$s hat dich erwähnt</string>
+    <string name="inbox_mentioned_in">%1$s hat dich in %2$s erwähnt</string>
+    <string name="inbox_reacted">%1$s hat mit %2$s auf deine Nachricht reagiert</string>
+    <string name="inbox_reacted_in">%1$s hat in %3$s mit %2$s auf deine Nachricht reagiert</string>
+    <string name="inbox_pinned">%1$s hat deine Nachricht angeheftet</string>
+    <string name="inbox_pinned_in">%1$s hat deine Nachricht in %2$s angeheftet</string>
+    <string name="inbox_more">Ältere anzeigen</string>
+</resources>

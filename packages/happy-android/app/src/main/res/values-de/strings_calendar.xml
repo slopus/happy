@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_month">Monat</string>
+    <string name="calendar_view">Kalenderansicht</string>
+    <string name="calendar_all_day">Ganztägig</string>
+    <string name="calendar_no_title">(Kein Titel)</string>
+    <string name="calendar_no_events">Keine Termine an diesem Tag</string>
+    <string name="calendar_previous">Vorheriger Zeitraum</string>
+    <string name="calendar_next">Nächster Zeitraum</string>
+    <string name="calendar_loading">Kalender wird geladen…</string>
+    <string name="calendar_missing">Dieser Kalender ist nicht mehr verfügbar.</string>
+    <string name="calendar_unsupported">Dieser Happy Agent unterstützt noch keine Kalender.</string>
+    <string name="calendar_retrying">Der Kalender war nicht erreichbar. Neuer Versuch läuft automatisch.</string>
+    <string name="calendar_truncated">Nur die ersten 5.000 Vorkommen werden angezeigt. Wähle einen kürzeren Zeitraum.</string>
+    <plurals name="calendar_more">
+        <item quantity="one">+%1$d weiterer</item>
+        <item quantity="other">+%1$d weitere</item>
+    </plurals>
+    <plurals name="calendar_event_count">
+        <item quantity="one">%1$d Termin</item>
+        <item quantity="other">%1$d Termine</item>
+    </plurals>
+    <string name="calendar_event">Termin</string>
+    <string name="calendar_new_event">Neuer Termin</string>
+    <string name="calendar_delete_event">Termin löschen?</string>
+    <string name="calendar_delete_message">Dieser Termin wird gelöscht.</string>
+    <string name="calendar_series_delete">Alle Termine dieser Serie werden gelöscht.</string>
+    <string name="calendar_series_edit">Ändert alle Termine dieser Serie</string>
+    <string name="calendar_starts">Beginn</string>
+    <string name="calendar_ends">Ende</string>
+    <string name="calendar_time_zone">Zeitzone</string>
+    <string name="calendar_location">Ort</string>
+    <string name="calendar_notes">Notizen</string>
+    <string name="calendar_invalid">Prüfe Datum, Zeitzone und Wiederholung.</string>
+    <string name="calendar_save_failed">Die Änderung konnte nicht gespeichert werden. Versuch es erneut.</string>
+    <string name="calendar_conflict">Dieser Termin wurde woanders geändert</string>
+    <string name="calendar_use_updated">Aktualisierten Termin verwenden</string>
+    <string name="calendar_deleted_elsewhere">Dieser Termin wurde woanders gelöscht.</string>
+    <string name="calendar_repeat">Wiederholen</string>
+    <string name="calendar_repeat_none">Nie</string>
+    <string name="calendar_repeat_interval">Alle</string>
+    <string name="calendar_repeat_end">Wiederholung endet</string>
+    <string name="calendar_repeat_forever">Nie</string>
+    <string name="calendar_repeat_until">Am Datum</string>
+    <string name="calendar_repeat_count">Anzahl der Termine</string>
+    <string name="calendar_repeat_daily">Täglich</string>
+    <string name="calendar_repeat_weekly">Wöchentlich</string>
+    <string name="calendar_repeat_monthly">Monatlich</string>
+    <string name="calendar_repeat_yearly">Jährlich</string>
+    <string name="calendar_move_earlier">15 Minuten früher</string>
+    <string name="calendar_move_later">15 Minuten später</string>
+    <string name="calendar_move_previous_day">Auf den Vortag verschieben</string>
+    <string name="calendar_move_next_day">Auf den nächsten Tag verschieben</string>
+    <string name="calendar_shorten">Um 15 Minuten kürzen</string>
+    <string name="calendar_extend">Um 15 Minuten verlängern</string>
+</resources>

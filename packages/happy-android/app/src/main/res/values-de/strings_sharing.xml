@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing_tasks">Aufgaben anderer beitreten</string>
+    <string name="sharing_surfaces">Dokumenten, Listen und Kalendern anderer beitreten</string>
+    <string name="sharing_footer">Außer denen, die du verlassen hast. Wenn du das ausschaltest, bleiben die, denen du beigetreten bist.</string>
+    <string name="sharing_update">Aktualisiere den Happy Agent dieser Verbindung, um diese Einstellung zu ändern.</string>
+    <string name="sharing_unsupported">Diese Verbindung bietet keine persönlichen Einstellungen.</string>
+</resources>
