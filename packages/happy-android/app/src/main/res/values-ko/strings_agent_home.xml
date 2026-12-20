@@ -9,6 +9,9 @@
     <string name="agent_home_empty_body">이 에이전트와 채팅을 시작하면 여기에 표시됩니다.</string>
     <string name="agent_home_revoked">Happy Agent에서 이 휴대폰이 삭제되었습니다. 사용하려면 에이전트를 다시 연결하세요.</string>
     <string name="agent_home_update_required">이 에이전트를 사용하려면 최신 버전의 Happy가 필요합니다. 앱을 업데이트하세요.</string>
+    <string name="agent_home_archive_workspace">작업 공간 보관</string>
+    <string name="agent_home_archive_workspace_title">“%1$s”을(를) 보관할까요?</string>
+    <string name="agent_home_archive_workspace_message">안의 채팅도 함께 보관되고 실행 중인 작업은 중지됩니다. 폴더는 삭제되며, 보관한 작업 공간은 되돌릴 수 없습니다.</string>
 
     <string name="agent_artifacts_untitled">제목 없음</string>
     <string name="agent_surface_add_todo">할 일 추가</string>
