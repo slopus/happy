@@ -6,16 +6,16 @@ import HappyCore
 // language, as Settings' other push words do (`Strings.Push`).
 extension Strings {
     enum CloudPush {
-        static let title = "Notifications"
-        static let server = "Notifications from this server"
-        static let footer = "Applies to your account on this server. Agents choose notification titles and messages."
-        static let permission = "Device permission"
-        static let device = "Enable on this device"
-        static let loading = "Loading"
-        static let loadFailed = "Failed to load push notification settings."
-        static let tryAgain = "Try again"
-        static let saveFailed = "Failed to save push notification settings."
-        static let messageSound = "Message sound"
-        static let messageSoundFooter = "Plays when someone messages you in a channel or DM that notifies you. Follows the silent switch."
+        static var title: String { L.native_cloudPush_title }
+        static var server: String { L.native_cloudPush_server }
+        static var footer: String { L.native_cloudPush_footer }
+        static var permission: String { L.native_cloudPush_permission }
+        static var device: String { L.native_cloudPush_device }
+        static var loading: String { L.native_cloudPush_loading }
+        static var loadFailed: String { L.native_cloudPush_loadFailed }
+        static var tryAgain: String { L.native_cloudPush_tryAgain }
+        static var saveFailed: String { L.native_cloudPush_saveFailed }
+        static var messageSound: String { L.native_cloudPush_messageSound }
+        static var messageSoundFooter: String { L.native_cloudPush_messageSoundFooter }
     }
 }

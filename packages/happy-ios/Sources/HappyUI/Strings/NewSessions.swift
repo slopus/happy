@@ -5,33 +5,33 @@ extension Strings {
     /// A computer's Settings › Agents: what a new session starts on, in
     /// desktop's words (General › New sessions), its rows title-cased.
     enum NewSessions {
-        static let startOn = "New Sessions Start On"
-        static let defaultModel = "Default Model"
-        static let defaultEffort = "Default Effort"
-        static let defaultAccess = "Default Access Mode"
-        static let reading = "Reading…"
+        static var startOn: String { L.native_newSessions_startOn }
+        static var defaultModel: String { L.native_newSessions_defaultModel }
+        static var defaultEffort: String { L.native_newSessions_defaultEffort }
+        static var defaultAccess: String { L.native_newSessions_defaultAccess }
+        static var reading: String { L.native_newSessions_reading }
 
         static func start(_ start: ModelPreferences.Start) -> String {
             switch start {
-            case .lastSession: "Last Session"
-            case .defaultModel: "Default Model"
+            case .lastSession: L.native_newSessions_start_lastSession
+            case .defaultModel: L.native_newSessions_start_defaultModel
             }
         }
 
         static func startFooter(_ start: ModelPreferences.Start) -> String {
             switch start {
-            case .lastSession: "The model and effort of the last session you started."
-            case .defaultModel: "The model and effort chosen below."
+            case .lastSession: L.native_newSessions_startFooter_lastSession
+            case .defaultModel: L.native_newSessions_startFooter_defaultModel
             }
         }
 
         static func modelFooter(_ start: ModelPreferences.Start) -> String {
             switch start {
-            case .lastSession: "Follows the last session you started, on the account you last picked."
-            case .defaultModel: "Runs on the account you last picked in a chat."
+            case .lastSession: L.native_newSessions_modelFooter_lastSession
+            case .defaultModel: L.native_newSessions_modelFooter_defaultModel
             }
         }
 
-        static let accessFooter = "What a new session may do without asking. Saved to your account, so they follow you across devices."
+        static var accessFooter: String { L.native_newSessions_accessFooter }
     }
 }

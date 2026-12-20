@@ -6,8 +6,8 @@ import HappyCore
 // it stays English in every language, as the agent screens' others do.
 extension Strings {
     enum ThinkingShown {
-        static let title = "Show thinking"
-        static let description = "In an agent's chat, its reasoning shows under a Thinking line, always open. Off, it is never shown."
-        static let label = "Thinking"
+        static var title: String { L.native_thinkingShown_title }
+        static var description: String { L.native_thinkingShown_description }
+        static var label: String { L.native_thinkingShown_label }
     }
 }

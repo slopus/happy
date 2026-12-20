@@ -7,26 +7,26 @@ import HappyCore
 extension Strings {
     enum Offer {
         static var voiceHours: Int { AppVariant.current().monthlyVoiceHours }
-        static var restore: String { "Restore Purchases" }
-        static var manage: String { "Manage Subscriptions" }
-        static var subscribed: String { "Subscribed" }
-        static var includedVoice: String { "Voice included" }
-        static var includedValue: String { "\(voiceHours) hrs / month" }
-        static var voiceFooter: String { "\(voiceHours) hours of real-time voice each month, and it supports Happy." }
-        static var unconfirmedNote: String { "Your purchase is being confirmed. Voice hours come once it is." }
-        static var paidUsedNote: String { "Your \(voiceHours) hours of voice this month are used." }
-        static func paidUsedNote(_ when: String) -> String { "Your \(voiceHours) hours of voice this month are used. More come \(when)." }
+        static var restore: String { L.native_offer_restore }
+        static var manage: String { L.native_offer_manage }
+        static var subscribed: String { L.native_offer_subscribed }
+        static var includedVoice: String { L.native_offer_includedVoice }
+        static var includedValue: String { L.native_offer_includedValue(voiceHours: "\(voiceHours)") }
+        static var voiceFooter: String { L.native_offer_voiceFooter(voiceHours: "\(voiceHours)") }
+        static var unconfirmedNote: String { L.native_offer_unconfirmedNote }
+        static var paidUsedNote: String { L.native_offer_paidUsedNote(voiceHours: "\(voiceHours)") }
+        static func paidUsedNote(_ when: String) -> String { L.native_offer_paidUsedNote_2(voiceHours: "\(voiceHours)", when: when) }
 
-        static var pendingTitle: String { "Purchase pending" }
-        static var pendingMessage: String { "It needs approval first. Once it’s approved, your subscription starts on its own." }
-        static var failedTitle: String { "Purchase failed" }
-        static var failedMessage: String { "The App Store couldn’t complete it. Please try again." }
-        static var unconfirmedTitle: String { "Purchase received" }
-        static var unconfirmedMessage: String { "We couldn’t confirm it yet. It’s tried again next time you open Happy." }
-        static var restoredTitle: String { "Purchases restored" }
-        static var nothingTitle: String { "Nothing to restore" }
-        static var nothingMessage: String { "No subscription was found for this Apple Account." }
-        static var restoreFailedTitle: String { "Couldn’t restore purchases" }
-        static var restoreFailedMessage: String { "Please try again later." }
+        static var pendingTitle: String { L.native_offer_pendingTitle }
+        static var pendingMessage: String { L.native_offer_pendingMessage }
+        static var failedTitle: String { L.native_offer_failedTitle }
+        static var failedMessage: String { L.native_offer_failedMessage }
+        static var unconfirmedTitle: String { L.native_offer_unconfirmedTitle }
+        static var unconfirmedMessage: String { L.native_offer_unconfirmedMessage }
+        static var restoredTitle: String { L.native_offer_restoredTitle }
+        static var nothingTitle: String { L.native_offer_nothingTitle }
+        static var nothingMessage: String { L.native_offer_nothingMessage }
+        static var restoreFailedTitle: String { L.native_offer_restoreFailedTitle }
+        static var restoreFailedMessage: String { L.native_offer_restoreFailedMessage }
     }
 }

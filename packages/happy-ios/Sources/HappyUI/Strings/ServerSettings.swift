@@ -4,18 +4,18 @@ import Foundation
 // English only, as desktop is.
 extension Strings {
     enum ServerSettings {
-        static let title = "Server"
-        static let readReceipts = "Read receipts"
-        static let readReceiptsFooter = "Show people when their messages were read, by the agent or by others. Off, every message shows one tick."
-        static let keepReadTimes = "Keep read times"
-        static let keepReadTimesFooter = "How long the time someone read a message is kept. Older reads still count; only their time goes."
-        static let readTimesUpTo = "Read times in conversations up to"
-        static let readTimesUpToFooter = "Larger conversations show who read a message, but not when."
-        static let dontKeep = "Don't keep"
-        static let oneYear = "1 year"
-        static let byDefault = " (default)"
-        static let couldNotSave = "Couldn’t save the setting"
-        static func days(_ count: Int) -> String { count == 1 ? "1 day" : "\(count) days" }
-        static func members(_ count: Int) -> String { count == 1 ? "1 member" : "\(count.formatted()) members" }
+        static var title: String { L.native_serverSettings_title }
+        static var readReceipts: String { L.native_serverSettings_readReceipts }
+        static var readReceiptsFooter: String { L.native_serverSettings_readReceiptsFooter }
+        static var keepReadTimes: String { L.native_serverSettings_keepReadTimes }
+        static var keepReadTimesFooter: String { L.native_serverSettings_keepReadTimesFooter }
+        static var readTimesUpTo: String { L.native_serverSettings_readTimesUpTo }
+        static var readTimesUpToFooter: String { L.native_serverSettings_readTimesUpToFooter }
+        static var dontKeep: String { L.native_serverSettings_dontKeep }
+        static var oneYear: String { L.native_serverSettings_oneYear }
+        static var byDefault: String { L.native_serverSettings_byDefault }
+        static var couldNotSave: String { L.native_serverSettings_couldNotSave }
+        static func days(_ count: Int) -> String { L.native_serverSettings_days(count: count) }
+        static func members(_ count: Int) -> String { L.native_serverSettings_members(count: count) }
     }
 }

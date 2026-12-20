@@ -5,29 +5,29 @@ import HappyCore
 extension Strings {
     public enum Receipts {
         /// The lift menu's item, and the sheet's title.
-        public static let info = "Info"
-        public static let title = "Read by"
-        public static let notRead = "Not read yet"
-        public static let off = "Read receipts are off here"
-        public static let failed = "Couldn’t load who read it"
-        public static func person(_ name: String, at: String?) -> String { at.map { "Read by \(name) · \($0)" } ?? "Read by \(name)" }
-        public static func agentRead(at: String?) -> String { at.map { "Read by agent · \($0)" } ?? "Read by agent" }
-        public static func more(_ count: Int) -> String { "+\(count) more" }
+        public static var info: String { L.native_receipts_info }
+        public static var title: String { L.native_receipts_title }
+        public static var notRead: String { L.native_receipts_notRead }
+        public static var off: String { L.native_receipts_off }
+        public static var failed: String { L.native_receipts_failed }
+        public static func person(_ name: String, at: String?) -> String { at.map { L.native_receipts_person(name: name, value: "\($0)") } ?? L.native_receipts_person_2(name: name) }
+        public static func agentRead(at: String?) -> String { at.map { L.native_receipts_agentRead(value: "\($0)") } ?? L.native_receipts_agentRead_2 }
+        public static func more(_ count: Int) -> String { L.native_receipts_more(count: count) }
         /// What VoiceOver reads after the reader's own message.
         public static func label(_ receipt: ReadReceipt) -> String {
             switch receipt {
-            case .sent: "Delivered"
-            case .agent: "Read by agent"
-            case .people: "Read"
+            case .sent: L.native_receipts_label_sent
+            case .agent: L.native_receipts_label_agent
+            case .people: L.native_receipts_label_people
             }
         }
         /// The conversation's switch, in its settings.
-        public static let conversation = "Read receipts"
-        public static let conversationFooter = "Show who read each message here. When it’s off, nobody sees read ticks or readers in this conversation."
+        public static var conversation: String { L.native_receipts_conversation }
+        public static var conversationFooter: String { L.native_receipts_conversationFooter }
         /// The person's own switch, in Settings.
-        public static let send = "Send read receipts"
-        public static let sendFooter = "When it’s off, nobody sees whether you read their messages. You still see who read yours."
+        public static var send: String { L.native_receipts_send }
+        public static var sendFooter: String { L.native_receipts_sendFooter }
         public static let ok = "OK"
-        public static let changeFailed = "Couldn’t change read receipts"
+        public static var changeFailed: String { L.native_receipts_changeFailed }
     }
 }

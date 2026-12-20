@@ -7,12 +7,11 @@ import HappyCore
 /// them in the language its input carries.
 struct AutomationWords: Equatable, Sendable {
     let language: String
-    /// Nil while that is English.
-    private let catalog: TranslationCatalog?
+    private let text: any AppText
 
     init(catalog: TranslationCatalog?) {
-        self.catalog = catalog?.language == "en" ? nil : catalog
-        language = catalog?.language ?? "en"
+        text = catalog?.text ?? EnglishText()
+        language = text.language
     }
 
     static let english = AutomationWords(catalog: nil)
@@ -23,37 +22,29 @@ struct AutomationWords: Equatable, Sendable {
     /// The catalogs are compiled in, so a language always has the same words.
     static func == (lhs: AutomationWords, rhs: AutomationWords) -> Bool { lhs.language == rhs.language }
 
-    private func word(_ key: String, _ english: String) -> String {
-        catalog.map { $0("native.automations.\(key)") } ?? english
-    }
-
-    private func word(_ key: String, count: Int, _ english: String) -> String {
-        catalog.map { $0("native.automations.\(key)", ["count": .number(count)]) } ?? english
-    }
-
-    var title: String { word("title", "Automations") }
-    var loading: String { word("loading", "Loading automations…") }
-    var empty: String { word("empty", "No automations yet") }
+    var title: String { text.native_automations_title }
+    var loading: String { text.native_automations_loading }
+    var empty: String { text.native_automations_empty }
     var emptyDetail: String {
-        word("emptyDetail", "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask the Chief of Staff to set one up.")
+        text.native_automations_emptyDetail
     }
-    var ask: String { word("ask", "Ask the Chief of Staff") }
+    var ask: String { text.native_automations_ask }
     /// The lock beside a name only some people see, for VoiceOver.
-    var restricted: String { word("restricted", "Only some people can see it") }
+    var restricted: String { text.native_automations_restricted }
 
     /// Its status pill: the state, and how it ended where it did.
     func pill(_ status: Automaton.Status) -> String {
         let state = switch status.state {
-        case .ongoing: word("ongoing", "Ongoing")
-        case .blocked: word("blocked", "Blocked")
-        case .paused: word("paused", "Paused")
-        case .completed: word("completed", "Completed")
+        case .ongoing: text.native_automations_ongoing
+        case .blocked: text.native_automations_blocked
+        case .paused: text.native_automations_paused
+        case .completed: text.native_automations_completed
         }
         guard let outcome = status.outcome else { return state }
         let ended = switch outcome {
-        case .success: word("success", "Succeeded")
-        case .failure: word("failure", "Failed")
-        case .canceled: word("canceled", "Canceled")
+        case .success: text.native_automations_success
+        case .failure: text.native_automations_failure
+        case .canceled: text.native_automations_canceled
         }
         return "\(state) · \(ended)"
     }
@@ -61,12 +52,12 @@ struct AutomationWords: Equatable, Sendable {
     /// When it last changed, as desktop's activity cards say it.
     func updated(_ at: Double, now: Date) -> String {
         let seconds = max(0, Int((now.timeIntervalSince1970 * 1000 - at) / 1000))
-        if seconds < 30 { return word("updatedJustNow", "Updated just now") }
-        if seconds < 60 { return word("updatedSeconds", count: seconds, "Updated \(seconds)s ago") }
+        if seconds < 30 { return text.native_automations_updatedJustNow }
+        if seconds < 60 { return text.native_automations_updatedSeconds(count: seconds) }
         let minutes = seconds / 60
-        if minutes < 60 { return word("updatedMinutes", count: minutes, "Updated \(minutes)m ago") }
+        if minutes < 60 { return text.native_automations_updatedMinutes(count: minutes) }
         let hours = minutes / 60
-        if hours < 24 { return word("updatedHours", count: hours, "Updated \(hours)h ago") }
-        return word("updatedDays", count: hours / 24, "Updated \(hours / 24)d ago")
+        if hours < 24 { return text.native_automations_updatedHours(count: hours) }
+        return text.native_automations_updatedDays(count: hours / 24)
     }
 }

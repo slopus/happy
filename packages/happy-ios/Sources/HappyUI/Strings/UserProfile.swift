@@ -5,32 +5,32 @@ import HappyCore
 // there. English only, as the rest of V2 is.
 extension Strings {
     public enum UserProfile {
-        public static let people = "People"
-        public static let tasks = "Tasks"
-        public static let activeTasks = "Active tasks"
-        public static let activeDays = "Active days"
-        public static let lastActive = "Last active"
-        public static let tokens = "Tokens"
-        public static let teams = "Teams"
-        public static let owner = "Owner"
-        public static let member = "Member"
-        public static let lastActivity = "Last activity"
-        public static let untitledTask = "Untitled task"
-        public static let leftServer = "Left the server"
-        public static let notAllowed = "You can't see profiles here"
-        public static let notFound = "Not on this server"
-        public static let failed = "Couldn't load this profile"
+        public static var people: String { L.native_userProfile_people }
+        public static var tasks: String { L.native_userProfile_tasks }
+        public static var activeTasks: String { L.native_userProfile_activeTasks }
+        public static var activeDays: String { L.native_userProfile_activeDays }
+        public static var lastActive: String { L.native_userProfile_lastActive }
+        public static var tokens: String { L.native_userProfile_tokens }
+        public static var teams: String { L.native_userProfile_teams }
+        public static var owner: String { L.native_userProfile_owner }
+        public static var member: String { L.native_userProfile_member }
+        public static var lastActivity: String { L.native_userProfile_lastActivity }
+        public static var untitledTask: String { L.native_userProfile_untitledTask }
+        public static var leftServer: String { L.native_userProfile_leftServer }
+        public static var notAllowed: String { L.native_userProfile_notAllowed }
+        public static var notFound: String { L.native_userProfile_notFound }
+        public static var failed: String { L.native_userProfile_failed }
 
         /// "14 of 30".
-        public static func activeDays(_ days: Int) -> String { "\(days) of 30" }
+        public static func activeDays(_ days: Int) -> String { L.native_userProfile_activeDays_2(days: days) }
 
         /// The window a token total counts over.
         public static func window(_ window: AgentWire.UsageWindow) -> String {
             switch window {
-            case .hour: "Past hour"
-            case .day: "Past day"
-            case .week: "Past week"
-            case .month: "Past month"
+            case .hour: L.native_userProfile_window_hour
+            case .day: L.native_userProfile_window_day
+            case .week: L.native_userProfile_window_week
+            case .month: L.native_userProfile_window_month
             }
         }
 
@@ -45,7 +45,7 @@ extension Strings {
 
         /// "2 hours ago", "Just now".
         public static func ago(_ age: DetailFormat.Age) -> String {
-            age == .justNow ? Strings.age(age) : "\(Strings.age(age)) ago"
+            age == .justNow ? Strings.age(age) : L.native_userProfile_ago(age: "\(Strings.age(age))")
         }
     }
 }

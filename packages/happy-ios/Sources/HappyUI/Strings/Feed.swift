@@ -7,7 +7,7 @@ import HappyCore
 // "Activity" names the row and the screen, as "Artifacts" and "Todos" do.
 extension Strings {
     enum Feed {
-        static let title = "Activity"
+        static var title: String { L.native_feed_title }
 
         /// The screens' words, for the main thread; a derivation takes its
         /// own copy in its input.

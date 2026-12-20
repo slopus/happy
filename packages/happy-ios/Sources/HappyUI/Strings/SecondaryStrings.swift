@@ -7,219 +7,219 @@ import Foundation
 extension Strings {
     /// sessionInfo.* and the session.* keys info.tsx reads.
     public enum SessionDetail {
-        public static var quickActions: String { localized("sessionInfo.quickActions", "Quick Actions") }
-        public static var viewMachine: String { localized("sessionInfo.viewMachine", "View Machine") }
-        public static var viewMachineSubtitle: String { localized("sessionInfo.viewMachineSubtitle", "View machine details and sessions") }
-        public static var resumeSession: String { localized("sessionInfo.resumeSession", "Resume Session") }
-        public static var resumeSessionSubtitle: String { localized("sessionInfo.resumeSessionSubtitle", "Resume this session on the same machine") }
-        public static var resumeSessionSameMachineOnly: String { localized("sessionInfo.resumeSessionSameMachineOnly", "This session can only be resumed on the same machine it started on.") }
-        public static var resumeSessionMachineOffline: String { localized("sessionInfo.resumeSessionMachineOffline", "This machine is offline. Resume is only available while it is online.") }
-        public static var resumeSessionMissingMachine: String { localized("sessionInfo.resumeSessionMissingMachine", "This session is missing its machine metadata, so it cannot be resumed.") }
-        public static var resumeSessionMissingBackendId: String { localized("sessionInfo.resumeSessionMissingBackendId", "This session does not have a resumable Claude or Codex identifier.") }
-        public static var resumeSessionUnexpectedDirectoryPrompt: String { localized("sessionInfo.resumeSessionUnexpectedDirectoryPrompt", "Resume cannot create directories. Start the session manually from its original path.") }
-        public static var forkAction: String { localized("session.forkAction", "Fork session") }
-        public static var forkSubtitle: String { localized("session.forkSubtitle", "Continue in a new session with the same context") }
-        public static var duplicateAction: String { localized("session.duplicateAction", "Duplicate from message…") }
-        public static var duplicateSubtitle: String { localized("session.duplicateSubtitle", "Rewind to a chosen point and try again") }
-        public static var forkedFromLabel: String { localized("session.forkedFromLabel", "Forked from") }
-        public static var forkedFromSubtitle: String { localized("session.forkedFromSubtitle", "Open the session this fork was branched from") }
-        public static var forkErrorMissingMetadata: String { localized("session.forkErrorMissingMetadata", "Missing session metadata required to fork.") }
-        public static var forkErrorGeneric: String { localized("session.forkErrorGeneric", "Failed to fork the session.") }
-        public static var archiveSession: String { localized("sessionInfo.archiveSession", "Archive Session") }
-        public static var archiveSessionSubtitle: String { localized("sessionInfo.archiveSessionSubtitle", "Archive this session and stop it") }
-        public static var deleteSession: String { localized("sessionInfo.deleteSession", "Delete Session") }
-        public static var deleteSessionSubtitle: String { localized("sessionInfo.deleteSessionSubtitle", "Permanently remove this session") }
-        public static var deleteSessionWarning: String { localized("sessionInfo.deleteSessionWarning", "This action cannot be undone. All messages and data associated with this session will be permanently deleted.") }
-        public static var cliVersionOutdated: String { localized("sessionInfo.cliVersionOutdated", "CLI Update Required") }
-        public static var updateCliInstructions: String { localized("sessionInfo.updateCliInstructions", "Please run npm install -g happy@latest") }
-        public static var happySessionId: String { localized("sessionInfo.happySessionId", "Happy Session ID") }
-        public static var happySessionIdCopied: String { localized("sessionInfo.happySessionIdCopied", "Happy Session ID copied to clipboard") }
-        public static var failedToCopySessionId: String { localized("sessionInfo.failedToCopySessionId", "Failed to copy Happy Session ID") }
-        public static var claudeCodeSessionId: String { localized("sessionInfo.claudeCodeSessionId", "Claude Code Session ID") }
-        public static var claudeCodeSessionIdCopied: String { localized("sessionInfo.claudeCodeSessionIdCopied", "Claude Code Session ID copied to clipboard") }
-        public static var failedToCopyClaudeCodeSessionId: String { localized("sessionInfo.failedToCopyClaudeCodeSessionId", "Failed to copy Claude Code Session ID") }
-        public static var codexThreadId: String { localized("sessionInfo.codexThreadId", "Codex Thread ID") }
-        public static var codexThreadIdCopied: String { localized("sessionInfo.codexThreadIdCopied", "Codex Thread ID copied to clipboard") }
-        public static var failedToCopyCodexThreadId: String { localized("sessionInfo.failedToCopyCodexThreadId", "Failed to copy Codex Thread ID") }
-        public static var connectionStatus: String { localized("sessionInfo.connectionStatus", "Connection Status") }
-        public static var created: String { localized("sessionInfo.created", "Created") }
-        public static var lastUpdated: String { localized("sessionInfo.lastUpdated", "Last Updated") }
-        public static var sequence: String { localized("sessionInfo.sequence", "Sequence") }
-        public static var metadata: String { localized("sessionInfo.metadata", "Metadata") }
-        public static var host: String { localized("sessionInfo.host", "Host") }
-        public static var path: String { localized("sessionInfo.path", "Path") }
-        public static var cliVersion: String { localized("sessionInfo.cliVersion", "CLI Version") }
-        public static var operatingSystem: String { localized("sessionInfo.operatingSystem", "Operating System") }
-        public static var aiProvider: String { localized("sessionInfo.aiProvider", "AI Provider") }
-        public static var processId: String { localized("sessionInfo.processId", "Process ID") }
-        public static var happyHome: String { localized("sessionInfo.happyHome", "Happy Home") }
-        public static var copyMetadata: String { localized("sessionInfo.copyMetadata", "Copy session metadata") }
-        public static var metadataCopied: String { localized("sessionInfo.metadataCopied", "Session metadata copied to clipboard") }
-        public static var failedToCopyMetadata: String { localized("sessionInfo.failedToCopyMetadata", "Failed to copy session metadata") }
-        public static var agentState: String { localized("sessionInfo.agentState", "Agent State") }
-        public static var controlledByUser: String { localized("sessionInfo.controlledByUser", "Controlled by User") }
-        public static var pendingRequests: String { localized("sessionInfo.pendingRequests", "Pending Requests") }
-        public static var activity: String { localized("sessionInfo.activity", "Activity") }
-        public static var thinking: String { localized("sessionInfo.thinking", "Thinking") }
-        public static var thinkingSince: String { localized("sessionInfo.thinkingSince", "Thinking Since") }
-        public static var worktreeCleanupTitle: String { localized("sessionInfo.worktreeCleanupTitle", "Delete Worktree?") }
-        public static var worktreeCleanupMessage: String { localized("sessionInfo.worktreeCleanupMessage", "The worktree has no uncommitted changes. Would you like to delete the worktree files?") }
-        public static var worktreeCleanupDelete: String { localized("sessionInfo.worktreeCleanupDelete", "Delete Worktree") }
-        public static var worktreeCleanupKeep: String { localized("sessionInfo.worktreeCleanupKeep", "Keep Files") }
+        public static var quickActions: String { L.sessionInfo_quickActions }
+        public static var viewMachine: String { L.sessionInfo_viewMachine }
+        public static var viewMachineSubtitle: String { L.sessionInfo_viewMachineSubtitle }
+        public static var resumeSession: String { L.sessionInfo_resumeSession }
+        public static var resumeSessionSubtitle: String { L.sessionInfo_resumeSessionSubtitle }
+        public static var resumeSessionSameMachineOnly: String { L.sessionInfo_resumeSessionSameMachineOnly }
+        public static var resumeSessionMachineOffline: String { L.sessionInfo_resumeSessionMachineOffline }
+        public static var resumeSessionMissingMachine: String { L.sessionInfo_resumeSessionMissingMachine }
+        public static var resumeSessionMissingBackendId: String { L.sessionInfo_resumeSessionMissingBackendId }
+        public static var resumeSessionUnexpectedDirectoryPrompt: String { L.sessionInfo_resumeSessionUnexpectedDirectoryPrompt }
+        public static var forkAction: String { L.session_forkAction }
+        public static var forkSubtitle: String { L.session_forkSubtitle }
+        public static var duplicateAction: String { L.session_duplicateAction }
+        public static var duplicateSubtitle: String { L.session_duplicateSubtitle }
+        public static var forkedFromLabel: String { L.session_forkedFromLabel }
+        public static var forkedFromSubtitle: String { L.session_forkedFromSubtitle }
+        public static var forkErrorMissingMetadata: String { L.session_forkErrorMissingMetadata }
+        public static var forkErrorGeneric: String { L.session_forkErrorGeneric }
+        public static var archiveSession: String { L.sessionInfo_archiveSession }
+        public static var archiveSessionSubtitle: String { L.sessionInfo_archiveSessionSubtitle }
+        public static var deleteSession: String { L.sessionInfo_deleteSession }
+        public static var deleteSessionSubtitle: String { L.sessionInfo_deleteSessionSubtitle }
+        public static var deleteSessionWarning: String { L.sessionInfo_deleteSessionWarning }
+        public static var cliVersionOutdated: String { L.sessionInfo_cliVersionOutdated }
+        public static var updateCliInstructions: String { L.sessionInfo_updateCliInstructions }
+        public static var happySessionId: String { L.sessionInfo_happySessionId }
+        public static var happySessionIdCopied: String { L.sessionInfo_happySessionIdCopied }
+        public static var failedToCopySessionId: String { L.sessionInfo_failedToCopySessionId }
+        public static var claudeCodeSessionId: String { L.sessionInfo_claudeCodeSessionId }
+        public static var claudeCodeSessionIdCopied: String { L.sessionInfo_claudeCodeSessionIdCopied }
+        public static var failedToCopyClaudeCodeSessionId: String { L.sessionInfo_failedToCopyClaudeCodeSessionId }
+        public static var codexThreadId: String { L.sessionInfo_codexThreadId }
+        public static var codexThreadIdCopied: String { L.sessionInfo_codexThreadIdCopied }
+        public static var failedToCopyCodexThreadId: String { L.sessionInfo_failedToCopyCodexThreadId }
+        public static var connectionStatus: String { L.sessionInfo_connectionStatus }
+        public static var created: String { L.sessionInfo_created }
+        public static var lastUpdated: String { L.sessionInfo_lastUpdated }
+        public static var sequence: String { L.sessionInfo_sequence }
+        public static var metadata: String { L.sessionInfo_metadata }
+        public static var host: String { L.sessionInfo_host }
+        public static var path: String { L.sessionInfo_path }
+        public static var cliVersion: String { L.sessionInfo_cliVersion }
+        public static var operatingSystem: String { L.sessionInfo_operatingSystem }
+        public static var aiProvider: String { L.sessionInfo_aiProvider }
+        public static var processId: String { L.sessionInfo_processId }
+        public static var happyHome: String { L.sessionInfo_happyHome }
+        public static var copyMetadata: String { L.sessionInfo_copyMetadata }
+        public static var metadataCopied: String { L.sessionInfo_metadataCopied }
+        public static var failedToCopyMetadata: String { L.sessionInfo_failedToCopyMetadata }
+        public static var agentState: String { L.sessionInfo_agentState }
+        public static var controlledByUser: String { L.sessionInfo_controlledByUser }
+        public static var pendingRequests: String { L.sessionInfo_pendingRequests }
+        public static var activity: String { L.sessionInfo_activity }
+        public static var thinking: String { L.sessionInfo_thinking }
+        public static var thinkingSince: String { L.sessionInfo_thinkingSince }
+        public static var worktreeCleanupTitle: String { L.sessionInfo_worktreeCleanupTitle }
+        public static var worktreeCleanupMessage: String { L.sessionInfo_worktreeCleanupMessage }
+        public static var worktreeCleanupDelete: String { L.sessionInfo_worktreeCleanupDelete }
+        public static var worktreeCleanupKeep: String { L.sessionInfo_worktreeCleanupKeep }
         /// errors.sessionDeleted / sessionDeletedDescription.
-        public static var sessionDeleted: String { localized("errors.sessionDeleted", "Session has been deleted") }
-        public static var sessionDeletedDescription: String { localized("errors.sessionDeletedDescription", "This session has been permanently removed") }
-        public static var loading: String { localized("common.loading", "Loading...") }
-        public static var yes: String { localized("common.yes", "Yes") }
-        public static var no: String { localized("common.no", "No") }
+        public static var sessionDeleted: String { L.errors_sessionDeleted }
+        public static var sessionDeletedDescription: String { L.errors_sessionDeletedDescription }
+        public static var loading: String { L.common_loading }
+        public static var yes: String { L.common_yes }
+        public static var no: String { L.common_no }
 
         // Hard-coded in info.tsx.
-        public static let resumeCommand = "Resume Command"
-        public static let client = "Client"
-        public static let model = "Model"
-        public static let sandbox = "Sandbox"
-        public static let dangerouslySkipPermissions = "Dangerously Skip Permissions"
+        public static var resumeCommand: String { L.native_sessionDetail_resumeCommand }
+        public static var client: String { L.native_sessionDetail_client }
+        public static var model: String { L.native_sessionDetail_model }
+        public static var sandbox: String { L.native_sessionDetail_sandbox }
+        public static var dangerouslySkipPermissions: String { L.native_sessionDetail_dangerouslySkipPermissions }
         /// info.tsx 488: `t('sessionInfo.copyMetadata') + '\n& Client Logs'`.
-        public static var copyMetadataAndLogs: String { copyMetadata + "\n& Client Logs" }
-        public static let subagents = "Subagents"
-        public static let workflows = "Workflows"
-        public static let backgroundProcesses = "Background processes"
-        public static let tasks = "Tasks"
-        public static let updateCommand = "npm install -g happy@latest"
-        public static let rawJSON = "Raw JSON (Dev Mode)"
-        public static let rawAgentState = "Agent State"
-        public static let rawMetadata = "Metadata"
-        public static let rawSession = "Full Session Object"
+        public static var copyMetadataAndLogs: String { copyMetadata + L.native_sessionDetail_copyMetadataAndLogs }
+        public static var subagents: String { L.native_sessionDetail_subagents }
+        public static var workflows: String { L.native_sessionDetail_workflows }
+        public static var backgroundProcesses: String { L.native_sessionDetail_backgroundProcesses }
+        public static var tasks: String { L.native_sessionDetail_tasks }
+        public static var updateCommand: String { L.native_sessionDetail_updateCommand }
+        public static var rawJSON: String { L.native_sessionDetail_rawJSON }
+        public static var rawAgentState: String { L.native_sessionDetail_rawAgentState }
+        public static var rawMetadata: String { L.native_sessionDetail_rawMetadata }
+        public static var rawSession: String { L.native_sessionDetail_rawSession }
 
         // useHappyAction's alert.
-        public static let actionError = "Error"
-        public static let unknownError = "Unknown error"
+        public static var actionError: String { L.native_sessionDetail_actionError }
+        public static var unknownError: String { L.native_sessionDetail_unknownError }
 
         // DuplicateSheet.tsx.
-        public static var duplicateSheetTitle: String { localized("session.duplicateSheetTitle", "Choose a rewind point") }
-        public static var duplicateSheetSubtitle: String { localized("session.duplicateSheetSubtitle", "The new session keeps the chosen turn complete (your message and the agent’s response) and drops every prompt after it.") }
-        public static var duplicateSheetConfirm: String { localized("session.duplicateSheetConfirm", "Duplicate") }
-        public static var duplicateSheetEmpty: String { localized("session.duplicateSheetEmpty", "No messages eligible for rewind in this session yet.") }
-        public static var duplicateRowDisabled: String { localized("session.duplicateRowDisabled", "This message can't be used as a rewind point.") }
+        public static var duplicateSheetTitle: String { L.session_duplicateSheetTitle }
+        public static var duplicateSheetSubtitle: String { L.session_duplicateSheetSubtitle }
+        public static var duplicateSheetConfirm: String { L.session_duplicateSheetConfirm }
+        public static var duplicateSheetEmpty: String { L.session_duplicateSheetEmpty }
+        public static var duplicateRowDisabled: String { L.session_duplicateRowDisabled }
         /// time.*, the rewind points' ages.
-        public static var justNow: String { localized("time.justNow", "just now") }
-        public static func minutesAgo(_ count: Int) -> String { localized("time.minutesAgo", ["count": .number(count)], "\(count) minute\(count != 1 ? "s" : "") ago") }
-        public static func hoursAgo(_ count: Int) -> String { localized("time.hoursAgo", ["count": .number(count)], "\(count) hour\(count != 1 ? "s" : "") ago") }
-        public static func daysAgo(_ count: Int) -> String { localized("time.daysAgo", ["count": .number(count)], "\(count) day\(count != 1 ? "s" : "") ago") }
+        public static var justNow: String { L.time_justNow }
+        public static func minutesAgo(_ count: Int) -> String { L.time_minutesAgo(count: count) }
+        public static func hoursAgo(_ count: Int) -> String { L.time_hoursAgo(count: count) }
+        public static func daysAgo(_ count: Int) -> String { L.time_daysAgo(count: count) }
     }
 
     /// machine.* and the copy machine/[id].tsx hard-codes.
     public enum MachineDetail {
-        public static var status: String { localized("machine.status", "Status") }
-        public static var stopDaemon: String { localized("machine.stopDaemon", "Stop Daemon") }
-        public static var lastKnownPid: String { localized("machine.lastKnownPid", "Last Known PID") }
-        public static var lastKnownHttpPort: String { localized("machine.lastKnownHttpPort", "Last Known HTTP Port") }
-        public static var startedAt: String { localized("machine.startedAt", "Started At") }
-        public static var cliVersion: String { localized("machine.cliVersion", "CLI Version") }
-        public static var daemonStateVersion: String { localized("machine.daemonStateVersion", "Daemon State Version") }
-        public static var cliAvailability: String { localized("machine.cliAvailability", "CLI Availability") }
-        public static var cliInstalled: String { localized("machine.cliInstalled", "Installed") }
-        public static var cliNotFound: String { localized("machine.cliNotFound", "Not found") }
-        public static var lastDetected: String { localized("machine.lastDetected", "Last Detected") }
-        public static var sessions: String { localized("tabs.sessions", "Sessions") }
-        public static var machineGroup: String { localized("machine.machineGroup", "Machine") }
-        public static var host: String { localized("machine.host", "Host") }
-        public static var machineId: String { localized("machine.machineId", "Machine ID") }
-        public static var username: String { localized("machine.username", "Username") }
-        public static var homeDirectory: String { localized("machine.homeDirectory", "Home Directory") }
-        public static var platform: String { localized("machine.platform", "Platform") }
-        public static var architecture: String { localized("machine.architecture", "Architecture") }
-        public static var lastSeen: String { localized("machine.lastSeen", "Last Seen") }
-        public static var never: String { localized("machine.never", "Never") }
-        public static var metadataVersion: String { localized("machine.metadataVersion", "Metadata Version") }
-        public static var back: String { localized("machine.back", "Back") }
-        public static var dangerZone: String { localized("machine.dangerZone", "Danger Zone") }
-        public static var delete: String { localized("machine.delete", "Delete Machine") }
-        public static var deleteFooter: String { localized("machine.deleteFooter", "Remove this machine from your account. Session history will be preserved, but you will not be able to start new sessions on this machine.") }
-        public static var deleteConfirmTitle: String { localized("machine.deleteConfirmTitle", "Delete this machine?") }
-        public static var deleteConfirmMessage: String { localized("machine.deleteConfirmMessage", "The machine will be removed from your account. Session history will be preserved, but you will not be able to start new sessions until you reconnect the daemon.") }
-        public static var deleteFailed: String { localized("machine.deleteFailed", "Failed to delete machine.") }
+        public static var status: String { L.machine_status }
+        public static var stopDaemon: String { L.machine_stopDaemon }
+        public static var lastKnownPid: String { L.machine_lastKnownPid }
+        public static var lastKnownHttpPort: String { L.machine_lastKnownHttpPort }
+        public static var startedAt: String { L.machine_startedAt }
+        public static var cliVersion: String { L.machine_cliVersion }
+        public static var daemonStateVersion: String { L.machine_daemonStateVersion }
+        public static var cliAvailability: String { L.machine_cliAvailability }
+        public static var cliInstalled: String { L.machine_cliInstalled }
+        public static var cliNotFound: String { L.machine_cliNotFound }
+        public static var lastDetected: String { L.machine_lastDetected }
+        public static var sessions: String { L.tabs_sessions }
+        public static var machineGroup: String { L.machine_machineGroup }
+        public static var host: String { L.machine_host }
+        public static var machineId: String { L.machine_machineId }
+        public static var username: String { L.machine_username }
+        public static var homeDirectory: String { L.machine_homeDirectory }
+        public static var platform: String { L.machine_platform }
+        public static var architecture: String { L.machine_architecture }
+        public static var lastSeen: String { L.machine_lastSeen }
+        public static var never: String { L.machine_never }
+        public static var metadataVersion: String { L.machine_metadataVersion }
+        public static var back: String { L.machine_back }
+        public static var dangerZone: String { L.machine_dangerZone }
+        public static var delete: String { L.machine_delete }
+        public static var deleteFooter: String { L.machine_deleteFooter }
+        public static var deleteConfirmTitle: String { L.machine_deleteConfirmTitle }
+        public static var deleteConfirmMessage: String { L.machine_deleteConfirmMessage }
+        public static var deleteFailed: String { L.machine_deleteFailed }
         /// status.unknown, getSessionSubtitle's fallback.
-        public static var unknown: String { localized("status.unknown", "unknown") }
-        public static var rename: String { localized("common.rename", "Rename") }
+        public static var unknown: String { L.status_unknown }
+        public static var rename: String { L.common_rename }
 
         // Hard-coded in machine/[id].tsx.
-        public static let notFound = "Machine not found"
-        public static let stopDaemonTitle = "Stop Daemon?"
-        public static let stopDaemonMessage = "You will not be able to spawn new sessions on this machine until you restart the daemon on your computer again. Your current sessions will stay alive."
+        public static var notFound: String { L.native_machineDetail_notFound }
+        public static var stopDaemonTitle: String { L.native_machineDetail_stopDaemonTitle }
+        public static var stopDaemonMessage: String { L.native_machineDetail_stopDaemonMessage }
         /// The stop alert's buttons (machine/[id].tsx 56, 60), written there
         /// in English, unlike the row's `machine.stopDaemon` and
         /// `common.cancel` elsewhere.
-        public static let stopDaemonCancel = "Cancel"
-        public static let stopDaemonConfirm = "Stop Daemon"
+        public static var stopDaemonCancel: String { L.native_machineDetail_stopDaemonCancel }
+        public static var stopDaemonConfirm: String { L.native_machineDetail_stopDaemonConfirm }
         /// A failed rename's alert title (machine/[id].tsx 144), in English
         /// there, where the screen's other failures say `common.error`.
-        public static let renameErrorTitle = "Error"
-        public static let daemonStopped = "Daemon Stopped"
-        public static let stopDaemonFailed = "Failed to stop daemon. It may not be running."
-        public static let renameTitle = "Rename Machine"
-        public static let renameMessage = "Give this machine a custom name. Leave empty to use the default hostname."
-        public static let renamePlaceholder = "Enter machine name"
-        public static let renamed = "Machine renamed successfully"
-        public static let renameFailed = "Failed to rename machine"
+        public static var renameErrorTitle: String { L.native_machineDetail_renameErrorTitle }
+        public static var daemonStopped: String { L.native_machineDetail_daemonStopped }
+        public static var stopDaemonFailed: String { L.native_machineDetail_stopDaemonFailed }
+        public static var renameTitle: String { L.native_machineDetail_renameTitle }
+        public static var renameMessage: String { L.native_machineDetail_renameMessage }
+        public static var renamePlaceholder: String { L.native_machineDetail_renamePlaceholder }
+        public static var renamed: String { L.native_machineDetail_renamed }
+        public static var renameFailed: String { L.native_machineDetail_renameFailed }
     }
 
     /// files.* and diff.*.
     public enum FilesDetail {
-        public static var changes: String { localized("files.changes", "Changes") }
-        public static func changedFiles(_ count: Int) -> String { localized("files.changedFiles", ["count": .number(count)], "\(count) changed \(count == 1 ? "file" : "files")") }
-        public static func loadingFile(_ fileName: String) -> String { localized("files.loadingFile", ["fileName": .text(fileName)], "Loading \(fileName)...") }
-        public static var binaryFile: String { localized("files.binaryFile", "Binary File") }
-        public static var cannotDisplayBinary: String { localized("files.cannotDisplayBinary", "Cannot display binary file content") }
-        public static var diff: String { localized("files.diff", "Diff") }
-        public static var file: String { localized("files.file", "File") }
-        public static var fileEmpty: String { localized("files.fileEmpty", "File is empty") }
-        public static var noChanges: String { localized("files.noChanges", "No changes to display") }
-        public static var retry: String { localized("common.retry", "Retry") }
+        public static var changes: String { L.files_changes }
+        public static func changedFiles(_ count: Int) -> String { L.files_changedFiles(count: count) }
+        public static func loadingFile(_ fileName: String) -> String { L.files_loadingFile(fileName: fileName) }
+        public static var binaryFile: String { L.files_binaryFile }
+        public static var cannotDisplayBinary: String { L.files_cannotDisplayBinary }
+        public static var diff: String { L.files_diff }
+        public static var file: String { L.files_file }
+        public static var fileEmpty: String { L.files_fileEmpty }
+        public static var noChanges: String { L.files_noChanges }
+        public static var retry: String { L.common_retry }
 
         // Hard-coded in file.tsx.
-        public static let failedToRead = "Failed to read file"
-        public static let failedToLoad = "Failed to load file"
+        public static var failedToRead: String { L.native_filesDetail_failedToRead }
+        public static var failedToLoad: String { L.native_filesDetail_failedToLoad }
     }
 
     /// common.fileViewer: file.tsx's title. Its back title, common.files,
     /// never shows: iOS draws the back button minimal.
     public enum FileViewerDetail {
-        public static var title: String { localized("common.fileViewer", "File Viewer") }
+        public static var title: String { L.common_fileViewer }
     }
 
     /// changes.tsx's title (sessionInfo.viewChanges) and the copy
     /// HappyAgentDiffView.tsx and useHappyAgentGitFiles.ts hard-code.
     public enum ChangesDetail {
-        public static var title: String { localized("sessionInfo.viewChanges", "View changes") }
+        public static var title: String { L.sessionInfo_viewChanges }
 
         // Hard-coded in HappyAgentDiffView.tsx.
-        public static let updateHappyAgent = "Update Happy Agent on your computer to view changes in this session."
-        public static let comparisonUnavailable = "A comparison with origin/main is not available for this workspace."
-        public static let noFileDetails = "No file details are available for this comparison."
-        public static let contentsMatch = "File contents match the comparison base."
-        public static let loadFailed = "Could not load changes from Happy Agent."
+        public static var updateHappyAgent: String { L.native_changesDetail_updateHappyAgent }
+        public static var comparisonUnavailable: String { L.native_changesDetail_comparisonUnavailable }
+        public static var noFileDetails: String { L.native_changesDetail_noFileDetails }
+        public static var contentsMatch: String { L.native_changesDetail_contentsMatch }
+        public static var loadFailed: String { L.native_changesDetail_loadFailed }
         // Hard-coded in useHappyAgentGitFiles.ts.
-        public static let fileLoadFailed = "Could not load this file. Reload changes to try again."
+        public static var fileLoadFailed: String { L.native_changesDetail_fileLoadFailed }
     }
 
     public enum DiffDetail {
         /// `diff.showMoreLines` (DiffFileView.tsx 185), read on the main
         /// thread only (DiffFileView.apply).
-        public static func showMoreLines(_ count: Int) -> String { localized("diff.showMoreLines", ["count": .number(count)], "Show \(count) more lines") }
+        public static func showMoreLines(_ count: Int) -> String { L.diff_showMoreLines(count: count) }
         // Read on the main thread only: the changes list's section plans,
         // made off it, take theirs in their input (`DiffSectionWords`,
         // `sizeHint`); a diff's rows read theirs when they are configured.
-        public static func tapToExpand(_ count: Int) -> String { localized("diff.tapToExpand", ["count": .number(count)], "\(count) changed lines — tap to expand") }
-        public static var imageBefore: String { localized("diff.imageBefore", "Before") }
-        public static var imageAfter: String { localized("diff.imageAfter", "After") }
-        public static func unchangedLines(_ count: Int) -> String { localized("diff.unchangedLines", ["count": .number(count)], "\(count) unchanged") }
-        public static var noChanges: String { localized("diff.noChanges", "No changes") }
-        public static var binaryFile: String { localized("diff.binaryFile", "Binary file not shown") }
+        public static func tapToExpand(_ count: Int) -> String { L.diff_tapToExpand(count: count) }
+        public static var imageBefore: String { L.diff_imageBefore }
+        public static var imageAfter: String { L.diff_imageAfter }
+        public static func unchangedLines(_ count: Int) -> String { L.diff_unchangedLines(count: count) }
+        public static var noChanges: String { L.diff_noChanges }
+        public static var binaryFile: String { L.diff_binaryFile }
 
         // Hard-coded in DiffFileHeader.tsx (drawn uppercase).
-        public static let badgeNew = "new"
-        public static let badgeDeleted = "deleted"
-        public static let badgeRenamed = "renamed"
+        public static var badgeNew: String { L.native_diffDetail_badgeNew }
+        public static var badgeDeleted: String { L.native_diffDetail_badgeDeleted }
+        public static var badgeRenamed: String { L.native_diffDetail_badgeRenamed }
     }
 }

@@ -23,61 +23,61 @@ extension Strings {
             var result: String
         }
 
-        static let optional = "Optional"
-        static let required = "Required"
-        static let done = "Done"
-        static let skipped = "Skipped"
-        static let skip = "Skip"
-        static let later = "Later"
-        static let cancel = "Cancel"
-        static let continued = "Continued below"
+        static var optional: String { L.native_setupSteps_optional }
+        static var required: String { L.native_setupSteps_required }
+        static var done: String { L.native_setupSteps_done }
+        static var skipped: String { L.native_setupSteps_skipped }
+        static var skip: String { L.native_setupSteps_skip }
+        static var later: String { L.native_setupSteps_later }
+        static var cancel: String { L.native_setupSteps_cancel }
+        static var continued: String { L.native_setupSteps_continued }
         /// A computer's step done, before the chat says what it came to.
-        static func linked(_ computer: String) -> String { "Linked \(computer)" }
+        static func linked(_ computer: String) -> String { L.native_setupSteps_linked(computer: computer) }
         /// The computer's step while the computer takes the sign-in approved for it.
-        static func waitingFor(_ computer: String) -> String { "Waiting for \(computer)…" }
+        static func waitingFor(_ computer: String) -> String { L.native_setupSteps_waitingFor(computer: computer) }
         /// …and once Happy Desktop has signed in with it, until it is linked.
-        static func connecting(_ computer: String) -> String { "Connecting \(computer)…" }
+        static func connecting(_ computer: String) -> String { L.native_setupSteps_connecting(computer: computer) }
 
         /// A found sign-in's name (`Claude Max`, `ChatGPT sign-in`, `OpenAI API key`).
         static func found(_ found: OnboardingGate.Found) -> String {
             switch found.kind {
-            case .apiKey: return "\(found.service) API key"
+            case .apiKey: return L.native_setupSteps_found_apiKey(service: "\(found.service)")
             case .oauth:
-                guard let plan = found.plan, !plan.isEmpty else { return "\(found.service) sign-in" }
+                guard let plan = found.plan, !plan.isEmpty else { return L.native_setupSteps_plan(service: "\(found.service)") }
                 return "\(found.service) \(plan.prefix(1).uppercased() + plan.dropFirst())"
             }
         }
         /// Where it was found (`on Ann's Mac`).
-        static func foundOn(_ found: OnboardingGate.Found) -> String { "on " + (found.computer ?? "your computer") }
+        static func foundOn(_ found: OnboardingGate.Found) -> String { L.native_setupSteps_foundOn + (found.computer ?? L.native_setupSteps_foundOn_2) }
         /// A found sign-in's action, and what became of it.
-        static let use = "Use"
-        static let imported = "Imported"
-        static let retry = "Retry"
+        static var use: String { L.native_setupSteps_use }
+        static var imported: String { L.native_setupSteps_imported }
+        static var retry: String { L.native_setupSteps_retry }
         /// Its row read out as one.
         static func foundAccessibility(_ row: FoundSignIn) -> String {
             let state = switch row.state {
             case .available: ""
-            case .importing: ", importing"
-            case .imported: ", imported"
-            case .failed: ", couldn’t import, retry"
+            case .importing: L.native_setupSteps_state_importing
+            case .imported: L.native_setupSteps_state_imported
+            case .failed: L.native_setupSteps_state_failed
             }
             return found(row.found) + " " + foundOn(row.found) + state
         }
         /// The AI step while what it imported signs in.
-        static func checking(_ found: OnboardingGate.Found) -> String { "Checking " + Self.found(found) + "…" }
+        static func checking(_ found: OnboardingGate.Found) -> String { L.native_setupSteps_checking + Self.found(found) + "…" }
         /// The AI step's name for what it imported before the chat says more.
-        static func importedResult(_ found: OnboardingGate.Found) -> String { "Imported " + Self.found(found) }
+        static func importedResult(_ found: OnboardingGate.Found) -> String { L.native_setupSteps_importedResult + Self.found(found) }
 
         /// The phone's own step done: the app is here, notifications on.
-        static let onThisPhone = "Notifications on for this iPhone"
+        static var onThisPhone: String { L.native_setupSteps_onThisPhone }
         /// The person's name saved.
-        static func named(_ name: String) -> String { "Saved your name, \(name)" }
+        static func named(_ name: String) -> String { L.native_setupSteps_named(name: name) }
         /// Their name, asked over the chat.
-        static let nameTitle = "Your name"
-        static let nameMessage = "How your team and your agents see you."
-        static let namePlaceholder = "Name"
-        static let save = "Save"
-        static let nameFailed = "Couldn’t save your name. Try again."
+        static var nameTitle: String { L.native_setupSteps_nameTitle }
+        static var nameMessage: String { L.native_setupSteps_nameMessage }
+        static var namePlaceholder: String { L.native_setupSteps_namePlaceholder }
+        static var save: String { L.native_setupSteps_save }
+        static var nameFailed: String { L.native_setupSteps_nameFailed }
 
         static func words(_ card: SetupStepCard) -> Words {
             let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
@@ -89,93 +89,93 @@ extension Strings {
                 name = ""
                 body = ""
                 primary = ComputerSignIn.scan
-                busy = "Waiting"
-                waiting = "Connecting to your computer"
+                busy = L.native_setupSteps_words
+                waiting = L.native_setupSteps_words_2
                 skippedResult = skipped
                 if !card.required { other = (later, .skip) }
             case .inference:
-                name = "AI account"
+                name = L.native_setupSteps_words_3
                 // The provider the person named leads (Import where its sign-in was found, else
                 // its own sign-in); what else was found is a tap away above it, Other under it.
                 let vendor = card.focusService ?? "ChatGPT"
                 if let lead = card.lead {
-                    body = "Happy found \(found(lead.found)) \(foundOn(lead.found)). Use it, or pick another way."
-                    primary = "Use " + found(lead.found)
-                    busy = "Importing"
-                    waiting = "Importing"
+                    body = L.native_setupSteps_vendor(found: "\(found(lead.found))", foundOn: "\(foundOn(lead.found))")
+                    primary = L.native_setupSteps_vendor_2 + found(lead.found)
+                    busy = L.native_setupSteps_vendor_3
+                    waiting = L.native_setupSteps_vendor_4
                 } else {
-                    body = card.found.isEmpty ? "Sign in once in the browser. Your agents then run on your \(vendor) plan."
-                        : "Use what Happy found on your computer, or sign in with \(vendor) in the browser."
-                    primary = "Sign in with " + vendor
-                    busy = "Signing in"
-                    waiting = "Waiting for " + vendor
+                    body = card.found.isEmpty ? L.native_setupSteps_words_4(vendor: "\(vendor)")
+                        : L.native_setupSteps_words_5(vendor: "\(vendor)")
+                    primary = L.native_setupSteps_words_6 + vendor
+                    busy = L.native_setupSteps_words_7
+                    waiting = L.native_setupSteps_words_8 + vendor
                 }
-                skippedResult = "Connect one later in Settings."
-                other = ("Other", .more)
+                skippedResult = L.native_setupSteps_words_9
+                other = (L.native_setupSteps_words_10, .more)
             case .github:
                 name = "GitHub"
-                body = "Opens GitHub, where you choose the account and repositories agents can use."
-                primary = "Connect GitHub"
-                busy = "Connecting"
-                waiting = "Waiting for GitHub"
-                skippedResult = "Connect it later in Settings."
+                body = L.native_setupSteps_words_11
+                primary = L.native_setupSteps_words_12
+                busy = L.native_setupSteps_words_13
+                waiting = L.native_setupSteps_words_14
+                skippedResult = L.native_setupSteps_words_15
             case .gitlab:
                 name = "GitLab"
-                body = "Opens GitLab, where you sign in and approve access to your projects."
-                primary = "Connect GitLab"
-                busy = "Connecting"
-                waiting = "Waiting for GitLab"
-                skippedResult = "Connect it later in Settings."
+                body = L.native_setupSteps_words_16
+                primary = L.native_setupSteps_words_17
+                busy = L.native_setupSteps_words_18
+                waiting = L.native_setupSteps_words_19
+                skippedResult = L.native_setupSteps_words_20
             case .plugins:
-                name = "Tools"
-                body = "Opens each service to sign in. You can add more in Settings later."
-                primary = "Choose tools"
-                busy = "Connecting"
-                waiting = "Connecting"
-                skippedResult = "Add them later in Settings."
+                name = L.native_setupSteps_words_21
+                body = L.native_setupSteps_words_22
+                primary = L.native_setupSteps_words_23
+                busy = L.native_setupSteps_words_24
+                waiting = L.native_setupSteps_words_25
+                skippedResult = L.native_setupSteps_words_26
             case .teammates:
-                name = "Teammates"
-                body = "Makes an invite link to send. Each person joins with their own account."
-                primary = "Share invite link"
-                busy = "Sharing"
-                waiting = "Making your link"
-                skippedResult = "Invite people later from Settings."
+                name = L.native_setupSteps_words_27
+                body = L.native_setupSteps_words_28
+                primary = L.native_setupSteps_words_29
+                busy = L.native_setupSteps_words_30
+                waiting = L.native_setupSteps_words_31
+                skippedResult = L.native_setupSteps_words_32
             case .profile:
-                name = "Your name"
-                body = "How your team and your agents see you. Add a picture later in Settings."
-                primary = "Add your name"
-                busy = "Saving"
-                waiting = "Saving"
-                skippedResult = "Add it later in Settings."
+                name = L.native_setupSteps_words_33
+                body = L.native_setupSteps_words_34
+                primary = L.native_setupSteps_words_35
+                busy = L.native_setupSteps_words_36
+                waiting = L.native_setupSteps_words_37
+                skippedResult = L.native_setupSteps_words_38
             case .mobileApp:
                 // The app is on this phone already: what is left is its notifications.
-                name = "Notifications"
-                body = "Happy is on this iPhone. Turn on notifications to know when an agent finishes or needs you."
-                primary = "Turn on notifications"
-                busy = "Turning on"
-                waiting = "Turning on"
-                skippedResult = "Turn them on later in Settings."
+                name = L.native_setupSteps_words_39
+                body = L.native_setupSteps_words_40
+                primary = L.native_setupSteps_words_41
+                busy = L.native_setupSteps_words_42
+                waiting = L.native_setupSteps_words_43
+                skippedResult = L.native_setupSteps_words_44
             case .paymentMethod:
                 name = CloudOnboarding.cardTitle
-                body = "Opens Stripe’s page to put a card on file. You won’t be charged now."
+                body = L.native_setupSteps_words_45
                 primary = CloudOnboarding.addCard
-                busy = "Waiting"
-                waiting = "Finish in your browser"
-                skippedResult = "Add one later in Settings."
+                busy = L.native_setupSteps_words_46
+                waiting = L.native_setupSteps_words_47
+                skippedResult = L.native_setupSteps_words_48
             case .payment:
                 name = CloudOnboarding.creditTitle
-                body = "Pays for Happy Inference, the AI your agents use. Opens Stripe’s page; pay once, nothing renews."
+                body = L.native_setupSteps_words_49
                 primary = card.price.map { CloudOnboarding.addCredit($0) } ?? CloudOnboarding.creditTitle
-                busy = "Waiting"
-                waiting = "Finish paying in your browser"
-                skippedResult = "Add credit later in Settings."
+                busy = L.native_setupSteps_words_50
+                waiting = L.native_setupSteps_words_51
+                skippedResult = L.native_setupSteps_words_52
             case .other(let id):
                 name = id.prefix(1).uppercased() + id.dropFirst()
-                body = "This step is finished in Happy Desktop or in Settings."
+                body = L.native_setupSteps_words_53
                 primary = ""
                 busy = ""
-                waiting = "Working"
-                skippedResult = "It’s in Settings."
+                waiting = L.native_setupSteps_words_54
+                skippedResult = L.native_setupSteps_words_55
             }
             switch card.phase {
             case .pending:

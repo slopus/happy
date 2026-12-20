@@ -246,13 +246,13 @@ extension AgentsPage {
     /// computers' order and status alone derives nothing.
     public static func derive(_ input: Input, applied: Content?) -> (output: Update, state: Content)? {
         guard input.settings != nil, let machines = input.machines else { return nil }
-        let words = TranslationCatalog.catalog(for: input.language)
+        let words = appText(for: input.language)
         let content = Content(
             overrides: input.overrides,
             machines: machines.machines,
             open: input.open,
-            online: words("status.online"),
-            offline: words("status.offline")
+            online: words.status_online,
+            offline: words.status_offline
         )
         guard content != applied else { return nil }
         return (update(from: applied, to: content), content)

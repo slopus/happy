@@ -6,14 +6,14 @@ import Foundation
 extension Strings {
     public enum Tablet {
         /// `sidebar.newSession` (SidebarView.tsx 119, ProjectGroup.tsx 131).
-        public static var newSession: String { localized("sidebar.newSession", "New session") }
+        public static var newSession: String { L.sidebar_newSession }
 
         /// The owl in the main panel with nothing open beside the sidebar,
         /// named by its one action, as desktop's EmptyState names its scene
         /// (happy-desktop `EmptyState.tsx`).
-        public static let replayIllustration = "Play the illustration again"
+        public static var replayIllustration: String { L.native_tablet_replayIllustration }
         /// The sidebar's button, as iPadOS names it.
-        public static let hideSidebar = "Hide Sidebar"
-        public static let showSidebar = "Show Sidebar"
+        public static var hideSidebar: String { L.native_tablet_hideSidebar }
+        public static var showSidebar: String { L.native_tablet_showSidebar }
     }
 }
