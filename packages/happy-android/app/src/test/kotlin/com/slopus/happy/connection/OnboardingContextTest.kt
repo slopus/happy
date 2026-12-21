@@ -72,11 +72,16 @@ class OnboardingContextTest {
             osVersion = long, osBuild = long, deviceModel = long, deviceManufacturer = long, cpuArch = long, appVersion = long,
             screen = long, store = "play",
         )
-        val json = huge.json()
-        assertTrue(json.toString().encodeToByteArray().size <= OnboardingContext.MAX_BYTES)
+        // Every field at its longest still fits the real limit.
+        assertTrue(huge.json().toString().encodeToByteArray().size <= OnboardingContext.MAX_BYTES)
+        val json = huge.json(limit = 3200)
+        assertTrue(json.toString().encodeToByteArray().size <= 3200)
         assertTrue((json["preferred_languages"] as JsonArray).size < 8)
         assertEquals(long, json["app_language"]!!.jsonPrimitive.content)
-        assertEquals(long, json["screen"]!!.jsonPrimitive.content)
+        val tight = huge.json(limit = 1000)
+        assertNull(tight["preferred_languages"])
+        assertNull(tight["screen"])
+        assertEquals(long, tight["app_language"]!!.jsonPrimitive.content)
     }
 
     @Test fun helpersNameWhatAndroidSays() {
