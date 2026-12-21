@@ -53,8 +53,8 @@ class OnboardingChatV2Shots {
         return ChatMedia(
             load = { image -> image.media?.let(files::bytes) },
             fetch = { url -> if (isPdf(url)) TERMS_PDF.toByteArray(Charsets.ISO_8859_1) else null },
-            // Robolectric reads no recording: its first frame is the portrait the recording opens on.
-            probe = { VideoProbe.Info(Extent(frame.width.toDouble(), frame.height.toDouble()), 14.0, frame) },
+            // Robolectric reads no recording: the recording's own size (384 square) and length, its first frame the portrait it opens on.
+            probe = { VideoProbe.Info(Extent(384.0, 384.0), 14.0, frame) },
         )
     }
 
