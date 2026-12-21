@@ -3,6 +3,49 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { languages, parameters, readCatalog, render } from './catalogs.mjs';
 
+// The same dialog can draw its primary action from iOS and Cancel from the shared catalog.
+const copy = Object.fromEntries(languages.map(code => {
+    const native = JSON.parse(readFileSync(new URL(`../happy-ios/Localization/${code}.json`, import.meta.url), 'utf8'));
+    return [code, { ...readCatalog(code).entries, ...native }];
+}));
+
+test('opposite actions have distinguishable labels', () => {
+    const pairs = [
+        ['native.invites.revokeAction', 'common.cancel'],
+        ['native.members.removeAction', 'common.cancel'],
+        ['native.agents.signOut', 'common.cancel'],
+        ['native.agents.disconnect', 'common.cancel'],
+        ['common.delete', 'common.cancel'],
+        ['native.computerSignIn.match', 'native.computerSignIn.noMatch'],
+    ];
+    for (const [code, catalog] of Object.entries(copy)) {
+        const label = key => render(catalog[key], {}).trim().normalize().toLocaleLowerCase(code);
+        for (const [a, b] of pairs) assert.notEqual(label(a), label(b), `${code}: ${a} and ${b}`);
+    }
+});
+
+test('localized instructions retain the commands people must run', () => {
+    for (const [key, entry] of Object.entries(copy.en)) {
+        const text = typeof entry === 'string' ? entry : entry.t;
+        for (const [command] of text?.matchAll(/`(?:happy |claude |npm )[^`]+`/g) ?? []) {
+            for (const [code, catalog] of Object.entries(copy)) {
+                const translation = catalog[key];
+                const value = typeof translation === 'string' ? translation : translation.t;
+                assert.ok(value.includes(command), `${code}: ${key} missing ${command}`);
+            }
+        }
+    }
+});
+
+test('computer sign-in instructions name the controls highlighted on screen', () => {
+    for (const [code, catalog] of Object.entries(copy)) {
+        const step = (name, args = {}) => render(catalog[`native.computerSignIn.${name}`], args);
+        const scan = catalog['onboarding.scanButton'];
+        assert.ok(step('text_2').includes(step('stepControls')), `${code}: desktop button`);
+        assert.ok(step('text_3', { scan }).includes(scan), `${code}: phone button`);
+    }
+});
+
 test('all locales have the same keys and declared template parameters', () => {
     const keys = Object.keys(readCatalog('en').entries).sort();
     assert.equal(keys.length, 922);
