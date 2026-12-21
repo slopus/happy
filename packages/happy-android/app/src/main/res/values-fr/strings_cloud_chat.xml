@@ -80,4 +80,6 @@
     <string name="cloud_chat_found_import_named">Importer %1$s</string>
     <string name="cloud_chat_found_where">Sur %1$s</string>
     <string name="cloud_chat_found_where_yours">Sur votre ordinateur</string>
+    <string name="cloud_chat_step_notifications_primary">Activer les notifications mobiles</string>
+    <string name="cloud_chat_step_notifications_skipped">Vous pourrez les activer plus tard dans les Réglages.</string>
 </resources>

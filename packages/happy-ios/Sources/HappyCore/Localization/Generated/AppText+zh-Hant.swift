@@ -5014,7 +5014,7 @@ extension TraditionalChineseText {
     public var native_setupSteps_words_37: String { "正在儲存" }
     public var native_setupSteps_words_38: String { "稍後可在「設定」中新增。" }
     public var native_setupSteps_words_39: String { "通知" }
-    public var native_setupSteps_words_41: String { "開啟通知" }
+    public var native_setupSteps_words_41: String { "開啟行動通知" }
     public var native_setupSteps_words_42: String { "正在開啟" }
     public var native_setupSteps_words_43: String { "正在開啟" }
     public var native_setupSteps_words_44: String { "稍後可在「設定」中開啟。" }

@@ -5014,7 +5014,7 @@ extension PolishText {
     public var native_setupSteps_words_37: String { "Zapisywanie" }
     public var native_setupSteps_words_38: String { "Dodaj je później w Ustawieniach." }
     public var native_setupSteps_words_39: String { "Powiadomienia" }
-    public var native_setupSteps_words_41: String { "Włącz powiadomienia" }
+    public var native_setupSteps_words_41: String { "Włącz powiadomienia mobilne" }
     public var native_setupSteps_words_42: String { "Włączanie" }
     public var native_setupSteps_words_43: String { "Włączanie" }
     public var native_setupSteps_words_44: String { "Włącz je później w Ustawieniach." }

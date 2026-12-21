@@ -5014,7 +5014,7 @@ extension SpanishText {
     public var native_setupSteps_words_37: String { "Guardando" }
     public var native_setupSteps_words_38: String { "Añádelo más tarde en Configuración." }
     public var native_setupSteps_words_39: String { "Notificaciones" }
-    public var native_setupSteps_words_41: String { "Activar notificaciones" }
+    public var native_setupSteps_words_41: String { "Activar notificaciones móviles" }
     public var native_setupSteps_words_42: String { "Activando" }
     public var native_setupSteps_words_43: String { "Activando" }
     public var native_setupSteps_words_44: String { "Actívalas más tarde en Configuración." }

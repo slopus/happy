@@ -5014,7 +5014,7 @@ extension FrenchText {
     public var native_setupSteps_words_37: String { "Enregistrement" }
     public var native_setupSteps_words_38: String { "Vous pourrez l’ajouter plus tard dans les Réglages." }
     public var native_setupSteps_words_39: String { "Notifications" }
-    public var native_setupSteps_words_41: String { "Activer les notifications" }
+    public var native_setupSteps_words_41: String { "Activer les notifications mobiles" }
     public var native_setupSteps_words_42: String { "Activation" }
     public var native_setupSteps_words_43: String { "Activation" }
     public var native_setupSteps_words_44: String { "Vous pourrez les activer plus tard dans les Réglages." }

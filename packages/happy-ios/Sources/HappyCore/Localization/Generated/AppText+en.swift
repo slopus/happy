@@ -5014,7 +5014,7 @@ extension EnglishText {
     public var native_setupSteps_words_37: String { "Saving" }
     public var native_setupSteps_words_38: String { "Add it later in Settings." }
     public var native_setupSteps_words_39: String { "Notifications" }
-    public var native_setupSteps_words_41: String { "Turn on notifications" }
+    public var native_setupSteps_words_41: String { "Turn on mobile notifications" }
     public var native_setupSteps_words_42: String { "Turning on" }
     public var native_setupSteps_words_43: String { "Turning on" }
     public var native_setupSteps_words_44: String { "Turn them on later in Settings." }

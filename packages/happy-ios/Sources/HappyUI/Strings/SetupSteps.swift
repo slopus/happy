@@ -165,7 +165,8 @@ extension Strings {
                 skippedResult = L.native_setupSteps_words_55
             case .notifications:
                 name = L.native_setupSteps_words_39
-                body = L.native_setupSteps_notificationsBody
+                // The same words on every platform's card (Steve, 2026-12-21).
+                body = L.native_cloudOnboarding_notificationsBody
                 primary = L.native_setupSteps_words_41
                 busy = L.native_setupSteps_words_42
                 waiting = L.native_setupSteps_words_43

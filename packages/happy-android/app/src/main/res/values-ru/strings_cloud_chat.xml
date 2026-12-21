@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">Импортировать %1$s</string>
     <string name="cloud_chat_found_where">На %1$s</string>
     <string name="cloud_chat_found_where_yours">На вашем компьютере</string>
+    <string name="cloud_chat_step_notifications_primary">Включить мобильные уведомления</string>
+    <string name="cloud_chat_step_notifications_skipped">Включите их позже в Настройках.</string>
 </resources>

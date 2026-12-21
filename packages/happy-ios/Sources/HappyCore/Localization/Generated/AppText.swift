@@ -9160,7 +9160,7 @@ public protocol AppText: Sendable {
     /// native.setupSteps.words_39: Notifications
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     var native_setupSteps_words_39: String { get }
-    /// native.setupSteps.words_41: Turn on notifications
+    /// native.setupSteps.words_41: Turn on mobile notifications
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     var native_setupSteps_words_41: String { get }
     /// native.setupSteps.words_42: Turning on

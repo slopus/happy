@@ -5014,7 +5014,7 @@ extension SimplifiedChineseText {
     public var native_setupSteps_words_37: String { "正在保存" }
     public var native_setupSteps_words_38: String { "稍后可在“设置”中添加。" }
     public var native_setupSteps_words_39: String { "通知" }
-    public var native_setupSteps_words_41: String { "开启通知" }
+    public var native_setupSteps_words_41: String { "开启移动通知" }
     public var native_setupSteps_words_42: String { "正在开启" }
     public var native_setupSteps_words_43: String { "正在开启" }
     public var native_setupSteps_words_44: String { "稍后可在“设置”中开启。" }

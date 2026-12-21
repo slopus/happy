@@ -5014,7 +5014,7 @@ extension ItalianText {
     public var native_setupSteps_words_37: String { "Salvataggio" }
     public var native_setupSteps_words_38: String { "Aggiungilo più tardi in Impostazioni." }
     public var native_setupSteps_words_39: String { "Notifiche" }
-    public var native_setupSteps_words_41: String { "Attiva le notifiche" }
+    public var native_setupSteps_words_41: String { "Attiva le notifiche sul cellulare" }
     public var native_setupSteps_words_42: String { "Attivazione" }
     public var native_setupSteps_words_43: String { "Attivazione" }
     public var native_setupSteps_words_44: String { "Attivale più tardi in Impostazioni." }

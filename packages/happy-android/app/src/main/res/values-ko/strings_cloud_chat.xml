@@ -80,4 +80,6 @@
     <string name="cloud_chat_found_import_named">%1$s 가져오기</string>
     <string name="cloud_chat_found_where">%1$s에 있음</string>
     <string name="cloud_chat_found_where_yours">내 컴퓨터에 있음</string>
+    <string name="cloud_chat_step_notifications_primary">모바일 알림 켜기</string>
+    <string name="cloud_chat_step_notifications_skipped">나중에 설정에서 켜십시오.</string>
 </resources>
