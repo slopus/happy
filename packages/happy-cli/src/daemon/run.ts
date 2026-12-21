@@ -98,6 +98,11 @@ import {
   createPrWatchCoordinator,
   type PrWatchCoordinator,
 } from './prWatch';
+import {
+  createWorkflowControlHandler,
+  createWorkflowCoordinator,
+  type WorkflowCoordinator,
+} from './workflow/workflowService';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
 import { retiredAgentMessage } from '@/utils/retiredAgent';
@@ -487,6 +492,11 @@ export async function startDaemon(): Promise<void> {
           logger.debug(`[DAEMON RUN] Registered externally-started session ${sessionId}`);
         }
         conversationSubmissions?.recover();
+        if (workflowRuntime?.getRun(sessionId)) {
+          void workflowRuntime.republishSession(sessionId).catch(error => {
+            logger.debug('[WORKFLOW] Failed republishing workflow state after worker start:', error);
+          });
+        }
       });
       return true;
     };
@@ -1565,6 +1575,7 @@ export async function startDaemon(): Promise<void> {
     let sessionMailboxRuntime: SessionMailboxService | undefined;
     let sessionAutoResumeRuntime: SessionAutoResumeCoordinator | undefined;
     let prWatchRuntime: PrWatchCoordinator | undefined;
+    let workflowRuntime: WorkflowCoordinator | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
     let stewardService: StewardService | undefined;
@@ -1658,6 +1669,33 @@ export async function startDaemon(): Promise<void> {
         handle: async request => prWatchRuntime
           ? prWatchRuntime.handleMcp(request)
           : { success: false, error: 'PR Watch runtime is still starting' },
+      }),
+      workflow: createWorkflowControlHandler({
+        token: credentials.token,
+        resolveSessionAuth: id => {
+          const live = Array.from(pidToTrackedSession.values()).find(row => row.happySessionId === id);
+          if (!live?.encryption || live.pid <= 0) return null;
+          const meta = live.happySessionMetadataFromLocalWebhook;
+          const ineligible = Boolean(
+            meta?.delegatedTask
+            || meta?.linkedChildSession
+            || meta?.stewardBot
+            || meta?.goalBoard?.stewardBot === true
+            || meta?.application
+            || meta?.sandbox?.enabled
+            || live.scheduledRuntime?.sandboxEnabled
+            || sessionMailboxRuntime?.isLinkedChild(id),
+          );
+          return {
+            encryptionKey: live.encryption.encryptionKey,
+            encryptionVariant: live.encryption.encryptionVariant,
+            ...(live.controlSecret ? { controlSecret: live.controlSecret } : {}),
+            ineligible,
+          };
+        },
+        handle: async request => workflowRuntime
+          ? workflowRuntime.handleMcp(request)
+          : { success: false, error: 'Workflow runtime is still starting' },
       }),
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
@@ -2070,6 +2108,70 @@ export async function startDaemon(): Promise<void> {
       },
     });
     await prWatchRuntime.load();
+    const initializedWorkflowRuntime = createWorkflowCoordinator({
+      stateFilePath: join(configuration.happyHomeDir, 'workflows', daemonAccountScope, 'state.json'),
+      resolveSessionFlavor: id => findTrackedSessionById(id)?.happySessionMetadataFromLocalWebhook?.flavor,
+      isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
+      resumeSession: async sessionId => (await resumeManagedSession(sessionId)).type === 'success',
+      publishWorkflowRun: async (sessionId, run) => {
+        const tracked = findTrackedSessionById(sessionId);
+        if (!tracked?.encryption) return;
+        const live = Array.from(pidToTrackedSession.values()).find(row => row.happySessionId === sessionId && row.pid > 0);
+        if (live?.encryption && apiMachine.isConnected()) {
+          try {
+            await apiMachine.callSessionRpc(sessionId, live.encryption, 'workflow-run-publish', { run });
+            return;
+          } catch (error) {
+            logger.debug('[WORKFLOW] Falling back to metadata CAS after session RPC failure:', error);
+          }
+        }
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const snapshot = await fetchServerSessionSnapshot(
+            sessionId,
+            tracked.encryption.encryptionKey,
+            tracked.encryption.encryptionVariant,
+            true,
+          );
+          if (!snapshot || !Number.isSafeInteger(snapshot.metadataVersion) || snapshot.metadataVersion! < 0) return;
+          try {
+            await apiMachine.compareAndSetSessionMetadata(sessionId, tracked.encryption, snapshot.metadataVersion!, {
+              ...snapshot.metadata,
+              workflowRunV1: run,
+            });
+            return;
+          } catch (error) {
+            if (attempt === 2) throw error;
+          }
+        }
+      },
+      deliverSessionMessage: async ({ sessionId, localId, text, displayText }) => {
+        await deliverManagedSessionPrompt({
+          sessionId,
+          localId,
+          text,
+          displayText,
+          sentFrom: 'paws-workflow',
+        });
+        return true;
+      },
+      onGateWaitingPush: ({ sessionId, run, node }) => {
+        try {
+          api.push().sendToAllDevices(
+            `等待你拍板 · ${run.title.slice(0, 50)}`,
+            `${node.title}：${(node.gate?.prompt ?? node.summary ?? '请确认下一步操作').slice(0, 120)}`,
+            {
+              sessionId,
+              type: 'workflow-gate-waiting',
+              url: `/session/${encodeURIComponent(sessionId)}`,
+            },
+          );
+        } catch (error) {
+          logger.debug('[WORKFLOW] Failed sending gate push notification:', error);
+        }
+      },
+    });
+    await initializedWorkflowRuntime.load();
+    workflowRuntime = initializedWorkflowRuntime;
     delegationRuntime = await createDaemonDelegationRuntime({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
       happyHomeDir: configuration.happyHomeDir,
@@ -2091,12 +2193,20 @@ export async function startDaemon(): Promise<void> {
           if (info.batchId) {
             delegationBatchRuntime?.onTaskEvent(info);
           }
+          if (!info.batchId && !info.suppressParentMail && (info.status === 'starting' || info.status === 'running')) {
+            void workflowRuntime?.onDelegatedTaskEvent(info).catch(error => {
+              logger.debug('[WORKFLOW] Failed handling delegated task status change:', error);
+            });
+          }
         },
         onTaskSettled: info => {
           if (info.batchId || info.suppressParentMail) {
             delegationBatchRuntime?.onTaskEvent(info);
             return;
           }
+          void workflowRuntime?.onDelegatedTaskEvent(info).catch(error => {
+            logger.debug('[WORKFLOW] Failed handling delegated task settlement:', error);
+          });
           void sessionMailboxRuntime?.handleTaskSettled(info).catch(error => {
             logger.warn('[SESSION MAILBOX] Auto-fallback task completion delivery failed', {
               taskId: info.task.id,
@@ -3361,11 +3471,17 @@ export async function startDaemon(): Promise<void> {
         refresh: input => prWatchRuntime!.refreshPr(input),
         merge: input => prWatchRuntime!.mergePr(input),
       } : undefined,
+      workflow: workflowRuntime ? {
+        resolveGate: input => workflowRuntime!.resolveGate(input),
+      } : undefined,
       delegationConnected: () => {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();
         prWatchRuntime?.republishStatusMap();
         stewardAutoAdvanceRuntime?.republishStatusMap();
+        void workflowRuntime?.republishAll().catch(error => {
+          logger.debug('[WORKFLOW] Failed republishing workflow runs on reconnect:', error);
+        });
       },
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
       conversationInputConnected: () => conversationSubmissions?.recover(),

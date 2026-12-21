@@ -17,6 +17,8 @@ import {
   ListLinkedSessionsResponseSchema,
   PrWatchActionResponseSchema,
   PrWatchMcpRequestSchema,
+  WorkflowMcpRequestSchema,
+  WorkflowMcpResponseSchema,
   SessionMailActivityRequestSchema,
   SessionMailKeepOpenRequestSchema,
   SessionMailKeepOpenResponseSchema,
@@ -33,6 +35,8 @@ import {
   type ListLinkedSessionsResponse,
   type PrWatchActionResponse,
   type PrWatchMcpRequest,
+  type WorkflowMcpRequest,
+  type WorkflowMcpResponse,
   type SessionMailActivityRequest,
   type SessionMailKeepOpenResponse,
   type SessionMailReportDoneRequest,
@@ -598,5 +602,27 @@ export async function callDaemonPrWatch(raw: PrWatchMcpRequest, proof?: string):
   return {
     success: false,
     error: typeof response?.error === 'string' ? response.error.slice(0, 400) : 'PR Watch daemon is unavailable',
+  };
+}
+
+export async function callDaemonWorkflow(raw: WorkflowMcpRequest, proof?: string): Promise<WorkflowMcpResponse> {
+  const request = WorkflowMcpRequestSchema.parse(raw);
+  if (!proof) {
+    return {
+      success: false,
+      error: 'Workflow session authentication proof is unavailable. Legacy sessions require a daemon-spawned or reconnected session (or dataKey encryption).',
+    };
+  }
+  const response = await daemonPost(
+    '/workflow-run',
+    request,
+    35_000,
+    `PawsWorkflow ${proof}`,
+  );
+  const parsed = WorkflowMcpResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    error: typeof response?.error === 'string' ? response.error.slice(0, 400) : 'Workflow daemon is unavailable',
   };
 }

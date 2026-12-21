@@ -175,6 +175,9 @@ type MachineRpcHandlers = {
         refresh: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
         merge: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
     };
+    workflow?: {
+        resolveGate: (input: unknown) => Promise<import('@slopus/happy-wire').WorkflowResolveGateRpcResponse>;
+    };
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
@@ -211,6 +214,7 @@ export class ApiMachineClient {
     private stewardBotsAvailable = false;
     private sessionAutoResumeAvailable = false;
     private prWatchAvailable = false;
+    private workflowRunAvailable = false;
     private delegationConnected?: () => void;
     private conversationInputConnected?: () => void;
     private conversationInputAvailable = false;
@@ -339,6 +343,7 @@ export class ApiMachineClient {
         stewardBots,
         sessionAutoResume,
         prWatch,
+        workflow,
         delegationConnected,
         queueConversationInput,
         conversationInputConnected,
@@ -390,6 +395,7 @@ export class ApiMachineClient {
         this.stewardBotsAvailable = !!stewardBots;
         this.sessionAutoResumeAvailable = !!sessionAutoResume;
         this.prWatchAvailable = !!prWatch;
+        this.workflowRunAvailable = !!workflow;
         this.delegationConnected = delegationConnected;
         this.conversationInputAvailable = !!queueConversationInput;
         this.conversationInputConnected = conversationInputConnected;
@@ -449,6 +455,12 @@ export class ApiMachineClient {
             this.rpcHandlerManager.registerHandler('prWatchUnbind', (input: unknown) => prWatch.unbind(input));
             this.rpcHandlerManager.registerHandler('prWatchRefresh', (input: unknown) => prWatch.refresh(input));
             this.rpcHandlerManager.registerHandler('prWatchMerge', (input: unknown) => prWatch.merge(input));
+        }
+        if (this.rpcHandlerManager.hasHandler('workflowResolveGate')) {
+            this.rpcHandlerManager.unregisterHandler('workflowResolveGate');
+        }
+        if (workflow) {
+            this.rpcHandlerManager.registerHandler('workflowResolveGate', (input: unknown) => workflow.resolveGate(input));
         }
         if (this.socket?.connected) {
             this.advertiseDelegation();
@@ -1202,6 +1214,7 @@ export class ApiMachineClient {
             || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
             || (this.sessionAutoResumeAvailable !== (this.machine.metadata?.sessionAutoResume === 1))
             || (this.prWatchAvailable !== (this.machine.metadata?.prWatch === 1))
+            || (this.workflowRunAvailable !== (this.machine.metadata?.workflowRun === 1))
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))
             || this.machine.metadata?.crossAgentContinuation !== undefined) {
             void this.updateMachineMetadata(metadata => {
@@ -1214,6 +1227,7 @@ export class ApiMachineClient {
                     stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
                     sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
                     prWatch: this.prWatchAvailable ? 1 as const : undefined,
+                    workflowRun: this.workflowRunAvailable ? 1 as const : undefined,
                     conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
                 };
             })

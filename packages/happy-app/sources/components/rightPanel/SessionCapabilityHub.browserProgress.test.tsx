@@ -55,6 +55,7 @@ vi.mock('./useSessionCapabilityHub', () => ({
 vi.mock('../plugins/usePluginSurfaceViews', () => ({ usePluginSurfaceViews: () => [] }));
 vi.mock('@/components/scheduledTasks/SessionAutomationsSection', () => ({ SessionAutomationsSection: 'SessionAutomationsSection' }));
 vi.mock('./SessionPrWatchSection', () => ({ SessionPrWatchSection: 'SessionPrWatchSection' }));
+vi.mock('@/components/workflow/SessionWorkflowPanel', () => ({ SessionWorkflowPanel: 'SessionWorkflowPanel' }));
 
 describe('SessionCapabilityHub browser progress routing', () => {
     let renderer: any;

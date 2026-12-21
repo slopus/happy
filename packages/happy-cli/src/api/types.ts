@@ -1,5 +1,5 @@
 import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, PrWatchSnapshotSchema, SessionAutoResumeStatusSchema, SessionMailMetaSchema, StewardAutoAdvanceStatusSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
-import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1 } from '@slopus/happy-wire';
+import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1, WorkflowRunV1 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
 import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, StewardBotSessionBinding, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
@@ -148,6 +148,7 @@ export const MachineMetadataSchema = z.object({
   stewardBots: z.literal(1).optional(),
   sessionAutoResume: z.literal(1).optional(),
   prWatch: z.literal(1).optional(),
+  workflowRun: z.literal(1).optional(),
   goalAssociations: z.literal(1).optional(),
   motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
@@ -428,6 +429,7 @@ export type Metadata = {
   delegationV2?: DelegationSnapshotV2;
   delegationGovernanceV1?: DelegationGovernanceSnapshotV1;
   delegationBatchesV1?: DelegationBatchesSnapshotV1;
+  workflowRunV1?: WorkflowRunV1;
   delegatedTask?: { taskId: string; parentSessionId: string };
   delegatedReadOnly?: boolean;
   codexAsyncQuestionResponses?: Record<string, AsyncQuestionResponse>;

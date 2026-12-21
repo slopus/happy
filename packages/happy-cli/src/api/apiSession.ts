@@ -11,9 +11,10 @@ import { createScheduledRunTracker } from './scheduledRun';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { delegationBatchControlProof, getDaemonControlSecret } from '@/daemon/delegation/batchAuth';
 import { prWatchSessionControlProof } from '@/daemon/prWatch';
+import { workflowSessionControlProof } from '@/daemon/workflow/workflowService';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
-import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, DelegationBatchSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
+import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, DelegationBatchSummarySchema, WorkflowRunV1Schema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { z } from 'zod';
 import { scheduleJournalDirectory } from '@/daemon/scheduledTasks/journal';
@@ -162,6 +163,7 @@ export class ApiSessionClient extends EventEmitter {
     private readonly delegatedBinding: Metadata['delegatedTask'];
     private publishedDelegation: Pick<Metadata, 'delegationRoles' | 'delegatedTasks' | 'delegationV2' | 'delegationGovernanceV1'> | null = null;
     private publishedDelegationBatches: Metadata['delegationBatchesV1'] | null = null;
+    private publishedWorkflowRun: Metadata['workflowRunV1'] | null = null;
     private delegationMetadataRepairQueued = false;
     private delegationMetadataRepairRequested = false;
     private agentState: AgentState | null;
@@ -403,6 +405,20 @@ export class ApiSessionClient extends EventEmitter {
                 throw new Error('Delegation batch publication was not acknowledged');
             }
             this.publishedDelegationBatches = delegationBatchesV1;
+            return { success: true };
+        });
+        this.rpcHandlerManager.registerHandler('workflow-run-publish', async (input: unknown) => {
+            const schema = z.object({ run: WorkflowRunV1Schema }).strict();
+            const parsed = schema.parse(input);
+            if (parsed.run.sessionId !== this.sessionId) {
+                throw new Error('Workflow run belongs to another session');
+            }
+            const workflowRunV1 = parsed.run;
+            await this.updateMetadataAndAwait(metadata => ({ ...metadata, workflowRunV1 }));
+            if (JSON.stringify(this.metadata?.workflowRunV1) !== JSON.stringify(workflowRunV1)) {
+                throw new Error('Workflow run publication was not acknowledged');
+            }
+            this.publishedWorkflowRun = workflowRunV1;
             return { success: true };
         });
         registerArtifactHandlers(this.rpcHandlerManager, this.artifactRuntime.getStore, this.metadata.path);
@@ -703,6 +719,16 @@ export class ApiSessionClient extends EventEmitter {
 
     getPrWatchControlProof(sessionId: string = this.sessionId): string | undefined {
         return prWatchSessionControlProof({
+            token: this.token,
+            sessionId,
+            encryptionVariant: this.encryptionVariant,
+            sessionEncryptionKey: this.encryptionKey,
+            controlSecret: this.daemonControlSecret ?? undefined,
+        });
+    }
+
+    getWorkflowControlProof(sessionId: string = this.sessionId): string | undefined {
+        return workflowSessionControlProof({
             token: this.token,
             sessionId,
             encryptionVariant: this.encryptionVariant,
@@ -1563,6 +1589,9 @@ export class ApiSessionClient extends EventEmitter {
         }
         if (this.publishedDelegationBatches && metadata.delegationBatchesV1 === undefined) {
             updated = { ...updated, delegationBatchesV1: this.publishedDelegationBatches };
+        }
+        if (this.publishedWorkflowRun && metadata.workflowRunV1 === undefined) {
+            updated = { ...updated, workflowRunV1: this.publishedWorkflowRun };
         }
         return updated;
     }

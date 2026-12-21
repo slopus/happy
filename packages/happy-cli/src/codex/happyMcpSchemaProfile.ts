@@ -34,21 +34,21 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
   },
   agent_roles: {
     description:
-      'List, create, update, or delete saved Paws agent roles on this machine (never executes tasks). Null model/effort in patch clears defaults.',
+      'List, create, update, or delete saved Paws agent roles (never runs tasks). Null clears defaults.',
     payloadDescription:
-      'JSON object with canonical agent_roles args (action:"list"|"create"|"update"|"save"|"delete", role?, roleId?, patch?).',
+      'JSON: {action:"list"|"create"|"update"|"save"|"delete", role?, roleId?, patch?}.',
   },
   project_canvas_change: {
     description:
-      'Apply one atomic batch of category or asset edits using the revision returned by project_canvas_list.',
+      'Apply one atomic batch of category or asset edits using the revision from project_canvas_list.',
     payloadDescription:
-      'JSON object with canonical project_canvas_change args ({revision, changes}).',
+      'JSON: {revision, changes}.',
   },
   schedule_task: {
     description:
-      'Create, update, or pause a Paws scheduled (interval/daily/weekly/once) or webhook task.',
+      'Create, update, or pause a Paws scheduled or webhook task.',
     payloadDescription:
-      'JSON object with schedule_task args (taskId?, title?, prompt?, scheduleType?, intervalMinutes?, time?, weekdays?, runAt?, timezone?, enabled?, bindToCurrentSession?, newChatEachRun?, directory?, agent?, permissionMode?, webhookFilters?).',
+      'JSON: {taskId?,title?,prompt?,scheduleType?,intervalMinutes?,time?,weekdays?,runAt?,timezone?,enabled?,bindToCurrentSession?,newChatEachRun?,directory?,agent?,permissionMode?,webhookFilters?}.',
   },
   html_preview: {
     description:
@@ -104,9 +104,15 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON: {action:"bind"|"unbind"|"status", prUrl?, autoFixCi?, maxFixRounds?}.',
   },
+  workflow_run: {
+    description:
+      'Drive live handoff flowchart & human gates (start|step|gate|complete|status). Yield after gate.',
+    payloadDescription:
+      'JSON: {action,title?,nodeId?,status?,summary?,output?,delegatedTaskId?,kind?,prompt?,peerAgent?,peerTaskId?}.',
+  },
 };
 
-const MAX_AGY_DESCRIPTION_CHARS = 148;
+const MAX_AGY_DESCRIPTION_CHARS = 104;
 const STRIPPED_SCHEMA_KEYS = new Set([
   '$schema',
   'format',

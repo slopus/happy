@@ -128,6 +128,10 @@ import { Session } from '@/sync/storageTypes';
 import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
 import { isPrWatchEligibleSession, isPrWatchHeaderVisibleState, isPrWatchSupportedMachine, readSessionPrWatch } from '@/sync/prWatchStatus';
 import { SessionPrWatchHeaderPill } from '@/components/rightPanel/SessionPrWatchHeaderPill';
+import { SessionWorkflowPanel } from '@/components/workflow/SessionWorkflowPanel';
+import { SessionWorkflowHeaderPill } from '@/components/workflow/SessionWorkflowHeaderPill';
+import { SessionWorkflowGateBanner } from '@/components/workflow/SessionWorkflowGateBanner';
+import { findActiveWorkflowGateNode, isWorkflowAwaitingHuman } from '@slopus/happy-wire';
 import {
     SESSION_ACTIVITY_INTENT_TTL_MS,
     useSessionActivityNavigationIntentStore,
@@ -1087,7 +1091,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     React.useEffect(() => {
         if (fileWorkspace?.enabled && fileWorkspace.snapshot.open) { setDesktopPanelMode('files'); setSidebarMode('allFiles'); }
     }, [fileWorkspace?.enabled, fileWorkspace?.snapshot.open]);
-    const [desktopPanelMode, setDesktopPanelMode] = React.useState<'capabilities' | 'files' | 'sideChat'>('capabilities');
+    const [desktopPanelMode, setDesktopPanelMode] = React.useState<'workflow' | 'capabilities' | 'files' | 'sideChat'>('capabilities');
+    const sessionWorkflowRun = session?.metadata?.workflowRunV1;
+    const hasSessionWorkflow = Boolean(sessionWorkflowRun);
     const isStewardBot = Boolean(session && isStewardBotSession(session));
     const autoExpandedBotRightPanelRef = React.useRef<string | null>(null);
     React.useEffect(() => {
@@ -1245,13 +1251,16 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const linkedSideChatSummary = useLinkedSideChatSummary(sideChatRootId, props.conversationSessionIds, canShowSideChatPanel);
 
     React.useEffect(() => {
+        if (isFocused && !hasSessionWorkflow && desktopPanelMode === 'workflow') {
+            setDesktopPanelMode('capabilities');
+        }
         if (isFocused && !canShowFilePanel && desktopPanelMode === 'files') {
             setDesktopPanelMode('capabilities');
         }
         if (isFocused && !canShowSideChatPanel && desktopPanelMode === 'sideChat') {
             setDesktopPanelMode('capabilities');
         }
-    }, [canShowFilePanel, canShowSideChatPanel, desktopPanelMode, isFocused]);
+    }, [canShowFilePanel, canShowSideChatPanel, desktopPanelMode, hasSessionWorkflow, isFocused]);
 
     const buildMainSideChatDraftDefaults = React.useCallback(() => {
         const flavor = resolvePortableForkAgent(session?.metadata?.flavor) ?? 'claude';
@@ -2431,11 +2440,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             : subagentSelection.kind === 'delegated-task' ? subagentSelection.title ?? t('delegation.task')
                 : t('toolGroup.subagentPanelLabel', { title: subagentSelection.title ?? subagentSelection.id })
         : null;
-    const desktopPanelLabel = subagentPanelLabel ?? (desktopPanelMode === 'files' && canShowFilePanel
-        ? t('common.files')
-        : desktopPanelMode === 'sideChat' && canShowSideChatPanel
-            ? t('sideChat.tabTitle')
-            : t('rightPanelCapabilityHub.title'));
+    const desktopPanelLabel = subagentPanelLabel ?? (desktopPanelMode === 'workflow' && hasSessionWorkflow
+        ? t('workflow.tabTitle')
+        : desktopPanelMode === 'files' && canShowFilePanel
+            ? t('common.files')
+            : desktopPanelMode === 'sideChat' && canShowSideChatPanel
+                ? t('sideChat.tabTitle')
+                : t('rightPanelCapabilityHub.title'));
     const compactPanelLabel = subagentPanelLabel ?? t('rightPanelCapabilityHub.title');
     const rightPanelToggleLabel = desktopRightPanelAvailable ? desktopPanelLabel : compactPanelLabel;
     const rightPanelToggleExpanded = desktopRightPanelAvailable ? showDesktopRightPanel : rightDrawerOpen;
@@ -2734,6 +2745,52 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         setRightDrawerOpen(true);
     }, [desktopRightPanelAvailable, expandRightPanelForSideChat, orcaSplitStageCanOwnStage, setDesktopRightPanelCollapsed, sideChatRootId, subagentInspector]);
 
+    const openWorkflowPanel = React.useCallback((targetPaneId?: string) => {
+        setInfoPanelOpen(false);
+        if (orcaSplitStageCanOwnStage) {
+            subagentInspector?.close();
+            useSideChatWorkspaceStore.getState().openCapabilitiesTab(
+                sideChatRootId,
+                t('sideChat.capabilitiesItem'),
+                targetPaneId,
+            );
+            expandRightPanelForSideChat();
+            return;
+        }
+        if (desktopRightPanelAvailable) {
+            subagentInspector?.close();
+            if (zenMode) {
+                setZenMode(false);
+            }
+            setDesktopPanelMode('workflow');
+            setDesktopRightPanelCollapsed(false);
+            return;
+        }
+        subagentInspector?.close();
+        setRightDrawerOpen(true);
+    }, [desktopRightPanelAvailable, expandRightPanelForSideChat, orcaSplitStageCanOwnStage, setDesktopRightPanelCollapsed, setZenMode, sideChatRootId, subagentInspector, zenMode]);
+
+    const lastAutoFocusedWorkflowKeyRef = React.useRef<string | null>(null);
+    const activeWorkflowGateId = findActiveWorkflowGateNode(sessionWorkflowRun)?.gate?.gateId ?? null;
+    React.useEffect(() => {
+        if (props.embedded || !isFocused || !sessionWorkflowRun || zenMode || !desktopRightPanelAvailable) return;
+        const isActiveRun = sessionWorkflowRun.status === 'running' || sessionWorkflowRun.status === 'awaiting-human';
+        if (!isActiveRun) return;
+        const focusKey = `${sessionWorkflowRun.sessionId}:${sessionWorkflowRun.runId}:${activeWorkflowGateId ?? 'started'}`;
+        if (lastAutoFocusedWorkflowKeyRef.current === focusKey) return;
+        lastAutoFocusedWorkflowKeyRef.current = focusKey;
+        if (orcaSplitStageCanOwnStage) {
+            useSideChatWorkspaceStore.getState().openCapabilitiesTab(
+                sideChatRootId,
+                t('sideChat.capabilitiesItem'),
+            );
+            setDesktopRightPanelCollapsed(false);
+        } else {
+            setDesktopPanelMode('workflow');
+            setDesktopRightPanelCollapsed(false);
+        }
+    }, [activeWorkflowGateId, desktopRightPanelAvailable, isFocused, orcaSplitStageCanOwnStage, props.embedded, sessionWorkflowRun, setDesktopRightPanelCollapsed, sideChatRootId, zenMode]);
+
     const pendingPrWatchIntent = useSessionActivityNavigationIntentStore(state => state.pendingPrWatchIntent);
     const pendingSplitIntent = useSessionActivityNavigationIntentStore(state => state.pendingSplitIntent);
 
@@ -2804,12 +2861,20 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             onPress={handleAutoAdvanceHeaderPress}
         />
     ) : null;
+    const workflowHeaderPill = showChip && sessionWorkflowRun ? (
+        <SessionWorkflowHeaderPill
+            compact={!isTablet || compactSessionHeader}
+            onPress={() => openWorkflowPanel()}
+            run={sessionWorkflowRun}
+        />
+    ) : null;
     const defaultHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {goalParentAction}
             {sideChatParentAction}
             {autoAdvanceHeaderPill}
+            {workflowHeaderPill}
             {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
@@ -2823,6 +2888,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             {goalParentAction}
             {sideChatParentAction}
             {autoAdvanceHeaderPill}
+            {workflowHeaderPill}
             {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
@@ -2988,6 +3054,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             canOpenWatchedInSplit={canShowSideChatPanel}
                             onOpenWatchedInSplit={openWatchedSessionInSplit}
                             reopenAutoAdvancePausedSeq={reopenAutoAdvancePausedSeq}
+                            onOpenWorkflowPanel={() => openWorkflowPanel()}
                         />
                     </DesktopReadingWidthContext.Provider>
                 )}
@@ -3140,6 +3207,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }
 
     const desktopPanelTabs = [
+        ...(hasSessionWorkflow ? [{
+            key: 'workflow',
+            label: t('workflow.tabTitle'),
+            icon: 'git-network-outline' as const,
+            badge: isWorkflowAwaitingHuman(sessionWorkflowRun) ? 1 : undefined,
+            badgeActive: isWorkflowAwaitingHuman(sessionWorkflowRun) || sessionWorkflowRun?.status === 'running',
+        }] : []),
         {
             key: 'capabilities',
             label: isStewardBot ? t('stewardBot.workbenchTab') : t('rightPanelCapabilityHub.title'),
@@ -3387,18 +3461,25 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                         collapseLabel={t('desktopWorkspace.hidePanelShort')}
                         disableResize={sideChatMaximizedActive}
                         onCollapse={() => setDesktopRightPanelCollapsed(true)}
-                        onTabChange={(key) => setDesktopPanelMode(key === 'files' ? 'files' : key === 'sideChat' ? 'sideChat' : 'capabilities')}
+                        onTabChange={(key) => setDesktopPanelMode(key === 'workflow' ? 'workflow' : key === 'files' ? 'files' : key === 'sideChat' ? 'sideChat' : 'capabilities')}
                         showCollapseButton
                         surfaceColor={desktopPaneSurface}
                         tabs={desktopPanelTabs}
                     >
                         <DesktopPresenceTransition
-                            direction={desktopPanelMode === 'capabilities' ? 'back' : 'forward'}
-                            immediate={!canShowFilePanel && !canShowSideChatPanel}
+                            direction={desktopPanelMode === 'capabilities' || desktopPanelMode === 'workflow' ? 'back' : 'forward'}
+                            immediate={!canShowFilePanel && !canShowSideChatPanel && !hasSessionWorkflow}
                             testID="desktop-right-panel-content-transition"
                             transitionKey={desktopPanelMode}
                         >
-                            {desktopPanelMode === 'files' && canShowFilePanel ? (
+                            {desktopPanelMode === 'workflow' && sessionWorkflowRun ? (
+                                <SessionWorkflowPanel
+                                    key={`${sessionId}:${sessionWorkflowRun.runId}`}
+                                    machineId={session?.metadata?.machineId}
+                                    run={sessionWorkflowRun}
+                                    transparentBackground={dreamskin}
+                                />
+                            ) : desktopPanelMode === 'files' && canShowFilePanel ? (
                                 <FilesSidebar
                                     active={showDesktopRightPanel}
                                     transparentBackground={dreamskin}
@@ -3734,6 +3815,7 @@ function SessionViewLoaded({
     canOpenWatchedInSplit = false,
     onOpenWatchedInSplit,
     reopenAutoAdvancePausedSeq = 0,
+    onOpenWorkflowPanel,
 }: {
     sessionId: string;
     conversationRootId?: string;
@@ -3760,6 +3842,7 @@ function SessionViewLoaded({
     canOpenWatchedInSplit?: boolean;
     onOpenWatchedInSplit?: (sessionId: string) => boolean;
     reopenAutoAdvancePausedSeq?: number;
+    onOpenWorkflowPanel?: () => void;
 }) {
     const { theme } = useUnistyles();
     const fileWorkspace = useFileWorkspace();
@@ -4561,8 +4644,25 @@ function SessionViewLoaded({
                 >
                     {hasTranscript && (
                         <StewardOptionRecommendationContext.Provider value={steward.optionRecommendationForMessage}>
-                            <ChatList session={session} activity={<ConversationAgentStatus sessionId={sessionId} />}
-                                replyAgentRelay={agentComposer?.replyRelay} followLatestRequest={followLatestRequest} desktopMainWidth={desktopMainWidth} />
+                            <ChatList
+                                session={session}
+                                activity={
+                                    isWorkflowAwaitingHuman(session.metadata?.workflowRunV1) ? (
+                                        <>
+                                            <SessionWorkflowGateBanner
+                                                run={session.metadata?.workflowRunV1 ?? null}
+                                                onOpenFlow={() => onOpenWorkflowPanel?.()}
+                                            />
+                                            <ConversationAgentStatus sessionId={sessionId} />
+                                        </>
+                                    ) : (
+                                        <ConversationAgentStatus sessionId={sessionId} />
+                                    )
+                                }
+                                replyAgentRelay={agentComposer?.replyRelay}
+                                followLatestRequest={followLatestRequest}
+                                desktopMainWidth={desktopMainWidth}
+                            />
                         </StewardOptionRecommendationContext.Provider>
                     )}
                 </VerifiedSessionMessageContent>

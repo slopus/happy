@@ -43,6 +43,7 @@ import {
 import {
     callDaemonMotionProjectContext,
     callDaemonPrWatch,
+    callDaemonWorkflow,
     callDaemonProjectCanvas,
     callDaemonScheduledTasksMcp,
     callDelegationBatchDaemon,
@@ -53,6 +54,7 @@ import {
     sendDaemonSessionMessage,
 } from '@/daemon/controlClient';
 import { PR_WATCH_MCP_TOOL_NAMES, prWatchToolError, registerPrWatchMcpTools, type WatchPrMcpInput } from '@/daemon/prWatchMcpTools';
+import { WORKFLOW_MCP_TOOL_NAMES, registerWorkflowMcpTools, workflowToolError, type WorkflowRunMcpInput } from '@/daemon/workflow/workflowMcpTools';
 import { PROJECT_CANVAS_MCP_TOOLS, registerProjectCanvasTools, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool, motionContextToolError, type MotionProjectContextInput } from '@/modules/motionWorkbench/contextTools';
 import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools, scheduledTaskToolError, type ScheduledTaskMcpToolName } from '@/daemon/scheduledTasks/mcpTools';
@@ -92,6 +94,7 @@ type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     scheduledTasks: (name: ScheduledTaskMcpToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     watchPr: (input: WatchPrMcpInput) => Promise<CallToolResult>;
+    workflowRun: (input: WorkflowRunMcpInput) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
     delegationBatch: (action: DelegationBatchAction) => Promise<DelegationBatchResponse>;
@@ -268,6 +271,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
     registerPortableContextTools(mcp, handlers.portableContext);
     registerScheduledTaskMcpTools(mcp, handlers.scheduledTasks);
     registerPrWatchMcpTools(mcp, handlers.watchPr);
+    registerWorkflowMcpTools(mcp, handlers.workflowRun);
 
     mcp.registerTool('change_title', {
         description: 'Change the title of the current chat session',
@@ -563,7 +567,7 @@ export async function startHappyServer(
         delegationContext?: () => DelegationContext;
         independentSettings?: () => Pick<IndependentContext, 'currentModel' | 'currentEffort'>;
         currentDelegationSessionId?: () => string;
-        currentDelegationClient?: () => Pick<ApiSessionClient, 'sessionId' | 'getDelegationBatchControlProof'> & Partial<Pick<ApiSessionClient, 'getPrWatchControlProof'>>;
+        currentDelegationClient?: () => Pick<ApiSessionClient, 'sessionId' | 'getDelegationBatchControlProof'> & Partial<Pick<ApiSessionClient, 'getPrWatchControlProof' | 'getWorkflowControlProof' | 'isHandlingScheduledRun'>>;
         onDelegationWait?: () => (() => void);
         observeRoleSave?: RoleSaveObserver;
         archiveSession?: (reason?: string) => Promise<{ success: boolean; error?: string }>;
@@ -582,7 +586,10 @@ export async function startHappyServer(
         previewCloseRegistered = false;
     };
 
-    const isAutomatedScheduledTurn = () => Boolean(process.env[SCHEDULED_PERMISSION_ENV]) || Boolean(client.isHandlingScheduledRun?.());
+    const isAutomatedScheduledTurn = (activeClient?: { isHandlingScheduledRun?: () => boolean }) =>
+        Boolean(process.env[SCHEDULED_PERMISSION_ENV])
+        || Boolean(activeClient?.isHandlingScheduledRun?.())
+        || Boolean(client.isHandlingScheduledRun?.());
 
     const handlers: HappyMcpHandlers = {
         portableContext: (name, args) => name === 'thread_read'
@@ -605,10 +612,10 @@ export async function startHappyServer(
             }, proof);
         },
         watchPr: async input => {
-            if (isAutomatedScheduledTurn() && input.action !== 'status') {
+            const activeClient = options?.currentDelegationClient?.() ?? client;
+            if (isAutomatedScheduledTurn(activeClient) && input.action !== 'status') {
                 return prWatchToolError(new Error('PR Watch bind/unbind actions are disabled during automated or webhook runs.'));
             }
-            const activeClient = options?.currentDelegationClient?.() ?? client;
             const sessionId = options?.currentDelegationSessionId?.() ?? activeClient.sessionId;
             const proof = activeClient.getPrWatchControlProof?.(sessionId);
             const request = input.action === 'bind'
@@ -628,6 +635,68 @@ export async function startHappyServer(
             const result = await callDaemonPrWatch(request, proof);
             if (!result.success) {
                 return prWatchToolError(new Error(result.error));
+            }
+            return {
+                isError: false,
+                content: [{ type: 'text', text: JSON.stringify(result) }],
+            };
+        },
+        workflowRun: async input => {
+            const activeClient = options?.currentDelegationClient?.() ?? client;
+            if (isAutomatedScheduledTurn(activeClient) && input.action !== 'status') {
+                return workflowToolError(new Error('Workflow mutations are disabled during automated or webhook runs.'));
+            }
+            const sessionId = options?.currentDelegationSessionId?.() ?? activeClient.sessionId;
+            const proof = activeClient.getWorkflowControlProof?.(sessionId);
+            const request = input.action === 'start'
+                ? {
+                    action: 'start' as const,
+                    sessionId,
+                    mode: input.mode ?? 'handoff' as const,
+                    title: input.title!,
+                    ...(input.maxRounds !== undefined ? { maxRounds: input.maxRounds } : {}),
+                    ...(input.primaryAgent ? { primaryAgent: input.primaryAgent } : {}),
+                    ...(input.peerAgent ? { peerAgent: input.peerAgent } : {}),
+                    ...(input.initialSummary ? { initialSummary: input.initialSummary } : {}),
+                    ...(input.initialOutput ? { initialOutput: input.initialOutput } : {}),
+                    ...(input.peerTaskId ? { peerTaskId: input.peerTaskId } : {}),
+                    ...(input.nodes ? { nodes: input.nodes } : {}),
+                }
+                : input.action === 'step'
+                    ? {
+                        action: 'step' as const,
+                        sessionId,
+                        nodeId: input.nodeId!,
+                        status: input.status as 'pending' | 'running' | 'done' | 'failed' | 'skipped',
+                        ...(input.summary !== undefined ? { summary: input.summary } : {}),
+                        ...(input.output !== undefined ? { output: input.output } : {}),
+                        ...(input.delegatedTaskId !== undefined ? { delegatedTaskId: input.delegatedTaskId } : {}),
+                        ...(input.error !== undefined ? { error: input.error } : {}),
+                    }
+                    : input.action === 'gate'
+                        ? {
+                            action: 'gate' as const,
+                            sessionId,
+                            nodeId: input.nodeId!,
+                            ...(input.kind ? { kind: input.kind } : {}),
+                            prompt: input.prompt!,
+                            ...(input.summary !== undefined ? { summary: input.summary } : {}),
+                            ...(input.output !== undefined ? { output: input.output } : {}),
+                        }
+                        : input.action === 'complete'
+                            ? {
+                                action: 'complete' as const,
+                                sessionId,
+                                status: (input.status ?? 'completed') as 'completed' | 'stopped' | 'failed',
+                                ...(input.summary !== undefined ? { summary: input.summary } : {}),
+                            }
+                            : {
+                                action: 'status' as const,
+                                sessionId,
+                            };
+            const result = await callDaemonWorkflow(request, proof);
+            if (!result.success) {
+                return workflowToolError(new Error(result.error ?? 'Workflow request failed'));
             }
             return {
                 isError: false,
@@ -917,6 +986,7 @@ export async function startHappyServer(
             ...PORTABLE_CONTEXT_TOOL_NAMES,
             ...SCHEDULED_TASK_MCP_TOOL_NAMES,
             ...PR_WATCH_MCP_TOOL_NAMES,
+            ...WORKFLOW_MCP_TOOL_NAMES,
             'change_title',
             'send_image',
             'send_file',

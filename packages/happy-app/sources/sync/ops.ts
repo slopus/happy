@@ -787,6 +787,33 @@ export function machinePrWatchMerge(
     return callMachinePrWatchRpc(machineId, 'prWatchMerge', request, 45_000, 'Failed to merge PR');
 }
 
+export async function machineWorkflowResolveGate(
+    machineId: string,
+    request: import('@slopus/happy-wire').WorkflowResolveGateRpcRequest,
+): Promise<import('@slopus/happy-wire').WorkflowResolveGateRpcResponse> {
+    const { WorkflowResolveGateRpcRequestSchema, WorkflowResolveGateRpcResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const validated = WorkflowResolveGateRpcRequestSchema.parse(request);
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').WorkflowResolveGateRpcRequest>(
+            machineId,
+            'workflowResolveGate',
+            validated,
+            { timeoutMs: 25_000 },
+        );
+        const parsed = WorkflowResolveGateRpcResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Failed to resolve workflow decision gate';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to resolve workflow decision gate',
+        };
+    }
+}
+
 export async function machineLaunchStewardBot(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotLaunchRequest,

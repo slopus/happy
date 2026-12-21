@@ -30,6 +30,7 @@ import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 import type { createDelegationBatchControlHandler } from './delegation/batchAuth';
 import type { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
 import type { createPrWatchControlHandler } from './prWatch';
+import type { createWorkflowControlHandler } from './workflow/workflowService';
 import { hasUntrustedProcessInjectionEnv, ScheduledRuntimeIpcSchema, type ScheduledRuntimeIpcPayload } from './scheduledTasks/attestation';
 
 const codexEffortSchema = z.enum(CODEX_SPAWN_EFFORTS);
@@ -46,6 +47,7 @@ export function startDaemonControlServer({
   scheduledTasksMcp,
   sessionAutoResume,
   prWatch,
+  workflow,
   stopSession,
   spawnSession,
   requestShutdown,
@@ -67,6 +69,7 @@ export function startDaemonControlServer({
     onTurnCompleted: (payload: SessionTurnCompletedNotification) => Promise<void> | void;
   };
   prWatch?: ReturnType<typeof createPrWatchControlHandler>;
+  workflow?: ReturnType<typeof createWorkflowControlHandler>;
   stopSession: (sessionId: string) => boolean;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
@@ -142,6 +145,13 @@ export function startDaemonControlServer({
     if (prWatch) {
       app.post('/pr-watch', { bodyLimit: 16 * 1024 }, async (request, reply) => {
         const { status, result } = await prWatch(request.headers.authorization, request.body);
+        return reply.code(status).send(result);
+      });
+    }
+
+    if (workflow) {
+      app.post('/workflow-run', { bodyLimit: 64 * 1024 }, async (request, reply) => {
+        const { status, result } = await workflow(request.headers.authorization, request.body);
         return reply.code(status).send(result);
       });
     }

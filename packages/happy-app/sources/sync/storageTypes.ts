@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
 import { messageOptionResponseSchema } from './messageOptionResponses';
-import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, StewardBotSessionBindingSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema } from "@slopus/happy-wire";
+import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, StewardBotSessionBindingSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema, DelegationGovernanceSnapshotV1Schema, SideChatMetadataSchema, WorkflowRunV1Schema } from "@slopus/happy-wire";
 
 //
 // Agent states
@@ -15,6 +15,7 @@ export const MetadataSchema = z.object({
     delegatedTasks: z.array(DelegatedTaskSummaryV1Schema).max(100).optional(),
     delegationV2: DelegationSnapshotV2Schema.optional(),
     delegationGovernanceV1: DelegationGovernanceSnapshotV1Schema.optional(),
+    workflowRunV1: WorkflowRunV1Schema.optional(),
     application: ApplicationSessionMetadataSchema.optional(),
     goalBoard: GoalBoardBindingSchema.optional(),
     stewardBot: StewardBotSessionBindingSchema.optional(),
@@ -296,6 +297,7 @@ export const MachineMetadataSchema = z.object({
     shutdownSource: z.enum(['happy-app', 'happy-cli', 'os-signal', 'unknown']).optional(),
     sessionAutoResume: z.literal(1).optional(),
     prWatch: z.literal(1).optional(),
+    workflowRun: z.literal(1).optional(),
     magpieModelCatalog: z.literal(1).optional(),
     codexModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),

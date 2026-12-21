@@ -1,0 +1,475 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HANDOFF_NODE_IDS, type DelegatedTask, type WorkflowRunV1 } from '@slopus/happy-wire';
+import {
+    createWorkflowControlHandler,
+    createWorkflowCoordinator,
+    workflowSessionControlProof,
+} from './workflowService';
+
+describe('workflowService', () => {
+    let dir: string;
+
+    beforeEach(async () => {
+        dir = await mkdtemp(join(tmpdir(), 'paws-workflow-test-'));
+    });
+
+    afterEach(async () => {
+        await rm(dir, { recursive: true, force: true });
+    });
+
+    it('authenticates HMAC control proofs and rejects ineligible or child callers', async () => {
+        const token = 'daemon-token-secret';
+        const encKey = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+        const handle = vi.fn(async () => ({ success: true }));
+
+        const handler = createWorkflowControlHandler({
+            token,
+            resolveSessionAuth: sessionId => {
+                if (sessionId === 'child-session') {
+                    return { encryptionKey: encKey, encryptionVariant: 'dataKey', ineligible: true };
+                }
+                if (sessionId === 'parent-session') {
+                    return { encryptionKey: encKey, encryptionVariant: 'dataKey', ineligible: false };
+                }
+                return null;
+            },
+            handle,
+        });
+
+        const proof = workflowSessionControlProof({
+            token,
+            sessionId: 'parent-session',
+            encryptionVariant: 'dataKey',
+            sessionEncryptionKey: encKey,
+        });
+        expect(proof).toMatch(/^[a-f0-9]{64}$/);
+
+        const unauth = await handler(undefined, { action: 'status', sessionId: 'parent-session' });
+        expect(unauth.status).toBe(401);
+
+        const childProof = workflowSessionControlProof({
+            token,
+            sessionId: 'child-session',
+            encryptionVariant: 'dataKey',
+            sessionEncryptionKey: encKey,
+        });
+        const childDenied = await handler(`PawsWorkflow ${childProof}`, { action: 'status', sessionId: 'child-session' });
+        expect(childDenied.status).toBe(401);
+
+        const ok = await handler(`PawsWorkflow ${proof}`, { action: 'status', sessionId: 'parent-session' });
+        expect(ok.status).toBe(200);
+        expect(handle).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs full handoff lifecycle: start -> bound task auto-update -> gate -> revise -> approve -> final confirm', async () => {
+        const published: WorkflowRunV1[] = [];
+        const delivered: Array<{ sessionId: string; localId: string; text: string; displayText: string }> = [];
+        const pushed: string[] = [];
+        let clock = 1_000;
+
+        const stateFilePath = join(dir, 'state.json');
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 100),
+            resolveSessionFlavor: () => 'antigravity',
+            publishWorkflowRun: async (_sessionId, run) => { published.push(run); },
+            deliverSessionMessage: async msg => { delivered.push(msg); return true; },
+            onGateWaitingPush: ({ node }) => { pushed.push(node.id); },
+        });
+        await coordinator.load();
+
+        // 1. Start workflow and bind peer_review task
+        const started = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-1',
+            mode: 'handoff',
+            title: '优化下单链路',
+            initialSummary: '已整理 3 项痛点与初稿',
+            peerTaskId: 'task-codex-review-1',
+        });
+        expect(started.success).toBe(true);
+        expect(started.run?.nodes).toHaveLength(7);
+        expect(started.run?.nodes[1].delegatedTaskId).toBe('task-codex-review-1');
+
+        // 2. Delegated peer review completes -> node auto-updates without polling
+        const mockTask = {
+            id: 'task-codex-review-1',
+            parentSessionId: 'sess-1',
+            status: 'completed',
+            result: { text: '抓出 2 个 P1 风险：优惠券漂移 + 弱网重复提交\n详细分析如下...' },
+        } as unknown as DelegatedTask;
+
+        await coordinator.onDelegatedTaskEvent({
+            task: mockTask,
+            version: 1,
+            status: 'completed',
+            resultText: '抓出 2 个 P1 风险：优惠券漂移 + 弱网重复提交\n详细分析如下...',
+        });
+
+        const afterPeer = coordinator.getRun('sess-1')!;
+        expect(afterPeer.nodes[1].status).toBe('done');
+        expect(afterPeer.nodes[1].summary).toContain('抓出 2 个 P1 风险');
+        expect(afterPeer.nodes[1].output).toContain('详细分析如下');
+
+        // 3. Gemini updates final plan and pauses at human gate
+        await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.MASTER_FINAL,
+            status: 'done',
+            summary: '已吸收 2 个 P1 修正，输出终稿 v1',
+            output: '完整终稿方案 v1',
+        });
+
+        const gated = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板终稿方案',
+        });
+        expect(gated.success).toBe(true);
+        expect(gated.run?.status).toBe('awaiting-human');
+        expect(pushed).toEqual([HANDOFF_NODE_IDS.GATE_PLAN]);
+
+        // 4. Security check: agent CANNOT bypass or self-approve the active human gate
+        const selfApprove = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            status: 'done',
+        });
+        expect(selfApprove.success).toBe(false);
+
+        const selfComplete = await coordinator.handleMcp({
+            action: 'complete',
+            sessionId: 'sess-1',
+            status: 'completed',
+        });
+        expect(selfComplete.success).toBe(false);
+
+        const gateId1 = gated.run!.nodes[3].gate!.gateId;
+
+        // 5. Human clicks Revise (round 1 -> round 2)
+        const revised = await coordinator.resolveGate({
+            sessionId: 'sess-1',
+            runId: gated.run!.runId,
+            gateId: gateId1,
+            decision: 'revise',
+            note: '加上库存不足回滚提示',
+        });
+        expect(revised.success).toBe(true);
+        expect(revised.wokeSession).toBe(true);
+        expect(revised.run?.round).toBe(2);
+        expect(revised.run?.nodes[1].status).toBe('running');
+        expect(delivered.at(-1)?.text).toContain('加上库存不足回滚提示');
+
+        // 6. Round 2 gate activated -> another revise must be blocked by maxRounds=2 hard cap
+        const gated2 = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板第 2 轮终稿方案',
+        });
+        const gateId2 = gated2.run!.nodes[3].gate!.gateId;
+        const blockedRevise = await coordinator.resolveGate({
+            sessionId: 'sess-1',
+            runId: gated2.run!.runId,
+            gateId: gateId2,
+            decision: 'revise',
+        });
+        expect(blockedRevise.success).toBe(false);
+        expect(blockedRevise.error).toContain('2/2');
+
+        // 7. Human approves plan -> advances to dev_relay and wakes parent
+        const approved = await coordinator.resolveGate({
+            sessionId: 'sess-1',
+            runId: gated2.run!.runId,
+            gateId: gateId2,
+            decision: 'approve',
+            note: '可以开干',
+        });
+        expect(approved.success).toBe(true);
+        expect(approved.wokeSession).toBe(true);
+        expect(approved.run?.nodes[3].status).toBe('done');
+        expect(approved.run?.nodes[4].status).toBe('running');
+
+        // 8. Code review verdict auto-propagates and final gate completes cleanly
+        await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+            status: 'done',
+            summary: '前后端实现与测试完成',
+        });
+        await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+            status: 'running',
+            delegatedTaskId: 'task-blind-review-1',
+        });
+        await coordinator.onDelegatedTaskEvent({
+            task: {
+                id: 'task-blind-review-1',
+                parentSessionId: 'sess-1',
+                status: 'completed',
+                result: { text: '盲审通过' },
+                verdict: {
+                    decision: 'approve-with-notes',
+                    summary: '类型与测试全绿',
+                    findings: [{ id: 'f1', severity: 'P2', title: '命名小建议', impact: '低' }],
+                    p2OnlyAutoApproved: true,
+                },
+            } as unknown as DelegatedTask,
+            version: 1,
+            status: 'completed',
+            resultText: '盲审通过',
+        });
+        const afterBlind = coordinator.getRun('sess-1')!;
+        expect(afterBlind.nodes[5].status).toBe('done');
+        expect(afterBlind.nodes[5].summary).toContain('P0=0 · P1=0 · P2=1（已自动放行）');
+
+        const finalGate = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-1',
+            nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+            kind: 'final',
+            prompt: '确认验收收口？',
+        });
+        const finalApproved = await coordinator.resolveGate({
+            sessionId: 'sess-1',
+            runId: finalGate.run!.runId,
+            gateId: finalGate.run!.nodes[6].gate!.gateId,
+            decision: 'approve',
+        });
+        expect(finalApproved.success).toBe(true);
+        expect(finalApproved.run?.status).toBe('completed');
+        expect(finalApproved.wokeSession).toBe(false);
+
+        // 9. Persisted state survives coordinator restart
+        const reloaded = createWorkflowCoordinator({
+            stateFilePath,
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await reloaded.load();
+        expect(reloaded.getRun('sess-1')?.status).toBe('completed');
+        expect(published.length).toBeGreaterThanOrEqual(6);
+    });
+
+    it('blocks all P0 agent-side gate bypasses, unsealed batch leaks, and terminal-run tampering', async () => {
+        const stateFilePath = join(dir, 'security-state.json');
+        let clock = 10_000;
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 50),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        const started = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-sec',
+            mode: 'handoff',
+            title: '安全回归测试',
+            peerTaskId: 'batch-member-task-1',
+        });
+        expect(started.success).toBe(true);
+
+        // P0-2: unsealed blind-review batch member event MUST NOT leak into workflow node
+        await coordinator.onDelegatedTaskEvent({
+            task: {
+                id: 'batch-member-task-1',
+                parentSessionId: 'sess-sec',
+                status: 'completed',
+                result: { text: 'SECRET UNSEALED REVIEW' },
+            } as unknown as DelegatedTask,
+            version: 1,
+            status: 'completed',
+            resultText: 'SECRET UNSEALED REVIEW',
+            batchId: 'batch-1',
+            suppressParentMail: true,
+        });
+        expect(coordinator.getRun('sess-sec')?.nodes[1].status).toBe('running');
+        expect(coordinator.getRun('sess-sec')?.nodes[1].output).toBeUndefined();
+
+        // P0-1a: cannot overwrite an active running workflow via action="start"
+        const overwriteWhileRunning = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-sec',
+            mode: 'handoff',
+            title: '试图覆盖',
+        });
+        expect(overwriteWhileRunning.success).toBe(false);
+
+        // P0-1b: cannot skip human-gate nodes or jump ahead to dev_relay or gate_final before gate_plan approval
+        expect((await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            status: 'skipped',
+        })).success).toBe(false);
+
+        expect((await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+            status: 'running',
+        })).success).toBe(false);
+
+        expect((await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+            kind: 'final',
+            prompt: '试图跳过前置门禁',
+        })).success).toBe(false);
+
+        // P0-1c: cannot mark workflow completed while human gates are still pending
+        expect((await coordinator.handleMcp({
+            action: 'complete',
+            sessionId: 'sess-sec',
+            status: 'completed',
+        })).success).toBe(false);
+
+        // Activate gate_plan
+        const gated = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板',
+        });
+        expect(gated.success).toBe(true);
+        const gateId = gated.run!.nodes[3].gate!.gateId;
+
+        // P0-1d: while awaiting human, cannot re-gate (rotate gateId), mutate steps, restart, or terminate
+        expect((await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '试图重置 gateId',
+        })).success).toBe(false);
+        expect(coordinator.getRun('sess-sec')?.nodes[3].gate?.gateId).toBe(gateId);
+
+        expect((await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.MASTER_FINAL,
+            status: 'done',
+        })).success).toBe(false);
+
+        expect((await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-sec',
+            mode: 'handoff',
+            title: '试图清空门禁',
+        })).success).toBe(false);
+
+        expect((await coordinator.handleMcp({
+            action: 'complete',
+            sessionId: 'sess-sec',
+            status: 'stopped',
+        })).success).toBe(false);
+
+        // Human clicks Stop -> run becomes terminal 'stopped'; agent CANNOT resurrect or flip it to completed
+        const stopped = await coordinator.resolveGate({
+            sessionId: 'sess-sec',
+            runId: gated.run!.runId,
+            gateId,
+            decision: 'stop',
+        });
+        expect(stopped.success).toBe(true);
+        expect(stopped.run?.status).toBe('stopped');
+
+        expect((await coordinator.handleMcp({
+            action: 'complete',
+            sessionId: 'sess-sec',
+            status: 'completed',
+        })).success).toBe(false);
+        expect((await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-sec',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '试图复活',
+        })).success).toBe(false);
+
+        // After human stopped the run, starting a fresh run is allowed
+        const restarted = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-sec',
+            mode: 'handoff',
+            title: '新一轮需求',
+        });
+        expect(restarted.success).toBe(true);
+    });
+
+    it('never burns a round when worker is offline or wake delivery fails (P1-1 rollback)', async () => {
+        const stateFilePath = join(dir, 'rollback-state.json');
+        let clock = 20_000;
+        let workerAlive = false;
+        let deliverSucceeds = true;
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 50),
+            isWorkerAlive: () => workerAlive,
+            resumeSession: async () => false,
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => deliverSucceeds,
+        });
+        await coordinator.load();
+
+        await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-offline',
+            mode: 'handoff',
+            title: '离线安全测试',
+        });
+        const gated = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-offline',
+            nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板',
+        });
+        const gateId = gated.run!.nodes[3].gate!.gateId;
+
+        // 1. Offline antigravity worker -> preflight rejects without burning round or leaving gate
+        const offlineRevise = await coordinator.resolveGate({
+            sessionId: 'sess-offline',
+            runId: gated.run!.runId,
+            gateId,
+            decision: 'revise',
+            note: '补充边界',
+        });
+        expect(offlineRevise.success).toBe(false);
+        expect(offlineRevise.wokeSession).toBe(false);
+        expect(coordinator.getRun('sess-offline')?.round).toBe(1);
+        expect(coordinator.getRun('sess-offline')?.status).toBe('awaiting-human');
+
+        // 2. Worker alive but message delivery fails -> state & round roll back cleanly
+        workerAlive = true;
+        deliverSucceeds = false;
+        const failedDeliver = await coordinator.resolveGate({
+            sessionId: 'sess-offline',
+            runId: gated.run!.runId,
+            gateId,
+            decision: 'revise',
+            note: '补充边界',
+        });
+        expect(failedDeliver.success).toBe(false);
+        expect(failedDeliver.wokeSession).toBe(false);
+        expect(failedDeliver.run?.round).toBe(1);
+        expect(failedDeliver.run?.status).toBe('awaiting-human');
+        expect(coordinator.getRun('sess-offline')?.nodes[3].gate?.gateId).toBe(gateId);
+    });
+});

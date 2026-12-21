@@ -27,6 +27,7 @@ import { usePluginSurfaceViews } from '../plugins/usePluginSurfaceViews';
 import { MotionArtifactPanel } from '@/components/motionWorkbench/MotionArtifactPanel';
 import { SessionAutomationsSection } from '@/components/scheduledTasks/SessionAutomationsSection';
 import { SessionPrWatchSection } from './SessionPrWatchSection';
+import { SessionWorkflowPanel } from '@/components/workflow/SessionWorkflowPanel';
 
 type BlockPanelKey = CapabilityKey | 'sessionActions' | 'folderBrowser';
 type CapabilityPanelKey = BlockPanelKey | 'localPreviews';
@@ -260,6 +261,14 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
             </View>
 
             <MotionArtifactPanel onCreateProject={createMotionProject} sessionId={sessionId} />
+            {props.session.metadata?.workflowRunV1 ? (
+                <SessionWorkflowPanel
+                    embedded
+                    key={`${sessionId}:${props.session.metadata.workflowRunV1.runId}`}
+                    machineId={props.session.metadata.machineId}
+                    run={props.session.metadata.workflowRunV1}
+                />
+            ) : null}
             <SessionPrWatchSection key={sessionId} machine={machine} rootSession={rootSession} session={props.session} suggestedPr={detectedPr} />
             <SessionAutomationsSection onNavigateAway={() => panel?.closePanel()} session={props.session} />
             <View style={styles.grid}>

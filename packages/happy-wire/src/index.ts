@@ -52,3 +52,4 @@ export * from './steward';
 export * from './systemHealth';
 export * from './sessionAutoResume';
 export * from './prWatch';
+export * from './workflowRun';

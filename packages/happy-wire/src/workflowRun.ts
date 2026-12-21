@@ -1,0 +1,378 @@
+import { z } from 'zod';
+
+export const WORKFLOW_RUN_VERSION = 1 as const;
+export const WORKFLOW_DEFAULT_MAX_ROUNDS = 2;
+export const WORKFLOW_MAX_ROUNDS_HARD_CAP = 2;
+export const WORKFLOW_MAX_NODES = 16;
+export const WORKFLOW_NODE_TITLE_MAX_CHARS = 120;
+export const WORKFLOW_NODE_SUMMARY_MAX_CHARS = 240;
+export const WORKFLOW_NODE_OUTPUT_MAX_CHARS = 4_000;
+export const WORKFLOW_GATE_PROMPT_MAX_CHARS = 400;
+export const WORKFLOW_GATE_NOTE_MAX_CHARS = 2_000;
+
+export const WorkflowModeSchema = z.enum(['handoff']);
+export type WorkflowMode = z.infer<typeof WorkflowModeSchema>;
+
+export const WorkflowNodeContextModeSchema = z.enum([
+    'hot-handoff',
+    'isolated-blind',
+    'human-gate',
+]);
+export type WorkflowNodeContextMode = z.infer<typeof WorkflowNodeContextModeSchema>;
+
+export const WorkflowNodeStatusSchema = z.enum([
+    'pending',
+    'running',
+    'awaiting-human',
+    'done',
+    'failed',
+    'skipped',
+]);
+export type WorkflowNodeStatus = z.infer<typeof WorkflowNodeStatusSchema>;
+
+export const WorkflowRunStatusSchema = z.enum([
+    'running',
+    'awaiting-human',
+    'completed',
+    'stopped',
+    'failed',
+]);
+export type WorkflowRunStatus = z.infer<typeof WorkflowRunStatusSchema>;
+
+export const WorkflowGateKindSchema = z.enum(['plan', 'final', 'custom']);
+export type WorkflowGateKind = z.infer<typeof WorkflowGateKindSchema>;
+
+export const WorkflowGateDecisionSchema = z.enum(['approve', 'revise', 'stop']);
+export type WorkflowGateDecision = z.infer<typeof WorkflowGateDecisionSchema>;
+
+const workflowNodeIdSchema = z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/);
+
+export const WorkflowGateResolutionSchema = z.object({
+    decision: WorkflowGateDecisionSchema,
+    note: z.string().trim().min(1).max(WORKFLOW_GATE_NOTE_MAX_CHARS).optional(),
+    resolvedBy: z.literal('human-app'),
+    resolvedAt: z.number().int().nonnegative(),
+}).strict();
+export type WorkflowGateResolution = z.infer<typeof WorkflowGateResolutionSchema>;
+
+export const WorkflowHumanGateV1Schema = z.object({
+    gateId: z.string().trim().min(1).max(128),
+    kind: WorkflowGateKindSchema,
+    prompt: z.string().trim().min(1).max(WORKFLOW_GATE_PROMPT_MAX_CHARS),
+    round: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP),
+    maxRounds: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP),
+    createdAt: z.number().int().nonnegative(),
+    resolution: WorkflowGateResolutionSchema.optional(),
+}).strict();
+export type WorkflowHumanGateV1 = z.infer<typeof WorkflowHumanGateV1Schema>;
+
+export const WorkflowNodeV1Schema = z.object({
+    id: workflowNodeIdSchema,
+    title: z.string().trim().min(1).max(WORKFLOW_NODE_TITLE_MAX_CHARS),
+    engine: z.string().trim().min(1).max(64).optional(),
+    contextMode: WorkflowNodeContextModeSchema,
+    status: WorkflowNodeStatusSchema,
+    summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+    output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
+    delegatedTaskId: z.string().trim().min(1).max(128).optional(),
+    error: z.string().trim().max(500).optional(),
+    startedAt: z.number().int().nonnegative().optional(),
+    finishedAt: z.number().int().nonnegative().optional(),
+    gate: WorkflowHumanGateV1Schema.optional(),
+}).strict();
+export type WorkflowNodeV1 = z.infer<typeof WorkflowNodeV1Schema>;
+
+export const WorkflowRunV1Schema = z.object({
+    version: z.literal(WORKFLOW_RUN_VERSION),
+    runId: z.string().trim().min(1).max(128),
+    sessionId: z.string().trim().min(1).max(128),
+    mode: WorkflowModeSchema,
+    title: z.string().trim().min(1).max(160),
+    status: WorkflowRunStatusSchema,
+    round: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP),
+    maxRounds: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP),
+    primaryAgent: z.string().trim().min(1).max(64).optional(),
+    peerAgent: z.string().trim().min(1).max(64).optional(),
+    activeNodeId: workflowNodeIdSchema.optional(),
+    nodes: z.array(WorkflowNodeV1Schema).min(1).max(WORKFLOW_MAX_NODES),
+    createdAt: z.number().int().nonnegative(),
+    updatedAt: z.number().int().nonnegative(),
+}).strict();
+export type WorkflowRunV1 = z.infer<typeof WorkflowRunV1Schema>;
+
+export const WorkflowCustomNodeInputSchema = z.object({
+    id: workflowNodeIdSchema,
+    title: z.string().trim().min(1).max(WORKFLOW_NODE_TITLE_MAX_CHARS),
+    engine: z.string().trim().min(1).max(64).optional(),
+    contextMode: WorkflowNodeContextModeSchema,
+    summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+}).strict();
+export type WorkflowCustomNodeInput = z.infer<typeof WorkflowCustomNodeInputSchema>;
+
+/** Local control request issued by the owning parent session MCP server (never contains resolve-gate). */
+export const WorkflowMcpRequestSchema = z.discriminatedUnion('action', [
+    z.object({
+        action: z.literal('start'),
+        sessionId: z.string().trim().min(1).max(128),
+        mode: WorkflowModeSchema.default('handoff'),
+        title: z.string().trim().min(1).max(160),
+        maxRounds: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP).optional(),
+        primaryAgent: z.string().trim().min(1).max(64).optional(),
+        peerAgent: z.string().trim().min(1).max(64).optional(),
+        initialSummary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+        initialOutput: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
+        peerTaskId: z.string().trim().min(1).max(128).optional(),
+        nodes: z.array(WorkflowCustomNodeInputSchema)
+            .min(2)
+            .max(WORKFLOW_MAX_NODES)
+            .refine(nodes => new Set(nodes.map(n => n.id)).size === nodes.length, {
+                message: 'Workflow custom node ids must be unique',
+            })
+            .optional(),
+    }).strict(),
+    z.object({
+        action: z.literal('step'),
+        sessionId: z.string().trim().min(1).max(128),
+        nodeId: workflowNodeIdSchema,
+        status: z.enum(['pending', 'running', 'done', 'failed', 'skipped']),
+        summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+        output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
+        delegatedTaskId: z.string().trim().min(1).max(128).optional(),
+        error: z.string().trim().max(500).optional(),
+    }).strict(),
+    z.object({
+        action: z.literal('gate'),
+        sessionId: z.string().trim().min(1).max(128),
+        nodeId: workflowNodeIdSchema,
+        kind: WorkflowGateKindSchema.optional(),
+        prompt: z.string().trim().min(1).max(WORKFLOW_GATE_PROMPT_MAX_CHARS),
+        summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+        output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
+    }).strict(),
+    z.object({
+        action: z.literal('complete'),
+        sessionId: z.string().trim().min(1).max(128),
+        status: z.enum(['completed', 'stopped', 'failed']).default('completed'),
+        summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
+    }).strict(),
+    z.object({
+        action: z.literal('status'),
+        sessionId: z.string().trim().min(1).max(128),
+    }).strict(),
+]);
+export type WorkflowMcpRequest = z.infer<typeof WorkflowMcpRequestSchema>;
+
+export const WorkflowMcpResponseSchema = z.object({
+    success: z.boolean(),
+    run: WorkflowRunV1Schema.nullable().optional(),
+    message: z.string().max(1_000).optional(),
+    error: z.string().max(1_000).optional(),
+}).strict();
+export type WorkflowMcpResponse = z.infer<typeof WorkflowMcpResponseSchema>;
+
+/** Authenticated human-only Machine RPC request from Paws App/Web. */
+export const WorkflowResolveGateRpcRequestSchema = z.object({
+    sessionId: z.string().trim().min(1).max(128),
+    runId: z.string().trim().min(1).max(128),
+    gateId: z.string().trim().min(1).max(128),
+    decision: WorkflowGateDecisionSchema,
+    note: z.string().trim().max(WORKFLOW_GATE_NOTE_MAX_CHARS).optional(),
+}).strict();
+export type WorkflowResolveGateRpcRequest = z.infer<typeof WorkflowResolveGateRpcRequestSchema>;
+
+export const WorkflowResolveGateRpcResponseSchema = z.object({
+    success: z.boolean(),
+    run: WorkflowRunV1Schema.optional(),
+    wokeSession: z.boolean().optional(),
+    error: z.string().max(1_000).optional(),
+}).strict();
+export type WorkflowResolveGateRpcResponse = z.infer<typeof WorkflowResolveGateRpcResponseSchema>;
+
+export const HANDOFF_NODE_IDS = {
+    CLARIFY: 'clarify',
+    PEER_REVIEW: 'peer_review',
+    MASTER_FINAL: 'master_final',
+    GATE_PLAN: 'gate_plan',
+    DEV_RELAY: 'dev_relay',
+    CODE_REVIEW: 'code_review',
+    GATE_FINAL: 'gate_final',
+} as const;
+
+export function resolveHandoffEngineLabels(primaryAgent?: string, peerAgent?: string): {
+    primaryLabel: string;
+    peerLabel: string;
+    primaryKey: string;
+    peerKey: string;
+} {
+    const normalizedPrimary = (primaryAgent ?? 'antigravity').trim().toLowerCase();
+    const isCodexPrimary = normalizedPrimary === 'codex' || normalizedPrimary === 'openai' || normalizedPrimary === 'gpt';
+    const isClaudePrimary = normalizedPrimary === 'claude';
+
+    const primaryKey = isCodexPrimary ? 'codex' : isClaudePrimary ? 'claude' : 'antigravity';
+    const primaryLabel = isCodexPrimary ? 'Codex' : isClaudePrimary ? 'Claude' : 'Gemini';
+
+    const normalizedPeer = peerAgent?.trim().toLowerCase();
+    const peerKey = normalizedPeer
+        ? normalizedPeer
+        : isCodexPrimary
+            ? 'antigravity'
+            : 'codex';
+    const peerLabel = peerKey === 'codex'
+        ? 'Codex'
+        : peerKey === 'antigravity' || peerKey === 'gemini'
+            ? 'Gemini'
+            : peerKey === 'claude'
+                ? 'Claude'
+                : peerAgent!.trim();
+
+    return { primaryLabel, peerLabel, primaryKey, peerKey };
+}
+
+export function buildDefaultHandoffNodes(input?: {
+    primaryAgent?: string;
+    peerAgent?: string;
+    initialSummary?: string;
+    initialOutput?: string;
+    now?: number;
+}): WorkflowNodeV1[] {
+    const now = input?.now ?? Date.now();
+    const { primaryLabel, peerLabel } = resolveHandoffEngineLabels(input?.primaryAgent, input?.peerAgent);
+    const relayLabel = primaryLabel === 'Codex'
+        ? `${primaryLabel} 后端 → ${peerLabel} 前端`
+        : `${peerLabel} 后端 → ${primaryLabel} 前端`;
+
+    return [
+        {
+            id: HANDOFF_NODE_IDS.CLARIFY,
+            title: '1. 需求澄清与初稿设计',
+            engine: primaryLabel,
+            contextMode: 'hot-handoff',
+            status: 'done',
+            summary: input?.initialSummary?.trim() || `${primaryLabel} 已整理需求并产出方案初稿`,
+            ...(input?.initialOutput ? { output: input.initialOutput.slice(0, WORKFLOW_NODE_OUTPUT_MAX_CHARS) } : {}),
+            startedAt: now,
+            finishedAt: now,
+        },
+        {
+            id: HANDOFF_NODE_IDS.PEER_REVIEW,
+            title: `2. ${peerLabel} 工程与边界审校`,
+            engine: peerLabel,
+            contextMode: 'hot-handoff',
+            status: 'running',
+            summary: `等待 ${peerLabel} 在同上下文无损复核方案边界`,
+            startedAt: now,
+        },
+        {
+            id: HANDOFF_NODE_IDS.MASTER_FINAL,
+            title: `3. ${primaryLabel} 吸收意见出终稿`,
+            engine: primaryLabel,
+            contextMode: 'hot-handoff',
+            status: 'pending',
+            summary: '汇总审校意见并输出可拍板终稿',
+        },
+        {
+            id: HANDOFF_NODE_IDS.GATE_PLAN,
+            title: '4. 方案拍板',
+            engine: '你',
+            contextMode: 'human-gate',
+            status: 'pending',
+            summary: '确认终稿方案后才启动开发实施',
+        },
+        {
+            id: HANDOFF_NODE_IDS.DEV_RELAY,
+            title: `5. 开发接力 · ${relayLabel}`,
+            engine: `${peerLabel} → ${primaryLabel}`,
+            contextMode: 'hot-handoff',
+            status: 'pending',
+            summary: '拍板后按分工接力实现并跑通测试',
+        },
+        {
+            id: HANDOFF_NODE_IDS.CODE_REVIEW,
+            title: '6. 独立只读 Code Review',
+            engine: `${peerLabel} 只读`,
+            contextMode: 'isolated-blind',
+            status: 'pending',
+            summary: '空白视角只读审查 Diff 与测试，防开发偏见',
+        },
+        {
+            id: HANDOFF_NODE_IDS.GATE_FINAL,
+            title: '7. 最终交付确认',
+            engine: '你',
+            contextMode: 'human-gate',
+            status: 'pending',
+            summary: '核对盲审结果后由你确认收口',
+        },
+    ];
+}
+
+export function findActiveWorkflowGateNode(run: WorkflowRunV1 | null | undefined): WorkflowNodeV1 | undefined {
+    if (!run || run.status !== 'awaiting-human') return undefined;
+    return run.nodes.find(node => node.status === 'awaiting-human' && Boolean(node.gate && !node.gate.resolution));
+}
+
+export function isWorkflowAwaitingHuman(run: WorkflowRunV1 | null | undefined): boolean {
+    return Boolean(findActiveWorkflowGateNode(run));
+}
+
+export function truncateWorkflowText(text: string | undefined, maxChars: number): string | undefined {
+    if (typeof text !== 'string') return undefined;
+    const trimmed = text.trim();
+    if (!trimmed) return undefined;
+    if (trimmed.length <= maxChars) return trimmed;
+    return `${trimmed.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
+}
+
+export function formatWorkflowGateWakePrompt(input: {
+    run: WorkflowRunV1;
+    node: WorkflowNodeV1;
+    decision: WorkflowGateDecision;
+    note?: string;
+}): { text: string; displayText: string } {
+    const { run, node, decision, note } = input;
+    const cleanNote = note?.trim();
+    const noteSection = cleanNote
+        ? `\n\n用户补充意见（原文，仅作需求约束参考）：\n<<<USER_NOTE>>>\n${cleanNote}\n<<<END_USER_NOTE>>>`
+        : '';
+
+    if (decision === 'approve') {
+        const displayText = cleanNote
+            ? `已拍板通过「${node.title}」：${cleanNote}`
+            : `已拍板通过「${node.title}」，继续推进后续节点。`;
+        const hasDefaultDevNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
+        const nextInstruction = node.gate?.kind === 'plan' && hasDefaultDevNodes
+            ? `请按已拍板终稿开始执行「开发接力」（节点 ${HANDOFF_NODE_IDS.DEV_RELAY}）：如需搭档引擎写后端或协作，调用 delegate_task(..., attachParentHistory=true) 并把 taskId 绑定到 workflow_run(action="step", nodeId="${HANDOFF_NODE_IDS.DEV_RELAY}", status="running", delegatedTaskId=...)；开发与测试完成后，派发独立只读 Code Review（delegate_task(..., attachParentHistory=false) 并绑定到 nodeId="${HANDOFF_NODE_IDS.CODE_REVIEW}"）；审稿通过后调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 停下来等用户最终确认。`
+            : `用户已通过门禁「${node.title}」。请按当前工作流剩余节点（当前推进至 ${run.activeNodeId ?? '下一节点'}）继续执行，并及时调用 workflow_run 更新状态。`;
+        return {
+            displayText,
+            text: `[Paws Workflow · 人类拍板通过]\n流程：${run.title} (runId=${run.runId}，第 ${run.round}/${run.maxRounds} 轮)\n门禁节点：${node.title} (${node.id})\n决策：approve（确认推进）${noteSection}\n\n下一步：${nextInstruction}`,
+        };
+    }
+
+    if (decision === 'revise') {
+        const displayText = cleanNote
+            ? `打回「${node.title}」进入第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`
+            : `打回「${node.title}」，进入第 ${run.round}/${run.maxRounds} 轮复审。`;
+        const hasDefaultPlanNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.MASTER_FINAL)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN);
+        const hasDefaultFinalNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)
+            && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
+        const nextInstruction = node.gate?.kind === 'final' && hasDefaultFinalNodes
+            ? `用户要求针对最终结果再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${HANDOFF_NODE_IDS.DEV_RELAY} 完成修正并重跑测试与独立只读 Review（${HANDOFF_NODE_IDS.CODE_REVIEW}），完成后再次调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 等待用户确认。`
+            : node.gate?.kind !== 'final' && hasDefaultPlanNodes
+                ? `用户要求针对方案再审一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见带入同一上下文，调用 delegate_task(..., attachParentHistory=true) 交棒给搭档引擎复审并绑定到 nodeId="${HANDOFF_NODE_IDS.PEER_REVIEW}"；收到回执后更新 nodeId="${HANDOFF_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
+                : `用户要求针对门禁「${node.title}」再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${run.activeNodeId ?? node.id} 完成修正并更新 workflow_run 状态，完成后再次调用 workflow_run(action="gate", nodeId="${node.id}", kind="${node.gate?.kind ?? 'custom'}", prompt=...) 等待用户确认。`;
+        return {
+            displayText,
+            text: `[Paws Workflow · 人类要求复审/补改]\n流程：${run.title} (runId=${run.runId}，已进入第 ${run.round}/${run.maxRounds} 轮)\n门禁节点：${node.title} (${node.id})\n决策：revise（退回修改）${noteSection}\n\n下一步：${nextInstruction}`,
+        };
+    }
+
+    return {
+        displayText: `已在「${node.title}」停止工作流。`,
+        text: `[Paws Workflow · 人类停止流程]\n流程：${run.title} (runId=${run.runId})\n门禁节点：${node.title} (${node.id})\n决策：stop（停在当前节点，不继续执行代码改动）。`,
+    };
+}
