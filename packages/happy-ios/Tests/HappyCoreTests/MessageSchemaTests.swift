@@ -29,7 +29,7 @@ struct MessageSchemaTests {
     /// `{ description, invalidAt?, message }`, `invalidAt` JSON pointers.
     static let shared: (valid: [Fixture], invalid: [(fixture: Fixture, at: [String])]) = {
         func read(_ folder: String) -> [(fixture: Fixture, at: [String])] {
-            let urls = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Fixtures/ProtocolMessages/\(folder)") ?? []
+            let urls = (Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Fixtures/ProtocolMessages/\(folder)") ?? []) as [URL]
             return urls.sorted { $0.lastPathComponent < $1.lastPathComponent }.map { url in
                 let file = try! JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
                 let at = file["invalidAt"]?.arrayValue?.compactMap(\.stringValue) ?? []

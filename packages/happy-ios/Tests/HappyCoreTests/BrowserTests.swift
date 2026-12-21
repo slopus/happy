@@ -1,6 +1,8 @@
 import Foundation
 @testable import HappyCore
+#if canImport(Network)
 import Network
+#endif
 import XCTest
 
 final class BrowserTests: XCTestCase {
@@ -288,6 +290,7 @@ final class BrowserTests: XCTestCase {
         catch { XCTAssertEqual(error as? BrowserError, .outsideNetwork) }
         XCTAssertEqual(BrowserFailure(BrowserError.outsideNetwork).status, 403)
 
+        #if canImport(Network)
         // The phone never dials itself: only the computer's loopback is the page's.
         for host in ["0.0.0.0", "127.0.0.1", "::1", "::", "::ffff:127.0.0.1"] {
             XCTAssertTrue(BrowserDirect.isPhone(NWEndpoint.Host(host)), host)
@@ -297,6 +300,7 @@ final class BrowserTests: XCTestCase {
         }
         do { _ = try await BrowserDirect.open(authority("http://0.0.0.0:5173")); XCTFail() }
         catch { XCTAssertEqual(error as? BrowserError, .forbidden) }
+        #endif
     }
 
     func testAStoppedComputesRefusalIsTheComputeGoneNotTheServer() async throws {
