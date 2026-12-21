@@ -1348,7 +1348,7 @@ internal fun ChiefIntroStep(intro: ChiefIntro) {
     CloudFrame(
         pinActions = true,
         raised = true,
-        // Its name as the server calls it, the generic words until known (Steve).
+        // Steve, 2026-12-21: onboarding uses the Chief of Staff's name (the generic words until known).
         title = stringResource(R.string.cloud_onboarding_chief_title, chief),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_chief_subtitle),
