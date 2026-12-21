@@ -78,7 +78,7 @@ final class SetupWaitTests: XCTestCase {
     /// Onboarding's own flow walks the wait: one step the person may leave,
     /// gone when the computer says so, and nothing is ever completed from
     /// the phone.
-    func testTheWaitIsOneStepOfOnboardingsFlowThatIsNeverCompletedFromHere() throws {
+    func testTheWaitIsOneStepOfOnboardingsFlowThatIsNeverCompletedFromHere() async throws {
         XCTAssertNil(Onboarding.setup(.checking), "not said yet: nothing to walk")
         let waiting = try XCTUnwrap(Onboarding.setup(.waiting))
         let over = try XCTUnwrap(Onboarding.setup(nil))

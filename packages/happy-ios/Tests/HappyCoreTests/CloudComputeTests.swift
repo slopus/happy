@@ -56,7 +56,7 @@ final class CloudComputeTests: XCTestCase {
     private func node(_ json: String) throws -> Computer { try JSONDecoder().decode(Computer.self, from: Data(json.utf8)) }
     private func install(_ json: String) throws -> ComputeInstall { try JSONDecoder().decode(ComputeInstall.self, from: Data(json.utf8)) }
 
-    func testAMembersComputerDecodesAccessConcurrencyAgentsAndBoundary() throws {
+    func testAMembersComputerDecodesAccessConcurrencyAgentsAndBoundary() async throws {
         let node = try node(Self.member)
         XCTAssertEqual(node.access, .shared)
         XCTAssertNil(node.owner)
@@ -75,7 +75,7 @@ final class CloudComputeTests: XCTestCase {
         XCTAssertNil(node.backend)
     }
 
-    func testAManagersComputerKeepsUnknownFactsUnknown() throws {
+    func testAManagersComputerKeepsUnknownFactsUnknown() async throws {
         let node = try node(Self.managed)
         XCTAssertNil(node.description)
         XCTAssertNil(node.host)
@@ -92,7 +92,7 @@ final class CloudComputeTests: XCTestCase {
 
     /// The old modes are gone: a computer without access, concurrency,
     /// agents or boundary isn't one this app reads.
-    func testAComputerNeedsTheNewShape() throws {
+    func testAComputerNeedsTheNewShape() async throws {
         XCTAssertEqual(try node(Self.mine).access, .private)
         XCTAssertEqual(try node(Self.mine).owner, "user-me")
         XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""access":"shared""#, with: #""mode":"shared""#)))
@@ -104,7 +104,7 @@ final class CloudComputeTests: XCTestCase {
 
     /// Happy Cloud says 0, no limit, of every computer now: listed, never
     /// full, whatever is on it.
-    func testAComputerWithoutALimitIsNeverFull() throws {
+    func testAComputerWithoutALimitIsNeverFull() async throws {
         let node = try node(Self.managed.replacingOccurrences(of: #""concurrency":2"#, with: #""concurrency":0"#))
         XCTAssertEqual(node.concurrency, 0)
         XCTAssertFalse(node.limited)
@@ -116,7 +116,7 @@ final class CloudComputeTests: XCTestCase {
         XCTAssertFalse(listed.full)
     }
 
-    func testWhoMayManageAComputer() throws {
+    func testWhoMayManageAComputer() async throws {
         let shared = try node(Self.member), mine = try node(Self.mine)
         XCTAssertTrue(shared.manageable(by: .manage, userId: "user-me"))
         XCTAssertFalse(shared.manageable(by: .use, userId: "user-me"))
@@ -141,7 +141,7 @@ final class CloudComputeTests: XCTestCase {
         XCTAssertEqual(SettingsLinkPlace.place(.computes, server: nil), nil)
     }
 
-    func testApprovalAndInstallDecode() throws {
+    func testApprovalAndInstallDecode() async throws {
         let approval = try JSONDecoder().decode(ComputeApproval.self, from: Data(Self.approval.utf8))
         XCTAssertEqual(approval.id, "node-3/agent-9")
         XCTAssertEqual(approval.computerName, "kirills-mbp")
@@ -165,7 +165,7 @@ final class CloudComputeTests: XCTestCase {
 
     /// The commands follow the published builds: one shell command for macOS
     /// and Linux, PowerShell for Windows.
-    func testEachPublishedSystemGetsItsCommand() throws {
+    func testEachPublishedSystemGetsItsCommand() async throws {
         func shown(_ platforms: [String]) throws -> [[ComputePlatform]] {
             let list = platforms.map { "\"\($0)\"" }.joined(separator: ",")
             let json = #"{"access":"shared","concurrency":8,"token":"t","expiresAt":1,"clusterUrl":"c","commands":{"unix":"u","windows":"w"},"platforms":[\#(list)],"notice":null}"#
@@ -178,7 +178,7 @@ final class CloudComputeTests: XCTestCase {
         XCTAssertEqual(try shown([]), [])
     }
 
-    func testAddingAComputerStepsThroughAccessConcurrencyAndInstall() throws {
+    func testAddingAComputerStepsThroughAccessConcurrencyAndInstall() async throws {
         XCTAssertNil(ComputerAdd.start(.none))
         var member = try XCTUnwrap(ComputerAdd.start(.use))
         XCTAssertEqual(member, .choosing(ComputerDraft(access: .private)))
