@@ -2,9 +2,26 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-/// Every key of every catalog, as each language says it: one conforming
-/// struct per language (`AppText.for(language)`), so a language can't lack
-/// a key, a plural form or a placeholder.
+extension AppLanguage {
+    public enum Code: String, Sendable {
+        case en = "en"
+        case ru = "ru"
+        case pl = "pl"
+        case es = "es"
+        case it = "it"
+        case pt = "pt"
+        case ca = "ca"
+        case zhHans = "zh-Hans"
+        case zhHant = "zh-Hant"
+        case ja = "ja"
+        case de = "de"
+        case ko = "ko"
+        case fr = "fr"
+    }
+}
+
+/// Every key is a requirement so custom catalogs supply their own words
+/// even when accessed through a generic, an existential or a key path.
 public protocol AppText: Sendable {
     /// The language code, from `AppLanguage.supported`.
     var language: String { get }
@@ -826,7 +843,7 @@ public protocol AppText: Sendable {
     var onboarding_helpMessage: String { get }
     /// onboarding.installBodyLink: happy.engineering
     var onboarding_installBodyLink: String { get }
-    /// onboarding.installBodyPrefix: Download Happy from 
+    /// onboarding.installBodyPrefix: Download Happy from
     var onboarding_installBodyPrefix: String { get }
     /// onboarding.installBodySuffix: .
     var onboarding_installBodySuffix: String { get }
@@ -1614,7 +1631,7 @@ public protocol AppText: Sendable {
     var terminal_reject: String { get }
     /// terminal.security: Security
     var terminal_security: String { get }
-    /// terminal.securityFooter: This connection link was processed securely in your browser and was never sent to any server. Your private data will remain secure and only you can decrypt the 
+    /// terminal.securityFooter: This connection link was processed securely in your browser and was never sent to any server. Your private data will remain secure and only you can decrypt the
     var terminal_securityFooter: String { get }
     /// terminal.securityFooterDevice: This connection was processed securely on your device and was never sent to any server. Your private data will remain secure and only you can decrypt the messag
     var terminal_securityFooterDevice: String { get }
@@ -1788,7 +1805,7 @@ public protocol AppText: Sendable {
     var troubleshoot_copyFailed: String { get }
     /// troubleshoot.desktopBodyLink: happy.engineering
     var troubleshoot_desktopBodyLink: String { get }
-    /// troubleshoot.desktopBodyPrefix: Open it, or download it from 
+    /// troubleshoot.desktopBodyPrefix: Open it, or download it from
     var troubleshoot_desktopBodyPrefix: String { get }
     /// troubleshoot.desktopBodySuffix: . We recommend it.
     var troubleshoot_desktopBodySuffix: String { get }
@@ -2878,7 +2895,7 @@ public protocol AppText: Sendable {
     /// - Note: In the composer's place where the person's role can't write. In the composer's place in an archived task the person may not restore (`TaskAccess.locked`).
     var native_agents_taskArchivedLocked: String { get }
     /// native.agents.taskBeingArchived: Being archived…
-    /// - Note: restore (`TaskAccess.locked`). In the composer's place while a task's agent cleans up before its archive (`TaskAccess.archiving`); it is brought back once that 
+    /// - Note: restore (`TaskAccess.locked`). In the composer's place while a task's agent cleans up before its archive (`TaskAccess.archiving`); it is brought back once that
     var native_agents_taskBeingArchived: String { get }
     /// native.agents.botRefusal: ${name} can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.
     /// - Note: A Happy Cloud server’s refusal to take its Chief of Staff away (`409 system_bot_protected`). name is the Chief of Staff bot’s own name on this server (such as “
@@ -3057,7 +3074,7 @@ public protocol AppText: Sendable {
     /// native.agents.reportBug: Report bug
     /// - Note: Its Details: what a team's own endpoint was sent, with Copy. A message that doesn't match the protocol schema, in its place.
     var native_agents_reportBug: String { get }
-    /// native.agents.body:  A message in a conversation failed to display on iOS. - Agent: ${agentId} - Message: ${messageId} - Problem: ${problem} 
+    /// native.agents.body:  A message in a conversation failed to display on iOS. - Agent: ${agentId} - Message: ${messageId} - Problem: ${problem}
     /// - Note: A message that doesn't match the protocol schema, in its place. Its bug report on GitHub, filled in: which agent and message, when their IDs are plain, and wher
     func native_agents_body(agentId: String, messageId: String, problem: String) -> String
     /// native.agents.messageFailedReport: iOS: a message failed to display
@@ -3292,10 +3309,10 @@ public protocol AppText: Sendable {
     /// - Note: A Happy Cloud connection as a choice: the provider picks which of its accounts. Under a connection's accounts: a pick is where a chat starts, not a promise. A p
     func native_agents_headingLabel(service: String, value: String) -> String
     /// native.agents.percentLeft: ${percent}% left
-    /// - Note: A provider's heading, read aloud: its name, the account it names, and each window it shows. A gauge: the share left, alone at a row's end or with "left" in the 
+    /// - Note: A provider's heading, read aloud: its name, the account it names, and each window it shows. A gauge: the share left, alone at a row's end or with "left" in the
     func native_agents_percentLeft(percent: Int) -> String
     /// native.agents.windowLeft: ${label} ${percent}% left
-    /// - Note: A provider's heading, read aloud: its name, the account it names, and each window it shows. A gauge: the share left, alone at a row's end or with "left" in the 
+    /// - Note: A provider's heading, read aloud: its name, the account it names, and each window it shows. A gauge: the share left, alone at a row's end or with "left" in the
     func native_agents_windowLeft(label: String, percent: Int) -> String
     /// native.agents.resets: resets ${when}
     /// - Note: A gauge: the share left, alone at a row's end or with "left" in the windows.
@@ -3662,13 +3679,13 @@ public protocol AppText: Sendable {
     /// native.turns.answerNotSent: Answer not sent
     var native_turns_answerNotSent: String { get }
     /// native.agentVoice.supportTitle: Happy is open source
-    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no 
+    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no
     var native_agentVoice_supportTitle: String { get }
     /// native.agentVoice.supportLine: Support by sending us boba, get ${voiceHours} hours of calls with agents
-    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no 
+    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no
     func native_agentVoice_supportLine(voiceHours: String) -> String
     /// native.agentVoice.supportSpoken: Happy is open source. Support by sending us boba, get ${voiceHours} hours of calls with agents
-    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no 
+    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no
     func native_agentVoice_supportSpoken(voiceHours: String) -> String
     /// native.agentVoice.supportThanksTitle: Thank you for supporting Happy
     /// - Note: the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no such rows, so nothing here is in en.ts.
@@ -4611,7 +4628,7 @@ public protocol AppText: Sendable {
     /// - Note: Leaves the invite as it is, as desktop's does. Join's words while the account is signed out: the tap signs in and then joins, without a second one.
     var native_cloudConnect_inviteShowServers: String { get }
     /// native.cloudConnect.inviteClose: Close
-    /// - Note: Join's words while the account is signed out: the tap signs in and then joins, without a second one. A refused invite's one way out while the account is signed 
+    /// - Note: Join's words while the account is signed out: the tap signs in and then joins, without a second one. A refused invite's one way out while the account is signed
     var native_cloudConnect_inviteClose: String { get }
     /// native.cloudConnect.inviteOtherAccount: Sign in with another email
     /// - Note: and then joins, without a second one. A refused invite's one way out while the account is signed out. As the web's join page says it.
@@ -4650,7 +4667,7 @@ public protocol AppText: Sendable {
     /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens. Every way saving the name can fail; never the server's
     var native_cloudConnect_nameFailed: String { get }
     /// native.cloudConnect.photoFailed: Your photo didn’t upload. You can add it later in Settings › Profile.
-    /// - Note: picture before their first server opens. Every way saving the name can fail; never the server's words. Said once the person has landed: the picture never holds 
+    /// - Note: picture before their first server opens. Every way saving the name can fail; never the server's words. Said once the person has landed: the picture never holds
     var native_cloudConnect_photoFailed: String { get }
     /// native.cloudEmail.action: Continue with email
     /// - Note: The welcome's third way in, under GitHub's.
@@ -4738,7 +4755,7 @@ public protocol AppText: Sendable {
     /// - Note: The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open. Under an answer that hasn't reached the server after a few tr
     var native_cloudOnboardingChat_reconnecting: String { get }
     /// native.cloudOnboardingChat.notJoined: Couldn’t connect to your server for this step. Trying again…
-    /// - Note: A server in Your servers whose chat is still open. Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a 
+    /// - Note: A server in Your servers whose chat is still open. Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a
     var native_cloudOnboardingChat_notJoined: String { get }
     /// native.cloudOnboardingChat.stalled: This is taking longer than it should.
     /// - Note: Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent h
@@ -5042,19 +5059,19 @@ public protocol AppText: Sendable {
     /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of St
     var native_cloudOnboarding_chiefBody: String { get }
     /// native.cloudOnboarding.chiefPoints: Gets to know you and how you work
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
     var native_cloudOnboarding_chiefPoints: String { get }
     /// native.cloudOnboarding.chiefPoints_2: Sets up repos, computers and tools
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
     var native_cloudOnboarding_chiefPoints_2: String { get }
     /// native.cloudOnboarding.chiefPoints_3: Hands bigger jobs to other agents
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
     var native_cloudOnboarding_chiefPoints_3: String { get }
     /// native.cloudOnboarding.chiefStart: Start
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
     var native_cloudOnboarding_chiefStart: String { get }
     /// native.cloudOnboarding.chiefStartFailed: Couldn’t start ${name}. Try again.
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
     func native_cloudOnboarding_chiefStartFailed(name: String) -> String
     /// native.cloudOnboarding.cardTitle: Add a card
     /// - Note: Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`):
@@ -5124,8 +5141,8 @@ public protocol AppText: Sendable {
     /// native.cloudOnboarding.creditBody_2: Credit pays for Happy Inference, the AI your agents use. Pay once through Stripe. Nothing renews.
     /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit.
     var native_cloudOnboarding_creditBody_2: String { get }
-    /// native.cloudOnboarding.addCredit: Add 
-    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit. "Add $10": the amount chosen, 
+    /// native.cloudOnboarding.addCredit: Add
+    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit. "Add $10": the amount chosen,
     var native_cloudOnboarding_addCredit: String { get }
     /// native.cloudOnboarding.creditWaiting: Finish paying in your browser. This page moves on by itself.
     /// - Note: "Add $10": the amount chosen, whole where it is. "$10", or "$12.50" where it isn't whole.
@@ -5153,7 +5170,7 @@ public protocol AppText: Sendable {
     /// native.cloudOnboarding.who.0: An owner of this server
     /// - Note: "Olga", "Olga or Sam", "Olga, Sam or Ana": who the person waits on.
     var native_cloudOnboarding_who_0: String { get }
-    /// native.cloudOnboarding.who:  or 
+    /// native.cloudOnboarding.who:  or
     /// - Note: "Olga", "Olga or Sam", "Olga, Sam or Ana": who the person waits on.
     var native_cloudOnboarding_who: String { get }
     /// native.cloudOnboarding.next: Let an owner know you’re here. This page moves on by itself once it’s done.
@@ -5256,7 +5273,7 @@ public protocol AppText: Sendable {
     /// native.cloudWaitlist.mailSubject: Let me in: ${handle}
     /// - Note: Where Email me writes to. Email me's subject and body, `handle` with its `@`; the body ends where the person writes on.
     func native_cloudWaitlist_mailSubject(handle: String) -> String
-    /// native.cloudWaitlist.mailBody: Hey Kirill, I reserved ${handle} and would love to get in early. Here’s what I’d use Happy Cloud for: 
+    /// native.cloudWaitlist.mailBody: Hey Kirill, I reserved ${handle} and would love to get in early. Here’s what I’d use Happy Cloud for:
     /// - Note: Where Email me writes to. Email me's subject and body, `handle` with its `@`; the body ends where the person writes on.
     func native_cloudWaitlist_mailBody(handle: String) -> String
     /// native.cloudWaitlist.pair: Set up Happy on my machine
@@ -5384,7 +5401,7 @@ public protocol AppText: Sendable {
     /// native.computerSignIn.done: Done
     /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
     var native_computerSignIn_done: String { get }
-    /// native.computerSignIn.emojiLabel: Verification emoji: 
+    /// native.computerSignIn.emojiLabel: Verification emoji:
     /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
     var native_computerSignIn_emojiLabel: String { get }
     /// native.computerSignIn.approving: Signing in your computer…
@@ -5452,7 +5469,7 @@ public protocol AppText: Sendable {
     /// - Note: With AI already linked the step is optional (Steve, 2026-12-14). The server's name is drawn bold. The same words as Android's. With nothing linked for AI: the c
     func native_computerSignIn_stepBodyRequired(server: String) -> String
     /// native.computerSignIn.text: Download Happy from happy.engineering on your computer and open it.
-    /// - Note: labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn 
+    /// - Note: labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn
     var native_computerSignIn_text: String { get }
     /// native.computerSignIn.text_3: Tap the rainbow ${scan} button below and scan the code your computer shows.
     /// - Note: ${scan} is the exact localized label on the phone’s QR button. The app highlights it in this instruction.
@@ -5867,7 +5884,7 @@ public protocol AppText: Sendable {
     var native_genUIClusterSecret_methodsPlaceholder: String { get }
     /// native.genUIClusterSecret.headerPlaceholder: Authorization
     var native_genUIClusterSecret_headerPlaceholder: String { get }
-    /// native.genUIClusterSecret.prefixPlaceholder: Bearer 
+    /// native.genUIClusterSecret.prefixPlaceholder: Bearer
     var native_genUIClusterSecret_prefixPlaceholder: String { get }
     /// native.genUIClusterSecret.hostsPlaceholder: github.com, *.example.com
     var native_genUIClusterSecret_hostsPlaceholder: String { get }
@@ -5899,7 +5916,7 @@ public protocol AppText: Sendable {
     /// native.happyCalls.playbackNotice: Everyone in the call can play it back.
     /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
     var native_happyCalls_playbackNotice: String { get }
-    /// native.happyCalls.endsCurrent: This ends your current call. 
+    /// native.happyCalls.endsCurrent: This ends your current call.
     /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
     var native_happyCalls_endsCurrent: String { get }
     /// native.happyCalls.recording: Recording
@@ -7022,19 +7039,19 @@ public protocol AppText: Sendable {
     /// native.newSessions.accessFooter: What a new session may do without asking. Saved to your account, so they follow you across devices.
     var native_newSessions_accessFooter: String { get }
     /// native.offer.restore: Restore Purchases
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here 
+    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
     var native_offer_restore: String { get }
     /// native.offer.manage: Manage Subscriptions
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here 
+    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
     var native_offer_manage: String { get }
     /// native.offer.subscribed: Subscribed
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here 
+    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
     var native_offer_subscribed: String { get }
     /// native.offer.includedVoice: Voice included
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here 
+    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
     var native_offer_includedVoice: String { get }
     /// native.offer.includedValue: ${voiceHours} hrs / month
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here 
+    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
     func native_offer_includedValue(voiceHours: String) -> String
     /// native.offer.voiceFooter: ${voiceHours} hours of real-time voice each month, and it supports Happy.
     /// - Note: with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here is in en.ts.
@@ -7125,7 +7142,7 @@ public protocol AppText: Sendable {
     /// native.phonePairing.close: Close
     /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
     var native_phonePairing_close: String { get }
-    /// native.phonePairing.emojiLabel: Verification emoji: 
+    /// native.phonePairing.emojiLabel: Verification emoji:
     /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
     var native_phonePairing_emojiLabel: String { get }
     /// native.phonePairing.failedTitle: Couldn’t sign in
@@ -7358,7 +7375,7 @@ public protocol AppText: Sendable {
     var native_pipelines_abortMessage: String { get }
     /// native.pipelines.abortConfirm: Abort Run
     var native_pipelines_abortConfirm: String { get }
-    /// native.pipelines.abortFailed: The run wasn’t aborted. 
+    /// native.pipelines.abortFailed: The run wasn’t aborted.
     var native_pipelines_abortFailed: String { get }
     /// native.pipelines.abortFailed_2: Happy couldn’t connect. Check your internet connection.
     var native_pipelines_abortFailed_2: String { get }
@@ -7703,7 +7720,7 @@ public protocol AppText: Sendable {
     /// native.pipelines.person: you
     /// - Note: Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a version, by name where this app knows it: `By you`, `By Olga’s agent`.
     var native_pipelines_person: String { get }
-    /// native.pipelines.author.user: By 
+    /// native.pipelines.author.user: By
     /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
     var native_pipelines_author_user: String { get }
     /// native.pipelines.author.user_2: someone
@@ -7723,7 +7740,7 @@ public protocol AppText: Sendable {
     /// native.pipelines.author.nil: Author unknown
     /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
     var native_pipelines_author_nil: String { get }
-    /// native.pipelines.values: one of 
+    /// native.pipelines.values: one of
     /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
     var native_pipelines_values: String { get }
     /// native.pipelines.type.string: text
@@ -7741,7 +7758,7 @@ public protocol AppText: Sendable {
     /// native.pipelines.type.null: null
     /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
     var native_pipelines_type_null: String { get }
-    /// native.pipelines.type.array: list of 
+    /// native.pipelines.type.array: list of
     /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
     var native_pipelines_type_array: String { get }
     /// native.pipelines.type.array_2: anything
@@ -7768,7 +7785,7 @@ public protocol AppText: Sendable {
     func native_pipelines_nodesCount(count: Int) -> String
     /// native.pipelines.versionsCount: ${count} versions
     func native_pipelines_versionsCount(count: Int) -> String
-    /// native.pipelines.wholeType: The whole value is 
+    /// native.pipelines.wholeType: The whole value is
     var native_pipelines_wholeType: String { get }
     /// native.pipelines.definitionKind: Agent
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
@@ -7776,7 +7793,7 @@ public protocol AppText: Sendable {
     /// native.pipelines.definitionKind_2: ${value} effort
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
     func native_pipelines_definitionKind_2(value: String) -> String
-    /// native.pipelines.definitionKind_3: Runs 
+    /// native.pipelines.definitionKind_3: Runs
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
     var native_pipelines_definitionKind_3: String { get }
     /// native.pipelines.definitionKind_4: a pipeline
@@ -7785,10 +7802,10 @@ public protocol AppText: Sendable {
     /// native.pipelines.definitionKind_5: Code
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
     var native_pipelines_definitionKind_5: String { get }
-    /// native.pipelines.leads: On success → 
+    /// native.pipelines.leads: On success →
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`. Where a node leads: `On success → b, c · On failure → d`, or that the r
     var native_pipelines_leads: String { get }
-    /// native.pipelines.leads_2: On failure → 
+    /// native.pipelines.leads_2: On failure →
     /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`. Where a node leads: `On success → b, c · On failure → d`, or that the r
     var native_pipelines_leads_2: String { get }
     /// native.pipelines.grants: Vaults
@@ -7827,9 +7844,9 @@ public protocol AppText: Sendable {
     /// native.pipelines.grants_12: Reaches hosts
     /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
     var native_pipelines_grants_12: String { get }
-    /// native.pipelines.compute_2: pools 
+    /// native.pipelines.compute_2: pools
     var native_pipelines_compute_2: String { get }
-    /// native.pipelines.compute_3: computers 
+    /// native.pipelines.compute_3: computers
     var native_pipelines_compute_3: String { get }
     /// native.pipelines.most: at most ${most} at once
     func native_pipelines_most(most: String) -> String
@@ -8970,7 +8987,7 @@ public protocol AppText: Sendable {
     /// - Note: A computer's step done, before the chat says what it came to. The computer's step while the computer takes the sign-in approved for it.
     func native_setupSteps_waitingFor(computer: String) -> String
     /// native.setupSteps.connecting: Connecting ${computer}…
-    /// - Note: A computer's step done, before the chat says what it came to. The computer's step while the computer takes the sign-in approved for it. …and once Happy Desktop 
+    /// - Note: A computer's step done, before the chat says what it came to. The computer's step while the computer takes the sign-in approved for it. …and once Happy Desktop
     func native_setupSteps_connecting(computer: String) -> String
     /// native.setupSteps.found.apiKey: ${service} API key
     /// - Note: The computer's step while the computer takes the sign-in approved for it. …and once Happy Desktop has signed in with it, until it is linked. A found sign-in's n
@@ -8978,7 +8995,7 @@ public protocol AppText: Sendable {
     /// native.setupSteps.plan: ${service} sign-in
     /// - Note: …and once Happy Desktop has signed in with it, until it is linked. A found sign-in's name (`Claude Max`, `ChatGPT sign-in`, `OpenAI API key`).
     func native_setupSteps_plan(service: String) -> String
-    /// native.setupSteps.foundOn: on 
+    /// native.setupSteps.foundOn: on
     /// - Note: A found sign-in's name (`Claude Max`, `ChatGPT sign-in`, `OpenAI API key`). Where it was found (`on Ann's Mac`).
     var native_setupSteps_foundOn: String { get }
     /// native.setupSteps.foundOn_2: your computer
@@ -9002,10 +9019,10 @@ public protocol AppText: Sendable {
     /// native.setupSteps.state.failed: , couldn’t import, retry
     /// - Note: Where it was found (`on Ann's Mac`). A found sign-in's action, and what became of it. Its row read out as one.
     var native_setupSteps_state_failed: String { get }
-    /// native.setupSteps.checking: Checking 
+    /// native.setupSteps.checking: Checking
     /// - Note: Its row read out as one. The AI step while what it imported signs in.
     var native_setupSteps_checking: String { get }
-    /// native.setupSteps.importedResult: Imported 
+    /// native.setupSteps.importedResult: Imported
     /// - Note: The AI step while what it imported signs in. The AI step's name for what it imported before the chat says more.
     var native_setupSteps_importedResult: String { get }
     /// native.setupSteps.onThisPhone: Notifications on for this iPhone
@@ -9046,7 +9063,7 @@ public protocol AppText: Sendable {
     var native_setupSteps_words_3: String { get }
     /// native.setupSteps.vendor: Happy found ${found} ${foundOn}. Use it, or pick another way.
     func native_setupSteps_vendor(found: String, foundOn: String) -> String
-    /// native.setupSteps.vendor_2: Use 
+    /// native.setupSteps.vendor_2: Use
     var native_setupSteps_vendor_2: String { get }
     /// native.setupSteps.vendor_3: Importing
     var native_setupSteps_vendor_3: String { get }
@@ -9058,13 +9075,13 @@ public protocol AppText: Sendable {
     /// native.setupSteps.words_5: Use what Happy found on your computer, or sign in with ${vendor} in the browser.
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     func native_setupSteps_words_5(vendor: String) -> String
-    /// native.setupSteps.words_6: Sign in with 
+    /// native.setupSteps.words_6: Sign in with
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     var native_setupSteps_words_6: String { get }
     /// native.setupSteps.words_7: Signing in
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     var native_setupSteps_words_7: String { get }
-    /// native.setupSteps.words_8: Waiting for 
+    /// native.setupSteps.words_8: Waiting for
     /// - Note: The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat.
     var native_setupSteps_words_8: String { get }
     /// native.setupSteps.words_9: Connect one later in Settings.
@@ -9416,7 +9433,7 @@ public protocol AppText: Sendable {
     /// native.start.installSettings: Or go to Settings › Mobile access.
     /// - Note: The screen after Start (Kirill's words): where desktop offers this phone its code, during its onboarding or later in its settings, and where to get it. Desktop'
     var native_start_installSettings: String { get }
-    /// native.start.installDownloadPrefix: Download from 
+    /// native.start.installDownloadPrefix: Download from
     /// - Note: The screen after Start (Kirill's words): where desktop offers this phone its code, during its onboarding or later in its settings, and where to get it. Desktop'
     var native_start_installDownloadPrefix: String { get }
     /// native.start.toggleSelfHosted: Self Hosted
@@ -9446,7 +9463,7 @@ public protocol AppText: Sendable {
     /// native.start.onThisPhone: Continue on this phone
     /// - Note: Happy Cloud's tag while a server of this phone's waits on the waitlist. Between Start and Scan QR code, faint: either way in will do. Open Happy on your compute
     var native_start_onThisPhone: String { get }
-    /// native.start.stepDownloadPrefix: Download Happy on your computer from 
+    /// native.start.stepDownloadPrefix: Download Happy on your computer from
     /// - Note: Open Happy on your computer's two steps, for Local and Happy Cloud alike: both end in a code this phone scans. The first ends in the site, a link.
     var native_start_stepDownloadPrefix: String { get }
     /// native.start.stepFollow: Follow setup until you see a QR code.
@@ -10421,13 +10438,13 @@ public protocol AppText: Sendable {
     var native_searchShown_directMessage: String { get }
     /// native.searchShown.channel: Channel
     var native_searchShown_channel: String { get }
-    /// native.chatPrefill.changeYourNameTo: Change your name to 
+    /// native.chatPrefill.changeYourNameTo: Change your name to
     var native_chatPrefill_changeYourNameTo: String { get }
-    /// native.chatPrefill.changeYourAvatarTo: Change your avatar to 
+    /// native.chatPrefill.changeYourAvatarTo: Change your avatar to
     var native_chatPrefill_changeYourAvatarTo: String { get }
-    /// native.chatPrefill.createABotThat: Create a bot that 
+    /// native.chatPrefill.createABotThat: Create a bot that
     var native_chatPrefill_createABotThat: String { get }
-    /// native.chatPrefill.createAnAutomationThat: Create an automation that 
+    /// native.chatPrefill.createAnAutomationThat: Create an automation that
     var native_chatPrefill_createAnAutomationThat: String { get }
     /// native.failure.somethingWentWrong: Something went wrong.
     var native_failure_somethingWentWrong: String { get }
@@ -11411,10 +11428,10 @@ public protocol AppText: Sendable {
     func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String
     /// native.sidebarArrangementStore.notABot: Only bots can be pinned as large avatars.
     var native_sidebarArrangementStore_notABot: String { get }
-    /// native.chatPrefill.botPicture: Change the picture of the bot ${bot} to 
+    /// native.chatPrefill.botPicture: Change the picture of the bot ${bot} to
     /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
     func native_chatPrefill_botPicture(bot: String) -> String
-    /// native.chatPrefill.botRename: Rename the bot ${bot} to 
+    /// native.chatPrefill.botRename: Rename the bot ${bot} to
     /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
     func native_chatPrefill_botRename(bot: String) -> String
     /// native.messaging.yourAgent: Your agent
@@ -11600,7 +11617,7 @@ public protocol AppText: Sendable {
     /// native.widgets.open: Open in Widgets
     /// - Note: Button on a widget card in a chat: open it on the Widgets page.
     var native_widgets_open: String { get }
-    /// native.widgets.ask: Create a widget that shows 
+    /// native.widgets.ask: Create a widget that shows
     /// - Note: Composer prefix for the person to finish (what the widget should show). Keep the trailing space.
     var native_widgets_ask: String { get }
     /// native.chat.queued: +${count} queued
@@ -11779,6 +11796,15 @@ public protocol AppText: Sendable {
     var native_computerHandoff_waitingTitle: String { get }
     /// native.computerHandoff.waitingBody: Finish setup on your computer. This screen moves on by itself once it's done.
     var native_computerHandoff_waitingBody: String { get }
+}
+
+/// Only the generated catalogs share the exhaustive language switches.
+public protocol GeneratedAppText: AppText {
+    var languageCode: AppLanguage.Code { get }
+}
+
+public extension GeneratedAppText {
+    var language: String { languageCode.rawValue }
 }
 
 extension AppText where Self == EnglishText {

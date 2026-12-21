@@ -3,12 +3,11 @@
 // happy-app's shared catalogs (packages/happy-i18n/translations) and this
 // app's own words (packages/happy-ios/Localization).
 //
-// Every language becomes a struct conforming to `AppText`, a protocol with
-// one requirement per key, so the compiler refuses a language that lacks a
-// key, a plural form its CLDR rules need (each language's `Plural` function
-// takes every form as a required argument), or a placeholder English doesn't
-// have (it names no parameter in scope). This script refuses all of those
-// first, with the key, and a placeholder a translation leaves out.
+// Every language becomes a struct conforming to `AppText`. Plain strings
+// switch exhaustively on the language. Every key is a protocol requirement,
+// and each language's `Plural` function requires every form
+// its CLDR rules need. Check these here too, with the key, and check for
+// placeholders a translation adds or leaves out.
 //
 // Run: node packages/happy-ios/scripts/generate-translations.mjs
 //      node packages/happy-ios/scripts/generate-translations.mjs --check
@@ -55,6 +54,7 @@ const fail = message => errors.push(message);
 const keywords = new Set(['associatedtype', 'class', 'deinit', 'enum', 'extension', 'fileprivate', 'func', 'import', 'init', 'inout', 'internal', 'let', 'open', 'operator', 'private', 'protocol', 'public', 'rethrows', 'static', 'struct', 'subscript', 'typealias', 'var', 'break', 'case', 'continue', 'default', 'defer', 'do', 'else', 'fallthrough', 'for', 'guard', 'if', 'in', 'repeat', 'return', 'switch', 'where', 'while', 'as', 'catch', 'false', 'is', 'nil', 'super', 'self', 'Self', 'throw', 'throws', 'true', 'try', 'Any', 'Type']);
 const ident = name => keywords.has(name) ? `\`${name}\`` : name;
 const member = key => key.replace(/[.-]/g, '_');
+const languageCase = code => ident(code.replaceAll('-', ''));
 
 function swiftChars(text) {
     let out = '';
@@ -321,10 +321,17 @@ for (const key of keys) {
 
 let guestSwift = '';
 if (errors.length === 0) {
+    const methods = [];
+    const literals = new Map();
     let protocol = `${header}
-/// Every key of every catalog, as each language says it: one conforming
-/// struct per language (\`AppText.for(language)\`), so a language can't lack
-/// a key, a plural form or a placeholder.
+extension AppLanguage {
+    public enum Code: String, Sendable {
+${languages.map(code => `        case ${languageCase(code)} = ${JSON.stringify(code)}`).join('\n')}
+    }
+}
+
+/// Every key is a requirement so custom catalogs supply their own words
+/// even when accessed through a generic, an existential or a key path.
 public protocol AppText: Sendable {
     /// The language code, from \`AppLanguage.supported\`.
     var language: String { get }
@@ -333,12 +340,46 @@ public protocol AppText: Sendable {
         const entry = entries.get(key);
         const english = texts.en.get(key);
         const shown = typeof english === 'string' ? english : english.t ?? english.other ?? english.c?.other ?? Object.values(english.c ?? {})[0] ?? '';
-        protocol += `    /// ${key}: ${docLine(shown)}\n`;
-        if (entry.source === 'own' && typeof english === 'object' && english.note) protocol += `    /// - Note: ${docLine(english.note)}\n`;
+        let doc = `    /// ${key}: ${docLine(shown)}`.trimEnd() + '\n';
+        if (entry.source === 'own' && typeof english === 'object' && english.note) doc += `    /// - Note: ${docLine(english.note)}`.trimEnd() + '\n';
         const sig = signature(key, entry);
-        protocol += `    ${sig}${sig.startsWith('var') ? ' { get }' : ''}\n`;
+        protocol += `${doc}    ${sig}${sig.startsWith('var') ? ' { get }' : ''}\n`;
+        if (sig.startsWith('func')) {
+            methods.push(key);
+            continue;
+        }
+
+        // Group by initial to keep edits local and interleave the files
+        // with the language structs in Swift's alphabetical compile batches.
+        const initial = key.replace(/^native\./, '')[0].toLowerCase();
+        if (!literals.has(initial)) literals.set(initial, { getters: '', switches: '' });
+        const group = literals.get(initial);
+        group.getters += `    ${sig} { languageCode.${member(key)} }\n`;
+
+        // Keep the switch on the concrete enum and out of line. Otherwise
+        // -O specializes it again for each of the 13 language witnesses.
+        const cases = languages.map(code => `        case .${languageCase(code)}: ${body(code, key, entry)}`).join('\n');
+        group.switches += `    @inline(never) ${sig} {\n        switch self {\n${cases}\n        }\n    }\n`;
+    }
+    for (const [initial, { getters, switches }] of literals) {
+        files.set(`AppText+${initial}-literals.swift`, `${header}
+public extension GeneratedAppText {
+${getters}}
+
+private extension AppLanguage.Code {
+${switches}}
+`);
     }
     protocol += `}
+
+/// Only the generated catalogs share the exhaustive language switches.
+public protocol GeneratedAppText: AppText {
+    var languageCode: AppLanguage.Code { get }
+}
+
+public extension GeneratedAppText {
+    var language: String { languageCode.rawValue }
+}
 
 extension AppText where Self == EnglishText {
     public static var english: EnglishText { EnglishText() }
@@ -401,18 +442,17 @@ ${languages.filter(code => code !== 'en').map(code => `    case ${JSON.stringify
 
     for (const code of languages) {
         let swift = `${header}
-public struct ${info[code].type}: AppText {
+public struct ${info[code].type}: GeneratedAppText {
     public init() {}
-    public var language: String { ${JSON.stringify(code)} }
+    public var languageCode: AppLanguage.Code { .${languageCase(code)} }
 }
 
 extension ${info[code].type} {
 `;
-        for (const key of keys) {
+        for (const key of methods) {
             const entry = entries.get(key);
             const text = body(code, key, entry);
-            const sig = signature(key, entry);
-            swift += sig.startsWith('var') ? `    public ${sig} { ${text} }\n` : `    public ${sig} {\n        ${text}\n    }\n`;
+            swift += `    public ${signature(key, entry)} {\n        ${text}\n    }\n`;
         }
         swift += `}\n`;
         files.set(`AppText+${code}.swift`, swift);
@@ -461,16 +501,26 @@ const vectorText = `{\n${vectorLines.join(',\n')}\n}\n`;
 
 // MARK: Write or check
 
-let stale = [];
+// Rewriting an identical file makes the Swift driver recompile it too.
+const stale = [];
+function writeOrCheck(url, text) {
+    if (existsSync(url) && readFileSync(url, 'utf8') === text) return;
+    if (check) stale.push(url.pathname.slice(root.pathname.length));
+    else writeFileSync(url, text);
+}
+
 const wanted = new Set(files.keys());
+if (!check) mkdirSync(generatedDir, { recursive: true });
+if (existsSync(generatedDir)) for (const name of readdirSync(generatedDir)) {
+    if (wanted.has(name)) continue;
+    if (check) stale.push(`Sources/HappyCore/Localization/Generated/${name} (not generated)`);
+    else rmSync(new URL(name, generatedDir));
+}
+for (const [name, text] of files) writeOrCheck(new URL(name, generatedDir), text);
+writeOrCheck(vectorFile, vectorText);
+writeOrCheck(guestFile, guestSwift);
+
 if (check) {
-    for (const [name, text] of files) {
-        const url = new URL(name, generatedDir);
-        if (!existsSync(url) || readFileSync(url, 'utf8') !== text) stale.push(`Sources/HappyCore/Localization/Generated/${name}`);
-    }
-    if (existsSync(generatedDir)) for (const name of readdirSync(generatedDir)) if (!wanted.has(name)) stale.push(`Sources/HappyCore/Localization/Generated/${name} (not generated)`);
-    if (!existsSync(vectorFile) || readFileSync(vectorFile, 'utf8') !== vectorText) stale.push('Tests/HappyCoreTests/Fixtures/translation-vectors.json');
-    if (!existsSync(guestFile) || readFileSync(guestFile, 'utf8') !== guestSwift) stale.push('Sources/HappyGuestUI/GuestText.swift');
     if (stale.length) {
         console.error(`Stale: ${stale.join(', ')}.\nRun node packages/happy-ios/scripts/generate-translations.mjs`);
         process.exit(1);
@@ -482,11 +532,6 @@ if (check) {
     }
     console.log(`${entries.size} keys in ${languages.length} languages: up to date.`);
 } else {
-    mkdirSync(generatedDir, { recursive: true });
-    for (const name of readdirSync(generatedDir)) if (!wanted.has(name)) rmSync(new URL(name, generatedDir));
-    for (const [name, text] of files) writeFileSync(new URL(name, generatedDir), text);
-    writeFileSync(vectorFile, vectorText);
-    writeFileSync(guestFile, guestSwift);
     const ownCount = [...entries.values()].filter(entry => entry.source === 'own').length;
     console.log(`${entries.size} keys (${entries.size - ownCount} shared, ${ownCount} this app's, ${guestKeys.length} of them the guest chat's) in ${languages.length} languages.`);
 }
