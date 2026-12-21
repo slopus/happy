@@ -2475,7 +2475,8 @@ final class CloudField: UIView {
 #if DEBUG
 /// Each Happy Cloud screen under an account token, for the harness's
 /// device screenshots (`-screen cloud -cloudScreen …`): `welcome`,
-/// `expired`, `test`, `servers` (two of the preview's own), `serversMany`
+/// `expired`, `test`, `servers` (two of the preview's own), `serversKinds`
+/// (a team's, the private one, one needing onboarding), `serversMany`
 /// (five, two of them joined: taller than a phone's room), `connecting`
 /// (Connecting over the list, never answered), `connectingLive` (the
 /// same, asking through `http`: a server that never answers shows the
@@ -2563,6 +2564,12 @@ public enum CloudScreensPreview {
                 }
             }
         case "servers": begin(list)
+        // Each kind of row: a team's, the account's private one, one whose onboarding is open (listed in that order, shown first to last the other way).
+        case "serversKinds":
+            begin(list.prefix(1) + [
+                CloudServer(id: "preview-me", name: "me-k3m7q2xz", url: "", role: .owner, isPrivate: true),
+                CloudServer(id: "preview-chat", name: "new-k3m7q2xz4w5n6p8r", url: "", role: .owner, onboardingChatOpen: true),
+            ])
         case "serversMany":
             begin(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
             (navigation.topViewController as? CloudServersViewController)?.inApp = ["preview-core", "preview-test"]

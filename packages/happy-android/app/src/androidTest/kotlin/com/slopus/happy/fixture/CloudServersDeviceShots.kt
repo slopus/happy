@@ -39,11 +39,13 @@ class CloudServersDeviceShots {
         device.takeScreenshot(File(evidence, "$name.png"))
     }
 
-    private fun yourServers(joins: Map<String, CloudJoin>) {
-        val servers = listOf(
+    private fun yourServers(
+        joins: Map<String, CloudJoin>,
+        servers: List<CloudServer> = listOf(
             CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
             CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com"),
-        )
+        ),
+    ) {
         rule.setContent {
             HappyTheme {
                 CloudScreen(
@@ -60,6 +62,20 @@ class CloudServersDeviceShots {
     fun yourServersIdle() {
         yourServers(emptyMap())
         shot("your-servers-idle")
+    }
+
+    /** Each kind of row, listed a team's first: one needing onboarding (Continue), then the private one, then the team's. */
+    @Test
+    fun yourServersKinds() {
+        yourServers(
+            emptyMap(),
+            listOf(
+                CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
+                CloudServer(id = "s2", name = "me-k3m7q2xz", url = "https://me-k3m7q2xz.happy-clusters.com", isPrivate = true),
+                CloudServer(id = "s3", name = "new-k3m7q2xz4w5n6p8r", url = "https://new-k3m7q2xz4w5n6p8r.happy-clusters.com", onboardingChatOpen = true),
+            ),
+        )
+        shot("your-servers-kinds")
     }
 
     /** Acme opening longer than the spinner's delay, on the test's clock. */
