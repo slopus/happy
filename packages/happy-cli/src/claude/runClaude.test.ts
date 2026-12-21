@@ -890,6 +890,28 @@ describe('runClaude remote JSONL scanner', () => {
             expect(createdMetadata(harness).currentModelCode).toBe('claude-opus-5');
             await harness.finish();
         });
+
+        it.each([
+            ['claude-opus-5-6', 'claude-opus-5-5'],
+            ['claude-sonnet-5-6', 'claude-sonnet-5-5'],
+        ])('starts on %s and respects remote model switches and reset', async (model, previous) => {
+            const harness = await startRemoteRunClaudeHarness({ startOptions: { model } });
+            const send = harness.sessionClient.onUserMessage.mock.calls[0][0];
+            expect(createdMetadata(harness).currentModelCode).toBe(model);
+
+            await send({ content: { text: 'start' }, meta: {} });
+            await send({ content: { text: 'older model' }, meta: { model: previous } });
+            await send({ content: { text: 'switch back' }, meta: { model } });
+            await send({ content: { text: 'reset' }, meta: { model: null } });
+
+            expect(harness.loopOptions.messageQueue.queue).toMatchObject([
+                { mode: { model } },
+                { mode: { model: previous } },
+                { mode: { model } },
+                { mode: { model: undefined } },
+            ]);
+            await harness.finish();
+        });
     });
 
     it('rejects Claude goal-action while Claude is still thinking', async () => {

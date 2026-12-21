@@ -179,7 +179,9 @@ export async function claudeRemote(opts: {
     // Expose query control methods to permission handler
     if (opts.onQueryReady) {
         opts.onQueryReady({
-            setPermissionMode: (mode: string) => response.setPermissionMode(mode as any),
+            setPermissionMode: async (mode: string) => {
+                await response.setPermissionMode(mode as any);
+            },
         });
     }
 
