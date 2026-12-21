@@ -119,8 +119,6 @@ import { useSession } from '@/sync/storage';
 import { Session } from '@/sync/storageTypes';
 import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
 import { isPrWatchEligibleSession, isPrWatchHeaderVisibleState, isPrWatchSupportedMachine, readSessionPrWatch } from '@/sync/prWatchStatus';
-import { detectLatestPrFromMessages, shouldSuggestPrWatch } from '@/sync/prWatchDetect';
-import type { ParsedGithubPrUrl } from '@slopus/happy-wire';
 import { SessionPrWatchHeaderPill } from '@/components/rightPanel/SessionPrWatchHeaderPill';
 import {
     SESSION_ACTIVITY_INTENT_TTL_MS,
@@ -2737,85 +2735,10 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         openWatchedSessionInSplit(live.targetSessionId);
     }, [canShowSideChatPanel, isFocused, openWatchedSessionInSplit, pendingSplitIntent, props.embedded]);
 
-    const activeAccountKey = getActiveAccountKey();
-    const [dismissedPrSuggestions, setDismissedPrSuggestions] = React.useState<Record<string, string[]>>({});
-    const [quickBindingPrUrl, setQuickBindingPrUrl] = React.useState<string | null>(null);
-    const quickBindAliveRef = React.useRef(true);
-    const quickBindSessionIdRef = React.useRef(sessionId);
-    quickBindSessionIdRef.current = sessionId;
-    const quickBindInFlightSessionRef = React.useRef<string | null>(null);
-    React.useEffect(() => {
-        quickBindAliveRef.current = true;
-        return () => {
-            quickBindAliveRef.current = false;
-        };
-    }, []);
-    React.useEffect(() => {
-        setQuickBindingPrUrl(null);
-    }, [sessionId]);
-    React.useEffect(() => {
-        setDismissedPrSuggestions({});
-        setQuickBindingPrUrl(null);
-        quickBindInFlightSessionRef.current = null;
-    }, [activeAccountKey]);
-
-    const detectedPr = React.useMemo(
-        () => (showChip && prWatchEligible ? detectLatestPrFromMessages(cachedMessages) : null),
-        [cachedMessages, prWatchEligible, showChip],
-    );
-    const suggestedPr = React.useMemo(() => {
-        if (!showChip || !prWatchEligible || !sessionMachine?.active) return null;
-        return shouldSuggestPrWatch(detectedPr, sessionPrWatch, dismissedPrSuggestions[sessionId]);
-    }, [detectedPr, dismissedPrSuggestions, prWatchEligible, sessionId, sessionMachine?.active, sessionPrWatch, showChip]);
-
-    const handleBindSuggestedPr = React.useCallback(async (pr: ParsedGithubPrUrl) => {
-        const machineId = sessionMachine?.id ?? session?.metadata?.machineId ?? '';
-        if (!machineId || quickBindInFlightSessionRef.current === sessionId) return;
-        const reqSessionId = sessionId;
-        const reqAccountKey = getActiveAccountKey();
-        quickBindInFlightSessionRef.current = reqSessionId;
-        setQuickBindingPrUrl(pr.canonicalUrl);
-        try {
-            const { machinePrWatchBind } = await import('@/sync/ops');
-            const res = await machinePrWatchBind(machineId, {
-                sessionId: reqSessionId,
-                prUrl: pr.canonicalUrl,
-            });
-            if (!quickBindAliveRef.current || quickBindSessionIdRef.current !== reqSessionId || getActiveAccountKey() !== reqAccountKey) return;
-            if (!res.success) {
-                Modal.alert(t('common.error'), res.error);
-                return;
-            }
-            openPrWatchPanel();
-        } catch (error) {
-            if (!quickBindAliveRef.current || quickBindSessionIdRef.current !== reqSessionId || getActiveAccountKey() !== reqAccountKey) return;
-            Modal.alert(t('common.error'), error instanceof Error ? error.message : t('errors.unknownError'));
-        } finally {
-            if (quickBindInFlightSessionRef.current === reqSessionId) {
-                quickBindInFlightSessionRef.current = null;
-            }
-            if (quickBindAliveRef.current && quickBindSessionIdRef.current === reqSessionId && getActiveAccountKey() === reqAccountKey) {
-                setQuickBindingPrUrl(null);
-            }
-        }
-    }, [openPrWatchPanel, session?.metadata?.machineId, sessionId, sessionMachine?.id]);
-
-    const handleDismissSuggestedPr = React.useCallback((pr: ParsedGithubPrUrl) => {
-        setDismissedPrSuggestions(prev => {
-            const current = prev[sessionId] ?? [];
-            if (current.includes(pr.canonicalUrl)) return prev;
-            return { ...prev, [sessionId]: [...current, pr.canonicalUrl] };
-        });
-    }, [sessionId]);
-
-    const prWatchHeaderPill = showChip && ((sessionPrWatch && isPrWatchHeaderVisibleState(sessionPrWatch)) || suggestedPr) ? (
+    const prWatchHeaderPill = showChip && sessionPrWatch && isPrWatchHeaderVisibleState(sessionPrWatch) ? (
         <SessionPrWatchHeaderPill
             compact={!isTablet || compactSessionHeader}
-            onBindSuggested={(pr) => { void handleBindSuggestedPr(pr); }}
-            onDismissSuggested={handleDismissSuggestedPr}
             onPress={openPrWatchPanel}
-            suggestBinding={Boolean(quickBindingPrUrl && suggestedPr && quickBindingPrUrl === suggestedPr.canonicalUrl)}
-            suggestedPr={suggestedPr}
             watch={sessionPrWatch}
         />
     ) : null;

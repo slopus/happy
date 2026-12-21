@@ -231,20 +231,18 @@ describe('SessionPrWatchSection & SessionPrWatchHeaderPill', () => {
         });
     });
 
-    it('renders chat header pill for live watch states, hides for merged/closed, and offers 1-click suggested PR bind + dismiss', () => {
+    it('renders chat header pill ONLY for active bound watches and hides for merged/closed/unbound states', () => {
         const onPress = vi.fn();
-        const onBindSuggested = vi.fn();
-        const onDismissSuggested = vi.fn();
-        const suggested = {
-            owner: 'wangjs-jacky',
-            repo: 'happy',
-            fullRepo: 'wangjs-jacky/happy',
-            prNumber: 1201,
-            canonicalUrl: 'https://github.com/wangjs-jacky/happy/pull/1201',
-        };
 
         act(() => {
             renderer = TestRenderer.create(
+                <SessionPrWatchHeaderPill onPress={onPress} watch={null} />,
+            );
+        });
+        expect(renderer!.toJSON()).toBeNull();
+
+        act(() => {
+            renderer!.update(
                 <SessionPrWatchHeaderPill onPress={onPress} watch={makeWatch({ state: 'watching' })} />,
             );
         });
@@ -258,25 +256,6 @@ describe('SessionPrWatchSection & SessionPrWatchHeaderPill', () => {
             );
         });
         expect(renderer!.toJSON()).toBeNull();
-
-        act(() => {
-            renderer!.update(
-                <SessionPrWatchHeaderPill
-                    onBindSuggested={onBindSuggested}
-                    onDismissSuggested={onDismissSuggested}
-                    onPress={onPress}
-                    suggestedPr={suggested}
-                    watch={makeWatch({ state: 'merged' })}
-                />,
-            );
-        });
-        const bindBtn = renderer!.root.findByProps({ testID: 'session-pr-watch-suggest-bind' });
-        act(() => { bindBtn.props.onPress(); });
-        expect(onBindSuggested).toHaveBeenCalledWith(suggested);
-
-        const dismissBtn = renderer!.root.findByProps({ testID: 'session-pr-watch-suggest-dismiss' });
-        act(() => { dismissBtn.props.onPress(); });
-        expect(onDismissSuggested).toHaveBeenCalledWith(suggested);
     });
 
     it('offers 1-click quick bind in SessionPrWatchSection for detected PRs and after an older PR merges', async () => {
