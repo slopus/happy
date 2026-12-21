@@ -66,11 +66,14 @@ public actor OnboardingChatFake: OnboardingChatAPI {
 
     /// The chat's media by digest, as the harness draws it (HappyCore draws no pictures).
     private let media: @Sendable (String) async -> Data?
+    /// The tour's recording, where the harness has one on the phone; else the web's.
+    private let video: URL?
 
-    public init(scene: Scene, named: String = "acme", media: @escaping @Sendable (String) async -> Data? = { _ in nil }) {
+    public init(scene: Scene, named: String = "acme", media: @escaping @Sendable (String) async -> Data? = { _ in nil }, video: URL? = nil) {
         self.scene = scene
         self.named = named
         self.media = media
+        self.video = video
     }
 
     public func createOnboardingChat() async throws -> CloudServer {
@@ -193,7 +196,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case .attachments:
             say(.user, "What can it do?")
             say(.agent, "Here’s your Chief of Staff at work: it keeps the team’s threads moving, even with your laptop closed. The tour shows a day with it.",
-                attachments: [.image(Self.picture("tour")), .video(URL(string: Self.tour)!, title: "A day with Happy"),
+                attachments: [.image(Self.picture("tour")), .video(video ?? URL(string: Self.tour)!, title: "A day with Happy"),
                               .link(URL(string: "https://happy.engineering/docs")!, title: "How Happy works")])
             set(.waiting, .options([.init(id: "next", label: "Got it")]))
         case .avatar:

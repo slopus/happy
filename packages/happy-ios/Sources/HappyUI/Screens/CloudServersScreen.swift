@@ -2483,9 +2483,11 @@ final class CloudField: UIView {
 /// walked there by the taps a person would make.
 public enum CloudScreensPreview {
     /// The v2 scenes' pictures by digest (`OnboardingChatFake.pictures`):
-    /// faces from the avatar placeholders' shaders, and a photo for the tour.
+    /// the harness's example avatars where it has them (else faces from the
+    /// avatar placeholders' shaders), and a photo for the tour.
     @MainActor static func chatPicture(_ digest: String) async -> Data? {
         guard let name = OnboardingChatFake.pictures[digest] else { return nil }
+        if let url = Bundle.main.url(forResource: "onboarding-avatar-\(name)", withExtension: "jpg") { return try? Data(contentsOf: url) }
         let image: UIImage? = if name == "tour" { UIImage.happy("onboarding_tools_ship.jpg") }
             else { await AvatarPlaceholderImages.image(seed: name + "-juno", side: 256, scale: 2) }
         return image?.pngData()
@@ -2535,7 +2537,9 @@ public enum CloudScreensPreview {
         case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails",
              "chatMulti", "chatAttachments", "chatAvatar", "chatTerms":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
-            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: { digest in await CloudScreensPreview.chatPicture(digest) })
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: { digest in await CloudScreensPreview.chatPicture(digest) },
+                                              video: Bundle.module.url(forResource: "chief-of-staff", withExtension: "mp4")
+                                                  ?? Bundle.module.url(forResource: "chief-of-staff", withExtension: "mp4", subdirectory: "Videos"))
             driver.chatPending = .memory()
             driver.limit = nil
             driver.asks = { _ in
