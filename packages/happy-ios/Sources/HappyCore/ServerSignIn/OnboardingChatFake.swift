@@ -34,8 +34,12 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case avatar
         /// v2: done, the terms of use over Complete.
         case terms
+        /// v2: a YouTube video in YouTube's own player, under the agent's words.
+        case youtube
+        /// v2: a YouTube video that isn't there: its player errs, a link row instead.
+        case youtubeGone = "youtubegone"
 
-        var v2: Bool { [.multi, .attachments, .avatar, .terms].contains(self) }
+        var v2: Bool { [.multi, .attachments, .avatar, .terms, .youtube, .youtubeGone].contains(self) }
     }
 
     /// The pictures the v2 scenes show by digest, and what each is, for
@@ -198,6 +202,16 @@ public actor OnboardingChatFake: OnboardingChatAPI {
             say(.agent, "Here’s your Chief of Staff at work: it keeps the team’s threads moving, even with your laptop closed. The tour shows a day with it.",
                 attachments: [.image(Self.picture("tour")), .video(video ?? URL(string: Self.tour)!, title: "A day with Happy"),
                               .link(URL(string: "https://happy.engineering/docs")!, title: "How Happy works")])
+            set(.waiting, .options([.init(id: "next", label: "Got it")]))
+        case .youtube:
+            say(.user, "Show me something")
+            say(.agent, "Here’s a short film made with open tools, played by YouTube right here.",
+                attachments: [.recording(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: "Big Buck Bunny"),
+                              .link(URL(string: "https://happy.engineering/docs")!, title: "How Happy works")])
+            set(.waiting, .options([.init(id: "next", label: "Got it")]))
+        case .youtubeGone:
+            say(.user, "Show me something")
+            say(.agent, "This one has been taken down.", attachments: [.recording(URL(string: "https://youtu.be/zzzzzzzzzz0")!, title: "Gone")])
             set(.waiting, .options([.init(id: "next", label: "Got it")]))
         case .avatar:
             say(.user, "Acme")

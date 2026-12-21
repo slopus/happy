@@ -4,12 +4,13 @@ import XCTest
 /// terms over the fake chat (`-cloudScreen chatMulti | chatAttachments |
 /// chatAvatar | chatTerms`), with a finger, for review: shots only where
 /// `HAPPY_SHOTS_DIR` is set (`TEST_RUNNER_HAPPY_SHOTS_DIR`).
+@MainActor
 final class OnboardingChatShotsUITests: XCTestCase {
-    private var app: XCUIApplication!
+    private lazy var app = XCUIApplication()
 
     override func setUp() {
+        super.setUp()
         continueAfterFailure = false
-        app = XCUIApplication()
     }
 
     private func launch(_ screen: String) {
@@ -19,6 +20,11 @@ final class OnboardingChatShotsUITests: XCTestCase {
     }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+
+    private func waitFor(_ element: XCUIElement, value: String, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
 
     private func shoot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { return }
@@ -96,5 +102,43 @@ final class OnboardingChatShotsUITests: XCTestCase {
         shoot("terms")
         terms.tap()
         expectBrowser("terms-link")
+    }
+
+    /// YouTube's own player inline; play goes full screen; its title opens in the app's sheet.
+    /// Needs the network: without it the thumbnail's place stays dark and only the first shot is kept.
+    func testYouTubeInItsOwnPlayer() {
+        launch("chatYoutube")
+        let player = element("cloud-chat-youtube-0")
+        XCTAssertTrue(player.waitForExistence(timeout: 10), "the player, not a link row")
+        XCTAssertTrue(element("cloud-chat-link-1").exists, "the link after it")
+        // The player is in once YouTube's page is (a cold simulator takes a while).
+        XCTAssertTrue(waitFor(player, value: "ready", timeout: 60), "YouTube's player loaded")
+        sleep(2)
+        shoot("youtube")
+        guard ProcessInfo.processInfo.environment["HAPPY_YOUTUBE_PLAY"] != nil else { return }
+        // YouTube's title, top left of its player.
+        player.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.1)).tap()
+        if app.buttons["Close"].waitForExistence(timeout: 10) {
+            sleep(5)
+            shoot("youtube-title")
+            app.buttons["Close"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(2)
+        }
+        // YouTube's play button, in the middle.
+        player.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(10)
+        shoot("youtube-playing")
+    }
+
+    /// A video YouTube's player can't play becomes a link row, opening in the app's sheet.
+    func testAYouTubeVideoThatCantPlayIsALink() {
+        launch("chatYoutubeGone")
+        let row = element("cloud-chat-link-0")
+        XCTAssertTrue(row.waitForExistence(timeout: 60), "a link row once the player errs")
+        XCTAssertFalse(element("cloud-chat-youtube-0").exists)
+        sleep(1)
+        shoot("youtube-gone")
+        row.tap()
+        expectBrowser("youtube-gone-link")
     }
 }
