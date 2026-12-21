@@ -22,9 +22,24 @@
     <string name="compose_ago_minutes">%1$d min</string>
     <string name="compose_ago_hours">%1$d godz.</string>
     <string name="compose_ago_days">%1$d d</string>
-    <string name="compose_ago_weeks">%1$d tydz.</string>
-    <string name="compose_ago_months">%1$d mies.</string>
-    <string name="compose_ago_years">%1$d r.</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d tydz.</item>
+        <item quantity="few">%1$d tyg.</item>
+        <item quantity="many">%1$d tyg.</item>
+        <item quantity="other">%1$d tyg.</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d mies.</item>
+        <item quantity="few">%1$d mies.</item>
+        <item quantity="many">%1$d mies.</item>
+        <item quantity="other">%1$d mies.</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d rok</item>
+        <item quantity="few">%1$d lata</item>
+        <item quantity="many">%1$d lat</item>
+        <item quantity="other">%1$d roku</item>
+    </plurals>
     <string name="task_leave">Opuść zadanie</string>
     <string name="task_archive">Archiwizuj zadanie</string>
     <string name="task_failed_to_leave">Nie udało się opuścić zadania</string>

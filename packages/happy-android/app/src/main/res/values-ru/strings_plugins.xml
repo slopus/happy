@@ -107,10 +107,5 @@
         <item quantity="other">в %1$d группы</item>
     </plurals>
     <string name="plugins_discover_empty">Вы установили все плагины.</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="one">Включено групп: %1$d из %2$d</item>
-        <item quantity="few">Включено групп: %1$d из %2$d</item>
-        <item quantity="many">Включено групп: %1$d из %2$d</item>
-        <item quantity="other">Включено групп: %1$d из %2$d</item>
-    </plurals>
+    <string name="plugins_groups_on">Включено групп: %1$d из %2$d</string>
 </resources>

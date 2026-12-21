@@ -22,9 +22,15 @@
     <string name="compose_ago_minutes">%1$d分钟</string>
     <string name="compose_ago_hours">%1$d小时</string>
     <string name="compose_ago_days">%1$d天</string>
-    <string name="compose_ago_weeks">%1$d周</string>
-    <string name="compose_ago_months">%1$d个月</string>
-    <string name="compose_ago_years">%1$d年</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="other">%1$d周</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="other">%1$d个月</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="task_leave">离开任务</string>
     <string name="task_archive">归档任务</string>
     <string name="task_failed_to_leave">无法离开任务</string>

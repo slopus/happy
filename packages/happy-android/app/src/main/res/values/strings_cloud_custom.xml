@@ -26,5 +26,5 @@
     <string name="cloud_custom_endpoint_models">Models on the endpoint</string>
     <string name="cloud_custom_pick_help">Pick one or more. Each is sent to the endpoint exactly as it reads here.</string>
     <string name="cloud_custom_no_models">The endpoint lists no models. Type the model’s name above.</string>
-    <string name="cloud_custom_context">%1$s tokens of context</string>
+    <string name="cloud_custom_context">Context tokens: %1$s</string>
 </resources>

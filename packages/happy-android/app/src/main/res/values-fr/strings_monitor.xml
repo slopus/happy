@@ -74,7 +74,7 @@
         <item quantity="other">%1$d secondes d’activité</item>
     </plurals>
     <string name="monitor_collecting">Collecte de l’historique d’activité</string>
-    <string name="monitor_sampled">Relevé %1$s · Toutes les %2$s s</string>
+    <string name="monitor_sampled">Relevé %1$s · Intervalle : %2$s s</string>
     <string name="monitor_waiting_sample">En attente du premier relevé</string>
     <string name="monitor_none">Ce Happy Agent n’a pas encore de moniteur système à lire.</string>
 </resources>

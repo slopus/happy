@@ -101,7 +101,5 @@
         <item quantity="other">%1$d 组</item>
     </plurals>
     <string name="plugins_discover_empty">您已安装所有插件。</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="other">已开启 %1$d / %2$d 组</item>
-    </plurals>
+    <string name="plugins_groups_on">已开启 %1$d / %2$d 组</string>
 </resources>

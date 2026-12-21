@@ -23,9 +23,18 @@
     <string name="compose_ago_minutes">%1$dm</string>
     <string name="compose_ago_hours">%1$dh</string>
     <string name="compose_ago_days">%1$dd</string>
-    <string name="compose_ago_weeks">%1$dw</string>
-    <string name="compose_ago_months">%1$dmo</string>
-    <string name="compose_ago_years">%1$dy</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$dw</item>
+        <item quantity="other">%1$dw</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$dmo</item>
+        <item quantity="other">%1$dmo</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$dy</item>
+        <item quantity="other">%1$dy</item>
+    </plurals>
     <string name="task_leave">Leave task</string>
     <string name="task_archive">Archive task</string>
     <string name="task_failed_to_leave">Failed to leave task</string>

@@ -21,5 +21,5 @@
     <string name="cloud_custom_endpoint_models">Модели эндпоинта</string>
     <string name="cloud_custom_pick_help">Выберите одну или несколько. Каждая отправляется эндпоинту точно так, как написана здесь.</string>
     <string name="cloud_custom_no_models">Эндпоинт не перечисляет ни одной модели. Введите название модели выше.</string>
-    <string name="cloud_custom_context">Контекст: %1$s токенов</string>
+    <string name="cloud_custom_context">Токены контекста: %1$s</string>
 </resources>

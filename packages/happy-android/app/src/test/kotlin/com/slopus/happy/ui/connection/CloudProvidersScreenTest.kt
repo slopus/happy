@@ -413,7 +413,7 @@ class CloudProvidersScreenTest {
         field(com.slopus.happy.agent.CustomProvider.Problem.Name).performClick()
         rule.waitForIdle()
         assertEquals(listOf("https://api.river.ai/v1" to "rk-1"), asked)
-        rule.onNodeWithText("262,144 tokens of context").assertIsDisplayed()
+        rule.onNodeWithText("Context tokens: 262,144").assertIsDisplayed()
         rule.onNodeWithTag(CloudProvidersTags.model("moonshotai/Kimi-K3.1-Pro")).performClick()
         rule.onNodeWithTag(CloudProvidersTags.SUBMIT).performClick()
         assertEquals(listOf("moonshotai/Kimi-K3.1-Pro"), sent.single().modelIds)
