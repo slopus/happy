@@ -145,8 +145,7 @@ final class OnboardingDriver {
         let check = checkingGrant
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
-        let decided = notifications.map { $0 == .granted || $0 == .denied } ?? false
-        send(.read(onboarding.notificationsDecided(decided).paymentsOff(paymentsOff ?? false)
+        send(.read(onboarding.notificationsInChat().paymentsOff(paymentsOff ?? false)
             .computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
         if paymentsOff == nil, onboarding.asksPayments { askPayments() }
         if let lostApproval, redeemed(lostApproval.handoff) {

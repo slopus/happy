@@ -4,6 +4,21 @@ import XCTest
 final class SetupStepCardLayoutTests: XCTestCase {
     private typealias M = SetupStepCardLayout.Metrics
 
+    func testSkipAfterTheSecondaryAtTheFootsEnd() {
+        // Other (37 wide) and Skip (30): each word in its own room, Skip last; the pill takes the rest.
+        let layout = SetupStepCardLayout(width: 334, body: 60, secondary: 37, tertiary: 30)
+        XCTAssertEqual(layout.foot, CGRect(x: 14, y: 136, width: 306, height: 44))
+        XCTAssertEqual(layout.tertiary, CGRect(x: 250, y: 136, width: 70, height: 44))
+        XCTAssertEqual(layout.secondary, CGRect(x: 173, y: 136, width: 77, height: 44))
+        XCTAssertEqual(layout.primary, CGRect(x: 14, y: 136, width: 159, height: 44))
+        // Two words share less of the foot: each at most 30% of it.
+        let long = SetupStepCardLayout(width: 334, body: 60, secondary: 400, tertiary: 400)
+        XCTAssertEqual(long.secondary?.width, 91)
+        XCTAssertEqual(long.tertiary?.width, 91)
+        XCTAssertEqual(long.primary.width, 124)
+        XCTAssertNil(SetupStepCardLayout(width: 334, body: 60, secondary: 37).tertiary)
+    }
+
     func testFramesAtAnIPhoneColumn() {
         // Three lines of body (60), a second action whose words are 37 wide.
         let layout = SetupStepCardLayout(width: 334, body: 60, secondary: 37)

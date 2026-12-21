@@ -270,12 +270,12 @@ data class OnboardingGate(
 }
 
 /**
- * The phone's notification permission is decided, allowed or turned off: Turn on notifications
- * has nothing to ask, so the notifications gate is passed over unless it holds the person back. Allowed,
- * the phone registers on its own and the server marks the gate done; finishing skips it otherwise.
+ * The walk's notifications gate: the onboarding agent asks for notifications in its chat, with the step's card, and
+ * nowhere else (Steve, 2026-12-21), so the walk passes the gate over unless it holds the person back; finishing skips
+ * it. Whether the phone allowed them before says nothing of the step.
  */
-fun CloudOnboarding.withNotificationsDecided(decided: Boolean): CloudOnboarding =
-    if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.Notifications && !it.blocking })
+fun CloudOnboarding.withNotificationsInChat(): CloudOnboarding =
+    copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.Notifications && !it.blocking })
 
 /** Google Play's page for Happy, as the mobileApp gate names it; null where the server names none. */
 val CloudOnboarding.playStoreUrl: String? get() = gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.MobileApp }?.playStoreUrl

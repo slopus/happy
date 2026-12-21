@@ -160,3 +160,10 @@ extension Strings {
         static var photoFailed: String { L.native_cloudConnect_photoFailed }
     }
 }
+
+extension CloudServer {
+    /// The server's name as the app says it: its display name, and a
+    /// private server's generated host label never ("Personal" without
+    /// one). The steps and the server list say the same.
+    var shownTitle: String { isPrivate == true ? ownDisplayName ?? Strings.CloudConnect.privateServerTitle : title }
+}

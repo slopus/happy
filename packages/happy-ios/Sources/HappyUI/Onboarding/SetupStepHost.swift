@@ -59,7 +59,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     var changed: (() -> Void)?
     private let client: AgentClient
     private let context: AppContext
-    /// The server's handle, as the provider sheet names it.
+    /// The server's name, as the provider sheet says it (`CloudServer.shownTitle`).
     private let handle: String
     private var onboarding: Onboarding?
     /// What the person started here and hasn't finished or stopped: by gate, or `plugins:<id>`.
@@ -84,8 +84,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     /// The AI step's finds as its card shows them, and each import asked for here, by `FoundSignIn.id`.
     private var found: [FoundSignIn] = []
     private var imports: [String: FoundSignIn.State] = [:]
-    /// This phone's push registration was tried quietly for the notifications step.
-    private var pushTried = false
     /// This phone's push registration was taken here: the notifications step, once done, says so.
     private var pushOn = false
     /// One per host, so a repeated Add credit answers the same top-up and page.
@@ -153,7 +151,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         }
         // Once this phone takes notifications, so says their step.
         if pushOn, case .done(let label)? = next["notifications"]?.phase, label.isEmpty { next["notifications"]?.phase = .done(Strings.SetupSteps.onThisPhone) }
-        quietPush(next["notifications"])
         // A step done while its page is open over the chat: the page goes, as the gate screens' do.
         if let browser, case .done? = next[browser.key]?.phase, browser.page.presentingViewController != nil, !browser.page.isBeingDismissed {
             self.browser = nil
@@ -471,9 +468,11 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         Self.top(screen).present(alert, animated: true)
     }
 
-    /// Notifications for this phone, as the gate screen turns them on:
-    /// iOS asks, then the phone registers with the server, which turns the
-    /// step done. Turned off for Happy, Settings opens.
+    /// Notifications for this phone, from the step's card and nowhere else:
+    /// iOS asks (allowed before, it doesn't ask again), the phone registers
+    /// with the server, then completes the step there. Nothing else does,
+    /// a quiet registration included (Steve, 2026-12-21). Turned off for
+    /// Happy, Settings opens.
     private func notifications(from screen: UIViewController, key: String) async {
         typealias Text = Strings.CloudOnboarding
         guard let push = SettingsHooks.cloudPush, let connection else { return Self.tell(Text.notificationsUnsupported, from: screen) }
@@ -482,7 +481,13 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         let outcome = try? await NotificationPrompt.$surface.withValue(.onboarding) {
             try await push.register(connection: connection, client: client, ask: true, cloud: true)
         }
-        if outcome == .registered || outcome == .current { pushOn = true }
+        if outcome == .registered || outcome == .current {
+            if let answer = try? await client.completeNotificationsGate() {
+                pushOn = true
+                return take(answer)
+            }
+            return Self.tell(Text.notificationsFailed, from: screen)
+        }
         switch outcome {
         case .denied?: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
         case .unsupported?: Self.tell(Text.notificationsUnsupported, from: screen)
@@ -490,19 +495,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         default: break
         }
         await read()
-    }
-
-    /// Where notifications are allowed already, the phone registers as the
-    /// step shows, quietly, once: the step turns done with nothing to tap.
-    private func quietPush(_ step: SetupStepLive?) {
-        guard !pushTried, step?.phase == .pending, let push = SettingsHooks.cloudPush, let connection else { return }
-        pushTried = true
-        Task { [weak self, client] in
-            let outcome = try? await push.register(connection: connection, client: client, ask: false, cloud: true)
-            guard outcome == .registered || outcome == .current else { return }
-            self?.pushOn = true
-            await self?.read()
-        }
     }
 
     /// Stripe's page in the app's own browser, as Add a card and Add credit

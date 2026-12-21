@@ -32,6 +32,8 @@ final class SetupStepCardView: UIView {
     private let body = StyledLabel(style: SetupStepCardView.bodyStyle, color: Palette.startTextSecondary, lines: SetupStepCardLayout.Metrics.bodyLines)
     private let primary = RoundButton(title: "", size: .normal, display: .filled)
     private let secondary = RoundButton(title: "", size: .normal, display: .inverted)
+    /// Skip beside the AI step's Other.
+    private let tertiary = RoundButton(title: "", size: .normal, display: .inverted)
     private let result = UIView()
     private let resultGlyph = UIImageView()
     private let resultText = StyledLabel(style: SetupStepCardView.bodyStyle, color: Palette.startText, lines: 1)
@@ -69,9 +71,12 @@ final class SetupStepCardView: UIView {
         for label in [title, status, body, resultText, resultLong] { label.lineBreakMode = .byTruncatingTail }
         resultSpinner.hidesWhenStopped = true
         resultSpinner.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        for view in [tile, title, status, body, result, primary, secondary] as [UIView] { addSubview(view) }
+        for view in [tile, title, status, body, result, primary, secondary, tertiary] as [UIView] { addSubview(view) }
         for view in [resultGlyph, resultSpinner, resultText, resultLong] as [UIView] { result.addSubview(view) }
         secondary.label.color = Palette.startText
+        tertiary.label.color = Palette.startText
+        tertiary.accessibilityIdentifier = "setup-step-skip"
+        tertiary.onTap = { [weak self] in self?.pressed(.skip) }
         primary.accessibilityIdentifier = "setup-step-primary"
         secondary.accessibilityIdentifier = "setup-step-secondary"
         status.accessibilityIdentifier = "setup-step-status"
@@ -129,9 +134,11 @@ final class SetupStepCardView: UIView {
         let open = !Self.settled(card)
         primary.isHidden = !open || words.primary.isEmpty
         secondary.isHidden = !open || words.secondary == nil
-        // Nothing here does the step (no connection to the server yet): its actions are there, dimmed.
+        tertiary.isHidden = !open || words.tertiary == nil
+        // Nothing here does the step (no connection to the server yet): its actions are there, dimmed. Skip
+        // always works: it answers the chat, which needs no connection to the server.
         primary.isEnabled = card.acts
-        secondary.isEnabled = card.acts
+        secondary.isEnabled = card.acts || words.secondaryAction == .skip
         result.isHidden = open
         primary.title = words.primary
         // One short word beside the spinner, in the same pill.
@@ -139,6 +146,7 @@ final class SetupStepCardView: UIView {
         primary.isLoading = card.phase == .working
         primary.isUserInteractionEnabled = card.phase == .pending
         secondary.title = words.secondary ?? ""
+        tertiary.title = Strings.SetupSteps.skip
         resultText.string = words.result
         resultLong.string = words.result
         result.isAccessibilityElement = !open
@@ -216,10 +224,19 @@ final class SetupStepCardView: UIView {
         return titles.map { ceil(($0 as NSString).size(withAttributes: [.font: font]).width) }.max()
     }
 
+    /// Skip's words where the card has it after its secondary (the AI step's), in every phase.
+    private var tertiaryWords: CGFloat? {
+        guard var card else { return nil }
+        card.phase = .pending
+        guard Strings.SetupSteps.words(card).tertiary != nil else { return nil }
+        let font = TextStyles.roundButton(.normal, display: .inverted).font
+        return ceil((Strings.SetupSteps.skip as NSString).size(withAttributes: [.font: font]).width)
+    }
+
     private func layout(width: CGFloat) -> SetupStepCardLayout {
         if card?.instructsInMessage == true { return .foot(width: width, secondary: secondaryWords) }
         let height = body.measurable.height(fitting: SetupStepCardLayout.bodyWidth(width))
-        return SetupStepCardLayout(width: width, body: height, secondary: secondaryWords, found: card?.listed.count ?? 0)
+        return SetupStepCardLayout(width: width, body: height, secondary: secondaryWords, tertiary: tertiaryWords, found: card?.listed.count ?? 0)
     }
 
     /// The card's size at `width`: its words' alone, the same in every phase.
@@ -238,6 +255,7 @@ final class SetupStepCardView: UIView {
         // A step with nothing to do here has its one action across the foot.
         primary.setLayoutFrame(layout.primary)
         if let frame = layout.secondary { secondary.setLayoutFrame(primary.isHidden ? layout.foot : frame) }
+        if let frame = layout.tertiary { tertiary.setLayoutFrame(frame) }
         result.setLayoutFrame(layout.foot)
         resultGlyph.setLayoutFrame(layout.resultGlyph)
         resultSpinner.center = CGPoint(x: layout.resultGlyph.midX, y: layout.resultGlyph.midY)

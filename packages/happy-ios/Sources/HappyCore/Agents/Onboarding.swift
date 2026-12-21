@@ -126,13 +126,12 @@ public struct Onboarding: Decodable, Equatable, Sendable {
 
     public func gate(_ id: String) -> OnboardingGate? { gates.first { $0.id == id } }
 
-    /// The phone's notification permission is decided, allowed or turned
-    /// off: Turn on notifications has nothing to ask, so the notifications
-    /// gate is passed over unless it holds the person back. Allowed, the phone
-    /// registers on its own and the server marks the gate done; finishing
-    /// skips it otherwise.
-    public func notificationsDecided(_ decided: Bool) -> Onboarding {
-        guard decided else { return self }
+    /// The walk's notifications gate: the onboarding agent asks for
+    /// notifications in its chat, with the step's card, and nowhere else
+    /// (Steve, 2026-12-21), so the walk passes the gate over unless it holds
+    /// the person back; finishing skips it. Whether the phone allowed them
+    /// before says nothing of the step.
+    public func notificationsInChat() -> Onboarding {
         var shaped = self
         shaped.gates.removeAll { if case .notifications = $0.kind { !$0.blocking } else { false } }
         return shaped
@@ -573,6 +572,14 @@ extension AgentClient {
     /// whole team (a server gate). Answers what onboarding is now.
     public func skipOnboardingGate(_ id: String, sessionBinding: String? = nil) async throws -> Onboarding {
         try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding))
+    }
+
+    /// The notifications step done, as the person turned them on from its
+    /// card: the server counts it while this phone's push registration
+    /// lives (`409 push_not_registered` without one). A registration alone
+    /// never completes it. Answers what onboarding is now.
+    public func completeNotificationsGate(sessionBinding: String? = nil) async throws -> Onboarding {
+        try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/notifications/complete", json: Self.onboardingBody(sessionBinding))
     }
 
     private static func onboardingBody(_ sessionBinding: String?) -> JSONValue {

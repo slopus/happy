@@ -199,6 +199,19 @@ final class OnboardingChatStepsTests: XCTestCase {
 
     // MARK: Cards
 
+    /// The AI step offered again after it was skipped: the earlier card keeps its skip, and the new one is
+    /// live though the skip is still what the phone last heard of the gate (the server opens it as it serves the card).
+    func testAStepOfferedAgainAfterASkipIsLive() throws {
+        let again = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"inference""#)),\#(user("1", replyTo: "0", "Skipped", #","step":{"id":"inference","outcome":"skipped"}"#)),\#(agent("2", #","offers_step":"inference""#))],"input":{"kind":"step","step":"inference"},"awaiting":"2","text_open":true"#)
+        let cards = again.setupCards(live: ["inference": SetupStepLive(phase: .skipped, required: true)])
+        XCTAssertEqual(cards["0"]?.phase, .skipped)
+        XCTAssertEqual(cards["2"]?.phase, .pending)
+        XCTAssertTrue(cards["2"]?.open == true)
+        // Offered once, a skip heard is the card's own.
+        let once = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"inference""#))],"input":{"kind":"step","step":"inference"},"awaiting":"0","text_open":true"#)
+        XCTAssertEqual(once.setupCards(live: ["inference": SetupStepLive(phase: .skipped)])["0"]?.phase, .skipped)
+    }
+
     func testACardStaysWithTheMessageThatOfferedItAndFollowsItsStep() throws {
         let offered = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"0","text_open":true"#)
         var cards = offered.setupCards()

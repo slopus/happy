@@ -28,8 +28,6 @@ class OnboardingDriver(
     initial: CloudOnboarding? = null,
     private val completeLimit: Long = 10_000L,
     private val mark: () -> ComputerStepMark? = { null },
-    /** Whether the phone's notification permission is decided ([CloudOnboarding.withNotificationsDecided]). */
-    private val notificationsDecided: () -> Boolean = { false },
     /** Whether the server takes payments now (`GET /v0/payments`'s `enabled`), asked once an open payment gate comes. */
     private val paymentsEnabled: suspend () -> Boolean = { true },
     private val generation: () -> Long = { 0L },
@@ -173,7 +171,7 @@ class OnboardingDriver(
         if (paymentsOff == null && onboarding.asksPayments) {
             paymentsOff = try { !paymentsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         }
-        val answer = onboarding.withNotificationsDecided(notificationsDecided()).withPaymentsOff(paymentsOff == true).withComputerStep(mark())
+        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true).withComputerStep(mark())
         synchronized(this) {
             grantChanged()
             if (current != grant) return

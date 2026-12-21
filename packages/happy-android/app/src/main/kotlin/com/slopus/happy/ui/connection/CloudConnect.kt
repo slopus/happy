@@ -329,7 +329,7 @@ private val NavDestination.signInStep: Boolean
  */
 internal fun NavHostController.joinCloudServer(graph: AppGraph, server: CloudServer, signIn: Long) {
     val origin = server.origin ?: return
-    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title, joinedVia = CloudJoinVia.InviteLink)
+    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.shownTitle(graph.string(R.string.cloud_server_private_title)), joinedVia = CloudJoinVia.InviteLink)
     navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
 }
 
@@ -743,7 +743,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         here()?.let { return it.id }
         val admitted = ask(server).result as? Result.Admitted ?: return null
         if (admitted.access != Access.Active) return null
-        graph.cloudOnboardingMarks.keepTitle(address, server.title)
+        graph.cloudOnboardingMarks.keepTitle(address, server.shownTitle(graph.string(R.string.cloud_server_private_title)))
         val flow = ServerSignInFlow(
             scope, graph.agentConnections, graph.serverAuth, keepOnboarding = graph.cloudOnboardingMarks::keepOnboarding,
             surface = graph.signInSurface(), joinedVia = CloudJoinVia.SignIn.takeUnless { address in made },
@@ -835,7 +835,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     override suspend fun keep(server: CloudServer, pass: CloudPass): CloudAnswer {
         val origin = HappyCloud.originOf(server.origin ?: server.url) ?: return CloudAnswer(Result.Failed, ServerAuthException.Reason.InvalidAddress)
-        graph.cloudOnboardingMarks.keepTitle(origin.value, server.title)
+        graph.cloudOnboardingMarks.keepTitle(origin.value, server.shownTitle(graph.string(R.string.cloud_server_private_title)))
         // Nothing replaced: a waitlisted sign-in already here is taken over, anyone else's stays.
         graph.agentConnections.keepServer(origin, pass.second, pass.first.access, HappyCloud.handle(origin.value) ?: origin.host, admission = ServerAccess.Waitlisted)
         return CloudAnswer(Result.Ready)
@@ -846,7 +846,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         val existing = HappyCloud.connection(graph.agentConnections.accounts.value, address, graph.openAgentId.value)
         // Kept on its waitlist here: this sign-in takes that connection over, and is the server's join.
         val waited = existing?.takeIf { it.waitlisted }
-        graph.cloudOnboardingMarks.keepTitle(address, server.title)
+        graph.cloudOnboardingMarks.keepTitle(address, server.shownTitle(graph.string(R.string.cloud_server_private_title)))
         val flow = ServerSignInFlow(
             scope, graph.agentConnections, graph.serverAuth, waited?.id, waited?.instanceId, keepOnboarding = graph.cloudOnboardingMarks::keepOnboarding,
             surface = graph.signInSurface(), joinedVia = CloudJoinVia.SignIn.takeUnless { address in made },

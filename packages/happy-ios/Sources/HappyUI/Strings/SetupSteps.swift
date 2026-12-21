@@ -17,6 +17,9 @@ extension Strings {
             var secondary: String?
             /// What the secondary asks for.
             var secondaryAction: SetupStepAction
+            /// A second quiet word after the secondary while the step is open (Skip beside the AI step's
+            /// Other); it always skips. Nil: none.
+            var tertiary: String? = nil
             /// Under the title.
             var status: String
             /// The foot once the step is over.
@@ -82,7 +85,10 @@ extension Strings {
 
         static func words(_ card: SetupStepCard) -> Words {
             let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
-            var other: (String, SetupStepAction)? = card.required ? nil : (skip, .skip)
+            var also: String?
+            // Every card can be skipped, required or not, so its controls are the same from its first draw
+            // to its last: nothing waits on the server's gates to appear or go (Steve, 2026-12-21).
+            var other: (String, SetupStepAction)? = (skip, .skip)
             switch card.kind {
             case .computer:
                 // Its instructions are the agent's message's own (`ComputerSignIn.steps`): no title or
@@ -93,7 +99,7 @@ extension Strings {
                 busy = L.native_setupSteps_words
                 waiting = L.native_setupSteps_words_2
                 skippedResult = skipped
-                if !card.required { other = (later, .skip) }
+                other = (later, .skip)
             case .inference:
                 name = L.native_setupSteps_words_3
                 // The provider the person named leads (Import where its sign-in was found, else
@@ -113,6 +119,7 @@ extension Strings {
                 }
                 skippedResult = L.native_setupSteps_words_9
                 other = (L.native_setupSteps_words_10, .more)
+                also = skip
             case .github:
                 name = "GitHub"
                 body = L.native_setupSteps_words_11
@@ -188,7 +195,7 @@ extension Strings {
             switch card.phase {
             case .pending:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: other?.0, secondaryAction: other?.1 ?? .skip,
-                             status: card.required ? required : optional, result: "")
+                             tertiary: also, status: optional, result: "")
             case .waiting:
                 // Their part is done: the foot says what it waits on (only the computer's step waits, and it has no status line).
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: "", result: card.note ?? waiting + "…")
@@ -201,7 +208,7 @@ extension Strings {
             case .continued:
                 // The earlier of two cards for one step: what it is, and where it went on.
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip,
-                             status: card.required ? required : optional, result: continued)
+                             status: optional, result: continued)
             }
         }
     }

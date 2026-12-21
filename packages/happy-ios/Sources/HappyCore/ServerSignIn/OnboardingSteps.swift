@@ -204,7 +204,11 @@ extension OnboardingChatState {
             guard let step = item.offersStep else { continue }
             // A card narrowed to one plugin follows that plugin, else its gate.
             let known = (step == "plugins" ? item.offersFocus.flatMap { live[step + ":" + $0] } : nil) ?? live[step]
-            var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: known?.phase ?? .pending, required: known?.required ?? false, acts: acts)
+            var phase = known?.phase ?? .pending
+            // The step offered again after it was skipped (the AI step, notifications): the server opens its gate
+            // again as it serves this card, so a skip still heard belongs to the earlier card, not this one.
+            if phase == .skipped, item.id == awaiting, items[..<index].contains(where: { $0.role == .agent && $0.offersStep == step }) { phase = .pending }
+            var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: phase, required: known?.required ?? false, acts: acts)
             card.note = known?.note
             card.found = known?.found ?? []
             card.price = known?.price

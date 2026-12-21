@@ -56,10 +56,10 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(computer.gate("computer")?.kind, .computer(.init(own: false)), "known, so it is passed over rather than asking for an update")
     }
 
-    /// The notification permission already decided on this phone: Turn on
-    /// notifications is passed over, never shown, unless the gate holds the
-    /// person; undecided, it stays where the server put it.
-    func testADecidedNotificationPermissionPassesTheNotificationsGateOver() throws {
+    /// The walk passes notifications over unless the gate holds the person:
+    /// the onboarding agent asks for them in its chat, with the step's card,
+    /// whatever the phone allowed before.
+    func testTheWalkPassesTheNotificationsGateOverToTheChat() throws {
         func read(_ requirement: String, blocking: Bool) throws -> Onboarding {
             try Self.read(#"""
             {"finished":false,"blocking":\#(blocking ? #"["notifications"]"# : "[]"),"gates":[
@@ -69,11 +69,10 @@ final class OnboardingTests: XCTestCase {
             """#)
         }
         let optional = try read("optional", blocking: false)
-        XCTAssertEqual(optional.notificationsDecided(false).gates.map(\.id), ["notifications", "teammates"])
-        XCTAssertEqual(optional.notificationsDecided(true).gates.map(\.id), ["teammates"])
-        XCTAssertEqual(OnboardingPlan(optional.notificationsDecided(true)).current?.id, "teammates")
+        XCTAssertEqual(optional.notificationsInChat().gates.map(\.id), ["teammates"])
+        XCTAssertEqual(OnboardingPlan(optional.notificationsInChat()).current?.id, "teammates")
         let required = try read("required", blocking: true)
-        XCTAssertEqual(required.notificationsDecided(true).gates.map(\.id), ["notifications", "teammates"], "a gate that holds the person shows")
+        XCTAssertEqual(required.notificationsInChat().gates.map(\.id), ["notifications", "teammates"], "a gate that holds the person shows")
     }
 
     /// `GET /v0/onboarding` as production happy-cluster (f592164a) sent it

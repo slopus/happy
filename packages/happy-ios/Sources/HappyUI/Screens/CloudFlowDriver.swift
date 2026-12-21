@@ -311,7 +311,7 @@ final class CloudFlowDriver {
         guard chats == nil, let id = await CloudScreens.joinForChat(server, context: context, makeFlow: makeFlow),
               let session = Session.session(for: id, context: context) else { return nil }
         entered[server.id] = id
-        return ClientStepHost(client: session.client, context: context, handle: HappyCloud.handle(server.name), connection: id, engine: session.engine)
+        return ClientStepHost(client: session.client, context: context, handle: server.shownTitle, connection: id, engine: session.engine)
     }
 
     /// The API of a chat with no account: every call is the session ended.
@@ -545,7 +545,7 @@ final class CloudFlowDriver {
             guard let origin = server.server.origin else { throw ServerSignInError.invalidURL }
             let signedIn = try await makeFlow(origin).signedInWaitlisted(access: access, grant: grant)
             entered[server.server.id] = try await accounts.addServer(signedIn, open: false, waitlisted: true).id
-            OnboardingCache.keepTitle(server.server.title, for: signedIn.origin.value)
+            OnboardingCache.keepTitle(server.server.shownTitle, for: signedIn.origin.value)
             CloudScreens.waitlistEmails[signedIn.origin.value] = email
             return (.ready, nil)
         } catch {

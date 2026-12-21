@@ -73,8 +73,6 @@ class AgentSessions(
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** A connection's onboarding completed: the agent its server landed the person in, null for home. */
     private val onboardingCompleted: (connectionId: String, landing: String?) -> Unit = { _, _ -> },
-    /** Whether the phone's notification permission is decided ([com.slopus.happy.push.notificationsDecided]). */
-    private val notificationsDecided: () -> Boolean = { false },
     /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */
     private val clearPushes: (connectionId: String, agentId: String, notificationIds: List<String>) -> Unit = { _, _, _ -> },
     private val onUserMessage: () -> Unit = {},
@@ -255,7 +253,6 @@ class AgentSessions(
                     thinkingShown = thinkingShown,
                     onboardingCache = onboardingCache,
                     onboardingCompleted = { onboardingCompleted(connectionId, it) },
-                    notificationsDecided = notificationsDecided,
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
                     callAudio = callAudio,
                 ).also { sessionChanged(connectionId, it) }

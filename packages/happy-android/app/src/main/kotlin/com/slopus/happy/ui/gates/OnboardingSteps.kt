@@ -937,14 +937,11 @@ class NotificationsHost(
 )
 
 /**
- * The notifications gate, on the phone: what the server waits for is a
- * push registration from one of the person's phones. Turn on
- * notifications asks Android, then registers, and the server says the
- * gate is done. Turned off for Happy, it opens the settings, and coming
- * back registers quietly; a build without push offers Google Play's.
- * Once the server says the gate is done, Continue. Skip in the bar while
- * optional. A phone whose permission is already decided never shows it
- * unless it holds the person ([com.slopus.happy.onboarding.withNotificationsDecided]).
+ * The notifications gate, on the phone, where it holds the person (the walk otherwise leaves it to the onboarding
+ * chat's card, [com.slopus.happy.onboarding.withNotificationsInChat]). Turn on notifications asks Android, registers,
+ * then completes the gate ([NotificationsHost.turnOn]): a registration alone never does. Turned off for Happy, it
+ * opens the settings; a build without push offers Google Play's. Once the server says the gate is done, Continue.
+ * Skip in the bar while optional.
  */
 @Composable
 internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "notifications") {
