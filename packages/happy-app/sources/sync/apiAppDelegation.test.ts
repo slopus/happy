@@ -3,7 +3,12 @@ import { appAuthorizationProtocol, sealServiceConsent } from './apiAppDelegation
 import sodium from 'libsodium-wrappers';
 vi.mock('expo-crypto', () => ({ getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)) }));
 vi.mock('@/encryption/base64', () => ({ encodeBase64: (v: Uint8Array) => Buffer.from(v).toString('base64'), decodeBase64: (v: string) => new Uint8Array(Buffer.from(v, 'base64')) }));
-vi.mock('@/encryption/libsodium.lib', async () => ({ default: (await import('libsodium-wrappers')).default }));
+vi.mock('@/encryption/libsodium.lib', async () => {
+    const mod = await import('libsodium-wrappers');
+    const s = mod.default ?? mod;
+    await s.ready;
+    return { default: s };
+});
 it('dispatches explicit service links and rejects all retired protocols', () => {
     for (const version of [undefined, '1', '2', '3']) expect(appAuthorizationProtocol(version)).toBe('unsupported');
     expect(appAuthorizationProtocol('ai-services/1')).toBe('ai-services/1');

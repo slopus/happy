@@ -4,7 +4,12 @@ import { encryptBlob } from '@/encryption/blob';
 import { loadGoalArtifactText } from './loadGoalArtifactText';
 const mocks = vi.hoisted(() => ({ download: vi.fn(), credentials: { token: 'test-token' }, key: new Uint8Array(32).fill(7) }));
 vi.mock('expo-crypto', () => ({ getRandomBytes: (n: number) => new Uint8Array(require('node:crypto').randomBytes(n)) }));
-vi.mock('@/encryption/libsodium.lib', () => ({ default: require('libsodium-wrappers') }));
+vi.mock('@/encryption/libsodium.lib', async () => {
+    const mod = await import('libsodium-wrappers');
+    const s = mod.default ?? mod;
+    await s.ready;
+    return { default: s };
+});
 vi.mock('./apiAttachments', () => ({ downloadEncryptedAttachment: mocks.download }));
 vi.mock('./sync', () => ({ sync: { getCredentials: () => mocks.credentials, encryption: { getSessionBlobKey: () => mocks.key } } }));
 const content = '<!doctype html><h1>视频拆解原文</h1>' + 'x'.repeat(4704647);

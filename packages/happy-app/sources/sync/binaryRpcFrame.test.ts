@@ -3,8 +3,10 @@ import sodium from 'libsodium-wrappers';
 
 vi.mock('@/encryption/aes', () => import('./encryption/../../encryption/aes.web'));
 vi.mock('@/encryption/libsodium', () => ({}));
-vi.mock('@/encryption/libsodium.lib', () => {
-    const s = require('libsodium-wrappers');
+vi.mock('@/encryption/libsodium.lib', async () => {
+    const mod = await import('libsodium-wrappers');
+    const s = mod.default ?? mod;
+    await s.ready;
     return { default: s };
 });
 

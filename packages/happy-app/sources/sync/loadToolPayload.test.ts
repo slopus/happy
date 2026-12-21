@@ -7,7 +7,12 @@ const mocks = vi.hoisted(() => ({ download: vi.fn(), current: true, token: 'a', 
 vi.mock('./sync', () => ({ sync: { getCredentials: () => ({ token: mocks.token }), encryption: { getSessionBlobKey: () => mocks.key } } }));
 vi.mock('./apiAttachments', () => ({ downloadEncryptedAttachment: mocks.download }));
 vi.mock('./attachmentCacheContext', () => ({ captureAttachmentContext: () => ({ isCurrent: () => mocks.current, assertCurrent: async () => { if (!mocks.current) throw new Error('expired'); } }) }));
-vi.mock('@/encryption/libsodium.lib', () => ({ default: require('libsodium-wrappers') }));
+vi.mock('@/encryption/libsodium.lib', async () => {
+    const mod = await import('libsodium-wrappers');
+    const s = mod.default ?? mod;
+    await s.ready;
+    return { default: s };
+});
 vi.mock('expo-crypto', async () => {
     const { createHash } = await import('node:crypto');
     return { CryptoDigestAlgorithm: { SHA256: 'SHA-256' }, getRandomBytes: (n: number) => new Uint8Array(require('node:crypto').randomBytes(n)), digest: async (_algorithm: string, bytes: Uint8Array) => new Uint8Array(createHash('sha256').update(bytes).digest()).buffer };
