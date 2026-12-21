@@ -1222,6 +1222,41 @@ final class ClusterHarness {
         return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
     }
 
+    /// From the push of new work to the first frame in which every card's
+    /// art (and new work's own) shows a picture, and the longest main-thread
+    /// frame gap meanwhile; written to the log as `ARTTIMING`.
+    private func artTiming(session: Session, navigation: UINavigationController) async {
+        try? await Task.sleep(for: .seconds(3))
+        for round in 0..<5 {
+            let chat = NewWork.chat(session, task: NewTask(client: session.client))
+            chat.focusesOnOpen = false
+            let start = CACurrentMediaTime()
+            var last = start, longest = 0.0
+            navigation.pushViewController(chat, animated: true)
+            var drawn: Double?
+            while CACurrentMediaTime() - start < 5 {
+                // The main thread checked every few milliseconds: a long gap is a stall.
+                try? await Task.sleep(for: .milliseconds(2))
+                let now = CACurrentMediaTime()
+                longest = max(longest, now - last)
+                last = now
+                let arts = Self.all(in: chat.view).filter { $0.window != nil && ($0 is AnimatedSceneView || $0 is StateSceneView) }
+                let shown = arts.filter { ($0 as? StateSceneView)?.isLoaded ?? ($0.layer.contents != nil) }
+                if !arts.isEmpty, shown.count == arts.count, navigation.transitionCoordinator == nil || drawn == nil {
+                    if drawn == nil { drawn = now - start }
+                    if navigation.transitionCoordinator == nil { break }
+                }
+            }
+            NSLog("ARTTIMING round=%d firstArtMs=%.1f longestGapMs=%.1f", round, (drawn ?? -1) * 1000, longest * 1000)
+            navigation.popViewController(animated: false)
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    private static func all(in view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap { all(in: $0) }
+    }
+
     private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
         if let value = view as? T { return value }
         return view.subviews.lazy.compactMap { find(type, in: $0) }.first
@@ -1482,6 +1517,10 @@ final class ClusterHarness {
                 }
             case let open? where open.hasPrefix("channel:") || open == "createchannel":
                 await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
+            case "newwork" where arguments.contains("-arttiming"):
+                // `-arttiming`: new work pushed from home, five times, each
+                // timed from the push to the frame every card's art is drawn.
+                await artTiming(session: session, navigation: navigation)
             case "newwork":
                 // `-newtab thread|channel|dm`: the New Tab page's Start, as this device remembers it.
                 if let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) { NewTab.saveStart(start) }

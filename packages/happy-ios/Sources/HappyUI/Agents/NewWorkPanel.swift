@@ -59,7 +59,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     let timer = NewWorkMenuRow(icon: .ionicons("timer-outline"))
     /// `.work`, private: its title over what it means, in the note's place.
     let privateNote = UILabel()
-    let art = StateSceneView(scene: .magicWand, size: NewWorkLayout.Metrics.art, play: .onDemand, replayLabel: Strings.Tablet.replayIllustration, immediate: true)
+    let art = AnimatedSceneView(scene: .magicWand, size: NewWorkLayout.Metrics.art, play: .onDemand, replayLabel: Strings.Tablet.replayIllustration, immediate: true)
     /// The kind's picture; nil for a session.
     private(set) var artScene: StateScene?
 
