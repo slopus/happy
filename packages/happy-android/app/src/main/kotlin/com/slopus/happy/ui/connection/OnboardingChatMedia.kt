@@ -136,6 +136,8 @@ internal class ChatMedia(
     private val load: suspend (ChatImage) -> ByteArray?,
     private val fetch: suspend (String) -> ByteArray? = ::download,
     private val range: (String, LongRange) -> TransportResponse = ::ranged,
+    /** A recording's size, length and first frame, read from its source. */
+    private val probe: (MediaDataSource) -> VideoProbe.Info? = { VideoProbe.read(it, POSTER_PIXELS) },
 ) {
     private val bytes = object : LruCache<String, ByteArray>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
@@ -181,7 +183,7 @@ internal class ChatMedia(
     suspend fun poster(image: ChatImage): VideoPoster? {
         posters.get(image.key)?.let { return it }
         val source = video(image) ?: return null
-        val info = withContext(Dispatchers.IO) { VideoProbe.read(source, POSTER_PIXELS) } ?: return null
+        val info = withContext(Dispatchers.IO) { probe(source) } ?: return null
         return VideoPoster(info.poster, info.size?.width?.toFloat(), info.size?.height?.toFloat(), info.seconds).also { posters.put(image.key, it) }
     }
 
@@ -192,12 +194,17 @@ internal class ChatMedia(
     }
 
     /** A document's bytes as a file under [directory], for the preview; null when they can't be had. */
-    suspend fun document(url: String, directory: File): File? {
-        val read = fetch(url) ?: return null
-        return withContext(Dispatchers.IO) {
-            directory.mkdirs()
-            File(directory, "${Integer.toHexString(url.hashCode())}.pdf").apply { writeBytes(read) }
+    suspend fun document(url: String, directory: File): File? = try {
+        fetch(url)?.let { read ->
+            withContext(Dispatchers.IO) {
+                directory.mkdirs()
+                File(directory, "${Integer.toHexString(url.hashCode())}.pdf").apply { writeBytes(read) }
+            }
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     companion object {

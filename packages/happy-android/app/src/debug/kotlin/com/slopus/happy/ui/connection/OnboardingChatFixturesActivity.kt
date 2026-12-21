@@ -11,8 +11,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.slopus.happy.connection.ChatAnswer
-import com.slopus.happy.connection.ChatAttachment
-import com.slopus.happy.connection.ChatImage
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatMessage
@@ -44,11 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `error` (an answer that fails to reach the server four times, retried by
  * itself, "Reconnecting…" from the third), `invalid` (an answer refused
  * for good, `422`) and `readerror` (the transcript refused once, Try again
- * reading it). Onboarding chat v2 (a server with the setup steps, the Happy face): `multi` (several to tick, then
- * Continue, with words beside them), `media` (a picture, a recording and a link under the agent's words), `avatar`
- * (the Chief of Staff's face to pick, picture tiles over Try again and Skip) and `terms` (Complete under the terms of
- * use, a page and a PDF that open in the app). Their media is the app's own pictures and recording, served by digest
- * as the chat's media route would. `--ez back true`: the account has other servers, so the chat
+ * reading it). `--ez back true`: the account has other servers, so the chat
  * has its back. The answer on its way is kept in its own prefs, cleared at
  * each start. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.OnboardingChatFixturesActivity --es chat text`.
@@ -62,14 +56,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
         if (savedInstanceState == null) prefs.edit().clear().apply()
         setContent {
             HappyTheme {
-                val fake = androidx.compose.runtime.remember { FakeOnboardingChat(scene, FixtureMedia(applicationContext)) }
-                val model = viewModel { OnboardingChatModel(fake, FakeOnboardingChat.SERVER.id, PrefsPendingAnswers(prefs)) }
-                val media = androidx.compose.runtime.remember {
-                    ChatMedia(
-                        load = { image -> image.media?.let { fake.media(FakeOnboardingChat.SERVER.id, it) } },
-                        fetch = { url -> if (isPdf(url)) FixtureMedia.pdf() else ChatMedia.download(url) },
-                    )
-                }
+                val model = viewModel { OnboardingChatModel(FakeOnboardingChat(scene), FakeOnboardingChat.SERVER.id, PrefsPendingAnswers(prefs)) }
                 LifecycleResumeEffect(model) {
                     model.show()
                     onPauseOrDispose { model.hide() }
@@ -87,7 +74,6 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
                     onSend = model::send,
                     onPick = { model.pick(it.id, it.label) },
                     onPickAll = model::pickAll,
-                    media = media,
                     onComplete = { model.complete(done) },
                     onRetry = { model.retry(done) },
                     onBack = ::finish,
@@ -99,7 +85,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
 }
 
 /** The onboarding chat's API in memory, opening on [scene]: each read waits (up to its `wait`) for the next change, as the server's does. */
-internal class FakeOnboardingChat(private val scene: String, private val files: FixtureMedia? = null) : OnboardingChatApi {
+internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi {
     private data class Chat(val status: ChatStatus, val items: List<ChatItem>, val input: ChatInput) {
         /** The agent item the input answers: the last one, while waiting. */
         val awaiting: String? get() = items.lastOrNull { it.role == ChatRole.Agent }?.id?.takeIf { status == ChatStatus.Waiting }
@@ -156,7 +142,6 @@ internal class FakeOnboardingChat(private val scene: String, private val files: 
                 ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
         }
         val user = item(ChatRole.User, text, (message as? ChatMessage.Option)?.id, current.items.size, replyTo)
-            .copy(optionIds = (message as? ChatMessage.Options)?.ids.orEmpty())
         taken[replyTo] = user
         chat.value = Chat(ChatStatus.Working, current.items + user, ChatInput.None)
         reply(current.items.size + 1)
@@ -165,11 +150,6 @@ internal class FakeOnboardingChat(private val scene: String, private val files: 
             throw CloudException(CloudException.Reason.Unreachable)
         }
         return ChatAnswer(answer(chat.value, 0), ChatOutcome.Accepted(user))
-    }
-
-    override suspend fun media(server: String, digest: String): ByteArray? {
-        delay(300)
-        return files?.bytes(digest)
     }
 
     override suspend fun complete(server: String): CloudServer {
@@ -199,10 +179,6 @@ internal class FakeOnboardingChat(private val scene: String, private val files: 
         server = SERVER,
         cursor = "${chat.items.size}/${chat.status.name}",
         awaiting = chat.awaiting,
-        // Onboarding chat v2's scenes are a server with the setup steps: the steady page, the face, words beside options.
-        textOpen = scene in V2 && chat.status == ChatStatus.Waiting && (chat.input as? ChatInput.Options)?.placeholder != null || chat.input is ChatInput.Text,
-        steady = scene in V2,
-        avatar = com.slopus.happy.connection.ChatAvatar.Happy.takeIf { scene in V2 },
     )
 
     companion object {
@@ -214,27 +190,8 @@ internal class FakeOnboardingChat(private val scene: String, private val files: 
         private const val DONE = "You're all set:\n\n- Server: **acme**\n- Address: [acme.happy-clusters.com](https://acme.happy-clusters.com)\n- Set up for *building software*\n\nTap **Complete** and I'll open it for you."
         private val OPTIONS = listOf(ChatOption("code", "Building software"), ChatOption("research", "Research"), ChatOption("ops", "Operations"), ChatOption("other", "Something else"))
 
-        private fun item(role: ChatRole, text: String, option: String?, index: Int, replyTo: String? = null, attachments: List<ChatAttachment> = emptyList()) =
-            ChatItem("i$index", role, text, option, "2026-12-17T09:${10 + index}:00Z", replyTo, attachments = attachments)
-
-        private val V2 = setOf("multi", "media", "avatar", "terms")
-
-        private const val USES = "Nice to meet you, Kirill. What will you mostly use Happy for? Pick any that fit."
-        private val USE_OPTIONS = listOf(
-            ChatOption("code", "Building software"), ChatOption("research", "Research"), ChatOption("ops", "Operations"),
-            ChatOption("writing", "Writing and docs"), ChatOption("support", "Customer support"),
-        )
-        private const val LOOK = "Here's what a day with Happy looks like: agents working in the cloud, and your Chief of Staff keeping track of it all."
-        private const val NAMED = "Call it Ada"
-        private const val FACES = "**Ada** it is. I made a few faces for Ada. Pick the one you like, or I can try again."
-        private val FACE_OPTIONS = listOf(
-            ChatOption("calm", "Calm", ChatImage(null, FixtureMedia.CALM, "image/png", 512, 512)),
-            ChatOption("bright", "Bright", ChatImage(null, FixtureMedia.BRIGHT, "image/png", 512, 512)),
-            ChatOption("bold", "Bold", ChatImage(null, FixtureMedia.BOLD, "image/png", 512, 512)),
-            ChatOption("again", "Try again"),
-            ChatOption("skip", "Skip"),
-        )
-        private const val READY = "You're all set, Kirill. **Ada** will be waiting in your server.\n\nBy tapping **Complete** you agree to Happy's terms of use."
+        private fun item(role: ChatRole, text: String, option: String?, index: Int, replyTo: String? = null) =
+            ChatItem("i$index", role, text, option, "2026-12-17T09:${10 + index}:00Z", replyTo)
 
         private fun start(scene: String): Chat {
             val hello = item(ChatRole.Agent, HELLO, null, 0)
@@ -247,91 +204,8 @@ internal class FakeOnboardingChat(private val scene: String, private val files: 
                 "options" -> Chat(ChatStatus.Waiting, purposed, ChatInput.Options(OPTIONS))
                 "none" -> Chat(ChatStatus.Waiting, purposed, ChatInput.None)
                 "completable" -> Chat(ChatStatus.Completable, picked + item(ChatRole.Agent, DONE, null, 4), ChatInput.None)
-                "multi" -> Chat(ChatStatus.Waiting, named + item(ChatRole.Agent, USES, null, 2), ChatInput.Options(USE_OPTIONS, "Or say it in your own words", multiple = true))
-                "media" -> Chat(
-                    ChatStatus.Waiting,
-                    picked + item(
-                        ChatRole.Agent, LOOK, null, 4,
-                        attachments = listOf(
-                            ChatAttachment.Image(ChatImage(null, FixtureMedia.SHOT, "image/jpeg", 1280, 704)),
-                            ChatAttachment.Video(ChatImage(null, FixtureMedia.VIDEO, "video/mp4")),
-                            ChatAttachment.Link("https://happy.engineering/docs", "How Happy works"),
-                        ),
-                    ),
-                    ChatInput.Text("Ask me anything"),
-                )
-                "avatar" -> Chat(ChatStatus.Waiting, picked + item(ChatRole.Agent, "What would you like to call your Chief of Staff?", null, 4) + item(ChatRole.User, NAMED, null, 5) + item(ChatRole.Agent, FACES, null, 6), ChatInput.Options(FACE_OPTIONS))
-                "terms" -> Chat(
-                    ChatStatus.Completable,
-                    picked + item(
-                        ChatRole.Agent, READY, null, 4,
-                        attachments = listOf(
-                            ChatAttachment.Link("https://happy.engineering/terms", "Terms of use"),
-                            ChatAttachment.Link("https://happy.engineering/terms.pdf", "Terms of use (PDF)", file = true),
-                        ),
-                    ),
-                    ChatInput.None,
-                )
                 else -> Chat(ChatStatus.Waiting, listOf(hello), ChatInput.Text("e.g. acme"))
             }
-        }
-    }
-}
-
-/**
- * The v2 scenes' media, by digest, as the chat's media route serves it: the app's own pictures (the faces are its
- * Chief of Staff's portrait in three tints) and its Chief of Staff's recording; a PDF made on the phone for the terms.
- */
-internal class FixtureMedia(private val context: android.content.Context) {
-    private val made = HashMap<String, ByteArray>()
-
-    fun bytes(digest: String): ByteArray? = synchronized(made) {
-        made.getOrPut(digest) {
-            when (digest) {
-                SHOT -> raw(com.slopus.happy.R.drawable.onboarding_tools_ship)
-                VIDEO -> raw(com.slopus.happy.R.raw.chief_of_staff)
-                CALM -> face(1f, 1f, 1f)
-                BRIGHT -> face(1.25f, 1.0f, 0.7f)
-                BOLD -> face(0.7f, 0.85f, 1.35f)
-                else -> return null
-            }
-        }
-    }
-
-    private fun raw(id: Int) = context.resources.openRawResource(id).use { it.readBytes() }
-
-    private fun face(r: Float, g: Float, b: Float): ByteArray {
-        val portrait = android.graphics.BitmapFactory.decodeResource(context.resources, com.slopus.happy.R.drawable.chief_of_staff)
-        val out = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888)
-        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setScale(r, g, b, 1f) })
-        }
-        android.graphics.Canvas(out).drawBitmap(portrait, null, android.graphics.Rect(0, 0, 512, 512), paint)
-        return java.io.ByteArrayOutputStream().also { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }
-
-    companion object {
-        val SHOT = "a".repeat(64)
-        val VIDEO = "b".repeat(64)
-        val CALM = "c".repeat(64)
-        val BRIGHT = "d".repeat(64)
-        val BOLD = "e".repeat(64)
-
-        /** A short terms of use as a PDF, as the file a `file` attachment names. */
-        fun pdf(): ByteArray {
-            val document = android.graphics.pdf.PdfDocument()
-            val page = document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
-            val title = android.graphics.Paint().apply { textSize = 22f; isFakeBoldText = true }
-            val body = android.graphics.Paint().apply { textSize = 12f }
-            page.canvas.drawText("Happy Terms of Use", 56f, 90f, title)
-            listOf(
-                "1. These terms cover your use of Happy and Happy Cloud.",
-                "2. You keep ownership of everything you and your agents create.",
-                "3. Use Happy lawfully and respect other people's rights.",
-                "4. We may update these terms; we will tell you when we do.",
-            ).forEachIndexed { index, line -> page.canvas.drawText(line, 56f, 140f + index * 24f, body) }
-            document.finishPage(page)
-            return java.io.ByteArrayOutputStream().also { document.writeTo(it); document.close() }.toByteArray()
         }
     }
 }
