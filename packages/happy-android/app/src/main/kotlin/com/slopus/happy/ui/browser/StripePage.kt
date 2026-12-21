@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * Stripe's page in a Custom Tab over the app (adding a card, paying a top-up), as iOS shows it in its own browser
  * over the screen: from the onboarding chat's cards and the gate screens. It closes by itself once it is done
  * (Steve, 2026-12-21), whichever says so first:
- * - Stripe sends the person back to the app (`happy://payments/…`, where `returnTo: app` ends): [returned], from
+ * - Stripe sends the person back to the app (`happy://payments/…`, where `returnTo: mobile` ends): [returned], from
  *   [MainActivity]'s intents; the activity coming up closes the tab above it (singleTask).
  * - The server says so: while the page shows, [open]'s `done` is asked every few seconds (Stripe asked again, the
  *   step read), and once it is, the app comes back over the page ([close]).

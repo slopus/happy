@@ -7,7 +7,7 @@ import UIKit
 /// onboarding chat's cards and the gate screens (Steve, 2026-12-21). Two
 /// things say so, whichever comes first:
 /// - Stripe sends the person back to the app (`happy://payments/…`, the
-///   page `returnTo: app` ends on): `returned(_:)`, from the app's URL handler.
+///   page `returnTo: mobile` ends on): `returned(_:)`, from the app's URL handler.
 /// - The server says so: while the page shows, Stripe is asked again and
 ///   the step read every few seconds (`check`), and the step's own code
 ///   puts the page away once its gate is done.

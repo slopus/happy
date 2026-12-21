@@ -128,7 +128,7 @@ final class PaymentsTests: XCTestCase {
         try await client.paymentsSync()
         let requests = await server.requests
         XCTAssertEqual(requests.map { "\($0.method) \($0.path)" }, ["POST /v0/payments/setup", "POST /v0/payments/sync"])
-        XCTAssertEqual(requests[0].body, .object(["returnTo": .string("app")]))
+        XCTAssertEqual(requests[0].body, .object(["returnTo": .string("mobile")]))
         XCTAssertEqual(requests[1].body, .object([:]))
 
         // Only Stripe's page over https is opened.
@@ -148,7 +148,7 @@ final class PaymentsTests: XCTestCase {
         XCTAssertEqual(requests[0].body, .object([
             "amount": .object(["minor": .number(1000), "currency": .string("usd")]),
             "idempotencyKey": .string("visit-1000"),
-            "returnTo": .string("app"),
+            "returnTo": .string("mobile"),
         ]))
 
         // Paid or ended already: no page, nothing to open.
