@@ -18,31 +18,25 @@ import com.slopus.happy.connection.OnboardingChatApi
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingDriver
 import com.slopus.happy.onboarding.OnboardingGate
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,27 +52,22 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingChatGateChangeTest {
-    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val answers = object : PendingAnswers {
         override fun load(server: String): PendingChatMessage? = null
         override fun save(server: String, pending: PendingChatMessage) {}
         override fun clear(server: String) {}
     }
 
-    @Before fun setUp() = Dispatchers.setMain(main)
-
-    @After fun tearDown() {
-        Dispatchers.resetMain()
-        main.close()
-    }
+    @Before fun setUp() = Dispatchers.setMain(StandardTestDispatcher())
+    @After fun tearDown() = Dispatchers.resetMain()
 
     /** A chat waiting on the computer's step: each read after the first waits as long as it is asked to, as the server's does. */
     private class WaitingChat : OnboardingChatApi {
         /** Every read begun: the cursor it asked from and how long it would wait. */
-        val reads = CopyOnWriteArrayList<Pair<String?, Int>>()
-        val dropped = AtomicInteger()
+        val reads = mutableListOf<Pair<String?, Int>>()
+        var dropped = 0
         /** The step's own item, once the server has worked the steps out as a read starts. */
-        @Volatile var settled = false
+        var settled = false
         private val offer = ChatItem("a1", ChatRole.Agent, "Pair your computer.", null, "t", offersStep = "computer")
         private val done = ChatItem("u1", ChatRole.User, "Paired Sam's MacBook Pro", null, "t", "a1", step = ChatStepResult("computer", skipped = false))
         private val next = ChatItem("a2", ChatRole.Agent, "Paired. What should your agents start on?", null, "t")
@@ -93,7 +82,7 @@ class OnboardingChatGateChangeTest {
             try {
                 awaitCancellation()
             } finally {
-                dropped.incrementAndGet()
+                dropped++
             }
         }
 
@@ -117,8 +106,6 @@ class OnboardingChatGateChangeTest {
         OnboardingGate(id, OnboardingGate.Scope.Server, OnboardingGate.Requirement.Optional, status, kind = OnboardingGate.Kind.Inference(emptyList(), false))
 
     private fun event(type: String) = AgentEvent(null, type, JsonObject(emptyMap()))
-
-    private suspend fun until(what: () -> Boolean) = withTimeout(5_000) { while (!what()) delay(10) }
 
     @Test fun theLinkRunsForTheOpenConnectionAndForOneWhoseChatIsOnScreen() {
         // As ever: the open connection, in front.
@@ -145,75 +132,74 @@ class OnboardingChatGateChangeTest {
         assertEquals(mapOf("inference" to false, "plugins" to true), steps.settledSteps())
     }
 
-    @Test fun anEventReadsTheGatesOnceAndAGateThatTurnedReadsTheChatOnce() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + main)
+    @Test fun anEventReadsTheGatesOnceAndAGateThatTurnedReadsTheChatOnce() = runTest {
         val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
         // The chat's server's link runs: its chat is on screen.
         val active = MutableStateFlow(true)
-        val gateReads = AtomicInteger()
-        val gates = java.util.concurrent.atomic.AtomicReference(listOf(gate("inference", OnboardingGate.Status.Open), gate("computer", OnboardingGate.Status.Open)))
-        val driver = OnboardingDriver({ gateReads.incrementAndGet(); CloudOnboarding(false, gates = gates.get()) }, { null }, events, active, scope, open = MutableStateFlow(false))
-        val host = Host(driver.answered, scope)
+        var gateReads = 0
+        var gates = listOf(gate("inference", OnboardingGate.Status.Open), gate("computer", OnboardingGate.Status.Open))
+        val driver = OnboardingDriver({ gateReads++; CloudOnboarding(false, gates = gates) }, { null }, events, active, backgroundScope, open = MutableStateFlow(false))
+        val host = Host(driver.answered, backgroundScope)
         val chat = WaitingChat()
         val model = OnboardingChatModel(chat, "srv-chat", answers, Random(1))
-        val watching = scope.launch { host.eachGateChange(model::gateChanged) }
-        launch(main) { model.show() }
+        backgroundScope.launch { host.eachGateChange(model::gateChanged) }
+        model.show()
         // The transcript, then one read that waits; the gates read once as the link started.
-        until { chat.reads.size == 2 && gateReads.get() == 1 }
-        assertEquals(listOf(null to 0, "c1" to CloudOnboardingChat.MAX_WAIT), chat.reads.toList())
+        runCurrent()
+        assertEquals(1, gateReads)
+        assertEquals(listOf(null to 0, "c1" to CloudOnboardingChat.MAX_WAIT), chat.reads)
 
         // No events: nothing is read, the gates or the chat.
-        delay(1_500)
-        assertEquals(1, gateReads.get())
+        advanceTimeBy(1_500)
+        assertEquals(1, gateReads)
         assertEquals(2, chat.reads.size)
 
         // An event with no gate changed: the gates are read once, the chat's read goes on waiting.
         events.emit(event("onboarding.updated"))
-        until { gateReads.get() == 2 }
-        delay(300)
+        advanceTimeBy(300)
+        assertEquals(2, gateReads)
         assertEquals(2, chat.reads.size)
-        assertEquals(0, chat.dropped.get())
+        assertEquals(0, chat.dropped)
 
         // The computer came online: one event, one read of the gates, and one new read of the chat at once, from the
         // same cursor and waiting as long as ever, the one that waited dropped.
-        gates.set(listOf(gate("inference", OnboardingGate.Status.Open), gate("computer", OnboardingGate.Status.Done)))
+        gates = listOf(gate("inference", OnboardingGate.Status.Open), gate("computer", OnboardingGate.Status.Done))
         chat.settled = true
         events.emit(event("onboarding.updated"))
-        until { gateReads.get() == 3 && chat.reads.size >= 3 }
+        runCurrent()
+        assertEquals(3, gateReads)
         assertEquals("c1" to CloudOnboardingChat.MAX_WAIT, chat.reads[2])
-        assertEquals(1, chat.dropped.get())
+        assertEquals(1, chat.dropped)
         // That read brings the step's own item: its card is done, and the agent goes on.
-        val went = withTimeout(5_000) { model.state.first { s -> s.items.any { it.step?.id == "computer" } } }
-        assertTrue(setupCards(went.items).values.single().phase is SetupStepCard.Phase.Done)
+        assertTrue(setupCards(model.state.value.items).values.single().phase is SetupStepCard.Phase.Done)
         // Then the chat waits again, once: nothing reads on a timer.
-        until { chat.reads.size == 4 }
-        delay(1_500)
-        assertEquals(3, gateReads.get())
-        assertEquals(listOf(null to 0, "c1" to 25, "c1" to 25, "c2" to 25), chat.reads.toList())
+        assertEquals(4, chat.reads.size)
+        advanceTimeBy(1_500)
+        assertEquals(3, gateReads)
+        assertEquals(listOf(null to 0, "c1" to 25, "c1" to 25, "c2" to 25), chat.reads)
 
         // The same gates said again change nothing: read once, and the chat's read goes on.
         events.emit(event("onboarding.updated"))
-        until { gateReads.get() == 4 }
-        delay(300)
+        advanceTimeBy(300)
+        assertEquals(4, gateReads)
         assertEquals(4, chat.reads.size)
 
-        watching.cancel()
-        launch(main) { model.hide() }.join()
-        scope.cancel()
+        model.hide()
     }
 
-    @Test fun aGateChangeReadsNothingWhereNoReadWaits() = runBlocking {
+    @Test fun aGateChangeReadsNothingWhereNoReadWaits() = runTest {
         val chat = WaitingChat()
         val model = OnboardingChatModel(chat, "srv-chat", answers, Random(1))
         // Off screen: nothing is read, and a change starts nothing.
-        launch(main) { model.gateChanged() }.join()
-        delay(200)
+        model.gateChanged()
+        advanceTimeBy(200)
         assertEquals(0, chat.reads.size)
-        launch(main) { model.show() }
-        until { chat.reads.size == 2 }
-        launch(main) { model.hide() }.join()
-        launch(main) { model.gateChanged() }.join()
-        delay(300)
+        model.show()
+        runCurrent()
+        assertEquals(2, chat.reads.size)
+        model.hide()
+        model.gateChanged()
+        advanceTimeBy(300)
         assertEquals(2, chat.reads.size)
     }
 

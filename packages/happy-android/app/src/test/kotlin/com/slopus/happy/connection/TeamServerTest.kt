@@ -15,14 +15,20 @@ import com.slopus.happy.testing.SoftwareKeys
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import java.io.File
@@ -37,6 +43,7 @@ import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -114,14 +121,6 @@ class TeamServerTest {
                 "/v0/forbidden" -> happy(403, "forbidden")
                 else -> TransportResponse(200, mapOf("content-type" to "application/json"), "{}".toByteArray())
             }
-        }
-
-        /** Event streams asked for: the live link's, which nothing else opens. It has none to give. */
-        val streams = java.util.concurrent.atomic.AtomicInteger()
-
-        override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): com.slopus.happy.connection.TransportStream {
-            if (path.startsWith("/v0/events/stream")) streams.incrementAndGet()
-            throw com.slopus.happy.connection.AgentConnectionException(com.slopus.happy.connection.AgentConnectionException.Reason.Unavailable)
         }
 
         override suspend fun close() {}
@@ -1144,30 +1143,37 @@ class TeamServerTest {
         daemon.valid += "access-a"
         val a = connections.addServer(origin, member("u-a", "refresh-a"), AccessToken("access-a", now + 300_000), fallbackName = "happy.acme.example")
         val front = MutableStateFlow(true)
-        // Signed in to and not the open connection, as a server is while its onboarding chat goes on.
-        val sessions = AgentSessions(connections, scope, null, openId = MutableStateFlow(null), foreground = front, identityRefreshMillis = 60_000, makeTransport = { daemon })
-        sessions.session(a.id)!!
-        suspend fun quiet(): Int {
-            // Past a stream on its way and the link's longest wait before it tries again (5 s, jitter 0.5).
-            delay(1_000)
-            val asked = daemon.streams.get()
-            delay(8_500)
-            assertEquals(asked, daemon.streams.get())
-            return asked
+        // Hold each event stream open so a stop is observable directly, even on a slow worker.
+        val openings = Channel<Job>(Channel.UNLIMITED)
+        val server = object : Transport by daemon {
+            override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
+                if (!path.startsWith("/v0/events/stream")) return daemon.stream(path, credential, headers, silenceMillis)
+                openings.send(currentCoroutineContext().job)
+                awaitCancellation()
+            }
         }
+        suspend fun stopped(stream: Job) {
+            withTimeout(10_000) { stream.join() }
+            assertTrue(stream.isCancelled)
+            assertTrue(openings.tryReceive().isFailure)
+        }
+        // Signed in to and not the open connection, as a server is while its onboarding chat goes on.
+        val sessions = AgentSessions(connections, scope, null, openId = MutableStateFlow(null), foreground = front, makeTransport = { server })
+        sessions.session(a.id)!!
         // No chat on screen: no link, as ever.
-        delay(1_500)
-        assertEquals(0, daemon.streams.get())
+        assertNull(withTimeoutOrNull(1_500) { openings.receive() })
         // Its chat shows: the link runs, asking for the server's event stream.
         sessions.chatShown(a.id)
-        withTimeout(10_000) { while (daemon.streams.get() == 0) delay(20) }
+        val first = withTimeout(10_000) { openings.receive() }
+        assertTrue(first.isActive)
         // The app leaves the front: it stops.
         front.value = false
-        val background = quiet()
+        stopped(first)
         // Back in front, the chat still showing: it runs again. The chat gone: it stops.
         front.value = true
-        withTimeout(10_000) { while (daemon.streams.get() == background) delay(20) }
+        val resumed = withTimeout(10_000) { openings.receive() }
+        assertTrue(resumed.isActive)
         sessions.chatHidden(a.id)
-        quiet()
+        stopped(resumed)
     }
 }
