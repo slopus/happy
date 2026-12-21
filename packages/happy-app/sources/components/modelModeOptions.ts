@@ -92,7 +92,11 @@ export function getClaudeModelModes(): ModelMode[] {
 }
 
 
+// Compatibility fallback for screens without a machine/account connection.
+// Connection-scoped selectors must pass the native catalog instead of treating
+// this list as the source of truth.
 const CODEX_CURRENT_MODELS: ModelMode[] = [
+    { key: 'gpt-6.3-astra', name: 'gpt-6.3-astra', description: null },
     { key: 'gpt-6-astra', name: 'gpt-6-astra', description: null },
     { key: 'gpt-6.1-sol', name: 'gpt-6.1-sol', description: null },
     { key: 'gpt-6-sol', name: 'gpt-6-sol', description: null },

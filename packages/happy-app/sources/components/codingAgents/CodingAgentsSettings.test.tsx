@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn(),
     reconcile: vi.fn(),
     online: true,
+    codexAccounts: { loading: false, error: null, bindings: [] } as any,
+    codexCatalog: { catalog: null, loading: false, error: false, refresh: vi.fn() } as any,
+    codexCatalogArgs: null as any,
 }));
 
 vi.mock('react-native', () => ({
@@ -57,12 +60,21 @@ vi.mock('@/hooks/useNewSessionDraft', () => ({
         { getState: () => ({ reconcileCodexDefaults: mocks.reconcile }) },
     ),
 }));
+vi.mock('@/hooks/useCodexAccounts', () => ({
+    useCodexAccounts: () => mocks.codexAccounts,
+}));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: (args: any) => {
+        mocks.codexCatalogArgs = args;
+        return mocks.codexCatalog;
+    },
+}));
 vi.mock('@/text', () => ({ getCurrentLanguage: () => 'zh-Hans', t: (key: string) => key }));
 vi.mock('@/sync/storage', async () => {
     const ReactModule = await import('react');
     const machines = [
-        { id: 'm1', metadata: { displayName: 'Mac', cliAvailability: { codex: true, claude: true } } },
-        { id: 'm2', metadata: { displayName: 'Mac Mini', cliAvailability: { codex: true } } },
+        { id: 'm1', metadata: { displayName: 'Mac', host: 'mac', homeDir: '/Users/test', codexModelCatalog: 1, cliAvailability: { codex: true, claude: true } } },
+        { id: 'm2', metadata: { displayName: 'Mac Mini', host: 'mac-mini', homeDir: '/Users/test', codexModelCatalog: 1, cliAvailability: { codex: true } } },
     ];
     return {
         useAllMachines: () => machines,
@@ -106,6 +118,9 @@ beforeEach(() => {
     mocks.configured = {};
     mocks.overrides = {};
     mocks.online = true;
+    mocks.codexAccounts = { loading: false, error: null, bindings: [] };
+    mocks.codexCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn() };
+    mocks.codexCatalogArgs = null;
     vi.clearAllMocks();
     mocks.inspect.mockResolvedValue({ agents: [agent], checkedAt: 1 });
 });
@@ -192,6 +207,60 @@ describe('coding agent settings (unified Master-Detail)', () => {
         act(() => resetButton.props.onPress());
         expect(mocks.overrides).toEqual({});
 
+        act(() => renderer.unmount());
+    });
+
+    it('uses the selected machine native Codex catalog for model defaults', async () => {
+        mocks.codexCatalog.catalog = {
+            source: 'codex-native',
+            observedAt: 1700000000000,
+            models: [{
+                code: 'gpt-6.3-astra',
+                value: 'GPT-6.3-Astra',
+                description: 'Latest native model',
+                supportedEffortLevels: ['low', 'ultra'],
+            }],
+        };
+        mocks.codexCatalog.fresh = true;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+
+        expect(mocks.codexCatalogArgs).toMatchObject({
+            machineId: 'm1',
+            directory: '/Users/test',
+            accountScopeKey: null,
+            expectedCodexAccountProfileId: null,
+            enabled: true,
+        });
+
+        const modelTrigger = findHostByTestID(renderer.root, 'agent-default-select-codex-modelMode');
+        act(() => modelTrigger.props.onPress());
+        expect(findHostByTestID(renderer.root, 'agent-default-option-codex-modelMode-gpt-6.3-astra')).toBeDefined();
+        expect(renderer.root.findAllByType('Text').some((node: any) => node.props.children === 'GPT-6.3-Astra')).toBe(true);
+        act(() => renderer.unmount());
+    });
+
+    it('falls back to the code default when a saved Codex model disappears from a fresh catalog', async () => {
+        mocks.overrides = { codex: { modelMode: 'removed-model', effortLevel: 'ultra' } };
+        mocks.codexCatalog = {
+            catalog: {
+                source: 'codex-native',
+                observedAt: 1700000000000,
+                models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3-Astra', supportedEffortLevels: ['low'] }],
+            },
+            loading: false,
+            error: false,
+            fresh: true,
+            refresh: vi.fn(),
+        };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+
+        const modelTrigger = findHostByTestID(renderer.root, 'agent-default-select-codex-modelMode');
+        const effortTrigger = findHostByTestID(renderer.root, 'agent-default-select-codex-effortLevel');
+        expect(modelTrigger.props.accessibilityLabel).toContain('agentDefaults.defaultValue');
+        expect(effortTrigger.props.accessibilityLabel).toContain('agentDefaults.defaultValue');
+        expect(renderer.root.findAllByProps({ testID: 'agent-default-option-codex-modelMode-removed-model' })).toHaveLength(0);
         act(() => renderer.unmount());
     });
 

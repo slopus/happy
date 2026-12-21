@@ -70,6 +70,7 @@ describe('modelModeOptions', () => {
     it('builds codex model fallbacks', () => {
         const models = getCodexModelModes();
         expect(models.map((model) => model.key)).toEqual([
+            'gpt-6.3-astra',
             'gpt-6-astra',
             'gpt-6.1-sol',
             'gpt-6-sol',
@@ -82,8 +83,8 @@ describe('modelModeOptions', () => {
             'gpt-5.4-mini',
             'gpt-5.3-codex-spark',
         ]);
-        expect(models[0].name).toBe('gpt-6-astra');
-        expect(models[1].name).toBe('gpt-6.1-sol');
+        expect(models[0].name).toBe('gpt-6.3-astra');
+        expect(models[1].name).toBe('gpt-6-astra');
     });
 
     it('preserves the connection catalog without injecting unsupported newer models', () => {

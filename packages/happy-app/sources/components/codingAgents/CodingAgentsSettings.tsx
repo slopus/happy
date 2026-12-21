@@ -10,6 +10,9 @@ import { layout } from '@/components/layout';
 import { SettingsScopeBar } from '@/components/settings/SettingsScopeBar';
 import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { Typography } from '@/constants/Typography';
+import { mapMetadataOptions } from '@/components/modelModeOptions';
+import { useCodexAccounts } from '@/hooks/useCodexAccounts';
+import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useNewSessionDraft } from '@/hooks/useNewSessionDraft';
 import {
     setAgentDefaultOverride,
@@ -18,6 +21,7 @@ import {
     type AgentKey,
 } from '@/sync/agentDefaults';
 import { storage, useAllMachines, useSettingMutable } from '@/sync/storage';
+import type { Metadata } from '@/sync/storageTypes';
 import { getCurrentLanguage, t } from '@/text';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { AgentDefaultsFields, clearSingleAgentOverrides, hasAnyAgentOverride } from './AgentDefaultsFields';
@@ -92,6 +96,44 @@ export default function CodingAgentsSettings() {
     const machine = machines.find((item) => item.id === machineId);
     const online = !!machine && isMachineOnline(machine);
 
+    // Model defaults are scoped to the selected machine and Codex account. The
+    // daemon's native model/list is the source of truth whenever it advertises
+    // the catalog RPC. Static options remain a disconnected/older-daemon fallback.
+    const codexAccounts = useCodexAccounts();
+    const codexAccountProfileId = codexAccounts.loading || codexAccounts.error
+        ? undefined
+        : codexAccounts.bindings.find((binding) => binding.machineId === machineId)?.profileId ?? null;
+    const codexCatalog = useCodexModelCatalog({
+        machineId: machineId || null,
+        directory: machine?.metadata?.homeDir ?? null,
+        accountScopeKey: codexAccountProfileId ?? null,
+        expectedCodexAccountProfileId: codexAccountProfileId,
+        enabled: selectedAgentId === 'codex'
+            && online
+            && !codexAccounts.loading
+            && !codexAccounts.error
+            && machine?.metadata?.codexModelCatalog === 1
+            && Boolean(machine?.metadata?.homeDir),
+        cacheEnabled: selectedAgentId === 'codex'
+            && !codexAccounts.loading
+            && !codexAccounts.error
+            && Boolean(machine?.metadata?.homeDir),
+    });
+    const liveCodexModelOptions = React.useMemo(
+        () => codexCatalog.catalog ? mapMetadataOptions(codexCatalog.catalog.models) : null,
+        [codexCatalog.catalog],
+    );
+    const liveCodexMetadata = React.useMemo<Metadata | null>(() => {
+        if (!codexCatalog.catalog) return null;
+        return {
+            host: machine?.metadata?.host ?? '',
+            path: machine?.metadata?.homeDir ?? '',
+            flavor: 'codex',
+            models: codexCatalog.catalog.models,
+            modelsUpdatedAt: codexCatalog.catalog.observedAt,
+        };
+    }, [codexCatalog.catalog, machine?.metadata?.host, machine?.metadata?.homeDir]);
+
     const [configured, setConfigured] = useSettingMutable('codingAgentMachines');
     const [agentDefaultOverrides, setAgentDefaultOverrides] = useSettingMutable('agentDefaultOverrides');
 
@@ -124,6 +166,7 @@ export default function CodingAgentsSettings() {
                         ? [...items.filter((item) => item.id !== id), ...result.agents.filter((item) => item.id === id)]
                         : result.agents
                 ));
+                if (id === 'codex') void codexCatalog.refresh().catch(() => {});
             }
         } catch {
             if (current === generation.current) {
@@ -185,6 +228,7 @@ export default function CodingAgentsSettings() {
             setObservations((items) => items.map((item) => (
                 item.id === agent.id ? (result.agent ?? { ...item, updateToken: undefined }) : item
             )));
+            if (agent.id === 'codex' && result.success) void codexCatalog.refresh().catch(() => {});
         } catch {
             if (current === generation.current) {
                 setRowNotices((items) => ({ ...items, [agent.id]: t('codingAgents.failed') }));
@@ -540,6 +584,9 @@ export default function CodingAgentsSettings() {
                                 agent={selectedAgentId}
                                 overrides={agentDefaultOverrides}
                                 onUpdateOverride={updateOverride}
+                                modelOptions={selectedAgentId === 'codex' ? liveCodexModelOptions : undefined}
+                                modelMetadata={selectedAgentId === 'codex' ? liveCodexMetadata : undefined}
+                                modelCatalogFresh={selectedAgentId === 'codex' ? codexCatalog.fresh : undefined}
                             />
                         </View>
                     </View>

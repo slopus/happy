@@ -694,6 +694,7 @@ export const TaskEditor = React.memo(function TaskEditor({
         accountScopeKey: pinnedCodexProfile ?? null,
         expectedCodexAccountProfileId: usingPinnedTaskProfile ? (task?.config?.codexAccountProfileId ?? null) : undefined,
         enabled: liveCodexCatalogEnabled,
+        cacheEnabled: draft.agent === 'codex' && codexAccountReady && Boolean(catalogDirectory),
     });
     const claudeCatalog = useClaudeModelCatalog({
         machineId: draft.machineId || null,
@@ -728,7 +729,15 @@ export const TaskEditor = React.memo(function TaskEditor({
             .filter(model => model.key !== 'default')
             .map(model => ({ key: model.key, name: model.name })),
     ];
-    const effortModelKey = draft.model || (draft.agent === 'claude' ? 'default' : '');
+    const selectedCodexModelRemoved = draft.agent === 'codex'
+        && liveCodexCatalogEnabled
+        && codexCatalog.fresh
+        && Boolean(draft.model)
+        && Boolean(liveModels?.length)
+        && !liveModels?.some(model => model.code === draft.model);
+    const effectiveModel = selectedCodexModelRemoved ? '' : draft.model;
+    const effectiveEffort = selectedCodexModelRemoved ? '' : draft.effort;
+    const effortModelKey = effectiveModel || (draft.agent === 'claude' ? 'default' : '');
     const efforts = [
         { key: '', name: t('scheduledTasks.defaultModel') },
         ...getEffortLevelsForModel(draft.agent, effortModelKey, modelMetadata)
@@ -864,7 +873,12 @@ export const TaskEditor = React.memo(function TaskEditor({
                 : Date.now();
             const pinnedProfile = task?.config && !draft.resetBinding ? task.config.codexAccountProfileId : currentProfile;
             const prepared = prepareScheduleDraft(
-                { ...draft, codexAccountProfileId: draft.agent === 'codex' ? pinnedProfile : undefined },
+                {
+                    ...draft,
+                    model: effectiveModel,
+                    effort: effectiveEffort,
+                    codexAccountProfileId: draft.agent === 'codex' ? pinnedProfile : undefined,
+                },
                 effectiveNow,
                 task?.config ? { config: task.config, machineId: task.machineId, conversationSessionId: task.conversationSessionId } : undefined,
             );
@@ -1320,7 +1334,7 @@ export const TaskEditor = React.memo(function TaskEditor({
             />
             <Choice
                 title={t('scheduledTasks.model')}
-                value={draft.model}
+                value={effectiveModel}
                 options={models}
                 disabled={busy}
                 onChange={key => updateDraft(current => current.model === key ? current : { ...current, model: key, effort: '' })}
@@ -1346,7 +1360,7 @@ export const TaskEditor = React.memo(function TaskEditor({
             )}
             <Choice
                 title={t('scheduledTasks.effort')}
-                value={draft.effort}
+                value={effectiveEffort}
                 options={efforts}
                 disabled={busy}
                 onChange={key => update('effort', key)}

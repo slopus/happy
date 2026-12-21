@@ -2,10 +2,21 @@ import React from 'react';
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
 import TestRenderer, { act } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useCodexModelCatalog } from './useCodexModelCatalog';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
+const persistedValues = vi.hoisted(() => new Map<string, string>());
+vi.mock('@/persistence/deviceStorage', () => ({
+    MMKV: class {
+        getString(key: string) { return persistedValues.get(key); }
+        set(key: string, value: string) { persistedValues.set(key, value); }
+        delete(key: string) { persistedValues.delete(key); }
+    },
+}));
+vi.mock('@/auth/accountRuntime', () => ({ accountStorageId: (base: string) => base }));
 vi.mock('@/sync/ops', () => ({ machineGetCodexModelCatalog: mocks.read }));
+
+import { useCodexModelCatalog } from './useCodexModelCatalog';
+import { clearCodexModelCatalogCache, saveCodexModelCatalogCache } from '@/sync/codexModelCatalogPersistence';
 
 let renderer: any;
 let result: ReturnType<typeof useCodexModelCatalog>;
@@ -27,6 +38,7 @@ const catalog = (id: string) => ({
 
 beforeEach(() => {
     mocks.read.mockReset();
+    clearCodexModelCatalogCache();
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterEach(() => {
@@ -45,6 +57,7 @@ it('loads latest codex models, coalesces in-flight refresh, and refetches on exp
     expect(mocks.read).toHaveBeenCalledTimes(1);
     await act(async () => { first.resolve(catalog('gpt-6.2-sol')); await coalesced; });
     expect(result.loading).toBe(false);
+    expect(result.fresh).toBe(true);
     expect(result.catalog?.models[0].code).toBe('gpt-6.2-sol');
     await act(async () => { await result.refresh(); });
     expect(result.catalog?.models[0].code).toBe('gpt-6.3-astra');
@@ -83,6 +96,23 @@ it('keeps previous snapshot and flags error when refresh fails', async () => {
     expect(result.catalog?.models[0].code).toBe('gpt-6.3-astra');
     expect(result.loading).toBe(false);
     expect(result.error).toBe(true);
+});
+
+it('serves the persisted scope snapshot when the next native refresh is unavailable', async () => {
+    const cached = catalog('gpt-6.2-sol');
+    saveCodexModelCatalogCache({
+        machineId: 'mac',
+        directory: '/work',
+        accountScopeKey: null,
+        expectedCodexAccountProfileId: null,
+    }, cached);
+    mocks.read.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => {
+        renderer = TestRenderer.create(<Harness machineId="mac" directory="/work" expectedCodexAccountProfileId={null} enabled />);
+    });
+    expect(result.catalog?.models[0].code).toBe('gpt-6.2-sol');
+    expect(result.error).toBe(true);
+    expect(result.fresh).toBe(false);
 });
 
 it('distinguishes unconstrained (undefined) from pinned-native (null) expected profile scopes', async () => {

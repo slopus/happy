@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     windowWidth: 1280,
     efforts: [] as Array<{ key: string; name: string }>,
     fallbackMetadata: null as { models?: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null,
-    codexCatalog: { catalog: null as { source: 'codex-native' | 'codex-account'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
+    codexCatalog: { catalog: null as { source: 'codex-native' | 'codex-account'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, fresh: false, refresh: vi.fn() },
     claudeCatalog: { catalog: null as { source: 'claude-native'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
     codexCatalogArgs: null as Record<string, unknown> | null,
     claudeCatalogArgs: null as Record<string, unknown> | null,
@@ -103,7 +103,7 @@ beforeEach(() => {
     mocks.windowWidth = 1280;
     mocks.efforts = [];
     mocks.fallbackMetadata = null;
-    mocks.codexCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.codexCatalog = { catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn().mockResolvedValue(undefined) };
     mocks.claudeCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
     mocks.codexCatalogArgs = null;
     mocks.claudeCatalogArgs = null;
@@ -533,6 +533,7 @@ it('prefers live Codex model catalog over stale session history and supports man
             { code: 'gpt-6.2-sol', value: 'GPT-6.2-Sol', supportedEffortLevels: ['medium'] },
         ],
     };
+    mocks.codexCatalog.fresh = true;
 
     const renderer = await renderEditor({ task: task(), onClose: () => {} });
     expect(mocks.codexCatalogArgs).toMatchObject({ machineId: 'machine', directory: '/work', enabled: true });
@@ -546,6 +547,23 @@ it('prefers live Codex model catalog over stale session history and supports man
 
     await act(async () => { button(renderer, 'scheduled-task-refresh-models').props.onPress(); });
     expect(mocks.codexCatalog.refresh).toHaveBeenCalledOnce();
+});
+
+it('falls back to the machine default when a saved Codex model disappears from a fresh catalog', async () => {
+    mocks.codexCatalog.catalog = {
+        source: 'codex-native',
+        observedAt: 10,
+        models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3-Astra', supportedEffortLevels: ['low'] }],
+    };
+    mocks.codexCatalog.fresh = true;
+    const renderer = await renderEditor({ task: task({ model: 'removed-model', effort: 'high' }), onClose: () => {} });
+
+    expect(choice(renderer, 'scheduled-task-model').props.value).toBe('');
+    expect(choice(renderer, 'scheduled-task-effort').props.value).toBe('');
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    const savedConfig = mocks.save.mock.calls[0]?.[1] as { model?: string; effort?: string };
+    expect(savedConfig.model).toBeUndefined();
+    expect(savedConfig.effort).toBeUndefined();
 });
 
 it('falls back to cached Codex session models when the machine has not advertised live codex catalog support', async () => {
