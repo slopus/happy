@@ -1256,13 +1256,13 @@ internal fun GetHelpMenu(ink: Color) {
  * [end]'s controls; Material's 64 tall, 16 in from the edges.
  */
 @Composable
-internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.() -> Unit)?) {
+internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, opaque: Boolean = false, end: (@Composable RowScope.() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingClose != null || onBack != null) {
-            Box(Modifier.glass(CircleShape)) {
+            Box(Modifier.glass(CircleShape, opaque)) {
                 if (leadingClose != null) {
                     // A close of its own name records itself; an unnamed one is the generic close.
                     val close = if (leadingClose.control != null) leadingClose.onClick else ({ com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); leadingClose.onClick() })
@@ -1298,12 +1298,12 @@ internal fun CloudBarMenu(menu: List<CloudAction>, ink: Color) {
     }
 }
 
-/** iOS's glass under a bar control: the theme's surface see-through, with a light edge. */
+/** iOS's glass under a bar control: the theme's surface see-through, with a light edge; [opaque] where words scroll under it. */
 @Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
+internal fun Modifier.glass(shape: Shape, opaque: Boolean = false): Modifier {
     val colors = HappyTheme.colors
     return clip(shape)
-        .background(colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
+        .background(if (opaque) colors.surface else colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
         .border(hairline(), Color.White.copy(alpha = if (colors.dark) 0.12f else 0.6f), shape)
 }
 

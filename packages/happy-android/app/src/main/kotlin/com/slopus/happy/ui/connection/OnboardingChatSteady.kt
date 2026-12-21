@@ -292,7 +292,7 @@ internal fun SteadyChatPage(
             }
         }
         if (canGoBack) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { CloudBar(ink = ink, onBack = onBack, end = null) }
+            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { CloudBar(ink = ink, onBack = onBack, opaque = true, end = null) }
         }
     }
 }
