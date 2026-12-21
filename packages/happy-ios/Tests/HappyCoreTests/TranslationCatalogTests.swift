@@ -92,6 +92,19 @@ final class TranslationCatalogTests: XCTestCase {
         XCTAssertTrue(TranslationCatalog.catalog(for: "en") === TranslationCatalog.english, "decoded once")
     }
 
+    func testCountedMessagesUseTheNumberOfTheThingBeingNamed() {
+        let en = TranslationCatalog.english
+        XCTAssertEqual(en("native.genuiForm.tooLong", ["count": 1]), "At most 1 character")
+        XCTAssertEqual(en("native.monitor.activity", ["value": 1]), "1 second of activity")
+        let ru = TranslationCatalog.catalog(for: "ru")
+        XCTAssertEqual(ru("native.monitor.processes_2", ["total": 21]), "21 процесс")
+        XCTAssertEqual(ru("native.monitor.processes_2", ["total": 22]), "22 процесса")
+        let fr = TranslationCatalog.catalog(for: "fr")
+        XCTAssertEqual(fr("native.compute.agents", ["count": 1, "total": 4]), "Agents : 1 sur 4")
+        let zh = TranslationCatalog.catalog(for: "zh-Hans")
+        XCTAssertEqual(zh("native.chat.typing", ["names": "李", "names2": "2"]), "李和另外 2 人正在输入…")
+    }
+
     func testRussianCountsBeyondItsRule() {
         let ru = TranslationCatalog.catalog(for: "ru")
         // The exact counts first, then the language's CLDR forms: 21 is
