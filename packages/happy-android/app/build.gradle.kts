@@ -576,20 +576,26 @@ val callsCore: File = rootDir.resolve("../happy-calls-core")
 val callsCoreSkip = providers.gradleProperty("happy.callsCore").orNull == "skip"
 val cargoPath = listOfNotNull(System.getProperty("user.home") + "/.cargo/bin", System.getenv("PATH")).joinToString(":")
 
-/** `rustc -vV` on the PATH the core builds with, "none" without one: part of the core's cache key. */
-abstract class RustcVersion : ValueSource<String, RustcVersion.Params> {
-    interface Params : ValueSourceParameters { val path: Property<String> }
+/** Identify the toolchain on the build's PATH, including any rustup override in the crate. */
+abstract class CallsToolchain : ValueSource<String, CallsToolchain.Params> {
+    interface Params : ValueSourceParameters {
+        val path: Property<String>
+        val crate: DirectoryProperty
+    }
     @get:Inject abstract val exec: ExecOperations
 
-    override fun obtain(): String = runCatching {
+    private fun version(vararg command: String): String = runCatching {
         val out = ByteArrayOutputStream()
         exec.exec {
-            commandLine("rustc", "-vV")
+            workingDir = parameters.crate.get().asFile
+            commandLine(*command)
             environment("PATH", parameters.path.get())
             standardOutput = out
         }
         out.toString().trim()
     }.getOrDefault("none")
+
+    override fun obtain() = listOf(version("rustc", "-vV"), version("cargo", "-V"), version("cargo", "ndk", "--version")).joinToString("\n")
 }
 
 // The core takes minutes (fat LTO, three ABIs) and is the same for every checkout of the same
@@ -602,14 +608,28 @@ val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
     environment("BINDINGS", "0")
     environment("PATH", cargoPath)
     inputs.dir(callsCore.resolve("src")).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
+    inputs.files(fileTree(callsCore) {
+        include("Cargo.toml", "Cargo.lock", "build-android.sh", "build.rs", ".cargo/config", ".cargo/config.toml")
+    })
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Exec's environment is not a Gradle input. These can change which libraries we ship
+    // or the code inside them even with identical sources and tools.
+    for (key in listOf("ABIS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTC")) {
+        inputs.property(key, providers.environmentVariable(key).orElse(""))
+    }
+    inputs.property("profile", providers.environmentVariablesPrefixedBy("CARGO_PROFILE_RELEASE_"))
+    inputs.property("targetFlags", providers.environmentVariablesPrefixedBy("CARGO_TARGET_").map { it - "CARGO_TARGET_DIR" })
     inputs.property("ndk", libs.versions.android.ndk.get())
     if (!callsCoreSkip) {
         // Configure Exec directly. A doFirst action fingerprints this entire build script,
         // so even an unrelated change to the app's version invalidates the Rust cache.
-        environment("ANDROID_NDK_HOME", androidComponents.sdkComponents.ndkDirectory.get().asFile.path)
-        inputs.property("rustc", providers.of(RustcVersion::class) { parameters.path.set(cargoPath) })
+        val ndk = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        environment("ANDROID_NDK_HOME", ndk.path)
+        inputs.file(ndk.resolve("source.properties")).withPathSensitivity(PathSensitivity.NONE)
+        inputs.property("toolchain", providers.of(CallsToolchain::class) {
+            parameters.path.set(cargoPath)
+            parameters.crate.set(callsCore)
+        })
     }
     outputs.dir(callsCore.resolve("dist/android/jniLibs"))
     outputs.cacheIf { true }
