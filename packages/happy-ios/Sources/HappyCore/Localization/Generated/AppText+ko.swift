@@ -25,14 +25,14 @@ extension KoreanText {
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "safe yolo" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "yolo" }
     public var agentInput_codexPermissionMode_default: String { "기본 권한" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "codex 설정" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "내 Codex 설정을 사용합니다" }
     public var agentInput_codexPermissionMode_readOnly: String { "읽기 전용" }
     public var agentInput_codexPermissionMode_readOnlyDescription: String { "쓰기 없음" }
     public var agentInput_codexPermissionMode_safeYolo: String { "safe yolo" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "샌드박스, 권한 상승 가능" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "샌드박스에서 실행되며 추가 권한을 요청할 수 있습니다" }
     public var agentInput_codexPermissionMode_title: String { "CODEX 권한 모드" }
     public var agentInput_codexPermissionMode_yolo: String { "yolo" }
-    public var agentInput_codexPermissionMode_yoloDescription: String { "전체 액세스" }
+    public var agentInput_codexPermissionMode_yoloDescription: String { "전체 접근" }
     public func agentInput_context_detailContext(used: String, total: String) -> String {
         "컨텍스트 \(used) / \(total)"
     }
@@ -47,21 +47,21 @@ extension KoreanText {
     public var agentInput_geminiPermissionMode_badgeAutoEdit: String { "자동 편집" }
     public var agentInput_geminiPermissionMode_badgePlan: String { "계획" }
     public var agentInput_geminiPermissionMode_badgeYolo: String { "yolo" }
-    public var agentInput_geminiPermissionMode_default: String { "모든 도구 사용 전 확인" }
-    public var agentInput_geminiPermissionMode_plan: String { "읽기 전용, 계획 먼저" }
+    public var agentInput_geminiPermissionMode_default: String { "도구를 사용할 때마다 승인을 요청합니다" }
+    public var agentInput_geminiPermissionMode_plan: String { "읽기 전용으로 먼저 계획을 세웁니다" }
     public var agentInput_geminiPermissionMode_title: String { "GEMINI 권한 모드" }
-    public var agentInput_geminiPermissionMode_yolo: String { "묻지 않음, 전체 액세스" }
+    public var agentInput_geminiPermissionMode_yolo: String { "승인 요청 없이 전체 접근 허용" }
     public var agentInput_model_configureInCli: String { "CLI 설정에서 모델 구성" }
     public var agentInput_model_title: String { "모델" }
     public var agentInput_noMachinesAvailable: String { "머신 없음" }
-    public var agentInput_permissionMode_acceptEdits: String { "편집은 묻지 않음" }
+    public var agentInput_permissionMode_acceptEdits: String { "승인을 요청하지 않고 편집합니다" }
     public var agentInput_permissionMode_agyDefault: String { "agy 샌드박스" }
     public var agentInput_permissionMode_auto: String { "확실하지 않으면 확인" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "모든 편집 허용" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "yolo" }
     public var agentInput_permissionMode_badgePlanMode: String { "계획 모드" }
-    public var agentInput_permissionMode_bypassPermissions: String { "절대 묻지 않음" }
-    public var agentInput_permissionMode_default: String { "하네스 설정" }
+    public var agentInput_permissionMode_bypassPermissions: String { "승인을 전혀 요청하지 않습니다" }
+    public var agentInput_permissionMode_default: String { "하니스 설정을 사용합니다" }
     public var agentInput_permissionMode_dontAsk: String { "묻지 않음" }
     public var agentInput_permissionMode_openclawInert: String { "적용 안 됨" }
     public var agentInput_permissionMode_plan: String { "계획 먼저" }
@@ -1619,10 +1619,10 @@ extension KoreanText {
     public var native_subscriptions_endNow: String { "지금 서비스 종료" }
     public var native_subscriptions_retry: String { "갱신 다시 시도" }
     public func native_subscriptions_retryTerms(value: String) -> String {
-        "Happy가 다시 시도할 일정을 잡습니다. 성공하면 \(value)이(가) 이 서버의 Happy 크레딧에서 차감됩니다."
+        "Happy가 갱신을 다시 시도하도록 예약합니다. 갱신에 성공하면 이 서버의 Happy 크레딧에서 \(value)만큼 차감됩니다."
     }
     public func native_subscriptions_terms(value: String) -> String {
-        "청구에서 취소하기 전까지 Happy가 매월 이 서버의 Happy 크레딧에서 \(value)을(를) 차감합니다. 기본 대여 요금만 해당됩니다."
+        "‘청구’에서 취소할 때까지 Happy가 매월 이 서버의 Happy 크레딧에서 \(value)씩 차감합니다. 기본 대여 요금만 포함됩니다."
     }
     public var native_subscriptions_now: String { "지금 요금이 청구될 수 있습니다." }
     public func native_subscriptions_starts(value: String) -> String {
@@ -2184,7 +2184,7 @@ extension KoreanText {
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "ko"))분"
     }
-    public var native_agentVoice_back: String { "더 보기" }
+    public var native_agentVoice_back: String { "통화 시간 추가 예정" }
     public var native_agentVoice_about: String { "음성은 ElevenLabs를 사용하여 에이전트와 대화할 수 있도록 도와줍니다. 마이크는 통화 중에만 켜집니다." }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
         "음성 \(voiceHours)시간 받기"
@@ -2285,7 +2285,7 @@ extension KoreanText {
     public var native_backupRestore_showKey: String { "비밀 키 보기" }
     public var native_backupRestore_hideKey: String { "비밀 키 숨기기" }
     public var native_backupRestore_copyKey: String { "비밀 키 복사" }
-    public var native_backupRestore_linkFooter: String { "다른 휴대폰의 복원 화면에 표시된 코드를 스캔하면 해당 휴대폰이 이 계정에 로그인됩니다." }
+    public var native_backupRestore_linkFooter: String { "다른 휴대폰의 ‘계정 복원’ 화면에 표시된 QR 코드를 스캔하면 해당 휴대폰에서 이 계정에 로그인됩니다." }
     public var native_backupRestore_madeForComputer: String { "이 계정은 컴퓨터용으로 만들어져 컴퓨터에 있으므로 여기서 백업할 키가 없습니다." }
     public var native_backupRestore_copyID: String { "ID를 탭하여 복사하십시오." }
     public var native_backupRestore_username: String { "사용자 이름" }
@@ -3022,7 +3022,7 @@ extension KoreanText {
     public var native_composeTarget_offline_happyCLI: String { "이 컴퓨터의 Happy CLI가 오프라인입니다. 해당 컴퓨터에서 `happy daemon start`를 실행하거나 다른 컴퓨터를 선택하십시오." }
     public var native_composeTarget_machinesTitle_bot: String { "Happy Agent가 봇을 만드는 컴퓨터" }
     public var native_composeTarget_machinesTitle_task: String { "Happy Agent가 작업을 만드는 컴퓨터" }
-    public var native_computerSignIn_title: String { "컴퓨터 로그인" }
+    public var native_computerSignIn_title: String { "컴퓨터 로그인 승인" }
     public var native_computerSignIn_body: String { "컴퓨터에 같은 이모지 네 개가 표시되는지 확인하십시오." }
     public var native_computerSignIn_match: String { "일치합니다" }
     public var native_computerSignIn_noMatch: String { "일치하지 않습니다" }
@@ -3030,31 +3030,31 @@ extension KoreanText {
     public var native_computerSignIn_close: String { "닫기" }
     public var native_computerSignIn_done: String { "완료" }
     public var native_computerSignIn_emojiLabel: String { "확인용 이모지: " }
-    public var native_computerSignIn_approving: String { "컴퓨터에 로그인하는 중…" }
+    public var native_computerSignIn_approving: String { "컴퓨터 로그인을 승인하는 중…" }
     public var native_computerSignIn_doneTitle: String { "컴퓨터에서 마무리하십시오" }
     public func native_computerSignIn_doneBody(server: String) -> String {
         "이제 컴퓨터에서 \(server)에 로그인할 수 있습니다. 컴퓨터에서 계정을 확인하여 마무리하십시오."
     }
     public var native_computerSignIn_rejectedTitle: String { "로그인되지 않았습니다" }
     public var native_computerSignIn_rejected: String { "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다." }
-    public var native_computerSignIn_failedTitle: String { "컴퓨터에 로그인할 수 없습니다" }
+    public var native_computerSignIn_failedTitle: String { "컴퓨터 로그인을 승인할 수 없습니다" }
     public var native_computerSignIn_noServer: String { "이 휴대폰에서 컴퓨터가 참여할 Happy Cloud 서버를 연 다음 코드를 다시 스캔하십시오." }
     public var native_computerSignIn_failed_claimed: String { "다른 기기에서 이 코드를 먼저 스캔했습니다. 컴퓨터에 새 QR 코드를 표시하여 스캔하십시오." }
     public var native_computerSignIn_failed_expired: String { "코드가 만료되었습니다. 컴퓨터에 새 QR 코드를 표시하여 스캔하십시오." }
     public var native_computerSignIn_failed_cancelled: String { "컴퓨터에서 취소되었습니다. 다시 시도하려면 컴퓨터에 새 QR 코드를 표시하십시오." }
     public var native_computerSignIn_failed_notFound: String { "이 코드는 더 이상 사용할 수 없습니다. 컴퓨터에 새 QR 코드를 표시하여 스캔하십시오." }
-    public var native_computerSignIn_failed_invalid: String { "Happy가 컴퓨터에 로그인할 수 없었습니다. 컴퓨터에 새 QR 코드를 표시하고 다시 시도하십시오." }
+    public var native_computerSignIn_failed_invalid: String { "Happy에서 컴퓨터 로그인을 승인할 수 없습니다. 컴퓨터에 새 QR 코드를 표시하고 다시 시도하십시오." }
     public var native_computerSignIn_failed_unverified: String { "이 코드를 확인할 수 없어 로그인되지 않았습니다. 컴퓨터에 새 QR 코드를 표시하여 스캔하십시오." }
-    public var native_computerSignIn_failed_busy: String { "Happy가 지금은 컴퓨터에 로그인할 수 없습니다. 잠시 기다린 다음 컴퓨터에 새 QR 코드를 표시하여 스캔하십시오." }
+    public var native_computerSignIn_failed_busy: String { "지금은 Happy에서 컴퓨터 로그인을 승인할 수 없습니다. 잠시 후 컴퓨터에 새 QR 코드를 표시하고 스캔하십시오." }
     public var native_computerSignIn_failed_offline: String { "Happy가 연결할 수 없었습니다. 인터넷 연결을 확인한 다음 코드를 다시 스캔하십시오." }
     public func native_computerSignIn_failed_unauthorized(server: String) -> String {
         "이 휴대폰은 더 이상 \(server)에 로그인되어 있지 않습니다. 다시 로그인한 다음 코드를 스캔하십시오."
     }
-    public var native_computerSignIn_failed_alreadyApproved: String { "이 컴퓨터는 이미 다른 기기에서 로그인되었습니다." }
+    public var native_computerSignIn_failed_alreadyApproved: String { "다른 기기에서 이미 이 컴퓨터의 로그인을 승인했습니다." }
     public func native_computerSignIn_failed_forbidden(server: String) -> String {
-        "\(server)의 내 계정으로는 컴퓨터에 로그인할 수 없습니다. 서버의 소유자에게 문의하십시오."
+        "\(server)의 현재 계정에는 컴퓨터 로그인을 승인할 권한이 없습니다. 서버 소유자에게 문의하십시오."
     }
-    public var native_computerSignIn_failed_ineligible: String { "이 휴대폰의 로그인은 다른 기기에서 이루어졌으므로 다른 기기를 로그인시킬 수 없습니다. 컴퓨터에서 직접 로그인하십시오." }
+    public var native_computerSignIn_failed_ineligible: String { "이 휴대폰은 다른 기기를 통해 로그인했으므로 다른 기기의 로그인을 승인할 수 없습니다. 컴퓨터에서 직접 로그인하십시오." }
     public var native_computerSignIn_stepTitle: String { "컴퓨터에서 계속" }
     public var native_computerSignIn_stepTitleOptional: String { "컴퓨터 설정" }
     public func native_computerSignIn_stepBody(server: String) -> String {
@@ -3065,10 +3065,10 @@ extension KoreanText {
     }
     public var native_computerSignIn_text: String { "컴퓨터에서 happy.engineering에 접속해 Happy를 다운로드한 후 여십시오." }
     public var native_computerSignIn_text_2: String { "상단에서 Happy Cloud로 전환한 다음 무지개색 Continue mobile onboarding 버튼을 클릭하십시오." }
-    public var native_computerSignIn_text_3: String { "아래의 무지개색 Scan QR code 버튼을 탭하고 컴퓨터에 표시된 코드를 스캔하십시오." }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "아래의 무지개색 ‘\(scan)’ 버튼을 탭한 다음 컴퓨터에 표시된 QR 코드를 스캔하십시오."
+    }
     public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
-    public var native_computerSignIn_stepControls_2: String { "Scan QR code" }
-    public var native_computerSignIn_scan: String { "Scan QR code" }
     public var native_computerSignIn_notASignInCode: String { "컴퓨터의 로그인 코드가 아닙니다. 컴퓨터의 Happy에 표시된 QR 코드를 스캔하십시오." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "연결" }
@@ -3680,7 +3680,7 @@ extension KoreanText {
     public func native_invites_pendingCount(count: Int) -> String {
         "대기 중 \(TextNumber.format(count, "ko"))개"
     }
-    public var native_invites_revokeAction: String { "취소" }
+    public var native_invites_revokeAction: String { "초대 철회" }
     public var native_invites_pending: String { "대기 중" }
     public var native_invites_past: String { "지난 초대" }
     public var native_invites_none: String { "아직 초대가 없습니다" }
@@ -3689,10 +3689,10 @@ extension KoreanText {
     public var native_invites_notAllowed: String { "여기서는 사람을 초대할 수 없습니다" }
     public var native_invites_inviteLink: String { "초대 링크" }
     public var native_invites_resend: String { "이메일 다시 보내기" }
-    public var native_invites_revoke: String { "초대 취소" }
-    public var native_invites_revokeTitle: String { "이 초대를 취소하시겠습니까?" }
+    public var native_invites_revoke: String { "초대 철회" }
+    public var native_invites_revokeTitle: String { "이 초대를 철회하시겠습니까?" }
     public func native_invites_revokeMessage(email: String) -> String {
-        "\(email) 초대가 더 이상 작동하지 않습니다. 나중에 다시 초대할 수 있습니다."
+        "\(email) 주소로 보낸 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
     }
     public var native_invites_notSent: String { "전송되지 않음" }
     public var native_invites_notRevoked: String { "취소되지 않음" }
@@ -3963,7 +3963,7 @@ extension KoreanText {
     public var native_offer_failedTitle: String { "구입 실패" }
     public var native_offer_failedMessage: String { "App Store에서 구입을 완료하지 못했습니다. 다시 시도하십시오." }
     public var native_offer_unconfirmedTitle: String { "구입이 접수되었습니다" }
-    public var native_offer_unconfirmedMessage: String { "아직 확인하지 못했습니다. 다음에 Happy를 열 때 다시 시도합니다." }
+    public var native_offer_unconfirmedMessage: String { "구입이 접수되었지만 아직 확인이 끝나지 않았습니다. 다음에 Happy를 열 때 다시 확인합니다." }
     public var native_offer_restoredTitle: String { "구입이 복원되었습니다" }
     public var native_offer_nothingTitle: String { "복원할 항목 없음" }
     public var native_offer_nothingMessage: String { "이 Apple 계정에서 구독을 찾을 수 없습니다." }
@@ -4841,7 +4841,7 @@ extension KoreanText {
     public var native_serverSignIn_signsInAt: String { "로그인 위치" }
     public var native_serverSignIn_signOut: String { "로그아웃" }
     public var native_serverSignIn_signOutTitle: String { "이 서버에서 로그아웃하시겠습니까?" }
-    public var native_serverSignIn_signOutDetail: String { "이 휴대폰에서 서버와 로그인 정보가 삭제됩니다. 나중에 다시 로그인할 수 있습니다." }
+    public var native_serverSignIn_signOutDetail: String { "이 휴대폰에서 서버 정보와 로그인 정보가 삭제됩니다. 나중에 다시 로그인할 수 있습니다." }
     public var native_serverSignIn_needsSignIn: String { "다시 로그인" }
     public func native_serverSignIn_signedOutTitle(server: String) -> String {
         "\(server)에서 로그아웃됨"
@@ -5683,7 +5683,7 @@ extension KoreanText {
         "스페이스 · v\(TextNumber.format(number, "ko")) 열기"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "이 초대는 다른 이메일 주소로 전송되었습니다. 해당 이메일로 로그인하여 참여하십시오." }
-    public var native_invites_revokeLinkMessage: String { "링크가 더 이상 작동하지 않습니다. 나중에 다시 초대할 수 있습니다." }
+    public var native_invites_revokeLinkMessage: String { "초대 링크가 무효가 됩니다. 나중에 다시 초대할 수 있습니다." }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.korean(count, other: "\(TextNumber.format(count, "ko"))명")
     }
@@ -5871,18 +5871,14 @@ extension KoreanText {
     public var native_agentDefaults_auto: String { "자동" }
     public var native_agentDefaults_asksWhenUnsure: String { "불확실할 때 질문" }
     public var native_agentDefaults_edits: String { "편집" }
-    public var native_agentDefaults_editsNoAsking: String { "질문 없이 편집" }
     public var native_agentDefaults_plan: String { "계획" }
     public var native_agentDefaults_planFirst: String { "먼저 계획" }
-    public var native_agentDefaults_neverAsks: String { "질문하지 않음" }
     public var native_agentDefaults_default: String { "기본값" }
-    public var native_agentDefaults_harnessSetting: String { "하네스 설정" }
+    public var native_agentDefaults_harnessSetting: String { "하니스 설정을 사용합니다" }
     public var native_agentDefaults_workspace: String { "워크스페이스" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "샌드박스, 권한 상승 가능" }
     public var native_agentDefaults_read: String { "읽기" }
     public var native_agentDefaults_noWrites: String { "쓰기 없음" }
     public var native_agentDefaults_fullAccess: String { "전체 접근" }
-    public var native_agentDefaults_codexSetting: String { "codex 설정" }
     public var native_agentDefaults_notApplied: String { "적용되지 않음" }
     public var native_agentDefaults_agySandbox: String { "agy 샌드박스" }
     public var native_agentDefaults_mostCapable: String { "가장 강력함" }

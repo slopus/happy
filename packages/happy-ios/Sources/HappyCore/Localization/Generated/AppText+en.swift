@@ -25,11 +25,11 @@ extension EnglishText {
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "safe yolo" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "yolo" }
     public var agentInput_codexPermissionMode_default: String { "default permissions" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "codex setting" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "Uses your Codex settings" }
     public var agentInput_codexPermissionMode_readOnly: String { "read-only" }
     public var agentInput_codexPermissionMode_readOnlyDescription: String { "no writes" }
     public var agentInput_codexPermissionMode_safeYolo: String { "safe yolo" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "sandboxed, can escalate" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "Runs in a sandbox and can request more access" }
     public var agentInput_codexPermissionMode_title: String { "CODEX PERMISSION MODE" }
     public var agentInput_codexPermissionMode_yolo: String { "yolo" }
     public var agentInput_codexPermissionMode_yoloDescription: String { "full access" }
@@ -54,13 +54,13 @@ extension EnglishText {
     public var agentInput_model_configureInCli: String { "Configure models in CLI settings" }
     public var agentInput_model_title: String { "MODEL" }
     public var agentInput_noMachinesAvailable: String { "No machines" }
-    public var agentInput_permissionMode_acceptEdits: String { "edits, no asking" }
+    public var agentInput_permissionMode_acceptEdits: String { "Edits without asking" }
     public var agentInput_permissionMode_agyDefault: String { "agy sandbox" }
     public var agentInput_permissionMode_auto: String { "asks when unsure" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "accept all edits" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "yolo" }
     public var agentInput_permissionMode_badgePlanMode: String { "plan mode" }
-    public var agentInput_permissionMode_bypassPermissions: String { "never asks" }
+    public var agentInput_permissionMode_bypassPermissions: String { "Never asks for approval" }
     public var agentInput_permissionMode_default: String { "harness setting" }
     public var agentInput_permissionMode_dontAsk: String { "don't ask" }
     public var agentInput_permissionMode_openclawInert: String { "not applied" }
@@ -2184,7 +2184,7 @@ extension EnglishText {
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "en")) min"
     }
-    public var native_agentVoice_back: String { "More from" }
+    public var native_agentVoice_back: String { "More minutes available" }
     public var native_agentVoice_about: String { "Voice uses ElevenLabs to help you talk to your agents. The microphone is on only during a call." }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
         "Get \(voiceHours) hrs of voice"
@@ -2884,10 +2884,10 @@ extension EnglishText {
         Plural.english(days, one: ", valid for \(TextNumber.format(days, "en")) day", other: ", valid for \(TextNumber.format(days, "en")) days")
     }
     public func native_cloudOnboarding_cardBonus(amount: String) -> String {
-        "Get \(amount) free credit"
+        "Get \(amount) in free credit"
     }
     public func native_cloudOnboarding_cardBonus_2(valid: String) -> String {
-        "Add a card to claim\(valid). You won’t be charged now."
+        "Add a card to claim your credit\(valid). You won’t be charged now."
     }
     public var native_cloudOnboarding_addCard: String { "Add card" }
     public var native_cloudOnboarding_cardWaiting: String { "Finish in your browser. This page moves on by itself." }
@@ -3052,7 +3052,7 @@ extension EnglishText {
     }
     public var native_computerSignIn_failed_alreadyApproved: String { "This computer was already signed in by another device." }
     public func native_computerSignIn_failed_forbidden(server: String) -> String {
-        "Your account on \(server) isn’t allowed to sign in computers. Ask an owner of the server."
+        "Your account on \(server) can’t authorize a computer to sign in. Ask a server owner for help."
     }
     public var native_computerSignIn_failed_ineligible: String { "This phone’s sign-in came from another device, so it can’t sign in other devices. Sign in on your computer directly." }
     public var native_computerSignIn_stepTitle: String { "Continue on your computer" }
@@ -3065,10 +3065,10 @@ extension EnglishText {
     }
     public var native_computerSignIn_text: String { "Download Happy from happy.engineering on your computer and open it." }
     public var native_computerSignIn_text_2: String { "Switch to Happy Cloud at the top, then click the rainbow Continue mobile onboarding button." }
-    public var native_computerSignIn_text_3: String { "Tap the rainbow Scan QR code button below and scan the code your computer shows." }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "Tap the rainbow \(scan) button below and scan the code your computer shows."
+    }
     public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
-    public var native_computerSignIn_stepControls_2: String { "Scan QR code" }
-    public var native_computerSignIn_scan: String { "Scan QR code" }
     public var native_computerSignIn_notASignInCode: String { "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Connection" }
@@ -3963,7 +3963,7 @@ extension EnglishText {
     public var native_offer_failedTitle: String { "Purchase failed" }
     public var native_offer_failedMessage: String { "The App Store couldn’t complete it. Please try again." }
     public var native_offer_unconfirmedTitle: String { "Purchase received" }
-    public var native_offer_unconfirmedMessage: String { "We couldn’t confirm it yet. It’s tried again next time you open Happy." }
+    public var native_offer_unconfirmedMessage: String { "We couldn’t confirm your purchase yet. We’ll check again the next time you open Happy." }
     public var native_offer_restoredTitle: String { "Purchases restored" }
     public var native_offer_nothingTitle: String { "Nothing to restore" }
     public var native_offer_nothingMessage: String { "No subscription was found for this Apple Account." }
@@ -4893,7 +4893,7 @@ extension EnglishText {
         "Sign out of \(name)? Its data is removed from this phone. Make sure you have backed up its secret key!"
     }
     public func native_accountSwitcher_signOutMadeForComputer(name: String) -> String {
-        "Sign out of \(name)? Its key is only on this phone, so once you sign out no phone can open this account again."
+        "Sign out of \(name)? This phone holds the only account key. If you sign out, you won’t be able to open this account again on any phone."
     }
     public var native_accountSwitcher_switchFailed: String { "Couldn’t switch accounts. Try again." }
     public var native_accountSwitcher_signOutFailed: String { "Couldn’t sign out of that account. Try again." }
@@ -5871,18 +5871,14 @@ extension EnglishText {
     public var native_agentDefaults_auto: String { "Auto" }
     public var native_agentDefaults_asksWhenUnsure: String { "asks when unsure" }
     public var native_agentDefaults_edits: String { "Edits" }
-    public var native_agentDefaults_editsNoAsking: String { "edits, no asking" }
     public var native_agentDefaults_plan: String { "Plan" }
     public var native_agentDefaults_planFirst: String { "plan first" }
-    public var native_agentDefaults_neverAsks: String { "never asks" }
     public var native_agentDefaults_default: String { "Default" }
     public var native_agentDefaults_harnessSetting: String { "harness setting" }
     public var native_agentDefaults_workspace: String { "Workspace" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "sandboxed, can escalate" }
     public var native_agentDefaults_read: String { "Read" }
     public var native_agentDefaults_noWrites: String { "no writes" }
     public var native_agentDefaults_fullAccess: String { "full access" }
-    public var native_agentDefaults_codexSetting: String { "codex setting" }
     public var native_agentDefaults_notApplied: String { "not applied" }
     public var native_agentDefaults_agySandbox: String { "agy sandbox" }
     public var native_agentDefaults_mostCapable: String { "most capable" }

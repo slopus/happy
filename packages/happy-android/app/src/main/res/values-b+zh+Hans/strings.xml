@@ -433,13 +433,13 @@
 
     <string name="agent_input_permission_mode_title">权限模式</string>
     <string name="agent_input_permission_mode_auto">自行判断，不确定时询问</string>
-    <string name="agent_input_permission_mode_default">默认</string>
-    <string name="agent_input_permission_mode_agy_default">agy 沙箱，不询问</string>
+    <string name="agent_input_permission_mode_default">使用 Harness 设置</string>
+    <string name="agent_input_permission_mode_agy_default">agy 沙箱</string>
     <string name="agent_input_permission_mode_openclaw_inert">openclaw 不使用此设置</string>
-    <string name="agent_input_permission_mode_accept_edits">接受编辑</string>
-    <string name="agent_input_permission_mode_plan">计划模式</string>
+    <string name="agent_input_permission_mode_accept_edits">编辑时无需确认</string>
+    <string name="agent_input_permission_mode_plan">先制定计划</string>
     <string name="agent_input_permission_mode_dont_ask">不再询问</string>
-    <string name="agent_input_permission_mode_bypass_permissions">Yolo 模式</string>
+    <string name="agent_input_permission_mode_bypass_permissions">从不请求批准</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">接受所有编辑</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">绕过所有权限</string>
     <string name="agent_input_permission_mode_badge_plan_mode">计划模式</string>
@@ -451,15 +451,15 @@
     <string name="agent_input_model_configure_in_cli">在 CLI 设置中配置模型</string>
     <string name="agent_input_effort_title">工作量</string>
     <string name="agent_input_codex_permission_mode_title">CODEX 权限模式</string>
-    <string name="agent_input_codex_permission_mode_default">CLI 设置</string>
+    <string name="agent_input_codex_permission_mode_default">默认权限</string>
     <string name="agent_input_codex_permission_mode_read_only">只读模式</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">安全 YOLO</string>
     <string name="agent_input_codex_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_codex_permission_mode_default_description">不受信任的命令前询问</string>
+    <string name="agent_input_codex_permission_mode_default_description">使用你的 Codex 设置</string>
     <string name="agent_input_codex_permission_mode_auto_description">自行判断，不确定时询问</string>
     <string name="agent_input_codex_permission_mode_read_only_description">禁止写入</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">无需确认，工作区沙盒</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">无需确认，完全访问</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">在沙盒中运行，可申请更多权限</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">完全访问权限</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">只读模式</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">安全 YOLO</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">YOLO</string>
@@ -472,10 +472,10 @@
     <string name="agent_input_codex_model_gpt5_medium">GPT-5 中</string>
     <string name="agent_input_codex_model_gpt5_high">GPT-5 高</string>
     <string name="agent_input_gemini_permission_mode_title">GEMINI 权限模式</string>
-    <string name="agent_input_gemini_permission_mode_default">默认</string>
-    <string name="agent_input_gemini_permission_mode_auto_edit">自动编辑</string>
-    <string name="agent_input_gemini_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_gemini_permission_mode_plan">计划</string>
+    <string name="agent_input_gemini_permission_mode_default">每次使用工具前都询问</string>
+    <string name="agent_input_gemini_permission_mode_auto_edit">允许编辑文件</string>
+    <string name="agent_input_gemini_permission_mode_yolo">无需确认，拥有完全访问权限</string>
+    <string name="agent_input_gemini_permission_mode_plan">只读，先制定计划</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">自动编辑</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">YOLO</string>
     <string name="agent_input_gemini_permission_mode_badge_plan">计划</string>
@@ -888,7 +888,7 @@
 
     <string name="machine_launch_new_session_in_directory">在目录中启动新会话</string>
     <string name="machine_offline_unable_to_spawn">设备离线时无法启动</string>
-    <string name="machine_offline_help">• 确保您的计算机在线\n• 运行 `happy daemon status` 进行诊断\n• 您是否在运行最新的 CLI 版本？请使用 `npm install -g happy@latest` 升级</string>
+    <string name="machine_offline_help">• 在电脑上运行 `happy daemon start`\n• 确保电脑已联网\n• 运行 `happy daemon status` 进行诊断\n• CLI 是最新版本吗？运行 `npm install -g happy@latest` 即可升级</string>
     <string name="machine_daemon">守护进程</string>
     <string name="machine_status">状态</string>
     <string name="machine_stop_daemon">停止守护进程</string>

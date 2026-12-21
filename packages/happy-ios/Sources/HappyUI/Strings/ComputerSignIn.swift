@@ -3,8 +3,7 @@ import HappyCore
 extension Strings {
     /// Signing a computer in from this phone (`ComputerSignInViewController`)
     /// and onboarding's Continue on your computer
-    /// (`OnboardingComputerViewController`). English only, as the first
-    /// screen's are.
+    /// (`OnboardingComputerViewController`).
     enum ComputerSignIn {
         static var title: String { L.native_computerSignIn_title }
         static var body: String { L.native_computerSignIn_body }
@@ -72,10 +71,10 @@ extension Strings {
         static var steps: [String] { [
             L.native_computerSignIn_text,
             L.native_computerSignIn_text_2,
-            L.native_computerSignIn_text_3,
+            L.native_computerSignIn_text_3(scan: scan),
         ] }
-        static var stepControls: [String] { ["Happy Cloud", L.native_computerSignIn_stepControls, L.native_computerSignIn_stepControls_2] }
-        static var scan: String { L.native_computerSignIn_scan }
+        static var stepControls: [String] { ["Happy Cloud", L.native_computerSignIn_stepControls, scan] }
+        static var scan: String { Strings.Onboarding.scanButton }
         static var notASignInCode: String { L.native_computerSignIn_notASignInCode }
     }
 }

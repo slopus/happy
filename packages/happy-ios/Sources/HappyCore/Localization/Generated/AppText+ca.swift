@@ -20,19 +20,19 @@ extension CatalanText {
     public var agentInput_codexModel_gpt5Medium: String { "GPT-5 Medium" }
     public var agentInput_codexModel_gpt5Minimal: String { "GPT-5 Minimal" }
     public var agentInput_codexModel_title: String { "CODEX MODEL" }
-    public var agentInput_codexPermissionMode_autoDescription: String { "decideix pel seu compte, pregunta si dubta" }
-    public var agentInput_codexPermissionMode_badgeReadOnly: String { "Read Only Mode" }
+    public var agentInput_codexPermissionMode_autoDescription: String { "Pregunta si té dubtes" }
+    public var agentInput_codexPermissionMode_badgeReadOnly: String { "Només lectura" }
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "Safe YOLO" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "YOLO" }
-    public var agentInput_codexPermissionMode_default: String { "Configuració del CLI" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "pregunta abans d'ordres no fiables" }
-    public var agentInput_codexPermissionMode_readOnly: String { "Read Only Mode" }
-    public var agentInput_codexPermissionMode_readOnlyDescription: String { "sense escriptura" }
+    public var agentInput_codexPermissionMode_default: String { "Permisos per defecte" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "Fa servir la teva configuració de Codex" }
+    public var agentInput_codexPermissionMode_readOnly: String { "Només lectura" }
+    public var agentInput_codexPermissionMode_readOnlyDescription: String { "No pot escriure fitxers" }
     public var agentInput_codexPermissionMode_safeYolo: String { "Safe YOLO" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "sense preguntes, sandbox de l'espai de treball" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "S’executa en un entorn aïllat i pot demanar més permisos" }
     public var agentInput_codexPermissionMode_title: String { "MODE DE PERMISOS CODEX" }
     public var agentInput_codexPermissionMode_yolo: String { "YOLO" }
-    public var agentInput_codexPermissionMode_yoloDescription: String { "sense preguntes, accés complet" }
+    public var agentInput_codexPermissionMode_yoloDescription: String { "Accés complet" }
     public func agentInput_context_detailContext(used: String, total: String) -> String {
         "\(used) / \(total) de context"
     }
@@ -43,28 +43,28 @@ extension CatalanText {
         "\(percent)% setmana"
     }
     public var agentInput_effort_title: String { "ESFORÇ" }
-    public var agentInput_geminiPermissionMode_autoEdit: String { "Edició automàtica" }
+    public var agentInput_geminiPermissionMode_autoEdit: String { "Accepta els canvis als fitxers" }
     public var agentInput_geminiPermissionMode_badgeAutoEdit: String { "Edició automàtica" }
     public var agentInput_geminiPermissionMode_badgePlan: String { "Planificació" }
     public var agentInput_geminiPermissionMode_badgeYolo: String { "YOLO" }
-    public var agentInput_geminiPermissionMode_default: String { "Per defecte" }
-    public var agentInput_geminiPermissionMode_plan: String { "Planificació" }
+    public var agentInput_geminiPermissionMode_default: String { "Demana permís abans de fer servir cada eina" }
+    public var agentInput_geminiPermissionMode_plan: String { "Només lectura, primer planifica" }
     public var agentInput_geminiPermissionMode_title: String { "MODE DE PERMISOS GEMINI" }
-    public var agentInput_geminiPermissionMode_yolo: String { "YOLO" }
+    public var agentInput_geminiPermissionMode_yolo: String { "Accés complet sense demanar permís" }
     public var agentInput_model_configureInCli: String { "Configura els models a la configuració del CLI" }
     public var agentInput_model_title: String { "MODEL" }
     public var agentInput_noMachinesAvailable: String { "Sense màquines" }
-    public var agentInput_permissionMode_acceptEdits: String { "Accepta edicions" }
-    public var agentInput_permissionMode_agyDefault: String { "sandbox d'agy, sense preguntes" }
-    public var agentInput_permissionMode_auto: String { "decideix pel seu compte, pregunta si dubta" }
+    public var agentInput_permissionMode_acceptEdits: String { "Edita sense preguntar" }
+    public var agentInput_permissionMode_agyDefault: String { "Entorn aïllat d’agy" }
+    public var agentInput_permissionMode_auto: String { "Pregunta si té dubtes" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "Accepta totes les edicions" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "Omet tots els permisos" }
     public var agentInput_permissionMode_badgePlanMode: String { "Mode de planificació" }
-    public var agentInput_permissionMode_bypassPermissions: String { "Mode Yolo" }
-    public var agentInput_permissionMode_default: String { "Per defecte" }
+    public var agentInput_permissionMode_bypassPermissions: String { "No demana mai aprovació" }
+    public var agentInput_permissionMode_default: String { "Fa servir la configuració de l’entorn d’execució" }
     public var agentInput_permissionMode_dontAsk: String { "No preguntis" }
-    public var agentInput_permissionMode_openclawInert: String { "no s'aplica a openclaw" }
-    public var agentInput_permissionMode_plan: String { "Mode de planificació" }
+    public var agentInput_permissionMode_openclawInert: String { "No s’aplica" }
+    public var agentInput_permissionMode_plan: String { "Primer planifica" }
     public var agentInput_permissionMode_title: String { "MODE DE PERMISOS" }
     public var agentInput_suggestion_fileLabel: String { "FITXER" }
     public var agentInput_suggestion_folderLabel: String { "CARPETA" }
@@ -127,8 +127,8 @@ extension CatalanText {
     public var cloudSettings_ownerMine: String { "Meus" }
     public var cloudSettings_ownerTeam: String { "Servidor" }
     public var cloudSettings_secrets: String { "Secrets" }
-    public var codex_permissions_stopAndExplain: String { "Atura, i explica què fer" }
-    public var codex_permissions_yesForSession: String { "Sí, i no preguntar per aquesta sessió" }
+    public var codex_permissions_stopAndExplain: String { "Atura i explica què cal fer" }
+    public var codex_permissions_yesForSession: String { "Sí, no m’ho tornis a preguntar durant aquesta sessió" }
     public var commandPalette_placeholder: String { "Escriu una comanda o cerca..." }
     public var common_authenticate: String { "Autentica" }
     public var common_back: String { "Enrere" }
@@ -151,7 +151,7 @@ extension CatalanText {
     public var common_ok: String { "D'acord" }
     public var common_optional: String { "Opcional" }
     public var common_rename: String { "Reanomena" }
-    public var common_reset: String { "Reinicia" }
+    public var common_reset: String { "Restableix" }
     public var common_retry: String { "Torna-ho a provar" }
     public var common_save: String { "Desa" }
     public var common_saveAs: String { "Desa com a" }
@@ -577,8 +577,8 @@ extension CatalanText {
     public var server_enterServerUrl: String { "Introdueix una URL del servidor" }
     public var server_failedToConnectToServer: String { "Ha fallat la connexió amb el servidor" }
     public var server_notValidHappyServer: String { "No és un servidor Happy vàlid" }
-    public var server_resetServerDefault: String { "Reiniciar el servidor per defecte?" }
-    public var server_resetToDefault: String { "Reinicia per defecte" }
+    public var server_resetServerDefault: String { "Vols tornar a fer servir el servidor per defecte?" }
+    public var server_resetToDefault: String { "Restableix el servidor per defecte" }
     public var server_selfHostFooter: String { "Per a servidors autoallotjats. Després de canviar-lo, tanca la sessió i torna-la a iniciar." }
     public var server_serverConfiguration: String { "Configuració del servidor" }
     public var server_serverReturnedError: String { "El servidor ha retornat un error" }
@@ -761,7 +761,7 @@ extension CatalanText {
     public var settingsAccount_linkNewDevice: String { "Enllaça un nou dispositiu" }
     public var settingsAccount_linkNewDeviceSubtitle: String { "Escaneja el codi QR per enllaçar el dispositiu" }
     public var settingsAccount_logout: String { "Tanca la sessió" }
-    public var settingsAccount_logoutConfirm: String { "Segur que vols tancar la sessió? Assegura't d'haver fet una còpia de seguretat de la teva clau secreta!" }
+    public var settingsAccount_logoutConfirm: String { "Vols tancar la sessió? Abans de continuar, comprova que tens una còpia de seguretat de la clau secreta." }
     public var settingsAccount_logoutSubtitle: String { "Tanca la sessió i esborra les dades locals" }
     public var settingsAccount_name: String { "Nom" }
     public var settingsAccount_notAvailable: String { "No disponible" }
@@ -1650,7 +1650,7 @@ extension CatalanText {
     public var native_accountKind_signOutCLITitle: String { "Vols tancar la sessió de Happy CLI?" }
     public var native_accountKind_deviceNeedsCLIAccount: String { "Aquest codi necessita un compte de Happy CLI. Primer afegeix-ne un en aquest telèfon." }
     public var native_accountKind_accountNotShareable: String { "Aquest compte es va crear per al teu ordinador i la seva clau no surt mai d'aquest telèfon. Només un compte de Happy CLI amb una clau secreta per desar es pot vincular a un altre dispositiu." }
-    public var native_accountKind_enterLinkMessage: String { "Enganxa l'enllaç de Happy CLI del teu ordinador o de Happy Agent." }
+    public var native_accountKind_enterLinkMessage: String { "Enganxa aquí l’enllaç que et dona Happy CLI a l’ordinador o el de Happy Agent." }
     public func native_accountKind_agentUnreachable(name: String) -> String {
         "No es pot accedir a \(name).\nComprova la connexió amb Happy Agent i torna a carregar."
     }
@@ -1692,7 +1692,7 @@ extension CatalanText {
     }
     public var native_chat_loadFailed: String { "No s’ha pogut carregar aquesta conversa" }
     public func native_terminalLink_connectTo(name: String) -> String {
-        "Vols connectar aquest terminal a \(name)?"
+        "Vols permetre que aquest terminal es connecti al compte \(name)?"
     }
     public var native_messageSelection_select: String { "Selecciona" }
     public var native_messageSelection_selectAll: String { "Selecciona-ho tot" }
@@ -2184,7 +2184,7 @@ extension CatalanText {
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "ca")) min"
     }
-    public var native_agentVoice_back: String { "Més de" }
+    public var native_agentVoice_back: String { "Més minuts disponibles" }
     public var native_agentVoice_about: String { "La veu fa servir ElevenLabs per ajudar-te a parlar amb els agents. El micròfon només està actiu durant una trucada." }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
         "Aconsegueix \(voiceHours) h de veu"
@@ -2285,7 +2285,7 @@ extension CatalanText {
     public var native_backupRestore_showKey: String { "Mostra la clau secreta" }
     public var native_backupRestore_hideKey: String { "Amaga la clau secreta" }
     public var native_backupRestore_copyKey: String { "Copia la clau secreta" }
-    public var native_backupRestore_linkFooter: String { "Escaneja el codi que mostra un altre telèfon a Restaura per iniciar-hi la sessió d’aquest compte." }
+    public var native_backupRestore_linkFooter: String { "Perquè l’altre telèfon pugui accedir a aquest compte, escaneja el codi que hi apareix a «Restaura»." }
     public var native_backupRestore_madeForComputer: String { "Aquest compte es va crear per a un ordinador i hi viu, així que aquí no hi ha cap clau de la qual fer còpia." }
     public var native_backupRestore_copyID: String { "Toca un ID per copiar-lo." }
     public var native_backupRestore_username: String { "Usuari" }
@@ -3065,10 +3065,10 @@ extension CatalanText {
     }
     public var native_computerSignIn_text: String { "Baixa Happy de happy.engineering a l’ordinador i obre’l." }
     public var native_computerSignIn_text_2: String { "Canvia a Happy Cloud a dalt de tot i fes clic al botó arc de Sant Martí Continua la configuració mòbil." }
-    public var native_computerSignIn_text_3: String { "Toca el botó arc de Sant Martí Escaneja el codi QR de sota i escaneja el codi que mostra l’ordinador." }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "Toca el botó multicolor «\(scan)» de sota i escaneja el codi que apareix a l’ordinador."
+    }
     public var native_computerSignIn_stepControls: String { "Continua la configuració mòbil" }
-    public var native_computerSignIn_stepControls_2: String { "Escaneja el codi QR" }
-    public var native_computerSignIn_scan: String { "Escaneja el codi QR" }
     public var native_computerSignIn_notASignInCode: String { "Aquest no és el codi d’inici de sessió del teu ordinador. Escaneja el codi QR que Happy mostra a l’ordinador." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Connexió" }
@@ -3692,7 +3692,7 @@ extension CatalanText {
     public var native_invites_revoke: String { "Revoca la invitació" }
     public var native_invites_revokeTitle: String { "Vols revocar aquesta invitació?" }
     public func native_invites_revokeMessage(email: String) -> String {
-        "La invitació per a \(email) deixa de funcionar. Pots tornar a convidar-ne la persona més endavant."
+        "La invitació enviada a \(email) deixarà de funcionar. Més endavant en podràs enviar una altra."
     }
     public var native_invites_notSent: String { "No s’ha enviat" }
     public var native_invites_notRevoked: String { "No s’ha revocat" }
@@ -3940,7 +3940,7 @@ extension CatalanText {
     public var native_newSessions_startFooter_defaultModel: String { "El model i l’esforç triats a sota." }
     public var native_newSessions_modelFooter_lastSession: String { "Segueix l’última sessió que has iniciat, amb el compte que vas triar per última vegada." }
     public var native_newSessions_modelFooter_defaultModel: String { "S’executa amb el compte que vas triar per última vegada en un xat." }
-    public var native_newSessions_accessFooter: String { "El que una sessió nova pot fer sense preguntar. Es desa al teu compte, així que et segueix entre dispositius." }
+    public var native_newSessions_accessFooter: String { "Defineix què pot fer una sessió nova sense demanar permís. Aquesta opció es desa al teu compte i s’aplica a tots els teus dispositius." }
     public var native_offer_restore: String { "Restaura les compres" }
     public var native_offer_manage: String { "Gestiona les subscripcions" }
     public var native_offer_subscribed: String { "Subscrit" }
@@ -3963,7 +3963,7 @@ extension CatalanText {
     public var native_offer_failedTitle: String { "La compra ha fallat" }
     public var native_offer_failedMessage: String { "L’App Store no l’ha pogut completar. Torna-ho a provar." }
     public var native_offer_unconfirmedTitle: String { "Compra rebuda" }
-    public var native_offer_unconfirmedMessage: String { "Encara no l’hem pogut confirmar. Es tornarà a provar la propera vegada que obris Happy." }
+    public var native_offer_unconfirmedMessage: String { "Hem rebut la teva compra, però encara no l’hem pogut confirmar. La comprovarem de nou la pròxima vegada que obris Happy." }
     public var native_offer_restoredTitle: String { "Compres restaurades" }
     public var native_offer_nothingTitle: String { "No hi ha res per restaurar" }
     public var native_offer_nothingMessage: String { "No s’ha trobat cap subscripció per a aquest compte d’Apple." }
@@ -4841,7 +4841,7 @@ extension CatalanText {
     public var native_serverSignIn_signsInAt: String { "Inicia la sessió a" }
     public var native_serverSignIn_signOut: String { "Tanca la sessió" }
     public var native_serverSignIn_signOutTitle: String { "Vols tancar la sessió d’aquest servidor?" }
-    public var native_serverSignIn_signOutDetail: String { "Aquest telèfon oblida el servidor i el teu inici de sessió. Pots tornar a iniciar la sessió més tard." }
+    public var native_serverSignIn_signOutDetail: String { "S’esborraran d’aquest telèfon l’adreça del servidor i les teves dades d’inici de sessió. Més endavant podràs tornar a iniciar la sessió." }
     public var native_serverSignIn_needsSignIn: String { "Torna a iniciar la sessió" }
     public func native_serverSignIn_signedOutTitle(server: String) -> String {
         "Sessió tancada a \(server)"
@@ -4890,10 +4890,10 @@ extension CatalanText {
     public var native_accountSwitcher_switcher: String { "Compte" }
     public var native_accountSwitcher_signOut: String { "Tanca la sessió" }
     public func native_accountSwitcher_signOutConfirm(name: String) -> String {
-        "Vols tancar la sessió de \(name)? Les seves dades se suprimeixen d’aquest telèfon. Assegura’t que has fet una còpia de seguretat de la clau secreta."
+        "Vols tancar la sessió de \(name)? Les dades del compte s’esborraran d’aquest telèfon. Abans de continuar, comprova que tens una còpia de seguretat de la clau secreta."
     }
     public func native_accountSwitcher_signOutMadeForComputer(name: String) -> String {
-        "Vols tancar la sessió de \(name)? La seva clau només és en aquest telèfon, així que en tancar la sessió cap telèfon no podrà tornar a obrir aquest compte."
+        "Vols tancar la sessió de \(name)? La clau d’aquest compte només es desa en aquest telèfon. Si tanques la sessió, no podràs tornar a accedir al compte des de cap telèfon."
     }
     public var native_accountSwitcher_switchFailed: String { "No s’ha pogut canviar de compte. Torna-ho a provar." }
     public var native_accountSwitcher_signOutFailed: String { "No s’ha pogut tancar la sessió d’aquest compte. Torna-ho a provar." }
@@ -5081,17 +5081,17 @@ extension CatalanText {
     public var native_spaces_published: String { "Publicat" }
     public var native_spaces_upstream: String { "Obre l’espai original" }
     public var native_spaces_publishPrompt: String { "Les persones amb accés veuran aquesta versió. En publicar, no es copiaran les dades de l’aplicació de la previsualització ni els permisos de Memòria." }
-    public var native_spaces_memoryAllow: String { "Permet l’escriptura" }
-    public var native_spaces_memoryRevoke: String { "Revoca l’escriptura" }
+    public var native_spaces_memoryAllow: String { "Permet els canvis" }
+    public var native_spaces_memoryRevoke: String { "Revoca el permís de modificació" }
     public var native_spaces_memoryUnavailable: String { "La Memòria no està disponible per a aquest espai." }
     public var native_spaces_memory: String { "Accés a la Memòria · Previsualització" }
     public var native_spaces_memory_2: String { "Accés a la Memòria · Publicat" }
     public var native_spaces_current: String { "Aquest espai pot llegir i canviar la Memòria del teu equip en nom teu." }
     public var native_spaces_current_2: String { "Aquest espai té permís d’escriptura, però la política de l’equip o la disponibilitat limiten ara l’accés." }
-    public var native_spaces_memoryPrompt: String { " Si revoques l’escriptura, es restableix l’accés de lectura normal on estigui permès. No es desfan els canvis anteriors." }
+    public var native_spaces_memoryPrompt: String { " Si revoques el permís de modificació, es restablirà l’accés de lectura habitual allà on estigui permès. Els canvis anteriors es conservaran." }
     public var native_spaces_memoryPrompt_2: String { "Aquest espai pot llegir la Memòria. El teu equip no et permet donar-li accés d’escriptura." }
-    public var native_spaces_warning: String { "Les escriptures de la previsualització canvien la Memòria real del teu equip." }
-    public var native_spaces_warning_2: String { "Les escriptures canvien la Memòria del teu equip." }
+    public var native_spaces_warning: String { "Els canvis que es facin a la previsualització afectaran la Memòria real del teu equip." }
+    public var native_spaces_warning_2: String { "Els canvis s’aplicaran a la Memòria del teu equip." }
     public var native_spaces_scope: String { "les previsualitzacions actuals i futures d’aquest espai" }
     public var native_spaces_scope_2: String { "les versions publicades actuals i futures d’aquest espai" }
     public func native_spaces_memoryPrompt_3(scope: String) -> String {
@@ -5869,22 +5869,18 @@ extension CatalanText {
     public var native_sessionReadiness_theMessageWasNot: String { "El missatge no s’ha enviat: aquesta sessió encara no ha acabat de sincronitzar-se. Torna-ho a provar." }
     public var native_accountDetails_otherDeviceOrStale: String { "Un altre dispositiu o un registre obsolet" }
     public var native_agentDefaults_auto: String { "Automàtic" }
-    public var native_agentDefaults_asksWhenUnsure: String { "pregunta si té dubtes" }
+    public var native_agentDefaults_asksWhenUnsure: String { "Pregunta si té dubtes" }
     public var native_agentDefaults_edits: String { "Edicions" }
-    public var native_agentDefaults_editsNoAsking: String { "edita sense preguntar" }
     public var native_agentDefaults_plan: String { "Pla" }
-    public var native_agentDefaults_planFirst: String { "primer planifica" }
-    public var native_agentDefaults_neverAsks: String { "no pregunta mai" }
+    public var native_agentDefaults_planFirst: String { "Primer planifica" }
     public var native_agentDefaults_default: String { "Per defecte" }
-    public var native_agentDefaults_harnessSetting: String { "configuració de l’entorn" }
+    public var native_agentDefaults_harnessSetting: String { "Fa servir la configuració de l’entorn d’execució" }
     public var native_agentDefaults_workspace: String { "Espai de treball" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "aïllat, pot escalar permisos" }
     public var native_agentDefaults_read: String { "Lectura" }
-    public var native_agentDefaults_noWrites: String { "sense escriptura" }
-    public var native_agentDefaults_fullAccess: String { "accés complet" }
-    public var native_agentDefaults_codexSetting: String { "configuració de codex" }
-    public var native_agentDefaults_notApplied: String { "no s’aplica" }
-    public var native_agentDefaults_agySandbox: String { "sandbox d’agy" }
+    public var native_agentDefaults_noWrites: String { "No pot escriure fitxers" }
+    public var native_agentDefaults_fullAccess: String { "Accés complet" }
+    public var native_agentDefaults_notApplied: String { "No s’aplica" }
+    public var native_agentDefaults_agySandbox: String { "Entorn aïllat d’agy" }
     public var native_agentDefaults_mostCapable: String { "el més capaç" }
     public var native_agentDefaults_latestMostCapable: String { "el més recent i capaç" }
     public var native_agentDefaults_defaultModel: String { "Model per defecte" }

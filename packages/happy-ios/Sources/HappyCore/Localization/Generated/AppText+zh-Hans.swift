@@ -24,15 +24,15 @@ extension SimplifiedChineseText {
     public var agentInput_codexPermissionMode_badgeReadOnly: String { "只读模式" }
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "安全 YOLO" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "YOLO" }
-    public var agentInput_codexPermissionMode_default: String { "CLI 设置" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "不受信任的命令前询问" }
+    public var agentInput_codexPermissionMode_default: String { "默认权限" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "使用你的 Codex 设置" }
     public var agentInput_codexPermissionMode_readOnly: String { "只读模式" }
     public var agentInput_codexPermissionMode_readOnlyDescription: String { "禁止写入" }
     public var agentInput_codexPermissionMode_safeYolo: String { "安全 YOLO" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "无需确认，工作区沙盒" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "在沙盒中运行，可申请更多权限" }
     public var agentInput_codexPermissionMode_title: String { "CODEX 权限模式" }
     public var agentInput_codexPermissionMode_yolo: String { "YOLO" }
-    public var agentInput_codexPermissionMode_yoloDescription: String { "无需确认，完全访问" }
+    public var agentInput_codexPermissionMode_yoloDescription: String { "完全访问权限" }
     public func agentInput_context_detailContext(used: String, total: String) -> String {
         "上下文 \(used) / \(total)"
     }
@@ -43,28 +43,28 @@ extension SimplifiedChineseText {
         "本周 \(percent)%"
     }
     public var agentInput_effort_title: String { "工作量" }
-    public var agentInput_geminiPermissionMode_autoEdit: String { "自动编辑" }
+    public var agentInput_geminiPermissionMode_autoEdit: String { "允许编辑文件" }
     public var agentInput_geminiPermissionMode_badgeAutoEdit: String { "自动编辑" }
     public var agentInput_geminiPermissionMode_badgePlan: String { "计划" }
     public var agentInput_geminiPermissionMode_badgeYolo: String { "YOLO" }
-    public var agentInput_geminiPermissionMode_default: String { "默认" }
-    public var agentInput_geminiPermissionMode_plan: String { "计划" }
+    public var agentInput_geminiPermissionMode_default: String { "每次使用工具前都询问" }
+    public var agentInput_geminiPermissionMode_plan: String { "只读，先制定计划" }
     public var agentInput_geminiPermissionMode_title: String { "GEMINI 权限模式" }
-    public var agentInput_geminiPermissionMode_yolo: String { "YOLO" }
+    public var agentInput_geminiPermissionMode_yolo: String { "无需确认，拥有完全访问权限" }
     public var agentInput_model_configureInCli: String { "在 CLI 设置中配置模型" }
     public var agentInput_model_title: String { "模型" }
     public var agentInput_noMachinesAvailable: String { "无设备" }
-    public var agentInput_permissionMode_acceptEdits: String { "接受编辑" }
-    public var agentInput_permissionMode_agyDefault: String { "agy 沙箱，不询问" }
+    public var agentInput_permissionMode_acceptEdits: String { "编辑时无需确认" }
+    public var agentInput_permissionMode_agyDefault: String { "agy 沙箱" }
     public var agentInput_permissionMode_auto: String { "自行判断，不确定时询问" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "接受所有编辑" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "绕过所有权限" }
     public var agentInput_permissionMode_badgePlanMode: String { "计划模式" }
-    public var agentInput_permissionMode_bypassPermissions: String { "Yolo 模式" }
-    public var agentInput_permissionMode_default: String { "默认" }
+    public var agentInput_permissionMode_bypassPermissions: String { "从不请求批准" }
+    public var agentInput_permissionMode_default: String { "使用 Harness 设置" }
     public var agentInput_permissionMode_dontAsk: String { "不再询问" }
     public var agentInput_permissionMode_openclawInert: String { "openclaw 不使用此设置" }
-    public var agentInput_permissionMode_plan: String { "计划模式" }
+    public var agentInput_permissionMode_plan: String { "先制定计划" }
     public var agentInput_permissionMode_title: String { "权限模式" }
     public var agentInput_suggestion_fileLabel: String { "文件" }
     public var agentInput_suggestion_folderLabel: String { "文件夹" }
@@ -423,7 +423,7 @@ extension SimplifiedChineseText {
     public var machine_machineId: String { "设备 ID" }
     public var machine_metadataVersion: String { "元数据版本" }
     public var machine_never: String { "从未" }
-    public var machine_offlineHelp: String { "• 确保您的计算机在线\n• 运行 `happy daemon status` 进行诊断\n• 您是否在运行最新的 CLI 版本？请使用 `npm install -g happy@latest` 升级" }
+    public var machine_offlineHelp: String { "• 在电脑上运行 `happy daemon start`\n• 确保电脑已联网\n• 运行 `happy daemon status` 进行诊断\n• CLI 是最新版本吗？运行 `npm install -g happy@latest` 即可升级" }
     public var machine_offlineUnableToSpawn: String { "设备离线时无法启动" }
     public var machine_platform: String { "平台" }
     public var machine_startedAt: String { "启动时间" }
@@ -2184,7 +2184,7 @@ extension SimplifiedChineseText {
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
     }
-    public var native_agentVoice_back: String { "更多来自" }
+    public var native_agentVoice_back: String { "下次补充通话时长" }
     public var native_agentVoice_about: String { "语音功能使用 ElevenLabs 帮助你与智能体对话。麦克风仅在通话期间开启。" }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
         "获取 \(voiceHours) 小时语音"
@@ -2285,7 +2285,7 @@ extension SimplifiedChineseText {
     public var native_backupRestore_showKey: String { "显示密钥" }
     public var native_backupRestore_hideKey: String { "隐藏密钥" }
     public var native_backupRestore_copyKey: String { "复制密钥" }
-    public var native_backupRestore_linkFooter: String { "扫描另一部手机在“恢复”下显示的代码，即可将其登录到此账户。" }
+    public var native_backupRestore_linkFooter: String { "扫描另一部手机上“恢复账户”页面显示的二维码，即可让那部手机登录此账户。" }
     public var native_backupRestore_madeForComputer: String { "此账户是为电脑创建的，存在于该电脑上，因此这里没有可备份的密钥。" }
     public var native_backupRestore_copyID: String { "轻点 ID 即可复制。" }
     public var native_backupRestore_username: String { "用户名" }
@@ -2294,7 +2294,7 @@ extension SimplifiedChineseText {
     public var native_billing_loadFailed: String { "无法读取账单。轻点重试。" }
     public var native_billing_stale: String { "账单可能已过期。" }
     public var native_billing_refused: String { "你无法查看此服务器上的账单。" }
-    public var native_billing_credit: String { "余额" }
+    public var native_billing_credit: String { "额度" }
     public var native_billing_balance: String { "余额" }
     public var native_billing_noCredit: String { "还没有余额" }
     public func native_billing_available(amount: String) -> String {
@@ -3022,7 +3022,7 @@ extension SimplifiedChineseText {
     public var native_composeTarget_offline_happyCLI: String { "这台电脑上的 Happy CLI 已离线。请在其上运行 `happy daemon start`，或选择另一台电脑。" }
     public var native_composeTarget_machinesTitle_bot: String { "其 Happy Agent 可创建机器人的电脑" }
     public var native_composeTarget_machinesTitle_task: String { "其 Happy Agent 可创建任务的电脑" }
-    public var native_computerSignIn_title: String { "登录你的电脑" }
+    public var native_computerSignIn_title: String { "授权电脑登录" }
     public var native_computerSignIn_body: String { "请确认你的电脑上显示的四个表情符号与此处相同。" }
     public var native_computerSignIn_match: String { "一致" }
     public var native_computerSignIn_noMatch: String { "不一致" }
@@ -3030,31 +3030,31 @@ extension SimplifiedChineseText {
     public var native_computerSignIn_close: String { "关闭" }
     public var native_computerSignIn_done: String { "完成" }
     public var native_computerSignIn_emojiLabel: String { "验证表情符号：" }
-    public var native_computerSignIn_approving: String { "正在登录你的电脑…" }
+    public var native_computerSignIn_approving: String { "正在授权电脑登录…" }
     public var native_computerSignIn_doneTitle: String { "请在电脑上完成" }
     public func native_computerSignIn_doneBody(server: String) -> String {
         "你的电脑现在可以登录 \(server)。请在电脑上确认账户以完成。"
     }
-    public var native_computerSignIn_rejectedTitle: String { "未登录任何设备" }
+    public var native_computerSignIn_rejectedTitle: String { "没有设备登录" }
     public var native_computerSignIn_rejected: String { "此次登录已在你的电脑上取消。如果不是你发起的，可以忽略。" }
-    public var native_computerSignIn_failedTitle: String { "无法登录你的电脑" }
+    public var native_computerSignIn_failedTitle: String { "无法授权电脑登录" }
     public var native_computerSignIn_noServer: String { "请在这部手机上打开你的电脑应加入的 Happy Cloud 服务器，然后重新扫描其二维码。" }
     public var native_computerSignIn_failed_claimed: String { "另一台设备已先扫描了此代码。请在电脑上显示新的二维码并扫描。" }
     public var native_computerSignIn_failed_expired: String { "此代码已过期。请在电脑上显示新的二维码并扫描。" }
     public var native_computerSignIn_failed_cancelled: String { "此次登录已在你的电脑上取消。请在电脑上显示新的二维码以重试。" }
     public var native_computerSignIn_failed_notFound: String { "此代码已无法使用。请在电脑上显示新的二维码并扫描。" }
-    public var native_computerSignIn_failed_invalid: String { "Happy 无法登录你的电脑。请在电脑上显示新的二维码并重试。" }
-    public var native_computerSignIn_failed_unverified: String { "此代码未通过验证，因此未登录任何设备。请在电脑上显示新的二维码并扫描。" }
-    public var native_computerSignIn_failed_busy: String { "Happy 暂时无法登录你的电脑。请稍候，然后在电脑上显示新的二维码并扫描。" }
+    public var native_computerSignIn_failed_invalid: String { "Happy 无法授权电脑登录。请在电脑上显示新的二维码后重试。" }
+    public var native_computerSignIn_failed_unverified: String { "无法验证此二维码，因此没有设备登录。请在电脑上显示新的二维码并扫描。" }
+    public var native_computerSignIn_failed_busy: String { "Happy 暂时无法授权电脑登录。请稍候，然后在电脑上显示新的二维码并扫描。" }
     public var native_computerSignIn_failed_offline: String { "Happy 无法连接。请检查你的互联网连接，然后重新扫描代码。" }
     public func native_computerSignIn_failed_unauthorized(server: String) -> String {
         "这部手机已不再登录 \(server)。请重新登录，然后扫描代码。"
     }
-    public var native_computerSignIn_failed_alreadyApproved: String { "这台电脑已由另一台设备登录。" }
+    public var native_computerSignIn_failed_alreadyApproved: String { "另一台设备已批准这台电脑登录。" }
     public func native_computerSignIn_failed_forbidden(server: String) -> String {
-        "你在 \(server) 上的账户无权登录电脑。请联系该服务器的所有者。"
+        "你在 \(server) 上的账户没有批准电脑登录的权限。请联系该服务器的所有者。"
     }
-    public var native_computerSignIn_failed_ineligible: String { "这部手机的登录来自另一台设备，因此无法登录其他设备。请直接在电脑上登录。" }
+    public var native_computerSignIn_failed_ineligible: String { "这部手机是通过另一台设备登录的，无法再授权其他设备登录。请直接在电脑上登录。" }
     public var native_computerSignIn_stepTitle: String { "在电脑上继续" }
     public var native_computerSignIn_stepTitleOptional: String { "设置你的电脑" }
     public func native_computerSignIn_stepBody(server: String) -> String {
@@ -3065,10 +3065,10 @@ extension SimplifiedChineseText {
     }
     public var native_computerSignIn_text: String { "在电脑上从 happy.engineering 下载 Happy 并打开。" }
     public var native_computerSignIn_text_2: String { "在顶部切换到 Happy Cloud，然后点击彩虹色的“Continue mobile onboarding”按钮。" }
-    public var native_computerSignIn_text_3: String { "轻点下方彩虹色的“扫描二维码”按钮，扫描电脑上显示的代码。" }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "轻点下方彩虹色的“\(scan)”按钮，扫描电脑上显示的二维码。"
+    }
     public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
-    public var native_computerSignIn_stepControls_2: String { "扫描二维码" }
-    public var native_computerSignIn_scan: String { "扫描二维码" }
     public var native_computerSignIn_notASignInCode: String { "这不是你的电脑的登录码。请扫描 Happy 在你的电脑上显示的二维码。" }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "连接" }
@@ -3962,8 +3962,8 @@ extension SimplifiedChineseText {
     public var native_offer_pendingMessage: String { "需要先获得批准。获得批准后，你的订阅会自动开始。" }
     public var native_offer_failedTitle: String { "购买失败" }
     public var native_offer_failedMessage: String { "App Store 未能完成购买。请重试。" }
-    public var native_offer_unconfirmedTitle: String { "已收到购买" }
-    public var native_offer_unconfirmedMessage: String { "暂时无法确认。下次打开 Happy 时会再次尝试。" }
+    public var native_offer_unconfirmedTitle: String { "已收到订单" }
+    public var native_offer_unconfirmedMessage: String { "我们已收到你的购买订单，但暂时无法确认。下次打开 Happy 时，我们会再次核实。" }
     public var native_offer_restoredTitle: String { "已恢复购买项目" }
     public var native_offer_nothingTitle: String { "没有可恢复的内容" }
     public var native_offer_nothingMessage: String { "未找到此 Apple 账户的订阅。" }
@@ -4841,7 +4841,7 @@ extension SimplifiedChineseText {
     public var native_serverSignIn_signsInAt: String { "登录地址" }
     public var native_serverSignIn_signOut: String { "登出" }
     public var native_serverSignIn_signOutTitle: String { "登出此服务器？" }
-    public var native_serverSignIn_signOutDetail: String { "这部手机将忘记此服务器和你的登录信息。你之后可以重新登录。" }
+    public var native_serverSignIn_signOutDetail: String { "这部手机上保存的服务器信息和登录信息将被移除。你之后可以重新登录。" }
     public var native_serverSignIn_needsSignIn: String { "重新登录" }
     public func native_serverSignIn_signedOutTitle(server: String) -> String {
         "已登出 \(server)"
@@ -5711,7 +5711,7 @@ extension SimplifiedChineseText {
     public var native_searchShown_todoList: String { "待办列表" }
     public var native_searchShown_document: String { "文档" }
     public var native_searchShown_calendar: String { "日历" }
-    public var native_searchShown_vault: String { "保险库" }
+    public var native_searchShown_vault: String { "保管库" }
     public var native_searchShown_systemMonitor: String { "系统监视器" }
     public var native_searchShown_chat: String { "对话" }
     public var native_searchShown_artifact: String { "工件" }
@@ -5871,20 +5871,16 @@ extension SimplifiedChineseText {
     public var native_agentDefaults_auto: String { "自动" }
     public var native_agentDefaults_asksWhenUnsure: String { "自行判断，不确定时询问" }
     public var native_agentDefaults_edits: String { "编辑" }
-    public var native_agentDefaults_editsNoAsking: String { "接受编辑" }
     public var native_agentDefaults_plan: String { "计划" }
-    public var native_agentDefaults_planFirst: String { "计划模式" }
-    public var native_agentDefaults_neverAsks: String { "Yolo 模式" }
+    public var native_agentDefaults_planFirst: String { "先制定计划" }
     public var native_agentDefaults_default: String { "默认" }
-    public var native_agentDefaults_harnessSetting: String { "默认" }
+    public var native_agentDefaults_harnessSetting: String { "使用 Harness 设置" }
     public var native_agentDefaults_workspace: String { "工作区" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "无需确认，工作区沙盒" }
     public var native_agentDefaults_read: String { "读取" }
     public var native_agentDefaults_noWrites: String { "禁止写入" }
-    public var native_agentDefaults_fullAccess: String { "无需确认，完全访问" }
-    public var native_agentDefaults_codexSetting: String { "不受信任的命令前询问" }
+    public var native_agentDefaults_fullAccess: String { "完全访问权限" }
     public var native_agentDefaults_notApplied: String { "不适用" }
-    public var native_agentDefaults_agySandbox: String { "agy 沙箱，不询问" }
+    public var native_agentDefaults_agySandbox: String { "agy 沙箱" }
     public var native_agentDefaults_mostCapable: String { "能力最强" }
     public var native_agentDefaults_latestMostCapable: String { "最新且能力最强" }
     public var native_agentDefaults_defaultModel: String { "默认模型" }

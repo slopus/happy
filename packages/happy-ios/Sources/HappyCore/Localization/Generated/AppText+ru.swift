@@ -25,11 +25,11 @@ extension RussianText {
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "Safe YOLO" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "YOLO" }
     public var agentInput_codexPermissionMode_default: String { "разрешения по умолчанию" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "настройка Codex" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "Использует ваши настройки Codex" }
     public var agentInput_codexPermissionMode_readOnly: String { "только чтение" }
     public var agentInput_codexPermissionMode_readOnlyDescription: String { "без записи" }
     public var agentInput_codexPermissionMode_safeYolo: String { "Safe YOLO" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "в песочнице, может повышать права" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "Работает в песочнице и может запросить дополнительные права" }
     public var agentInput_codexPermissionMode_title: String { "РЕЖИМ РАЗРЕШЕНИЙ CODEX" }
     public var agentInput_codexPermissionMode_yolo: String { "YOLO" }
     public var agentInput_codexPermissionMode_yoloDescription: String { "без запросов, полный доступ" }
@@ -54,13 +54,13 @@ extension RussianText {
     public var agentInput_model_configureInCli: String { "Настройте модели в настройках CLI" }
     public var agentInput_model_title: String { "МОДЕЛЬ" }
     public var agentInput_noMachinesAvailable: String { "Нет машин" }
-    public var agentInput_permissionMode_acceptEdits: String { "правки без вопросов" }
+    public var agentInput_permissionMode_acceptEdits: String { "Редактирует файлы без подтверждения" }
     public var agentInput_permissionMode_agyDefault: String { "песочница agy" }
     public var agentInput_permissionMode_auto: String { "спрашивает при сомнении" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "Принимать все правки" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "Обход всех разрешений" }
     public var agentInput_permissionMode_badgePlanMode: String { "Режим планирования" }
-    public var agentInput_permissionMode_bypassPermissions: String { "никогда не спрашивает" }
+    public var agentInput_permissionMode_bypassPermissions: String { "Никогда не запрашивает разрешения" }
     public var agentInput_permissionMode_default: String { "как в harness" }
     public var agentInput_permissionMode_dontAsk: String { "не спрашивать" }
     public var agentInput_permissionMode_openclawInert: String { "не применяется" }
@@ -120,7 +120,7 @@ extension RussianText {
     public var claude_permissions_noTellClaude: String { "Нет, дать обратную связь" }
     public var claude_permissions_yesAllowAllEdits: String { "Да, разрешить все правки в этой сессии" }
     public var claude_permissions_yesAllowEverything: String { "Да, разрешить всё в этой сессии" }
-    public var claude_permissions_yesForTool: String { "Да, больше не спрашивать для этого инструмента" }
+    public var claude_permissions_yesForTool: String { "Да, больше не запрашивать разрешение для этого инструмента" }
     public var cloudSettings_loadFailed: String { "Не удалось загрузить список" }
     public var cloudSettings_noSecrets: String { "Нет секретов для отображения" }
     public var cloudSettings_ownerAgent: String { "Агент" }
@@ -128,7 +128,7 @@ extension RussianText {
     public var cloudSettings_ownerTeam: String { "Сервер" }
     public var cloudSettings_secrets: String { "Секреты" }
     public var codex_permissions_stopAndExplain: String { "Остановить и объяснить, что делать" }
-    public var codex_permissions_yesForSession: String { "Да, и не спрашивать для этой сессии" }
+    public var codex_permissions_yesForSession: String { "Да, больше не спрашивать в этой сессии" }
     public var commandPalette_placeholder: String { "Введите команду или поиск..." }
     public var common_authenticate: String { "Авторизация" }
     public var common_back: String { "Назад" }
@@ -1901,7 +1901,7 @@ extension RussianText {
     public var native_agents_permissionName: String { "Авто" }
     public var native_agents_permissionName_2: String { "Полный доступ" }
     public var native_agents_permissionDetail: String { "Всё за пределами рабочей области сначала проверяется." }
-    public var native_agents_permissionDetail_2: String { "Действует на всём компьютере без запросов." }
+    public var native_agents_permissionDetail_2: String { "Может работать на всём компьютере без подтверждения." }
     public var native_agents_provider: String { "Провайдер" }
     public var native_agents_effort: String { "Усилие" }
     public var native_agents_speed: String { "Скорость" }
@@ -2148,10 +2148,10 @@ extension RussianText {
     public var native_turns_answerNotSent: String { "Ответ не отправлен" }
     public var native_agentVoice_supportTitle: String { "Happy — проект с открытым кодом" }
     public func native_agentVoice_supportLine(voiceHours: String) -> String {
-        "Поддержите нас — угостите бобой (bubble tea) и получите \(voiceHours) ч звонков с агентами"
+        "Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
     }
     public func native_agentVoice_supportSpoken(voiceHours: String) -> String {
-        "Happy — проект с открытым кодом. Поддержите нас — угостите бобой и получите \(voiceHours) часов звонков с агентами"
+        "Happy — проект с открытым кодом. Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
     }
     public var native_agentVoice_supportThanksTitle: String { "Спасибо, что поддерживаете Happy" }
     public var native_agentVoice_supportManage: String { "Управление подпиской" }
@@ -2159,7 +2159,7 @@ extension RussianText {
     public var native_agentVoice_sheetTitle: String { "Поддержать открытый проект Happy" }
     public var native_agentVoice_sheetReplay: String { "Повторить анимацию бабл-ти" }
     public func native_agentVoice_sheetBody(voiceHours: String) -> String {
-        "Happy — проект с открытым кодом. Поддержите нас — угостите бобой (bubble tea) и получите \(voiceHours) ч звонков с агентами"
+        "Happy — проект с открытым кодом. Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
     }
     public func native_agentVoice_sheetPrice(price: String) -> String {
         "Поддержать за \(price)/мес."
@@ -2178,27 +2178,27 @@ extension RussianText {
     public var native_agentVoice_usedUp: String { "Исчерпано" }
     public var native_agentVoice_plan: String { "Тариф" }
     public var native_agentVoice_free: String { "Бесплатно" }
-    public var native_agentVoice_freeTime: String { "Бесплатный голос" }
+    public var native_agentVoice_freeTime: String { "Бесплатные звонки" }
     public var native_agentVoice_freeTimeValue: String { "20 мин / 30 дней" }
     public var native_agentVoice_left: String { "Осталось" }
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "ru")) мин"
     }
-    public var native_agentVoice_back: String { "Ещё от" }
+    public var native_agentVoice_back: String { "Минуты снова доступны" }
     public var native_agentVoice_about: String { "Голосовой режим использует ElevenLabs, чтобы вы могли разговаривать с агентами. Микрофон включён только во время звонка." }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
-        "Получить \(voiceHours) ч голоса"
+        "Получить \(voiceHours) ч голосовых звонков"
     }
     public func native_agentVoice_perMonth(price: String) -> String {
         "\(price)/мес."
     }
     public func native_agentVoice_previewFooter(voiceHours: String) -> String {
-        "\(voiceHours) ч голоса в реальном времени каждый месяц — и поддержка Happy. Тестовый просмотр: ничего не списывается."
+        "Каждый месяц вы получаете \(voiceHours) ч голосового общения в реальном времени и поддерживаете Happy. Это пробный просмотр. Деньги не спишутся."
     }
     public var native_agentVoice_notYet: String { "Пока не в продаже" }
     public var native_agentVoice_notYetHint: String { "Голосовые подписки пока не в продаже." }
     public func native_agentVoice_comingFooter(voiceHours: String) -> String {
-        "Ежемесячная отправка бобы поддержит Happy и даст \(voiceHours) ч голоса в реальном времени. Пока не в продаже."
+        "Угощая нас бабл-ти каждый месяц, вы поддерживаете Happy и получаете \(voiceHours) ч голосового общения в реальном времени. Подписка пока недоступна."
     }
     public var native_agentVoice_restoreHint: String { "Восстанавливать нечего, пока голосовые подписки не в продаже." }
     public var native_artifactApp_kind: String { "Приложение" }
@@ -2294,9 +2294,9 @@ extension RussianText {
     public var native_billing_loadFailed: String { "Не удалось загрузить данные об оплате. Нажмите, чтобы повторить." }
     public var native_billing_stale: String { "Данные об оплате могли устареть." }
     public var native_billing_refused: String { "Вы не можете просматривать оплату на этом сервере." }
-    public var native_billing_credit: String { "Кредиты" }
+    public var native_billing_credit: String { "Средства" }
     public var native_billing_balance: String { "Баланс" }
-    public var native_billing_noCredit: String { "Кредитов пока нет" }
+    public var native_billing_noCredit: String { "На балансе пока нет средств" }
     public func native_billing_available(amount: String) -> String {
         "\(amount) доступно"
     }
@@ -2429,20 +2429,20 @@ extension RussianText {
     public var native_call_openSettings: String { "Открыть настройки" }
     public var native_call_notSetUp: String { "Голос для этого подключения пока не настроен" }
     public var native_call_microphone: String { "Доступ к микрофону выключен" }
-    public var native_call_subscription: String { "Для голоса нужна подписка" }
-    public var native_call_limit: String { "Бесплатное голосовое время использовано: 20 мин за 30 дней" }
+    public var native_call_subscription: String { "Для голосовых звонков нужна подписка" }
+    public var native_call_limit: String { "Лимит бесплатных звонков исчерпан (20 минут за 30 дней)" }
     public var native_call_authentication: String { "Войдите снова, чтобы использовать голос" }
     public var native_call_connection: String { "Звонок завершён: соединение потеряно" }
     public var native_call_welcomeTitle: String { "Поговорите со своими агентами" }
-    public var native_call_micReplay: String { "Воспроизвести запись микрофона ещё раз" }
+    public var native_call_micReplay: String { "Повторить анимацию микрофона" }
     public var native_call_welcomeAsk: String { "Спросите, как идут дела" }
     public var native_call_welcomeAct: String { "Открывайте и отправляйте голосом" }
     public var native_call_welcomeFree: String { "20 бесплатных минут" }
     public var native_call_startSession: String { "Начать голосовой сеанс" }
     public func native_call_usedNote(when: String) -> String {
-        "Бесплатное голосовое время использовано. Ещё появится \(when)."
+        "Бесплатные минуты для звонков закончились. Новые минуты будут доступны \(when)."
     }
-    public var native_call_usedNoteLater: String { "Бесплатное голосовое время использовано. Оно вернётся, когда старые звонки выйдут за пределы 30 дней." }
+    public var native_call_usedNoteLater: String { "Бесплатные минуты для звонков закончились. Минуты, потраченные на каждый звонок, снова станут доступны через 30 дней после него." }
     public func native_call_at(value: String, time: String) -> String {
         "\(value) в \(time)"
     }
@@ -2456,7 +2456,7 @@ extension RussianText {
         "Поддержать Happy за \(price)/мес."
     }
     public func native_call_subscribeAllowance(voiceHours: String) -> String {
-        "\(voiceHours) ч голоса в реальном времени включено"
+        "Включено \(voiceHours) ч голосового общения в реальном времени"
     }
     public var native_call_subscribeSupport: String { "Happy — проект с открытым кодом. Подписка на голос оплачивает его разработку." }
     public var native_call_subscribe: String { "Подписаться" }
@@ -2884,7 +2884,7 @@ extension RussianText {
         Plural.russian(days, one: ", срок действия — \(TextNumber.format(days, "ru")) дн.", few: ", срок действия — \(TextNumber.format(days, "ru")) дн.", many: ", срок действия — \(TextNumber.format(days, "ru")) дн.", other: ", срок действия — \(TextNumber.format(days, "ru")) дн.")
     }
     public func native_cloudOnboarding_cardBonus(amount: String) -> String {
-        "Получите бесплатный кредит: \(amount)"
+        "Получите \(amount) на баланс в подарок"
     }
     public func native_cloudOnboarding_cardBonus_2(valid: String) -> String {
         "Добавьте карту, чтобы получить бонус\(valid). Сейчас деньги не списываются."
@@ -2896,8 +2896,8 @@ extension RussianText {
     public var native_cloudOnboarding_cardUnavailable_2: String { " Пропустите и добавьте позже." }
     public var native_cloudOnboarding_cardUnavailable_3: String { " Повторите позже." }
     public var native_cloudOnboarding_creditTitle: String { "Пополнение баланса" }
-    public var native_cloudOnboarding_creditBody: String { "Ваши агенты работают на Happy Inference, а для старта нужен баланс. Оплата разовая через Stripe, без автопродления." }
-    public var native_cloudOnboarding_creditBody_2: String { "Баланс оплачивает Happy Inference — ИИ, который используют ваши агенты. Оплата разовая через Stripe, без автопродления." }
+    public var native_cloudOnboarding_creditBody: String { "Ваши агенты используют Happy Inference. Для начала работы нужны средства на балансе. Платёж через Stripe разовый, без автопродления." }
+    public var native_cloudOnboarding_creditBody_2: String { "Средства с баланса идут на оплату Happy Inference — ИИ, который используют ваши агенты. Платёж через Stripe разовый, без автопродления." }
     public var native_cloudOnboarding_addCredit: String { "Пополнить на " }
     public var native_cloudOnboarding_creditWaiting: String { "Завершите оплату в браузере. Эта страница перейдёт дальше сама." }
     public var native_cloudOnboarding_creditFailed: String { "Не удалось открыть страницу оплаты. Повторите попытку." }
@@ -3022,7 +3022,7 @@ extension RussianText {
     public var native_composeTarget_offline_happyCLI: String { "Happy CLI на этом компьютере не в сети. Выполните там `happy daemon start` или выберите другой компьютер." }
     public var native_composeTarget_machinesTitle_bot: String { "Компьютеры, где Happy Agent создаёт ботов" }
     public var native_composeTarget_machinesTitle_task: String { "Компьютеры, где Happy Agent создаёт задачи" }
-    public var native_computerSignIn_title: String { "Войдите на компьютере" }
+    public var native_computerSignIn_title: String { "Подтвердите вход на компьютере" }
     public var native_computerSignIn_body: String { "Проверьте, что на компьютере показаны те же четыре эмодзи." }
     public var native_computerSignIn_match: String { "Совпадают" }
     public var native_computerSignIn_noMatch: String { "Не совпадают" }
@@ -3030,14 +3030,14 @@ extension RussianText {
     public var native_computerSignIn_close: String { "Закрыть" }
     public var native_computerSignIn_done: String { "Готово" }
     public var native_computerSignIn_emojiLabel: String { "Проверочные эмодзи: " }
-    public var native_computerSignIn_approving: String { "Вход на компьютере…" }
+    public var native_computerSignIn_approving: String { "Подтверждаем вход на компьютере…" }
     public var native_computerSignIn_doneTitle: String { "Завершите на компьютере" }
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Ваш компьютер теперь может войти в \(server). Подтвердите учётную запись на нём, чтобы закончить."
     }
     public var native_computerSignIn_rejectedTitle: String { "Вход не выполнен" }
-    public var native_computerSignIn_rejected: String { "Вход отменён на вашем компьютере. Если вы его не начинали, просто проигнорируйте это." }
-    public var native_computerSignIn_failedTitle: String { "Не удалось войти на компьютере" }
+    public var native_computerSignIn_rejected: String { "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать." }
+    public var native_computerSignIn_failedTitle: String { "Не удалось подтвердить вход на компьютере" }
     public var native_computerSignIn_noServer: String { "Откройте на этом телефоне сервер Happy Cloud, к которому должен подключиться компьютер, и снова отсканируйте код." }
     public var native_computerSignIn_failed_claimed: String { "Этот код уже отсканировало другое устройство. Покажите на компьютере новый QR-код и отсканируйте его." }
     public var native_computerSignIn_failed_expired: String { "Срок действия кода истёк. Покажите на компьютере новый QR-код и отсканируйте его." }
@@ -3052,9 +3052,9 @@ extension RussianText {
     }
     public var native_computerSignIn_failed_alreadyApproved: String { "Вход на этом компьютере уже выполнен с другого устройства." }
     public func native_computerSignIn_failed_forbidden(server: String) -> String {
-        "Вашей учётной записи на \(server) не разрешено входить на компьютерах. Обратитесь к владельцу сервера."
+        "У вашей учётной записи на сервере \(server) нет прав на авторизацию компьютеров. Обратитесь к владельцу сервера."
     }
-    public var native_computerSignIn_failed_ineligible: String { "Вход на этом телефоне выполнен с другого устройства, поэтому он не может авторизовать другие. Войдите прямо на компьютере." }
+    public var native_computerSignIn_failed_ineligible: String { "Вход на этом телефоне подтверждён с другого устройства, поэтому с него нельзя подтверждать вход на других устройствах. Войдите прямо на компьютере." }
     public var native_computerSignIn_stepTitle: String { "Продолжите на компьютере" }
     public var native_computerSignIn_stepTitleOptional: String { "Настройте компьютер" }
     public func native_computerSignIn_stepBody(server: String) -> String {
@@ -3065,10 +3065,10 @@ extension RussianText {
     }
     public var native_computerSignIn_text: String { "Скачайте Happy с happy.engineering на компьютер и откройте его." }
     public var native_computerSignIn_text_2: String { "Вверху переключитесь на Happy Cloud, затем нажмите радужную кнопку «Continue mobile onboarding»." }
-    public var native_computerSignIn_text_3: String { "Нажмите радужную кнопку «Сканировать QR-код» ниже и отсканируйте код на экране компьютера." }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "Нажмите радужную кнопку «\(scan)» ниже и отсканируйте код на экране компьютера."
+    }
     public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
-    public var native_computerSignIn_stepControls_2: String { "Сканировать QR-код" }
-    public var native_computerSignIn_scan: String { "Сканировать QR-код" }
     public var native_computerSignIn_notASignInCode: String { "Это не код входа вашего компьютера. Отсканируйте QR-код, который Happy показывает на компьютере." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Подключение" }
@@ -3944,29 +3944,29 @@ extension RussianText {
     public var native_offer_restore: String { "Восстановить покупки" }
     public var native_offer_manage: String { "Управление подписками" }
     public var native_offer_subscribed: String { "Подписка оформлена" }
-    public var native_offer_includedVoice: String { "Голос включён" }
+    public var native_offer_includedVoice: String { "Голосовые звонки включены" }
     public func native_offer_includedValue(voiceHours: String) -> String {
         "\(voiceHours) ч / мес."
     }
     public func native_offer_voiceFooter(voiceHours: String) -> String {
         "\(voiceHours) ч голосового общения в реальном времени каждый месяц — и это поддерживает Happy."
     }
-    public var native_offer_unconfirmedNote: String { "Ваша покупка подтверждается. Часы голоса появятся после подтверждения." }
+    public var native_offer_unconfirmedNote: String { "Покупка проходит проверку. После подтверждения вам станет доступно время для голосовых звонков." }
     public func native_offer_paidUsedNote(voiceHours: String) -> String {
-        "Ваши \(voiceHours) ч голоса в этом месяце использованы."
+        "Вы использовали весь лимит голосовых звонков на этот месяц (\(voiceHours) ч)."
     }
     public func native_offer_paidUsedNote_2(voiceHours: String, when: String) -> String {
-        "Ваши \(voiceHours) ч голоса в этом месяце использованы. Новые появятся \(when)."
+        "Вы использовали весь лимит голосовых звонков на этот месяц (\(voiceHours) ч). Новые минуты будут доступны \(when)."
     }
-    public var native_offer_pendingTitle: String { "Покупка в ожидании" }
-    public var native_offer_pendingMessage: String { "Сначала её нужно одобрить. После одобрения подписка начнётся автоматически." }
+    public var native_offer_pendingTitle: String { "Покупка ожидает одобрения" }
+    public var native_offer_pendingMessage: String { "После одобрения покупки подписка начнёт действовать автоматически." }
     public var native_offer_failedTitle: String { "Покупка не удалась" }
     public var native_offer_failedMessage: String { "App Store не смог её завершить. Попробуйте ещё раз." }
     public var native_offer_unconfirmedTitle: String { "Покупка получена" }
-    public var native_offer_unconfirmedMessage: String { "Пока не удалось её подтвердить. Попытка повторится при следующем открытии Happy." }
+    public var native_offer_unconfirmedMessage: String { "Мы получили сведения о покупке, но пока не смогли её подтвердить. Когда вы в следующий раз откроете Happy, мы снова проверим статус покупки." }
     public var native_offer_restoredTitle: String { "Покупки восстановлены" }
     public var native_offer_nothingTitle: String { "Нечего восстанавливать" }
-    public var native_offer_nothingMessage: String { "Для этого Apple Account подписок не найдено." }
+    public var native_offer_nothingMessage: String { "Для этой учётной записи Apple не найдено ни одной подписки." }
     public var native_offer_restoreFailedTitle: String { "Не удалось восстановить покупки" }
     public var native_offer_restoreFailedMessage: String { "Повторите попытку позже." }
     public var native_onboardingScanSwitch_confirm: String { "Переключить" }
@@ -4441,7 +4441,7 @@ extension RussianText {
     public var native_plugins_who: String { "Для вас, на всех серверах, где вы состоите." }
     public var native_plugins_who_2: String { "Для всей команды." }
     public func native_plugins_who_payPerUse(who: String) -> String {
-        "\(who) Оплата из ваших кредитов Happy."
+        "\(who) Оплата с вашего баланса Happy."
     }
     public func native_plugins_who_ownAccount(who: String) -> String {
         "\(who) Используется тариф вашего аккаунта."
@@ -4643,7 +4643,7 @@ extension RussianText {
     public var native_providers_removeProvider: String { "Удалить провайдера" }
     public var native_providers_save: String { "Сохранить" }
     public func native_providers_pluginNote(plugin: String) -> String {
-        "Выберите модели для всех на этом сервере. Доступом управляет плагин \(plugin). Использование оплачивается из кредитов Happy сервера."
+        "Выберите модели для всех на этом сервере. Доступом управляет плагин \(plugin). Оплата списывается с баланса Happy этого сервера."
     }
     public func native_providers_modelCount(count: Int) -> String {
         Plural.russian(count, one: "\(TextNumber.format(count, "ru")) модель", few: "\(TextNumber.format(count, "ru")) модели", many: "\(TextNumber.format(count, "ru")) моделей", other: "\(TextNumber.format(count, "ru")) модели")
@@ -4773,7 +4773,7 @@ extension RussianText {
     public var native_sessionDetail_client: String { "Клиент" }
     public var native_sessionDetail_model: String { "Модель" }
     public var native_sessionDetail_sandbox: String { "Песочница" }
-    public var native_sessionDetail_dangerouslySkipPermissions: String { "Опасно: пропуск разрешений" }
+    public var native_sessionDetail_dangerouslySkipPermissions: String { "Пропускать проверку разрешений (опасно)" }
     public var native_sessionDetail_copyMetadataAndLogs: String { "\n& журналы клиента" }
     public var native_sessionDetail_subagents: String { "Субагенты" }
     public var native_sessionDetail_workflows: String { "Рабочие процессы" }
@@ -4841,7 +4841,7 @@ extension RussianText {
     public var native_serverSignIn_signsInAt: String { "Адрес входа" }
     public var native_serverSignIn_signOut: String { "Выйти" }
     public var native_serverSignIn_signOutTitle: String { "Выйти с этого сервера?" }
-    public var native_serverSignIn_signOutDetail: String { "Этот телефон забудет сервер и ваш вход. Позже вы сможете войти снова." }
+    public var native_serverSignIn_signOutDetail: String { "Сведения о сервере и данные для входа будут удалены с этого телефона. Позже вы сможете войти снова." }
     public var native_serverSignIn_needsSignIn: String { "Войти снова" }
     public func native_serverSignIn_signedOutTitle(server: String) -> String {
         "Выход из \(server) выполнен"
@@ -4893,7 +4893,7 @@ extension RussianText {
         "Выйти из \(name)? Его данные будут удалены с этого телефона. Убедитесь, что у вас есть резервная копия его секретного ключа!"
     }
     public func native_accountSwitcher_signOutMadeForComputer(name: String) -> String {
-        "Выйти из \(name)? Его ключ есть только на этом телефоне, поэтому после выхода ни один телефон не сможет снова открыть этот аккаунт."
+        "Выйти из аккаунта \(name)? Ключ от него хранится только на этом телефоне. После выхода вы больше не сможете открыть этот аккаунт ни на одном телефоне."
     }
     public var native_accountSwitcher_switchFailed: String { "Не удалось переключить аккаунт. Попробуйте ещё раз." }
     public var native_accountSwitcher_signOutFailed: String { "Не удалось выйти из этого аккаунта. Попробуйте ещё раз." }
@@ -5066,7 +5066,7 @@ extension RussianText {
     public var native_spaces_live: String { "Открыть опубликованную версию" }
     public var native_spaces_fork: String { "Форкнуть пространство" }
     public var native_spaces_publish: String { "Опубликовать черновик" }
-    public var native_spaces_discard: String { "Отменить черновик" }
+    public var native_spaces_discard: String { "Удалить черновик" }
     public var native_spaces_sharing: String { "Доступ" }
     public var native_spaces_everyone: String { "Все на этом сервере" }
     public var native_spaces_privateSpace: String { "Только я" }
@@ -5082,18 +5082,18 @@ extension RussianText {
     public var native_spaces_upstream: String { "Открыть исходное пространство" }
     public var native_spaces_publishPrompt: String { "Люди с доступом увидят эту версию. При публикации данные приложения из предпросмотра и разрешения Memory не копируются." }
     public var native_spaces_memoryAllow: String { "Разрешить запись" }
-    public var native_spaces_memoryRevoke: String { "Отозвать запись" }
+    public var native_spaces_memoryRevoke: String { "Отозвать право на запись" }
     public var native_spaces_memoryUnavailable: String { "Memory недоступна для этого пространства." }
     public var native_spaces_memory: String { "Доступ к Memory · Предпросмотр" }
     public var native_spaces_memory_2: String { "Доступ к Memory · Опубликовано" }
     public var native_spaces_current: String { "Это пространство может читать и изменять Memory вашей команды от вашего имени." }
     public var native_spaces_current_2: String { "У этого пространства есть разрешение на запись, но политика команды или доступность сейчас ограничивают доступ." }
-    public var native_spaces_memoryPrompt: String { " Если отозвать запись, снова будет обычный доступ на чтение, где он разрешён. Прежние изменения это не отменит." }
+    public var native_spaces_memoryPrompt: String { " После отзыва права на запись останется обычный доступ на чтение, если он разрешён. Уже внесённые изменения сохранятся." }
     public var native_spaces_memoryPrompt_2: String { "Это пространство может читать Memory. Ваша команда не разрешает вам давать ему доступ на запись." }
-    public var native_spaces_warning: String { "Запись в предпросмотре меняет настоящую Memory вашей команды." }
+    public var native_spaces_warning: String { "Изменения в режиме предпросмотра затронут реальные данные вашей команды в Memory." }
     public var native_spaces_warning_2: String { "Запись меняет Memory вашей команды." }
-    public var native_spaces_scope: String { "текущих и будущих предпросмотров этого пространства" }
-    public var native_spaces_scope_2: String { "текущих и будущих опубликованных версий этого пространства" }
+    public var native_spaces_scope: String { "текущей и будущим предварительным версиям этого пространства" }
+    public var native_spaces_scope_2: String { "текущей и будущим опубликованным версиям этого пространства" }
     public func native_spaces_memoryPrompt_3(scope: String) -> String {
         " Это пространство уже может читать Memory. Разрешить \(scope) вносить изменения от вашего имени, пока вы не отзовёте доступ?"
     }
@@ -5871,18 +5871,14 @@ extension RussianText {
     public var native_agentDefaults_auto: String { "Авто" }
     public var native_agentDefaults_asksWhenUnsure: String { "решает сам, спрашивает при сомнении" }
     public var native_agentDefaults_edits: String { "Правки" }
-    public var native_agentDefaults_editsNoAsking: String { "правки без запросов" }
     public var native_agentDefaults_plan: String { "Планирование" }
     public var native_agentDefaults_planFirst: String { "сначала план" }
-    public var native_agentDefaults_neverAsks: String { "не спрашивает" }
     public var native_agentDefaults_default: String { "По умолчанию" }
     public var native_agentDefaults_harnessSetting: String { "настройка среды" }
     public var native_agentDefaults_workspace: String { "Рабочая папка" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "в песочнице, может запросить больше прав" }
     public var native_agentDefaults_read: String { "Чтение" }
     public var native_agentDefaults_noWrites: String { "без записи" }
     public var native_agentDefaults_fullAccess: String { "полный доступ" }
-    public var native_agentDefaults_codexSetting: String { "настройка Codex" }
     public var native_agentDefaults_notApplied: String { "не применяется" }
     public var native_agentDefaults_agySandbox: String { "песочница agy" }
     public var native_agentDefaults_mostCapable: String { "самая мощная" }
@@ -6008,7 +6004,7 @@ extension RussianText {
     public var native_pluginStore_payPerUse: String { "Оплата по использованию" }
     public var native_pluginStore_yourPlan: String { "Ваш тариф" }
     public var native_pluginStore_nothingToPay: String { "платить не нужно" }
-    public var native_pluginStore_fromYourHappyCredits: String { "из ваших кредитов Happy" }
+    public var native_pluginStore_fromYourHappyCredits: String { "с вашего баланса Happy" }
     public var native_pluginStore_usesYourOwnAccount: String { "использует ваш аккаунт" }
     public var native_networkPath_noNetwork: String { "Нет сети" }
     public var native_networkPath_lowDataMode: String { "Режим экономии данных" }

@@ -354,8 +354,8 @@
     <string name="server_not_valid_happy_server">Non è un Happy Server valido</string>
     <string name="server_change_server">Cambia server</string>
     <string name="server_continue_with_server">Continuare con questo server?</string>
-    <string name="server_reset_to_default">Ripristina predefinito</string>
-    <string name="server_reset_server_default">Ripristinare il server predefinito?</string>
+    <string name="server_reset_to_default">Ripristina il server predefinito</string>
+    <string name="server_reset_server_default">Vuoi tornare a usare il server predefinito?</string>
     <string name="server_validating">Verifica...</string>
     <string name="server_validating_server">Verifica del server...</string>
     <string name="server_server_returned_error">Il server ha restituito un errore</string>
@@ -450,14 +450,14 @@
     <string name="components_agent_goal_bar_edit_goal">Modifica obiettivo</string>
 
     <string name="agent_input_permission_mode_title">MODALITÀ PERMESSI</string>
-    <string name="agent_input_permission_mode_auto">decide da sé, chiede in caso di dubbio</string>
-    <string name="agent_input_permission_mode_default">Predefinito</string>
-    <string name="agent_input_permission_mode_agy_default">sandbox di agy, nessuna richiesta</string>
-    <string name="agent_input_permission_mode_openclaw_inert">non applicato da openclaw</string>
-    <string name="agent_input_permission_mode_accept_edits">Accetta modifiche</string>
-    <string name="agent_input_permission_mode_plan">Modalità piano</string>
+    <string name="agent_input_permission_mode_auto">Chiede in caso di dubbio</string>
+    <string name="agent_input_permission_mode_default">Usa le impostazioni dell’ambiente di esecuzione</string>
+    <string name="agent_input_permission_mode_agy_default">Ambiente isolato di agy</string>
+    <string name="agent_input_permission_mode_openclaw_inert">Non si applica</string>
+    <string name="agent_input_permission_mode_accept_edits">Modifica senza chiedere</string>
+    <string name="agent_input_permission_mode_plan">Prima pianifica</string>
     <string name="agent_input_permission_mode_dont_ask">Non chiedere</string>
-    <string name="agent_input_permission_mode_bypass_permissions">Modalità YOLO</string>
+    <string name="agent_input_permission_mode_bypass_permissions">Non chiede mai l’approvazione</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">Accetta tutte le modifiche</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">Bypassa tutti i permessi</string>
     <string name="agent_input_permission_mode_badge_plan_mode">Modalità piano</string>
@@ -469,15 +469,15 @@
     <string name="agent_input_model_configure_in_cli">Configura i modelli nelle impostazioni CLI</string>
     <string name="agent_input_effort_title">IMPEGNO</string>
     <string name="agent_input_codex_permission_mode_title">MODALITÀ PERMESSI CODEX</string>
-    <string name="agent_input_codex_permission_mode_default">Impostazioni CLI</string>
+    <string name="agent_input_codex_permission_mode_default">Permessi predefiniti</string>
     <string name="agent_input_codex_permission_mode_read_only">Modalità sola lettura</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">YOLO sicuro</string>
     <string name="agent_input_codex_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_codex_permission_mode_default_description">chiedi prima dei comandi non attendibili</string>
-    <string name="agent_input_codex_permission_mode_auto_description">decide da sé, chiede in caso di dubbio</string>
-    <string name="agent_input_codex_permission_mode_read_only_description">nessuna scrittura</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">nessuna richiesta, sandbox dell\'area di lavoro</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">nessuna richiesta, accesso completo</string>
+    <string name="agent_input_codex_permission_mode_default_description">Usa le tue impostazioni di Codex</string>
+    <string name="agent_input_codex_permission_mode_auto_description">Chiede in caso di dubbio</string>
+    <string name="agent_input_codex_permission_mode_read_only_description">Non può scrivere file</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">Opera in un ambiente isolato e può richiedere più permessi</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">Accesso completo</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">Modalità sola lettura</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">YOLO sicuro</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">YOLO</string>
@@ -490,10 +490,10 @@
     <string name="agent_input_codex_model_gpt5_medium">GPT-5 Medio</string>
     <string name="agent_input_codex_model_gpt5_high">GPT-5 Alto</string>
     <string name="agent_input_gemini_permission_mode_title">MODALITÀ PERMESSI GEMINI</string>
-    <string name="agent_input_gemini_permission_mode_default">Predefinito</string>
-    <string name="agent_input_gemini_permission_mode_auto_edit">Modifica automatica</string>
-    <string name="agent_input_gemini_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_gemini_permission_mode_plan">Pianificazione</string>
+    <string name="agent_input_gemini_permission_mode_default">Chiede il permesso prima di usare ogni strumento</string>
+    <string name="agent_input_gemini_permission_mode_auto_edit">Accetta le modifiche ai file</string>
+    <string name="agent_input_gemini_permission_mode_yolo">Accesso completo senza chiedere il permesso</string>
+    <string name="agent_input_gemini_permission_mode_plan">Sola lettura, prima pianifica</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">Modifica automatica</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">YOLO</string>
     <string name="agent_input_gemini_permission_mode_badge_plan">Pianificazione</string>
@@ -768,7 +768,7 @@
     <string name="settings_account_danger_zone">Zona pericolosa</string>
     <string name="settings_account_logout">Esci</string>
     <string name="settings_account_logout_subtitle">Disconnetti e cancella i dati locali</string>
-    <string name="settings_account_logout_confirm">Vuoi davvero uscire? Assicurati di aver fatto il backup della tua chiave segreta!</string>
+    <string name="settings_account_logout_confirm">Vuoi uscire dall’account? Prima di continuare, verifica di avere una copia di sicurezza della chiave segreta.</string>
 
     <string name="settings_language_title">Lingua</string>
     <string name="settings_language_description">Scegli la tua lingua preferita per l\'interfaccia dell\'app. Questo si sincronizza su tutti i tuoi dispositivi.</string>
@@ -973,8 +973,8 @@
     <string name="message_unknown_time">ora sconosciuta</string>
     <string name="message_media_position">%1$d di %2$d</string>
 
-    <string name="codex_permissions_yes_for_session">Sì, e non chiedere per una sessione</string>
-    <string name="codex_permissions_stop_and_explain">Fermati e spiega cosa devo fare</string>
+    <string name="codex_permissions_yes_for_session">Sì, non chiedere più per questa sessione</string>
+    <string name="codex_permissions_stop_and_explain">Interrompi e spiega cosa fare</string>
 
     <string name="claude_permissions_yes_allow_all_edits">Sì, consenti tutte le modifiche durante questa sessione</string>
     <string name="claude_permissions_yes_allow_everything">Sì, consenti tutto durante questa sessione</string>

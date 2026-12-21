@@ -39,7 +39,11 @@ test('localized instructions retain the commands people must run', () => {
 
 test('computer sign-in instructions name the controls highlighted on screen', () => {
     for (const [code, catalog] of Object.entries(copy)) {
-        const step = (name, args = {}) => render(catalog[`native.computerSignIn.${name}`], args);
+        // Native templates can be bare strings. The shared renderer expects { t }.
+        const step = (name, args = {}) => {
+            const entry = catalog[`native.computerSignIn.${name}`];
+            return render(typeof entry === 'string' ? { t: entry } : entry, args);
+        };
         const scan = catalog['onboarding.scanButton'];
         assert.ok(step('text_2').includes(step('stepControls')), `${code}: desktop button`);
         assert.ok(step('text_3', { scan }).includes(scan), `${code}: phone button`);
