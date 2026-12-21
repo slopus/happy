@@ -198,7 +198,7 @@ class ProjectHomeRowsTest {
         )
     }
 
-    @Test fun headsTheListWithTheComputerEvenForOne() {
+    @Test fun oneComputerHeadsTheListWithoutAToggleWhenNothingIsArchived() {
         assertEquals(
             listOf("machine:Studio", "section:Projects", "project:happy(0)"),
             shape(build(listOf(project("happy", ProjectSource.Rig, ownOnly)))),
@@ -282,13 +282,6 @@ class ProjectHomeRowsTest {
     // An account with nothing but an archive used to open onto a blank screen.
     @Test fun offersTheArchiveWhenThereIsNothingElse() {
         assertEquals(listOf("archive:show"), shape(build(emptyList(), hasArchivedSessions = true, archiveHidden = true)))
-    }
-
-    @Test fun noToggleWithoutArchivedChats() {
-        assertEquals(
-            listOf("machine:Studio", "section:Projects", "project:happy(0)"),
-            shape(build(listOf(project("happy", ProjectSource.Rig, ownOnly)))),
-        )
     }
 
     @Test fun noProjectsHeadingWithoutProjects() {

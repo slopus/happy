@@ -154,8 +154,22 @@ class CloudAiProvidersTest {
     }
 
     @Test
-    fun theRowsAreDesktopsInItsOrderAndWords() {
+    fun theProviderListHasTheRightHeaderRowsAndMarks() {
         rule.setHappyContent { step(inference)() }
+        // The bar 64, the scene 8 under it, 128, then the title at the frame's usual gap (its spacer between two of the column's).
+        val title = rule.node(CloudTags.TITLE).bounds
+        assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
+        rule.assertNoOnboardingExit()
+        // The rows start under the body, never over it.
+        assertTrue(rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds.top >= rule.onNodeWithText("Use a plan you already pay for, or an API key.").bounds.bottom)
+
+        val first = rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds
+        val second = rule.node(AiProviderTags.row(AiProvider.Claude)).bounds
+        assertTrue("row height", first.bottom - first.top >= 68.dp - 0.34.dp)
+        assertDp("row gap", 8, second.top - first.bottom)
+        assertDp("row width", PHONE_WIDTH - 2 * 24, first.right - first.left)
+        assertVendorMarks()
+
         val rows = AiProvider.entries.map { rule.node(AiProviderTags.row(it)).bounds }
         assertEquals(rows.sortedBy { it.top }, rows)
         for (offer in listOf(
@@ -213,24 +227,12 @@ class CloudAiProvidersTest {
         rule.assertNoSkip()
     }
 
-    @Test
-    fun aRowIsAtLeast68WithA44MarkAnd8BetweenRows() {
-        rule.setHappyContent { step(inference)() }
-        val first = rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds
-        val second = rule.node(AiProviderTags.row(AiProvider.Claude)).bounds
-        assertTrue("row height", first.bottom - first.top >= 68.dp - 0.34.dp)
-        assertDp("row gap", 8, second.top - first.bottom)
-        assertDp("row width", PHONE_WIDTH - 2 * 24, first.right - first.left)
-    }
-
     /**
      * OpenAI's, Claude's and Grok's marks are vectors in one box, and their
      * ink (the white on the tile) fills it alike: Claude's is as big as
      * ChatGPT's, not a picture with a margin of its own.
      */
-    @Test
-    fun theVendorsMarksAreOneSize() {
-        rule.setHappyContent { step(inference)() }
+    private fun assertVendorMarks() {
         val root = rule.onRoot().captureToImage().asAndroidBitmap()
         val inks = listOf(AiProvider.ChatGpt, AiProvider.Claude, AiProvider.Xai).map { provider ->
             val box = rule.node(AiProviderTags.mark(provider)).bounds
@@ -386,17 +388,6 @@ class CloudAiProvidersTest {
         val aws = rule.node(AiProviderTags.field("awsKeys")).bounds
         assertDp("one width", key.right - key.left, aws.right - aws.left)
         assertDp("side by side", key.right, aws.left)
-    }
-
-    @Test
-    fun theHeaderSits8UnderTheBarWithA128Scene() {
-        rule.setHappyContent { step(inference)() }
-        // The bar 64, the scene 8 under it, 128, then the title at the frame's usual gap (its spacer between two of the column's).
-        val title = rule.node(CloudTags.TITLE).bounds
-        assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
-        rule.assertNoOnboardingExit()
-        // The rows start under the body, never over it.
-        assertTrue(rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds.top >= rule.onNodeWithText("Use a plan you already pay for, or an API key.").bounds.bottom)
     }
 
     // ---- Renders for review, written only when HAPPY_SHOTS_DIR is set ---------------------------

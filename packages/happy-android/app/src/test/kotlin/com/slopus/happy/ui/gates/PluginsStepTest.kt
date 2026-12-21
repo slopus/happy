@@ -157,7 +157,7 @@ class PluginsStepTest {
     // ---- The step ---------------------------------------------------------------------------------
 
     @Test
-    fun theTitleStandsAloneAndTheGroupsStartOneGapUnderTheCard() {
+    fun theTitleAndCardsAreOneGapApartAndToolsShowTheirPitchAndLogos() {
         show()
         rule.onNodeWithText("Connect your tools").assertIsDisplayed()
         rule.onAllNodesWithText("Start with GitHub", substring = true).assertCountEquals(0)
@@ -168,11 +168,10 @@ class PluginsStepTest {
         // And the first group's name the same gap under the card, nothing between.
         assertDp("groups top", card.bottom + CloudSpec.gap, box(OnboardingStepTags.MORE).top)
         assertDp("first tools card top", box(OnboardingStepTags.MORE).top, box(OnboardingStepTags.tools(ToolJob.Ship)).top)
+        assertToolCards()
     }
 
-    @Test
-    fun theOtherToolsAreCardsThatSayWhyUnderTheirDrawingThenTheirLogos() {
-        show()
+    private fun assertToolCards() {
         val ship = box(OnboardingStepTags.tools(ToolJob.Ship))
         assertDp("card left", CloudSpec.sidePadding, ship.left)
         assertDp("card width", column, ship.width)
@@ -388,23 +387,12 @@ class PluginsStepTest {
      * the header.
      */
     @Test
-    fun withoutTheHeaderTheStepStillScrollsToTheEdge() {
+    fun withoutTheHeaderTheStepScrollsToTheEdgeUnderAnOpaqueAction() {
         show()
         rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
         fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val bar = drawn(com.slopus.happy.ui.components.HeaderTags.BAR)
         assertEquals("the scene a raised step's lead under the bar", bar.bottom + with(rule.density) { CloudSpec.raisedLead.toPx() }, drawn(CloudTags.ART).top, 1f)
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
-        rule.waitForIdle()
-        val cards = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.tools(ToolJob.Ship), OnboardingStepTags.tools(ToolJob.Apps))
-        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
-        assertEquals("the passing card is drawn from the screen's top, under the bar", 0f, drawn(passing).top, 1f)
-    }
-
-    /** The action is opaque always (Kirill): whatever scrolls under it, a dark card or the gradient, its ground is the same. */
-    @Test
-    fun theActionIsOpaqueOverWhateverScrollsUnderIt() {
-        show()
         fun ground(): Int {
             val pill = rule.onNodeWithTag(CloudTags.PRIMARY).fetchSemanticsNode().boundsInRoot
             val frame = rule.onRoot().captureToImage().asAndroidBitmap()
@@ -417,6 +405,9 @@ class PluginsStepTest {
         val overCard = ground()
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
+        val cards = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.tools(ToolJob.Ship), OnboardingStepTags.tools(ToolJob.Apps))
+        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
+        assertEquals("the passing card is drawn from the screen's top, under the bar", 0f, drawn(passing).top, 1f)
         assertTrue(box(OnboardingStepTags.tools(ToolJob.More)).bottom < box(CloudTags.PRIMARY).top)
         assertEquals(overCard, ground())
         assertEquals(255, AndroidColor.alpha(overCard))
@@ -527,7 +518,7 @@ class PluginsStepTest {
     // ---- GitHub's card ----------------------------------------------------------------------------
 
     @Test
-    fun theCardHasItsPointsAndAButtonAsWideAsItself() {
+    fun theCardHasItsPointsAndOnlyItsFullWidthButtonConnects() {
         show()
         val spec = GitHubCardSpec
         val card = box(OnboardingStepTags.GITHUB_CARD)
@@ -560,11 +551,8 @@ class PluginsStepTest {
         // Nothing else: no description, no "Required", no "Set up".
         rule.onAllNodesWithText("Required").assertCountEquals(0)
         rule.onAllNodesWithText("Set up").assertCountEquals(0)
-    }
 
-    @Test
-    fun onlyTheCardsButtonConnects() {
-        show()
+        // Only the button connects. The name, logo and explanation are inert.
         rule.onNodeWithTag(OnboardingStepTags.GITHUB_NAME, useUnmergedTree = true).performClick()
         rule.onNodeWithTag(OnboardingStepTags.GITHUB_LOGO, useUnmergedTree = true).performClick()
         rule.onNodeWithText("Read and push code").performClick()
