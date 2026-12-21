@@ -142,6 +142,10 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         page.delegate = self
         browser = page
         present(page, animated: true)
+        // Closes once it is done: the gate turned done (`showDone` puts it away), or Stripe sent the person back.
+        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] in
+            page?.dismiss(animated: true) { MainActor.assumeIsolated { self?.browserClosed() } }
+        })
     }
 
     private func browserClosed() {

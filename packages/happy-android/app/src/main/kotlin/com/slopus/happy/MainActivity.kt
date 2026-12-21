@@ -193,6 +193,12 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        // In front again: Stripe's page, if it was over the app, is gone (closed by hand, or done).
+        com.slopus.happy.ui.browser.StripePage.back()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!oauthCallback(intent)) DeepLinks.offer(intent)
@@ -210,6 +216,8 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
         // ChatGPT's sign-in page's way back (agent/Loopback.kt): coming to the front is all it asks.
         if (uri == com.slopus.happy.agent.LoopbackServer.RETURN) return true
+        // Stripe's page done: coming to the front closes it, and the step reads what the server says.
+        if (com.slopus.happy.ui.browser.StripePage.returned(uri)) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
         val ready = (application as HappyApplication).graphReady
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)

@@ -128,6 +128,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func open(_ url: URL) {
+        // Back from Stripe's page: it closes by itself.
+        if StripePageWatch.returned(url) { return }
         guard GuestInvitation(url: url) != nil, let root = window?.rootViewController else {
             coordinator?.open(url)
             return

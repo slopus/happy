@@ -358,6 +358,16 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         page.delegate = self
         browser = (page, key, pays)
         Self.top(screen).present(page, animated: true)
+        // Stripe's page closes once it is done (`take` puts it away as its gate turns done).
+        guard pays else { return }
+        StripePageWatch.watch(page, check: { [weak self, client] in
+            try? await client.paymentsSync()
+            await self?.read()
+        }, back: { [weak self, weak page] in
+            guard let self, let page else { return }
+            page.dismiss(animated: true)
+            safariViewControllerDidFinish(page)
+        })
     }
 
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
