@@ -25,6 +25,10 @@ import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.CardSetup
+import com.slopus.happy.agent.Money
+import com.slopus.happy.agent.TopUp
+import com.slopus.happy.ui.browser.StripePage
 import com.slopus.happy.agent.InferenceDiscovery
 import com.slopus.happy.agent.string
 import com.slopus.happy.agent.AndroidLoopbackCallbacks
@@ -168,13 +172,15 @@ internal fun CloudOnboarding.setupLive(): Map<String, SetupStepLive> {
  */
 internal class CloudSetupSteps(
     private val graph: AppGraph,
-    private val scope: CoroutineScope,
+    val scope: CoroutineScope,
     private val join: suspend () -> String?,
 ) : SetupStepHost {
     /** What needs the page: the camera, the browser, the share sheet. Set while the chat is on screen. */
     class Page(
         val scan: suspend () -> Unit,
         val browse: (String) -> Unit,
+        /** Stripe's page over the chat ([StripePage]), closed by itself once [done] says so; false where none opened. */
+        val pay: (url: String, done: suspend () -> Boolean) -> Boolean,
         val share: (String) -> Unit,
         val open: (Any) -> Unit,
     )
@@ -202,6 +208,9 @@ internal class CloudSetupSteps(
     private val gates = MutableStateFlow(emptyMap<String, SetupStepLive>())
     private val runs = HashMap<String, Job>()
     private var kept: ChatLook? = null
+
+    /** One per chat, so a repeated Add credit answers the same top-up and page. */
+    private val visit = java.util.UUID.randomUUID().toString()
 
     /** The person's own computers, by id, with their names, as the computer step lists them: where the AI step looks. */
     private val mine = MutableStateFlow(emptyMap<String, String?>())
@@ -491,8 +500,36 @@ internal class CloudSetupSteps(
                     graph.notificationConsents.take(session.connectionId, consent)
                     refresh(session)
                 }
+                // Stripe's page over the chat, as iOS opens it: it closes by itself once the gate is done, and the card
+                // turns. Where it can't open (payments off now, or no page), the gate's own screen says why.
+                SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> run(card, stays = true) {
+                    val url = try {
+                        if (card.kind == SetupStepCard.Kind.Card) {
+                            CardSetup.start(client)
+                        } else {
+                            val payment = session.onboarding?.answered?.value?.gate(card.step)?.kind as? OnboardingGate.Kind.Payment ?: OnboardingGate.Kind.Payment()
+                            TopUp.start(client, Money(payment.initial, payment.currency), "$visit-${payment.initial}")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (url == null) {
+                        // Paid already, or nothing to open: what the server says now.
+                        runCatching { CardSetup.sync(client) }
+                        refresh(session)
+                        if (card.kind == SetupStepCard.Kind.Credit) return@run
+                    }
+                    val shown = url != null && page?.pay?.invoke(url) {
+                        runCatching { CardSetup.sync(client) }
+                        refresh(session)
+                        session.onboarding?.answered?.value?.gate(card.step)?.status == OnboardingGate.Status.Done
+                    } == true
+                    if (!shown) page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
+                }
                 // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
-                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit ->
+                SetupStepCard.Kind.Profile ->
                     page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
                 // This phone is the app: nothing to do.
                 SetupStepCard.Kind.MobileApp -> Unit
@@ -576,6 +613,7 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
                 }
             },
             browse = { url -> openCustomTab(context, url, dark) },
+            pay = { url, done -> StripePage.open(context, url, dark, host.scope, done) },
             share = { link -> com.slopus.happy.ui.gates.shareLink(context, link) },
             open = { route -> nav.navigate(route) },
         )

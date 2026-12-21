@@ -118,7 +118,7 @@ import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.browser.openCustomTab
-import com.slopus.happy.ui.browser.tryOpenCustomTab
+import com.slopus.happy.ui.browser.StripePage
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.push.PushServices
@@ -544,11 +544,13 @@ internal fun rememberCardHost(session: AgentSession, driver: OnboardingDriver, g
     val dark = HappyTheme.colors.dark
     val client = session.client
     val checkout = rememberCheckout(driver, gateId, ConfigAction.PaymentMethodAdd)
+    val scope = rememberCoroutineScope()
     return CardHost(
         promotion = bonus.second,
         promotionRead = bonus.first,
         start = { checkout.start { CardSetup.start(client) } },
-        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+        // Closes by itself once the gate is done ([StripePage]).
+        open = { url -> checkout.open { StripePage.open(context, url, dark, scope) { checkout.done { CardSetup.sync(client) } } } },
         sync = { checkout.refresh { CardSetup.sync(client) } },
     )
 }
@@ -560,13 +562,15 @@ internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver,
     val dark = HappyTheme.colors.dark
     val client = session.client
     val checkout = rememberCheckout(driver, gateId, ConfigAction.CreditPurchase)
+    val scope = rememberCoroutineScope()
     // One per visit, so a repeated Add for the same amount answers the same top-up and page.
     val visit = rememberSaveable { java.util.UUID.randomUUID().toString() }
     return CreditHost(
         promotion = bonus.second,
         promotionRead = bonus.first,
         start = { amount -> checkout.start { TopUp.start(client, amount, "$visit-${amount.minor}") } },
-        open = { url -> checkout.open { tryOpenCustomTab(context, url, dark) } },
+        // Closes by itself once the gate is done ([StripePage]).
+        open = { url -> checkout.open { StripePage.open(context, url, dark, scope) { checkout.done { CardSetup.sync(client) } } } },
         sync = { checkout.refresh { CardSetup.sync(client) } },
     )
 }
@@ -1060,6 +1064,13 @@ private class GateCheckout(private val driver: OnboardingDriver, private val id:
             opened && status == OnboardingGate.Status.Open -> attempt?.cancelled()
             else -> attempt?.failed(ConfigError.InvalidResponse)
         }
+    }
+
+    /** While Stripe's page shows: Stripe asked again and the gate read; true once it is done. */
+    suspend fun done(sync: suspend () -> Unit): Boolean {
+        runCatching { sync() }
+        runCatching { driver.check() }
+        return status == OnboardingGate.Status.Done
     }
 
     fun leave() {
