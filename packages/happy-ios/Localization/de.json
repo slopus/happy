@@ -211,8 +211,14 @@
   "native.genuiForm.check": "Prüfe die markierten Felder",
   "native.genuiForm.required": "Erforderlich",
   "native.genuiForm.mustAccept": "Aktiviere das, um fortzufahren",
-  "native.genuiForm.tooShort": "Mindestens ${count} Zeichen",
-  "native.genuiForm.tooLong": "Höchstens ${count} Zeichen",
+  "native.genuiForm.tooShort": {
+    "one": "Mindestens ${count} Zeichen",
+    "other": "Mindestens ${count} Zeichen"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Höchstens ${count} Zeichen",
+    "other": "Höchstens ${count} Zeichen"
+  },
   "native.genuiForm.email": "Gib eine E-Mail-Adresse ein",
   "native.genuiForm.url": "Gib eine Webadresse ein",
   "native.genuiForm.number": "Gib eine Zahl ein",
@@ -1664,7 +1670,7 @@
   "native.detail.activityStatus_4": "führt Tools aus",
   "native.detail.activityStatus_5": "arbeitet",
   "native.detail.terminalRunning": "läuft",
-  "native.detail.tokenCount": "${count} Tokens",
+  "native.detail.tokenCount": "Tokens: ${count}",
   "native.devices.title": "Geräte",
   "native.devices.footer": "Alle Geräte, die bei deinem Happy-Account angemeldet sind, das zuletzt verwendete zuerst.",
   "native.devices.loading": "Deine Geräte werden gelesen…",
@@ -2242,8 +2248,10 @@
   "native.monitor.noMatches": "Keine passenden Prozesse",
   "native.monitor.noProcesses": "Keine Prozesse gemeldet",
   "native.monitor.lastSample": "Letzte Messung",
-  "native.monitor.processes_2": "${total} Prozesse",
-  "native.monitor.processes_3": "${processes} · ${count} Threads",
+  "native.monitor.processes_2": {
+    "one": "${total} Prozess",
+    "other": "${total} Prozesse"
+  },
   "native.monitor.column.name": "Name",
   "native.monitor.column.user": "Konto",
   "native.monitor.column.memory": "Speicher",
@@ -2254,7 +2262,10 @@
     "other": "${threads} Threads"
   },
   "native.monitor.shown": "${count} von ${total} gemessen · Größte CPU- und Speicherverbraucher · CPU ist ein Anteil am ganzen Computer · Reihenfolge wird alle 5 s aktualisiert",
-  "native.monitor.activity": "${value} Sekunden Aktivität",
+  "native.monitor.activity": {
+    "one": "${value} Sekunde Aktivität",
+    "other": "${value} Sekunden Aktivität"
+  },
   "native.monitor.activity_2": "Aktivitätsverlauf wird gesammelt",
   "native.monitor.sampled": "Warten auf die erste Messung",
   "native.monitor.sampled_2": "Gemessen ${time} · Alle ${interval} s",
@@ -2708,7 +2719,7 @@
   "native.plugins.enterFields": "${label} eingeben",
   "native.plugins.connected": "Verbunden",
   "native.plugins.howToGet": "So bekommst du es",
-  "native.plugins.groupsOn": "${on} von ${total} Gruppen aktiv",
+  "native.plugins.groupsOn": "Aktive Gruppen: ${on} von ${total}",
   "native.plugins.groupsFailed": "Was Agents dürfen, konnte nicht geändert werden",
   "native.plugins.groupsNeedSetup": "Verbinde zuerst und wähle dann, was Agents dürfen.",
   "native.plugins.done": "Fertig",

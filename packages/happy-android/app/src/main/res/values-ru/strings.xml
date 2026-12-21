@@ -696,6 +696,7 @@
         <item quantity="many">Показать ещё %1$d строк</item>
         <item quantity="other">Показать ещё %1$d строк</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">Показать ещё 0 строк</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d изменённая строка — нажмите, чтобы развернуть</item>
         <item quantity="few">%1$d изменённые строки — нажмите, чтобы развернуть</item>

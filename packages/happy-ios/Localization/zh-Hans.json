@@ -203,8 +203,12 @@
   "native.genuiForm.check": "请检查标出的字段",
   "native.genuiForm.required": "必填",
   "native.genuiForm.mustAccept": "打开后才能继续",
-  "native.genuiForm.tooShort": "至少 ${count} 个字符",
-  "native.genuiForm.tooLong": "最多 ${count} 个字符",
+  "native.genuiForm.tooShort": {
+    "other": "至少 ${count} 个字符"
+  },
+  "native.genuiForm.tooLong": {
+    "other": "最多 ${count} 个字符"
+  },
   "native.genuiForm.email": "请输入电子邮件地址",
   "native.genuiForm.url": "请输入网址",
   "native.genuiForm.number": "请输入数字",
@@ -1135,7 +1139,7 @@
   "native.chat.reactionFailed": "无法回应",
   "native.chat.typing.1": "${names} 正在输入…",
   "native.chat.typing.2": "${names}和${names2}正在输入…",
-  "native.chat.typing": "${names}等 ${names2} 人正在输入…",
+  "native.chat.typing": "${names}和另外 ${names2} 人正在输入…",
   "native.chat.pinnedMessage": "置顶消息",
   "native.chat.pinnedOf": "置顶消息 ${index}/${count}",
   "native.chat.pinnedMessages": {
@@ -2215,8 +2219,9 @@
   "native.monitor.noMatches": "没有匹配的进程",
   "native.monitor.noProcesses": "未报告任何进程",
   "native.monitor.lastSample": "上次采样",
-  "native.monitor.processes_2": "${total} 个进程",
-  "native.monitor.processes_3": "${processes} · ${count} 个线程",
+  "native.monitor.processes_2": {
+    "other": "${total} 个进程"
+  },
   "native.monitor.column.name": "名称",
   "native.monitor.column.user": "用户",
   "native.monitor.column.memory": "内存",
@@ -2226,7 +2231,9 @@
     "other": "${threads} 个线程"
   },
   "native.monitor.shown": "已采样 ${total} 个中的 ${count} 个 · CPU 和内存占用最高者 · CPU 为占整台设备的比例 · 排序每 5 秒更新",
-  "native.monitor.activity": "${value} 秒的活动",
+  "native.monitor.activity": {
+    "other": "${value} 秒的活动"
+  },
   "native.monitor.activity_2": "正在收集活动历史",
   "native.monitor.sampled": "正在等待首次采样",
   "native.monitor.sampled_2": "采样于 ${time} · 每 ${interval} 秒",

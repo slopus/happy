@@ -203,8 +203,12 @@
   "native.genuiForm.check": "請檢查標示的欄位",
   "native.genuiForm.required": "必填",
   "native.genuiForm.mustAccept": "開啟後才能繼續",
-  "native.genuiForm.tooShort": "至少 ${count} 個字元",
-  "native.genuiForm.tooLong": "最多 ${count} 個字元",
+  "native.genuiForm.tooShort": {
+    "other": "至少 ${count} 個字元"
+  },
+  "native.genuiForm.tooLong": {
+    "other": "最多 ${count} 個字元"
+  },
   "native.genuiForm.email": "請輸入電子郵件地址",
   "native.genuiForm.url": "請輸入網址",
   "native.genuiForm.number": "請輸入數字",
@@ -2215,8 +2219,9 @@
   "native.monitor.noMatches": "沒有符合的處理程序",
   "native.monitor.noProcesses": "未回報任何處理程序",
   "native.monitor.lastSample": "上次取樣",
-  "native.monitor.processes_2": "${total} 個處理程序",
-  "native.monitor.processes_3": "${processes} · ${count} 個執行緒",
+  "native.monitor.processes_2": {
+    "other": "${total} 個處理程序"
+  },
   "native.monitor.column.name": "名稱",
   "native.monitor.column.user": "使用者",
   "native.monitor.column.memory": "記憶體",
@@ -2226,7 +2231,9 @@
     "other": "${threads} 個執行緒"
   },
   "native.monitor.shown": "已取樣 ${count} 個，共 ${total} 個 · 佔用 CPU 和記憶體最多者 · CPU 為佔整台裝置的比例 · 排序每 5 秒更新",
-  "native.monitor.activity": "${value} 秒的活動",
+  "native.monitor.activity": {
+    "other": "${value} 秒的活動"
+  },
   "native.monitor.activity_2": "正在收集活動記錄",
   "native.monitor.sampled": "正在等待第一次取樣",
   "native.monitor.sampled_2": "取樣於 ${time} · 每 ${interval} 秒",

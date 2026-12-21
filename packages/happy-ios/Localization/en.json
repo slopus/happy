@@ -293,8 +293,22 @@
   "native.genuiForm.check": "Check the marked fields",
   "native.genuiForm.required": "Required",
   "native.genuiForm.mustAccept": "Turn this on to go on",
-  "native.genuiForm.tooShort": "At least ${count} characters",
-  "native.genuiForm.tooLong": "At most ${count} characters",
+  "native.genuiForm.tooShort": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "At least ${count} character",
+    "other": "At least ${count} characters"
+  },
+  "native.genuiForm.tooLong": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "At most ${count} character",
+    "other": "At most ${count} characters"
+  },
   "native.genuiForm.email": "Enter an email address",
   "native.genuiForm.url": "Enter a web address",
   "native.genuiForm.number": "Enter a number",
@@ -3791,8 +3805,8 @@
     "note": "A child's or a terminal's state, as desktop's Activity words it."
   },
   "native.detail.tokenCount": {
-    "t": "${count} tokens",
-    "note": "A child's or a terminal's state, as desktop's Activity words it. \"1.2M tokens\"."
+    "t": "Tokens: ${count}",
+    "note": "The displayed count can be abbreviated, e.g. 1.2M."
   },
   "native.devices.title": "Devices",
   "native.devices.footer": "Every device signed in to your Happy account, the most recently used first.",
@@ -4928,8 +4942,14 @@
   "native.monitor.noMatches": "No matching processes",
   "native.monitor.noProcesses": "No processes reported",
   "native.monitor.lastSample": "Last sample",
-  "native.monitor.processes_2": "${total} processes",
-  "native.monitor.processes_3": "${processes} · ${count} threads",
+  "native.monitor.processes_2": {
+    "params": {
+      "total": "Int"
+    },
+    "plural": "total",
+    "one": "${total} process",
+    "other": "${total} processes"
+  },
   "native.monitor.column.name": "Name",
   "native.monitor.column.user": "User",
   "native.monitor.column.memory": "Memory",
@@ -4950,7 +4970,14 @@
       "total": "Int"
     }
   },
-  "native.monitor.activity": "${value} seconds of activity",
+  "native.monitor.activity": {
+    "params": {
+      "value": "Int"
+    },
+    "plural": "value",
+    "one": "${value} second of activity",
+    "other": "${value} seconds of activity"
+  },
   "native.monitor.activity_2": "Collecting activity history",
   "native.monitor.sampled": "Waiting for the first sample",
   "native.monitor.sampled_2": "Sampled ${time} · Every ${interval}s",
@@ -6045,7 +6072,7 @@
   "native.plugins.connected": "Connected",
   "native.plugins.howToGet": "How to get it",
   "native.plugins.groupsOn": {
-    "t": "${on} of ${total} groups on",
+    "t": "Groups enabled: ${on} of ${total}",
     "params": {
       "on": "Int",
       "total": "Int"

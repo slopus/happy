@@ -2243,9 +2243,9 @@ public protocol AppText: Sendable {
     /// native.genuiForm.mustAccept: Turn this on to go on
     var native_genuiForm_mustAccept: String { get }
     /// native.genuiForm.tooShort: At least ${count} characters
-    func native_genuiForm_tooShort(count: String) -> String
+    func native_genuiForm_tooShort(count: Int) -> String
     /// native.genuiForm.tooLong: At most ${count} characters
-    func native_genuiForm_tooLong(count: String) -> String
+    func native_genuiForm_tooLong(count: Int) -> String
     /// native.genuiForm.email: Enter an email address
     var native_genuiForm_email: String { get }
     /// native.genuiForm.url: Enter a web address
@@ -5687,8 +5687,8 @@ public protocol AppText: Sendable {
     /// native.detail.terminalRunning: running
     /// - Note: A child's or a terminal's state, as desktop's Activity words it.
     var native_detail_terminalRunning: String { get }
-    /// native.detail.tokenCount: ${count} tokens
-    /// - Note: A child's or a terminal's state, as desktop's Activity words it. "1.2M tokens".
+    /// native.detail.tokenCount: Tokens: ${count}
+    /// - Note: The displayed count can be abbreviated, e.g. 1.2M.
     func native_detail_tokenCount(count: String) -> String
     /// native.devices.title: Devices
     var native_devices_title: String { get }
@@ -6965,9 +6965,7 @@ public protocol AppText: Sendable {
     /// native.monitor.lastSample: Last sample
     var native_monitor_lastSample: String { get }
     /// native.monitor.processes_2: ${total} processes
-    func native_monitor_processes_2(total: String) -> String
-    /// native.monitor.processes_3: ${processes} · ${count} threads
-    func native_monitor_processes_3(processes: String, count: String) -> String
+    func native_monitor_processes_2(total: Int) -> String
     /// native.monitor.column.name: Name
     var native_monitor_column_name: String { get }
     /// native.monitor.column.user: User
@@ -6983,7 +6981,7 @@ public protocol AppText: Sendable {
     /// native.monitor.shown: ${count} of ${total} sampled · Top CPU and memory consumers · CPU is a share of the whole machine · Order updates every 5s
     func native_monitor_shown(count: Int, total: Int) -> String
     /// native.monitor.activity: ${value} seconds of activity
-    func native_monitor_activity(value: String) -> String
+    func native_monitor_activity(value: Int) -> String
     /// native.monitor.activity_2: Collecting activity history
     var native_monitor_activity_2: String { get }
     /// native.monitor.sampled: Waiting for the first sample
@@ -8038,7 +8036,7 @@ public protocol AppText: Sendable {
     var native_plugins_connected: String { get }
     /// native.plugins.howToGet: How to get it
     var native_plugins_howToGet: String { get }
-    /// native.plugins.groupsOn: ${on} of ${total} groups on
+    /// native.plugins.groupsOn: Groups enabled: ${on} of ${total}
     func native_plugins_groupsOn(on: Int, total: Int) -> String
     /// native.plugins.groupsFailed: Couldn’t change what agents may do
     var native_plugins_groupsFailed: String { get }
@@ -11799,7 +11797,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5138)
+        index.reserveCapacity(5137)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -13138,8 +13136,14 @@ extension TranslationCatalog {
         index["native.genuiForm.check"] = { text, _ in text.native_genuiForm_check }
         index["native.genuiForm.required"] = { text, _ in text.native_genuiForm_required }
         index["native.genuiForm.mustAccept"] = { text, _ in text.native_genuiForm_mustAccept }
-        index["native.genuiForm.tooShort"] = { text, values in text.native_genuiForm_tooShort(count: values.text("count")) }
-        index["native.genuiForm.tooLong"] = { text, values in text.native_genuiForm_tooLong(count: values.text("count")) }
+        index["native.genuiForm.tooShort"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_genuiForm_tooShort(count: count)
+        }
+        index["native.genuiForm.tooLong"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_genuiForm_tooLong(count: count)
+        }
         index["native.genuiForm.email"] = { text, _ in text.native_genuiForm_email }
         index["native.genuiForm.url"] = { text, _ in text.native_genuiForm_url }
         index["native.genuiForm.number"] = { text, _ in text.native_genuiForm_number }
@@ -15334,8 +15338,10 @@ extension TranslationCatalog {
         index["native.monitor.noMatches"] = { text, _ in text.native_monitor_noMatches }
         index["native.monitor.noProcesses"] = { text, _ in text.native_monitor_noProcesses }
         index["native.monitor.lastSample"] = { text, _ in text.native_monitor_lastSample }
-        index["native.monitor.processes_2"] = { text, values in text.native_monitor_processes_2(total: values.text("total")) }
-        index["native.monitor.processes_3"] = { text, values in text.native_monitor_processes_3(processes: values.text("processes"), count: values.text("count")) }
+        index["native.monitor.processes_2"] = { text, values in
+            guard let total = values.number("total") else { return nil }
+            return text.native_monitor_processes_2(total: total)
+        }
         index["native.monitor.column.name"] = { text, _ in text.native_monitor_column_name }
         index["native.monitor.column.user"] = { text, _ in text.native_monitor_column_user }
         index["native.monitor.column.memory"] = { text, _ in text.native_monitor_column_memory }
@@ -15349,7 +15355,10 @@ extension TranslationCatalog {
             guard let count = values.number("count"), let total = values.number("total") else { return nil }
             return text.native_monitor_shown(count: count, total: total)
         }
-        index["native.monitor.activity"] = { text, values in text.native_monitor_activity(value: values.text("value")) }
+        index["native.monitor.activity"] = { text, values in
+            guard let value = values.number("value") else { return nil }
+            return text.native_monitor_activity(value: value)
+        }
         index["native.monitor.activity_2"] = { text, _ in text.native_monitor_activity_2 }
         index["native.monitor.sampled"] = { text, _ in text.native_monitor_sampled }
         index["native.monitor.sampled_2"] = { text, values in text.native_monitor_sampled_2(time: values.text("time"), interval: values.text("interval")) }
@@ -15459,10 +15468,10 @@ extension TranslationCatalog {
         }
         index["native.pins.pin"] = { text, _ in text.native_pins_pin }
         index["native.pins.unpin"] = { text, _ in text.native_pins_unpin }
+        index["native.pins.collapsed"] = { text, _ in text.native_pins_collapsed }
     }
 
     private static func fill16(_ index: inout [String: Lookup]) {
-        index["native.pins.collapsed"] = { text, _ in text.native_pins_collapsed }
         index["native.pins.expanded"] = { text, _ in text.native_pins_expanded }
         index["native.pipelines.title"] = { text, _ in text.native_pipelines_title }
         index["native.pipelines.runs"] = { text, _ in text.native_pipelines_runs }
@@ -15698,10 +15707,10 @@ extension TranslationCatalog {
         index["native.pipelines.author_2"] = { text, values in text.native_pipelines_author_2(name: values.text("name")) }
         index["native.pipelines.author.nil"] = { text, _ in text.native_pipelines_author_nil }
         index["native.pipelines.values"] = { text, _ in text.native_pipelines_values }
+        index["native.pipelines.type.string"] = { text, _ in text.native_pipelines_type_string }
     }
 
     private static func fill17(_ index: inout [String: Lookup]) {
-        index["native.pipelines.type.string"] = { text, _ in text.native_pipelines_type_string }
         index["native.pipelines.type.number"] = { text, _ in text.native_pipelines_type_number }
         index["native.pipelines.type.integer"] = { text, _ in text.native_pipelines_type_integer }
         index["native.pipelines.type.boolean"] = { text, _ in text.native_pipelines_type_boolean }
@@ -15925,10 +15934,10 @@ extension TranslationCatalog {
         index["native.providerAccounts.status_4"] = { text, values in text.native_providerAccounts_status_4(ago: values.text("ago")) }
         index["native.providerAccounts.status_5"] = { text, values in text.native_providerAccounts_status_5(ago: values.text("ago")) }
         index["native.providerAccounts.ago"] = { text, _ in text.native_providerAccounts_ago }
+        index["native.providerAccounts.ago_2"] = { text, values in text.native_providerAccounts_ago_2(seconds: values.text("seconds")) }
     }
 
     private static func fill18(_ index: inout [String: Lookup]) {
-        index["native.providerAccounts.ago_2"] = { text, values in text.native_providerAccounts_ago_2(seconds: values.text("seconds")) }
         index["native.providerAccounts.minutes"] = { text, values in
             guard let minutes = values.number("minutes") else { return nil }
             return text.native_providerAccounts_minutes(minutes: minutes)
@@ -16146,10 +16155,10 @@ extension TranslationCatalog {
         index["native.machineDetail.renameMessage"] = { text, _ in text.native_machineDetail_renameMessage }
         index["native.machineDetail.renamePlaceholder"] = { text, _ in text.native_machineDetail_renamePlaceholder }
         index["native.machineDetail.renamed"] = { text, _ in text.native_machineDetail_renamed }
+        index["native.machineDetail.renameFailed"] = { text, _ in text.native_machineDetail_renameFailed }
     }
 
     private static func fill19(_ index: inout [String: Lookup]) {
-        index["native.machineDetail.renameFailed"] = { text, _ in text.native_machineDetail_renameFailed }
         index["native.filesDetail.failedToRead"] = { text, _ in text.native_filesDetail_failedToRead }
         index["native.filesDetail.failedToLoad"] = { text, _ in text.native_filesDetail_failedToLoad }
         index["native.changesDetail.updateHappyAgent"] = { text, _ in text.native_changesDetail_updateHappyAgent }
@@ -16355,10 +16364,10 @@ extension TranslationCatalog {
         index["native.sidebarArrangement.remove"] = { text, _ in text.native_sidebarArrangement_remove }
         index["native.sidebarArrangement.removeList"] = { text, _ in text.native_sidebarArrangement_removeList }
         index["native.sidebarArrangement.removeIcons"] = { text, _ in text.native_sidebarArrangement_removeIcons }
+        index["native.sidebarArrangement.spaces"] = { text, _ in text.native_sidebarArrangement_spaces }
     }
 
     private static func fill20(_ index: inout [String: Lookup]) {
-        index["native.sidebarArrangement.spaces"] = { text, _ in text.native_sidebarArrangement_spaces }
         index["native.sidebarArrangement.newSpace"] = { text, _ in text.native_sidebarArrangement_newSpace }
         index["native.sidebarArrangement.rename"] = { text, _ in text.native_sidebarArrangement_rename }
         index["native.sidebarArrangement.addList"] = { text, _ in text.native_sidebarArrangement_addList }
@@ -16582,10 +16591,10 @@ extension TranslationCatalog {
         index["native.todos.showDeleted"] = { text, _ in text.native_todos_showDeleted }
         index["native.todos.deletedTitle"] = { text, _ in text.native_todos_deletedTitle }
         index["native.todos.deletedEmpty"] = { text, _ in text.native_todos_deletedEmpty }
+        index["native.todos.deletedLoading"] = { text, _ in text.native_todos_deletedLoading }
     }
 
     private static func fill21(_ index: inout [String: Lookup]) {
-        index["native.todos.deletedLoading"] = { text, _ in text.native_todos_deletedLoading }
         index["native.todos.restore"] = { text, _ in text.native_todos_restore }
         index["native.todos.delete"] = { text, _ in text.native_todos_delete }
         index["native.todos.history"] = { text, _ in text.native_todos_history }
@@ -16821,10 +16830,10 @@ extension TranslationCatalog {
         index["native.vaults.days.0"] = { text, _ in text.native_vaults_days_0 }
         index["native.vaults.days.1"] = { text, _ in text.native_vaults_days_1 }
         index["native.vaults.days.7"] = { text, _ in text.native_vaults_days_7 }
+        index["native.vaults.days.365"] = { text, _ in text.native_vaults_days_365 }
     }
 
     private static func fill22(_ index: inout [String: Lookup]) {
-        index["native.vaults.days.365"] = { text, _ in text.native_vaults_days_365 }
         index["native.vaults.days"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_vaults_days(count: count)
@@ -17087,10 +17096,10 @@ extension TranslationCatalog {
         index["native.configurationChanges.fast"] = { text, _ in text.native_configurationChanges_fast }
         index["native.cloudProviders.openaiApiKey"] = { text, _ in text.native_cloudProviders_openaiApiKey }
         index["native.cloudProviders.anthropicApiKey"] = { text, _ in text.native_cloudProviders_anthropicApiKey }
+        index["native.cloudProviders.credential"] = { text, _ in text.native_cloudProviders_credential }
     }
 
     private static func fill23(_ index: inout [String: Lookup]) {
-        index["native.cloudProviders.credential"] = { text, _ in text.native_cloudProviders_credential }
         index["native.cloudProviders.theSignInCode"] = { text, _ in text.native_cloudProviders_theSignInCode }
         index["native.cloudProviders.theSignInWas"] = { text, _ in text.native_cloudProviders_theSignInWas }
         index["native.cloudProviders.youNoLongerHave"] = { text, _ in text.native_cloudProviders_youNoLongerHave }
@@ -17290,10 +17299,10 @@ extension TranslationCatalog {
         index["native.pluginStore.payPerUse"] = { text, _ in text.native_pluginStore_payPerUse }
         index["native.pluginStore.yourPlan"] = { text, _ in text.native_pluginStore_yourPlan }
         index["native.pluginStore.nothingToPay"] = { text, _ in text.native_pluginStore_nothingToPay }
+        index["native.pluginStore.fromYourHappyCredits"] = { text, _ in text.native_pluginStore_fromYourHappyCredits }
     }
 
     private static func fill24(_ index: inout [String: Lookup]) {
-        index["native.pluginStore.fromYourHappyCredits"] = { text, _ in text.native_pluginStore_fromYourHappyCredits }
         index["native.pluginStore.usesYourOwnAccount"] = { text, _ in text.native_pluginStore_usesYourOwnAccount }
         index["native.networkPath.noNetwork"] = { text, _ in text.native_networkPath_noNetwork }
         index["native.networkPath.lowDataMode"] = { text, _ in text.native_networkPath_lowDataMode }
@@ -17520,10 +17529,10 @@ extension TranslationCatalog {
         index["native.pairing.question"] = { text, _ in text.native_pairing_question }
         index["native.pairing.waiting"] = { text, _ in text.native_pairing_waiting }
         index["native.pairing.waitingShort"] = { text, _ in text.native_pairing_waitingShort }
+        index["native.pairing.dontMatch"] = { text, _ in text.native_pairing_dontMatch }
     }
 
     private static func fill25(_ index: inout [String: Lookup]) {
-        index["native.pairing.dontMatch"] = { text, _ in text.native_pairing_dontMatch }
         index["native.pairing.emojiMatch"] = { text, _ in text.native_pairing_emojiMatch }
         index["native.pairing.connecting"] = { text, _ in text.native_pairing_connecting }
         index["native.pairing.onlyIfMatch"] = { text, _ in text.native_pairing_onlyIfMatch }

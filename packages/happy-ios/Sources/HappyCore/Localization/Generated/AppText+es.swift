@@ -200,7 +200,7 @@ extension SpanishText {
     public var diff_imageBefore: String { "Antes" }
     public var diff_noChanges: String { "Sin cambios" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Mostrar \(count) líneas más"
+        Plural.shared(.oneOther, count, one: "Mostrar \(count) línea más", other: "Mostrar \(count) líneas más")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) líneas modificadas — toca para expandir"
@@ -1371,11 +1371,11 @@ extension SpanishText {
     public var native_genuiForm_check: String { "Revisa los campos marcados" }
     public var native_genuiForm_required: String { "Obligatorio" }
     public var native_genuiForm_mustAccept: String { "Actívalo para continuar" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Al menos \(count) caracteres"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.spanish(count, one: "Al menos \(TextNumber.format(count, "es")) carácter", many: "Al menos \(TextNumber.format(count, "es")) de caracteres", other: "Al menos \(TextNumber.format(count, "es")) caracteres")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Como máximo \(count) caracteres"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.spanish(count, one: "Como máximo \(TextNumber.format(count, "es")) carácter", many: "Como máximo \(TextNumber.format(count, "es")) de caracteres", other: "Como máximo \(TextNumber.format(count, "es")) caracteres")
     }
     public var native_genuiForm_email: String { "Escribe un correo electrónico" }
     public var native_genuiForm_url: String { "Escribe una dirección web" }
@@ -2181,14 +2181,14 @@ extension SpanishText {
     }
     public var native_agentVoice_sheetNotYet: String { "Las aportaciones aún no están abiertas." }
     public func native_agentVoice_sheetSubscribed(price: String) -> String {
-        "Estás suscrito con \(price)/mes."
+        "Tienes una suscripción de \(price)/mes."
     }
-    public var native_agentVoice_sheetSubscribedNoPrice: String { "Estás suscrito." }
+    public var native_agentVoice_sheetSubscribedNoPrice: String { "Tienes una suscripción activa." }
     public var native_agentVoice_sheetThanks: String { "¡Gracias por tu apoyo!" }
     public var native_agentVoice_sheetPreviewMessage: String { "Las aportaciones aún no están abiertas. No se compró ni se cobró nada." }
     public var native_agentVoice_title: String { "Voz" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "Quedan \(TextNumber.format(minutes, "es")) min"
+        Plural.spanish(minutes, one: "Queda \(TextNumber.format(minutes, "es")) min", many: "Quedan \(TextNumber.format(minutes, "es")) min", other: "Quedan \(TextNumber.format(minutes, "es")) min")
     }
     public var native_agentVoice_usedUp: String { "Agotado" }
     public var native_agentVoice_plan: String { "Plan" }
@@ -3216,7 +3216,7 @@ extension SpanishText {
     public var native_detail_activityStatus_5: String { "trabajando" }
     public var native_detail_terminalRunning: String { "en ejecución" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) tokens"
+        "Tokens: \(count)"
     }
     public var native_devices_title: String { "Dispositivos" }
     public var native_devices_footer: String { "Todos los dispositivos con la sesión iniciada en tu cuenta de Happy, empezando por el más reciente." }
@@ -3917,11 +3917,8 @@ extension SpanishText {
     public var native_monitor_noMatches: String { "No hay procesos coincidentes" }
     public var native_monitor_noProcesses: String { "No se informó de ningún proceso" }
     public var native_monitor_lastSample: String { "Última muestra" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) procesos"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) hilos"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.spanish(total, one: "\(TextNumber.format(total, "es")) proceso", many: "\(TextNumber.format(total, "es")) de procesos", other: "\(TextNumber.format(total, "es")) procesos")
     }
     public var native_monitor_column_name: String { "Nombre" }
     public var native_monitor_column_user: String { "Usuario" }
@@ -3934,8 +3931,8 @@ extension SpanishText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "es")) de \(TextNumber.format(total, "es")) muestreados · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) segundos de actividad"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.spanish(value, one: "\(TextNumber.format(value, "es")) segundo de actividad", many: "\(TextNumber.format(value, "es")) de segundos de actividad", other: "\(TextNumber.format(value, "es")) segundos de actividad")
     }
     public var native_monitor_activity_2: String { "Recopilando historial de actividad" }
     public var native_monitor_sampled: String { "Esperando la primera muestra" }
@@ -4486,7 +4483,7 @@ extension SpanishText {
     public var native_plugins_connected: String { "Conectado" }
     public var native_plugins_howToGet: String { "Cómo obtenerlo" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "es")) de \(TextNumber.format(total, "es")) grupos activados"
+        "Grupos activos: \(TextNumber.format(on, "es")) de \(TextNumber.format(total, "es"))"
     }
     public var native_plugins_groupsFailed: String { "No se pudo cambiar lo que pueden hacer los agentes" }
     public var native_plugins_groupsNeedSetup: String { "Conecta primero y luego elige lo que pueden hacer los agentes." }

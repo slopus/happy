@@ -200,7 +200,7 @@ extension ItalianText {
     public var diff_imageBefore: String { "Prima" }
     public var diff_noChanges: String { "Nessuna modifica" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Mostra altre \(count) righe"
+        Plural.shared(.oneOther, count, one: "Mostra \(count) riga in più", other: "Mostra \(count) righe in più")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) righe modificate — tocca per espandere"
@@ -1371,11 +1371,11 @@ extension ItalianText {
     public var native_genuiForm_check: String { "Controlla i campi segnati" }
     public var native_genuiForm_required: String { "Obbligatorio" }
     public var native_genuiForm_mustAccept: String { "Attivalo per continuare" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Almeno \(count) caratteri"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.italian(count, one: "Almeno \(TextNumber.format(count, "it")) carattere", many: "Almeno \(TextNumber.format(count, "it")) di caratteri", other: "Almeno \(TextNumber.format(count, "it")) caratteri")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Al massimo \(count) caratteri"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.italian(count, one: "Al massimo \(TextNumber.format(count, "it")) carattere", many: "Al massimo \(TextNumber.format(count, "it")) di caratteri", other: "Al massimo \(TextNumber.format(count, "it")) caratteri")
     }
     public var native_genuiForm_email: String { "Inserisci un indirizzo email" }
     public var native_genuiForm_url: String { "Inserisci un indirizzo web" }
@@ -2181,14 +2181,14 @@ extension ItalianText {
     }
     public var native_agentVoice_sheetNotYet: String { "Le donazioni non sono ancora aperte." }
     public func native_agentVoice_sheetSubscribed(price: String) -> String {
-        "Sei abbonato a \(price)/mese."
+        "Abbonamento attivo: \(price)/mese."
     }
-    public var native_agentVoice_sheetSubscribedNoPrice: String { "Sei abbonato." }
+    public var native_agentVoice_sheetSubscribedNoPrice: String { "Abbonamento attivo." }
     public var native_agentVoice_sheetThanks: String { "Grazie per il tuo supporto!" }
     public var native_agentVoice_sheetPreviewMessage: String { "Le donazioni non sono ancora aperte. Non è stato acquistato né addebitato nulla." }
     public var native_agentVoice_title: String { "Voce" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "\(TextNumber.format(minutes, "it")) min rimasti"
+        Plural.italian(minutes, one: "\(TextNumber.format(minutes, "it")) min rimasto", many: "\(TextNumber.format(minutes, "it")) min rimasti", other: "\(TextNumber.format(minutes, "it")) min rimasti")
     }
     public var native_agentVoice_usedUp: String { "Esaurito" }
     public var native_agentVoice_plan: String { "Piano" }
@@ -3917,11 +3917,8 @@ extension ItalianText {
     public var native_monitor_noMatches: String { "Nessun processo corrispondente" }
     public var native_monitor_noProcesses: String { "Nessun processo segnalato" }
     public var native_monitor_lastSample: String { "Ultimo campione" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) processi"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) thread"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.italian(total, one: "\(TextNumber.format(total, "it")) processo", many: "\(TextNumber.format(total, "it")) di processi", other: "\(TextNumber.format(total, "it")) processi")
     }
     public var native_monitor_column_name: String { "Nome" }
     public var native_monitor_column_user: String { "Utente" }
@@ -3934,8 +3931,8 @@ extension ItalianText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "it")) di \(TextNumber.format(total, "it")) campionati · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) secondi di attività"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.italian(value, one: "\(TextNumber.format(value, "it")) secondo di attività", many: "\(TextNumber.format(value, "it")) di secondi di attività", other: "\(TextNumber.format(value, "it")) secondi di attività")
     }
     public var native_monitor_activity_2: String { "Raccolta della cronologia delle attività" }
     public var native_monitor_sampled: String { "In attesa del primo campione" }
@@ -4486,7 +4483,7 @@ extension ItalianText {
     public var native_plugins_connected: String { "Collegato" }
     public var native_plugins_howToGet: String { "Come ottenerlo" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        on == 1 ? "\(TextNumber.format(on, "it")) gruppo su \(TextNumber.format(total, "it")) attivo" : Plural.italian(on, one: "\(TextNumber.format(on, "it")) gruppo su \(TextNumber.format(total, "it")) attivo", many: "\(TextNumber.format(on, "it")) gruppi su \(TextNumber.format(total, "it")) attivi", other: "\(TextNumber.format(on, "it")) gruppi su \(TextNumber.format(total, "it")) attivi")
+        "Gruppi attivi: \(TextNumber.format(on, "it")) su \(TextNumber.format(total, "it"))"
     }
     public var native_plugins_groupsFailed: String { "Impossibile cambiare cosa possono fare gli agenti" }
     public var native_plugins_groupsNeedSetup: String { "Prima collega, poi scegli cosa possono fare gli agenti." }

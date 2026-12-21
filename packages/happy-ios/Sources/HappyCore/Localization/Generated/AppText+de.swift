@@ -200,7 +200,7 @@ extension GermanText {
     public var diff_imageBefore: String { "Vorher" }
     public var diff_noChanges: String { "Keine Änderungen" }
     public func diff_showMoreLines(count: Int) -> String {
-        "\(count) weitere Zeilen anzeigen"
+        Plural.shared(.oneOther, count, one: "\(count) weitere Zeile anzeigen", other: "\(count) weitere Zeilen anzeigen")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) geänderte Zeilen – zum Aufklappen tippen"
@@ -1371,11 +1371,11 @@ extension GermanText {
     public var native_genuiForm_check: String { "Prüfe die markierten Felder" }
     public var native_genuiForm_required: String { "Erforderlich" }
     public var native_genuiForm_mustAccept: String { "Aktiviere das, um fortzufahren" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Mindestens \(count) Zeichen"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.german(count, one: "Mindestens \(TextNumber.format(count, "de")) Zeichen", other: "Mindestens \(TextNumber.format(count, "de")) Zeichen")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Höchstens \(count) Zeichen"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.german(count, one: "Höchstens \(TextNumber.format(count, "de")) Zeichen", other: "Höchstens \(TextNumber.format(count, "de")) Zeichen")
     }
     public var native_genuiForm_email: String { "Gib eine E-Mail-Adresse ein" }
     public var native_genuiForm_url: String { "Gib eine Webadresse ein" }
@@ -3216,7 +3216,7 @@ extension GermanText {
     public var native_detail_activityStatus_5: String { "arbeitet" }
     public var native_detail_terminalRunning: String { "läuft" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) Tokens"
+        "Tokens: \(count)"
     }
     public var native_devices_title: String { "Geräte" }
     public var native_devices_footer: String { "Alle Geräte, die bei deinem Happy-Account angemeldet sind, das zuletzt verwendete zuerst." }
@@ -3917,11 +3917,8 @@ extension GermanText {
     public var native_monitor_noMatches: String { "Keine passenden Prozesse" }
     public var native_monitor_noProcesses: String { "Keine Prozesse gemeldet" }
     public var native_monitor_lastSample: String { "Letzte Messung" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) Prozesse"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) Threads"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.german(total, one: "\(TextNumber.format(total, "de")) Prozess", other: "\(TextNumber.format(total, "de")) Prozesse")
     }
     public var native_monitor_column_name: String { "Name" }
     public var native_monitor_column_user: String { "Konto" }
@@ -3934,8 +3931,8 @@ extension GermanText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "de")) von \(TextNumber.format(total, "de")) gemessen · Größte CPU- und Speicherverbraucher · CPU ist ein Anteil am ganzen Computer · Reihenfolge wird alle 5 s aktualisiert"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) Sekunden Aktivität"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.german(value, one: "\(TextNumber.format(value, "de")) Sekunde Aktivität", other: "\(TextNumber.format(value, "de")) Sekunden Aktivität")
     }
     public var native_monitor_activity_2: String { "Aktivitätsverlauf wird gesammelt" }
     public var native_monitor_sampled: String { "Warten auf die erste Messung" }
@@ -4486,7 +4483,7 @@ extension GermanText {
     public var native_plugins_connected: String { "Verbunden" }
     public var native_plugins_howToGet: String { "So bekommst du es" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "de")) von \(TextNumber.format(total, "de")) Gruppen aktiv"
+        "Aktive Gruppen: \(TextNumber.format(on, "de")) von \(TextNumber.format(total, "de"))"
     }
     public var native_plugins_groupsFailed: String { "Was Agents dürfen, konnte nicht geändert werden" }
     public var native_plugins_groupsNeedSetup: String { "Verbinde zuerst und wähle dann, was Agents dürfen." }

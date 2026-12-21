@@ -200,7 +200,7 @@ extension FrenchText {
     public var diff_imageBefore: String { "Avant" }
     public var diff_noChanges: String { "Aucune modification" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Afficher \(count) lignes de plus"
+        Plural.shared(.french, count, one: "Afficher \(count) ligne de plus", many: "Afficher \(count) de lignes de plus", other: "Afficher \(count) lignes de plus")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) lignes modifiées — touchez pour développer"
@@ -1185,7 +1185,7 @@ extension FrenchText {
     }
     public var native_compute_ownerUnknown: String { "D’un membre" }
     public func native_compute_agents(count: Int, total: Int) -> String {
-        Plural.french(total, one: "\(TextNumber.format(count, "fr")) agent sur \(TextNumber.format(total, "fr"))", many: "\(TextNumber.format(count, "fr")) agents sur \(TextNumber.format(total, "fr"))", other: "\(TextNumber.format(count, "fr")) agents sur \(TextNumber.format(total, "fr"))")
+        Plural.french(total, one: "Agents : \(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr"))", many: "Agents : \(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr"))", other: "Agents : \(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr"))")
     }
     public func native_compute_agentsUnlimited(count: Int) -> String {
         Plural.french(count, one: "\(TextNumber.format(count, "fr")) agent · Sans limite", many: "\(TextNumber.format(count, "fr")) d’agents · Sans limite", other: "\(TextNumber.format(count, "fr")) agents · Sans limite")
@@ -1371,11 +1371,11 @@ extension FrenchText {
     public var native_genuiForm_check: String { "Vérifiez les champs signalés" }
     public var native_genuiForm_required: String { "Obligatoire" }
     public var native_genuiForm_mustAccept: String { "Activez cette option pour continuer" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Au moins \(count) caractères"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.french(count, one: "Au moins \(TextNumber.format(count, "fr")) caractère", many: "Au moins \(TextNumber.format(count, "fr")) de caractères", other: "Au moins \(TextNumber.format(count, "fr")) caractères")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Au plus \(count) caractères"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.french(count, one: "Au maximum \(TextNumber.format(count, "fr")) caractère", many: "Au maximum \(TextNumber.format(count, "fr")) de caractères", other: "Au maximum \(TextNumber.format(count, "fr")) caractères")
     }
     public var native_genuiForm_email: String { "Saisissez une adresse e-mail" }
     public var native_genuiForm_url: String { "Saisissez une adresse web" }
@@ -2188,7 +2188,7 @@ extension FrenchText {
     public var native_agentVoice_sheetPreviewMessage: String { "Les engagements ne sont pas encore ouverts. Rien n’a été acheté ni facturé." }
     public var native_agentVoice_title: String { "Voix" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "\(TextNumber.format(minutes, "fr")) min restantes"
+        Plural.french(minutes, one: "\(TextNumber.format(minutes, "fr")) min restante", many: "\(TextNumber.format(minutes, "fr")) min restantes", other: "\(TextNumber.format(minutes, "fr")) min restantes")
     }
     public var native_agentVoice_usedUp: String { "Épuisé" }
     public var native_agentVoice_plan: String { "Formule" }
@@ -3216,7 +3216,7 @@ extension FrenchText {
     public var native_detail_activityStatus_5: String { "en cours" }
     public var native_detail_terminalRunning: String { "en cours d’exécution" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) tokens"
+        "Tokens : \(count)"
     }
     public var native_devices_title: String { "Appareils" }
     public var native_devices_footer: String { "Tous les appareils connectés à votre compte Happy, les plus récemment utilisés en premier." }
@@ -3917,11 +3917,8 @@ extension FrenchText {
     public var native_monitor_noMatches: String { "Aucun processus correspondant" }
     public var native_monitor_noProcesses: String { "Aucun processus signalé" }
     public var native_monitor_lastSample: String { "Dernier échantillon" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) processus"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) threads"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.french(total, one: "\(TextNumber.format(total, "fr")) processus", many: "\(TextNumber.format(total, "fr")) de processus", other: "\(TextNumber.format(total, "fr")) processus")
     }
     public var native_monitor_column_name: String { "Nom" }
     public var native_monitor_column_user: String { "Utilisateur" }
@@ -3934,8 +3931,8 @@ extension FrenchText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr")) échantillonnés · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) secondes d’activité"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.french(value, one: "\(TextNumber.format(value, "fr")) seconde d’activité", many: "\(TextNumber.format(value, "fr")) de secondes d’activité", other: "\(TextNumber.format(value, "fr")) secondes d’activité")
     }
     public var native_monitor_activity_2: String { "Collecte de l’historique d’activité" }
     public var native_monitor_sampled: String { "En attente du premier échantillon" }
@@ -4486,7 +4483,7 @@ extension FrenchText {
     public var native_plugins_connected: String { "Connexion établie" }
     public var native_plugins_howToGet: String { "Comment l’obtenir" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "fr")) sur \(TextNumber.format(total, "fr")) groupes activés"
+        "Groupes activés : \(TextNumber.format(on, "fr")) sur \(TextNumber.format(total, "fr"))"
     }
     public var native_plugins_groupsFailed: String { "Impossible de modifier ce que les agents peuvent faire" }
     public var native_plugins_groupsNeedSetup: String { "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire." }

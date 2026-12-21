@@ -20,6 +20,7 @@ internal val pluralExactNumbers: Map<Int, Map<Int, Int>> = mapOf(
     R.plurals.tools_task_view_more_tools to mapOf(0 to R.string.tools_task_view_more_tools_n0),
     R.plurals.tools_ask_user_question_multiple_questions to mapOf(0 to R.string.tools_ask_user_question_multiple_questions_n0),
     R.plurals.files_changed_files to mapOf(0 to R.string.files_changed_files_n0),
+    R.plurals.diff_show_more_lines to mapOf(0 to R.string.diff_show_more_lines_n0),
     R.plurals.diff_unchanged_lines to mapOf(0 to R.string.diff_unchanged_lines_n0),
     R.plurals.settings_voice_language_footer to mapOf(0 to R.string.settings_voice_language_footer_n0),
 )

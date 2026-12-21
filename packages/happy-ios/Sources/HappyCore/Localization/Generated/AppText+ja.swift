@@ -1371,11 +1371,11 @@ extension JapaneseText {
     public var native_genuiForm_check: String { "マークされた項目を確認してください" }
     public var native_genuiForm_required: String { "必須" }
     public var native_genuiForm_mustAccept: String { "続けるにはオンにしてください" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "\(count) 文字以上"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 文字以上")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "\(count) 文字以内"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 文字以内")
     }
     public var native_genuiForm_email: String { "メールアドレスを入力してください" }
     public var native_genuiForm_url: String { "Web アドレスを入力してください" }
@@ -3917,11 +3917,8 @@ extension JapaneseText {
     public var native_monitor_noMatches: String { "一致するプロセスがありません" }
     public var native_monitor_noProcesses: String { "報告されたプロセスはありません" }
     public var native_monitor_lastSample: String { "最後のサンプル" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) プロセス"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) スレッド"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.japanese(total, other: "\(TextNumber.format(total, "ja")) プロセス")
     }
     public var native_monitor_column_name: String { "名前" }
     public var native_monitor_column_user: String { "ユーザー" }
@@ -3934,8 +3931,8 @@ extension JapaneseText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "サンプル \(TextNumber.format(total, "ja")) 件中 \(TextNumber.format(count, "ja")) 件 · CPU とメモリの上位 · CPU は、マシン全体に対する割合です · 順序は 5 秒ごとに更新"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "アクティビティ \(value) 秒"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.japanese(value, other: "アクティビティ \(TextNumber.format(value, "ja")) 秒")
     }
     public var native_monitor_activity_2: String { "アクティビティ履歴を収集中" }
     public var native_monitor_sampled: String { "最初のサンプルを待っています" }

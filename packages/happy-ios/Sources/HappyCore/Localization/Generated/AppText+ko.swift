@@ -1371,11 +1371,11 @@ extension KoreanText {
     public var native_genuiForm_check: String { "표시된 필드를 확인하십시오" }
     public var native_genuiForm_required: String { "필수" }
     public var native_genuiForm_mustAccept: String { "계속하려면 켜십시오" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "\(count)자 이상"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.korean(count, other: "\(TextNumber.format(count, "ko"))자 이상")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "\(count)자 이하"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.korean(count, other: "\(TextNumber.format(count, "ko"))자 이하")
     }
     public var native_genuiForm_email: String { "이메일 주소를 입력하십시오" }
     public var native_genuiForm_url: String { "웹 주소를 입력하십시오" }
@@ -3917,11 +3917,8 @@ extension KoreanText {
     public var native_monitor_noMatches: String { "일치하는 프로세스 없음" }
     public var native_monitor_noProcesses: String { "보고된 프로세스 없음" }
     public var native_monitor_lastSample: String { "마지막 샘플" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "프로세스 \(total)개"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · 스레드 \(count)개"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.korean(total, other: "프로세스 \(TextNumber.format(total, "ko"))개")
     }
     public var native_monitor_column_name: String { "이름" }
     public var native_monitor_column_user: String { "사용자" }
@@ -3934,8 +3931,8 @@ extension KoreanText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "샘플 \(TextNumber.format(total, "ko"))개 중 \(TextNumber.format(count, "ko"))개 · CPU 및 메모리 사용량 상위 항목 · CPU는 컴퓨터 전체 대비 비율 · 5초마다 순서 업데이트"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value)초 동안의 활동"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.korean(value, other: "\(TextNumber.format(value, "ko"))초 동안의 활동")
     }
     public var native_monitor_activity_2: String { "활동 기록을 수집하는 중" }
     public var native_monitor_sampled: String { "첫 번째 샘플을 기다리는 중" }

@@ -757,7 +757,13 @@
     "files.reload": "Recharger",
     "files.overwrite": "Écraser",
     "diff.showMoreLines": {
-      "t": "Afficher ${count} lignes de plus"
+      "p": "count",
+      "k": "plural-fr",
+      "c": {
+        "one": "Afficher ${count} ligne de plus",
+        "many": "Afficher ${count} de lignes de plus",
+        "other": "Afficher ${count} lignes de plus"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} lignes modifiées — touchez pour développer"

@@ -736,7 +736,13 @@
     "files.reload": "Załaduj ponownie",
     "files.overwrite": "Nadpisz",
     "diff.showMoreLines": {
-      "t": "Pokaż jeszcze ${count} wierszy"
+      "p": "count",
+      "k": "plural-pl",
+      "c": {
+        "one": "Pokaż jeszcze ${count} wiersz",
+        "few": "Pokaż jeszcze ${count} wiersze",
+        "many": "Pokaż jeszcze ${count} wierszy"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} zmienionych wierszy — dotknij, aby rozwinąć"

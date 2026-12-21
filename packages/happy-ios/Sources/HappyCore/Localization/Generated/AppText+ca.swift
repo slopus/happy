@@ -200,7 +200,7 @@ extension CatalanText {
     public var diff_imageBefore: String { "Abans" }
     public var diff_noChanges: String { "Sense canvis" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Mostra \(count) línies més"
+        Plural.shared(.oneOther, count, one: "Mostra \(count) línia més", other: "Mostra \(count) línies més")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) línies modificades — toca per ampliar"
@@ -1371,11 +1371,11 @@ extension CatalanText {
     public var native_genuiForm_check: String { "Revisa els camps marcats" }
     public var native_genuiForm_required: String { "Obligatori" }
     public var native_genuiForm_mustAccept: String { "Activa-ho per continuar" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Com a mínim \(count) caràcters"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.catalan(count, one: "Com a mínim \(TextNumber.format(count, "ca")) caràcter", many: "Com a mínim \(TextNumber.format(count, "ca")) de caràcters", other: "Com a mínim \(TextNumber.format(count, "ca")) caràcters")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Com a màxim \(count) caràcters"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.catalan(count, one: "Com a màxim \(TextNumber.format(count, "ca")) caràcter", many: "Com a màxim \(TextNumber.format(count, "ca")) de caràcters", other: "Com a màxim \(TextNumber.format(count, "ca")) caràcters")
     }
     public var native_genuiForm_email: String { "Escriu una adreça electrònica" }
     public var native_genuiForm_url: String { "Escriu una adreça web" }
@@ -2181,14 +2181,14 @@ extension CatalanText {
     }
     public var native_agentVoice_sheetNotYet: String { "Encara no s’accepten aportacions." }
     public func native_agentVoice_sheetSubscribed(price: String) -> String {
-        "Estàs subscrit per \(price)/mes."
+        "Tens una subscripció de \(price)/mes."
     }
     public var native_agentVoice_sheetSubscribedNoPrice: String { "Tens una subscripció activa." }
     public var native_agentVoice_sheetThanks: String { "Gràcies pel teu suport!" }
     public var native_agentVoice_sheetPreviewMessage: String { "Encara no s’accepten aportacions. No s’ha comprat ni cobrat res." }
     public var native_agentVoice_title: String { "Veu" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "Queden \(TextNumber.format(minutes, "ca")) min"
+        Plural.catalan(minutes, one: "Queda \(TextNumber.format(minutes, "ca")) min", many: "Queden \(TextNumber.format(minutes, "ca")) min", other: "Queden \(TextNumber.format(minutes, "ca")) min")
     }
     public var native_agentVoice_usedUp: String { "Esgotat" }
     public var native_agentVoice_plan: String { "Pla" }
@@ -2930,7 +2930,7 @@ extension CatalanText {
     public var native_cloudOnboarding_who_0: String { "Una persona propietària d’aquest servidor" }
     public var native_cloudOnboarding_who: String { " o " }
     public func native_cloudOnboarding_next(count: Int) -> String {
-        Plural.catalan(count, one: "Avisa-la que ets aquí. Aquesta pàgina avança sola quan estigui fet.", many: "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet.", other: "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet.")
+        Plural.catalan(count, one: "Fes-li saber que ets aquí. La pàgina avançarà automàticament quan hagi acabat.", many: "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet.", other: "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet.")
     }
     public func native_cloudOnboarding_waitingBody(who: String, step: String, next: String) -> String {
         "\(who) ha d’acabar «\(step)» abans que puguis començar. \(next)"
@@ -3216,7 +3216,7 @@ extension CatalanText {
     public var native_detail_activityStatus_5: String { "treballant" }
     public var native_detail_terminalRunning: String { "en execució" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) tokens"
+        "Tokens: \(count)"
     }
     public var native_devices_title: String { "Dispositius" }
     public var native_devices_footer: String { "Tots els dispositius amb la sessió iniciada al teu compte de Happy, primer els usats més recentment." }
@@ -3917,11 +3917,8 @@ extension CatalanText {
     public var native_monitor_noMatches: String { "Cap procés coincident" }
     public var native_monitor_noProcesses: String { "No s’ha informat de cap procés" }
     public var native_monitor_lastSample: String { "Darrera mostra" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) processos"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) fils"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.catalan(total, one: "\(TextNumber.format(total, "ca")) procés", many: "\(TextNumber.format(total, "ca")) de processos", other: "\(TextNumber.format(total, "ca")) processos")
     }
     public var native_monitor_column_name: String { "Nom" }
     public var native_monitor_column_user: String { "Usuari" }
@@ -3934,8 +3931,8 @@ extension CatalanText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "ca")) de \(TextNumber.format(total, "ca")) mostrejats · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) segons d’activitat"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.catalan(value, one: "\(TextNumber.format(value, "ca")) segon d’activitat", many: "\(TextNumber.format(value, "ca")) de segons d’activitat", other: "\(TextNumber.format(value, "ca")) segons d’activitat")
     }
     public var native_monitor_activity_2: String { "Recopilant l’historial d’activitat" }
     public var native_monitor_sampled: String { "Esperant la primera mostra" }
@@ -4486,7 +4483,7 @@ extension CatalanText {
     public var native_plugins_connected: String { "Connectat" }
     public var native_plugins_howToGet: String { "Com obtenir-ho" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "ca")) de \(TextNumber.format(total, "ca")) grups activats"
+        "Grups actius: \(TextNumber.format(on, "ca")) de \(TextNumber.format(total, "ca"))"
     }
     public var native_plugins_groupsFailed: String { "No s’ha pogut canviar què poden fer els agents" }
     public var native_plugins_groupsNeedSetup: String { "Primer connecta i després tria què poden fer els agents." }

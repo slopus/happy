@@ -109,12 +109,13 @@ extension Strings {
         }
 
         nonisolated static func unreadCount(_ count: Int, mentions: Bool) -> String {
-            let words = L.native_messaging_words(count: count, shown: MessagingRules.countText(count))
+            // Every 99+ badge uses the same plural, even when the server reports 101 or 102.
+            let words = L.native_messaging_words(count: min(count, 100), shown: MessagingRules.countText(count))
             return mentions ? words + L.native_messaging_unreadCount : words
         }
 
         nonisolated static func mentionCount(_ count: Int) -> String {
-            L.native_messaging_mentionCount(count: count, shown: MessagingRules.countText(count))
+            L.native_messaging_mentionCount(count: min(count, 100), shown: MessagingRules.countText(count))
         }
 
         static func memberCount(_ count: Int) -> String { L.native_messaging_memberCount(count: count) }

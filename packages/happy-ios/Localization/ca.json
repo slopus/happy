@@ -219,8 +219,16 @@
   "native.genuiForm.check": "Revisa els camps marcats",
   "native.genuiForm.required": "Obligatori",
   "native.genuiForm.mustAccept": "Activa-ho per continuar",
-  "native.genuiForm.tooShort": "Com a mínim ${count} caràcters",
-  "native.genuiForm.tooLong": "Com a màxim ${count} caràcters",
+  "native.genuiForm.tooShort": {
+    "one": "Com a mínim ${count} caràcter",
+    "many": "Com a mínim ${count} de caràcters",
+    "other": "Com a mínim ${count} caràcters"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Com a màxim ${count} caràcter",
+    "many": "Com a màxim ${count} de caràcters",
+    "other": "Com a màxim ${count} caràcters"
+  },
   "native.genuiForm.email": "Escriu una adreça electrònica",
   "native.genuiForm.url": "Escriu una adreça web",
   "native.genuiForm.number": "Escriu un número",
@@ -866,12 +874,17 @@
   "native.agentVoice.sheetBody": "Happy és de codi obert. Dona’ns suport enviant-nos te de bombolles i aconsegueix ${voiceHours} hores de trucades amb agents",
   "native.agentVoice.sheetPrice": "Aporta ${price}/mes",
   "native.agentVoice.sheetNotYet": "Encara no s’accepten aportacions.",
-  "native.agentVoice.sheetSubscribed": "Estàs subscrit per ${price}/mes.",
+  "native.agentVoice.sheetSubscribed": "Tens una subscripció de ${price}/mes.",
   "native.agentVoice.sheetSubscribedNoPrice": "Tens una subscripció activa.",
   "native.agentVoice.sheetThanks": "Gràcies pel teu suport!",
   "native.agentVoice.sheetPreviewMessage": "Encara no s’accepten aportacions. No s’ha comprat ni cobrat res.",
   "native.agentVoice.title": "Veu",
-  "native.agentVoice.minutesLeft": "Queden ${minutes} min",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "Queda ${minutes} min",
+    "many": "Queden ${minutes} min",
+    "other": "Queden ${minutes} min"
+  },
   "native.agentVoice.usedUp": "Esgotat",
   "native.agentVoice.plan": "Pla",
   "native.agentVoice.free": "Gratuït",
@@ -1464,7 +1477,7 @@
   "native.cloudOnboarding.who.0": "Una persona propietària d’aquest servidor",
   "native.cloudOnboarding.who": " o ",
   "native.cloudOnboarding.next": {
-    "one": "Avisa-la que ets aquí. Aquesta pàgina avança sola quan estigui fet.",
+    "one": "Fes-li saber que ets aquí. La pàgina avançarà automàticament quan hagi acabat.",
     "many": "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet.",
     "other": "Avisa una persona propietària que ets aquí. Aquesta pàgina avança sola quan estigui fet."
   },
@@ -1687,7 +1700,7 @@
   "native.detail.activityStatus_4": "executant eines",
   "native.detail.activityStatus_5": "treballant",
   "native.detail.terminalRunning": "en execució",
-  "native.detail.tokenCount": "${count} tokens",
+  "native.detail.tokenCount": "Tokens: ${count}",
   "native.devices.title": "Dispositius",
   "native.devices.footer": "Tots els dispositius amb la sessió iniciada al teu compte de Happy, primer els usats més recentment.",
   "native.devices.loading": "Llegint els teus dispositius…",
@@ -2276,8 +2289,11 @@
   "native.monitor.noMatches": "Cap procés coincident",
   "native.monitor.noProcesses": "No s’ha informat de cap procés",
   "native.monitor.lastSample": "Darrera mostra",
-  "native.monitor.processes_2": "${total} processos",
-  "native.monitor.processes_3": "${processes} · ${count} fils",
+  "native.monitor.processes_2": {
+    "one": "${total} procés",
+    "many": "${total} de processos",
+    "other": "${total} processos"
+  },
   "native.monitor.column.name": "Nom",
   "native.monitor.column.user": "Usuari",
   "native.monitor.column.memory": "Memòria",
@@ -2289,7 +2305,11 @@
     "other": "${threads} fils"
   },
   "native.monitor.shown": "${count} de ${total} mostrejats · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s",
-  "native.monitor.activity": "${value} segons d’activitat",
+  "native.monitor.activity": {
+    "one": "${value} segon d’activitat",
+    "many": "${value} de segons d’activitat",
+    "other": "${value} segons d’activitat"
+  },
   "native.monitor.activity_2": "Recopilant l’historial d’activitat",
   "native.monitor.sampled": "Esperant la primera mostra",
   "native.monitor.sampled_2": "Mostrejat ${time} · Cada ${interval} s",
@@ -2750,7 +2770,7 @@
   "native.plugins.enterFields": "Escriu ${label}",
   "native.plugins.connected": "Connectat",
   "native.plugins.howToGet": "Com obtenir-ho",
-  "native.plugins.groupsOn": "${on} de ${total} grups activats",
+  "native.plugins.groupsOn": "Grups actius: ${on} de ${total}",
   "native.plugins.groupsFailed": "No s’ha pogut canviar què poden fer els agents",
   "native.plugins.groupsNeedSetup": "Primer connecta i després tria què poden fer els agents.",
   "native.plugins.done": "Fet",

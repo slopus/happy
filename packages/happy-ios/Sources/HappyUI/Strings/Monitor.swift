@@ -80,8 +80,9 @@ extension Strings {
         static var lastSample: String { L.native_monitor_lastSample }
 
         nonisolated static func processCount(total: Int, threads: Int?) -> String {
-            let processes = L.native_monitor_processes_2(total: "\(MonitorFormat.count(total))")
-            return threads.map { L.native_monitor_processes_3(processes: "\(processes)", count: "\(MonitorFormat.count($0))") } ?? processes
+            let processes = L.native_monitor_processes_2(total: total)
+            guard let threads else { return processes }
+            return processes + " · " + L.native_monitor_threads(threads: threads)
         }
 
         nonisolated static func column(_ column: ProcessTable.Column) -> String {
@@ -109,7 +110,7 @@ extension Strings {
         }
 
         nonisolated static func activity(seconds: Int?) -> String {
-            seconds.map { L.native_monitor_activity(value: "\($0)") } ?? L.native_monitor_activity_2
+            seconds.map { L.native_monitor_activity(value: $0) } ?? L.native_monitor_activity_2
         }
 
         nonisolated static func sampled(_ time: String?, every seconds: Double) -> String {

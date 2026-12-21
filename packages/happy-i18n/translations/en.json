@@ -744,7 +744,12 @@
     "files.reload": "Reload",
     "files.overwrite": "Overwrite",
     "diff.showMoreLines": {
-      "t": "Show ${count} more lines"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "one": "Show ${count} more line",
+        "other": "Show ${count} more lines"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} changed lines — tap to expand"

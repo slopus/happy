@@ -1371,11 +1371,11 @@ extension TraditionalChineseText {
     public var native_genuiForm_check: String { "請檢查標示的欄位" }
     public var native_genuiForm_required: String { "必填" }
     public var native_genuiForm_mustAccept: String { "開啟後才能繼續" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "至少 \(count) 個字元"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.chinese(count, other: "至少 \(TextNumber.format(count, "zh-Hant")) 個字元")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "最多 \(count) 個字元"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.chinese(count, other: "最多 \(TextNumber.format(count, "zh-Hant")) 個字元")
     }
     public var native_genuiForm_email: String { "請輸入電子郵件地址" }
     public var native_genuiForm_url: String { "請輸入網址" }
@@ -3917,11 +3917,8 @@ extension TraditionalChineseText {
     public var native_monitor_noMatches: String { "沒有符合的處理程序" }
     public var native_monitor_noProcesses: String { "未回報任何處理程序" }
     public var native_monitor_lastSample: String { "上次取樣" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) 個處理程序"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) 個執行緒"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.chinese(total, other: "\(TextNumber.format(total, "zh-Hant")) 個處理程序")
     }
     public var native_monitor_column_name: String { "名稱" }
     public var native_monitor_column_user: String { "使用者" }
@@ -3934,8 +3931,8 @@ extension TraditionalChineseText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "已取樣 \(TextNumber.format(count, "zh-Hant")) 個，共 \(TextNumber.format(total, "zh-Hant")) 個 · 佔用 CPU 和記憶體最多者 · CPU 為佔整台裝置的比例 · 排序每 5 秒更新"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) 秒的活動"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.chinese(value, other: "\(TextNumber.format(value, "zh-Hant")) 秒的活動")
     }
     public var native_monitor_activity_2: String { "正在收集活動記錄" }
     public var native_monitor_sampled: String { "正在等待第一次取樣" }

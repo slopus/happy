@@ -642,6 +642,7 @@
     <plurals name="diff_show_more_lines">
         <item quantity="other">再显示 %1$d 行</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">再显示 0 行</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="other">%1$d 行变更 — 点按展开</item>
     </plurals>

@@ -691,11 +691,12 @@
     <string name="files_overwrite">Nadpisz</string>
 
     <plurals name="diff_show_more_lines">
-        <item quantity="one">Pokaż jeszcze %1$d wierszy</item>
-        <item quantity="few">Pokaż jeszcze %1$d wierszy</item>
+        <item quantity="one">Pokaż jeszcze %1$d wiersz</item>
+        <item quantity="few">Pokaż jeszcze %1$d wiersze</item>
         <item quantity="many">Pokaż jeszcze %1$d wierszy</item>
         <item quantity="other">Pokaż jeszcze %1$d wierszy</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">Pokaż jeszcze 0 wierszy</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d zmienionych wierszy — dotknij, aby rozwinąć</item>
         <item quantity="few">%1$d zmienionych wierszy — dotknij, aby rozwinąć</item>

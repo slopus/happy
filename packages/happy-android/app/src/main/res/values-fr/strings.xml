@@ -674,10 +674,11 @@
     <string name="files_overwrite">Écraser</string>
 
     <plurals name="diff_show_more_lines">
-        <item quantity="one">Afficher %1$d lignes de plus</item>
+        <item quantity="one">Afficher %1$d ligne de plus</item>
         <item quantity="many">Afficher %1$d lignes de plus</item>
         <item quantity="other">Afficher %1$d lignes de plus</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">Afficher 0 ligne de plus</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d lignes modifiées — touchez pour développer</item>
         <item quantity="many">%1$d lignes modifiées — touchez pour développer</item>

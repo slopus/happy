@@ -200,7 +200,7 @@ extension PolishText {
     public var diff_imageBefore: String { "Przed" }
     public var diff_noChanges: String { "Brak zmian" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Pokaż jeszcze \(count) wierszy"
+        Plural.shared(.polish, count, one: "Pokaż jeszcze \(count) wiersz", few: "Pokaż jeszcze \(count) wiersze", many: "Pokaż jeszcze \(count) wierszy")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) zmienionych wierszy — dotknij, aby rozwinąć"
@@ -1203,7 +1203,7 @@ extension PolishText {
     public var native_compute_noInstall: String { "Brak polecenia instalacji" }
     public var native_compute_installTitle: String { "Instalacja" }
     public var native_compute_installShared: String { "Uruchom to na komputerze, z którego będą korzystać agenci serwera. Instaluje Happy supervisor i dołącza komputer jako współdzielony." }
-    public var native_compute_installPrivate: String { "Uruchom to na własnym komputerze, zalogowany na swoje konto. Instaluje Happy supervisor i dołącza komputer jako Twój." }
+    public var native_compute_installPrivate: String { "Zaloguj się na swoje konto na własnym komputerze i uruchom to polecenie. Zainstaluje ono Happy supervisor i doda komputer jako Twój." }
     public var native_compute_commandNote: String { "Polecenie działa raz i zawiera sekret, więc nikomu go nie pokazuj." }
     public func native_compute_expiresAt(time: String) -> String {
         "Wygasa o \(time)."
@@ -1371,11 +1371,11 @@ extension PolishText {
     public var native_genuiForm_check: String { "Sprawdź zaznaczone pola" }
     public var native_genuiForm_required: String { "Wymagane" }
     public var native_genuiForm_mustAccept: String { "Włącz, aby kontynuować" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Co najmniej \(count) znaków"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.polish(count, one: "Co najmniej \(TextNumber.format(count, "pl")) znak", few: "Co najmniej \(TextNumber.format(count, "pl")) znaki", many: "Co najmniej \(TextNumber.format(count, "pl")) znaków", other: "Co najmniej \(TextNumber.format(count, "pl")) znaku")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Najwyżej \(count) znaków"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.polish(count, one: "Najwyżej \(TextNumber.format(count, "pl")) znak", few: "Najwyżej \(TextNumber.format(count, "pl")) znaki", many: "Najwyżej \(TextNumber.format(count, "pl")) znaków", other: "Najwyżej \(TextNumber.format(count, "pl")) znaku")
     }
     public var native_genuiForm_email: String { "Wpisz adres e-mail" }
     public var native_genuiForm_url: String { "Wpisz adres strony" }
@@ -3917,11 +3917,8 @@ extension PolishText {
     public var native_monitor_noMatches: String { "Brak pasujących procesów" }
     public var native_monitor_noProcesses: String { "Nie zgłoszono procesów" }
     public var native_monitor_lastSample: String { "Ostatni pomiar" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "Procesy: \(total)"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · wątki: \(count)"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.polish(total, one: "\(TextNumber.format(total, "pl")) proces", few: "\(TextNumber.format(total, "pl")) procesy", many: "\(TextNumber.format(total, "pl")) procesów", other: "\(TextNumber.format(total, "pl")) procesu")
     }
     public var native_monitor_column_name: String { "Nazwa" }
     public var native_monitor_column_user: String { "Użytkownik" }
@@ -3934,8 +3931,8 @@ extension PolishText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "pl")) z \(TextNumber.format(total, "pl")) próbek · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "Aktywność: \(value) s"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.polish(value, one: "Aktywność: \(TextNumber.format(value, "pl")) s", few: "Aktywność: \(TextNumber.format(value, "pl")) s", many: "Aktywność: \(TextNumber.format(value, "pl")) s", other: "Aktywność: \(TextNumber.format(value, "pl")) s")
     }
     public var native_monitor_activity_2: String { "Zbieranie historii aktywności" }
     public var native_monitor_sampled: String { "Oczekiwanie na pierwszy pomiar" }

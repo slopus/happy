@@ -642,6 +642,7 @@
     <plurals name="diff_show_more_lines">
         <item quantity="other">%1$d줄 더 보기</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">0줄 더 보기</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="other">변경된 줄 %1$d개 — 탭하여 펼치기</item>
     </plurals>

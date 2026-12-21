@@ -203,8 +203,12 @@
   "native.genuiForm.check": "マークされた項目を確認してください",
   "native.genuiForm.required": "必須",
   "native.genuiForm.mustAccept": "続けるにはオンにしてください",
-  "native.genuiForm.tooShort": "${count} 文字以上",
-  "native.genuiForm.tooLong": "${count} 文字以内",
+  "native.genuiForm.tooShort": {
+    "other": "${count} 文字以上"
+  },
+  "native.genuiForm.tooLong": {
+    "other": "${count} 文字以内"
+  },
   "native.genuiForm.email": "メールアドレスを入力してください",
   "native.genuiForm.url": "Web アドレスを入力してください",
   "native.genuiForm.number": "数値を入力してください",
@@ -2215,8 +2219,9 @@
   "native.monitor.noMatches": "一致するプロセスがありません",
   "native.monitor.noProcesses": "報告されたプロセスはありません",
   "native.monitor.lastSample": "最後のサンプル",
-  "native.monitor.processes_2": "${total} プロセス",
-  "native.monitor.processes_3": "${processes} · ${count} スレッド",
+  "native.monitor.processes_2": {
+    "other": "${total} プロセス"
+  },
   "native.monitor.column.name": "名前",
   "native.monitor.column.user": "ユーザー",
   "native.monitor.column.memory": "メモリ",
@@ -2226,7 +2231,9 @@
     "other": "${threads} スレッド"
   },
   "native.monitor.shown": "サンプル ${total} 件中 ${count} 件 · CPU とメモリの上位 · CPU は、マシン全体に対する割合です · 順序は 5 秒ごとに更新",
-  "native.monitor.activity": "アクティビティ ${value} 秒",
+  "native.monitor.activity": {
+    "other": "アクティビティ ${value} 秒"
+  },
   "native.monitor.activity_2": "アクティビティ履歴を収集中",
   "native.monitor.sampled": "最初のサンプルを待っています",
   "native.monitor.sampled_2": "サンプル取得 ${time} · ${interval} 秒ごと",

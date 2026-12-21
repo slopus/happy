@@ -657,9 +657,10 @@
     <string name="files_overwrite">Überschreiben</string>
 
     <plurals name="diff_show_more_lines">
-        <item quantity="one">%1$d weitere Zeilen anzeigen</item>
+        <item quantity="one">%1$d weitere Zeile anzeigen</item>
         <item quantity="other">%1$d weitere Zeilen anzeigen</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">0 weitere Zeilen anzeigen</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d geänderte Zeilen – zum Aufklappen tippen</item>
         <item quantity="other">%1$d geänderte Zeilen – zum Aufklappen tippen</item>

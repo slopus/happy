@@ -200,7 +200,7 @@ extension PortugueseText {
     public var diff_imageBefore: String { "Antes" }
     public var diff_noChanges: String { "Nenhuma alteração" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Mostrar mais \(count) linhas"
+        Plural.shared(.oneOther, count, one: "Mostrar mais \(count) linha", other: "Mostrar mais \(count) linhas")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) linhas modificadas — toque para expandir"
@@ -1371,11 +1371,11 @@ extension PortugueseText {
     public var native_genuiForm_check: String { "Confira os campos marcados" }
     public var native_genuiForm_required: String { "Obrigatório" }
     public var native_genuiForm_mustAccept: String { "Ative para continuar" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Pelo menos \(count) caracteres"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.portuguese(count, one: "Pelo menos \(TextNumber.format(count, "pt")) caractere", many: "Pelo menos \(TextNumber.format(count, "pt")) de caracteres", other: "Pelo menos \(TextNumber.format(count, "pt")) caracteres")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "No máximo \(count) caracteres"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.portuguese(count, one: "No máximo \(TextNumber.format(count, "pt")) caractere", many: "No máximo \(TextNumber.format(count, "pt")) de caracteres", other: "No máximo \(TextNumber.format(count, "pt")) caracteres")
     }
     public var native_genuiForm_email: String { "Digite um e-mail" }
     public var native_genuiForm_url: String { "Digite um endereço web" }
@@ -2188,7 +2188,7 @@ extension PortugueseText {
     public var native_agentVoice_sheetPreviewMessage: String { "Os apoios ainda não estão abertos. Nada foi comprado nem cobrado." }
     public var native_agentVoice_title: String { "Voz" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "\(TextNumber.format(minutes, "pt")) min restantes"
+        Plural.portuguese(minutes, one: "\(TextNumber.format(minutes, "pt")) min restante", many: "\(TextNumber.format(minutes, "pt")) min restantes", other: "\(TextNumber.format(minutes, "pt")) min restantes")
     }
     public var native_agentVoice_usedUp: String { "Esgotado" }
     public var native_agentVoice_plan: String { "Plano" }
@@ -3216,7 +3216,7 @@ extension PortugueseText {
     public var native_detail_activityStatus_5: String { "trabalhando" }
     public var native_detail_terminalRunning: String { "em execução" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) tokens"
+        "Tokens: \(count)"
     }
     public var native_devices_title: String { "Dispositivos" }
     public var native_devices_footer: String { "Todos os dispositivos conectados à sua conta do Happy, o usado mais recentemente primeiro." }
@@ -3917,11 +3917,8 @@ extension PortugueseText {
     public var native_monitor_noMatches: String { "Nenhum processo correspondente" }
     public var native_monitor_noProcesses: String { "Nenhum processo informado" }
     public var native_monitor_lastSample: String { "Última amostra" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) processos"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) threads"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.portuguese(total, one: "\(TextNumber.format(total, "pt")) processo", many: "\(TextNumber.format(total, "pt")) de processos", other: "\(TextNumber.format(total, "pt")) processos")
     }
     public var native_monitor_column_name: String { "Nome" }
     public var native_monitor_column_user: String { "Usuário" }
@@ -3934,8 +3931,8 @@ extension PortugueseText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "pt")) de \(TextNumber.format(total, "pt")) amostrados · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) segundos de atividade"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.portuguese(value, one: "\(TextNumber.format(value, "pt")) segundo de atividade", many: "\(TextNumber.format(value, "pt")) de segundos de atividade", other: "\(TextNumber.format(value, "pt")) segundos de atividade")
     }
     public var native_monitor_activity_2: String { "Coletando histórico de atividade" }
     public var native_monitor_sampled: String { "Aguardando a primeira amostra" }
@@ -4486,7 +4483,7 @@ extension PortugueseText {
     public var native_plugins_connected: String { "Conectado" }
     public var native_plugins_howToGet: String { "Como obter" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "pt")) de \(TextNumber.format(total, "pt")) grupos ativados"
+        "Grupos ativos: \(TextNumber.format(on, "pt")) de \(TextNumber.format(total, "pt"))"
     }
     public var native_plugins_groupsFailed: String { "Não foi possível mudar o que os agentes podem fazer" }
     public var native_plugins_groupsNeedSetup: String { "Conecte primeiro e depois escolha o que os agentes podem fazer." }

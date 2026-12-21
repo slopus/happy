@@ -674,10 +674,11 @@
     <string name="files_overwrite">Sobrescribir</string>
 
     <plurals name="diff_show_more_lines">
-        <item quantity="one">Mostrar %1$d líneas más</item>
+        <item quantity="one">Mostrar %1$d línea más</item>
         <item quantity="many">Mostrar %1$d líneas más</item>
         <item quantity="other">Mostrar %1$d líneas más</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">Mostrar 0 líneas más</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d líneas modificadas — toca para expandir</item>
         <item quantity="many">%1$d líneas modificadas — toca para expandir</item>

@@ -712,7 +712,12 @@
     "files.reload": "Recargar",
     "files.overwrite": "Sobrescribir",
     "diff.showMoreLines": {
-      "t": "Mostrar ${count} líneas más"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "one": "Mostrar ${count} línea más",
+        "other": "Mostrar ${count} líneas más"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} líneas modificadas — toca para expandir"

@@ -744,7 +744,12 @@
     "files.reload": "Neu laden",
     "files.overwrite": "Überschreiben",
     "diff.showMoreLines": {
-      "t": "${count} weitere Zeilen anzeigen"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "one": "${count} weitere Zeile anzeigen",
+        "other": "${count} weitere Zeilen anzeigen"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} geänderte Zeilen – zum Aufklappen tippen"

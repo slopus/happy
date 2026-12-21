@@ -34,8 +34,8 @@ extension Strings {
             switch issue {
             case .required: L.native_genuiForm_required
             case .mustAccept: L.native_genuiForm_mustAccept
-            case .tooShort(let count): L.native_genuiForm_tooShort(count: "\(count)")
-            case .tooLong(let count): L.native_genuiForm_tooLong(count: "\(count)")
+            case .tooShort(let count): L.native_genuiForm_tooShort(count: count)
+            case .tooLong(let count): L.native_genuiForm_tooLong(count: count)
             case .email: L.native_genuiForm_email
             case .url: L.native_genuiForm_url
             case .number: L.native_genuiForm_number

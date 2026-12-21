@@ -1371,11 +1371,11 @@ extension SimplifiedChineseText {
     public var native_genuiForm_check: String { "请检查标出的字段" }
     public var native_genuiForm_required: String { "必填" }
     public var native_genuiForm_mustAccept: String { "打开后才能继续" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "至少 \(count) 个字符"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.chinese(count, other: "至少 \(TextNumber.format(count, "zh-Hans")) 个字符")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "最多 \(count) 个字符"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.chinese(count, other: "最多 \(TextNumber.format(count, "zh-Hans")) 个字符")
     }
     public var native_genuiForm_email: String { "请输入电子邮件地址" }
     public var native_genuiForm_url: String { "请输入网址" }
@@ -2557,7 +2557,7 @@ extension SimplifiedChineseText {
         "\(names)和\(names2)正在输入…"
     }
     public func native_chat_typing(names: String, names2: String) -> String {
-        "\(names)等 \(names2) 人正在输入…"
+        "\(names)和另外 \(names2) 人正在输入…"
     }
     public var native_chat_pinnedMessage: String { "置顶消息" }
     public func native_chat_pinnedOf(index: Int, count: Int) -> String {
@@ -3917,11 +3917,8 @@ extension SimplifiedChineseText {
     public var native_monitor_noMatches: String { "没有匹配的进程" }
     public var native_monitor_noProcesses: String { "未报告任何进程" }
     public var native_monitor_lastSample: String { "上次采样" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) 个进程"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) 个线程"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.chinese(total, other: "\(TextNumber.format(total, "zh-Hans")) 个进程")
     }
     public var native_monitor_column_name: String { "名称" }
     public var native_monitor_column_user: String { "用户" }
@@ -3934,8 +3931,8 @@ extension SimplifiedChineseText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "已采样 \(TextNumber.format(total, "zh-Hans")) 个中的 \(TextNumber.format(count, "zh-Hans")) 个 · CPU 和内存占用最高者 · CPU 为占整台设备的比例 · 排序每 5 秒更新"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) 秒的活动"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.chinese(value, other: "\(TextNumber.format(value, "zh-Hans")) 秒的活动")
     }
     public var native_monitor_activity_2: String { "正在收集活动历史" }
     public var native_monitor_sampled: String { "正在等待首次采样" }
