@@ -1,0 +1,136 @@
+"""Exercise the iOS build scripts with fixture tools and empty, isolated caches."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parent
+CALLS = SCRIPTS.parents[1] / 'happy-calls-core'
+
+
+class BuildFixture(unittest.TestCase):
+    def setUp(self):
+        scratch = SCRIPTS.parent / '.context'
+        scratch.mkdir(exist_ok=True)
+        directory = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.bin = self.root / '.cargo/bin'
+        self.bin.mkdir(parents=True)
+        self.env = dict(os.environ, HOME=str(self.root), PATH=f'{self.bin}:/usr/bin:/bin',
+                        TMPDIR=str(self.root), TMP=str(self.root), TEMP=str(self.root),
+                        HAPPY_IOS_WARM=str(self.root / 'warm'))
+        self.env.pop('HAPPY_IOS_DERIVED', None)
+
+    def tool(self, name, body):
+        path = self.bin / name
+        path.write_text('#!/bin/bash\nset -eu\n' + body)
+        path.chmod(0o700)
+
+
+@unittest.skipUnless(Path('/usr/bin/lockf').exists(), 'fast-build.sh uses the Mac lockf command')
+class FastBuildTests(BuildFixture):
+    def setUp(self):
+        super().setUp()
+        self.repo = self.root / 'test checkout'
+        ios = self.repo / 'packages/happy-ios'
+        ios.mkdir(parents=True)
+        (ios / 'Package.resolved').write_text('{}')
+        (ios / 'project.yml').touch()
+        self.core = self.repo / 'packages/happy-calls-core'
+        self.core.mkdir()
+        # Keep this untracked so builds never look up a shared calls cache.
+        self.tool('build-ios.sh', 'mkdir -p "$(dirname "$0")/dist/HappyCallsCoreFFI.xcframework"')
+        shutil.copy(self.bin / 'build-ios.sh', self.core)
+        subprocess.run(['git', 'init', '-q', self.repo], env=self.env, check=True)
+        self.tool('xcodegen', 'test "$1" = generate')
+        self.tool('xcodebuild', '''
+            [[ $1 == -resolvePackageDependencies ]] && exit 0
+            [[ "$TMPDIR" == "$TMP" && "$TMPDIR" == "$TEMP" && -d "$TMPDIR" ]]
+            [[ ! -e $TMPDIR/previous ]]
+            touch "$TMPDIR/previous"
+            printf '%s\\n' "$TMPDIR" "$HAPPY_IOS_CALLS_CORE_PRESENT" "$@" > "$HOME/observed"
+            exit "${BUILD_STATUS:-0}"
+        ''')
+
+    def build(self, kind, status=0):
+        result = subprocess.run([SCRIPTS / 'fast-build.sh', kind, self.repo], capture_output=True,
+                                text=True, env=dict(self.env, BUILD_STATUS=str(status)))
+        self.assertEqual(result.returncode, status, result.stderr)
+        path, calls, *args = (self.root / 'observed').read_text().splitlines()
+        self.assertFalse(Path(path).exists())
+        self.assertIn('-onlyUsePackageVersionsFromResolvedFile', args)
+        self.assertIn('-disableAutomaticPackageResolution', args)
+        return Path(path).resolve(), calls
+
+    def test_stable_empty_scratch_and_manifest_input(self):
+        path, calls = self.build('debug')
+        self.assertEqual(calls, 'no')
+        self.assertEqual(self.build('debug'), (path, 'no'))
+        self.assertEqual(self.build('archive'), (path, 'yes'))
+        self.assertEqual(self.build('debug'), (path, 'yes'))
+        shutil.rmtree(self.core / 'dist')
+        self.assertEqual(self.build('debug'), (path, 'no'))
+
+    def test_busy_scratch_survives_another_build_failing(self):
+        path, _ = self.build('debug')
+        path.mkdir()
+        (path / 'previous').touch()
+        other, _ = self.build('debug', status=42)
+        self.assertNotEqual(path, other)
+        self.assertTrue((path / 'previous').exists())
+
+
+class CallsBuildTests(BuildFixture):
+    def setUp(self):
+        super().setUp()
+        self.script = self.root / 'build-ios.sh'
+        shutil.copy(CALLS / self.script.name, self.script)
+        self.targets = self.root / 'cargo output'
+        self.env['CARGO_TARGET_DIR'] = str(self.targets)
+        self.tool('cargo', '''
+            printf '%s\\n' "$*" >> "$HOME/cargo-commands"
+            if [[ $1 == build ]]; then
+                for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+                    dest="$CARGO_TARGET_DIR/$target/$PROFILE"
+                    mkdir -p "$dest"
+                    echo "$target" > "$dest/libhappy_calls_core.a"
+                done
+            else
+                [[ $1 == run && $CARGO_PROFILE_DEV_DEBUG == 0 ]]
+                [[ "$*" == *"--library $CARGO_TARGET_DIR/aarch64-apple-ios/$PROFILE/libhappy_calls_core.a "* ]]
+                mkdir -p "${!#}"
+                echo bindings > "${!#}/happy_calls_core.swift"
+                echo header > "${!#}/happy_calls_coreFFI.h"
+            fi
+        ''')
+        self.tool('xcodebuild', '''
+            [[ $1 == -create-xcframework ]]
+            [[ $(cat "$3") == aarch64-apple-ios && $(cat "$7") == aarch64-apple-ios-sim ]]
+            [[ -f $5/happy_calls_coreFFI/module.modulemap && -f $9/happy_calls_coreFFI/happy_calls_coreFFI.h ]]
+            mkdir -p "${!#}"
+        ''')
+
+    def test_builds_both_slices_together_and_uses_device_metadata(self):
+        for profile, flags in [('release', []), ('debug', ['--debug'])]:
+            with self.subTest(profile=profile):
+                subprocess.run([self.script, *flags], env=dict(self.env, PROFILE=profile),
+                               check=True, stdout=subprocess.PIPE)
+                log = self.root / 'cargo-commands'
+                build, generate = log.read_text().splitlines()
+                log.unlink()
+                self.assertEqual('--release' in build, profile == 'release')
+                self.assertIn('--target aarch64-apple-ios --target aarch64-apple-ios-sim', build)
+                self.assertNotIn('--release', generate)
+                self.assertIn('--no-format', generate)
+                self.assertTrue((self.root / 'dist/HappyCallsCoreFFI.xcframework').is_dir())
+                self.assertFalse((self.root / 'dist/.build').exists())
+                swift = self.root / 'swift/Sources/HappyCallsCore/happy_calls_core.swift'
+                self.assertEqual(swift.read_text(), 'bindings\n')
+
+
+if __name__ == '__main__':
+    unittest.main()
