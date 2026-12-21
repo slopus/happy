@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">%1$s をインポート</string>
     <string name="cloud_chat_found_where">%1$s 上</string>
     <string name="cloud_chat_found_where_yours">このコンピュータ上</string>
+    <string name="cloud_chat_step_notifications_primary">モバイル通知をオンにする</string>
+    <string name="cloud_chat_step_notifications_skipped">後で設定からオンにできます。</string>
 </resources>

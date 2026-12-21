@@ -5014,7 +5014,7 @@ extension JapaneseText {
     public var native_setupSteps_words_37: String { "保存中" }
     public var native_setupSteps_words_38: String { "後で設定から追加できます。" }
     public var native_setupSteps_words_39: String { "通知" }
-    public var native_setupSteps_words_41: String { "通知をオンにする" }
+    public var native_setupSteps_words_41: String { "モバイル通知をオンにする" }
     public var native_setupSteps_words_42: String { "オンにしています" }
     public var native_setupSteps_words_43: String { "オンにしています" }
     public var native_setupSteps_words_44: String { "後で設定からオンにできます。" }

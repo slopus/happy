@@ -85,4 +85,6 @@
     <string name="cloud_chat_found_import_named">Importa %1$s</string>
     <string name="cloud_chat_found_where">Su %1$s</string>
     <string name="cloud_chat_found_where_yours">Sul tuo computer</string>
+    <string name="cloud_chat_step_notifications_primary">Attiva le notifiche sul cellulare</string>
+    <string name="cloud_chat_step_notifications_skipped">Attivale più tardi in Impostazioni.</string>
 </resources>

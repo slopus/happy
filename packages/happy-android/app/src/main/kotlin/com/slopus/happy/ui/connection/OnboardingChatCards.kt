@@ -274,13 +274,14 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             waiting = s(R.string.cloud_chat_step_working)
             skipped = s(R.string.cloud_chat_step_other_skipped)
         }
+        // The same words on every platform's card (Steve, 2026-12-21).
         SetupStepCard.Kind.Notifications -> {
             name = s(R.string.cloud_onboarding_step_notifications)
             body = s(R.string.cloud_onboarding_notifications_body)
-            primary = s(R.string.cloud_onboarding_turn_on_notifications)
+            primary = s(R.string.cloud_chat_step_notifications_primary)
             busy = s(R.string.cloud_chat_step_working)
             waiting = s(R.string.cloud_chat_step_working)
-            skipped = s(R.string.cloud_chat_step_other_skipped)
+            skipped = s(R.string.cloud_chat_step_notifications_skipped)
         }
         SetupStepCard.Kind.Other -> {
             name = card.step.replaceFirstChar(Char::uppercase)

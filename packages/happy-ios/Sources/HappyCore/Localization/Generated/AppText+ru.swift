@@ -5014,7 +5014,7 @@ extension RussianText {
     public var native_setupSteps_words_37: String { "Сохранение" }
     public var native_setupSteps_words_38: String { "Добавьте его позже в Настройках." }
     public var native_setupSteps_words_39: String { "Уведомления" }
-    public var native_setupSteps_words_41: String { "Включить уведомления" }
+    public var native_setupSteps_words_41: String { "Включить мобильные уведомления" }
     public var native_setupSteps_words_42: String { "Включение" }
     public var native_setupSteps_words_43: String { "Включение" }
     public var native_setupSteps_words_44: String { "Включите их позже в Настройках." }

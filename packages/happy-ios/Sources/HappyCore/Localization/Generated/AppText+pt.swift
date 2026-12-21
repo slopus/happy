@@ -5014,7 +5014,7 @@ extension PortugueseText {
     public var native_setupSteps_words_37: String { "Salvando" }
     public var native_setupSteps_words_38: String { "Adicione depois em Ajustes." }
     public var native_setupSteps_words_39: String { "Notificações" }
-    public var native_setupSteps_words_41: String { "Ativar notificações" }
+    public var native_setupSteps_words_41: String { "Ativar notificações no celular" }
     public var native_setupSteps_words_42: String { "Ativando" }
     public var native_setupSteps_words_43: String { "Ativando" }
     public var native_setupSteps_words_44: String { "Ative depois em Ajustes." }

@@ -5014,7 +5014,7 @@ extension KoreanText {
     public var native_setupSteps_words_37: String { "저장하는 중" }
     public var native_setupSteps_words_38: String { "나중에 설정에서 추가하십시오." }
     public var native_setupSteps_words_39: String { "알림" }
-    public var native_setupSteps_words_41: String { "알림 켜기" }
+    public var native_setupSteps_words_41: String { "모바일 알림 켜기" }
     public var native_setupSteps_words_42: String { "켜는 중" }
     public var native_setupSteps_words_43: String { "켜는 중" }
     public var native_setupSteps_words_44: String { "나중에 설정에서 켜십시오." }

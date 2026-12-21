@@ -5014,7 +5014,7 @@ extension GermanText {
     public var native_setupSteps_words_37: String { "Wird gespeichert" }
     public var native_setupSteps_words_38: String { "Füge ihn später in den Einstellungen hinzu." }
     public var native_setupSteps_words_39: String { "Mitteilungen" }
-    public var native_setupSteps_words_41: String { "Mitteilungen aktivieren" }
+    public var native_setupSteps_words_41: String { "Mobile Benachrichtigungen aktivieren" }
     public var native_setupSteps_words_42: String { "Wird aktiviert" }
     public var native_setupSteps_words_43: String { "Wird aktiviert" }
     public var native_setupSteps_words_44: String { "Aktiviere sie später in den Einstellungen." }

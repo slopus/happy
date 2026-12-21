@@ -5014,7 +5014,7 @@ extension CatalanText {
     public var native_setupSteps_words_37: String { "Desant" }
     public var native_setupSteps_words_38: String { "Afegeix-lo més tard a Configuració." }
     public var native_setupSteps_words_39: String { "Notificacions" }
-    public var native_setupSteps_words_41: String { "Activa les notificacions" }
+    public var native_setupSteps_words_41: String { "Activa les notificacions al mòbil" }
     public var native_setupSteps_words_42: String { "Activant" }
     public var native_setupSteps_words_43: String { "Activant" }
     public var native_setupSteps_words_44: String { "Activa-les més tard a Configuració." }
