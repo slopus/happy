@@ -7,14 +7,21 @@ import UIKit
 /// What an agent's message attaches, under its words
 /// (`OnboardingChatLayout.attachments`): its pictures and recordings in the
 /// app's own tiles (`ChatMediaView`), the way a channel's message shows its
-/// photos, and a row for each link or file. A tap opens one
-/// (`onOpen`): a picture full screen, a recording in the player, a link or
-/// file in a sheet inside the app.
+/// photos, YouTube's own player for a YouTube video
+/// (`OnboardingYouTubeView`), and a row for each link or file. A tap opens
+/// one (`onOpen`): a picture full screen, a recording in the player, a link
+/// or file in a sheet inside the app. A YouTube video that can't play
+/// becomes a link row (`onResize`: the block's height changed).
 final class OnboardingChatAttachmentsView: UIView {
     let attachments: [OnboardingChatAttachment]
     /// A tap on one, by its place in `attachments`, from the view that shows it.
     var onOpen: ((Int, UIView) -> Void)?
-    private var visuals: [(index: Int, shape: MediaFlow.Image, control: UIControl, tile: ChatMediaView)] = []
+    /// A page one of YouTube's players opens (its logo, its title), for the app's browser sheet.
+    var onBrowse: ((URL) -> Void)?
+    /// A YouTube video fell back to a link row: the block is another height.
+    var onResize: (() -> Void)?
+    /// Each picture's or recording's tile (in its control), or a YouTube player.
+    private var visuals: [(index: Int, shape: MediaFlow.Image, control: UIView, tile: UIView?)] = []
     private var rows: [(index: Int, row: OnboardingLinkRow)] = []
     /// The keys of its tiles, by attachment, for the viewer.
     private(set) var keys: [Int: String] = [:]
@@ -31,15 +38,16 @@ final class OnboardingChatAttachmentsView: UIView {
                 shown = media.map { ($0.media(image, label: Strings.picture), size) }
             case .video(let url, let title):
                 shown = media.map { ($0.media(video: url, label: Strings.media(isVideo: true, name: title ?? url.lastPathComponent)), MediaFlow.Image(hashedRatio: OnboardingChatLayout.Attachment.videoRatio)) }
+            case .youtube(let video, let url, let title):
+                let player = OnboardingYouTubeView(video, title: title, media: media)
+                player.accessibilityIdentifier = "cloud-chat-youtube-\(index)"
+                player.onBrowse = { [weak self] url in self?.onBrowse?(url) }
+                player.onFail = { [weak self] in self?.fellBack(index, url: url, title: title) }
+                addSubview(player)
+                visuals.append((index, OnboardingChatLayout.Attachment.youTube, player, nil))
+                continue
             case .link(let url, let title), .file(let url, let title):
-                let row = OnboardingLinkRow(url: url, title: title, file: { if case .file = attachment { true } else { false } }())
-                row.accessibilityIdentifier = "cloud-chat-link-\(index)"
-                row.addAction(UIAction { [weak self, weak row] _ in
-                    guard let self, let row else { return }
-                    onOpen?(index, row)
-                }, for: .touchUpInside)
-                addSubview(row)
-                rows.append((index, row))
+                addRow(index, url: url, title: title, file: { if case .file = attachment { true } else { false } }())
                 continue
             }
             guard let (item, shape) = shown else { continue }
@@ -63,6 +71,28 @@ final class OnboardingChatAttachmentsView: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    private func addRow(_ index: Int, url: URL, title: String?, file: Bool) {
+        let row = OnboardingLinkRow(url: url, title: title, file: file)
+        row.accessibilityIdentifier = "cloud-chat-link-\(index)"
+        row.addAction(UIAction { [weak self, weak row] _ in
+            guard let self, let row else { return }
+            onOpen?(index, row)
+        }, for: .touchUpInside)
+        addSubview(row)
+        rows.append((index, row))
+        rows.sort { $0.index < $1.index }
+    }
+
+    /// A YouTube video its player can't play: a link row in its place, opening its address as a link does.
+    private func fellBack(_ index: Int, url: URL, title: String?) {
+        guard let at = visuals.firstIndex(where: { $0.index == index }) else { return }
+        visuals[at].control.removeFromSuperview()
+        visuals.remove(at: at)
+        addRow(index, url: url, title: title, file: false)
+        setNeedsLayout()
+        onResize?()
+    }
+
     private func placed(width: CGFloat) -> (size: CGSize, media: [CGRect], links: [CGRect]) {
         OnboardingChatLayout.attachments(visuals: visuals.map(\.shape), links: rows.count, width: width)
     }
@@ -74,7 +104,7 @@ final class OnboardingChatAttachmentsView: UIView {
         let placed = placed(width: bounds.width)
         for (visual, frame) in zip(visuals, placed.media) {
             visual.control.setLayoutFrame(frame)
-            visual.tile.setLayoutFrame(CGRect(origin: .zero, size: frame.size))
+            visual.tile?.setLayoutFrame(CGRect(origin: .zero, size: frame.size))
         }
         for (row, frame) in zip(rows, placed.links) { row.row.setLayoutFrame(frame) }
     }

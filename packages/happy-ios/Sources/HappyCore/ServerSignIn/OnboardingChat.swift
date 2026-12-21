@@ -132,12 +132,114 @@ public struct OnboardingChatImage: Codable, Hashable, Sendable {
     }
 }
 
+/// A YouTube video, recognised from a video's address by the app itself
+/// (onboarding-chat-v2-spec.md §6; the server never names YouTube). Only
+/// YouTube's own embedded player plays it (`embed`); its address never goes
+/// to a player of ours.
+public struct OnboardingYouTube: Hashable, Sendable {
+    /// Its 11 characters of `[A-Za-z0-9_-]`.
+    public let id: String
+    /// Where it starts, in whole seconds.
+    public let start: Int?
+
+    public init?(id: String, start: Int? = nil) {
+        guard Self.isID(id) else { return nil }
+        self.id = id
+        self.start = start.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// What an address is to YouTube.
+    public enum Link: Equatable, Sendable {
+        /// One of its videos.
+        case video(OnboardingYouTube)
+        /// One of its pages with no video (a channel, a playlist alone): shown as a link.
+        case page
+    }
+
+    /// The one parser, with the same rules as the other apps': https on
+    /// `youtube.com` (bare, `www.`, `m.`, `music.`), `youtu.be` (bare,
+    /// `www.`) or `youtube-nocookie.com` (bare, `www.`), its host in any
+    /// case and port 443 at most (what comes before an `@` is no host);
+    /// the video at `/watch?v=ID`, `/shorts/ID`, `/embed/ID`, `/live/ID` or
+    /// `youtu.be/ID`, a `/` after it allowed; its start from `t=` or
+    /// `start=` in the query or the fragment. nil: not YouTube's.
+    public static func link(_ url: URL) -> Link? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme?.lowercased() == "https",
+              let host = parts.host?.lowercased(), parts.port == nil || parts.port == 443 else { return nil }
+        let short: Bool
+        switch host {
+        case "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com": short = false
+        case "youtu.be", "www.youtu.be": short = true
+        default: return nil
+        }
+        var path = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
+        if path.count > 1, path.last == "" { path.removeLast() }
+        let query = parts.queryItems ?? []
+        let fragment = parts.fragment.map { fragment -> [URLQueryItem] in
+            var items = URLComponents()
+            items.percentEncodedQuery = fragment
+            return items.queryItems ?? []
+        } ?? []
+        let id: String? = if short {
+            path.count == 1 ? path[0] : nil
+        } else if path == ["watch"] {
+            query.first { $0.name == "v" }?.value
+        } else if path.count == 2, ["shorts", "embed", "live"].contains(path[0]) {
+            path[1]
+        } else {
+            nil
+        }
+        let start = (query + fragment).lazy.filter { $0.name == "t" || $0.name == "start" }.compactMap { $0.value.flatMap(seconds) }.first
+        guard let id, let video = OnboardingYouTube(id: id, start: start) else { return .page }
+        return .video(video)
+    }
+
+    /// A start in whole seconds: `90`, `90s`, `1m30s`, `1h2m3s`. nil when
+    /// it doesn't read, or is the beginning.
+    static func seconds(_ text: String) -> Int? {
+        if text.utf8.allSatisfy({ (48...57).contains($0) }) { return Int(text).flatMap { $0 > 0 ? $0 : nil } }
+        let units: [(Character, Int)] = [("h", 3600), ("m", 60), ("s", 1)]
+        var total = 0, number = "", last = -1
+        for character in text {
+            if ("0"..."9").contains(character) {
+                number.append(character)
+                continue
+            }
+            // Each unit once, hours before minutes before seconds, after a number of sensible length.
+            guard let place = units.firstIndex(where: { $0.0 == character }), place > last, number.count <= 6, let value = Int(number) else { return nil }
+            total += value * units[place].1
+            last = place
+            number = ""
+        }
+        guard number.isEmpty, last >= 0 else { return nil }
+        return total > 0 ? total : nil
+    }
+
+    /// YouTube's embedded player, without related videos from other
+    /// channels, its play going to the system's full-screen player.
+    public var embed: URL {
+        URL(string: "https://www.youtube-nocookie.com/embed/\(id)?rel=0&playsinline=0" + (start.map { "&start=\($0)" } ?? ""))!
+    }
+
+    /// What stands in the player's place until it has loaded (4:3, the
+    /// video letterboxed in it: cropped to 16:9 it is the video's frame).
+    public var thumbnail: URL { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg")! }
+
+    static func isID(_ text: String) -> Bool {
+        text.utf8.count == 11 && text.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95 }
+    }
+}
+
 /// What an agent's message shows under its words.
 public enum OnboardingChatAttachment: Codable, Equatable, Sendable {
     /// Inline, as the app's other chats show a picture; tapped, full screen.
     case image(OnboardingChatImage)
     /// Inline, its first frame under a play button; tapped, it plays.
     case video(URL, title: String?)
+    /// A video on YouTube (a `video` whose address is one,
+    /// `OnboardingYouTube.link`): YouTube's own player, inline, with its
+    /// branding; `url` is only ever opened as a link is, never played.
+    case youtube(OnboardingYouTube, url: URL, title: String?)
     /// A row that opens the page in the app, never outside it.
     case link(URL, title: String?)
     /// A row that opens the file in the app's preview.
@@ -159,10 +261,21 @@ public enum OnboardingChatAttachment: Codable, Equatable, Sendable {
         }
         let title = (try? c.decodeIfPresent(String.self, forKey: .title)).flatMap { $0 }.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         switch kind {
-        case "video": self = .video(url, title: title)
+        case "video": self = .recording(url, title: title)
         case "link": self = .link(url, title: title)
         case "file": self = .file(url, title: title)
         default: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown kind \(kind)")
+        }
+    }
+
+    /// A `video` as its address says it is: YouTube's player for one of
+    /// YouTube's videos, a link for a YouTube page without one (never
+    /// played from its address), else a recording.
+    public static func recording(_ url: URL, title: String?) -> OnboardingChatAttachment {
+        switch OnboardingYouTube.link(url) {
+        case .video(let video)?: .youtube(video, url: url, title: title)
+        case .page?: .link(url, title: title)
+        case nil: .video(url, title: title)
         }
     }
 
@@ -178,13 +291,18 @@ public enum OnboardingChatAttachment: Codable, Equatable, Sendable {
             try c.encode(kind, forKey: .kind)
             try c.encode(url.absoluteString, forKey: .url)
             try c.encodeIfPresent(title, forKey: .title)
+        case .youtube(_, let url, let title):
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode("video", forKey: .kind)
+            try c.encode(url.absoluteString, forKey: .url)
+            try c.encodeIfPresent(title, forKey: .title)
         }
     }
 
     /// A picture or a recording: shown inline.
     public var isVisual: Bool {
         switch self {
-        case .image, .video: true
+        case .image, .video, .youtube: true
         case .link, .file: false
         }
     }
