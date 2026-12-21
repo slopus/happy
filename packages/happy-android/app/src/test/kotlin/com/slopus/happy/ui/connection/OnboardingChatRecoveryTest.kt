@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.connection
 
+import android.os.Looper
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.ChatAnswer
@@ -17,12 +20,14 @@ import com.slopus.happy.connection.OnboardingChatApi
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.awaitCancellation
+import java.time.Duration
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -70,9 +75,28 @@ class OnboardingChatRecoveryTest {
             }
         }
         rule.setHappyContent { OnboardingChatPage(api, server, {}, {}, false, steps = host) }
-        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         rule.waitForIdle()
         assertEquals(List(2) { "a1" to ChatMessage.Step("inference") }, sent)
+    }
+
+    @Test fun aRefusedInstallationReplyOffersRetryInsteadOfLooping() {
+        var attempts = 0
+        host.live.value = mapOf("inference" to SetupStepLive(SetupStepCard.Phase.Done()))
+        val api = object : OnboardingChatApi by FakeOnboardingChat("lost") {
+            override suspend fun read(server: String, after: String?, wait: Int) = if (after == null) waiting else awaitCancellation()
+            override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
+                if (++attempts == 1) throw CloudException(CloudException.Reason.Failed)
+                return ChatAnswer(OnboardingChat(ChatStatus.Working, emptyList(), ChatInput.None, named, "two"), ChatOutcome.Superseded)
+            }
+        }
+        rule.setHappyContent { OnboardingChatPage(api, server, {}, {}, false, steps = host) }
+        rule.waitForIdle()
+        assertEquals(1, attempts)
+        rule.onNodeWithText("Try again").performClick()
+        rule.waitForIdle()
+        assertEquals(2, attempts)
     }
 
     @Test fun anOldInferenceCardDoesNotStartDiscovery() {
