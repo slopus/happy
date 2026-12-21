@@ -9,6 +9,27 @@ class NotificationRepliesTest {
     private val replies = NotificationReplies()
     private val card = "a1" to "notifications"
 
+    @Test fun aLongTransientFailureRetriesUntilAcknowledged() = runTest {
+        var attempts = 0
+        var delivered = 0
+        repeat(2) {
+            replies.deliver("one", { true }, { PushPermissionStatus.Granted }, { card }) { _, _ ->
+                if (++attempts <= 6) throw java.io.IOException("offline")
+                delivered++
+            }
+            assertEquals(1, delivered)
+        }
+        assertEquals(7, attempts)
+    }
+
+    @Test fun retryNeverTransfersADecisionToAnotherNotificationCard() = runTest {
+        var attempts = 0
+        replies.deliver("one", { true }, { PushPermissionStatus.Granted }, { if (attempts == 0) card else "a2" to "notifications" }) { _, _ ->
+            if (++attempts == 1) throw java.io.IOException("offline")
+        }
+        assertEquals(1, attempts)
+    }
+
     @Test fun identicalItemIdsOnSeparateConnectionsAndRetryAfterFailure() = runTest {
         val delivered = mutableListOf<Pair<String, Boolean>>()
         var attempts = 0
