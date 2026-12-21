@@ -320,4 +320,119 @@ describe('Steward zero-pollution window watch (Phase B)', () => {
         expect(onSwitchMain).toHaveBeenCalledWith('s1');
         act(() => { tree.unmount(); });
     });
+
+    it('suppresses failed alerts while P0 auto-resume is active and surfaces P1 PR Watch ready/conflict/exhausted urgent alerts', () => {
+        const machines: Record<string, any> = {
+            m1: {
+                id: 'm1',
+                active: true,
+                activeAt: nowMs,
+                metadata: { host: 'mac', prWatch: 1, sessionAutoResume: 1 },
+                daemonState: {
+                    status: 'running',
+                    sessionAutoResume: {
+                        retrying: { state: 'resuming', turnKey: 't-fail:1699999800000', attempt: 1, maxAttempts: 2, updatedAt: nowMs - 150_000 },
+                        exhausted: { state: 'exhausted', turnKey: 't-exh:1699999800000', attempt: 2, maxAttempts: 2, updatedAt: nowMs - 150_000 },
+                    },
+                    prWatches: {
+                        prReady: {
+                            sessionId: 'prReady',
+                            repo: 'wangjs-jacky/happy',
+                            prNumber: 1163,
+                            prUrl: 'https://github.com/wangjs-jacky/happy/pull/1163',
+                            title: 'PR ready',
+                            headSha: 'abcdef123456',
+                            baseRef: 'main',
+                            isDraft: false,
+                            mergeable: 'MERGEABLE',
+                            state: 'ready_to_merge',
+                            watchMode: 'event-stream',
+                            checks: { total: 13, passed: 13, failed: 0, pending: 0, cancelled: 0 },
+                            failedChecks: [],
+                            fixRound: 0,
+                            maxFixRounds: 2,
+                            autoFixCi: true,
+                            updatedAt: nowMs - 45_000,
+                        },
+                    },
+                },
+            },
+        };
+        const sessions: Record<string, Session> = {
+            current: makeSession('current'),
+            retrying: makeSession('retrying', {
+                metadata: { machineId: 'm1', path: '/repo/happy', host: 'mac', name: 'Retrying' },
+                agentState: { turnStatus: { status: 'failed', updatedAt: nowMs - 200_000, turnId: 't-fail' } },
+            }),
+            exhausted: makeSession('exhausted', {
+                metadata: { machineId: 'm1', path: '/repo/happy', host: 'mac', name: 'Exhausted' },
+                agentState: { turnStatus: { status: 'failed', updatedAt: nowMs - 200_000, turnId: 't-exh' } },
+            }),
+            prReady: makeSession('prReady', {
+                metadata: { machineId: 'm1', path: '/repo/happy', host: 'mac', name: 'P1 Watch' },
+            }),
+        };
+
+        const res = evaluateStewardWindowWatch({
+            sessions,
+            machines,
+            unreadSessionIds: new Set(['retrying', 'exhausted']),
+            excludeSessionIds: new Set(['current']),
+            currentProjectPath: '/repo/happy',
+            acknowledgedEventKeys: new Set(),
+            nowMs,
+        });
+
+        expect(res.ready.map(i => [i.sessionId, i.reason, i.prNumber])).toEqual([
+            ['prReady', 'pr_ready_to_merge', 1163],
+            ['exhausted', 'failed', undefined],
+        ]);
+        expect(res.ready.some(i => i.sessionId === 'retrying')).toBe(false);
+
+        const digests = buildPeerSessionDigests({
+            sessions,
+            machines,
+            unreadSessionIds: new Set(['retrying']),
+            excludeSessionIds: new Set(['current']),
+            currentProjectPath: '/repo/happy',
+            nowMs,
+        });
+        expect(digests.some(d => d.status === 'running')).toBe(true);
+        expect(digests.some(d => d.status === 'failed')).toBe(false);
+
+        // When machine goes offline, stale auto-resume must NOT suppress failed alerts or report running.
+        const offlineMachines = { m1: { ...machines.m1, active: false } };
+        const offlineRes = evaluateStewardWindowWatch({
+            sessions,
+            machines: offlineMachines,
+            unreadSessionIds: new Set(['retrying']),
+            excludeSessionIds: new Set(['current']),
+            currentProjectPath: '/repo/happy',
+            acknowledgedEventKeys: new Set(),
+            nowMs,
+        });
+        expect(offlineRes.ready.some(i => i.sessionId === 'retrying' && i.reason === 'failed')).toBe(true);
+
+        // Capsule routes PR Watch alerts directly via onSwitchMain with honest switch CTA even when split is available.
+        const onOpenSplit = vi.fn();
+        const onSwitchMain = vi.fn();
+        let prTree: any;
+        act(() => {
+            prTree = TestRenderer.create(
+                <StewardWindowWatchCapsule
+                    alerts={[res.ready[0]]}
+                    canOpenInSplit={true}
+                    onOpenSplit={onOpenSplit}
+                    onSwitchMain={onSwitchMain}
+                    onAcknowledge={vi.fn()}
+                />,
+            );
+        });
+        const primaryBtn = prTree.root.findByProps({ testID: 'steward-watch-open-primary' });
+        expect(primaryBtn.props.accessibilityLabel).toBe('steward.watchSwitch');
+        act(() => primaryBtn.props.onPress());
+        expect(onSwitchMain).toHaveBeenCalledWith('prReady');
+        expect(onOpenSplit).not.toHaveBeenCalled();
+        act(() => { prTree.unmount(); });
+    });
 });

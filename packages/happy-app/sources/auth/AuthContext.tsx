@@ -23,6 +23,7 @@ import { clearLocalHistoryCaches } from '@/sync/localHistoryStore';
 import { clearFirstSubmissionScope, getFirstSubmissionScope } from '@/sync/firstSubmissionScope';
 import { resetPortableForkRuntime } from '@/sync/portableForkRuntime';
 import { useSideChatNavigationIntentStore } from '@/components/sideChat/sideChatNavigationIntent';
+import { useSessionActivityNavigationIntentStore } from '@/components/sessionActivity/sessionActivityNavigationIntent';
 import { sessionTextStream } from '@/sync/sessionTextStream';
 import { serviceAuthorizationReturnPath, type ServiceAuthorizationLogin } from './serviceAuthorizationLogin';
 
@@ -50,6 +51,7 @@ export function AuthProvider({ children, initialCredentials }: { children: React
         clearFirstSubmissionScope();
         resetPortableForkRuntime();
         useSideChatNavigationIntentStore.getState().resetAll();
+        useSessionActivityNavigationIntentStore.getState().resetAll();
         apiSocket.disconnect();
         abortAccountRequests();
         setTransition('loading');

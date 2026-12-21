@@ -3,16 +3,17 @@ import { act } from 'react';
 // @ts-expect-error no renderer declarations
 import TestRenderer from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GlobalSessionRailEntry, GlobalSessionEntry, ProjectSessionMonitor, ProjectSessionSummary, ProjectTaskSessions } from './ProjectSessionMonitor.web';
+import { GlobalSessionMobileHeaderEntry, GlobalSessionRailEntry, GlobalSessionEntry, ProjectSessionMonitor, ProjectSessionSummary, ProjectTaskSessions } from './ProjectSessionMonitor.web';
+import { useSessionActivityNavigationIntentStore } from './sessionActivityNavigationIntent';
 const Button = 'Button' as any;
-const mocks = vi.hoisted(() => ({ state: {} as any, dimensions: { width: 1600, height: 900 }, push: vi.fn(), listeners: new Map<string, Function>(), deleted: new Set<string>(), deletedReads: [] as string[] }));
+const mocks = vi.hoisted(() => ({ state: {} as any, dimensions: { width: 1600, height: 900 }, push: vi.fn(), markSessionRead: vi.fn(), listeners: new Map<string, Function>(), deleted: new Set<string>(), deletedReads: [] as string[] }));
 vi.mock('react-dom', () => ({ createPortal: (children: any) => children }));
 vi.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput', View: 'View', useWindowDimensions: () => mocks.dimensions }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/text', () => ({ t: (k: string) => k, getCurrentLanguage: () => 'zh-Hans' }));
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
-vi.mock('@/sync/storage', () => ({ storage: (selector: any) => selector(mocks.state) }));
+vi.mock('@/sync/storage', () => ({ storage: Object.assign((selector: any) => selector(mocks.state), { getState: () => ({ ...mocks.state, markSessionRead: mocks.markSessionRead }) }) }));
 vi.mock('@/sync/projectSessionLinks', () => ({ subscribeProjectSessionDeletions: () => () => {}, getProjectSessionDeletionRevision: () => 0, isProjectSessionDeleted: (id: string) => { mocks.deletedReads.push(id); return mocks.deleted.has(id); } }));
 vi.mock('../goalBoard/GoalBoardButton', () => ({ GoalBoardButton: React.forwardRef((props: any, ref: any) => React.createElement('Button', { ...props, ref })) }));
 vi.mock('react-native-unistyles', () => { const colors = new Proxy({ status: {}, permission: {}, shadow: {}, input: {} }, { get: (o: any, k) => o[k] ?? String(k) }); const theme = { colors }; return { useUnistyles: () => ({ theme }), StyleSheet: { absoluteFillObject: {}, hairlineWidth: 1, create: (f: any) => f(theme) } }; });
@@ -46,30 +47,30 @@ describe('project session monitor',()=>{
         act(()=>handle.props.onPointerUp());press('session-activity-close');expect(rail().props.badge).toBeUndefined();
         press('rail');expect(panels()[0].props.style[1].left).toBe(284);press('rail');expect(panels()).toHaveLength(0);
     });
-    it('shows an OFF-state reminder and opens unviewed results ahead of running sessions',()=>{
+    it('keeps red notificationCount strictly for Needs You while still opening unviewed results ahead of running sessions',()=>{
         const tree=()=> <ProjectSessionMonitor><GlobalSessionRailEntry render={props=><Button {...props} testID="rail" />} /></ProjectSessionMonitor>;
         act(()=>renderer.update(tree()));
         const rail=()=>renderer.root.findAllByType('Button').find((n:any)=>n.props.testID==='rail');
         expect(rail().props.selected).toBe(false);
-        expect(rail().props.notificationCount).toBe(1);
+        expect(rail().props.notificationCount).toBe(0);
         expect(rail().props.label).toContain('OFF');
         expect(rail().props.label).toContain('需处理 0 · 待查看 1');
         expect(rail().props.runningCount).toBe(2);
         expect(rail().props.label).toContain('执行中 2');
         press('rail');expect(items().map((n:any)=>n.props.testID)).toEqual(['session-activity-row-done']);
-        expect(rail().props.notificationCount).toBe(1);
-        press('rail');expect(rail().props.notificationCount).toBe(1);
+        expect(rail().props.notificationCount).toBe(0);
+        press('rail');expect(rail().props.notificationCount).toBe(0);
         mocks.state={...mocks.state,unreadSessionIds:new Set()};act(()=>renderer.update(tree()));
         expect(rail().props.notificationCount).toBe(0);
         expect(rail().props.label).not.toContain('待查看');
         press('rail');expect(items()).toHaveLength(2);
     });
-    it('prioritizes sessions needing action and excludes archived or deleted unread results',()=>{
+    it('prioritizes sessions needing action in red badge and excludes archived or deleted results',()=>{
         mocks.state={...mocks.state,sessions:{...mocks.state.sessions,failed:{id:'failed',presence:'online',updatedAt:4,agentState:{turnStatus:{status:'failed',updatedAt:4}},metadata:{machineId:'m1',path:'/p'}}}};
         const tree=()=> <ProjectSessionMonitor><GlobalSessionRailEntry render={props=><Button {...props} testID="rail" />} /></ProjectSessionMonitor>;
         act(()=>renderer.update(tree()));
         const rail=()=>renderer.root.findAllByType('Button').find((n:any)=>n.props.testID==='rail');
-        expect(rail().props.notificationCount).toBe(2);
+        expect(rail().props.notificationCount).toBe(1);
         expect(rail().props.runningCount).toBe(2);
         press('rail');
         expect(items().map((n:any)=>n.props.testID)).toEqual(['session-activity-row-failed']);
@@ -79,17 +80,17 @@ describe('project session monitor',()=>{
         expect(rail().props.notificationCount).toBe(0);
         expect(rail().props.runningCount).toBe(2);
     });
-    it('keeps exact counts above 99 and removes running counts after disconnect',()=>{
+    it('keeps exact attention and running counts above 99 and removes running counts after disconnect',()=>{
         const sessions=Object.fromEntries(Array.from({length:120},(_,index)=>[`running-${index}`,{id:`running-${index}`,updatedAt:1,presence:'online',thinking:true,metadata:{machineId:'m1',path:'/p'},agentState:{}}]));
-        for(let index=0;index<123;index++)sessions[`done-${index}`]={id:`done-${index}`,updatedAt:1,presence:'online',thinking:false,metadata:{machineId:'m1',path:'/p'},agentState:{turnStatus:{status:'completed',updatedAt:1}}} as any;
-        mocks.state={...mocks.state,sessions,unreadSessionIds:new Set(Array.from({length:123},(_,index)=>`done-${index}`))};
+        for(let index=0;index<123;index++)sessions[`failed-${index}`]={id:`failed-${index}`,updatedAt:1,presence:'online',thinking:false,metadata:{machineId:'m1',path:'/p'},agentState:{turnStatus:{status:'failed',updatedAt:1}}} as any;
+        mocks.state={...mocks.state,sessions,unreadSessionIds:new Set(['failed-0'])};
         const tree=()=> <ProjectSessionMonitor><GlobalSessionRailEntry render={props=><Button {...props} testID="rail" />} /></ProjectSessionMonitor>;
         act(()=>renderer.update(tree()));
         const rail=()=>renderer.root.findAllByType('Button').find((n:any)=>n.props.testID==='rail');
         expect(rail().props.notificationCount).toBe(123);
         expect(rail().props.runningCount).toBe(120);
         expect(rail().props.label).toContain('执行中 120');
-        expect(rail().props.label).toContain('待查看 123');
+        expect(rail().props.label).toContain('需处理 123');
         mocks.state={...mocks.state,socketStatus:'disconnected'};act(()=>renderer.update(tree()));
         expect(rail().props.runningCount).toBe(0);
         expect(rail().props.notificationCount).toBe(123);
@@ -180,4 +181,40 @@ describe('project session monitor',()=>{
         expect(panels()).toHaveLength(1);expect(preventDefault).not.toHaveBeenCalled();expect(stopImmediatePropagation).not.toHaveBeenCalled();
     });
     it('cleans Escape handling on close and can close again after reopening',()=>{press('global-session-entry');act(()=>mocks.listeners.get('keydown')?.({key:'Escape',target:'inside-panel',preventDefault:vi.fn(),stopImmediatePropagation:vi.fn()}));expect(panels()).toHaveLength(0);expect(mocks.listeners.has('keydown')).toBe(false);press('global-session-entry');expect(mocks.listeners.has('keydown')).toBe(true);press('session-activity-close');expect(mocks.listeners.has('keydown')).toBe(false)});
+    it('supports PR ready deep-open intent, mark-read, split-pane intent, and widening project scope to global',()=>{
+        act(()=>{
+            useSessionActivityNavigationIntentStore.getState().resetForTest();
+            useSessionActivityNavigationIntentStore.getState().setActiveSplitHostRootId('host-session');
+        });
+        mocks.markSessionRead.mockClear();
+        mocks.state={
+            ...mocks.state,
+            machines:{m1:{id:'m1',active:true,activeAt:100,metadata:{host:'mac',prWatch:1},daemonState:{prWatches:{pr1:{sessionId:'pr1',repo:'wangjs-jacky/happy',prNumber:1163,prUrl:'https://github.com/wangjs-jacky/happy/pull/1163',title:'PR',headSha:'abcdef1234',baseRef:'main',isDraft:false,mergeable:'MERGEABLE',state:'ready_to_merge',watchMode:'event-stream',checks:{total:13,passed:13,failed:0,pending:0,cancelled:0},failedChecks:[],fixRound:0,maxFixRounds:2,autoFixCi:true,updatedAt:50}}}}},
+            sessions:{...mocks.state.sessions,pr1:{id:'pr1',updatedAt:50,presence:'online',thinking:false,metadata:{machineId:'m1',path:'/p/t1',name:'PR Task'},agentState:{}}},
+        };
+        act(()=>renderer.update(app()));
+        press('project-session-attention');
+        expect(items().map((n:any)=>n.props.testID)).toEqual(['session-activity-row-pr1']);
+        press('session-activity-open-pr1');
+        expect(useSessionActivityNavigationIntentStore.getState().pendingPrWatchIntent?.sessionId).toBe('pr1');
+        expect(mocks.push).toHaveBeenCalledWith('/session/pr1');
+        press('session-activity-scope-global');
+        expect(panels()[0].props['aria-label']).toBe('全局会话');
+        press('session-activity-tab-unread');
+        press('session-activity-mark-read-done');
+        expect(mocks.markSessionRead).toHaveBeenCalledWith('done');
+        press('session-activity-split-done');
+        expect(useSessionActivityNavigationIntentStore.getState().pendingSplitIntent?.targetSessionId).toBe('done');
+        act(()=>{ useSessionActivityNavigationIntentStore.getState().resetForTest(); });
+    });
+    it('closes the floating monitor automatically on narrow mobile web when navigating to a session',()=>{
+        mocks.dimensions={width:390,height:844};
+        act(()=>renderer.update(<ProjectSessionMonitor accountKey="acct-mobile"><GlobalSessionMobileHeaderEntry /></ProjectSessionMonitor>));
+        const btn=renderer.root.findByProps({testID:'compose-home-global-sessions-button'});
+        act(()=>btn.props.onPress());
+        expect(panels()).toHaveLength(1);
+        press('session-activity-open-done');
+        expect(mocks.push).toHaveBeenCalledWith('/session/done');
+        expect(panels()).toHaveLength(0);
+    });
 });

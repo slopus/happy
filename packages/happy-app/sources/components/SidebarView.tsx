@@ -321,6 +321,7 @@ function DesktopRailItem({
     icon,
     iconColor,
     label,
+    shortLabel,
     onPress,
     selected = false,
     testID,
@@ -332,6 +333,7 @@ function DesktopRailItem({
     icon: React.ComponentProps<typeof Ionicons>['name'];
     iconColor?: string;
     label: string;
+    shortLabel?: string;
     onPress: () => void;
     selected?: boolean;
     testID: string;
@@ -399,14 +401,14 @@ function DesktopRailItem({
                         size={21}
                     />
                 )}
-                {runningCount > 0 && <View pointerEvents="none" testID={`${testID}-running-count`} style={[styles.railCountBadge, { left: -7, borderBottomRightRadius: 3, backgroundColor: theme.colors.activityBadge.runningBackground, borderColor: theme.colors.surface }]}>
+                {runningCount > 0 && <View pointerEvents="none" testID={`${testID}-running-count`} style={[styles.railCountBadge, { left: showLabel ? -2 : -7, borderBottomRightRadius: 3, backgroundColor: theme.colors.activityBadge.runningBackground, borderColor: theme.colors.surface }]}>
                     <Text style={[styles.railCountText, { color: theme.colors.activityBadge.runningText }]}>{runningCount > 99 ? '99+' : runningCount}</Text>
                 </View>}
-                {notificationCount > 0 && <View pointerEvents="none" testID={`${testID}-notification-count`} style={[styles.railCountBadge, { right: -7, borderBottomLeftRadius: 3, backgroundColor: theme.colors.activityBadge.notificationBackground, borderColor: theme.colors.surface }]}>
+                {notificationCount > 0 && <View pointerEvents="none" testID={`${testID}-notification-count`} style={[styles.railCountBadge, { right: showLabel ? -2 : -7, borderBottomLeftRadius: 3, backgroundColor: theme.colors.activityBadge.notificationBackground, borderColor: theme.colors.surface }]}>
                     <Text style={[styles.railCountText, { color: theme.colors.activityBadge.notificationText }]}>{notificationCount > 99 ? '99+' : notificationCount}</Text>
                 </View>}
-                {badge && <Text testID={`${testID}-badge`} style={{ position: 'absolute', right: -2, bottom: 0, fontSize: 9, lineHeight: 13, paddingHorizontal: 3, borderRadius: 4, backgroundColor: stylesheet.railBadge.backgroundColor, color: stylesheet.railBadge.color }}>{badge}</Text>}
-                {showLabel ? <Text numberOfLines={2} style={styles.mobileRailLabel}>{label}</Text> : null}
+                {badge && !showLabel && <Text testID={`${testID}-badge`} style={{ position: 'absolute', right: -2, bottom: 0, fontSize: 9, lineHeight: 13, paddingHorizontal: 3, borderRadius: 4, backgroundColor: stylesheet.railBadge.backgroundColor, color: stylesheet.railBadge.color }}>{badge}</Text>}
+                {showLabel ? <Text numberOfLines={2} style={styles.mobileRailLabel}>{shortLabel ?? label}</Text> : null}
             </Pressable>
             {tooltip && tooltipAnchor && Platform.OS === 'web' && typeof document !== 'undefined' ? createPortal(tooltip, document.body) : tooltip}
         </View>
@@ -812,7 +814,19 @@ export const SidebarView = React.memo(({
                 onPress={openPluginMarketplace}
                 testID="sidebar-plugins-button"
             />
-            {desktopPrimaryNavigation && <GlobalSessionRailEntry render={props => <DesktopRailItem {...props} icon="chatbubbles-outline" testID="sidebar-global-sessions-button" />} />}
+            {(desktopPrimaryNavigation || mobileNavigation) && (
+                <GlobalSessionRailEntry
+                    onBeforeOpen={mobileNavigation ? closeDrawer : undefined}
+                    render={props => (
+                        <DesktopRailItem
+                            {...props}
+                            icon="chatbubbles-outline"
+                            showLabel={mobileNavigation}
+                            testID="sidebar-global-sessions-button"
+                        />
+                    )}
+                />
+            )}
             <DesktopPluginRailItems selectedPath={mobileNavigation ? (advisorSidebarActive ? '/relationship-advisor' : null) : undefined} onNavigate={(path) => {
                 if (mobileNavigation && path === '/relationship-advisor') {
                     setMobilePanel('advisor');

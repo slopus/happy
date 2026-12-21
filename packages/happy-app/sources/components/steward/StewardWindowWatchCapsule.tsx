@@ -20,6 +20,12 @@ function describeWatchItem(item: StewardWindowWatchItem): string {
     switch (item.reason) {
         case 'permission':
             return t('steward.watchPermission', { title: item.title });
+        case 'pr_ready_to_merge':
+            return t('steward.watchPrReady', { title: item.title, prNumber: item.prNumber ?? 0 });
+        case 'pr_conflict':
+            return t('steward.watchPrConflict', { title: item.title, prNumber: item.prNumber ?? 0 });
+        case 'pr_exhausted':
+            return t('steward.watchPrExhausted', { title: item.title, prNumber: item.prNumber ?? 0 });
         case 'decision_gate':
             return t('steward.watchDecisionGate', { title: item.title });
         case 'failed':
@@ -35,6 +41,10 @@ function describeWatchItem(item: StewardWindowWatchItem): string {
  * PC Web defaults to opening the target window in the right split pane without
  * leaving the active conversation; narrow/mobile screens switch directly.
  */
+function isPrWatchAlertReason(reason: StewardWindowWatchItem['reason']): boolean {
+    return reason === 'pr_ready_to_merge' || reason === 'pr_conflict' || reason === 'pr_exhausted';
+}
+
 export const StewardWindowWatchCapsule = React.memo(function StewardWindowWatchCapsule(props: StewardWindowWatchCapsuleProps) {
     const { theme } = useUnistyles();
     const {
@@ -55,13 +65,15 @@ export const StewardWindowWatchCapsule = React.memo(function StewardWindowWatchC
     if (alerts.length === 0) return null;
 
     const primary = alerts[0];
-    const openDefault = (sessionId: string) => {
-        if (canOpenInSplit) onOpenSplit(sessionId);
-        else onSwitchMain(sessionId);
-    };
-    const primaryActionLabel = canOpenInSplit ? t('steward.watchOpenSplit') : t('steward.watchSwitch');
 
-    const renderRow = (item: StewardWindowWatchItem, index: number, showToggle: boolean) => (
+    const renderRow = (item: StewardWindowWatchItem, index: number, showToggle: boolean) => {
+        const useSplitForItem = canOpenInSplit && !isPrWatchAlertReason(item.reason);
+        const actionLabel = useSplitForItem ? t('steward.watchOpenSplit') : t('steward.watchSwitch');
+        const handleOpen = () => {
+            if (useSplitForItem) onOpenSplit(item.sessionId);
+            else onSwitchMain(item.sessionId);
+        };
+        return (
         <View key={item.eventKey} style={[styles.row, index > 0 && styles.rowBorder]} testID={`steward-watch-row-${item.sessionId}`}>
             <View style={styles.left}>
                 <Ionicons
@@ -78,17 +90,17 @@ export const StewardWindowWatchCapsule = React.memo(function StewardWindowWatchC
                 <Pressable
                     testID={index === 0 ? 'steward-watch-open-primary' : `steward-watch-open-${item.sessionId}`}
                     accessibilityRole="button"
-                    accessibilityLabel={primaryActionLabel}
-                    onPress={() => openDefault(item.sessionId)}
+                    accessibilityLabel={actionLabel}
+                    onPress={handleOpen}
                     style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
                 >
                     <Ionicons
-                        name={canOpenInSplit ? 'browsers-outline' : 'arrow-forward-outline'}
+                        name={useSplitForItem ? 'browsers-outline' : 'arrow-forward-outline'}
                         size={13}
                         color={theme.colors.accent}
                     />
                     <Text style={styles.ctaText} numberOfLines={1}>
-                        {primaryActionLabel}
+                        {actionLabel}
                     </Text>
                 </Pressable>
                 {showToggle && alerts.length > 1 && (
@@ -125,7 +137,8 @@ export const StewardWindowWatchCapsule = React.memo(function StewardWindowWatchC
                 </Pressable>
             </View>
         </View>
-    );
+        );
+    };
 
     const visibleItems = expanded ? alerts : [primary];
 

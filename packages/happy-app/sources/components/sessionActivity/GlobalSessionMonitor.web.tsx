@@ -1,1 +1,5 @@
-export { ProjectSessionMonitor as GlobalSessionMonitor, GlobalSessionRailEntry } from './ProjectSessionMonitor.web';
+export {
+    ProjectSessionMonitor as GlobalSessionMonitor,
+    GlobalSessionRailEntry,
+    GlobalSessionMobileHeaderEntry,
+} from './ProjectSessionMonitor.web';

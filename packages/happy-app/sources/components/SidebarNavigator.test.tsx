@@ -45,6 +45,9 @@ vi.mock('@/utils/responsive', async () => {
     useHeaderHeight: () => 48,
 }); });
 vi.mock('./SidebarView', () => ({ SidebarView: 'SidebarView' }));
+vi.mock('./sessionActivity/GlobalSessionMonitor', () => ({
+    GlobalSessionMonitor: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock('./ProjectFavoriteShortcuts', () => ({ ProjectFavoriteShortcuts: 'ProjectFavoriteShortcuts' }));
 function PanelLock({ active }: { active: boolean }) {
     useAndroidDrawerSwipeLock(active);

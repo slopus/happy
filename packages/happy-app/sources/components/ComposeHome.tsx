@@ -58,6 +58,7 @@ import { sync } from '@/sync/sync';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
 import { useDesktopSettingsModal } from './DesktopSettingsModal';
+import { GlobalSessionMobileHeaderEntry } from './sessionActivity/GlobalSessionMonitor';
 
 // Agent display labels for the compose chip. Mirrors the list used in /new.
 const AGENT_LABELS: Record<string, string> = {
@@ -443,6 +444,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                 headerRight={isScreen && !rightPanelToggleButton && !roleConfigurationReturn ? undefined : () => (
                     <View style={styles.desktopHeaderActions}>
                         {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
+                        {!isScreen && (!isTablet || Platform.OS !== 'web') && <GlobalSessionMobileHeaderEntry />}
                         {rightPanelToggleButton}
                         {!isScreen && (
                             <Pressable

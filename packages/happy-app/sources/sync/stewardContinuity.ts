@@ -241,6 +241,7 @@ export function stewardExecution(machineId: string, sessionId: string) {
                     const liveState = storage.getState();
                     const freshPeers = buildPeerSessionDigests({
                         sessions: liveState.sessions ?? {},
+                        machines: liveState.machines ?? {},
                         unreadSessionIds: liveState.unreadSessionIds ?? new Set<string>(),
                         excludeSessionIds: new Set([sessionId]),
                         currentProjectPath: live.metadata?.path ?? input.projectPath,

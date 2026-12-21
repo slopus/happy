@@ -167,9 +167,13 @@ vi.mock('@/hooks/bulkSessionActions', () => ({
 vi.mock('@/sync/ensureSessionHydratedWithRetry', () => ({
     ensureSessionHydratedWithRetry: vi.fn().mockResolvedValue(true),
 }));
-vi.mock('@/sync/conversationSession', () => ({
-    resolveConversationRootSessionId: (_sessions: any, id: string) => id,
-}));
+vi.mock('@/sync/conversationSession', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@/sync/conversationSession')>();
+    return {
+        ...actual,
+        resolveConversationRootSessionId: (_sessions: any, id: string) => id,
+    };
+});
 vi.mock('@/sync/projectLibrary', () => ({
     getProjectLibraryRevision: () => 1,
     projectLibraryOwner: () => 'owner-1',

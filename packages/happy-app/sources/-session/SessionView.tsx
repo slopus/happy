@@ -120,6 +120,11 @@ import { Session } from '@/sync/storageTypes';
 import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
 import { readSessionPrWatch } from '@/sync/prWatchStatus';
 import { SessionPrWatchHeaderPill } from '@/components/rightPanel/SessionPrWatchHeaderPill';
+import {
+    SESSION_ACTIVITY_INTENT_TTL_MS,
+    useSessionActivityNavigationIntentStore,
+} from '@/components/sessionActivity/sessionActivityNavigationIntent';
+import { isProjectSessionDeleted } from '@/sync/projectSessionLinks';
 import type { SessionAutoResumeStatus } from '@slopus/happy-wire';
 import {
     createSidebarOrganizationId,
@@ -1461,9 +1466,39 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
 
     const openWatchedSessionInSplit = React.useCallback((targetSessionId: string): boolean => {
         if (!canShowSideChatPanel) return false;
-        const target = storage.getState().sessions[targetSessionId];
-        if (!target || isSessionArchived(target)) return false;
-        useSideChatWorkspaceStore.getState().openSessionTab(sideChatRootId, target);
+        const sessions = storage.getState().sessions;
+        const rootId = resolveConversationRootSessionId(sessions, targetSessionId) ?? targetSessionId;
+        const activeId = resolveConversationSessionId(sessions, rootId) ?? rootId;
+        if (rootId === sideChatRootId || activeId === sideChatRootId) return false;
+        const root = sessions[rootId];
+        const active = sessions[activeId] ?? root;
+        if (!root || !active) return false;
+        if (
+            isRetiredSession(root)
+            || isRetiredSession(active)
+            || isSessionArchived(root)
+            || isSessionArchived(active)
+            || Boolean(root.metadata?.conversationDeletePlan)
+            || Boolean(active.metadata?.conversationDeletePlan)
+            || isProjectSessionDeleted(root.id)
+            || isProjectSessionDeleted(active.id)
+        ) {
+            return false;
+        }
+        const projectedTarget = active.id === root.id
+            ? root
+            : {
+                ...active,
+                id: root.id,
+                metadata: active.metadata
+                    ? {
+                        ...active.metadata,
+                        summary: root.metadata?.summary ?? active.metadata.summary,
+                        ...(root.metadata?.name && !active.metadata.name ? { name: root.metadata.name } : {}),
+                    }
+                    : root.metadata,
+            };
+        useSideChatWorkspaceStore.getState().openSessionTab(sideChatRootId, projectedTarget);
         openSideChatPanel();
         return true;
     }, [canShowSideChatPanel, openSideChatPanel, sideChatRootId]);
@@ -2631,8 +2666,65 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             setDesktopRightPanelCollapsed(false);
             return;
         }
+        subagentInspector?.close();
         setRightDrawerOpen(true);
     }, [desktopRightPanelAvailable, mainSplitPaneId, orcaSplitStageActive, setDesktopRightPanelCollapsed, sideChatRootId, subagentInspector]);
+
+    const pendingPrWatchIntent = useSessionActivityNavigationIntentStore(state => state.pendingPrWatchIntent);
+    const pendingSplitIntent = useSessionActivityNavigationIntentStore(state => state.pendingSplitIntent);
+
+    React.useEffect(() => {
+        if (props.embedded || !isFocused) return;
+        const intentStore = useSessionActivityNavigationIntentStore.getState();
+        intentStore.ensureAccount(getActiveAccountKey());
+        const existingPr = useSessionActivityNavigationIntentStore.getState().pendingPrWatchIntent;
+        if (existingPr) {
+            const matchesThisSession = existingPr.sessionId === sideChatRootId
+                || existingPr.sessionId === sessionId
+                || conversationIdsRef.current.includes(existingPr.sessionId);
+            if (!matchesThisSession) {
+                intentStore.consumeOpenPrWatchPanel(existingPr.requestId);
+            }
+        }
+        if (!canShowSideChatPanel) return;
+        intentStore.setActiveSplitHostRootId(sideChatRootId);
+        return () => {
+            const live = useSessionActivityNavigationIntentStore.getState();
+            if (live.activeSplitHostRootId === sideChatRootId) {
+                live.setActiveSplitHostRootId(null);
+            }
+        };
+    }, [canShowSideChatPanel, isFocused, props.embedded, sessionId, sideChatRootId]);
+
+    React.useEffect(() => {
+        if (!pendingPrWatchIntent || props.embedded || !isFocused || !isDataReady || !session) return;
+        const intentStore = useSessionActivityNavigationIntentStore.getState();
+        intentStore.ensureAccount(getActiveAccountKey());
+        const live = useSessionActivityNavigationIntentStore.getState().pendingPrWatchIntent;
+        if (!live || live.requestId !== pendingPrWatchIntent.requestId) return;
+        if (Date.now() - live.createdAt > SESSION_ACTIVITY_INTENT_TTL_MS) {
+            intentStore.consumeOpenPrWatchPanel(live.requestId);
+            return;
+        }
+        const matchesThisSession = live.sessionId === sideChatRootId
+            || live.sessionId === sessionId
+            || props.conversationSessionIds.includes(live.sessionId);
+        if (!matchesThisSession) return;
+        intentStore.consumeOpenPrWatchPanel(live.requestId);
+        openPrWatchPanel();
+    }, [isDataReady, isFocused, openPrWatchPanel, pendingPrWatchIntent, props.conversationSessionIds, props.embedded, session, sessionId, sideChatRootId]);
+
+    React.useEffect(() => {
+        if (!pendingSplitIntent || props.embedded || !isFocused || !canShowSideChatPanel) return;
+        const intentStore = useSessionActivityNavigationIntentStore.getState();
+        intentStore.ensureAccount(getActiveAccountKey());
+        const live = useSessionActivityNavigationIntentStore.getState().pendingSplitIntent;
+        if (!live || live.requestId !== pendingSplitIntent.requestId) return;
+        intentStore.consumeOpenInSplitPane(live.requestId);
+        if (Date.now() - live.createdAt > SESSION_ACTIVITY_INTENT_TTL_MS) return;
+        openWatchedSessionInSplit(live.targetSessionId);
+    }, [canShowSideChatPanel, isFocused, openWatchedSessionInSplit, pendingSplitIntent, props.embedded]);
+
     const prWatchHeaderPill = showChip && sessionPrWatch ? (
         <SessionPrWatchHeaderPill
             compact={!isTablet || compactSessionHeader}
@@ -4268,19 +4360,36 @@ function SessionViewLoaded({
         setShowWatchList(false);
     }, [steward.activeSuggestionLogId]);
 
+    const isPrWatchAlertForSession = React.useCallback((targetSessionId: string) => {
+        const alert = windowWatch.alerts.find(item => item.sessionId === targetSessionId);
+        return alert?.reason === 'pr_ready_to_merge'
+            || alert?.reason === 'pr_conflict'
+            || alert?.reason === 'pr_exhausted';
+    }, [windowWatch.alerts]);
+
     const handleOpenWatchedSplit = React.useCallback((targetSessionId: string) => {
+        const shouldOpenPrPanel = isPrWatchAlertForSession(targetSessionId);
         windowWatch.acknowledgeSession(targetSessionId);
         setShowWatchList(false);
+        if (shouldOpenPrPanel) {
+            useSessionActivityNavigationIntentStore.getState().requestOpenPrWatchPanel(targetSessionId, getActiveAccountKey());
+            navigateToWatchedSession(targetSessionId, { directSessionRoute: true });
+            return;
+        }
         if (!onOpenWatchedInSplit?.(targetSessionId)) {
             navigateToWatchedSession(targetSessionId);
         }
-    }, [windowWatch, onOpenWatchedInSplit, navigateToWatchedSession]);
+    }, [isPrWatchAlertForSession, windowWatch, onOpenWatchedInSplit, navigateToWatchedSession]);
 
     const handleSwitchWatchedMain = React.useCallback((targetSessionId: string) => {
+        const shouldOpenPrPanel = isPrWatchAlertForSession(targetSessionId);
+        if (shouldOpenPrPanel) {
+            useSessionActivityNavigationIntentStore.getState().requestOpenPrWatchPanel(targetSessionId, getActiveAccountKey());
+        }
         windowWatch.acknowledgeSession(targetSessionId);
         setShowWatchList(false);
-        navigateToWatchedSession(targetSessionId);
-    }, [windowWatch, navigateToWatchedSession]);
+        navigateToWatchedSession(targetSessionId, shouldOpenPrPanel ? { directSessionRoute: true } : undefined);
+    }, [isPrWatchAlertForSession, windowWatch, navigateToWatchedSession]);
 
     const canDelegateStewardSuggestion = Boolean(
         session.metadata?.capabilities?.delegation === 1 && session.metadata.capabilities.delegationRoutes === 1

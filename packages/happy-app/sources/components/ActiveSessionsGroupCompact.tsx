@@ -3,6 +3,9 @@ import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '@/components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { isSessionInProgress } from '@/utils/sessionDelegation';
+import { isPrWatchAttentionSnapshot, isPrWatchRunningSnapshot } from './sessionActivity/sessionActivity';
+import { readSessionPrWatch } from '@/sync/prWatchStatus';
+import type { Machine } from '@/sync/storageTypes';
 import { type SessionState, getSessionStateLabel } from '@/utils/sessionUtils';
 import { Typography } from '@/constants/Typography';
 import { StatusDot } from './StatusDot';
@@ -49,8 +52,21 @@ function statusConfig(state: SessionState, colors: ReturnType<typeof useUnistyle
     return STATUS_CONFIG[state];
 }
 
-function isPrioritySession(session: SessionRowData) {
-    return isSessionInProgress(session.state) || session.state === 'permission_required';
+function isPrioritySession(session: SessionRowData, machinesById?: ReadonlyMap<string, Machine>) {
+    if (
+        isSessionInProgress(session.state)
+        || session.state === 'permission_required'
+        || session.state === 'failed'
+        || session.hasDecisionGate
+    ) {
+        return true;
+    }
+    if (!machinesById || !session.machineId) return false;
+    const machine = machinesById.get(session.machineId);
+    if (!machine) return false;
+    const execId = session.executionSessionId ?? session.id;
+    const prWatch = readSessionPrWatch(machine, execId);
+    return isPrWatchAttentionSnapshot(prWatch) || isPrWatchRunningSnapshot(prWatch);
 }
 
 interface ActiveSessionsGroupProps {
@@ -115,17 +131,18 @@ export function useActiveSessionListItems({
         unknownLabel: t('status.unknown'),
     }), [desktopSections, machines, partitionedSessions.regular, sessions, sessionManagement.preferences.pinnedOrder]);
     const hasMultipleMachines = machineGroups.length > 1;
+    const machinesById = React.useMemo(() => new Map(machines.map(machine => [machine.id, machine])), [machines]);
     const prioritySessions = React.useMemo(
         () => desktopSections && layoutMode === 'time'
-            ? sessions.filter(isPrioritySession)
+            ? sessions.filter(session => isPrioritySession(session, machinesById))
             : [],
-        [desktopSections, layoutMode, sessions],
+        [desktopSections, layoutMode, machinesById, sessions],
     );
     const timelineSessions = React.useMemo(
         () => desktopSections && layoutMode === 'time'
-            ? sessions.filter(session => !isPrioritySession(session))
+            ? sessions.filter(session => !isPrioritySession(session, machinesById))
             : partitionedSessions.regular,
-        [desktopSections, layoutMode, sessions, partitionedSessions.regular],
+        [desktopSections, layoutMode, machinesById, sessions, partitionedSessions.regular],
     );
     const timeGroups = React.useMemo(
         () => layoutMode === 'time' ? buildSessionNavigationTimeGroups(timelineSessions) : [],
@@ -235,7 +252,7 @@ export function useActiveSessionListItems({
                     ? projectGroup.sessions.find((candidate) => candidate.id === selectedSessionId)
                     : null;
                 const activitySession = selectedSession ?? projectGroup.sessions.find((candidate) => (
-                    isPrioritySession(candidate) || candidate.hasUnread
+                    isPrioritySession(candidate, machinesById) || candidate.hasUnread
                 ));
                 const config = activitySession && statusConfig(activitySession.state, theme.colors);
                 const activity = activitySession && config ? {

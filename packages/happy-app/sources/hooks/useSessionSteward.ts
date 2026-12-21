@@ -306,6 +306,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         const storeState = storage.getState();
         const peerSessions = buildPeerSessionDigests({
             sessions: storeState.sessions ?? {},
+            machines: storeState.machines ?? {},
             unreadSessionIds: storeState.unreadSessionIds ?? new Set<string>(),
             excludeSessionIds: excludeIds,
             currentProjectPath: input.projectPath,

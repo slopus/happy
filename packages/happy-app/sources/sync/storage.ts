@@ -147,10 +147,12 @@ export interface SessionRowData {
     completedTodosCount: number;
     totalTodosCount: number;
     hasUnread: boolean;
+    hasDecisionGate?: boolean;
 }
 
 export function buildSessionRowData(session: ConversationSessionProjection, unreadSessionIds?: Set<string>): SessionRowData {
     const resolved = resolveSessionState(session);
+    const hasDecisionGate = Boolean(session.metadata?.delegationGovernanceV1?.tasks?.some(task => task.awaitingDecision));
 
     return {
         id: session.id,
@@ -179,6 +181,7 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
         completedTodosCount: session.todos?.filter(todo => todo.status === 'completed').length ?? 0,
         totalTodosCount: session.todos?.length ?? 0,
         hasUnread: (session.conversationSessionIds ?? [session.id]).some(id => unreadSessionIds?.has(id) === true),
+        ...(hasDecisionGate ? { hasDecisionGate: true } : {}),
     };
 }
 

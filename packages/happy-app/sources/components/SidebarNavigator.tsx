@@ -44,12 +44,18 @@ import {
 export const SidebarNavigator = React.memo(() => {
     const auth = useAuth();
     const isTablet = useIsTablet();
+    const activeAccountKey = auth.isAuthenticated ? (auth.credentials?.token ?? 'authenticated') : null;
 
     return (
         <DesktopWorkspaceLayoutProvider enabled={auth.isAuthenticated && isTablet}>
             <KeyboardShortcutsProvider>
                 <AndroidDrawerSwipeLockProvider>
-                    <GlobalSessionMonitor key={Platform.OS === 'web' ? auth.credentials?.token ?? 'anonymous' : 'native'}><SidebarNavigatorContent /></GlobalSessionMonitor>
+                    <GlobalSessionMonitor
+                        accountKey={activeAccountKey}
+                        key={Platform.OS === 'web' ? auth.credentials?.token ?? 'anonymous' : 'native'}
+                    >
+                        <SidebarNavigatorContent />
+                    </GlobalSessionMonitor>
                 </AndroidDrawerSwipeLockProvider>
             </KeyboardShortcutsProvider>
         </DesktopWorkspaceLayoutProvider>
