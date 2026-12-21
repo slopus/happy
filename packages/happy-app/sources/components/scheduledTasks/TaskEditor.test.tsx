@@ -19,10 +19,12 @@ const mocks = vi.hoisted(() => ({
     fallbackMetadata: null as { models?: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null,
     codexCatalog: { catalog: null as { source: 'codex-native' | 'codex-account'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, fresh: false, refresh: vi.fn() },
     claudeCatalog: { catalog: null as { source: 'claude-native'; observedAt: number; models: Array<{ code: string; value: string; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, refresh: vi.fn() },
+    antigravityCatalog: { catalog: null as { source: 'antigravity-native'; observedAt: number; currentModelCode?: string | null; thoughtLevels?: Array<{ code: string; value: string }>; currentThoughtLevelCode?: string | null; models: Array<{ code: string; value: string; isDefault?: boolean; supportedEffortLevels?: string[] }> } | null, loading: false, error: false, verified: false, refresh: vi.fn() },
     codexCatalogArgs: null as Record<string, unknown> | null,
     claudeCatalogArgs: null as Record<string, unknown> | null,
-    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, codexModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; codexModelCatalog?: number; homeDir: string; host: string } }>,
-    sessions: [] as Array<{ id: string; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string } }>,
+    antigravityCatalogArgs: null as Record<string, unknown> | null,
+    machines: [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, scheduledTasksAntigravity: 1, codexModelCatalog: 1, antigravityModelCatalog: 1, homeDir: '/work', host: 'Machine' } }] as Array<{ id: string; active: boolean; metadata: { scheduledTasks: number; scheduledTasksGenericWebhook?: number; scheduledTasksAntigravity?: number; codexModelCatalog?: number; antigravityModelCatalog?: number; homeDir: string; host: string } }>,
+    sessions: [] as Array<{ id: string; active?: boolean; updatedAt: number; metadata?: { machineId?: string; path?: string; name?: string; flavor?: string } }>,
 }));
 vi.mock('react-native', () => ({
     View: 'View',
@@ -82,11 +84,24 @@ vi.mock('@/hooks/useClaudeModelCatalog', () => ({
         return mocks.claudeCatalog;
     },
 }));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: (args: Record<string, unknown>) => {
+        mocks.antigravityCatalogArgs = args;
+        return mocks.antigravityCatalog;
+    },
+}));
 vi.mock('@/utils/newSessionModelMetadata', () => ({ getLatestSessionModelMetadata: () => mocks.fallbackMetadata }));
 vi.mock('@/components/modelModeOptions', () => ({
     getSuggestedModelModes: (_flavor: string, metadata?: { models?: Array<{ code: string; value: string }> } | null) =>
         metadata?.models?.map(model => ({ key: model.code, name: model.value })) ?? [],
-    getEffortLevelsForModel: (_flavor: string, modelKey: string, metadata?: { models?: Array<{ code: string; supportedEffortLevels?: string[] }> } | null) => {
+    getEffortLevelsForModel: (
+        flavor: string,
+        modelKey: string,
+        metadata?: { currentModelCode?: string; thoughtLevels?: Array<{ code: string; value: string }>; models?: Array<{ code: string; supportedEffortLevels?: string[] }> } | null,
+    ) => {
+        if (flavor === 'antigravity' && metadata?.currentModelCode === modelKey && metadata.thoughtLevels) {
+            return metadata.thoughtLevels.map(level => ({ key: level.code, name: level.value }));
+        }
         const supported = metadata?.models?.find(model => model.code === modelKey)?.supportedEffortLevels;
         if (supported) return supported.map(level => ({ key: level, name: level }));
         return mocks.efforts;
@@ -105,10 +120,12 @@ beforeEach(() => {
     mocks.fallbackMetadata = null;
     mocks.codexCatalog = { catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn().mockResolvedValue(undefined) };
     mocks.claudeCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.antigravityCatalog = { catalog: null, loading: false, error: false, verified: false, refresh: vi.fn().mockResolvedValue(undefined) };
     mocks.codexCatalogArgs = null;
     mocks.claudeCatalogArgs = null;
+    mocks.antigravityCatalogArgs = null;
     mocks.sessions = [];
-    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, codexModelCatalog: 1, homeDir: '/work', host: 'Machine' } }];
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, scheduledTasksAntigravity: 1, codexModelCatalog: 1, antigravityModelCatalog: 1, homeDir: '/work', host: 'Machine' } }];
 });
 afterEach(async () => {
     await act(async () => { for (const renderer of renderers.splice(0)) renderer.unmount(); });
@@ -309,7 +326,7 @@ it('creates a webhook task with auto-enabled webhook token, verifies genericWebh
     });
     expect(choice(renderer, 'scheduled-task-repeat').props.value).toBe('webhook');
     const agentKeys = (choice(renderer, 'scheduled-task-engine').props.options as Array<{ key: string }>).map(o => o.key);
-    expect(agentKeys).toEqual(['codex', 'claude']);
+    expect(agentKeys).toEqual(['codex', 'claude', 'antigravity']);
     const permissionKeys = (choice(renderer, 'scheduled-task-permissions').props.options as Array<{ key: string }>).map(o => o.key);
     expect(permissionKeys).toContain('yolo');
     await act(async () => {
@@ -611,4 +628,201 @@ it('supports live Claude model and effort selection and saves chosen values', as
         model: 'claude-opus-4-6',
         effort: 'high',
     });
+});
+
+it('supports Antigravity live models, defaults new tasks to new-each-run with auto-exit hint, hides acceptEdits, and saves config', async () => {
+    mocks.antigravityCatalog.catalog = {
+        source: 'antigravity-native',
+        observedAt: 30,
+        models: [
+            { code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
+            { code: 'claude-sonnet-4-6', value: 'Claude Sonnet 4.6', supportedEffortLevels: ['medium', 'high'] },
+        ],
+    };
+
+    const renderer = await renderEditor({ onClose: () => {} });
+    await act(async () => {
+        field(renderer, 'scheduled-task-name').props.onChangeText('AGY Daily Digest');
+        field(renderer, 'scheduled-task-prompt').props.onChangeText('Check open PRs');
+        choice(renderer, 'scheduled-task-permissions').props.onChange('acceptEdits');
+    });
+    await act(async () => {
+        choice(renderer, 'scheduled-task-engine').props.onChange('antigravity');
+    });
+
+    // Switching a new task to Antigravity defaults to new-each-run (ephemeral auto-exit) and downgrades acceptEdits to default.
+    expect(choice(renderer, 'scheduled-task-session-mode').props.value).toBe('new-each-run');
+    expect(choice(renderer, 'scheduled-task-permissions').props.value).toBe('default');
+    const permissionKeys = (choice(renderer, 'scheduled-task-permissions').props.options as Array<{ key: string }>).map(o => o.key);
+    expect(permissionKeys).toEqual(['read-only', 'default', 'plan', 'yolo']);
+    expect(viewsByTestId(renderer, 'scheduled-task-antigravity-ephemeral-hint')).toHaveLength(1);
+    expect(viewsByTestId(renderer, 'scheduled-task-antigravity-reuse-warning')).toHaveLength(0);
+
+    // Live Antigravity catalog is enabled and provides models + default-model efforts + manual refresh.
+    expect(mocks.antigravityCatalogArgs).toMatchObject({ machineId: 'machine', directory: '/work', enabled: true });
+    const modelOptions = choice(renderer, 'scheduled-task-model').props.options as Array<{ key: string }>;
+    expect(modelOptions.map(option => option.key)).toEqual(['', 'gemini-4-neon', 'claude-sonnet-4-6']);
+    expect((choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>).map(o => o.key)).toEqual(['', 'low', 'medium', 'high', 'max']);
+
+    await act(async () => {
+        choice(renderer, 'scheduled-task-model').props.onChange('gemini-4-neon');
+    });
+    await act(async () => {
+        choice(renderer, 'scheduled-task-effort').props.onChange('high');
+        button(renderer, 'scheduled-task-refresh-models').props.onPress();
+    });
+    expect(mocks.antigravityCatalog.refresh).toHaveBeenCalledOnce();
+
+    // Switching to dedicated shows the non-resumable warning callout.
+    await act(async () => {
+        choice(renderer, 'scheduled-task-session-mode').props.onChange('dedicated');
+    });
+    expect(viewsByTestId(renderer, 'scheduled-task-antigravity-reuse-warning')).toHaveLength(1);
+    await act(async () => {
+        choice(renderer, 'scheduled-task-session-mode').props.onChange('new-each-run');
+    });
+
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ newChatEachRun: true });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({
+        agent: 'antigravity',
+        model: 'gemini-4-neon',
+        effort: 'high',
+        permissionMode: 'default',
+    });
+});
+
+it('resets removed saved Antigravity model and effort only after a verified live catalog omits it', async () => {
+    mocks.antigravityCatalog.catalog = {
+        source: 'antigravity-native',
+        observedAt: 50,
+        currentModelCode: 'gemini-4-neon',
+        models: [
+            { code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true, supportedEffortLevels: ['medium', 'high'] },
+        ],
+    };
+    mocks.antigravityCatalog.verified = true;
+
+    const renderer = await renderEditor({
+        task: task({ agent: 'antigravity', model: 'retired-agy-model', effort: 'max' }),
+        onClose: () => {},
+    });
+    expect(choice(renderer, 'scheduled-task-model').props.value).toBe('');
+    expect(choice(renderer, 'scheduled-task-effort').props.value).toBe('');
+
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('model');
+    expect(mocks.save.mock.calls[0][1]).not.toHaveProperty('effort');
+});
+
+it('blocks saving an Antigravity scheduled task on machines without scheduledTasksAntigravity capability', async () => {
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, homeDir: '/work', host: 'Old Mac' } }];
+    const renderer = await renderEditor({ onClose: () => {} });
+    await act(async () => {
+        field(renderer, 'scheduled-task-name').props.onChangeText('AGY Task');
+        field(renderer, 'scheduled-task-prompt').props.onChangeText('Do work');
+        choice(renderer, 'scheduled-task-engine').props.onChange('antigravity');
+    });
+    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(1);
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(viewsByTestId(renderer, 'scheduled-task-editor-error')).toHaveLength(1);
+});
+
+it('forwards Antigravity thoughtLevels/currentModelCode, excludes stopped Antigravity sessions from picker, and syncs agent/upgrade gates when binding an active Antigravity session', async () => {
+    mocks.antigravityCatalog.catalog = {
+        source: 'antigravity-native',
+        observedAt: 40,
+        currentModelCode: 'gemini-4-neon',
+        thoughtLevels: [
+            { code: 'low', value: 'Low' },
+            { code: 'high', value: 'High' },
+        ],
+        models: [
+            { code: 'gemini-4-neon', value: 'Gemini 4 Neon' },
+        ],
+    };
+    mocks.machines = [{ id: 'machine', active: true, metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, antigravityModelCatalog: 1, homeDir: '/work', host: 'Old Mac' } }];
+    mocks.sessions = [
+        { id: 'agy-stopped', active: false, updatedAt: 3000, metadata: { machineId: 'machine', path: '/work', name: 'Dead Ephemeral AGY', flavor: 'antigravity' } },
+        { id: 'agy-live', active: true, updatedAt: 2000, metadata: { machineId: 'machine', path: '/work/repo', name: 'Live AGY', flavor: 'antigravity' } },
+        { id: 'codex-1', active: false, updatedAt: 1000, metadata: { machineId: 'machine', path: '/work', name: 'Stopped Codex', flavor: 'codex' } },
+    ];
+
+    const renderer = await renderEditor({ onClose: () => {} });
+    await act(async () => {
+        field(renderer, 'scheduled-task-name').props.onChangeText('Bound AGY');
+        field(renderer, 'scheduled-task-prompt').props.onChangeText('Check status');
+        choice(renderer, 'scheduled-task-permissions').props.onChange('acceptEdits');
+        choice(renderer, 'scheduled-task-session-mode').props.onChange('existing');
+    });
+
+    // Stopped Antigravity session is filtered out; Live AGY and Stopped Codex remain selectable.
+    const pickerOptions = choice(renderer, 'scheduled-task-session-picker').props.options as Array<{ key: string }>;
+    expect(pickerOptions.map(o => o.key)).toEqual(['agy-live', 'codex-1']);
+    // Selecting Live AGY syncs draft.agent to 'antigravity', downgrades acceptEdits -> default, exposes thoughtLevels for machine default model, and flags missing scheduledTasksAntigravity capability.
+    expect(choice(renderer, 'scheduled-task-engine').props.value).toBe('antigravity');
+    expect(choice(renderer, 'scheduled-task-permissions').props.value).toBe('default');
+    expect((choice(renderer, 'scheduled-task-effort').props.options as Array<{ key: string }>).map(o => o.key)).toEqual(['', 'low', 'high']);
+    expect(viewsByTestId(renderer, 'scheduled-task-antigravity-reuse-warning')).toHaveLength(1);
+    expect(viewsByTestId(renderer, 'scheduled-task-upgrade-warning')).toHaveLength(1);
+
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('uses effectiveAgent from the bound session for catalogs and save, and detaches bound session when switching Engine', async () => {
+    mocks.antigravityCatalog.catalog = {
+        source: 'antigravity-native',
+        observedAt: 99,
+        currentModelCode: 'gemini-4-neon',
+        models: [
+            { code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true, supportedEffortLevels: ['medium', 'high'] },
+        ],
+    };
+    mocks.antigravityCatalog.verified = true;
+    mocks.sessions = [
+        { id: 'agy-live', active: true, updatedAt: 2000, metadata: { machineId: 'machine', path: '/work/repo', name: 'Live AGY', flavor: 'antigravity' } },
+    ];
+
+    // Simulate an existing task whose stored config.agent drifted ('codex') while bound to an active Antigravity session.
+    const driftedTask = {
+        ...task({ agent: 'codex', model: 'retired-model' }),
+        conversationSessionId: 'agy-live',
+        explicitConversationBinding: true,
+    };
+
+    const renderer = await renderEditor({ task: driftedTask, onClose: () => {} });
+    // Engine selector, live Antigravity model list, and removed-model reset all follow effectiveAgent ('antigravity').
+    expect(choice(renderer, 'scheduled-task-engine').props.value).toBe('antigravity');
+    expect((choice(renderer, 'scheduled-task-model').props.options as Array<{ key: string }>).map(o => o.key))
+        .toContain('gemini-4-neon');
+    expect(choice(renderer, 'scheduled-task-model').props.value).toBe('');
+
+    await act(async () => {
+        choice(renderer, 'scheduled-task-model').props.onChange('gemini-4-neon');
+        choice(renderer, 'scheduled-task-effort').props.onChange('high');
+    });
+    await act(async () => { button(renderer, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({
+        agent: 'antigravity',
+        model: 'gemini-4-neon',
+        effort: 'high',
+    });
+
+    // Switching Engine away from the bound Antigravity session detaches conversationSessionId cleanly.
+    mocks.save.mockClear();
+    const renderer2 = await renderEditor({ task: driftedTask, onClose: () => {} });
+    await act(async () => {
+        choice(renderer2, 'scheduled-task-engine').props.onChange('codex');
+    });
+    expect(choice(renderer2, 'scheduled-task-engine').props.value).toBe('codex');
+    expect(choice(renderer2, 'scheduled-task-session-mode').props.value).toBe('dedicated');
+    await act(async () => { button(renderer2, 'scheduled-task-save').props.onPress(); });
+    expect(mocks.save).toHaveBeenCalledOnce();
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ conversationSessionId: null });
+    expect(mocks.save.mock.calls[0][1]).toMatchObject({ agent: 'codex' });
 });

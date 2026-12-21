@@ -96,6 +96,7 @@ describe('scheduleFormat', () => {
         expect(getTaskStatusBadge({ activeRunId: null, lastRunStatus: 'completed', enabled: true })?.tone).toBe('success');
         expect(getTaskStatusBadge({ activeRunId: null, lastRunStatus: 'failed', enabled: true })?.tone).toBe('error');
         expect(getAgentDisplayName('claude')).toBe('Claude Code');
+        expect(getAgentDisplayName('antigravity')).toBe('Antigravity');
         expect(getAgentDisplayName('codex')).toBe('Codex');
         expect(getWebhookDeliveryStatusInfo('accepted').tone).toBe('success');
         expect(getWebhookDeliveryStatusInfo('rejected_signature').tone).toBe('error');
@@ -140,9 +141,11 @@ describe('scheduleFormat', () => {
         });
 
         expect(shouldShowModelSetting({ agent: 'codex' })).toBe(true);
+        expect(shouldShowModelSetting({ agent: 'antigravity' })).toBe(true);
         expect(shouldShowModelSetting({ agent: 'claude' })).toBe(false);
         expect(shouldShowModelSetting({ agent: 'claude', model: 'claude-sonnet' })).toBe(true);
         expect(shouldShowEffortSetting({ agent: 'codex' })).toBe(true);
+        expect(shouldShowEffortSetting({ agent: 'antigravity' })).toBe(true);
         expect(shouldShowEffortSetting({ agent: 'claude' })).toBe(false);
         expect(shouldShowEffortSetting({ agent: 'claude', effort: 'high' })).toBe(true);
 

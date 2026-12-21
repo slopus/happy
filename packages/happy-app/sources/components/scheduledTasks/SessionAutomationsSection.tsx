@@ -86,8 +86,9 @@ export const SessionAutomationsSection = React.memo(function SessionAutomationsS
         if (!meta) return true;
         if (meta.lifecycleState === 'archived' || meta.lifecycleState === 'archiveRequested') return false;
         if (meta.application) return false;
+        if (meta.flavor?.trim().toLowerCase() === 'antigravity' && !session.active) return false;
         return isCompatibleScheduledSessionFlavor(meta.flavor);
-    }, [session.metadata]);
+    }, [session.metadata, session.active]);
 
     const handleRunNow = React.useCallback(async (task: DecryptedScheduledTask) => {
         if (busyRef.current || task.activeRunId || task.rule.type === 'webhook') return;

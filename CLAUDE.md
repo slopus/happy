@@ -143,6 +143,15 @@ PR 包含用户可见的 PC Web、布局、图标、状态或交互变化时，*
 - 外点关闭不抢走外部目标的焦点；Escape 只关闭正确层级。面板、触发器、Portal 和所属实例必须明确划定边界。
 - 优先复用共用关闭能力，并验证跨栏、停止冒泡、重复触发及关闭后重开；存在 iframe、嵌套或草稿时补对应验收。共用 Hook 不等于已实现所有键盘/焦点/层级能力。
 
+### Coding Agent 支持与实时模型目录规范
+
+新增、修改或评审涉及 Coding Agent 选择、执行路由、权限映射、会话绑定或模型/推理强度（effort）选择的契约、CLI/Daemon 运行时和界面前，必须先读取并遵循
+[Coding Agent 支持与实时模型目录开发规范](docs/development/agent-and-model-catalog-standard.md)。
+
+- 产品级 Coding Agent 列表以 `packages/happy-wire/src/codingAgents.ts` 的 `supportedCodingAgentIds` 为唯一事实源；**`codex` 与 `antigravity`（AGY）为 P0 主力引擎**，严禁新功能再硬编码成仅 `['codex', 'claude']` 而遗漏 `antigravity`。底层暂缺的能力（如冷 `--resume`、细粒度权限档位或实时目录 RPC）必须通过 `MachineMetadataSchema` 能力位、保守权限映射和规范中的能力矩阵显式登记。
+- 所有绑定机器、目录或账号的选模型界面，必须优先读取对应引擎的原生实时目录 RPC 并提供单次刷新入口（严禁轮询，严禁以静态表替代实时目录或拼接两者）；effort 须从同一目录解析，且仅允许在当次 fresh/verified 实时响应中清理已下线的旧保存模型。
+- 每次扩展支持引擎或补齐实时目录后，须在同一 PR 中同步更新规范中的能力矩阵，并补齐覆盖新模型、作用域/能力位门禁及回退行为的自动化测试。
+
 ### 主题与交互表面颜色规范
 
 变量来源、语义用途、新增流程与视觉验收见[主题与视觉基础](docs/design/theme-and-visual-standard.md)。

@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => {
     getMetadata: vi.fn(() => null as any),
     getCurrentRootTurnId: vi.fn(() => undefined as string | undefined),
     acknowledgeCancelledUserInput: vi.fn(),
+    discardUserInputs: vi.fn(),
+    failScheduledProcessorStartup: vi.fn(async () => {}),
+    beginScheduledTurnDispatch: vi.fn(() => vi.fn()),
     hasPendingUserInputs: vi.fn(() => false),
     on: vi.fn((name: string, callback: any) => {
       if (name === 'metadata-updated') metadataListeners.add(callback);
@@ -43,6 +46,7 @@ const mocks = vi.hoisted(() => {
     declareDelegationSupport: vi.fn(),
     updateMetadata: vi.fn(),
     awaitPendingMetadata: vi.fn(async () => {}),
+    flushOutboxAndAwait: vi.fn(async () => {}),
     updateMetadataAndAwait: vi.fn(async (_handler: (metadata: any) => any) => {}),
     sendSessionDeath: vi.fn(),
     flush: vi.fn(async () => {}),
@@ -92,6 +96,9 @@ const mocks = vi.hoisted(() => {
     mockGetOrCreateSession: vi.fn(async () => ({ id: 'session-1' })),
     mockSetupOfflineReconnection: vi.fn(),
     mockNotifyDaemonSessionStarted: vi.fn(async () => ({ error: null })),
+    mockNotifyDaemonSessionTurnCompleted: vi.fn(async () => {}),
+    mockNotifyDaemonSessionTurnFailed: vi.fn(async () => {}),
+    mockSendSessionNotification: vi.fn(async () => {}),
     mockStartHappyServer: vi.fn(),
     mockProjectPath: vi.fn(() => '/tmp/happy'),
     mockSetBackend: vi.fn(),
@@ -143,9 +150,10 @@ vi.mock('@/utils/setupOfflineReconnection', () => ({
 }));
 
 vi.mock('@/daemon/controlClient', () => ({
+  getWorkerInstanceId: () => 'worker-instance-1',
   notifyDaemonSessionStarted: mocks.mockNotifyDaemonSessionStarted,
-  notifyDaemonSessionTurnCompleted: vi.fn(async () => {}),
-  notifyDaemonSessionTurnFailed: vi.fn(async () => {}),
+  notifyDaemonSessionTurnCompleted: mocks.mockNotifyDaemonSessionTurnCompleted,
+  notifyDaemonSessionTurnFailed: mocks.mockNotifyDaemonSessionTurnFailed,
 }));
 
 vi.mock('@/daemon/globalPlaybook', () => ({
@@ -213,6 +221,10 @@ vi.mock('./AcpBackend', async (importOriginal) => ({
       mocks.backendState.prompts.push({ sessionId, prompt: userPrompt, rawPrompt: prompt, ...(images?.length ? { images } : {}) });
       mocks.backendState.promptRunning = true;
       if (userPrompt.startsWith('busy')) await mocks.backendState.holdPrompt;
+      if (userPrompt.startsWith('busy-fail') && mocks.backendState.promptError) {
+        mocks.backendState.promptRunning = false;
+        throw mocks.backendState.promptError;
+      }
       for (const listener of mocks.backendState.listeners) {
         listener({ type: 'status', status: 'running' });
         listener({ type: 'model-output', textDelta: 'hello' });
@@ -289,6 +301,11 @@ describe('runAcp', () => {
     mocks.connectedListeners.clear();
     mocks.archivedListeners.clear();
     mocks.mockSession.updateMetadata.mockReset();
+    mocks.mockNotifyDaemonSessionStarted.mockReset().mockResolvedValue({ error: null });
+    mocks.mockSendSessionNotification.mockReset().mockResolvedValue(undefined);
+    mocks.mockSession.sendSessionEvent.mockReset();
+    mocks.mockSession.flushOutboxAndAwait.mockReset().mockResolvedValue(undefined);
+    mocks.mockSession.awaitPendingMetadata.mockReset().mockResolvedValue(undefined);
     mocks.mockSession.getMetadata.mockReset().mockReturnValue({ flavor: 'antigravity', hostPid: process.pid });
     mocks.mockSession.updateMetadataAndAwait.mockReset().mockImplementation(async handler => {
       mocks.mockSession.getMetadata.mockReturnValue(handler(mocks.mockSession.getMetadata()));
@@ -334,6 +351,9 @@ describe('runAcp', () => {
     mocks.mockApiCreate.mockResolvedValue({
       getOrCreateMachine: mocks.mockGetOrCreateMachine,
       getOrCreateSession: mocks.mockGetOrCreateSession,
+      push: () => ({
+        sendSessionNotification: mocks.mockSendSessionNotification,
+      }),
     });
     mocks.mockSetupOfflineReconnection.mockImplementation(() => ({
       session: mocks.mockSession,
@@ -358,7 +378,16 @@ describe('runAcp', () => {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
       const lineage = { parentSessionId: 'original-source', forkedFromMessageId: 'rewind-point', crossAgentRequestId: 'immutable-switch-request' };
       expect(mocks.mockGetOrCreateSession).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining(lineage) }));
-      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith('session-1', expect.objectContaining(lineage), expect.any(Object));
+      if (agentName === 'antigravity') {
+        expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
+          'session-1',
+          expect.objectContaining(lineage),
+          expect.any(Object),
+          expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }),
+        );
+      } else {
+        expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith('session-1', expect.objectContaining(lineage), expect.any(Object));
+      }
       expect(process.env.HAPPY_CROSS_AGENT_REQUEST_ID).toBeUndefined();
     } finally { await mocks.getKillHandler()!(); await run; vi.unstubAllEnvs(); }
   });
@@ -1220,7 +1249,13 @@ describe('runAcp', () => {
       agentName, command: '/test/agent', args: ['acp'] });
     try {
       await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalled());
-      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), undefined, requested);
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        agentName === 'antigravity' ? expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }) : undefined,
+        requested,
+      );
       expect(mocks.backendState.setConfigOptionCalls).toEqual([{ configId: 'model', value: requested.model }, { configId: 'thought_level', value: requested.effort }]);
       expect(mocks.backendState.prompts).toHaveLength(0);
     } finally { vi.unstubAllEnvs(); await mocks.getKillHandler()?.(); await run; }
@@ -1244,7 +1279,11 @@ describe('runAcp', () => {
       await expect(run).rejects.toThrow(/effort/);
       expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledTimes(1);
       expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), expect.anything(), undefined, { error: expect.stringContaining('effort') },
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        agentName === 'antigravity' ? expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }) : undefined,
+        { error: expect.stringContaining('effort') },
       );
       expect(mocks.backendState.prompts).toHaveLength(0);
     } finally { vi.unstubAllEnvs(); }
@@ -2800,5 +2839,516 @@ describe('runAcp', () => {
         await run;
       }
     });
+  });
+
+  it('auto-exits ephemeral new-each-run Antigravity scheduled worker after completion without archiving, defers /session-started until ready+metadata settle, and awaits completion push', async () => {
+    vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    const updates: Array<Record<string, any>> = [];
+    mocks.mockSession.updateMetadata.mockImplementation((updater: (m: any) => any) => {
+      updates.push(updater({ flavor: 'antigravity', hostPid: process.pid }));
+    });
+    const startupOrder: string[] = [];
+    mocks.mockSession.sendSessionEvent.mockImplementation((ev: any) => {
+      if (ev?.type === 'ready') startupOrder.push('ready');
+    });
+    mocks.mockSession.flushOutboxAndAwait.mockImplementationOnce(async () => {
+      startupOrder.push('flushOutbox');
+    });
+    mocks.mockSession.awaitPendingMetadata.mockImplementationOnce(async () => {
+      startupOrder.push('awaitMetadata');
+    });
+    mocks.mockNotifyDaemonSessionStarted.mockImplementationOnce(async () => {
+      startupOrder.push('sessionStarted');
+      return { error: null };
+    });
+    let pushResolved = false;
+    mocks.mockSendSessionNotification.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 25));
+      pushResolved = true;
+    });
+    try {
+      const run = runAcp({ credentials: { token: 't', encryption: { type: 'legacy', secret: new Uint8Array(32) } } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+      await vi.waitFor(() => expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledOnce());
+
+      expect(startupOrder).toEqual(['ready', 'flushOutbox', 'awaitMetadata', 'sessionStarted']);
+      expect(mocks.mockNotifyDaemonSessionStarted).toHaveBeenCalledWith(
+        'session-1',
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ perTurnPermissions: 1, metadataSynced: true }),
+      );
+      expect(process.env.HAPPY_SCHEDULED_EPHEMERAL_RUN).toBeUndefined();
+
+      // Ephemeral scheduled worker rejects setPermissionMode RPC changes.
+      await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' }))
+        .rejects.toThrow('Scheduled worker permission mode cannot be changed');
+
+      mocks.getUserMessageHandler()!({
+        role: 'user',
+        localId: 'scheduled:run-1',
+        content: { type: 'text', text: 'Run daily Antigravity check' },
+        meta: {
+          sentFrom: 'paws-scheduled-task',
+          permissionMode: 'read-only',
+          permissionModeExplicit: true,
+          scheduledRun: {
+            taskId: '00000000-0000-4000-8000-000000000010',
+            runId: '00000000-0000-4000-8000-000000000011',
+            claimId: '00000000-0000-4000-8000-000000000012',
+            notificationPolicy: 'all',
+            workerInstanceId: 'worker-instance-1',
+          },
+        },
+      });
+
+      await run;
+      expect(pushResolved).toBe(true);
+      expect(mocks.mockNotifyDaemonSessionTurnCompleted).not.toHaveBeenCalled();
+      expect(mocks.mockNotifyDaemonSessionTurnFailed).not.toHaveBeenCalled();
+      expect(mocks.backendState.prompts).toHaveLength(1);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+      expect(mocks.mockSession.sendSessionDeath).toHaveBeenCalledOnce();
+      expect(mocks.mockSession.flush).toHaveBeenCalledOnce();
+      expect(mocks.mockSession.close).toHaveBeenCalledOnce();
+      expect(updates.some(meta => meta?.lifecycleState === 'archived')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('exits an orphaned ephemeral Antigravity scheduled worker cleanly on idle timeout without archiving', async () => {
+    vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_RUN', '1');
+    vi.stubEnv('HAPPY_SCHEDULED_EPHEMERAL_IDLE_TIMEOUT_MS', '40');
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    const updates: Array<Record<string, any>> = [];
+    mocks.mockSession.updateMetadata.mockImplementation((updater: (m: any) => any) => {
+      updates.push(updater({ flavor: 'antigravity', hostPid: process.pid }));
+    });
+    try {
+      await runAcp({ credentials: { token: 't', encryption: { type: 'legacy', secret: new Uint8Array(32) } } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+      expect(mocks.backendState.prompts).toHaveLength(0);
+      expect(mocks.backendState.disposeCalls).toBe(1);
+      expect(updates.some(meta => meta?.lifecycleState === 'archived')).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('starts dedicated read-only scheduled Antigravity worker in read-only instead of full-access bypassPermissions', async () => {
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'read-only');
+    const latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+      expect(mocks.mockGetOrCreateSession).toHaveBeenCalledWith(expect.objectContaining({
+        metadata: expect.not.objectContaining({ acpPermissionMode: 'bypassPermissions' }),
+      }));
+      const permHandler = mocks.backendState.constructorArgs.permissionHandler;
+      const beforeTurn = await permHandler.handleToolCall('call-ro-0', 'run_command', { command: 'rm -rf /tmp/x' });
+      expect(beforeTurn.decision).toBe('denied');
+
+      mocks.getUserMessageHandler()!({
+        role: 'user',
+        localId: 'scheduled:ro-dedicated',
+        content: { type: 'text', text: 'Read-only scheduled run' },
+        meta: {
+          permissionMode: 'read-only',
+          permissionModeExplicit: true,
+          scheduledRun: {
+            taskId: '00000000-0000-4000-8000-000000000040',
+            runId: '00000000-0000-4000-8000-000000000041',
+            claimId: '00000000-0000-4000-8000-000000000042',
+            notificationPolicy: 'none',
+            workerInstanceId: 'worker-instance-1',
+          },
+        },
+      });
+      await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+      await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+
+      // Remains read-only after the turn completes (does not escalate to bypassPermissions).
+      const afterTurn = await permHandler.handleToolCall('call-ro-1', 'run_command', { command: 'echo still-blocked' });
+      expect(afterTurn.decision).toBe('denied');
+    } finally {
+      vi.unstubAllEnvs();
+      await mocks.getKillHandler()!();
+      await run;
+    }
+  });
+
+  it('enforces per-turn read-only ceiling on scheduled runs, rejects mismatched workerInstanceId, and restores interactive bypass mode', async () => {
+    const latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
+    let releasePrompt!: () => void;
+    mocks.backendState.holdPrompt = new Promise<void>(resolve => { releasePrompt = resolve; });
+
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    await mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' });
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:stale-run',
+      content: { type: 'text', text: 'Should not run' },
+      meta: {
+        permissionMode: 'bypassPermissions',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000020',
+          runId: '00000000-0000-4000-8000-000000000021',
+          claimId: '00000000-0000-4000-8000-000000000022',
+          notificationPolicy: 'none',
+          workerInstanceId: 'different-worker-instance',
+        },
+      },
+    });
+    expect(mocks.mockSession.discardUserInputs).toHaveBeenCalledWith(['scheduled:stale-run']);
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:ro-run',
+      content: { type: 'text', text: 'busy: Read-only audit' },
+      meta: {
+        permissionMode: 'read-only',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000020',
+          runId: '00000000-0000-4000-8000-000000000023',
+          claimId: '00000000-0000-4000-8000-000000000024',
+          notificationPolicy: 'none',
+          workerInstanceId: 'worker-instance-1',
+        },
+      },
+    });
+
+    await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+    const permHandler = mocks.backendState.constructorArgs.permissionHandler;
+    const duringScheduled = await permHandler.handleToolCall('call-1', 'run_command', { command: 'rm -rf /tmp/x' });
+    expect(duringScheduled.decision).toBe('denied');
+
+    mocks.mockSession.sendSessionEvent.mockClear();
+    releasePrompt();
+    mocks.backendState.holdPrompt = null;
+    await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+
+    const afterScheduled = await permHandler.handleToolCall('call-2', 'run_command', { command: 'echo ok' });
+    expect(afterScheduled.decision).toBe('approved');
+    expect(mocks.mockSession.beginScheduledTurnDispatch).toHaveBeenCalledOnce();
+
+    await mocks.getKillHandler()!();
+    await run;
+  });
+
+  it('waits for config_options_update after models_update for scheduled effort and restores interactive model/effort after non-ephemeral turn', async () => {
+    const response = { id: 'session-1', encryptionKey: new Uint8Array(32), encryptionVariant: 'legacy', seq: 0, metadataVersion: 1, agentStateVersion: 1 };
+    mocks.mockGetOrCreateSession.mockResolvedValueOnce(response);
+    mocks.backendState.startSessionMessages = [{
+      type: 'event',
+      name: 'models_update',
+      payload: {
+        currentModelId: 'gemini-3-pro',
+        availableModels: [
+          { modelId: 'gemini-3-pro', name: 'Gemini 3 Pro' },
+          { modelId: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+        ],
+      },
+    }];
+    let currentModelId = 'gemini-3-pro';
+    let currentEffort = 'medium';
+    const makeConfigUpdate = (model: string, effort: string) => ({
+      type: 'event',
+      name: 'config_options_update',
+      payload: {
+        configOptions: [
+          {
+            id: 'model',
+            name: 'Model',
+            category: 'model',
+            type: 'select',
+            currentValue: model,
+            options: [
+              { value: 'gemini-3-pro', name: 'Gemini 3 Pro' },
+              { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            ],
+          },
+          {
+            id: 'thought_level',
+            name: 'Thought level',
+            category: 'thought_level',
+            type: 'select',
+            currentValue: effort,
+            options: [
+              { value: 'low', name: 'Low' },
+              { value: 'medium', name: 'Medium' },
+              { value: 'high', name: 'High' },
+            ],
+          },
+        ],
+      },
+    });
+    mocks.backendState.configResponse = (id, value) => {
+      if (id === 'model') currentModelId = value;
+      if (id === 'thought_level') currentEffort = value;
+      return makeConfigUpdate(currentModelId, currentEffort);
+    };
+
+    const releaseDispatch = vi.fn();
+    mocks.mockSession.beginScheduledTurnDispatch.mockReturnValue(releaseDispatch);
+
+    const run = runAcp({ credentials: { token: 't', encryption: { type: 'legacy', secret: new Uint8Array(32) } } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+    mocks.mockSession.sendSessionEvent.mockClear();
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:effort-race',
+      content: { type: 'text', text: 'Run with neon high' },
+      meta: {
+        model: 'gemini-4-neon',
+        effort: 'high',
+        permissionMode: 'read-only',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000030',
+          runId: '00000000-0000-4000-8000-000000000031',
+          claimId: '00000000-0000-4000-8000-000000000032',
+          notificationPolicy: 'none',
+          workerInstanceId: 'worker-instance-1',
+        },
+      },
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    for (const listener of mocks.backendState.listeners) {
+      listener(makeConfigUpdate('gemini-3-pro', 'medium'));
+    }
+
+    await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+    expect(mocks.backendState.prompts).toHaveLength(1);
+    expect(mocks.backendState.setConfigOptionCalls).toEqual([
+      { configId: 'model', value: 'gemini-4-neon' },
+      { configId: 'thought_level', value: 'high' },
+      { configId: 'model', value: 'gemini-3-pro' },
+      { configId: 'thought_level', value: 'medium' },
+    ]);
+    expect(releaseDispatch).toHaveBeenCalledOnce();
+
+    await mocks.getKillHandler()!();
+    await run;
+  });
+
+  it('locks dedicated read-only and default scheduled Antigravity ceilings against setPermissionMode escalation and non-scheduled messages', async () => {
+    // 1. Dedicated read-only scheduled worker
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'read-only');
+    const latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
+    let run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+      await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' }))
+        .rejects.toThrow('Read-only scheduled worker permission mode is locked');
+      await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'default' }))
+        .resolves.toBe(true);
+
+      // Even after a non-scheduled message arrives, read-only enforcement must remain active.
+      mocks.mockSession.sendSessionEvent.mockClear();
+      mocks.getUserMessageHandler()!({
+        role: 'user',
+        localId: 'user-followup-ro',
+        content: { type: 'text', text: 'Follow up' },
+        meta: { permissionMode: 'bypassPermissions', permissionModeExplicit: true },
+      });
+      await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+      const permHandler = mocks.backendState.constructorArgs.permissionHandler;
+      const afterFollowup = await permHandler.handleToolCall('call-ro-lock', 'run_command', { command: 'rm -rf /tmp/x' });
+      expect(afterFollowup.decision).toBe('denied');
+    } finally {
+      vi.unstubAllEnvs();
+      await mocks.getKillHandler()!();
+      await run;
+    }
+
+    // 2. Dedicated default (ask-on-tool) scheduled worker
+    vi.stubEnv('HAPPY_SCHEDULED_PERMISSION_MODE', 'default');
+    mocks.backendState.startSessionCalls = 0;
+    mocks.backendState.prompts = [];
+    mocks.sessionHandlers.clear();
+    run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    try {
+      await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+      await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' }))
+        .rejects.toThrow('Scheduled worker permission mode cannot exceed task ceiling');
+      await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'default' }))
+        .resolves.toBe(true);
+
+      // A non-scheduled message with default mode must NOT escalate to bypassPermissions.
+      mocks.mockSession.sendSessionEvent.mockClear();
+      mocks.getUserMessageHandler()!({
+        role: 'user',
+        localId: 'user-followup-default',
+        content: { type: 'text', text: 'Standard follow up' },
+        meta: { permissionMode: 'default' },
+      });
+      await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+      const permHandler = mocks.backendState.constructorArgs.permissionHandler;
+      // In default (ask-on-tool) mode, a non-auto-approved tool waits for user approval instead of auto-approving.
+      let settled = false;
+      const pending = permHandler.handleToolCall('call-default-ask', 'run_command', { command: 'echo ask' }).then(() => { settled = true; });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(settled).toBe(false);
+      permHandler.abortAll();
+      await pending.catch(() => {});
+    } finally {
+      vi.unstubAllEnvs();
+      await mocks.getKillHandler()!();
+      await run;
+    }
+  });
+
+  it('suppresses notifyDaemonSessionTurnFailed on failed scheduled Antigravity turns and blocks setPermissionMode during activeScheduledTurn', async () => {
+    const latestMeta: Record<string, any> = { flavor: 'antigravity', hostPid: process.pid };
+    mocks.mockSession.getMetadata.mockImplementation(() => latestMeta);
+    let releasePrompt!: () => void;
+    mocks.backendState.holdPrompt = new Promise<void>(resolve => { releasePrompt = resolve; });
+    mocks.backendState.promptError = new Error('transient network timeout');
+
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:fail-turn',
+      content: { type: 'text', text: 'busy-fail: Scheduled work that fails' },
+      meta: {
+        permissionMode: 'read-only',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000050',
+          runId: '00000000-0000-4000-8000-000000000051',
+          claimId: '00000000-0000-4000-8000-000000000052',
+          notificationPolicy: 'none',
+          workerInstanceId: 'worker-instance-1',
+        },
+      },
+    });
+    await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
+    await expect(mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' }))
+      .rejects.toThrow('Scheduled worker permission mode cannot be changed');
+
+    releasePrompt();
+    await expect(run).rejects.toThrow('transient network timeout');
+    expect(mocks.mockNotifyDaemonSessionTurnFailed).not.toHaveBeenCalled();
+  });
+
+  it('waits for config_options_update for model-only scheduled turns when models_update only has legacy IDs, and keeps active model on default-model scheduled turns after setAcpConfig', async () => {
+    mocks.backendState.startSessionMessages = [{
+      type: 'event',
+      name: 'models_update',
+      payload: {
+        currentModelId: 'gemini-3-pro (medium)',
+        availableModels: [
+          { modelId: 'gemini-3-pro (medium)', name: 'Gemini 3 Pro (Medium)' },
+        ],
+      },
+    }];
+    let currentModelId = 'gemini-3-pro';
+    const makeConfigUpdate = (model: string) => ({
+      type: 'event',
+      name: 'config_options_update',
+      payload: {
+        configOptions: [
+          {
+            id: 'model',
+            name: 'Model',
+            category: 'model',
+            type: 'select',
+            currentValue: model,
+            options: [
+              { value: 'gemini-3-pro', name: 'Gemini 3 Pro' },
+              { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            ],
+          },
+        ],
+      },
+    });
+    mocks.backendState.configResponse = (id, value) => {
+      if (id === 'model') currentModelId = value;
+      return makeConfigUpdate(currentModelId);
+    };
+
+    const run = runAcp({ credentials: { token: 't' } as any, agentName: 'antigravity', command: 'antigravity', args: [], startedBy: 'daemon' });
+    await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
+    mocks.mockSession.sendSessionEvent.mockClear();
+
+    // 1. Model-only scheduled turn requests canonical model ID before config_options_update arrives.
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:model-only',
+      content: { type: 'text', text: 'Run model-only scheduled turn' },
+      meta: {
+        model: 'gemini-4-neon',
+        permissionMode: 'read-only',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000060',
+          runId: '00000000-0000-4000-8000-000000000061',
+          claimId: '00000000-0000-4000-8000-000000000062',
+          notificationPolicy: 'none',
+          workerInstanceId: 'worker-instance-1',
+        },
+      },
+    });
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    for (const listener of mocks.backendState.listeners) {
+      listener(makeConfigUpdate('gemini-3-pro'));
+    }
+    await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+    expect(mocks.backendState.setConfigOptionCalls).toEqual([
+      { configId: 'model', value: 'gemini-4-neon' },
+      { configId: 'model', value: 'gemini-3-pro' },
+    ]);
+
+    // 2. Interactive message sets currentModel='gemini-3-pro', then setAcpConfig switches to 'gemini-4-neon'.
+    // A subsequent default-model scheduled turn (no meta.model) must NOT replay stale 'gemini-3-pro'.
+    mocks.mockSession.sendSessionEvent.mockClear();
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'interactive-1',
+      content: { type: 'text', text: 'Interactive msg' },
+      meta: { model: 'gemini-3-pro' },
+    });
+    await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+
+    await mocks.sessionHandlers.get('setAcpConfig')!({ model: 'gemini-4-neon' });
+    mocks.backendState.setConfigOptionCalls = [];
+    mocks.mockSession.sendSessionEvent.mockClear();
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      localId: 'scheduled:default-model',
+      content: { type: 'text', text: 'Default-model scheduled turn' },
+      meta: {
+        permissionMode: 'read-only',
+        permissionModeExplicit: true,
+        scheduledRun: {
+          taskId: '00000000-0000-4000-8000-000000000060',
+          runId: '00000000-0000-4000-8000-000000000063',
+          claimId: '00000000-0000-4000-8000-000000000064',
+          notificationPolicy: 'none',
+          workerInstanceId: 'worker-instance-1',
+        },
+      },
+    });
+    await vi.waitFor(() => expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith({ type: 'ready' }));
+    expect(mocks.backendState.setConfigOptionCalls).toEqual([]);
+
+    await mocks.getKillHandler()!();
+    await run;
   });
 });

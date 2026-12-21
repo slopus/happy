@@ -18,7 +18,7 @@ export interface ScheduledRunnerDependencies {
     claim: () => Promise<ScheduledRunClaim[]>;
     /** Resolves an existing user session bound to this task when the local schedule journal has not recorded it yet. */
     resolveExistingBinding?: (sessionId: string, config: ScheduledTaskConfig) => Promise<ScheduledSessionBinding | 'unavailable' | null>;
-    start: (config: ScheduledTaskConfig, binding: ScheduledSessionBinding | null, explicitBinding?: boolean) => Promise<ScheduledSessionBinding>;
+    start: (config: ScheduledTaskConfig, binding: ScheduledSessionBinding | null, explicitBinding?: boolean, newChatEachRun?: boolean) => Promise<ScheduledSessionBinding>;
     send: (binding: ScheduledSessionBinding, run: ScheduledRun, config: ScheduledTaskConfig) => Promise<void>;
     report: (run: ScheduledRun, report: ScheduledRunReport) => Promise<void>;
     attention?: (run: ScheduledRun) => void;
@@ -85,7 +85,7 @@ export function createScheduledTaskRunner(deps: ScheduledRunnerDependencies) {
             }
             existing = { runId: run.id, taskId: run.taskId, phase: 'starting' };
             deps.journal.writeRun(existing);
-            const binding = await deps.start(config, saved, Boolean(run.explicitConversationBinding));
+            const binding = await deps.start(config, saved, Boolean(run.explicitConversationBinding), Boolean(run.newChatEachRun));
             if (!run.newChatEachRun) deps.journal.writeBinding(run.taskId, run.bindingVersion, binding);
             existing = { ...existing, phase: 'bound', sessionId: binding.sessionId };
             deps.journal.writeRun(existing);

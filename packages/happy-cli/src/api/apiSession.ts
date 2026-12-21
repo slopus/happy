@@ -1648,6 +1648,10 @@ export class ApiSessionClient extends EventEmitter {
             let synced = true;
             await this.metadataLock.inLock(async () => {
                 await backoff(async () => {
+                    if (this.isClosing) {
+                        synced = false;
+                        return;
+                    }
                     const updated = this.retainWorkerDelegationMetadata(handler(this.metadata!));
                     if (updated === this.metadata) return;
                     const answer = await this.socket.emitWithAck('update-metadata', {
@@ -1661,6 +1665,10 @@ export class ApiSessionClient extends EventEmitter {
                         this.acceptMetadata(answer.version, answer.metadata);
                     } else if (answer.result === 'version-mismatch') {
                         this.acceptMetadata(answer.version, answer.metadata);
+                        if (this.isClosing) {
+                            synced = false;
+                            return;
+                        }
                         throw new Error('Metadata version mismatch');
                     } else if (answer.result === 'error') {
                         // Hard error - surface false so callers know server metadata was not updated.
@@ -1814,6 +1822,7 @@ export class ApiSessionClient extends EventEmitter {
     updateAgentState(handler: (metadata: AgentState) => AgentState): Promise<void> {
         const update = this.agentStateLock.inLock(async () => {
             const failure = await backoff(async (): Promise<Error | undefined> => {
+                if (this.isClosing) return;
                 const current = this.agentState || {};
                 // Compact even no-op updates: resumed workers can inherit an old unbounded cache.
                 const updated = compactAgentState(handler(current));
@@ -1843,6 +1852,7 @@ export class ApiSessionClient extends EventEmitter {
                         this.agentStateVersion = answer.version;
                         this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
                     }
+                    if (this.isClosing) return;
                     throw new Error('Agent state version mismatch');
                 }
                 return undefined;
@@ -1879,6 +1889,10 @@ export class ApiSessionClient extends EventEmitter {
         };
         await bounded(this.sendSync.invalidateAndAwait());
         if (this.socket.connected) {
+            // Drain queued metadata (e.g. final archived lifecycleState) and agent-state writes
+            // (e.g. final turnStatus) before socket close sets isClosing.
+            await bounded(this.metadataLock.inLock(() => {}));
+            await bounded(this.agentStateLock.inLock(() => {}));
             await bounded(new Promise<void>(resolve => { this.socket.emit('ping', () => resolve()); }));
         }
     }

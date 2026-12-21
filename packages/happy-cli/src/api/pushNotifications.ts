@@ -199,11 +199,11 @@ export class PushNotificationClient {
      * @param body - Notification body
      * @param data - Additional data to send with the notification
      */
-    sendToAllDevices(title: string, body?: string, data?: Record<string, any>): void {
+    sendToAllDevices(title: string, body?: string, data?: Record<string, any>): Promise<void> {
         logger.debug(`[PUSH] sendToAllDevices called with title: "${title}", body: "${body ?? ''}"`);
         
-        // Execute async operations without awaiting
-        (async () => {
+        // Execute async operations without throwing to callers
+        return (async () => {
             try {
                 // Fetch all push tokens
                 logger.debug('[PUSH] Fetching push tokens...')
@@ -256,16 +256,16 @@ export class PushNotificationClient {
         kind: SessionNotificationKind
         metadata: Metadata | null | undefined
         data?: Record<string, any>
-    }): void {
+    }): Promise<void> {
         const scheduledSessionId = typeof params.data?.sessionId === 'string' ? params.data.sessionId : null;
         // A ready parent can take another message while its reviewers are still working.
         if (params.kind === 'done' && scheduledSessionId) {
             const tasks = params.metadata?.delegationV2?.tasks ?? params.metadata?.delegatedTasks;
             if (tasks?.some(task => task.parentSessionId === scheduledSessionId
-                && (task.status === 'starting' || task.status === 'running' || task.status === 'waiting-for-input'))) return;
+                && (task.status === 'starting' || task.status === 'running' || task.status === 'waiting-for-input'))) return Promise.resolve();
         }
         const scheduledPolicy = scheduledSessionId ? scheduledNotificationPolicy(scheduledSessionId) : undefined;
-        if (scheduledPolicy === 'none' || (params.kind === 'done' && scheduledPolicy === 'important')) return;
+        if (scheduledPolicy === 'none' || (params.kind === 'done' && scheduledPolicy === 'important')) return Promise.resolve();
         const { title, body } = getSessionNotificationCopy(params.kind, params.metadata)
         const sessionTitle = getSessionNotificationBody(params.metadata)
         const url = getSessionNotificationUrl(params.data)
@@ -279,11 +279,10 @@ export class PushNotificationClient {
         const sessionId = typeof params.data?.sessionId === 'string' ? params.data.sessionId : null
         if (!sessionId) {
             logger.debug('[PUSH] sendSessionNotification: missing sessionId, falling back to direct send')
-            this.sendToAllDevices(title, body, payloadData)
-            return
+            return this.sendToAllDevices(title, body, payloadData)
         }
 
-        void (async () => {
+        return (async () => {
             try {
                 await axios.post(
                     `${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/push-event`,

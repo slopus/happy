@@ -88,7 +88,7 @@ function resolveSessionAgent(session: TrackedSession | undefined, requested?: Sc
     if (flavor !== undefined) {
         const parsed = ScheduledTaskAgentSchema.safeParse(flavor);
         if (!parsed.success) {
-            throw new Error(`Session flavor "${String(flavor)}" is not supported for scheduled tasks (only codex and claude are supported).`);
+            throw new Error(`Session flavor "${String(flavor)}" is not supported for scheduled tasks (only codex, claude, and antigravity are supported).`);
         }
         return parsed.data;
     }

@@ -402,4 +402,57 @@ describe('sessionAutoResume', () => {
         expect(deliverContinueMessage).toHaveBeenCalledTimes(1); // NOT incremented!
         coord.dispose();
     });
+
+    it('suppresses auto-resume and skipped alerts when TrackedSession sets suppressAutoResume (ephemeral or dedicated scheduled Antigravity workers)', async () => {
+        const stateFilePath = await makeTempStateFile();
+        const deliverContinueMessage = vi.fn(async () => {});
+        const resumeSession = vi.fn(async () => ({ type: 'success' as const, sessionId: 'sess-ephem' }));
+        const alerts: string[] = [];
+        const snapshot = makeSnapshot({
+            metadata: {
+                machineId: 'machine-1',
+                path: '/repo',
+                host: 'mac',
+                flavor: 'antigravity',
+                hostPid: 2002,
+            } as any,
+            seq: 5,
+            agentState: { turnStatus: { status: 'failed', turnId: 'turn-sched-fail', updatedAt: 1_700_005_000 } },
+        });
+        const suppressedTracked = {
+            ...makeTrackedSession('sess-ephem', 2002),
+            suppressAutoResume: true,
+        };
+
+        const coord = createSessionAutoResumeCoordinator({
+            stateFilePath,
+            machineId: 'machine-1',
+            backoffMs: [10],
+            findSession: () => suppressedTracked,
+            isWorkerAlive: () => false,
+            fetchSnapshot: async () => snapshot,
+            resumeSession,
+            deliverContinueMessage,
+            onAlertPush: alert => { alerts.push(`${alert.state}:${alert.errorCode}`); },
+        });
+        await coord.load();
+
+        await coord.onTurnFailed({
+            sessionId: 'sess-ephem',
+            workerPid: 2002,
+            turnId: 'turn-sched-fail',
+            updatedAt: 1_700_005_000,
+            retryable: true,
+            errorCode: 'stall-timeout',
+            reason: 'ACP worker unresponsive',
+        });
+        await coord.onWorkerExited({ sessionId: 'sess-ephem', pid: 2002 });
+        await coord.flush();
+
+        expect(alerts).toEqual([]);
+        expect(resumeSession).not.toHaveBeenCalled();
+        expect(deliverContinueMessage).not.toHaveBeenCalled();
+        expect(coord.getActiveStatuses()).toEqual({});
+        coord.dispose();
+    });
 });

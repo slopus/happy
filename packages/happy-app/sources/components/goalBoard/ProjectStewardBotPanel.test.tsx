@@ -16,6 +16,7 @@ const scheduledSaveMock = vi.fn();
 const scheduledToggleMock = vi.fn();
 const scheduledRunNowMock = vi.fn();
 let sessionsState: Record<string, any> = {};
+let machinesState: Record<string, any> = {};
 let scheduledSnapshotState: any = {
     tasks: [],
     loading: false,
@@ -81,7 +82,8 @@ vi.mock('@/components/scheduledTasks/SessionAutomationsSection', async () => {
 });
 
 vi.mock('@/components/scheduledTasks/draft', () => ({
-    isCompatibleScheduledSessionFlavor: (flavor?: string) => flavor === 'codex' || flavor === 'claude' || flavor === undefined,
+    isCompatibleScheduledSessionFlavor: (flavor?: string) => flavor === 'codex' || flavor === 'claude' || flavor === 'antigravity' || flavor === undefined,
+    mapSessionFlavorToScheduledAgent: (flavor?: string) => flavor === 'claude' ? 'claude' : flavor === 'antigravity' ? 'antigravity' : 'codex',
 }));
 
 vi.mock('@/auth/accountRuntime', () => ({
@@ -90,7 +92,7 @@ vi.mock('@/auth/accountRuntime', () => ({
 }));
 
 vi.mock('@/sync/storage', () => ({
-    storage: (selector: any) => selector({ sessions: sessionsState }),
+    storage: (selector: any) => selector({ sessions: sessionsState, machines: machinesState }),
 }));
 
 vi.mock('@/sync/ops', () => ({
@@ -180,6 +182,12 @@ describe('ProjectStewardBotPanel', () => {
         vi.clearAllMocks();
         __resetStewardPendingPresetIdsForTest();
         sessionsState = {};
+        machinesState = {
+            'mac-1': {
+                id: 'mac-1',
+                metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1, scheduledTasksAntigravity: 1 },
+            },
+        };
         scheduledSnapshotState = {
             tasks: [],
             loading: false,
@@ -583,5 +591,125 @@ describe('ProjectStewardBotPanel', () => {
         const reloadBtn = tree.root.findByProps({ testID: 'steward-bot-reload-conflict' });
         act(() => { reloadBtn.props.onPress(); });
         expect(tree.root.findByProps({ testID: 'steward-soul-textarea' }).props.value).toBe('# SOUL.md\n最新磁盘内容');
+    });
+
+    it('creates Antigravity Steward Bot presets with agent=antigravity and conservative default permission for active sessions, and disables inactive ones', async () => {
+        const activeAgyBot: any = {
+            id: 'bot-agy-1',
+            active: true,
+            metadata: {
+                machineId: 'mac-1',
+                flavor: 'antigravity',
+                path: '/goals/projects/podcast',
+                goalBoard: { featurePath: '/goals/projects/podcast', stewardBot: true },
+            },
+        };
+        sessionsState = { 'bot-agy-1': activeAgyBot };
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                <ProjectStewardBotPanel
+                    machineId="mac-1"
+                    scopePath="/goals/projects/podcast"
+                    projectTitle="播客工坊"
+                    activeSession={activeAgyBot}
+                    offline={false}
+                    readOnly={false}
+                />,
+            );
+        });
+        const memoryPresetBtn = tree.root.findByProps({ testID: 'steward-preset-memory-btn' });
+        await act(async () => {
+            await memoryPresetBtn.props.onPress();
+        });
+        expect(scheduledSaveMock).toHaveBeenCalledTimes(1);
+        expect(scheduledSaveMock.mock.calls[0][1]).toMatchObject({
+            agent: 'antigravity',
+            permissionMode: 'default',
+        });
+
+        // Inactive Antigravity session cannot schedule presets because Antigravity cannot cold-resume.
+        scheduledSaveMock.mockClear();
+        const stoppedAgyBot: any = { ...activeAgyBot, id: 'bot-agy-stopped', active: false };
+        sessionsState = { 'bot-agy-stopped': stoppedAgyBot };
+        await act(async () => {
+            tree.update(
+                <ProjectStewardBotPanel
+                    machineId="mac-1"
+                    scopePath="/goals/projects/podcast"
+                    projectTitle="播客工坊"
+                    activeSession={stoppedAgyBot}
+                    offline={false}
+                    readOnly={false}
+                />,
+            );
+        });
+        // Inactive Antigravity session hides preset buttons because Antigravity cannot cold-resume.
+        expect(tree.root.findAllByProps({ testID: 'steward-preset-memory-btn' })).toHaveLength(0);
+    });
+
+    it('fails closed for Antigravity Steward Bot presets when machine record or scheduledTasksAntigravity capability is missing, and hides the Antigravity note when offline', async () => {
+        const activeAgyBot: any = {
+            id: 'bot-agy-cap',
+            active: true,
+            metadata: {
+                machineId: 'mac-1',
+                flavor: 'Antigravity',
+                path: '/goals/projects/podcast',
+                goalBoard: { featurePath: '/goals/projects/podcast', stewardBot: true },
+            },
+        };
+        sessionsState = { 'bot-agy-cap': activeAgyBot };
+        machinesState = {};
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                <ProjectStewardBotPanel
+                    machineId="mac-1"
+                    scopePath="/goals/projects/podcast"
+                    projectTitle="播客工坊"
+                    activeSession={activeAgyBot}
+                    offline={false}
+                    readOnly={false}
+                />,
+            );
+        });
+        expect(tree.root.findAllByProps({ testID: 'steward-preset-memory-btn' })).toHaveLength(0);
+        const textNodes = tree.root.findAll((node: any) => node.type === 'Text').map((n: any) => String(n.props.children));
+        expect(textNodes).toContain('projectGoals.stewardAntigravityScheduleNote');
+
+        // Old daemon without scheduledTasksAntigravity: 1 also fails closed.
+        machinesState = { 'mac-1': { id: 'mac-1', metadata: { scheduledTasks: 1, scheduledTasksGenericWebhook: 1 } } };
+        await act(async () => {
+            tree.update(
+                <ProjectStewardBotPanel
+                    machineId="mac-1"
+                    scopePath="/goals/projects/podcast"
+                    projectTitle="播客工坊"
+                    activeSession={activeAgyBot}
+                    offline={false}
+                    readOnly={false}
+                />,
+            );
+        });
+        expect(tree.root.findAllByProps({ testID: 'steward-preset-memory-btn' })).toHaveLength(0);
+
+        // When offline, do not display the Antigravity-specific upgrade/session note.
+        await act(async () => {
+            tree.update(
+                <ProjectStewardBotPanel
+                    machineId="mac-1"
+                    scopePath="/goals/projects/podcast"
+                    projectTitle="播客工坊"
+                    activeSession={activeAgyBot}
+                    offline={true}
+                    readOnly={false}
+                />,
+            );
+        });
+        const offlineTextNodes = tree.root.findAll((node: any) => node.type === 'Text').map((n: any) => String(n.props.children));
+        expect(offlineTextNodes).not.toContain('projectGoals.stewardAntigravityScheduleNote');
     });
 });

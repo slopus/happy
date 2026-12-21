@@ -169,4 +169,36 @@ describe('SessionAutomationsSection', () => {
         renderer = undefined;
         expect(mocks.releaseVisible).toHaveBeenCalledOnce();
     });
+
+    it('passes initialSession for active Antigravity sessions and omits it for stopped Antigravity sessions', async () => {
+        const activeAgy = {
+            id: 'session-agy-live',
+            active: true,
+            updatedAt: 2000,
+            metadata: { machineId: 'machine-1', path: '/repo', name: 'Live AGY', flavor: 'antigravity' },
+        } as unknown as Session;
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionAutomationsSection session={activeAgy} />);
+        });
+        const addBtn = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === 'session-automations-add',
+        )!;
+        await act(async () => addBtn.props.onPress());
+        expect((mocks.editorProps?.initialSession as { id?: string } | undefined)?.id).toBe('session-agy-live');
+
+        await act(async () => renderer!.unmount());
+        renderer = undefined;
+        mocks.editorProps = null;
+
+        const stoppedAgy = { ...activeAgy, id: 'session-agy-dead', active: false } as unknown as Session;
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionAutomationsSection session={stoppedAgy} />);
+        });
+        const addBtnStopped = renderer!.root.findAllByType('Pressable').find(
+            (node: { props: { testID?: string } }) => node.props.testID === 'session-automations-add',
+        )!;
+        await act(async () => addBtnStopped.props.onPress());
+        const stoppedEditorProps = mocks.editorProps as Record<string, unknown> | null;
+        expect(stoppedEditorProps?.initialSession).toBeUndefined();
+    });
 });

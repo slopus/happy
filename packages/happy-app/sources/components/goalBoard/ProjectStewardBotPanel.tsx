@@ -24,11 +24,12 @@ import {
     type GoalAuthorAgent,
     type GoalProjectStewardConfigData,
     type ProjectStewardTemplateId,
+    type ScheduledTaskAgent,
 } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
 import { SessionAutomationsSection } from '@/components/scheduledTasks/SessionAutomationsSection';
-import { isCompatibleScheduledSessionFlavor } from '@/components/scheduledTasks/draft';
+import { isCompatibleScheduledSessionFlavor, mapSessionFlavorToScheduledAgent } from '@/components/scheduledTasks/draft';
 import { machineReadGoalStewardConfig, machineWriteGoalStewardConfig } from '@/sync/ops';
 import { getRuntimeAccountSelection, accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { storage } from '@/sync/storage';
@@ -394,13 +395,17 @@ export function ProjectStewardBotPanel(props: ProjectStewardBotPanelProps) {
     }, [managedItems]);
 
     const activeFlavor = stewardSession?.metadata?.flavor;
+    const isAntigravitySteward = activeFlavor?.trim().toLowerCase() === 'antigravity';
+    const machineRecord = storage(state => state.machines?.[machineId]);
+    const machineSupportsAntigravitySchedule = machineRecord?.metadata?.scheduledTasksAntigravity === 1;
     const canScheduleOnSession = Boolean(
         stewardSession
         && !readOnly
         && !offline
-        && isCompatibleScheduledSessionFlavor(activeFlavor),
+        && isCompatibleScheduledSessionFlavor(activeFlavor)
+        && (!isAntigravitySteward || (stewardSession.active && machineSupportsAntigravitySchedule)),
     );
-    const scheduledAgent: 'codex' | 'claude' = activeFlavor === 'claude' ? 'claude' : 'codex';
+    const scheduledAgent: ScheduledTaskAgent = mapSessionFlavorToScheduledAgent(activeFlavor);
 
     const soulBytes = React.useMemo(() => utf8Bytes(soulDraft), [soulDraft]);
     const memoryBytes = React.useMemo(() => utf8Bytes(memoryDraft), [memoryDraft]);
@@ -523,7 +528,9 @@ export function ProjectStewardBotPanel(props: ProjectStewardBotPanelProps) {
                         prompt,
                         directory,
                         agent: scheduledAgent,
-                        permissionMode: kind === 'memory' ? 'acceptEdits' : 'read-only',
+                        permissionMode: kind === 'memory'
+                            ? (scheduledAgent === 'antigravity' ? 'default' : 'acceptEdits')
+                            : 'read-only',
                     },
                     -1,
                 );
@@ -820,7 +827,7 @@ export function ProjectStewardBotPanel(props: ProjectStewardBotPanelProps) {
                         {/* Proactive Push & Scheduled Automations */}
                         <View style={styles.section} testID="steward-automations-section">
                             <Text style={styles.sectionTitle}>{t('projectGoals.stewardAutomationsTitle')}</Text>
-                            {stewardSession && !canScheduleOnSession && activeFlavor === 'antigravity' && (
+                            {stewardSession && !canScheduleOnSession && isAntigravitySteward && !readOnly && !offline && (
                                 <View style={[styles.card, cardSurfaceStyle]}>
                                     <Text style={styles.meta}>{t('projectGoals.stewardAntigravityScheduleNote')}</Text>
                                 </View>

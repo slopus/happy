@@ -74,7 +74,7 @@ describe('nextScheduledAt', () => {
             { type: 'interval', anchor: 1000, minutes: 10, timezone: 'UTC' },
         )).toBe(false);
 
-        for (const agent of ['codex', 'claude'] as const) {
+        for (const agent of ['codex', 'claude', 'antigravity'] as const) {
             expect(ScheduledTaskConfigSchema.parse({
                 title: 'Monitor PR',
                 prompt: 'Check status',

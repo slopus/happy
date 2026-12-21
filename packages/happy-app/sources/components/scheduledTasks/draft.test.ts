@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { createScheduleDraft, prepareScheduleDraft } from './draft';
+import {
+    createScheduleDraft,
+    isCompatibleScheduledSessionFlavor,
+    mapSessionFlavorToScheduledAgent,
+    prepareScheduleDraft,
+} from './draft';
 
 it('validates a future local date and preserves a fixed interval anchor on edits', () => {
     const now = Date.parse('2026-11-23T00:00:00Z');
@@ -53,4 +58,24 @@ it('supports minute intervals, webhook rules, verified agents, yolo permission, 
     const preparedWebhook = prepareScheduleDraft(webhookDraft, now);
     expect(preparedWebhook.rule).toEqual({ type: 'webhook', timezone: 'UTC' });
     expect(preparedWebhook.config.agent).toBe('codex');
+
+    expect(mapSessionFlavorToScheduledAgent('antigravity')).toBe('antigravity');
+    expect(isCompatibleScheduledSessionFlavor('antigravity')).toBe(true);
+    expect(isCompatibleScheduledSessionFlavor('opencode')).toBe(false);
+    const preparedAntigravity = prepareScheduleDraft({
+        ...createScheduleDraft(now),
+        title: 'AGY check',
+        prompt: 'Check status',
+        machineId: 'machine',
+        directory: '/work',
+        agent: 'antigravity',
+        model: 'gemini-4-neon',
+        effort: 'high',
+        newChatEachRun: true,
+        timezone: 'UTC',
+    }, now);
+    expect(preparedAntigravity.config.agent).toBe('antigravity');
+    expect(preparedAntigravity.config.model).toBe('gemini-4-neon');
+    expect(preparedAntigravity.config.effort).toBe('high');
+    expect(preparedAntigravity.conversationSessionId).toBeNull();
 });

@@ -4,6 +4,7 @@ import { ScheduledTaskPermissionModeSchema, type ScheduledTaskAgent, type Schedu
 import type { PermissionMode } from '@/api/types';
 
 export const SCHEDULED_PERMISSION_ENV = 'HAPPY_SCHEDULED_PERMISSION_MODE';
+export const SCHEDULED_EPHEMERAL_RUN_ENV = 'HAPPY_SCHEDULED_EPHEMERAL_RUN';
 
 export function scheduledLaunchPermission(agent: ScheduledTaskAgent, env: NodeJS.ProcessEnv = process.env): PermissionMode | undefined {
     const raw = env[SCHEDULED_PERMISSION_ENV];
@@ -12,6 +13,12 @@ export function scheduledLaunchPermission(agent: ScheduledTaskAgent, env: NodeJS
     if (agent === 'codex') {
         if (mode === 'yolo') return 'yolo';
         return mode === 'plan' ? 'read-only' : mode === 'default' ? 'acceptEdits' : mode;
+    }
+    if (agent === 'antigravity') {
+        if (mode === 'yolo') return 'bypassPermissions';
+        if (mode === 'read-only' || mode === 'plan') return 'read-only';
+        // Antigravity has no separate acceptEdits approval tier; fail conservatively to ask-on-tool.
+        return 'default';
     }
     if (mode === 'yolo') return 'bypassPermissions';
     return mode === 'read-only' ? 'plan' : mode;

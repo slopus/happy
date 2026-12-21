@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import axios from 'axios';
 import { expect, it, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
@@ -9,7 +10,7 @@ import type { Machine, Metadata } from '@/api/types';
 import { encodeBase64, encrypt } from '@/api/encryption';
 import type { TrackedSession } from '@/daemon/types';
 import { startDaemonControlServer } from '@/daemon/controlServer';
-import { scheduledWorkerPresence } from './workerPresence';
+import { readProcessStartTime, scheduledWorkerPresence } from './workerPresence';
 import { assertVerifiedLiveWorker, createDaemonScheduledTaskRunner } from './integration';
 import { scheduleJournalDirectory } from './journal';
 import { ScheduledBindingUnavailableError } from './runner';
@@ -707,5 +708,145 @@ it('fails cleanly with binding-unavailable (never uncertain) across reconnect me
         getSpy.mockRestore();
         postSpy.mockRestore();
         rmSync(journalDir, { recursive: true, force: true });
+    }
+});
+
+it('spawns Antigravity new-each-run with ephemeral auto-exit env and fails closed instead of cold-resuming stopped Antigravity bindings', async () => {
+    const workDir = mkdtempSync(join(tmpdir(), 'happy-agy-work-'));
+    const token = `tok-${randomUUID()}`;
+    const accountIdentity = randomBytes(32);
+    const journalDir = scheduleJournalDirectory(token, accountIdentity);
+    const key = new Uint8Array(32).fill(9);
+    const machineId = 'machine-agy';
+    const taskId = '00000000-0000-4000-8000-000000000777';
+    const now = Date.now();
+    const runEphemeral: ScheduledRunClaim = {
+        id: '00000000-0000-4000-8000-000000000778',
+        taskId,
+        machineId,
+        claimId: '00000000-0000-4000-8000-000000000779',
+        deliveryAuthorized: true,
+        status: 'claimed',
+        encryptedConfig: encodeBase64(encrypt(key, 'legacy', {
+            title: 'AGY new chat',
+            prompt: 'Summarize changes',
+            directory: workDir,
+            agent: 'antigravity',
+            model: 'gemini-4-neon',
+            effort: 'high',
+            permissionMode: 'read-only',
+        })),
+        newChatEachRun: true,
+        bindingVersion: 0,
+        conversationSessionId: null,
+        explicitConversationBinding: false,
+        notificationPolicy: 'none',
+        scheduledAt: now,
+        createdAt: now,
+        updatedAt: now,
+        sessionId: null,
+        turnId: null,
+        startedAt: null,
+        finishedAt: null,
+        reason: null,
+        missedUntil: null,
+        deadlineAt: now + 60_000,
+        reportSequence: 0,
+    };
+    const stoppedSessionId = 'agy-stopped-session';
+    const runStoppedBound: ScheduledRunClaim = {
+        ...runEphemeral,
+        id: '00000000-0000-4000-8000-000000000780',
+        claimId: '00000000-0000-4000-8000-000000000781',
+        newChatEachRun: false,
+        conversationSessionId: stoppedSessionId,
+        explicitConversationBinding: true,
+    };
+    const spawnedSessionId = 'agy-spawned-session';
+    const spawnedMeta: Metadata = {
+        path: workDir,
+        host: 'test',
+        homeDir: workDir,
+        happyHomeDir: journalDir,
+        happyLibDir: workDir,
+        happyToolsDir: workDir,
+        hostPid: process.pid,
+        flavor: 'antigravity',
+    };
+    const stoppedMeta = { ...spawnedMeta, hostPid: 999999 };
+    const reports: Array<{ runId: string; report: any }> = [];
+    const spawnCalls: any[] = [];
+    const resumeSpy = vi.fn();
+    const claimQueue: ScheduledRunClaim[][] = [[runEphemeral], [], [runStoppedBound], []];
+
+    const getSpy = vi.spyOn(axios, 'get').mockImplementation(async (url) => {
+        if (String(url).includes(spawnedSessionId)) {
+            return { data: { session: { id: spawnedSessionId, active: true, seq: 1, metadataVersion: 1, agentStateVersion: 1, metadata: encodeBase64(encrypt(key, 'legacy', spawnedMeta)), agentState: null } } } as any;
+        }
+        return { data: { session: { id: stoppedSessionId, active: false, seq: 2, metadataVersion: 1, agentStateVersion: 1, metadata: encodeBase64(encrypt(key, 'legacy', stoppedMeta)), agentState: null } } } as any;
+    });
+    const postSpy = vi.spyOn(axios, 'post').mockImplementation(async (url, body: any) => {
+        if (String(url).endsWith('/claim')) {
+            return { data: { runs: claimQueue.shift() ?? [] } } as any;
+        }
+        if (String(url).includes('/report')) {
+            const match = /\/runs\/([^/]+)\/report$/.exec(String(url));
+            reports.push({ runId: match![1]!, report: body });
+            return { data: { run: { ...runEphemeral, id: match![1]!, status: body.status } } } as any;
+        }
+        return { data: { ok: true } } as any;
+    });
+
+    try {
+        const trackedById = new Map<string, any>([
+            [stoppedSessionId, {
+                startedBy: 'daemon',
+                happySessionId: stoppedSessionId,
+                pid: 999999,
+                happySessionMetadataFromLocalWebhook: stoppedMeta,
+                encryption: { encryptionKey: key, encryptionVariant: 'legacy', seq: 2, metadataVersion: 1, agentStateVersion: 1 },
+            }],
+        ]);
+        const runner = createDaemonScheduledTaskRunner({
+            token,
+            machine: { id: machineId, encryptionKey: key, encryptionVariant: 'legacy', metadata: null, metadataVersion: 0, daemonState: null, daemonStateVersion: 0 } as any,
+            api: {} as any,
+            accountIdentity,
+            spawn: async (options) => {
+                spawnCalls.push(options);
+                trackedById.set(spawnedSessionId, {
+                    startedBy: 'daemon',
+                    happySessionId: spawnedSessionId,
+                    pid: process.pid,
+                    happySessionMetadataFromLocalWebhook: spawnedMeta,
+                    scheduledRuntime: { perTurnPermissions: 1, instanceId: 'agy-inst-1', sandboxEnabled: false, processStartTime: readProcessStartTime(process.pid)! },
+                    encryption: { encryptionKey: key, encryptionVariant: 'legacy', seq: 1, metadataVersion: 1, agentStateVersion: 1 },
+                });
+                return { type: 'success', sessionId: spawnedSessionId };
+            },
+            resume: resumeSpy,
+            find: (id) => trackedById.get(id),
+            restore: () => {},
+        });
+
+        await runner.wake();
+        await runner.wake();
+
+        expect(spawnCalls).toHaveLength(1);
+        expect(spawnCalls[0]).toMatchObject({
+            agent: 'antigravity',
+            directory: workDir,
+            environmentVariables: {
+                HAPPY_SCHEDULED_PERMISSION_MODE: 'read-only',
+                HAPPY_SCHEDULED_EPHEMERAL_RUN: '1',
+            },
+        });
+        expect(resumeSpy).not.toHaveBeenCalled();
+        expect(reports.some(r => r.runId === runStoppedBound.id && r.report.status === 'failed' && r.report.reason === 'binding-unavailable')).toBe(true);
+    } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+        rmSync(journalDir, { recursive: true, force: true });
+        rmSync(workDir, { recursive: true, force: true });
     }
 });

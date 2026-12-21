@@ -27,6 +27,7 @@ import { getSessionName } from '@/utils/sessionUtils';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
 import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useClaudeModelCatalog } from '@/hooks/useClaudeModelCatalog';
+import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
 import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { getSuggestedModelModes, getEffortLevelsForModel } from '@/components/modelModeOptions';
 import type { ConfigureWebhookResult, DecryptedScheduledTask } from '@/sync/scheduledTasks';
@@ -680,13 +681,31 @@ export const TaskEditor = React.memo(function TaskEditor({
         }, 350);
         return () => clearTimeout(timer);
     }, [immediateCatalogDirectory, catalogDirectory]);
-    const liveCodexCatalogEnabled = draft.agent === 'codex'
+    const bindingMode: SessionBindingChoiceKey = draft.newChatEachRun
+        ? 'new-each-run'
+        : draft.conversationSessionId
+            ? 'existing'
+            : 'dedicated';
+
+    const selectedBoundSession = !draft.newChatEachRun && draft.conversationSessionId
+        ? (sessions.find(item => item.id === draft.conversationSessionId)
+            ?? (initialSession?.id === draft.conversationSessionId ? initialSession : undefined))
+        : undefined;
+    const effectiveAgent: ScheduledTaskAgent = selectedBoundSession?.metadata?.flavor
+        ? mapSessionFlavorToScheduledAgent(selectedBoundSession.metadata.flavor)
+        : draft.agent;
+
+    const liveCodexCatalogEnabled = effectiveAgent === 'codex'
         && selectedMachineOnline
         && codexAccountReady
         && selectedMachine?.metadata?.codexModelCatalog === 1
         && Boolean(catalogDirectory);
-    const liveClaudeCatalogEnabled = draft.agent === 'claude'
+    const liveClaudeCatalogEnabled = effectiveAgent === 'claude'
         && selectedMachineOnline
+        && Boolean(catalogDirectory);
+    const liveAntigravityCatalogEnabled = effectiveAgent === 'antigravity'
+        && selectedMachineOnline
+        && selectedMachine?.metadata?.antigravityModelCatalog === 1
         && Boolean(catalogDirectory);
     const codexCatalog = useCodexModelCatalog({
         machineId: draft.machineId || null,
@@ -694,34 +713,52 @@ export const TaskEditor = React.memo(function TaskEditor({
         accountScopeKey: pinnedCodexProfile ?? null,
         expectedCodexAccountProfileId: usingPinnedTaskProfile ? (task?.config?.codexAccountProfileId ?? null) : undefined,
         enabled: liveCodexCatalogEnabled,
-        cacheEnabled: draft.agent === 'codex' && codexAccountReady && Boolean(catalogDirectory),
+        cacheEnabled: effectiveAgent === 'codex' && codexAccountReady && Boolean(catalogDirectory),
     });
     const claudeCatalog = useClaudeModelCatalog({
         machineId: draft.machineId || null,
         directory: catalogDirectory,
         enabled: liveClaudeCatalogEnabled,
     });
+    const antigravityCatalog = useAntigravityModelCatalog({
+        machineId: draft.machineId || null,
+        directory: catalogDirectory,
+        enabled: liveAntigravityCatalogEnabled,
+    });
     const fallbackModelMetadata = getLatestSessionModelMetadata({
         sessions,
         selectedMachineId: draft.machineId,
-        agent: draft.agent === 'claude' ? 'claude' : 'codex',
-        codexAccountProfileId: draft.agent === 'codex'
+        agent: effectiveAgent,
+        codexAccountProfileId: effectiveAgent === 'codex'
             ? (codexAccountReady ? (pinnedCodexProfile ?? null) : undefined)
             : null,
     });
-    const liveModels = draft.agent === 'codex' ? codexCatalog.catalog?.models : claudeCatalog.catalog?.models;
-    const liveObservedAt = draft.agent === 'codex' ? codexCatalog.catalog?.observedAt : claudeCatalog.catalog?.observedAt;
+    const liveModels = effectiveAgent === 'codex'
+        ? codexCatalog.catalog?.models
+        : effectiveAgent === 'antigravity'
+            ? antigravityCatalog.catalog?.models
+            : claudeCatalog.catalog?.models;
+    const liveObservedAt = effectiveAgent === 'codex'
+        ? codexCatalog.catalog?.observedAt
+        : effectiveAgent === 'antigravity'
+            ? antigravityCatalog.catalog?.observedAt
+            : claudeCatalog.catalog?.observedAt;
     const modelMetadata: Metadata | null = liveModels?.length
         ? {
             host: selectedMachine?.metadata?.host ?? '',
             path: catalogDirectory ?? '',
-            flavor: draft.agent,
+            flavor: effectiveAgent,
             models: liveModels,
             modelsUpdatedAt: liveObservedAt,
+            ...(effectiveAgent === 'antigravity' && antigravityCatalog.catalog ? {
+                currentModelCode: antigravityCatalog.catalog.currentModelCode ?? undefined,
+                thoughtLevels: antigravityCatalog.catalog.thoughtLevels,
+                currentThoughtLevelCode: antigravityCatalog.catalog.currentThoughtLevelCode ?? undefined,
+            } : {}),
         }
         : fallbackModelMetadata;
-    const suggestedModels = draft.agent === 'codex'
-        ? (modelMetadata?.models?.length ? getSuggestedModelModes('codex', modelMetadata, t) : [])
+    const suggestedModels = effectiveAgent === 'codex' || effectiveAgent === 'antigravity'
+        ? (modelMetadata?.models?.length ? getSuggestedModelModes(effectiveAgent, modelMetadata, t) : [])
         : getSuggestedModelModes('claude', modelMetadata, t);
     const models = [
         { key: '', name: t('scheduledTasks.defaultModel') },
@@ -729,27 +766,51 @@ export const TaskEditor = React.memo(function TaskEditor({
             .filter(model => model.key !== 'default')
             .map(model => ({ key: model.key, name: model.name })),
     ];
-    const selectedCodexModelRemoved = draft.agent === 'codex'
+    const selectedCodexModelRemoved = effectiveAgent === 'codex'
         && liveCodexCatalogEnabled
         && codexCatalog.fresh
         && Boolean(draft.model)
         && Boolean(liveModels?.length)
         && !liveModels?.some(model => model.code === draft.model);
-    const effectiveModel = selectedCodexModelRemoved ? '' : draft.model;
-    const effectiveEffort = selectedCodexModelRemoved ? '' : draft.effort;
-    const effortModelKey = effectiveModel || (draft.agent === 'claude' ? 'default' : '');
+    const selectedAntigravityModelRemoved = effectiveAgent === 'antigravity'
+        && liveAntigravityCatalogEnabled
+        && antigravityCatalog.verified
+        && Boolean(draft.model)
+        && Boolean(liveModels?.length)
+        && !liveModels?.some(model => model.code === draft.model);
+    const selectedModelRemoved = selectedCodexModelRemoved || selectedAntigravityModelRemoved;
+    const effectiveModel = selectedModelRemoved ? '' : draft.model;
+    const effectiveEffort = selectedModelRemoved ? '' : draft.effort;
+    const effortModelKey = effectiveModel
+        || (effectiveAgent === 'claude'
+            ? 'default'
+            : effectiveAgent === 'antigravity'
+                ? (modelMetadata?.currentModelCode ?? modelMetadata?.models?.find(model => model.isDefault)?.code ?? '')
+                : '');
     const efforts = [
         { key: '', name: t('scheduledTasks.defaultModel') },
-        ...getEffortLevelsForModel(draft.agent, effortModelKey, modelMetadata)
+        ...getEffortLevelsForModel(effectiveAgent, effortModelKey, modelMetadata)
             .filter(option => ['low', 'medium', 'high', 'xhigh', 'max'].includes(option.key))
             .map(option => ({ key: option.key, name: option.name })),
     ];
-    const liveCatalogEnabled = liveCodexCatalogEnabled || liveClaudeCatalogEnabled;
-    const modelCatalogLoading = draft.agent === 'codex' ? codexCatalog.loading : claudeCatalog.loading;
-    const modelCatalogError = draft.agent === 'codex' ? codexCatalog.error : claudeCatalog.error;
+    const liveCatalogEnabled = liveCodexCatalogEnabled || liveClaudeCatalogEnabled || liveAntigravityCatalogEnabled;
+    const modelCatalogLoading = effectiveAgent === 'codex'
+        ? codexCatalog.loading
+        : effectiveAgent === 'antigravity'
+            ? antigravityCatalog.loading
+            : claudeCatalog.loading;
+    const modelCatalogError = effectiveAgent === 'codex'
+        ? codexCatalog.error
+        : effectiveAgent === 'antigravity'
+            ? antigravityCatalog.error
+            : claudeCatalog.error;
     const refreshModelCatalog = () => {
         if (busyRef.current || modelCatalogLoading) return;
-        const refresh = draft.agent === 'codex' ? codexCatalog.refresh : claudeCatalog.refresh;
+        const refresh = effectiveAgent === 'codex'
+            ? codexCatalog.refresh
+            : effectiveAgent === 'antigravity'
+                ? antigravityCatalog.refresh
+                : claudeCatalog.refresh;
         void refresh().catch(() => {});
     };
 
@@ -761,17 +822,13 @@ export const TaskEditor = React.memo(function TaskEditor({
                 if (item.metadata?.lifecycleState === 'archived' || item.metadata?.lifecycleState === 'archiveRequested') return false;
                 if (item.metadata?.application) return false;
                 if (!isCompatibleScheduledSessionFlavor(item.metadata?.flavor)) return false;
+                // Antigravity sessions cannot cold-resume after exit; exclude stopped/ephemeral sessions from the picker.
+                if (item.metadata?.flavor?.trim().toLowerCase() === 'antigravity' && !item.active) return false;
                 return true;
             })
             .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
             .slice(0, 40);
     }, [sessions, draft.machineId]);
-
-    const bindingMode: SessionBindingChoiceKey = draft.newChatEachRun
-        ? 'new-each-run'
-        : draft.conversationSessionId
-            ? 'existing'
-            : 'dedicated';
 
     const repeatChoiceValue: RepeatChoiceKey = draft.repeat === 'interval' && draft.intervalUnit === 'minutes'
         ? 'interval_minutes'
@@ -781,7 +838,7 @@ export const TaskEditor = React.memo(function TaskEditor({
         task?.config
         && !draft.newChatEachRun
         && !draft.conversationSessionId
-        && (draft.machineId !== task.machineId || draft.agent !== task.config.agent || draft.directory !== task.config.directory),
+        && (draft.machineId !== task.machineId || effectiveAgent !== task.config.agent || draft.directory !== task.config.directory),
     );
 
     const bindingChanging = !draft.newChatEachRun
@@ -793,10 +850,12 @@ export const TaskEditor = React.memo(function TaskEditor({
     const requiresV2Machine = draft.repeat === 'webhook'
         || draft.permissionMode === 'yolo'
         || hasExplicitBoundSession;
+    const requiresAntigravityMachine = effectiveAgent === 'antigravity';
     const machineNeedsUpgrade = Boolean(
         selectedMachine && (
             selectedMachine.metadata?.scheduledTasks !== 1
             || (requiresV2Machine && selectedMachine.metadata?.scheduledTasksGenericWebhook !== 1)
+            || (requiresAntigravityMachine && selectedMachine.metadata?.scheduledTasksAntigravity !== 1)
         ),
     );
 
@@ -852,6 +911,9 @@ export const TaskEditor = React.memo(function TaskEditor({
             if (requiresV2Machine && selectedMachine.metadata?.scheduledTasksGenericWebhook !== 1) {
                 throw new Error('machine-upgrade-required');
             }
+            if (requiresAntigravityMachine && selectedMachine.metadata?.scheduledTasksAntigravity !== 1) {
+                throw new Error('machine-upgrade-required');
+            }
             if (!draft.newChatEachRun && draft.conversationSessionId && (!task || bindingChanging)) {
                 const targetSession = sessions.find(item => item.id === draft.conversationSessionId)
                     ?? (initialSession?.id === draft.conversationSessionId ? initialSession : undefined);
@@ -860,7 +922,8 @@ export const TaskEditor = React.memo(function TaskEditor({
                 }
                 const archived = targetSession.metadata?.lifecycleState === 'archived' || targetSession.metadata?.lifecycleState === 'archiveRequested';
                 const wrongMachine = targetSession.metadata?.machineId !== draft.machineId;
-                if (archived || wrongMachine || targetSession.metadata?.application || !isCompatibleScheduledSessionFlavor(targetSession.metadata?.flavor)) {
+                const inactiveAntigravity = targetSession.metadata?.flavor?.trim().toLowerCase() === 'antigravity' && !targetSession.active;
+                if (archived || wrongMachine || inactiveAntigravity || targetSession.metadata?.application || !isCompatibleScheduledSessionFlavor(targetSession.metadata?.flavor)) {
                     throw new Error('binding-unavailable');
                 }
             }
@@ -875,12 +938,20 @@ export const TaskEditor = React.memo(function TaskEditor({
             const prepared = prepareScheduleDraft(
                 {
                     ...draft,
+                    agent: effectiveAgent,
                     model: effectiveModel,
                     effort: effectiveEffort,
-                    codexAccountProfileId: draft.agent === 'codex' ? pinnedProfile : undefined,
+                    codexAccountProfileId: effectiveAgent === 'codex' ? pinnedProfile : undefined,
                 },
                 effectiveNow,
-                task?.config ? { config: task.config, machineId: task.machineId, conversationSessionId: task.conversationSessionId } : undefined,
+                task?.config
+                    ? {
+                        config: task.config,
+                        machineId: task.machineId,
+                        conversationSessionId: task.conversationSessionId,
+                        ...(selectedBoundSession?.metadata?.flavor ? { boundSessionAgent: effectiveAgent } : {}),
+                    }
+                    : undefined,
             );
             const saveInput: Parameters<typeof sync.scheduledTasks.save>[0] = {
                 id,
@@ -984,6 +1055,7 @@ export const TaskEditor = React.memo(function TaskEditor({
     const agentOptions: Array<{ key: ScheduledTaskAgent; name: string }> = [
         { key: 'codex', name: 'Codex' },
         { key: 'claude', name: 'Claude Code' },
+        { key: 'antigravity', name: 'Antigravity' },
     ];
     const scheduleSummary = formatDraftScheduleSummary(draft, t);
     const machineName = selectedMachine
@@ -991,7 +1063,7 @@ export const TaskEditor = React.memo(function TaskEditor({
         : undefined;
     const footerSummary = [
         machineName,
-        getAgentDisplayName(draft.agent),
+        getAgentDisplayName(effectiveAgent),
         scheduleSummary,
     ].filter(Boolean).join(' · ');
 
@@ -1326,10 +1398,35 @@ export const TaskEditor = React.memo(function TaskEditor({
 
             <Choice
                 title={t('scheduledTasks.engine')}
-                value={draft.agent}
+                value={effectiveAgent}
                 options={agentOptions}
                 disabled={busy}
-                onChange={key => updateDraft(current => current.agent === key ? current : { ...current, agent: key as ScheduledTaskAgent, model: '', effort: '' })}
+                onChange={key => updateDraft(current => {
+                    const nextAgent = key as ScheduledTaskAgent;
+                    if (effectiveAgent === nextAgent && current.agent === nextAgent) return current;
+                    const boundMatchesNext = Boolean(
+                        selectedBoundSession?.metadata?.flavor
+                        && mapSessionFlavorToScheduledAgent(selectedBoundSession.metadata.flavor) === nextAgent,
+                    );
+                    const detachBoundSession = Boolean(current.conversationSessionId) && !boundMatchesNext;
+                    return {
+                        ...current,
+                        agent: nextAgent,
+                        model: '',
+                        effort: '',
+                        ...(nextAgent === 'antigravity' && current.permissionMode === 'acceptEdits'
+                            ? { permissionMode: 'default' as const }
+                            : {}),
+                        ...(detachBoundSession
+                            ? {
+                                conversationSessionId: null,
+                                ...(nextAgent === 'antigravity' ? { newChatEachRun: true } : {}),
+                            }
+                            : nextAgent === 'antigravity' && !task && !initialSession
+                                ? { newChatEachRun: true, conversationSessionId: null }
+                                : {}),
+                    };
+                })}
                 testID="scheduled-task-engine"
             />
             <Choice
@@ -1373,7 +1470,9 @@ export const TaskEditor = React.memo(function TaskEditor({
                 options={[
                     { key: 'read-only', name: t('scheduledTasks.readOnly') },
                     { key: 'default', name: t('scheduledTasks.standard') },
-                    { key: 'acceptEdits', name: t('scheduledTasks.acceptEdits') },
+                    ...(effectiveAgent !== 'antigravity' || draft.permissionMode === 'acceptEdits'
+                        ? [{ key: 'acceptEdits', name: t('scheduledTasks.acceptEdits') }]
+                        : []),
                     { key: 'plan', name: t('scheduledTasks.plan') },
                     { key: 'yolo', name: t('scheduledTasks.permissionYolo') },
                 ]}
@@ -1402,12 +1501,39 @@ export const TaskEditor = React.memo(function TaskEditor({
                     } else if (key === 'dedicated') {
                         updateDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: null }));
                     } else {
-                        const fallbackId = draft.conversationSessionId ?? machineSessions[0]?.id ?? null;
-                        updateDraft(current => ({ ...current, newChatEachRun: false, conversationSessionId: fallbackId }));
+                        const fallbackSession = (draft.conversationSessionId
+                            ? machineSessions.find(item => item.id === draft.conversationSessionId)
+                            : undefined) ?? machineSessions[0];
+                        const fallbackId = draft.conversationSessionId ?? fallbackSession?.id ?? null;
+                        const pickedAgent = fallbackSession?.metadata?.flavor
+                            ? mapSessionFlavorToScheduledAgent(fallbackSession.metadata.flavor)
+                            : undefined;
+                        updateDraft(current => ({
+                            ...current,
+                            newChatEachRun: false,
+                            conversationSessionId: fallbackId,
+                            ...(pickedAgent && pickedAgent !== current.agent
+                                ? { agent: pickedAgent, model: '', effort: '' }
+                                : {}),
+                            ...(pickedAgent === 'antigravity' && current.permissionMode === 'acceptEdits'
+                                ? { permissionMode: 'default' as const }
+                                : {}),
+                        }));
                     }
                 }}
                 testID="scheduled-task-session-mode"
             />
+            {effectiveAgent === 'antigravity' && (
+                draft.newChatEachRun ? (
+                    <EditorCallout tone="info" icon="leaf-outline" testID="scheduled-task-antigravity-ephemeral-hint">
+                        {t('scheduledTasks.antigravityNewEachRunHint')}
+                    </EditorCallout>
+                ) : (
+                    <EditorCallout tone="warning" icon="alert-circle-outline" testID="scheduled-task-antigravity-reuse-warning">
+                        {t('scheduledTasks.antigravitySessionReuseHint')}
+                    </EditorCallout>
+                )
+            )}
             {bindingMode === 'existing' && (
                 machineSessions.length > 0 ? (
                     <Choice
@@ -1418,10 +1544,19 @@ export const TaskEditor = React.memo(function TaskEditor({
                         disabled={busy}
                         onChange={key => {
                             const picked = machineSessions.find(item => item.id === key);
+                            const pickedAgent = picked?.metadata?.flavor
+                                ? mapSessionFlavorToScheduledAgent(picked.metadata.flavor)
+                                : undefined;
                             updateDraft(current => ({
                                 ...current,
                                 newChatEachRun: false,
                                 conversationSessionId: key,
+                                ...(pickedAgent && pickedAgent !== current.agent
+                                    ? { agent: pickedAgent, model: '', effort: '' }
+                                    : {}),
+                                ...(pickedAgent === 'antigravity' && current.permissionMode === 'acceptEdits'
+                                    ? { permissionMode: 'default' as const }
+                                    : {}),
                                 ...(picked?.metadata?.path && !directoryEdited.current ? { directory: picked.metadata.path } : {}),
                             }));
                         }}

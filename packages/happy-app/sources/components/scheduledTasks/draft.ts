@@ -76,18 +76,24 @@ export function createScheduleDraft(now = Date.now()): ScheduleDraft {
 export function mapSessionFlavorToScheduledAgent(flavor?: string | null): ScheduledTaskAgent {
     const normalized = (flavor ?? '').trim().toLowerCase();
     if (normalized === 'claude') return 'claude';
+    if (normalized === 'antigravity') return 'antigravity';
     return 'codex';
 }
 
 export function isCompatibleScheduledSessionFlavor(flavor?: string | null): boolean {
     const normalized = (flavor ?? '').trim().toLowerCase();
-    return normalized === 'codex' || normalized === 'claude';
+    return normalized === 'codex' || normalized === 'claude' || normalized === 'antigravity';
 }
 
 export function prepareScheduleDraft(
     draft: ScheduleDraft,
     now: number,
-    previous?: { config: ScheduledTaskConfig; machineId: string; conversationSessionId?: string | null },
+    previous?: {
+        config: ScheduledTaskConfig;
+        machineId: string;
+        conversationSessionId?: string | null;
+        boundSessionAgent?: ScheduledTaskAgent;
+    },
 ) {
     if (!draft.machineId || !/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(draft.directory)) throw new Error('invalid-directory');
     const config = ScheduledTaskConfigSchema.parse({
@@ -100,12 +106,23 @@ export function prepareScheduleDraft(
         ...(draft.effort ? { effort: draft.effort } : {}),
         ...(draft.agent === 'codex' && draft.codexAccountProfileId ? { codexAccountProfileId: draft.codexAccountProfileId } : {}),
     });
+    const keepingSameBoundSession = Boolean(
+        !draft.newChatEachRun
+        && draft.conversationSessionId
+        && draft.conversationSessionId === (previous?.conversationSessionId ?? null),
+    );
+    const previousEffectiveAgent = keepingSameBoundSession && previous?.boundSessionAgent
+        ? previous.boundSessionAgent
+        : previous?.config.agent;
+    const previousEffectiveCodexProfile = keepingSameBoundSession && previous?.boundSessionAgent && previous.boundSessionAgent !== 'codex'
+        ? undefined
+        : previous?.config.codexAccountProfileId;
     const bindingTargetChanged = Boolean(
         previous && (
             previous.machineId !== draft.machineId
-            || previous.config.agent !== config.agent
+            || previousEffectiveAgent !== config.agent
             || previous.config.directory !== config.directory
-            || previous.config.codexAccountProfileId !== config.codexAccountProfileId
+            || previousEffectiveCodexProfile !== config.codexAccountProfileId
         ),
     );
     const switchingToExplicitSession = Boolean(

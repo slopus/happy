@@ -69,6 +69,7 @@ import { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createDaemonScheduledTaskRunner } from './scheduledTasks/integration';
 import { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
 import { scheduledTaskToolError } from './scheduledTasks/mcpTools';
+import { SCHEDULED_EPHEMERAL_RUN_ENV, SCHEDULED_PERMISSION_ENV } from './scheduledTasks/permissions';
 import {
   applySessionStartedWebhook,
   hasUntrustedProcessInjectionEnv,
@@ -608,7 +609,7 @@ export async function startDaemon(): Promise<void> {
 
         const targetAgent = options.agent ?? 'opencode';
         const allowScheduledAttestation = !hasUntrustedProcessInjectionEnv(options.environmentVariables)
-          && (targetAgent === 'claude' || targetAgent === 'codex');
+          && (targetAgent === 'claude' || targetAgent === 'codex' || targetAgent === 'antigravity');
         let extraEnv: Record<string, string> = {
           ...authEnv,
           ...(options.environmentVariables ?? {}),
@@ -835,6 +836,8 @@ export async function startDaemon(): Promise<void> {
             const authorizedExpectedSessionId = options.nativeApplicationPolicy
               ? options.nativeReconnectEnvironment?.HAPPY_RECONNECT_SESSION_ID
               : undefined;
+            const suppressAutoResume = options.environmentVariables?.[SCHEDULED_EPHEMERAL_RUN_ENV] === '1'
+              || (options.agent === 'antigravity' && Boolean(options.environmentVariables?.[SCHEDULED_PERMISSION_ENV]));
             const trackedSession: TrackedSession = {
               startedBy: 'daemon',
               pid: tmuxResult.pid, // Real PID from tmux -P flag
@@ -842,6 +845,7 @@ export async function startDaemon(): Promise<void> {
               ...(tmuxAttestationToken ? { expectedAttestationToken: tmuxAttestationToken } : {}),
               ...(tmuxControlSecret ? { controlSecret: tmuxControlSecret } : {}),
               ...(authorizedExpectedSessionId ? { expectedSessionId: authorizedExpectedSessionId } : {}),
+              ...(suppressAutoResume ? { suppressAutoResume: true } : {}),
               directoryCreated,
               message: directoryCreated
                 ? `The path '${directory}' did not exist. We created a new folder and spawned a new session in tmux session '${tmuxSessionName}'. Use 'tmux attach -t ${tmuxSessionName}' to view the session.`
@@ -1049,7 +1053,7 @@ export async function startDaemon(): Promise<void> {
       allowSessionControlSecret?: boolean;
       expectedSessionId?: string;
     }): Promise<SpawnSessionResult> => {
-      const canAttestAgent = agent === 'claude' || agent === 'codex';
+      const canAttestAgent = agent === 'claude' || agent === 'codex' || agent === 'antigravity';
       const expectedAttestationToken = (allowScheduledAttestation && canAttestAgent) ? randomBytes(32).toString('hex') : undefined;
       const finalEnv: NodeJS.ProcessEnv = startupIntegration.buildWorkerEnvironment('regular', {}, env, trace?.traceId);
       const isDelegatedChild = Boolean(finalEnv[DELEGATION_REPORTER_ENV]);
@@ -1086,6 +1090,8 @@ export async function startDaemon(): Promise<void> {
 
       logger.debug(`[DAEMON RUN] Spawned process with PID ${happyProcess.pid}`);
 
+      const suppressAutoResume = finalEnv[SCHEDULED_EPHEMERAL_RUN_ENV] === '1'
+        || (agent === 'antigravity' && Boolean(finalEnv[SCHEDULED_PERMISSION_ENV]));
       const trackedSession: TrackedSession = {
         startedBy: 'daemon',
         pid: happyProcess.pid,
@@ -1093,6 +1099,7 @@ export async function startDaemon(): Promise<void> {
         ...(expectedAttestationToken ? { expectedAttestationToken } : {}),
         ...(sessionControlSecret ? { controlSecret: sessionControlSecret } : {}),
         ...(expectedSessionId ? { expectedSessionId } : {}),
+        ...(suppressAutoResume ? { suppressAutoResume: true } : {}),
         directoryCreated,
         message,
       };
@@ -1611,8 +1618,10 @@ export async function startDaemon(): Promise<void> {
       }
       if (session?.happySessionId) {
         sessionMailboxRuntime?.sessionExited(session.happySessionId);
-        void sessionAutoResumeRuntime?.onWorkerExited({ sessionId: session.happySessionId, pid })
-          .catch(error => logger.debug('[AUTO RESUME] Failed handling worker exit:', error));
+        if (!session.suppressAutoResume) {
+          void sessionAutoResumeRuntime?.onWorkerExited({ sessionId: session.happySessionId, pid })
+            .catch(error => logger.debug('[AUTO RESUME] Failed handling worker exit:', error));
+        }
         void prWatchRuntime?.onWorkerExited(session.happySessionId)
           .catch(error => logger.debug('[PR WATCH] Failed handling worker exit:', error));
         stewardAutoAdvanceRuntime?.onWorkerExited(session.happySessionId);
@@ -1636,10 +1645,18 @@ export async function startDaemon(): Promise<void> {
         : { status: 200, result: scheduledTaskToolError('Scheduled task runner is still starting') },
       sessionAutoResume: {
         authorize: authorization => verifySessionAutoResumeControlProof(credentials.token, authorization),
-        recordFailureHint: payload => { sessionAutoResumeRuntime?.recordFailureHint(payload); },
-        onTurnFailed: payload => sessionAutoResumeRuntime?.onTurnFailed(payload),
+        recordFailureHint: payload => {
+          if (pidToTrackedSession.get(payload.workerPid)?.suppressAutoResume) return;
+          sessionAutoResumeRuntime?.recordFailureHint(payload);
+        },
+        onTurnFailed: payload => {
+          if (pidToTrackedSession.get(payload.workerPid)?.suppressAutoResume) return;
+          return sessionAutoResumeRuntime?.onTurnFailed(payload);
+        },
         onTurnCompleted: async payload => {
-          await sessionAutoResumeRuntime?.onTurnCompleted(payload);
+          if (!pidToTrackedSession.get(payload.workerPid)?.suppressAutoResume) {
+            await sessionAutoResumeRuntime?.onTurnCompleted(payload);
+          }
           await prWatchRuntime?.onSessionTurnCompleted(payload.sessionId, payload.workerPid);
           await stewardAutoAdvanceRuntime?.onTurnCompleted(payload);
         },

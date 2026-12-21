@@ -15,6 +15,7 @@ export const initialMachineMetadata: MachineMetadata = {
   delegation: 1,
   scheduledTasks: 1,
   scheduledTasksGenericWebhook: 1,
+  scheduledTasksAntigravity: 1,
   host: os.hostname() + hostSuffix,
   platform: os.platform(),
   happyCliVersion: packageJson.version,

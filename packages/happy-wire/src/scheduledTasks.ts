@@ -48,7 +48,7 @@ export function isSameScheduleRule(a: ScheduleRule, b: ScheduleRule): boolean {
     return false;
 }
 
-export const ScheduledTaskAgentSchema = z.enum(['codex', 'claude']);
+export const ScheduledTaskAgentSchema = z.enum(['codex', 'claude', 'antigravity']);
 export type ScheduledTaskAgent = z.infer<typeof ScheduledTaskAgentSchema>;
 
 export const ScheduledTaskPermissionModeSchema = z.enum(['read-only', 'default', 'acceptEdits', 'plan', 'yolo']);

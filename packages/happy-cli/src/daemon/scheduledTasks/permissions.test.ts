@@ -19,4 +19,11 @@ it('maps explicit owner-selected yolo mode cleanly across verified agents', () =
     expect(scheduledLaunchPermission('codex', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })).toBe('yolo');
     expect(resolveCodexExecutionPolicy('yolo', false)).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access' });
     expect(mapToClaudeMode(scheduledLaunchPermission('claude', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })!)).toBe('bypassPermissions');
+    expect(scheduledLaunchPermission('antigravity', { HAPPY_SCHEDULED_PERMISSION_MODE: 'yolo' })).toBe('bypassPermissions');
+});
+it('maps Antigravity scheduled permission modes conservatively without escalating acceptEdits', () => {
+    expect(scheduledLaunchPermission('antigravity', { HAPPY_SCHEDULED_PERMISSION_MODE: 'read-only' })).toBe('read-only');
+    expect(scheduledLaunchPermission('antigravity', { HAPPY_SCHEDULED_PERMISSION_MODE: 'plan' })).toBe('read-only');
+    expect(scheduledLaunchPermission('antigravity', { HAPPY_SCHEDULED_PERMISSION_MODE: 'default' })).toBe('default');
+    expect(scheduledLaunchPermission('antigravity', { HAPPY_SCHEDULED_PERMISSION_MODE: 'acceptEdits' })).toBe('default');
 });

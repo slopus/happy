@@ -21,7 +21,7 @@ import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/r
 import { createScheduleJournal, scheduleJournalDirectory, type ScheduledSessionBinding } from './journal';
 import { createScheduledTaskRunner, ScheduledBindingUnavailableError, ScheduledPayloadTooLargeError } from './runner';
 import { readSettings } from '@/persistence';
-import { SCHEDULED_PERMISSION_ENV, scheduledLaunchPermission, assertScheduledRuntimeSupported } from './permissions';
+import { SCHEDULED_EPHEMERAL_RUN_ENV, SCHEDULED_PERMISSION_ENV, scheduledLaunchPermission, assertScheduledRuntimeSupported } from './permissions';
 import { readProcessStartTime, scheduledWorkerPresence } from './workerPresence';
 import { createLocalTaskHandler } from './localHandler';
 
@@ -227,7 +227,7 @@ export function createDaemonScheduledTaskRunner(deps: {
             }
             return 'unavailable';
         },
-        start: async (config, binding, explicitBinding = false) => {
+        start: async (config, binding, explicitBinding = false, newChatEachRun = false) => {
             if (binding) {
                 deps.restore(binding);
                 const { raw, metadata, state } = await fetchFreshServerSession(binding.sessionId, binding.saved);
@@ -290,6 +290,9 @@ export function createDaemonScheduledTaskRunner(deps: {
                     effectiveRaw = fresh.raw;
                 };
                 const resumeIfNotAlreadyLive = async () => {
+                    if (resolvedAgent === 'antigravity') {
+                        throw new ScheduledBindingUnavailableError('Antigravity sessions cannot be resumed after exit');
+                    }
                     const existingLive = deps.find(binding.sessionId);
                     if (existingLive && existingLive.startedBy !== 'persisted' && existingLive.pid > 0
                         && scheduledWorkerPresence(existingLive.pid) !== 'stopped') {
@@ -344,7 +347,10 @@ export function createDaemonScheduledTaskRunner(deps: {
                 directory: config.directory,
                 agent: config.agent,
                 approvedNewDirectoryCreation: false,
-                environmentVariables: { [SCHEDULED_PERMISSION_ENV]: config.permissionMode },
+                environmentVariables: {
+                    [SCHEDULED_PERMISSION_ENV]: config.permissionMode,
+                    ...(newChatEachRun && config.agent === 'antigravity' ? { [SCHEDULED_EPHEMERAL_RUN_ENV]: '1' } : {}),
+                },
                 ...(config.agent === 'codex' ? {
                     ...(config.model ? { model: config.model } : {}),
                     ...(config.effort ? { effort: config.effort as SpawnSessionOptions['effort'] } : {}),

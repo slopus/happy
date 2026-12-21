@@ -280,6 +280,7 @@ export const MachineMetadataSchema = z.object({
     delegationGovernance: z.literal(1).optional(),
     scheduledTasks: z.literal(1).optional(),
     scheduledTasksGenericWebhook: z.literal(1).optional(),
+    scheduledTasksAntigravity: z.literal(1).optional(),
     projectCanvas: z.object({ version: z.number().int().positive(), daemonStartedAt: z.number().int().positive(), previewReceipts: z.literal(true).optional() }).optional(),
     host: z.string(),
     platform: z.string(),

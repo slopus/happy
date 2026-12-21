@@ -153,6 +153,8 @@ export function getAgentDisplayName(agent?: ScheduledTaskAgent | null): string {
     switch (agent) {
         case 'claude':
             return 'Claude Code';
+        case 'antigravity':
+            return 'Antigravity';
         case 'codex':
         default:
             return 'Codex';
@@ -227,11 +229,11 @@ export function getSessionBindingSummary(
 }
 
 export function shouldShowModelSetting(config?: Pick<ScheduledTaskConfig, 'agent' | 'model'> | null): boolean {
-    return Boolean(config && (config.agent === 'codex' || config.model));
+    return Boolean(config && (config.agent === 'codex' || config.agent === 'antigravity' || config.model));
 }
 
 export function shouldShowEffortSetting(config?: Pick<ScheduledTaskConfig, 'agent' | 'effort'> | null): boolean {
-    return Boolean(config && (config.agent === 'codex' || config.effort));
+    return Boolean(config && (config.agent === 'codex' || config.agent === 'antigravity' || config.effort));
 }
 
 export function formatEffortLabel(

@@ -22,10 +22,18 @@ import { initialMachineMetadata } from '@/daemon/machineMetadata';
 import { createSessionMetadata } from '@/utils/createSessionMetadata';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import {
+  getWorkerInstanceId,
   notifyDaemonSessionStarted,
   notifyDaemonSessionTurnCompleted,
   notifyDaemonSessionTurnFailed,
 } from '@/daemon/controlClient';
+import {
+  SCHEDULED_EPHEMERAL_RUN_ENV,
+  SCHEDULED_PERMISSION_ENV,
+  assertScheduledRuntimeSupported,
+  scheduledLaunchPermission,
+} from '@/daemon/scheduledTasks/permissions';
+import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { classifyAutoResumeError } from '@slopus/happy-wire';
 import { encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
@@ -299,6 +307,8 @@ type AcpSwitchMode = {
   permissionMode?: string;
   model?: string | null;
   appendSystemPrompt?: string;
+  scheduledRun?: boolean;
+  scheduledReadOnly?: boolean;
 };
 
 type AcpSelectableOption = {
@@ -984,10 +994,31 @@ export async function runAcp(opts: {
     crossAgentRequestId: process.env.HAPPY_CROSS_AGENT_REQUEST_ID,
   });
   delete process.env.HAPPY_CROSS_AGENT_REQUEST_ID;
+  const ephemeralScheduledRun = opts.agentName === 'antigravity' && process.env[SCHEDULED_EPHEMERAL_RUN_ENV] === '1';
+  delete process.env[SCHEDULED_EPHEMERAL_RUN_ENV];
+  // Keep HAPPY_SCHEDULED_PERMISSION_MODE in process.env (matching runClaude/runCodex) so startHappyServer's MCP guard stays active.
+  const initialScheduledPermission = opts.agentName === 'antigravity'
+    ? scheduledLaunchPermission('antigravity')
+    : undefined;
+  if (initialScheduledPermission) {
+    assertScheduledRuntimeSupported(Boolean(settings.sandboxConfig?.enabled), process.env[SCHEDULED_PERMISSION_ENV]);
+  }
   const independent = takeIndependentSelection();
   const delegatedLaunch = delegationLaunchContext();
   const readOnlyLocked = delegatedLaunch?.readOnly === true;
-  const antigravityFullAccess = opts.agentName === 'antigravity' && !readOnlyLocked;
+  const scheduledReadOnlyLocked = opts.agentName === 'antigravity' && initialScheduledPermission === 'read-only';
+  const scheduledPermissionCeiling: 'read-only' | 'default' | 'bypassPermissions' | undefined = opts.agentName === 'antigravity'
+    ? (initialScheduledPermission === 'read-only' || initialScheduledPermission === 'default' || initialScheduledPermission === 'bypassPermissions'
+      ? initialScheduledPermission
+      : undefined)
+    : undefined;
+  const deferScheduledSessionStarted = opts.agentName === 'antigravity'
+    && Boolean(initialScheduledPermission || ephemeralScheduledRun)
+    && !delegatedLaunch
+    && !independent;
+  const antigravityFullAccess = opts.agentName === 'antigravity'
+    && !readOnlyLocked
+    && (!scheduledPermissionCeiling || scheduledPermissionCeiling === 'bypassPermissions');
   if (delegatedLaunch) {
     metadata.parentSessionId = delegatedLaunch.parentSessionId;
     metadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
@@ -1065,13 +1096,22 @@ export async function runAcp(opts: {
         metadataVersion: response.metadataVersion,
         agentStateVersion: response.agentStateVersion,
       };
-      if (receipt) await notifyDaemonSessionStarted(response.id, metadata, encryption, undefined, receipt);
+      const scheduledRuntime = opts.agentName === 'antigravity'
+        ? {
+          perTurnPermissions: 1 as const,
+          sandboxEnabled: Boolean(settings.sandboxConfig?.enabled),
+          metadataSynced: true,
+          controlProof: opts.credentials.token ? scheduledTaskControlProof(opts.credentials.token) : undefined,
+        }
+        : undefined;
+      if (receipt) await notifyDaemonSessionStarted(response.id, metadata, encryption, scheduledRuntime, receipt);
+      else if (scheduledRuntime) await notifyDaemonSessionStarted(response.id, metadata, encryption, scheduledRuntime);
       else await notifyDaemonSessionStarted(response.id, metadata, encryption);
     } catch (error) {
       logger.debug('[acp] Failed to report session to daemon:', error);
     }
   };
-  if (!delegatedLaunch && !independent) await reportSessionStarted();
+  if (!delegatedLaunch && !independent && !deferScheduledSessionStarted) await reportSessionStarted();
 
   const sessionManager = new AcpSessionManager();
   invalidateRoleReceipts = () => sessionManager.invalidateRoleSaveObservations();
@@ -1096,6 +1136,8 @@ export async function runAcp(opts: {
     id => sessionManager.getSessionCallId(id), () => activeRoot?.watchdog?.pause());
   if (readOnlyLocked) {
     permissionHandler.setReadOnly(true, metadata.path, true);
+  } else if (initialScheduledPermission === 'read-only') {
+    permissionHandler.setReadOnly(true, metadata.path, false);
   } else if (antigravityFullAccess) {
     // The ACP handler starts in confirmation mode for safety. Antigravity's
     // interactive contract is full access, so set the native handler before
@@ -1107,8 +1149,20 @@ export async function runAcp(opts: {
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
-  let currentPermissionMode: string | undefined = readOnlyLocked ? 'default' : antigravityFullAccess ? 'bypassPermissions' : undefined;
-  let permissionModeOverride: 'default' | 'bypassPermissions' | null = readOnlyLocked ? 'default' : antigravityFullAccess ? 'bypassPermissions' : null;
+  let currentPermissionMode: string | undefined = readOnlyLocked
+    ? 'default'
+    : initialScheduledPermission
+      ? (initialScheduledPermission === 'bypassPermissions' ? 'bypassPermissions' : 'default')
+      : antigravityFullAccess
+        ? 'bypassPermissions'
+        : undefined;
+  let permissionModeOverride: 'default' | 'bypassPermissions' | null = readOnlyLocked
+    ? 'default'
+    : initialScheduledPermission
+      ? (initialScheduledPermission === 'bypassPermissions' ? 'bypassPermissions' : 'default')
+      : antigravityFullAccess
+        ? 'bypassPermissions'
+        : null;
   let currentAppendSystemPrompt: string | undefined;
   let appendSystemPromptInjected = false;
   const effectiveDelegationContext = () => {
@@ -1190,6 +1244,9 @@ export async function runAcp(opts: {
   let acpSessionId: string | null = null;
   let shouldExit = false;
   let delegationRetiring = false;
+  let scheduledEphemeralExiting = false;
+  let userArchiveRequested = false;
+  let activeScheduledTurn = false;
   let abortController = new AbortController();
   let pendingInputCount = 0;
   let resolveBackendReady!: () => void;
@@ -1199,6 +1256,14 @@ export async function runAcp(opts: {
     rejectBackendReady = reject;
   });
   void backendReady.catch(() => {});
+  let resolveConfigOptionsReady!: () => void;
+  let rejectConfigOptionsReady!: (error: Error) => void;
+  const configOptionsReady = new Promise<void>((resolve, reject) => {
+    resolveConfigOptionsReady = resolve;
+    rejectConfigOptionsReady = reject;
+  });
+  void configOptionsReady.catch(() => {});
+  let configOptionsReceived = false;
   let backendReadinessReported = false;
   const updateBackendReady = () => {
     if (acpSessionId && (modelSelector?.options.length || legacyModels?.availableModels.length) && !backendReadinessReported) {
@@ -1223,6 +1288,7 @@ export async function runAcp(opts: {
     logger.debug(`[${opts.agentName}] ${reason}; stopping ACP runner`);
     shouldExit = true;
     rejectBackendReady(new Error(reason));
+    rejectConfigOptionsReady(new Error(reason));
     messageQueue.close();
     activeRoot?.watchdog?.interrupt(new Error(reason));
   };
@@ -1286,11 +1352,21 @@ export async function runAcp(opts: {
 
   const switchPermissionModeIfRequested = async (requestedMode: string): Promise<void> => {
     if (opts.agentName === 'antigravity') {
-      const mode = readOnlyLocked
+      if (readOnlyLocked || scheduledReadOnlyLocked) {
+        permissionModeOverride = 'default';
+        permissionHandler.setReadOnly(true, metadata.path, readOnlyLocked);
+        permissionHandler.setPermissionMode('default');
+        publishPermissionPolicy();
+        return;
+      }
+      const maxMode: 'default' | 'bypassPermissions' = scheduledPermissionCeiling === 'default'
         ? 'default'
-        : (permissionModeOverride ?? (requestedMode === 'default' ? 'bypassPermissions' : requestedMode));
-      if (mode !== 'default' && mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
+        : 'bypassPermissions';
+      const resolved = permissionModeOverride ?? (requestedMode === 'default' ? maxMode : requestedMode);
+      if (resolved !== 'default' && resolved !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
+      const mode: 'default' | 'bypassPermissions' = maxMode === 'default' ? 'default' : resolved;
       permissionModeOverride = mode;
+      permissionHandler.setReadOnly(false);
       permissionHandler.setPermissionMode(mode);
       publishPermissionPolicy();
       return;
@@ -1472,6 +1548,10 @@ export async function runAcp(opts: {
         modelSelector = extractConfigSelector(configOptions, 'model');
         effortSelector = extractConfigSelector(configOptions, 'thought_level');
         configSnapshot = configOptions;
+        if (!configOptionsReceived) {
+          configOptionsReceived = true;
+          resolveConfigOptionsReady();
+        }
         updateBackendReady();
         if (verbose) {
           if (modeSelector) {
@@ -1624,30 +1704,60 @@ export async function runAcp(opts: {
   const handleUserMessage: Parameters<ApiSessionClient['onUserMessage']>[0] = (message) => {
     const claimedImages = pendingImages;
     pendingImages = [];
+    const scheduledWorkerId = message.meta?.scheduledRun?.workerInstanceId;
+    if (scheduledWorkerId && scheduledWorkerId !== getWorkerInstanceId()) {
+      if (message.localId) session.discardUserInputs([message.localId]);
+      return;
+    }
     if (readOnlyLocked && !message.meta?.delegation) {
+      if (message.localId) session.discardUserInputs([message.localId]);
       logger.debug(`[${opts.agentName}] Ignored non-delegated user message on locked read-only worker`);
+      return;
+    }
+    if ((delegatedLaunch || metadata.application) && message.meta?.scheduledRun) {
+      if (message.localId) session.discardUserInputs([message.localId]);
       return;
     }
     if (!message.content.text && !claimedImages.length) return;
 
-    if (!readOnlyLocked && typeof message.meta?.permissionMode === 'string'
+    const isScheduledMessage = Boolean(message.meta?.scheduledRun);
+    let messagePermissionMode = (readOnlyLocked || scheduledReadOnlyLocked) ? 'default' : currentPermissionMode;
+    let scheduledReadOnly = scheduledReadOnlyLocked;
+    if (isScheduledMessage && opts.agentName === 'antigravity') {
+      const incoming = typeof message.meta?.permissionMode === 'string' ? message.meta.permissionMode : 'read-only';
+      scheduledReadOnly = scheduledReadOnlyLocked || incoming === 'read-only' || incoming === 'plan';
+      messagePermissionMode = !readOnlyLocked && !scheduledReadOnly
+        && scheduledPermissionCeiling !== 'default'
+        && (incoming === 'bypassPermissions' || incoming === 'yolo')
+        && message.meta?.permissionModeExplicit === true
+        ? 'bypassPermissions'
+        : 'default';
+      logger.debug(`[${opts.agentName}] Scheduled turn permission ceiling: mode=${messagePermissionMode} readOnly=${scheduledReadOnly}`);
+    } else if (!readOnlyLocked && !scheduledReadOnlyLocked && typeof message.meta?.permissionMode === 'string'
       && (opts.agentName !== 'antigravity' || message.meta.permissionMode !== 'bypassPermissions' || message.meta.permissionModeExplicit === true)) {
       currentPermissionMode = opts.agentName === 'antigravity'
-        ? (permissionModeOverride === 'default' ? 'default' : 'bypassPermissions')
+        ? (scheduledPermissionCeiling === 'default' || permissionModeOverride === 'default' ? 'default' : 'bypassPermissions')
         : message.meta.permissionMode;
+      messagePermissionMode = currentPermissionMode;
       logger.debug(`[${opts.agentName}] Requested ACP permission mode: ${currentPermissionMode}`);
-    } else if (readOnlyLocked) {
+    } else if (readOnlyLocked || scheduledReadOnlyLocked) {
       currentPermissionMode = 'default';
+      messagePermissionMode = 'default';
     }
+    let messageModel: string | null | undefined = isScheduledMessage ? null : currentModel;
     if (message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'model')) {
-      currentModel = message.meta.model ?? null;
-      logger.debug(`[${opts.agentName}] Requested ACP model: ${currentModel ?? 'null'}`);
+      messageModel = message.meta.model ?? null;
+      if (!isScheduledMessage) {
+        currentModel = messageModel;
+      }
+      logger.debug(`[${opts.agentName}] Requested ACP model${isScheduledMessage ? ' (scheduled turn)' : ''}: ${messageModel ?? 'null'}`);
     }
-    if (message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'appendSystemPrompt')) {
+    if (!isScheduledMessage && message.meta && Object.prototype.hasOwnProperty.call(message.meta, 'appendSystemPrompt')) {
       currentAppendSystemPrompt = typeof message.meta.appendSystemPrompt === 'string' ? message.meta.appendSystemPrompt : undefined;
     }
-    const mode: AcpSwitchMode = { permissionMode: currentPermissionMode, model: currentModel,
-      ...(currentAppendSystemPrompt !== undefined ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
+    const mode: AcpSwitchMode = { permissionMode: messagePermissionMode, model: messageModel,
+      ...(isScheduledMessage ? { scheduledRun: true, scheduledReadOnly } : {}),
+      ...(currentAppendSystemPrompt !== undefined && !isScheduledMessage ? { appendSystemPrompt: currentAppendSystemPrompt } : {}),
       ...(opts.agentName === 'antigravity' || independent ? { effort: message.meta?.effort ?? null } : {}),
       ...(claimedImages.length ? { imageBatchId: randomUUID() } : {}) };
     pendingInputCount += 1;
@@ -1658,7 +1768,7 @@ export async function runAcp(opts: {
         const failed = results.find((result): result is { error: string } => 'error' in result);
         messageQueue.push(message.content.text || 'Please describe the attached image.',
           failed ? { ...mode, attachmentError: failed.error } : mode,
-          failed ? [] : results.flatMap(result => 'image' in result ? [result.image] : []), message.localId, Boolean(message.meta?.delegation || message.meta?.sessionMail));
+          failed ? [] : results.flatMap(result => 'image' in result ? [result.image] : []), message.localId, Boolean(message.meta?.delegation || message.meta?.sessionMail || isScheduledMessage));
       } finally {
         pendingInputCount -= 1;
       }
@@ -1713,9 +1823,11 @@ export async function runAcp(opts: {
     if (delegationRetiring) return;
     if (sessionArchivePromise) return sessionArchivePromise;
     sessionArchivePromise = (async () => {
+      userArchiveRequested = true;
       archiveReason = reason;
       shouldExit = true;
       rejectBackendReady(new Error('Session terminated'));
+      rejectConfigOptionsReady(new Error('Session terminated'));
       messageQueue.close();
       try {
         await handleAbort();
@@ -1759,10 +1871,20 @@ export async function runAcp(opts: {
       if (shouldExit || boundSession !== session || (typeof boundSession.getMetadata === 'function' && !current) || (current && (!ownsPermissionMetadata(current)
         || current.lifecycleState === 'archived' || current.lifecycleState === 'archiveRequested'))) throw new Error('Session worker changed or ended');
       if (request.mode !== 'default' && request.mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
+      if (activeScheduledTurn || ephemeralScheduledRun) throw new Error('Scheduled worker permission mode cannot be changed');
       if (readOnlyLocked && request.mode !== 'default') throw new Error('Read-only delegated worker permission mode is locked');
-      const mode = readOnlyLocked ? 'default' : 'bypassPermissions';
+      if (scheduledReadOnlyLocked && request.mode !== 'default') throw new Error('Read-only scheduled worker permission mode is locked');
+      if (scheduledPermissionCeiling === 'default' && request.mode !== 'default') throw new Error('Scheduled worker permission mode cannot exceed task ceiling');
+      const mode = (readOnlyLocked || scheduledReadOnlyLocked || scheduledPermissionCeiling === 'default')
+        ? 'default'
+        : 'bypassPermissions';
       permissionModeOverride = mode;
       currentPermissionMode = mode;
+      if (readOnlyLocked || scheduledReadOnlyLocked) {
+        permissionHandler.setReadOnly(true, metadata.path, readOnlyLocked);
+      } else {
+        permissionHandler.setReadOnly(false);
+      }
       permissionHandler.setPermissionMode(mode);
       publishPermissionPolicy();
       return true;
@@ -1775,6 +1897,7 @@ export async function runAcp(opts: {
       if (typeof request.model !== 'string' || !modelSelector?.options.some(option => option.code === request.model)) throw new Error('Unknown model');
       await switchModelIfRequested(request.model);
       if (modelSelector?.currentCode !== request.model) throw new Error('Model change was not confirmed');
+      currentModel = request.model;
     }
     if (request.effort !== undefined && request.effort !== null && typeof request.effort !== 'string') throw new Error('Invalid effort');
     await switchEffortIfRequested(request.effort);
@@ -1995,6 +2118,14 @@ export async function runAcp(opts: {
     session.rpcHandlerManager.registerHandler<AcpSteerRequest, AcpSteerResponse>('steer', steerHandler);
   };
 
+  let ephemeralIdleTimer: NodeJS.Timeout | undefined;
+  const clearEphemeralIdleTimer = () => {
+    if (ephemeralIdleTimer) {
+      clearTimeout(ephemeralIdleTimer);
+      ephemeralIdleTimer = undefined;
+    }
+  };
+
   try {
     try {
       const started = await backend.startSession();
@@ -2008,10 +2139,19 @@ export async function runAcp(opts: {
       if (independent) await reportSessionStarted(await prepareIndependent());
     } catch (error) {
       if (independent) await reportSessionStarted(selectionError(error));
+      await session.failScheduledProcessorStartup?.().catch(() => {});
       throw error;
     }
     session.processorReady?.();
     session.sendSessionEvent({ type: 'ready' });
+    if (deferScheduledSessionStarted) {
+      // Flush the initial `ready` event and drain startup metadata writes before
+      // reporting `/session-started`, so the daemon's `/deliver` seq/metadataVersion
+      // fences observe a settled session rather than racing startup churn.
+      await session.flushOutboxAndAwait?.(10_000).catch(() => {});
+      await session.awaitPendingMetadata?.().catch(() => {});
+      await reportSessionStarted();
+    }
     if (verbose) {
       if (!sawSlashCommands) {
         logAcp('muted', `Outgoing slash commands from ${opts.agentName}: not reported yet`);
@@ -2022,6 +2162,21 @@ export async function runAcp(opts: {
       if (!sawModels) {
         logAcp('muted', `Outgoing models from ${opts.agentName}: not reported yet`);
       }
+    }
+
+    if (ephemeralScheduledRun) {
+      const parsedIdleTimeout = Number(process.env.HAPPY_SCHEDULED_EPHEMERAL_IDLE_TIMEOUT_MS);
+      const idleTimeoutMs = Number.isFinite(parsedIdleTimeout) && parsedIdleTimeout > 0 ? parsedIdleTimeout : 90_000;
+      ephemeralIdleTimer = setTimeout(() => {
+        if (shouldExit || activeRoot || messageQueue.size() > 0 || pendingInputCount > 0 || session.hasPendingUserInputs?.()) {
+          return;
+        }
+        logger.debug(`[${opts.agentName}] Ephemeral scheduled worker received no prompt within ${idleTimeoutMs}ms; exiting cleanly without archiving`);
+        scheduledEphemeralExiting = true;
+        shouldExit = true;
+        messageQueue.close();
+      }, idleTimeoutMs);
+      ephemeralIdleTimer.unref?.();
     }
 
     while (!shouldExit) {
@@ -2036,6 +2191,7 @@ export async function runAcp(opts: {
         }
         break;
       }
+      clearEphemeralIdleTimer();
 
       if (!acpSessionId) {
         throw new Error('ACP session is not started');
@@ -2047,10 +2203,59 @@ export async function runAcp(opts: {
       const startedEnvelopes = sessionManager.startTurn(batch.localIds);
       root.turnId = startedEnvelopes.find(envelope => envelope.ev.t === 'turn-start')?.turn;
       sendEnvelopes(startedEnvelopes);
+      const endScheduledDispatch = batch.mode.scheduledRun ? session.beginScheduledTurnDispatch?.() : undefined;
+      const suppressAutoResumeTurnNotification = isDelegatedAcpChild
+        || Boolean(batch.mode.scheduledRun)
+        || ephemeralScheduledRun
+        || Boolean(initialScheduledPermission);
+      let scheduledPreviousModel: string | null | undefined = undefined;
+      let scheduledPreviousEffort: string | null | undefined = undefined;
+      let scheduledModelEffortChanged = false;
+      const restoreScheduledPermissions = () => {
+        if (!activeScheduledTurn) return;
+        activeScheduledTurn = false;
+        if (!readOnlyLocked) {
+          if (scheduledReadOnlyLocked) {
+            permissionHandler.setReadOnly(true, metadata.path, false);
+            permissionHandler.setPermissionMode('default');
+          } else {
+            permissionHandler.setReadOnly(false);
+            const restoredMode = scheduledPermissionCeiling === 'default'
+              ? 'default'
+              : (permissionModeOverride ?? (currentPermissionMode === 'bypassPermissions' ? 'bypassPermissions' : 'default'));
+            permissionHandler.setPermissionMode(restoredMode);
+          }
+        }
+      };
+      const restoreScheduledModelEffort = async () => {
+        if (!scheduledModelEffortChanged || ephemeralScheduledRun || shouldExit || scheduledEphemeralExiting || !acpSessionId) return;
+        scheduledModelEffortChanged = false;
+        try {
+          await serializeConfig(async () => {
+            if (shouldExit || scheduledEphemeralExiting || !acpSessionId) return;
+            if (scheduledPreviousModel && (modelSelector?.currentCode ?? legacyModels?.currentModelId) !== scheduledPreviousModel) {
+              await switchModelIfRequested(scheduledPreviousModel);
+            }
+            if (scheduledPreviousEffort && effortSelector?.currentCode !== scheduledPreviousEffort) {
+              await switchEffortIfRequested(scheduledPreviousEffort);
+            }
+          });
+        } catch (restoreError) {
+          logger.debug(`[${opts.agentName}] Failed to restore interactive model/effort after scheduled turn:`, restoreError);
+        }
+      };
+      const maybeExitEphemeralScheduledRun = (): boolean => {
+        if (!ephemeralScheduledRun || !batch.mode.scheduledRun || userArchiveRequested) return false;
+        if (messageQueue.size() > 0 || pendingInputCount > 0 || session.hasPendingUserInputs?.()) return false;
+        scheduledEphemeralExiting = true;
+        shouldExit = true;
+        messageQueue.close();
+        return true;
+      };
       if (batch.mode.attachmentError) {
         sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: batch.mode.attachmentError }));
         sendEnvelopes(sessionManager.endTurn('failed'));
-        if (!isDelegatedAcpChild) {
+        if (!suppressAutoResumeTurnNotification) {
           const classified = classifyAutoResumeError(`AcpImagePromptError: ${batch.mode.attachmentError}`);
           void notifyDaemonSessionTurnFailed({
             sessionId: session.sessionId,
@@ -2063,7 +2268,11 @@ export async function runAcp(opts: {
           });
         }
         session.sendSessionEvent({ type: 'ready' });
+        endScheduledDispatch?.();
         activeRoot = null;
+        if (maybeExitEphemeralScheduledRun()) {
+          break;
+        }
         continue;
       }
       const formatWatchdogMinutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
@@ -2085,14 +2294,61 @@ export async function runAcp(opts: {
       root.watchdog = watchdog;
       try {
         await watchdog.wait(serializeConfig(async () => {
-          if (opts.agentName === 'antigravity' || (typeof batch.mode.permissionMode === 'string' && batch.mode.permissionMode.length > 0)) {
+          if (batch.mode.scheduledRun && opts.agentName === 'antigravity') {
+            activeScheduledTurn = true;
+            const waitWithTimeout = async (promise: Promise<void>, message: string) => {
+              let readyTimer: NodeJS.Timeout | undefined;
+              try {
+                await Promise.race([
+                  promise,
+                  new Promise<never>((_, reject) => {
+                    readyTimer = setTimeout(() => reject(new Error(message)), 30_000);
+                  }),
+                ]);
+              } finally {
+                if (readyTimer) clearTimeout(readyTimer);
+              }
+            };
+            const needsConfigOptionsForModel = Boolean(
+              batch.mode.model
+              && !modelSelector
+              && (!legacyModels || !legacyModels.availableModels.some(option => option.modelId === batch.mode.model)),
+            );
+            if (!configOptionsReceived && (Boolean(batch.mode.effort && !effortSelector) || needsConfigOptionsForModel)) {
+              await waitWithTimeout(configOptionsReady, 'Timed out waiting for ACP config options');
+            }
+            if (batch.mode.model && !modelSelector && !legacyModels) {
+              await waitWithTimeout(backendReady, 'Timed out waiting for ACP model catalog');
+            }
+            if (readOnlyLocked || scheduledReadOnlyLocked || batch.mode.scheduledReadOnly) {
+              permissionHandler.setReadOnly(true, metadata.path, readOnlyLocked);
+            } else {
+              permissionHandler.setReadOnly(false);
+              const turnMode = scheduledPermissionCeiling === 'default'
+                ? 'default'
+                : (batch.mode.permissionMode === 'bypassPermissions' ? 'bypassPermissions' : 'default');
+              permissionHandler.setPermissionMode(turnMode);
+            }
+            if (!ephemeralScheduledRun && (batch.mode.model || batch.mode.effort)) {
+              scheduledPreviousModel = modelSelector?.currentCode ?? legacyModels?.currentModelId ?? null;
+              scheduledPreviousEffort = effortSelector?.currentCode ?? null;
+            }
+          } else if (opts.agentName === 'antigravity' || (typeof batch.mode.permissionMode === 'string' && batch.mode.permissionMode.length > 0)) {
             await switchPermissionModeIfRequested(batch.mode.permissionMode ?? 'default');
           }
           if (typeof batch.mode.model === 'string' && batch.mode.model.length > 0) {
             await switchModelIfRequested(batch.mode.model);
             if ((opts.agentName === 'antigravity' || independent) && (modelSelector?.currentCode ?? legacyModels?.currentModelId) !== batch.mode.model) throw new Error('Model change was not confirmed');
+            if (batch.mode.scheduledRun && opts.agentName === 'antigravity' && !ephemeralScheduledRun) {
+              scheduledModelEffortChanged = true;
+            }
           }
-          if (opts.agentName === 'antigravity' || independent) await switchEffortIfRequested(batch.mode.effort);
+          if (opts.agentName === 'antigravity' || independent) {
+            await switchEffortIfRequested(batch.mode.effort);
+            if (batch.mode.effort && batch.mode.scheduledRun && opts.agentName === 'antigravity' && !ephemeralScheduledRun) {
+              scheduledModelEffortChanged = true;
+            }
+          }
         }));
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         // Load Steward Bot context & global PLAYBOOK.md BEFORE marking promptStarted so an abort during disk read cleanly cancels the turn.
@@ -2128,9 +2384,11 @@ export async function runAcp(opts: {
           if (stewardBotUpdate && !root.cancelled) stewardBotPrompt.markSent(stewardBotUpdate.hash);
         }
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
+        restoreScheduledPermissions();
+        await restoreScheduledModelEffort();
         const turnOutcome = root.cancelled ? (root.stalled ? 'failed' : 'cancelled') : 'completed';
         sendEnvelopes(sessionManager.endTurn(turnOutcome));
-        if (!isDelegatedAcpChild) {
+        if (!suppressAutoResumeTurnNotification) {
           if (turnOutcome === 'completed') {
             void notifyDaemonSessionTurnCompleted({
               sessionId: session.sessionId,
@@ -2152,9 +2410,10 @@ export async function runAcp(opts: {
           }
         }
         session.sendSessionEvent({ type: 'ready' });
+        let completionPushPromise: Promise<void> | void = undefined;
         if (!root.cancelled && !isDelegatedAcpChild && root.promptStarted && pendingInputCount === 0 && messageQueue.queue.length === 0) {
           try {
-            api.push().sendSessionNotification({
+            completionPushPromise = api.push().sendSessionNotification({
               kind: 'done',
               metadata: session.getMetadata(),
               data: {
@@ -2170,14 +2429,33 @@ export async function runAcp(opts: {
         if (verbose) {
           logAcp('muted', `Outgoing prompt completion from ${opts.agentName}`);
         }
+        if (maybeExitEphemeralScheduledRun()) {
+          if (completionPushPromise) {
+            let pushTimer: NodeJS.Timeout | undefined;
+            try {
+              await Promise.race([
+                Promise.resolve(completionPushPromise).catch(() => {}),
+                new Promise<void>(resolve => {
+                  pushTimer = setTimeout(resolve, 5_000);
+                  pushTimer.unref?.();
+                }),
+              ]);
+            } finally {
+              if (pushTimer) clearTimeout(pushTimer);
+            }
+          }
+          break;
+        }
       } catch (error) {
         const rawErrMsg = error instanceof Error
           ? `${error.name}: ${error.message}`
           : String(error);
         if (!shouldExit && !watchdog.failed && (error instanceof AcpImagePromptError || !root.promptStarted)) {
+          restoreScheduledPermissions();
+          await restoreScheduledModelEffort();
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: error instanceof Error ? error.message : String(error) }));
           sendEnvelopes(sessionManager.endTurn('failed'));
-          if (!isDelegatedAcpChild) {
+          if (!suppressAutoResumeTurnNotification) {
             const classified = classifyAutoResumeError(rawErrMsg);
             void notifyDaemonSessionTurnFailed({
               sessionId: session.sessionId,
@@ -2190,6 +2468,9 @@ export async function runAcp(opts: {
             });
           }
           session.sendSessionEvent({ type: 'ready' });
+          if (maybeExitEphemeralScheduledRun()) {
+            break;
+          }
           continue;
         }
         if (watchdog.failed && !shouldExit) {
@@ -2199,7 +2480,7 @@ export async function runAcp(opts: {
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: `${agentDisplayName} could not process this image message. Please retry.` }));
         }
         sendEnvelopes(sessionManager.endTurn('failed'));
-        if (!isDelegatedAcpChild) {
+        if (!suppressAutoResumeTurnNotification) {
           const classified = classifyAutoResumeError(watchdog.failed ? 'ACP worker unresponsive' : rawErrMsg);
           await notifyDaemonSessionTurnFailed({
             sessionId: session.sessionId,
@@ -2212,9 +2493,15 @@ export async function runAcp(opts: {
           });
         }
         logAcp('error', `Prompt error from ${opts.agentName}: ${error instanceof Error ? error.message : String(error)}`);
+        if (ephemeralScheduledRun && batch.mode.scheduledRun && !userArchiveRequested) {
+          scheduledEphemeralExiting = true;
+        }
         throw error;
       } finally {
         watchdog.close();
+        restoreScheduledPermissions();
+        await restoreScheduledModelEffort();
+        endScheduledDispatch?.();
         if (thinking) {
           thinking = false;
           session.keepAlive(false, 'remote');
@@ -2224,7 +2511,9 @@ export async function runAcp(opts: {
     }
   } finally {
     shouldExit = true;
+    clearEphemeralIdleTimer();
     rejectBackendReady(new Error('ACP runner shutting down'));
+    rejectConfigOptionsReady(new Error('ACP runner shutting down'));
     unbindPermissionMetadata?.();
     archivedBinder?.unbind();
     pendingImages = [];
@@ -2267,13 +2556,15 @@ export async function runAcp(opts: {
     }
 
     try {
-      session.updateMetadata((currentMetadata) => ({
-        ...currentMetadata,
-        lifecycleState: 'archived',
-        lifecycleStateSince: Date.now(),
-        archivedBy: 'cli',
-        archiveReason,
-      }));
+      if (!scheduledEphemeralExiting) {
+        session.updateMetadata((currentMetadata) => ({
+          ...currentMetadata,
+          lifecycleState: 'archived',
+          lifecycleStateSince: Date.now(),
+          archivedBy: 'cli',
+          archiveReason,
+        }));
+      }
       session.sendSessionDeath();
       await session.flush();
       await session.close();

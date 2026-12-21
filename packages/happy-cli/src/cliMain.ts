@@ -432,7 +432,7 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       }
       process.exit(1)
     }
-    return;
+    process.exit(0);
   } else if (subcommand === 'openclaw') {
     try {
       const { runOpenClaw } = await import('@/openclaw/runOpenClaw');

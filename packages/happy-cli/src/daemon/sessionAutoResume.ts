@@ -461,7 +461,7 @@ export function createSessionAutoResumeCoordinator(options: SessionAutoResumeCoo
         }
 
         const tracked = options.findSession(pending.sessionId);
-        if (!tracked?.encryption) {
+        if (!tracked?.encryption || tracked.suppressAutoResume) {
             await publishStatus(pending.sessionId, null);
             return;
         }
@@ -663,7 +663,7 @@ export function createSessionAutoResumeCoordinator(options: SessionAutoResumeCoo
         if (suppressedSessions.has(input.sessionId)) return;
 
         const tracked = options.findSession(input.sessionId);
-        if (!tracked?.encryption) return;
+        if (!tracked?.encryption || tracked.suppressAutoResume) return;
 
         // If a worker exited but another replacement worker is already live, do nothing.
         if (input.exitedPid && options.isWorkerAlive(input.sessionId)) return;
