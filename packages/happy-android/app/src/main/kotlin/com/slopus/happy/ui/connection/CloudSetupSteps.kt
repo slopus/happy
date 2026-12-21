@@ -320,7 +320,7 @@ internal class CloudSetupSteps(
             launch {
                 session.events.filter { it.type == InferenceDiscovery.EVENT }.collect { event -> event.data.string("computerId")?.let(::poke) }
             }
-            mine.map { it.keys }.distinctUntilChanged().collectLatest { computers ->
+            combine(mine, looking) { computers, on -> if (on) computers.keys else emptySet() }.distinctUntilChanged().collectLatest { computers ->
                 coroutineScope { computers.forEach { id -> launch { follow(session, id) } } }
             }
         }
@@ -346,10 +346,16 @@ internal class CloudSetupSteps(
         looking.value = true
     }
 
+    override fun stopLookingForSignIns() {
+        looking.value = false
+    }
+
     override fun import(found: FoundSignIn) {
         val session = session ?: return retry()
         val (computerId, itemId) = found.id.split('/', limit = 2).takeIf { it.size == 2 } ?: return
         val look = looks.value[computerId] ?: return
+        if (!looking.value || computerId !in mine.value || look.computerId != computerId || !look.team && !look.personal) return
+        if (look.items.none { it.id == itemId && it.provider == found.provider && (it.result == InferenceDiscovery.Result.Available || it.result is InferenceDiscovery.Result.Failed) }) return
         if (found.id in importing.value) return
         importing.update { it + found.id }
         refused.update { it - found.id }
@@ -451,11 +457,6 @@ internal class CloudSetupSteps(
     /** The gates read once more, after something done here: one read however many ask at once. */
     private fun refresh(session: AgentSession) {
         session.onboarding?.refresh()
-    }
-
-    override fun answer(card: SetupStepCard, installed: Boolean) {
-        val client = session?.client ?: return
-        scope.launch { runCatching { OnboardingApi.answerStep(client, card.item, card.step, installed) } }
     }
 
     override fun perform(action: SetupStepAction, card: SetupStepCard) {
