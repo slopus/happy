@@ -395,24 +395,24 @@ public actor CloudAccount {
     /// refreshed first; a 401 refreshes it once and repeats the request. The
     /// API refusing the refresh, a second 401, or the session running out
     /// ends the account; a refresh that fails on the network keeps it.
-    func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json",
+    func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json", headers extra: [String: String] = [:],
                       refuse: (HTTPResponse) -> any Error = { refusal($0) }) async throws -> HTTPResponse {
         guard !ended, isLive(at: now()) else { throw CloudAccountError.signInRequired }
         if let expiry = access.expiresAt, expiry.timeIntervalSince(now()) <= 60 { try await refresh(after: access.token) }
         var used = access.token
-        var response = try await send(method, url: url, body: body, accept: accept, token: used)
+        var response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
         if response.status == 401 {
             try await refresh(after: used)
             used = access.token
-            response = try await send(method, url: url, body: body, accept: accept, token: used)
+            response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
             if response.status == 401 { ended = true }
         }
         guard (200..<300).contains(response.status) else { throw refuse(response) }
         return response
     }
 
-    private func send(_ method: String, url: URL, body: Data?, accept: String, token: String) async throws -> HTTPResponse {
-        var headers = ["Accept": accept, "Authorization": "Bearer \(token)"]
+    private func send(_ method: String, url: URL, body: Data?, accept: String, headers extra: [String: String], token: String) async throws -> HTTPResponse {
+        var headers = extra.merging(["Accept": accept, "Authorization": "Bearer \(token)"]) { $1 }
         if body != nil { headers["Content-Type"] = "application/json" }
         return try await http.send(HTTPRequest(method: method, url: url, headers: headers, body: body).cloudCredentials())
     }

@@ -30,18 +30,26 @@ struct CloudDevice: Encodable, Sendable {
 
     var header: String? { (try? JSONEncoder().encode(self)).map(CanonicalBase64URL.encode) }
 
-    static var current: CloudDevice {
-        var model = "iPhone"
-        var deviceId: String?
+    /// The hardware model (`iPhone17,1`), the simulated one in a
+    /// simulator; nil off iOS.
+    static var machine: String? {
         #if os(iOS)
         #if targetEnvironment(simulator)
-        model = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? model
+        return ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
         #else
         var system = utsname()
-        if uname(&system) == 0 {
-            model = withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        }
+        guard uname(&system) == 0 else { return nil }
+        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         #endif
+        #else
+        return nil
+        #endif
+    }
+
+    static var current: CloudDevice {
+        let model = machine ?? "iPhone"
+        var deviceId: String?
+        #if os(iOS)
         deviceId = ExpoInstallationID.existing()?.lowercased()
         #endif
         let os = ProcessInfo.processInfo.operatingSystemVersion
