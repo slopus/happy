@@ -419,9 +419,11 @@ internal class CloudSetupSteps(
                 // Never looked on, or only imported from: a search, once. The computer reads its own files; nothing is kept.
                 val known = looks.value[computerId]?.items.orEmpty()
                 if (!asked && (look.status == InferenceDiscovery.Status.None || look.mode == InferenceDiscovery.Mode.Import && known.isEmpty())) {
+                    // A card or computer may have gone away during the read.
+                    if (!looking.value || computerId !in mine.value) return
                     asked = true
                     try {
-                        apply(computerId, InferenceDiscovery.search(session.client, computerId))
+                        apply(computerId, InferenceDiscovery.search(session.client, computerId, onboarding = true))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

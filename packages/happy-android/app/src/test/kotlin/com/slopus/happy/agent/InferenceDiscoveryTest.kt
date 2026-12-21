@@ -1,7 +1,11 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.connection.RequestCategory
+import com.slopus.happy.connection.Transport
+import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.ui.connection.FoundSignIn
 import com.slopus.happy.ui.connection.foundOn
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +18,33 @@ import org.junit.Test
  * imported with a tap, each row turning in place.
  */
 class InferenceDiscoveryTest {
+    @Test fun onlyTheOnboardingSearchIsTaggedAndTheComputerIdStaysOneSegment() = runBlocking {
+        val requests = mutableListOf<Pair<String, String?>>()
+        val transport = object : Transport {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                requests += "$method $path" to body?.decodeToString()
+                return TransportResponse(200, mapOf("content-type" to "application/json"), "{}".toByteArray())
+            }
+            override suspend fun close() {}
+        }
+        val client = AgentClient(transport, "fixture")
+        val id = "a/b +?#&%"
+        val path = "/v0/computers/a%2Fb%20%2B%3F%23%26%25/inference-discovery"
+        InferenceDiscovery.read(client, id)
+        InferenceDiscovery.search(client, id)
+        InferenceDiscovery.search(client, id, onboarding = true)
+        InferenceDiscovery.import(client, id, "one", searched.scope)
+        assertEquals(
+            listOf(
+                "GET $path" to null,
+                "POST $path" to "{}",
+                "POST $path?onboarding=true" to "{}",
+                "POST $path" to """{"import":[{"itemId":"one","scope":"personal"}]}""",
+            ),
+            requests,
+        )
+    }
+
     private fun parse(json: String) = InferenceDiscovery.parse(AgentClient.json.parseToJsonElement(json) as JsonObject, "c1")
 
     private fun item(id: String, provider: String, name: String, kind: String, plan: String?, result: String) =

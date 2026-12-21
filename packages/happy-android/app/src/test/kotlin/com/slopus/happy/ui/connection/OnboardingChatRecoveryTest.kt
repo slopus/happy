@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import android.os.Looper
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -45,6 +46,8 @@ class OnboardingChatRecoveryTest {
         override fun perform(action: SetupStepAction, card: SetupStepCard) {}
         override fun show(look: ChatLook) {}
         override fun keep(look: ChatLook) {}
+        var stops = 0
+        override fun stopLookingForSignIns() { stops++ }
         var searches = 0
         override fun lookForSignIns() { searches++ }
     }
@@ -97,6 +100,20 @@ class OnboardingChatRecoveryTest {
         rule.onNodeWithText("Try again").performClick()
         rule.waitForIdle()
         assertEquals(2, attempts)
+    }
+
+    @Test fun discoveryStartsOnceAndStopsWhenTheCardIsSuperseded() {
+        val state = mutableStateOf(OnboardingChatState(items = listOf(offer), status = ChatStatus.Waiting, input = waiting.input, awaiting = offer.id))
+        rule.setHappyContent { OnboardingChatScreen(state.value, {}, {}, {}, {}, {}, steps = host) }
+        rule.waitForIdle()
+        state.value = state.value.copy(wokenByStep = true)
+        rule.waitForIdle()
+        state.value = state.value.copy(awaiting = "a2", input = ChatInput.Text(null))
+        rule.waitForIdle()
+        state.value = state.value.copy(wokenByStep = false)
+        rule.waitForIdle()
+        assertEquals(1, host.searches)
+        assertEquals(1, host.stops)
     }
 
     @Test fun anOldInferenceCardDoesNotStartDiscovery() {
