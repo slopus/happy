@@ -79,19 +79,19 @@
     <string name="time_just_now">à l’instant</string>
     <plurals name="time_minutes_ago">
         <item quantity="one">il y a %1$d minute</item>
-        <item quantity="many">il y a %1$d minutes</item>
+        <item quantity="many">il y a %1$d de minutes</item>
         <item quantity="other">il y a %1$d minutes</item>
     </plurals>
     <string name="time_minutes_ago_n0">il y a 0 minute</string>
     <plurals name="time_hours_ago">
         <item quantity="one">il y a %1$d heure</item>
-        <item quantity="many">il y a %1$d heures</item>
+        <item quantity="many">il y a %1$d d’heures</item>
         <item quantity="other">il y a %1$d heures</item>
     </plurals>
     <string name="time_hours_ago_n0">il y a 0 heure</string>
     <plurals name="time_days_ago">
         <item quantity="one">il y a %1$d jour</item>
-        <item quantity="many">il y a %1$d jours</item>
+        <item quantity="many">il y a %1$d de jours</item>
         <item quantity="other">il y a %1$d jours</item>
     </plurals>
     <string name="time_days_ago_n0">il y a 0 jour</string>
@@ -108,7 +108,7 @@
     <string name="settings_machines">Machines</string>
     <plurals name="settings_show_offline_machines">
         <item quantity="one">Afficher %1$d machine hors ligne</item>
-        <item quantity="many">Afficher %1$d machines hors ligne</item>
+        <item quantity="many">Afficher %1$d de machines hors ligne</item>
         <item quantity="other">Afficher %1$d machines hors ligne</item>
     </plurals>
     <string name="settings_show_offline_machines_n0">Afficher 0 machine hors ligne</string>
@@ -204,7 +204,7 @@
     <string name="sessions_filter_appearance_settings">Paramètres d’apparence</string>
     <plurals name="sessions_filter_worktree_tabs">
         <item quantity="one">%1$d onglet</item>
-        <item quantity="many">%1$d onglets</item>
+        <item quantity="many">%1$d d’onglets</item>
         <item quantity="other">%1$d onglets</item>
     </plurals>
     <string name="sessions_filter_worktree_tabs_n0">0 onglet</string>
@@ -232,7 +232,7 @@
     <string name="image_upload_limit_title">Limite d’images atteinte</string>
     <plurals name="image_upload_limit_message">
         <item quantity="one">Vous pouvez joindre jusqu’à %1$d image par message.</item>
-        <item quantity="many">Vous pouvez joindre jusqu’à %1$d images par message.</item>
+        <item quantity="many">Vous pouvez joindre jusqu’à %1$d d’images par message.</item>
         <item quantity="other">Vous pouvez joindre jusqu’à %1$d images par message.</item>
     </plurals>
     <string name="image_upload_limit_message_n0">Vous pouvez joindre jusqu’à 0 image par message.</string>
@@ -243,7 +243,7 @@
     <string name="image_upload_upload_failed_title">Échec de l’envoi</string>
     <plurals name="image_upload_upload_failed_message">
         <item quantity="one">%1$d image n’a pas pu être importée et n’a pas été envoyée.</item>
-        <item quantity="many">%1$d images n’ont pas pu être importées et n’ont pas été envoyées.</item>
+        <item quantity="many">%1$d d’images n’ont pas pu être importées et n’ont pas été envoyées.</item>
         <item quantity="other">%1$d images n’ont pas pu être importées et n’ont pas été envoyées.</item>
     </plurals>
     <string name="image_upload_upload_failed_message_n0">0 image n’a pas pu être importée et n’a pas été envoyée.</string>
@@ -287,7 +287,7 @@
     <string name="errors_validation_error" tools:ignore="PluralsCandidate">%1$s doit être compris entre %2$d et %3$d</string>
     <plurals name="errors_retry_in">
         <item quantity="one">Nouvel essai dans %1$d seconde</item>
-        <item quantity="many">Nouvel essai dans %1$d secondes</item>
+        <item quantity="many">Nouvel essai dans %1$d de secondes</item>
         <item quantity="other">Nouvel essai dans %1$d secondes</item>
     </plurals>
     <string name="errors_retry_in_n0">Nouvel essai dans 0 seconde</string>
@@ -311,7 +311,7 @@
     <string name="session_history_yesterday">Hier</string>
     <plurals name="session_history_days_ago">
         <item quantity="one">il y a %1$d jour</item>
-        <item quantity="many">il y a %1$d jours</item>
+        <item quantity="many">il y a %1$d de jours</item>
         <item quantity="other">il y a %1$d jours</item>
     </plurals>
     <string name="session_history_days_ago_n0">il y a 0 jour</string>
@@ -657,7 +657,7 @@
     <string name="files_deleted">Supprimé</string>
     <plurals name="files_changed_files">
         <item quantity="one">%1$d fichier modifié</item>
-        <item quantity="many">%1$d fichiers modifiés</item>
+        <item quantity="many">%1$d de fichiers modifiés</item>
         <item quantity="other">%1$d fichiers modifiés</item>
     </plurals>
     <string name="files_changed_files_n0">0 fichier modifié</string>
@@ -675,7 +675,7 @@
 
     <plurals name="diff_show_more_lines">
         <item quantity="one">Afficher %1$d ligne de plus</item>
-        <item quantity="many">Afficher %1$d lignes de plus</item>
+        <item quantity="many">Afficher %1$d de lignes de plus</item>
         <item quantity="other">Afficher %1$d lignes de plus</item>
     </plurals>
     <string name="diff_show_more_lines_n0">Afficher 0 ligne de plus</string>
@@ -689,7 +689,7 @@
     <string name="diff_image_after">Après</string>
     <plurals name="diff_unchanged_lines">
         <item quantity="one">%1$d ligne inchangée</item>
-        <item quantity="many">%1$d lignes inchangées</item>
+        <item quantity="many">%1$d de lignes inchangées</item>
         <item quantity="other">%1$d lignes inchangées</item>
     </plurals>
     <string name="diff_unchanged_lines_n0">0 ligne inchangée</string>
@@ -716,7 +716,7 @@
     <string name="settings_voice__language__title">Langues</string>
     <plurals name="settings_voice_language_footer">
         <item quantity="one">%1$d langue disponible</item>
-        <item quantity="many">%1$d langues disponibles</item>
+        <item quantity="many">%1$d de langues disponibles</item>
         <item quantity="other">%1$d langues disponibles</item>
     </plurals>
     <string name="settings_voice_language_footer_n0">0 langue disponible</string>
