@@ -36,8 +36,9 @@ done
 # Bindings come from the host build's metadata: the same crate, the same interface.
 cargo build $flag --lib
 host_lib="$target_dir/$profile/libhappy_calls_core.dylib"
+# UniFFI otherwise runs swift-format without --in-place and discards its output.
 cargo run $flag --features bindgen --bin uniffi-bindgen -- \
-    generate --library "$host_lib" --language swift --out-dir "$scratch/swift"
+    generate --no-format --library "$host_lib" --language swift --out-dir "$scratch/swift"
 
 cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/happy_calls_coreFFI/"
 # The C module the Swift bindings import, in a folder of its own: Xcode copies every
