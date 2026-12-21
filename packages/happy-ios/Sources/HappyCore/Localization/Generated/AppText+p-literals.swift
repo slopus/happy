@@ -2,10 +2,581 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// profile.details: Details
-    var profile_details: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var profile_details: String { languageCode.profile_details }
+    var profile_firstName: String { languageCode.profile_firstName }
+    var profile_lastName: String { languageCode.profile_lastName }
+    var profile_status: String { languageCode.profile_status }
+    var profile_userProfile: String { languageCode.profile_userProfile }
+    var profile_username: String { languageCode.profile_username }
+    var native_preview_open: String { languageCode.native_preview_open }
+    var native_preview_failed: String { languageCode.native_preview_failed }
+    var native_preview_offline: String { languageCode.native_preview_offline }
+    var native_preview_upgrade: String { languageCode.native_preview_upgrade }
+    var native_preview_noCompute: String { languageCode.native_preview_noCompute }
+    var native_preview_unavailable: String { languageCode.native_preview_unavailable }
+    var native_privateTasks_toggle: String { languageCode.native_privateTasks_toggle }
+    var native_privateTasks_title: String { languageCode.native_privateTasks_title }
+    var native_privateTasks_lede: String { languageCode.native_privateTasks_lede }
+    var native_privateTasks_selfDestruct: String { languageCode.native_privateTasks_selfDestruct }
+    var native_privateTasks_off: String { languageCode.native_privateTasks_off }
+    var native_privateTasks_hour: String { languageCode.native_privateTasks_hour }
+    var native_privateTasks_day: String { languageCode.native_privateTasks_day }
+    var native_privateTasks_week: String { languageCode.native_privateTasks_week }
+    var native_privateTasks_month: String { languageCode.native_privateTasks_month }
+    var native_privateTasks_delete: String { languageCode.native_privateTasks_delete }
+    var native_privateTasks_deleteTitle: String { languageCode.native_privateTasks_deleteTitle }
+    var native_privateTasks_deleteMessage: String { languageCode.native_privateTasks_deleteMessage }
+    var native_privateTasks_deleteFailed: String { languageCode.native_privateTasks_deleteFailed }
+    var native_privateTasks_changeFailed: String { languageCode.native_privateTasks_changeFailed }
+    var native_privateTasks_shared: String { languageCode.native_privateTasks_shared }
+    var native_phonePairing_title: String { languageCode.native_phonePairing_title }
+    var native_phonePairing_body: String { languageCode.native_phonePairing_body }
+    var native_phonePairing_opening: String { languageCode.native_phonePairing_opening }
+    var native_phonePairing_cancel: String { languageCode.native_phonePairing_cancel }
+    var native_phonePairing_close: String { languageCode.native_phonePairing_close }
+    var native_phonePairing_emojiLabel: String { languageCode.native_phonePairing_emojiLabel }
+    var native_phonePairing_failedTitle: String { languageCode.native_phonePairing_failedTitle }
+    var native_phonePairing_saveFailed: String { languageCode.native_phonePairing_saveFailed }
+    var native_phonePairing_openFailedTitle: String { languageCode.native_phonePairing_openFailedTitle }
+    var native_phonePairing_openFailed: String { languageCode.native_phonePairing_openFailed }
+    var native_phonePairing_failed_expired: String { languageCode.native_phonePairing_failed_expired }
+    var native_phonePairing_failed_cancelled: String { languageCode.native_phonePairing_failed_cancelled }
+    var native_phonePairing_failed_claimed: String { languageCode.native_phonePairing_failed_claimed }
+    var native_phonePairing_failed_forbidden: String { languageCode.native_phonePairing_failed_forbidden }
+    var native_phonePairing_failed_notFound: String { languageCode.native_phonePairing_failed_notFound }
+    var native_phonePairing_failed_retry: String { languageCode.native_phonePairing_failed_retry }
+    var native_photoEditor_crop: String { languageCode.native_photoEditor_crop }
+    var native_photoEditor_draw: String { languageCode.native_photoEditor_draw }
+    var native_photoEditor_applied: String { languageCode.native_photoEditor_applied }
+    var native_photoEditor_cancel: String { languageCode.native_photoEditor_cancel }
+    var native_photoEditor_done: String { languageCode.native_photoEditor_done }
+    var native_photoEditor_reset: String { languageCode.native_photoEditor_reset }
+    var native_photoEditor_rotate: String { languageCode.native_photoEditor_rotate }
+    var native_photoEditor_mirror: String { languageCode.native_photoEditor_mirror }
+    var native_photoEditor_aspect: String { languageCode.native_photoEditor_aspect }
+    var native_photoEditor_original: String { languageCode.native_photoEditor_original }
+    var native_photoEditor_square: String { languageCode.native_photoEditor_square }
+    var native_photoEditor_discard: String { languageCode.native_photoEditor_discard }
+    var native_photoEditor_undo: String { languageCode.native_photoEditor_undo }
+    var native_photoEditor_redo: String { languageCode.native_photoEditor_redo }
+    var native_photoEditor_clear: String { languageCode.native_photoEditor_clear }
+    var native_photoEditor_clearAll: String { languageCode.native_photoEditor_clearAll }
+    var native_photoEditor_zoomOut: String { languageCode.native_photoEditor_zoomOut }
+    var native_photoEditor_size: String { languageCode.native_photoEditor_size }
+    var native_photoEditor_color: String { languageCode.native_photoEditor_color }
+    var native_photoEditor_tool: String { languageCode.native_photoEditor_tool }
+    var native_photoEditor_tool_2: String { languageCode.native_photoEditor_tool_2 }
+    var native_photoEditor_tool_3: String { languageCode.native_photoEditor_tool_3 }
+    var native_photoEditor_tool_4: String { languageCode.native_photoEditor_tool_4 }
+    var native_photoEditor_tool_5: String { languageCode.native_photoEditor_tool_5 }
+    var native_photoEditor_tool_6: String { languageCode.native_photoEditor_tool_6 }
+    var native_photoEditor_colors: String { languageCode.native_photoEditor_colors }
+    var native_photoEditor_grid: String { languageCode.native_photoEditor_grid }
+    var native_photoEditor_spectrum: String { languageCode.native_photoEditor_spectrum }
+    var native_photoEditor_opacity: String { languageCode.native_photoEditor_opacity }
+    var native_photoEditor_eyedropper: String { languageCode.native_photoEditor_eyedropper }
+    var native_photoEditor_close: String { languageCode.native_photoEditor_close }
+    var native_pins_pin: String { languageCode.native_pins_pin }
+    var native_pins_unpin: String { languageCode.native_pins_unpin }
+    var native_pins_collapsed: String { languageCode.native_pins_collapsed }
+    var native_pins_expanded: String { languageCode.native_pins_expanded }
+    var native_pipelines_title: String { languageCode.native_pipelines_title }
+    var native_pipelines_runs: String { languageCode.native_pipelines_runs }
+    var native_pipelines_loading: String { languageCode.native_pipelines_loading }
+    var native_pipelines_empty: String { languageCode.native_pipelines_empty }
+    var native_pipelines_unavailable: String { languageCode.native_pipelines_unavailable }
+    var native_pipelines_outOfDate: String { languageCode.native_pipelines_outOfDate }
+    var native_pipelines_runsLoading: String { languageCode.native_pipelines_runsLoading }
+    var native_pipelines_runsEmpty: String { languageCode.native_pipelines_runsEmpty }
+    var native_pipelines_runsUnlisted: String { languageCode.native_pipelines_runsUnlisted }
+    var native_pipelines_runsOutOfDate: String { languageCode.native_pipelines_runsOutOfDate }
+    var native_pipelines_runsLoadingMore: String { languageCode.native_pipelines_runsLoadingMore }
+    var native_pipelines_neverRun: String { languageCode.native_pipelines_neverRun }
+    var native_pipelines_disabled: String { languageCode.native_pipelines_disabled }
+    var native_pipelines_archived: String { languageCode.native_pipelines_archived }
+    var native_pipelines_state_queued: String { languageCode.native_pipelines_state_queued }
+    var native_pipelines_state_running: String { languageCode.native_pipelines_state_running }
+    var native_pipelines_state_succeeded: String { languageCode.native_pipelines_state_succeeded }
+    var native_pipelines_state_failed: String { languageCode.native_pipelines_state_failed }
+    var native_pipelines_state_aborted: String { languageCode.native_pipelines_state_aborted }
+    var native_pipelines_state_superseded: String { languageCode.native_pipelines_state_superseded }
+    var native_pipelines_lastRun_queued: String { languageCode.native_pipelines_lastRun_queued }
+    var native_pipelines_lastRun_running: String { languageCode.native_pipelines_lastRun_running }
+    var native_pipelines_startedBy_2: String { languageCode.native_pipelines_startedBy_2 }
+    var native_pipelines_startedBy_4: String { languageCode.native_pipelines_startedBy_4 }
+    var native_pipelines_startedBy_5: String { languageCode.native_pipelines_startedBy_5 }
+    var native_pipelines_minutes_2: String { languageCode.native_pipelines_minutes_2 }
+    var native_pipelines_run: String { languageCode.native_pipelines_run }
+    var native_pipelines_runLoading: String { languageCode.native_pipelines_runLoading }
+    var native_pipelines_runMissing: String { languageCode.native_pipelines_runMissing }
+    var native_pipelines_runUnreadable: String { languageCode.native_pipelines_runUnreadable }
+    var native_pipelines_runOutOfDate: String { languageCode.native_pipelines_runOutOfDate }
+    var native_pipelines_graphUnavailable: String { languageCode.native_pipelines_graphUnavailable }
+    var native_pipelines_aborting: String { languageCode.native_pipelines_aborting }
+    var native_pipelines_abortTitle: String { languageCode.native_pipelines_abortTitle }
+    var native_pipelines_abortMessage: String { languageCode.native_pipelines_abortMessage }
+    var native_pipelines_abortConfirm: String { languageCode.native_pipelines_abortConfirm }
+    var native_pipelines_abortFailed: String { languageCode.native_pipelines_abortFailed }
+    var native_pipelines_abortFailed_2: String { languageCode.native_pipelines_abortFailed_2 }
+    var native_pipelines_startedByLabel: String { languageCode.native_pipelines_startedByLabel }
+    var native_pipelines_group: String { languageCode.native_pipelines_group }
+    var native_pipelines_queuedAt: String { languageCode.native_pipelines_queuedAt }
+    var native_pipelines_startedAt: String { languageCode.native_pipelines_startedAt }
+    var native_pipelines_endedAt: String { languageCode.native_pipelines_endedAt }
+    var native_pipelines_nodes: String { languageCode.native_pipelines_nodes }
+    var native_pipelines_node: String { languageCode.native_pipelines_node }
+    var native_pipelines_nodeMissing: String { languageCode.native_pipelines_nodeMissing }
+    var native_pipelines_agent: String { languageCode.native_pipelines_agent }
+    var native_pipelines_pipeline: String { languageCode.native_pipelines_pipeline }
+    var native_pipelines_parentRun: String { languageCode.native_pipelines_parentRun }
+    var native_pipelines_childRuns: String { languageCode.native_pipelines_childRuns }
+    var native_pipelines_childRun: String { languageCode.native_pipelines_childRun }
+    var native_pipelines_input: String { languageCode.native_pipelines_input }
+    var native_pipelines_output: String { languageCode.native_pipelines_output }
+    var native_pipelines_result: String { languageCode.native_pipelines_result }
+    var native_pipelines_failure: String { languageCode.native_pipelines_failure }
+    var native_pipelines_noMessage: String { languageCode.native_pipelines_noMessage }
+    var native_pipelines_usage: String { languageCode.native_pipelines_usage }
+    var native_pipelines_cached: String { languageCode.native_pipelines_cached }
+    var native_pipelines_reasoning: String { languageCode.native_pipelines_reasoning }
+    var native_pipelines_notPriced: String { languageCode.native_pipelines_notPriced }
+    var native_pipelines_noInference: String { languageCode.native_pipelines_noInference }
+    var native_pipelines_computers: String { languageCode.native_pipelines_computers }
+    var native_pipelines_log: String { languageCode.native_pipelines_log }
+    var native_pipelines_logLive: String { languageCode.native_pipelines_logLive }
+    var native_pipelines_nodeSkipped: String { languageCode.native_pipelines_nodeSkipped }
+    var native_pipelines_nodePending: String { languageCode.native_pipelines_nodePending }
+    var native_pipelines_logLoading: String { languageCode.native_pipelines_logLoading }
+    var native_pipelines_logEmpty: String { languageCode.native_pipelines_logEmpty }
+    var native_pipelines_logOutOfDate: String { languageCode.native_pipelines_logOutOfDate }
+    var native_pipelines_showOutput: String { languageCode.native_pipelines_showOutput }
+    var native_pipelines_hideOutput: String { languageCode.native_pipelines_hideOutput }
+    var native_pipelines_outputCut: String { languageCode.native_pipelines_outputCut }
+    var native_pipelines_nodeState_pending: String { languageCode.native_pipelines_nodeState_pending }
+    var native_pipelines_nodeState_running: String { languageCode.native_pipelines_nodeState_running }
+    var native_pipelines_nodeState_succeeded: String { languageCode.native_pipelines_nodeState_succeeded }
+    var native_pipelines_nodeState_failed: String { languageCode.native_pipelines_nodeState_failed }
+    var native_pipelines_nodeState_skipped: String { languageCode.native_pipelines_nodeState_skipped }
+    var native_pipelines_nodeState_aborted: String { languageCode.native_pipelines_nodeState_aborted }
+    var native_pipelines_kind_2: String { languageCode.native_pipelines_kind_2 }
+    var native_pipelines_kind_4: String { languageCode.native_pipelines_kind_4 }
+    var native_pipelines_kind_5: String { languageCode.native_pipelines_kind_5 }
+    var native_pipelines_failureTitle: String { languageCode.native_pipelines_failureTitle }
+    var native_pipelines_failureTitle_2: String { languageCode.native_pipelines_failureTitle_2 }
+    var native_pipelines_failureTitle_3: String { languageCode.native_pipelines_failureTitle_3 }
+    var native_pipelines_failureTitle_4: String { languageCode.native_pipelines_failureTitle_4 }
+    var native_pipelines_failureTitle_5: String { languageCode.native_pipelines_failureTitle_5 }
+    var native_pipelines_failureTitle_6: String { languageCode.native_pipelines_failureTitle_6 }
+    var native_pipelines_failureTitle_7: String { languageCode.native_pipelines_failureTitle_7 }
+    var native_pipelines_failureTitle_8: String { languageCode.native_pipelines_failureTitle_8 }
+    var native_pipelines_failureTitle_9: String { languageCode.native_pipelines_failureTitle_9 }
+    var native_pipelines_failureTitle_10: String { languageCode.native_pipelines_failureTitle_10 }
+    var native_pipelines_failureTitle_11: String { languageCode.native_pipelines_failureTitle_11 }
+    var native_pipelines_failureTitle_12: String { languageCode.native_pipelines_failureTitle_12 }
+    var native_pipelines_failureTitle_13: String { languageCode.native_pipelines_failureTitle_13 }
+    var native_pipelines_failureTitle_14: String { languageCode.native_pipelines_failureTitle_14 }
+    var native_pipelines_failureTitle_15: String { languageCode.native_pipelines_failureTitle_15 }
+    var native_pipelines_failureTitle_16: String { languageCode.native_pipelines_failureTitle_16 }
+    var native_pipelines_failureTitle_17: String { languageCode.native_pipelines_failureTitle_17 }
+    var native_pipelines_failureTitle_18: String { languageCode.native_pipelines_failureTitle_18 }
+    var native_pipelines_failureTitle_19: String { languageCode.native_pipelines_failureTitle_19 }
+    var native_pipelines_childVia_0: String { languageCode.native_pipelines_childVia_0 }
+    var native_pipelines_parentVia: String { languageCode.native_pipelines_parentVia }
+    var native_pipelines_progress_queued: String { languageCode.native_pipelines_progress_queued }
+    var native_pipelines_tokens: String { languageCode.native_pipelines_tokens }
+    var native_pipelines_tokens_2: String { languageCode.native_pipelines_tokens_2 }
+    var native_pipelines_costOf: String { languageCode.native_pipelines_costOf }
+    var native_pipelines_commandState: String { languageCode.native_pipelines_commandState }
+    var native_pipelines_commandState_2: String { languageCode.native_pipelines_commandState_2 }
+    var native_pipelines_toolState: String { languageCode.native_pipelines_toolState }
+    var native_pipelines_toolState_2: String { languageCode.native_pipelines_toolState_2 }
+    var native_pipelines_toolState_3: String { languageCode.native_pipelines_toolState_3 }
+    var native_pipelines_value: String { languageCode.native_pipelines_value }
+    var native_pipelines_pipelineLoading: String { languageCode.native_pipelines_pipelineLoading }
+    var native_pipelines_pipelineMissing: String { languageCode.native_pipelines_pipelineMissing }
+    var native_pipelines_archivedNote: String { languageCode.native_pipelines_archivedNote }
+    var native_pipelines_pipelineUnreadable: String { languageCode.native_pipelines_pipelineUnreadable }
+    var native_pipelines_pipelineOutOfDate: String { languageCode.native_pipelines_pipelineOutOfDate }
+    var native_pipelines_definitionLoading: String { languageCode.native_pipelines_definitionLoading }
+    var native_pipelines_definitionUnreadable: String { languageCode.native_pipelines_definitionUnreadable }
+    var native_pipelines_status: String { languageCode.native_pipelines_status }
+    var native_pipelines_enabled: String { languageCode.native_pipelines_enabled }
+    var native_pipelines_disabledNote: String { languageCode.native_pipelines_disabledNote }
+    var native_pipelines_description: String { languageCode.native_pipelines_description }
+    var native_pipelines_createdBy: String { languageCode.native_pipelines_createdBy }
+    var native_pipelines_updated: String { languageCode.native_pipelines_updated }
+    var native_pipelines_latest: String { languageCode.native_pipelines_latest }
+    var native_pipelines_versions: String { languageCode.native_pipelines_versions }
+    var native_pipelines_versionsLoading: String { languageCode.native_pipelines_versionsLoading }
+    var native_pipelines_versionNoMessage: String { languageCode.native_pipelines_versionNoMessage }
+    var native_pipelines_digest: String { languageCode.native_pipelines_digest }
+    var native_pipelines_concurrency: String { languageCode.native_pipelines_concurrency }
+    var native_pipelines_startedByHeading: String { languageCode.native_pipelines_startedByHeading }
+    var native_pipelines_noTrigger: String { languageCode.native_pipelines_noTrigger }
+    var native_pipelines_rawSchema: String { languageCode.native_pipelines_rawSchema }
+    var native_pipelines_graph: String { languageCode.native_pipelines_graph }
+    var native_pipelines_root: String { languageCode.native_pipelines_root }
+    var native_pipelines_endsRun: String { languageCode.native_pipelines_endsRun }
+    var native_pipelines_permissions: String { languageCode.native_pipelines_permissions }
+    var native_pipelines_ceiling: String { languageCode.native_pipelines_ceiling }
+    var native_pipelines_nothingGranted: String { languageCode.native_pipelines_nothingGranted }
+    var native_pipelines_nothingGrantedNote: String { languageCode.native_pipelines_nothingGrantedNote }
+    var native_pipelines_nodeNothingGranted: String { languageCode.native_pipelines_nodeNothingGranted }
+    var native_pipelines_compute: String { languageCode.native_pipelines_compute }
+    var native_pipelines_source: String { languageCode.native_pipelines_source }
+    var native_pipelines_instructions: String { languageCode.native_pipelines_instructions }
+    var native_pipelines_lastRunLabel: String { languageCode.native_pipelines_lastRunLabel }
+    var native_pipelines_thisPipelineRunsEmpty: String { languageCode.native_pipelines_thisPipelineRunsEmpty }
+    var native_pipelines_mode_independent: String { languageCode.native_pipelines_mode_independent }
+    var native_pipelines_mode_independent_2: String { languageCode.native_pipelines_mode_independent_2 }
+    var native_pipelines_mode_supersede: String { languageCode.native_pipelines_mode_supersede }
+    var native_pipelines_mode_supersede_2: String { languageCode.native_pipelines_mode_supersede_2 }
+    var native_pipelines_mode_queue: String { languageCode.native_pipelines_mode_queue }
+    var native_pipelines_mode_queue_2: String { languageCode.native_pipelines_mode_queue_2 }
+    var native_pipelines_group_2: String { languageCode.native_pipelines_group_2 }
+    var native_pipelines_group_3: String { languageCode.native_pipelines_group_3 }
+    var native_pipelines_group_5: String { languageCode.native_pipelines_group_5 }
+    var native_pipelines_batching: String { languageCode.native_pipelines_batching }
+    var native_pipelines_batching_2: String { languageCode.native_pipelines_batching_2 }
+    var native_pipelines_creator: String { languageCode.native_pipelines_creator }
+    var native_pipelines_creator_2: String { languageCode.native_pipelines_creator_2 }
+    var native_pipelines_person: String { languageCode.native_pipelines_person }
+    var native_pipelines_author_user: String { languageCode.native_pipelines_author_user }
+    var native_pipelines_author_user_2: String { languageCode.native_pipelines_author_user_2 }
+    var native_pipelines_name_3: String { languageCode.native_pipelines_name_3 }
+    var native_pipelines_author: String { languageCode.native_pipelines_author }
+    var native_pipelines_author_nil: String { languageCode.native_pipelines_author_nil }
+    var native_pipelines_values: String { languageCode.native_pipelines_values }
+    var native_pipelines_type_string: String { languageCode.native_pipelines_type_string }
+    var native_pipelines_type_number: String { languageCode.native_pipelines_type_number }
+    var native_pipelines_type_integer: String { languageCode.native_pipelines_type_integer }
+    var native_pipelines_type_boolean: String { languageCode.native_pipelines_type_boolean }
+    var native_pipelines_type_null: String { languageCode.native_pipelines_type_null }
+    var native_pipelines_type_array: String { languageCode.native_pipelines_type_array }
+    var native_pipelines_type_array_2: String { languageCode.native_pipelines_type_array_2 }
+    var native_pipelines_type_object: String { languageCode.native_pipelines_type_object }
+    var native_pipelines_type_object_2: String { languageCode.native_pipelines_type_object_2 }
+    var native_pipelines_type: String { languageCode.native_pipelines_type }
+    var native_pipelines_requirement: String { languageCode.native_pipelines_requirement }
+    var native_pipelines_requirement_2: String { languageCode.native_pipelines_requirement_2 }
+    var native_pipelines_outputPresence: String { languageCode.native_pipelines_outputPresence }
+    var native_pipelines_outputPresence_2: String { languageCode.native_pipelines_outputPresence_2 }
+    var native_pipelines_wholeType: String { languageCode.native_pipelines_wholeType }
+    var native_pipelines_definitionKind: String { languageCode.native_pipelines_definitionKind }
+    var native_pipelines_definitionKind_3: String { languageCode.native_pipelines_definitionKind_3 }
+    var native_pipelines_definitionKind_4: String { languageCode.native_pipelines_definitionKind_4 }
+    var native_pipelines_definitionKind_5: String { languageCode.native_pipelines_definitionKind_5 }
+    var native_pipelines_leads: String { languageCode.native_pipelines_leads }
+    var native_pipelines_leads_2: String { languageCode.native_pipelines_leads_2 }
+    var native_pipelines_grants: String { languageCode.native_pipelines_grants }
+    var native_pipelines_grants_2: String { languageCode.native_pipelines_grants_2 }
+    var native_pipelines_grants_3: String { languageCode.native_pipelines_grants_3 }
+    var native_pipelines_grants_4: String { languageCode.native_pipelines_grants_4 }
+    var native_pipelines_grants_5: String { languageCode.native_pipelines_grants_5 }
+    var native_pipelines_grants_6: String { languageCode.native_pipelines_grants_6 }
+    var native_pipelines_grants_7: String { languageCode.native_pipelines_grants_7 }
+    var native_pipelines_grants_8: String { languageCode.native_pipelines_grants_8 }
+    var native_pipelines_grants_9: String { languageCode.native_pipelines_grants_9 }
+    var native_pipelines_grants_10: String { languageCode.native_pipelines_grants_10 }
+    var native_pipelines_grants_11: String { languageCode.native_pipelines_grants_11 }
+    var native_pipelines_grants_12: String { languageCode.native_pipelines_grants_12 }
+    var native_pipelines_compute_2: String { languageCode.native_pipelines_compute_2 }
+    var native_pipelines_compute_3: String { languageCode.native_pipelines_compute_3 }
+    var native_pipelines_compute_4: String { languageCode.native_pipelines_compute_4 }
+    var native_pipelines_leases: String { languageCode.native_pipelines_leases }
+    var native_pipelines_leases_4: String { languageCode.native_pipelines_leases_4 }
+    var native_pipelines_leases_5: String { languageCode.native_pipelines_leases_5 }
+    var native_pipelines_join: String { languageCode.native_pipelines_join }
+    var native_pipelines_join_2: String { languageCode.native_pipelines_join_2 }
+    var native_pipelines_timesOut: String { languageCode.native_pipelines_timesOut }
+    var native_pipelines_runsWhen: String { languageCode.native_pipelines_runsWhen }
+    var native_pipelines_childPipeline: String { languageCode.native_pipelines_childPipeline }
+    var native_plugins_title: String { languageCode.native_plugins_title }
+    var native_plugins_installed: String { languageCode.native_plugins_installed }
+    var native_plugins_loading: String { languageCode.native_plugins_loading }
+    var native_plugins_loadFailed: String { languageCode.native_plugins_loadFailed }
+    var native_plugins_tryAgain: String { languageCode.native_plugins_tryAgain }
+    var native_plugins_noneOffered: String { languageCode.native_plugins_noneOffered }
+    var native_plugins_membersCantSetUp: String { languageCode.native_plugins_membersCantSetUp }
+    var native_plugins_notOffered: String { languageCode.native_plugins_notOffered }
+    var native_plugins_noLongerOffered: String { languageCode.native_plugins_noLongerOffered }
+    var native_plugins_uninstall: String { languageCode.native_plugins_uninstall }
+    var native_plugins_uninstallFailed: String { languageCode.native_plugins_uninstallFailed }
+    var native_plugins_install: String { languageCode.native_plugins_install }
+    var native_plugins_installAgain: String { languageCode.native_plugins_installAgain }
+    var native_plugins_signOut: String { languageCode.native_plugins_signOut }
+    var native_plugins_remove: String { languageCode.native_plugins_remove }
+    var native_plugins_removeMessage: String { languageCode.native_plugins_removeMessage }
+    var native_plugins_removeConfirm: String { languageCode.native_plugins_removeConfirm }
+    var native_plugins_connect: String { languageCode.native_plugins_connect }
+    var native_plugins_installFailed: String { languageCode.native_plugins_installFailed }
+    var native_plugins_removeFailed: String { languageCode.native_plugins_removeFailed }
+    var native_plugins_signOutFailed: String { languageCode.native_plugins_signOutFailed }
+    var native_plugins_connectFailed: String { languageCode.native_plugins_connectFailed }
+    var native_plugins_setupFailed: String { languageCode.native_plugins_setupFailed }
+    var native_plugins_setupHint: String { languageCode.native_plugins_setupHint }
+    var native_plugins_searchPlaceholder: String { languageCode.native_plugins_searchPlaceholder }
+    var native_plugins_discover: String { languageCode.native_plugins_discover }
+    var native_plugins_madeByTeam: String { languageCode.native_plugins_madeByTeam }
+    var native_plugins_open: String { languageCode.native_plugins_open }
+    var native_plugins_configure: String { languageCode.native_plugins_configure }
+    var native_plugins_view: String { languageCode.native_plugins_view }
+    var native_plugins_noResults: String { languageCode.native_plugins_noResults }
+    var native_plugins_nothingInstalledYet: String { languageCode.native_plugins_nothingInstalledYet }
+    var native_plugins_everythingInstalled: String { languageCode.native_plugins_everythingInstalled }
+    var native_plugins_nothingFromTeam: String { languageCode.native_plugins_nothingFromTeam }
+    var native_plugins_preview: String { languageCode.native_plugins_preview }
+    var native_plugins_whatAgentsCanDo: String { languageCode.native_plugins_whatAgentsCanDo }
+    var native_plugins_about: String { languageCode.native_plugins_about }
+    var native_plugins_information: String { languageCode.native_plugins_information }
+    var native_plugins_madeBy: String { languageCode.native_plugins_madeBy }
+    var native_plugins_category: String { languageCode.native_plugins_category }
+    var native_plugins_installedFor: String { languageCode.native_plugins_installedFor }
+    var native_plugins_wholeTeam: String { languageCode.native_plugins_wholeTeam }
+    var native_plugins_justYou: String { languageCode.native_plugins_justYou }
+    var native_plugins_versionLabel: String { languageCode.native_plugins_versionLabel }
+    var native_plugins_more: String { languageCode.native_plugins_more }
+    var native_plugins_who: String { languageCode.native_plugins_who }
+    var native_plugins_who_2: String { languageCode.native_plugins_who_2 }
+    var native_plugins_who_configure: String { languageCode.native_plugins_who_configure }
+    var native_plugins_who_open: String { languageCode.native_plugins_who_open }
+    var native_plugins_who_open_2: String { languageCode.native_plugins_who_open_2 }
+    var native_plugins_who_working: String { languageCode.native_plugins_who_working }
+    var native_plugins_oneStepLeftLead: String { languageCode.native_plugins_oneStepLeftLead }
+    var native_plugins_setUpSubtitle: String { languageCode.native_plugins_setUpSubtitle }
+    var native_plugins_howItSignsIn: String { languageCode.native_plugins_howItSignsIn }
+    var native_plugins_connectStep: String { languageCode.native_plugins_connectStep }
+    var native_plugins_pasteStep: String { languageCode.native_plugins_pasteStep }
+    var native_plugins_whatAgentsMayDo: String { languageCode.native_plugins_whatAgentsMayDo }
+    var native_plugins_recommended: String { languageCode.native_plugins_recommended }
+    var native_plugins_connectHint: String { languageCode.native_plugins_connectHint }
+    var native_plugins_connected: String { languageCode.native_plugins_connected }
+    var native_plugins_howToGet: String { languageCode.native_plugins_howToGet }
+    var native_plugins_groupsFailed: String { languageCode.native_plugins_groupsFailed }
+    var native_plugins_groupsNeedSetup: String { languageCode.native_plugins_groupsNeedSetup }
+    var native_plugins_done: String { languageCode.native_plugins_done }
+    var native_plugins_words_let: String { languageCode.native_plugins_words_let }
+    var native_plugins_words_AgentClientError: String { languageCode.native_plugins_words_AgentClientError }
+    var native_plugins_status: String { languageCode.native_plugins_status }
+    var native_plugins_status_active: String { languageCode.native_plugins_status_active }
+    var native_plugins_status_installing: String { languageCode.native_plugins_status_installing }
+    var native_plugins_status_failed: String { languageCode.native_plugins_status_failed }
+    var native_plugins_status_notConfigured: String { languageCode.native_plugins_status_notConfigured }
+    var native_plugins_status_methodUnavailable: String { languageCode.native_plugins_status_methodUnavailable }
+    var native_policyDocuments_title: String { languageCode.native_policyDocuments_title }
+    var native_policyDocuments_title_2: String { languageCode.native_policyDocuments_title_2 }
+    var native_policyDocuments_about: String { languageCode.native_policyDocuments_about }
+    var native_policyDocuments_about_2: String { languageCode.native_policyDocuments_about_2 }
+    var native_policyDocuments_ownersOnly: String { languageCode.native_policyDocuments_ownersOnly }
+    var native_policyDocuments_empty: String { languageCode.native_policyDocuments_empty }
+    var native_policyDocuments_save: String { languageCode.native_policyDocuments_save }
+    var native_policyDocuments_loading: String { languageCode.native_policyDocuments_loading }
+    var native_policyDocuments_loadFailed: String { languageCode.native_policyDocuments_loadFailed }
+    var native_policyDocuments_tryAgain: String { languageCode.native_policyDocuments_tryAgain }
+    var native_policyDocuments_saveFailed: String { languageCode.native_policyDocuments_saveFailed }
+    var native_policyDocuments_notAllowed: String { languageCode.native_policyDocuments_notAllowed }
+    var native_policyDocuments_discardTitle: String { languageCode.native_policyDocuments_discardTitle }
+    var native_policyDocuments_discard: String { languageCode.native_policyDocuments_discard }
+    var native_policyDocuments_keepEditing: String { languageCode.native_policyDocuments_keepEditing }
+    var native_profile_title: String { languageCode.native_profile_title }
+    var native_profile_name: String { languageCode.native_profile_name }
+    var native_profile_changePhoto: String { languageCode.native_profile_changePhoto }
+    var native_profile_removePhoto: String { languageCode.native_profile_removePhoto }
+    var native_profile_couldNotSave: String { languageCode.native_profile_couldNotSave }
+    var native_profile_couldNotChangePhoto: String { languageCode.native_profile_couldNotChangePhoto }
+    var native_profile_couldNotRemovePhoto: String { languageCode.native_profile_couldNotRemovePhoto }
+    var native_profile_changeAgentName: String { languageCode.native_profile_changeAgentName }
+    var native_profile_changeAgentAvatar: String { languageCode.native_profile_changeAgentAvatar }
+    var native_providerAccounts_title: String { languageCode.native_providerAccounts_title }
+    var native_providerAccounts_accountsHeader: String { languageCode.native_providerAccounts_accountsHeader }
+    var native_providerAccounts_systemLogin: String { languageCode.native_providerAccounts_systemLogin }
+    var native_providerAccounts_signedInToHappy: String { languageCode.native_providerAccounts_signedInToHappy }
+    var native_providerAccounts_configured: String { languageCode.native_providerAccounts_configured }
+    var native_providerAccounts_signedOut: String { languageCode.native_providerAccounts_signedOut }
+    var native_providerAccounts_inProgress: String { languageCode.native_providerAccounts_inProgress }
+    var native_providerAccounts_signInAgain: String { languageCode.native_providerAccounts_signInAgain }
+    var native_providerAccounts_updateToken: String { languageCode.native_providerAccounts_updateToken }
+    var native_providerAccounts_footer: String { languageCode.native_providerAccounts_footer }
+    var native_providerAccounts_ownerOnly: String { languageCode.native_providerAccounts_ownerOnly }
+    var native_providerAccounts_signsInOnComputer: String { languageCode.native_providerAccounts_signsInOnComputer }
+    var native_providerAccounts_empty: String { languageCode.native_providerAccounts_empty }
+    var native_providerAccounts_noAccounts: String { languageCode.native_providerAccounts_noAccounts }
+    var native_providerAccounts_loadFailed: String { languageCode.native_providerAccounts_loadFailed }
+    var native_providerAccounts_off: String { languageCode.native_providerAccounts_off }
+    var native_providerAccounts_systemPrefix: String { languageCode.native_providerAccounts_systemPrefix }
+    var native_providerAccounts_notUsedYet: String { languageCode.native_providerAccounts_notUsedYet }
+    var native_providerAccounts_status_2: String { languageCode.native_providerAccounts_status_2 }
+    var native_providerAccounts_when: String { languageCode.native_providerAccounts_when }
+    var native_providerAccounts_status_3: String { languageCode.native_providerAccounts_status_3 }
+    var native_providerAccounts_ago: String { languageCode.native_providerAccounts_ago }
+    var native_providerAccounts_vendor: String { languageCode.native_providerAccounts_vendor }
+    var native_providerAccounts_enabled: String { languageCode.native_providerAccounts_enabled }
+    var native_providerAccounts_loginHeader: String { languageCode.native_providerAccounts_loginHeader }
+    var native_providerAccounts_source: String { languageCode.native_providerAccounts_source }
+    var native_providerAccounts_lastUsed: String { languageCode.native_providerAccounts_lastUsed }
+    var native_providerAccounts_lastRefresh: String { languageCode.native_providerAccounts_lastRefresh }
+    var native_providerAccounts_tokenExpires: String { languageCode.native_providerAccounts_tokenExpires }
+    var native_providerAccounts_lastRefreshError: String { languageCode.native_providerAccounts_lastRefreshError }
+    var native_providerAccounts_ownerOnlyShort: String { languageCode.native_providerAccounts_ownerOnlyShort }
+    var native_providerAccounts_notInstalledShort: String { languageCode.native_providerAccounts_notInstalledShort }
+    var native_providerAccounts_onComputerShort: String { languageCode.native_providerAccounts_onComputerShort }
+    var native_providerAccounts_couldNotSwitch: String { languageCode.native_providerAccounts_couldNotSwitch }
+    var native_providerAccounts_expiry: String { languageCode.native_providerAccounts_expiry }
+    var native_providerAccounts_starting: String { languageCode.native_providerAccounts_starting }
+    var native_providerAccounts_deviceInstructions: String { languageCode.native_providerAccounts_deviceInstructions }
+    var native_providerAccounts_browserInstructions: String { languageCode.native_providerAccounts_browserInstructions }
+    var native_providerAccounts_finishOnComputerTitle: String { languageCode.native_providerAccounts_finishOnComputerTitle }
+    var native_providerAccounts_finishOnComputer: String { languageCode.native_providerAccounts_finishOnComputer }
+    var native_providerAccounts_openPage: String { languageCode.native_providerAccounts_openPage }
+    var native_providerAccounts_codePlaceholder: String { languageCode.native_providerAccounts_codePlaceholder }
+    var native_providerAccounts_submitCode: String { languageCode.native_providerAccounts_submitCode }
+    var native_providerAccounts_waiting: String { languageCode.native_providerAccounts_waiting }
+    var native_providerAccounts_checking: String { languageCode.native_providerAccounts_checking }
+    var native_providerAccounts_signedIn: String { languageCode.native_providerAccounts_signedIn }
+    var native_providerAccounts_done: String { languageCode.native_providerAccounts_done }
+    var native_providerAccounts_signInFailed: String { languageCode.native_providerAccounts_signInFailed }
+    var native_providerAccounts_signInExpired: String { languageCode.native_providerAccounts_signInExpired }
+    var native_providerAccounts_saveFailed: String { languageCode.native_providerAccounts_saveFailed }
+    var native_providerAccounts_keptLogin: String { languageCode.native_providerAccounts_keptLogin }
+    var native_providerAccounts_tryAgain: String { languageCode.native_providerAccounts_tryAgain }
+    var native_providerAccounts_close: String { languageCode.native_providerAccounts_close }
+    var native_providerAccounts_tokenMessage: String { languageCode.native_providerAccounts_tokenMessage }
+    var native_providerAccounts_tokenPlaceholder: String { languageCode.native_providerAccounts_tokenPlaceholder }
+    var native_providerAccounts_save: String { languageCode.native_providerAccounts_save }
+    var native_providerAccounts_tokenSaved: String { languageCode.native_providerAccounts_tokenSaved }
+    var native_providerAccounts_tokenFailed: String { languageCode.native_providerAccounts_tokenFailed }
+    var native_providers_title: String { languageCode.native_providers_title }
+    var native_providers_included: String { languageCode.native_providers_included }
+    var native_providers_team: String { languageCode.native_providers_team }
+    var native_providers_mine: String { languageCode.native_providers_mine }
+    var native_providers_empty: String { languageCode.native_providers_empty }
+    var native_providers_off: String { languageCode.native_providers_off }
+    var native_providers_needsAttention: String { languageCode.native_providers_needsAttention }
+    var native_providers_add: String { languageCode.native_providers_add }
+    var native_providers_footer: String { languageCode.native_providers_footer }
+    var native_providers_footer_included: String { languageCode.native_providers_footer_included }
+    var native_providers_footer_team: String { languageCode.native_providers_footer_team }
+    var native_providers_footer_mine: String { languageCode.native_providers_footer_mine }
+    var native_providers_loadFailed: String { languageCode.native_providers_loadFailed }
+    var native_providers_plugins: String { languageCode.native_providers_plugins }
+    var native_providers_models: String { languageCode.native_providers_models }
+    var native_providers_addProvider: String { languageCode.native_providers_addProvider }
+    var native_providers_manageModels: String { languageCode.native_providers_manageModels }
+    var native_providers_removeProvider: String { languageCode.native_providers_removeProvider }
+    var native_providers_save: String { languageCode.native_providers_save }
+    var native_providers_removeDetail: String { languageCode.native_providers_removeDetail }
+    var native_providers_saveFailed: String { languageCode.native_providers_saveFailed }
+    var native_providers_signInChatGPT: String { languageCode.native_providers_signInChatGPT }
+    var native_providers_claudeSetupToken: String { languageCode.native_providers_claudeSetupToken }
+    var native_providers_addAPIKey: String { languageCode.native_providers_addAPIKey }
+    var native_providers_custom: String { languageCode.native_providers_custom }
+    var native_providers_family_custom: String { languageCode.native_providers_family_custom }
+    var native_providers_ways: String { languageCode.native_providers_ways }
+    var native_providers_ways_signIn: String { languageCode.native_providers_ways_signIn }
+    var native_providers_ways_setupToken: String { languageCode.native_providers_ways_setupToken }
+    var native_providers_ways_apiKey: String { languageCode.native_providers_ways_apiKey }
+    var native_providers_ways_apiKey_2: String { languageCode.native_providers_ways_apiKey_2 }
+    var native_providers_method_signIn: String { languageCode.native_providers_method_signIn }
+    var native_providers_method_setupToken: String { languageCode.native_providers_method_setupToken }
+    var native_providers_method_setupToken_2: String { languageCode.native_providers_method_setupToken_2 }
+    var native_providers_method: String { languageCode.native_providers_method }
+    var native_providers_method_2: String { languageCode.native_providers_method_2 }
+    var native_providers_method_3: String { languageCode.native_providers_method_3 }
+    var native_providers_method_4: String { languageCode.native_providers_method_4 }
+    var native_providers_method_5: String { languageCode.native_providers_method_5 }
+    var native_providers_method_6: String { languageCode.native_providers_method_6 }
+    var native_providers_customName: String { languageCode.native_providers_customName }
+    var native_providers_customNamePlaceholder: String { languageCode.native_providers_customNamePlaceholder }
+    var native_providers_customBaseUrl: String { languageCode.native_providers_customBaseUrl }
+    var native_providers_customBaseUrlHelp: String { languageCode.native_providers_customBaseUrlHelp }
+    var native_providers_customModel: String { languageCode.native_providers_customModel }
+    var native_providers_customModelPlaceholder: String { languageCode.native_providers_customModelPlaceholder }
+    var native_providers_customModels: String { languageCode.native_providers_customModels }
+    var native_providers_loadModels: String { languageCode.native_providers_loadModels }
+    var native_providers_loadingModels: String { languageCode.native_providers_loadingModels }
+    var native_providers_customModelsFooter: String { languageCode.native_providers_customModelsFooter }
+    var native_providers_noModels: String { languageCode.native_providers_noModels }
+    var native_providers_customFooter: String { languageCode.native_providers_customFooter }
+    var native_providers_customFailed: String { languageCode.native_providers_customFailed }
+    var native_providers_addAction: String { languageCode.native_providers_addAction }
+    var native_providers_saveTo: String { languageCode.native_providers_saveTo }
+    var native_providers_destinationRefused: String { languageCode.native_providers_destinationRefused }
+    var native_providers_destinationRefusedHint: String { languageCode.native_providers_destinationRefusedHint }
+    var native_providers_copy: String { languageCode.native_providers_copy }
+    var native_providers_copied: String { languageCode.native_providers_copied }
+    var native_providers_connect: String { languageCode.native_providers_connect }
+    var native_providers_addSetupToken: String { languageCode.native_providers_addSetupToken }
+    var native_providers_setupToken: String { languageCode.native_providers_setupToken }
+    var native_providers_setupTokenHint: String { languageCode.native_providers_setupTokenHint }
+    var native_providers_apiKey: String { languageCode.native_providers_apiKey }
+    var native_providers_checking: String { languageCode.native_providers_checking }
+    var native_providers_chatGPTConnected: String { languageCode.native_providers_chatGPTConnected }
+    var native_providers_claudeConnected: String { languageCode.native_providers_claudeConnected }
+    var native_providers_keyAdded: String { languageCode.native_providers_keyAdded }
+    var native_providers_signInFailed: String { languageCode.native_providers_signInFailed }
+    var native_providers_couldNotAddKey: String { languageCode.native_providers_couldNotAddKey }
+    var native_providers_tryAgain: String { languageCode.native_providers_tryAgain }
+    var native_providers_notAvailable: String { languageCode.native_providers_notAvailable }
+    var native_pushDevice_reregister: String { languageCode.native_pushDevice_reregister }
+    var native_pushDevice_refreshed: String { languageCode.native_pushDevice_refreshed }
+    var native_pushDevice_notEnabledYet: String { languageCode.native_pushDevice_notEnabledYet }
+    var native_pushDevice_refreshFailed: String { languageCode.native_pushDevice_refreshFailed }
+    var native_pushDevice_thisDevice: String { languageCode.native_pushDevice_thisDevice }
+    var native_push_title: String { languageCode.native_push_title }
+    var native_push_footer: String { languageCode.native_push_footer }
+    var native_push_permission: String { languageCode.native_push_permission }
+    var native_push_requestAgain: String { languageCode.native_push_requestAgain }
+    var native_push_enabled: String { languageCode.native_push_enabled }
+    var native_push_openSettingsTitle: String { languageCode.native_push_openSettingsTitle }
+    var native_push_openedSettings: String { languageCode.native_push_openedSettings }
+    var native_push_notGranted: String { languageCode.native_push_notGranted }
+    var native_push_requestFailed: String { languageCode.native_push_requestFailed }
+    var native_push_tokensFooter: String { languageCode.native_push_tokensFooter }
+    var native_push_noTokens: String { languageCode.native_push_noTokens }
+    var native_push_deleteTitle: String { languageCode.native_push_deleteTitle }
+    var native_push_deleteFailed: String { languageCode.native_push_deleteFailed }
+    var native_push_loadFailed: String { languageCode.native_push_loadFailed }
+    var native_pendingChatLaunch_thisChatIsNo: String { languageCode.native_pendingChatLaunch_thisChatIsNo }
+    var native_pluginStore_installed: String { languageCode.native_pluginStore_installed }
+    var native_pluginStore_madeByYourTeam: String { languageCode.native_pluginStore_madeByYourTeam }
+    var native_pluginStore_results: String { languageCode.native_pluginStore_results }
+    var native_pluginStore_morePlugins: String { languageCode.native_pluginStore_morePlugins }
+    var native_pluginStore_allPlugins: String { languageCode.native_pluginStore_allPlugins }
+    var native_pluginStore_madeBy: String { languageCode.native_pluginStore_madeBy }
+    var native_pluginStore_ready: String { languageCode.native_pluginStore_ready }
+    var native_pluginStore_workingNow: String { languageCode.native_pluginStore_workingNow }
+    var native_pluginStore_needsSetup: String { languageCode.native_pluginStore_needsSetup }
+    var native_pluginStore_notConnectedYet: String { languageCode.native_pluginStore_notConnectedYet }
+    var native_pluginStore_none: String { languageCode.native_pluginStore_none }
+    var native_pluginStore_worksRightAway: String { languageCode.native_pluginStore_worksRightAway }
+    var native_pluginStore_signIn: String { languageCode.native_pluginStore_signIn }
+    var native_pluginStore_connectAnAccount: String { languageCode.native_pluginStore_connectAnAccount }
+    var native_pluginStore_builtIn: String { languageCode.native_pluginStore_builtIn }
+    var native_pluginStore_yourTeam: String { languageCode.native_pluginStore_yourTeam }
+    var native_pluginStore_free: String { languageCode.native_pluginStore_free }
+    var native_pluginStore_payPerUse: String { languageCode.native_pluginStore_payPerUse }
+    var native_pluginStore_yourPlan: String { languageCode.native_pluginStore_yourPlan }
+    var native_pluginStore_nothingToPay: String { languageCode.native_pluginStore_nothingToPay }
+    var native_pluginStore_fromYourHappyCredits: String { languageCode.native_pluginStore_fromYourHappyCredits }
+    var native_pluginStore_usesYourOwnAccount: String { languageCode.native_pluginStore_usesYourOwnAccount }
+    var native_pairing_title: String { languageCode.native_pairing_title }
+    var native_pairing_question: String { languageCode.native_pairing_question }
+    var native_pairing_waiting: String { languageCode.native_pairing_waiting }
+    var native_pairing_waitingShort: String { languageCode.native_pairing_waitingShort }
+    var native_pairing_dontMatch: String { languageCode.native_pairing_dontMatch }
+    var native_pairing_emojiMatch: String { languageCode.native_pairing_emojiMatch }
+    var native_pairing_connecting: String { languageCode.native_pairing_connecting }
+    var native_pairing_onlyIfMatch: String { languageCode.native_pairing_onlyIfMatch }
+    var native_pairing_couldNotPair: String { languageCode.native_pairing_couldNotPair }
+    var native_pipelines_readWrite: String { languageCode.native_pipelines_readWrite }
+    var native_pipelines_readOnly: String { languageCode.native_pipelines_readOnly }
+    var native_pipelines_startedByAgent: String { languageCode.native_pipelines_startedByAgent }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var profile_details: String {
+        switch self {
         case .en: "Details"
         case .ru: "Детали"
         case .pl: "Szczegóły"
@@ -21,9 +592,8 @@ public extension AppText {
         case .fr: "Détails"
         }
     }
-    /// profile.firstName: First Name
-    var profile_firstName: String {
-        switch languageCode {
+    @inline(never) var profile_firstName: String {
+        switch self {
         case .en: "First Name"
         case .ru: "Имя"
         case .pl: "Imię"
@@ -39,9 +609,8 @@ public extension AppText {
         case .fr: "Prénom"
         }
     }
-    /// profile.lastName: Last Name
-    var profile_lastName: String {
-        switch languageCode {
+    @inline(never) var profile_lastName: String {
+        switch self {
         case .en: "Last Name"
         case .ru: "Фамилия"
         case .pl: "Nazwisko"
@@ -57,9 +626,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// profile.status: Status
-    var profile_status: String {
-        switch languageCode {
+    @inline(never) var profile_status: String {
+        switch self {
         case .en: "Status"
         case .ru: "Статус"
         case .pl: "Status"
@@ -75,9 +643,8 @@ public extension AppText {
         case .fr: "Statut"
         }
     }
-    /// profile.userProfile: User Profile
-    var profile_userProfile: String {
-        switch languageCode {
+    @inline(never) var profile_userProfile: String {
+        switch self {
         case .en: "User Profile"
         case .ru: "Профиль пользователя"
         case .pl: "Profil użytkownika"
@@ -93,9 +660,8 @@ public extension AppText {
         case .fr: "Profil"
         }
     }
-    /// profile.username: Username
-    var profile_username: String {
-        switch languageCode {
+    @inline(never) var profile_username: String {
+        switch self {
         case .en: "Username"
         case .ru: "Имя пользователя"
         case .pl: "Nazwa użytkownika"
@@ -111,9 +677,8 @@ public extension AppText {
         case .fr: "Nom d’utilisateur"
         }
     }
-    /// native.preview.open: Open preview
-    var native_preview_open: String {
-        switch languageCode {
+    @inline(never) var native_preview_open: String {
+        switch self {
         case .en: "Open preview"
         case .ru: "Открыть предпросмотр"
         case .pl: "Otwórz podgląd"
@@ -129,9 +694,8 @@ public extension AppText {
         case .fr: "Ouvrir l’aperçu"
         }
     }
-    /// native.preview.failed: Couldn’t open preview
-    var native_preview_failed: String {
-        switch languageCode {
+    @inline(never) var native_preview_failed: String {
+        switch self {
         case .en: "Couldn’t open preview"
         case .ru: "Не удалось открыть предпросмотр"
         case .pl: "Nie udało się otworzyć podglądu"
@@ -147,9 +711,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir l’aperçu"
         }
     }
-    /// native.preview.offline: The computer is offline. Try again when it reconnects.
-    var native_preview_offline: String {
-        switch languageCode {
+    @inline(never) var native_preview_offline: String {
+        switch self {
         case .en: "The computer is offline. Try again when it reconnects."
         case .ru: "Компьютер не в сети. Повторите попытку, когда он подключится."
         case .pl: "Komputer jest offline. Spróbuj ponownie, gdy się połączy."
@@ -165,9 +728,8 @@ public extension AppText {
         case .fr: "L’ordinateur est hors ligne. Réessayez dès qu’il se reconnecte."
         }
     }
-    /// native.preview.upgrade: Update the computer’s software to open previews.
-    var native_preview_upgrade: String {
-        switch languageCode {
+    @inline(never) var native_preview_upgrade: String {
+        switch self {
         case .en: "Update the computer’s software to open previews."
         case .ru: "Обновите ПО на компьютере, чтобы открывать предпросмотр."
         case .pl: "Zaktualizuj oprogramowanie komputera, aby otwierać podglądy."
@@ -183,9 +745,8 @@ public extension AppText {
         case .fr: "Mettez à jour le logiciel de l’ordinateur pour ouvrir les aperçus."
         }
     }
-    /// native.preview.noCompute: This conversation has no computer attached.
-    var native_preview_noCompute: String {
-        switch languageCode {
+    @inline(never) var native_preview_noCompute: String {
+        switch self {
         case .en: "This conversation has no computer attached."
         case .ru: "К этому чату не подключён компьютер."
         case .pl: "Do tej rozmowy nie przypisano komputera."
@@ -201,9 +762,8 @@ public extension AppText {
         case .fr: "Aucun ordinateur n’est associé à cette conversation."
         }
     }
-    /// native.preview.unavailable: The preview is unavailable. Try again or ask the agent for a new preview.
-    var native_preview_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_preview_unavailable: String {
+        switch self {
         case .en: "The preview is unavailable. Try again or ask the agent for a new preview."
         case .ru: "Предпросмотр недоступен. Повторите попытку или попросите агента создать новый."
         case .pl: "Podgląd jest niedostępny. Spróbuj ponownie lub poproś agenta o nowy podgląd."
@@ -219,9 +779,8 @@ public extension AppText {
         case .fr: "L’aperçu est indisponible. Réessayez ou demandez un nouvel aperçu à l’agent."
         }
     }
-    /// native.privateTasks.toggle: Private
-    var native_privateTasks_toggle: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_toggle: String {
+        switch self {
         case .en: "Private"
         case .ru: "Приватно"
         case .pl: "Prywatny"
@@ -237,9 +796,8 @@ public extension AppText {
         case .fr: "Privé"
         }
     }
-    /// native.privateTasks.title: Create a private thread
-    var native_privateTasks_title: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_title: String {
+        switch self {
         case .en: "Create a private thread"
         case .ru: "Создать приватную ветку"
         case .pl: "Utwórz prywatny wątek"
@@ -255,9 +813,8 @@ public extension AppText {
         case .fr: "Créer un fil privé"
         }
     }
-    /// native.privateTasks.lede: Only you can read it. It stays out of memory, and you can set it to delete itself.
-    var native_privateTasks_lede: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_lede: String {
+        switch self {
         case .en: "Only you can read it. It stays out of memory, and you can set it to delete itself."
         case .ru: "Читать её можете только вы. Она не попадает в память, и её можно настроить на самоудаление."
         case .pl: "Tylko Ty możesz go czytać. Nie trafia do pamięci i możesz ustawić jego samousunięcie."
@@ -273,9 +830,8 @@ public extension AppText {
         case .fr: "Personne d’autre que vous ne peut le lire. Il reste en dehors de la mémoire, et vous pouvez le programmer pour qu’il se supprime tout seul."
         }
     }
-    /// native.privateTasks.selfDestruct: Self-destruct
-    var native_privateTasks_selfDestruct: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_selfDestruct: String {
+        switch self {
         case .en: "Self-destruct"
         case .ru: "Самоудаление"
         case .pl: "Samousunięcie"
@@ -291,9 +847,8 @@ public extension AppText {
         case .fr: "Autodestruction"
         }
     }
-    /// native.privateTasks.off: Off
-    var native_privateTasks_off: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_off: String {
+        switch self {
         case .en: "Off"
         case .ru: "Выкл."
         case .pl: "Wył."
@@ -309,9 +864,8 @@ public extension AppText {
         case .fr: "Désactivée"
         }
     }
-    /// native.privateTasks.hour: 1 hour
-    var native_privateTasks_hour: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_hour: String {
+        switch self {
         case .en: "1 hour"
         case .ru: "1 час"
         case .pl: "1 godzina"
@@ -327,9 +881,8 @@ public extension AppText {
         case .fr: "1 heure"
         }
     }
-    /// native.privateTasks.day: 1 day
-    var native_privateTasks_day: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_day: String {
+        switch self {
         case .en: "1 day"
         case .ru: "1 день"
         case .pl: "1 dzień"
@@ -345,9 +898,8 @@ public extension AppText {
         case .fr: "1 jour"
         }
     }
-    /// native.privateTasks.week: 7 days
-    var native_privateTasks_week: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_week: String {
+        switch self {
         case .en: "7 days"
         case .ru: "7 дней"
         case .pl: "7 dni"
@@ -363,9 +915,8 @@ public extension AppText {
         case .fr: "7 jours"
         }
     }
-    /// native.privateTasks.month: 30 days
-    var native_privateTasks_month: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_month: String {
+        switch self {
         case .en: "30 days"
         case .ru: "30 дней"
         case .pl: "30 dni"
@@ -381,9 +932,8 @@ public extension AppText {
         case .fr: "30 jours"
         }
     }
-    /// native.privateTasks.delete: Delete
-    var native_privateTasks_delete: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_delete: String {
+        switch self {
         case .en: "Delete"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -399,9 +949,8 @@ public extension AppText {
         case .fr: "Supprimer"
         }
     }
-    /// native.privateTasks.deleteTitle: Delete this thread?
-    var native_privateTasks_deleteTitle: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_deleteTitle: String {
+        switch self {
         case .en: "Delete this thread?"
         case .ru: "Удалить эту ветку?"
         case .pl: "Usunąć ten wątek?"
@@ -417,9 +966,8 @@ public extension AppText {
         case .fr: "Supprimer ce fil ?"
         }
     }
-    /// native.privateTasks.deleteMessage: It is deleted for good, with everything in it. This can’t be undone.
-    var native_privateTasks_deleteMessage: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_deleteMessage: String {
+        switch self {
         case .en: "It is deleted for good, with everything in it. This can’t be undone."
         case .ru: "Она будет удалена навсегда со всем содержимым. Это нельзя отменить."
         case .pl: "Zostanie usunięty na zawsze wraz z całą zawartością. Tego nie można cofnąć."
@@ -435,9 +983,8 @@ public extension AppText {
         case .fr: "Il est supprimé définitivement, avec tout son contenu. Cette action est irréversible."
         }
     }
-    /// native.privateTasks.deleteFailed: Couldn’t delete this thread
-    var native_privateTasks_deleteFailed: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_deleteFailed: String {
+        switch self {
         case .en: "Couldn’t delete this thread"
         case .ru: "Не удалось удалить ветку"
         case .pl: "Nie udało się usunąć wątku"
@@ -453,9 +1000,8 @@ public extension AppText {
         case .fr: "Impossible de supprimer ce fil"
         }
     }
-    /// native.privateTasks.changeFailed: Couldn’t change this thread
-    var native_privateTasks_changeFailed: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_changeFailed: String {
+        switch self {
         case .en: "Couldn’t change this thread"
         case .ru: "Не удалось изменить ветку"
         case .pl: "Nie udało się zmienić wątku"
@@ -471,9 +1017,8 @@ public extension AppText {
         case .fr: "Impossible de modifier ce fil"
         }
     }
-    /// native.privateTasks.shared: Shared
-    var native_privateTasks_shared: String {
-        switch languageCode {
+    @inline(never) var native_privateTasks_shared: String {
+        switch self {
         case .en: "Shared"
         case .ru: "Общая"
         case .pl: "Wspólny"
@@ -489,10 +1034,8 @@ public extension AppText {
         case .fr: "Partagé"
         }
     }
-    /// native.phonePairing.title: Confirm on your computer
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_title: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_title: String {
+        switch self {
         case .en: "Confirm on your computer"
         case .ru: "Подтвердите на компьютере"
         case .pl: "Potwierdź na komputerze"
@@ -508,10 +1051,8 @@ public extension AppText {
         case .fr: "Confirmez sur votre ordinateur"
         }
     }
-    /// native.phonePairing.body: Check that your computer shows the same four emoji, then confirm there.
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_body: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_body: String {
+        switch self {
         case .en: "Check that your computer shows the same four emoji, then confirm there."
         case .ru: "Убедитесь, что на компьютере показаны те же четыре эмодзи, и подтвердите там."
         case .pl: "Sprawdź, czy komputer pokazuje te same cztery emoji, a następnie potwierdź tam."
@@ -527,10 +1068,8 @@ public extension AppText {
         case .fr: "Vérifiez que votre ordinateur affiche les quatre mêmes émojis, puis confirmez sur l’ordinateur."
         }
     }
-    /// native.phonePairing.opening: Opening Happy…
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_opening: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_opening: String {
+        switch self {
         case .en: "Opening Happy…"
         case .ru: "Открываем Happy…"
         case .pl: "Otwieranie Happy…"
@@ -546,10 +1085,8 @@ public extension AppText {
         case .fr: "Ouverture de Happy…"
         }
     }
-    /// native.phonePairing.cancel: Cancel
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_cancel: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -565,10 +1102,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.phonePairing.close: Close
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_close: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -584,10 +1119,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.phonePairing.emojiLabel: Verification emoji:
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_emojiLabel: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_emojiLabel: String {
+        switch self {
         case .en: "Verification emoji: "
         case .ru: "Проверочные эмодзи: "
         case .pl: "Emoji weryfikacyjne: "
@@ -603,10 +1136,8 @@ public extension AppText {
         case .fr: "Émojis de vérification : "
         }
     }
-    /// native.phonePairing.failedTitle: Couldn’t sign in
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failedTitle: String {
+        switch self {
         case .en: "Couldn’t sign in"
         case .ru: "Не удалось войти"
         case .pl: "Nie udało się zalogować"
@@ -622,10 +1153,8 @@ public extension AppText {
         case .fr: "Connexion impossible"
         }
     }
-    /// native.phonePairing.saveFailed: This code was already used. Check your connection, show a new QR code on your computer, then scan it and confirm again.
-    /// - Note: Signing in from Happy Desktop's code (`PhonePairingViewController`). English only, as the first screen's are.
-    var native_phonePairing_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_saveFailed: String {
+        switch self {
         case .en: "This code was already used. Check your connection, show a new QR code on your computer, then scan it and confirm again."
         case .ru: "Этот код уже использован. Проверьте подключение, покажите на компьютере новый QR-код, отсканируйте его и подтвердите снова."
         case .pl: "Ten kod został już użyty. Sprawdź połączenie, wyświetl nowy kod QR na komputerze, zeskanuj go i potwierdź ponownie."
@@ -641,9 +1170,8 @@ public extension AppText {
         case .fr: "Ce code a déjà été utilisé. Vérifiez votre connexion, affichez un nouveau code QR sur votre ordinateur, puis scannez-le et confirmez de nouveau."
         }
     }
-    /// native.phonePairing.openFailedTitle: Couldn’t open the server
-    var native_phonePairing_openFailedTitle: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_openFailedTitle: String {
+        switch self {
         case .en: "Couldn’t open the server"
         case .ru: "Не удалось открыть сервер"
         case .pl: "Nie udało się otworzyć serwera"
@@ -659,9 +1187,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir le serveur"
         }
     }
-    /// native.phonePairing.openFailed: Your server is saved on this phone. Close this screen and open the server from your accounts. You don’t need to scan again.
-    var native_phonePairing_openFailed: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_openFailed: String {
+        switch self {
         case .en: "Your server is saved on this phone. Close this screen and open the server from your accounts. You don’t need to scan again."
         case .ru: "Ваш сервер сохранён на этом телефоне. Закройте этот экран и откройте сервер из списка аккаунтов. Сканировать заново не нужно."
         case .pl: "Twój serwer jest zapisany na tym telefonie. Zamknij ten ekran i otwórz serwer z listy kont. Nie musisz skanować ponownie."
@@ -677,9 +1204,8 @@ public extension AppText {
         case .fr: "Votre serveur est enregistré sur ce téléphone. Fermez cet écran et ouvrez le serveur depuis vos comptes. Inutile de scanner de nouveau."
         }
     }
-    /// native.phonePairing.failed.expired: The code expired. Show the QR code on your computer again and scan it.
-    var native_phonePairing_failed_expired: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_expired: String {
+        switch self {
         case .en: "The code expired. Show the QR code on your computer again and scan it."
         case .ru: "Срок действия кода истёк. Снова покажите QR-код на компьютере и отсканируйте его."
         case .pl: "Kod wygasł. Wyświetl kod QR na komputerze ponownie i zeskanuj go."
@@ -695,9 +1221,8 @@ public extension AppText {
         case .fr: "Le code a expiré. Affichez de nouveau le code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.phonePairing.failed.cancelled: It was cancelled on your computer. Show the QR code again to try once more.
-    var native_phonePairing_failed_cancelled: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_cancelled: String {
+        switch self {
         case .en: "It was cancelled on your computer. Show the QR code again to try once more."
         case .ru: "Вход отменён на компьютере. Снова покажите QR-код, чтобы попробовать ещё раз."
         case .pl: "Anulowano na komputerze. Wyświetl kod QR ponownie, aby spróbować jeszcze raz."
@@ -713,9 +1238,8 @@ public extension AppText {
         case .fr: "L’opération a été annulée sur votre ordinateur. Affichez de nouveau le code QR pour réessayer."
         }
     }
-    /// native.phonePairing.failed.claimed: Another phone scanned this code first. Show a new QR code on your computer.
-    var native_phonePairing_failed_claimed: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_claimed: String {
+        switch self {
         case .en: "Another phone scanned this code first. Show a new QR code on your computer."
         case .ru: "Этот код первым отсканировал другой телефон. Покажите на компьютере новый QR-код."
         case .pl: "Inny telefon zeskanował ten kod jako pierwszy. Wyświetl nowy kod QR na komputerze."
@@ -731,9 +1255,8 @@ public extension AppText {
         case .fr: "Un autre téléphone a scanné ce code en premier. Affichez un nouveau code QR sur votre ordinateur."
         }
     }
-    /// native.phonePairing.failed.forbidden: Your computer is no longer signed in. Sign in there again, then scan its new code.
-    var native_phonePairing_failed_forbidden: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_forbidden: String {
+        switch self {
         case .en: "Your computer is no longer signed in. Sign in there again, then scan its new code."
         case .ru: "Вход на вашем компьютере больше не выполнен. Войдите там снова, затем отсканируйте новый код."
         case .pl: "Komputer nie jest już zalogowany. Zaloguj się tam ponownie, a następnie zeskanuj nowy kod."
@@ -749,9 +1272,8 @@ public extension AppText {
         case .fr: "Votre ordinateur n’est plus connecté. Reconnectez-le, puis scannez son nouveau code."
         }
     }
-    /// native.phonePairing.failed.notFound: This code can’t be used anymore. Show the QR code on your computer again and scan it.
-    var native_phonePairing_failed_notFound: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_notFound: String {
+        switch self {
         case .en: "This code can’t be used anymore. Show the QR code on your computer again and scan it."
         case .ru: "Этот код больше нельзя использовать. Снова покажите QR-код на компьютере и отсканируйте его."
         case .pl: "Tego kodu nie można już użyć. Wyświetl kod QR na komputerze ponownie i zeskanuj go."
@@ -767,9 +1289,8 @@ public extension AppText {
         case .fr: "Ce code ne peut plus être utilisé. Affichez de nouveau le code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.phonePairing.failed.retry: Happy couldn’t connect. Check your internet connection and scan the code again.
-    var native_phonePairing_failed_retry: String {
-        switch languageCode {
+    @inline(never) var native_phonePairing_failed_retry: String {
+        switch self {
         case .en: "Happy couldn’t connect. Check your internet connection and scan the code again."
         case .ru: "Happy не удалось подключиться. Проверьте подключение к интернету и отсканируйте код ещё раз."
         case .pl: "Happy nie mogło się połączyć. Sprawdź połączenie z internetem i zeskanuj kod ponownie."
@@ -785,9 +1306,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu se connecter. Vérifiez votre connexion Internet et scannez de nouveau le code."
         }
     }
-    /// native.photoEditor.crop: Crop
-    var native_photoEditor_crop: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_crop: String {
+        switch self {
         case .en: "Crop"
         case .ru: "Обрезать"
         case .pl: "Przytnij"
@@ -803,9 +1323,8 @@ public extension AppText {
         case .fr: "Recadrer"
         }
     }
-    /// native.photoEditor.draw: Draw
-    var native_photoEditor_draw: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_draw: String {
+        switch self {
         case .en: "Draw"
         case .ru: "Рисовать"
         case .pl: "Rysuj"
@@ -821,9 +1340,8 @@ public extension AppText {
         case .fr: "Dessiner"
         }
     }
-    /// native.photoEditor.applied: Edited
-    var native_photoEditor_applied: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_applied: String {
+        switch self {
         case .en: "Edited"
         case .ru: "Изменено"
         case .pl: "Edytowano"
@@ -839,9 +1357,8 @@ public extension AppText {
         case .fr: "Modifié"
         }
     }
-    /// native.photoEditor.cancel: Cancel
-    var native_photoEditor_cancel: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -857,9 +1374,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.photoEditor.done: Done
-    var native_photoEditor_done: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -875,10 +1391,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.photoEditor.reset: Reset
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_reset: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_reset: String {
+        switch self {
         case .en: "Reset"
         case .ru: "Сбросить"
         case .pl: "Resetuj"
@@ -894,10 +1408,8 @@ public extension AppText {
         case .fr: "Réinitialiser"
         }
     }
-    /// native.photoEditor.rotate: Rotate
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_rotate: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_rotate: String {
+        switch self {
         case .en: "Rotate"
         case .ru: "Повернуть"
         case .pl: "Obróć"
@@ -913,10 +1425,8 @@ public extension AppText {
         case .fr: "Pivoter"
         }
     }
-    /// native.photoEditor.mirror: Mirror
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_mirror: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_mirror: String {
+        switch self {
         case .en: "Mirror"
         case .ru: "Отразить"
         case .pl: "Odbij"
@@ -932,10 +1442,8 @@ public extension AppText {
         case .fr: "Miroir"
         }
     }
-    /// native.photoEditor.aspect: Aspect Ratio
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_aspect: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_aspect: String {
+        switch self {
         case .en: "Aspect Ratio"
         case .ru: "Соотношение сторон"
         case .pl: "Proporcje"
@@ -951,10 +1459,8 @@ public extension AppText {
         case .fr: "Format"
         }
     }
-    /// native.photoEditor.original: Original
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_original: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_original: String {
+        switch self {
         case .en: "Original"
         case .ru: "Оригинал"
         case .pl: "Oryginał"
@@ -970,10 +1476,8 @@ public extension AppText {
         case .fr: "Original"
         }
     }
-    /// native.photoEditor.square: Square
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_square: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_square: String {
+        switch self {
         case .en: "Square"
         case .ru: "Квадрат"
         case .pl: "Kwadrat"
@@ -989,10 +1493,8 @@ public extension AppText {
         case .fr: "Carré"
         }
     }
-    /// native.photoEditor.discard: Discard Changes
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`).
-    var native_photoEditor_discard: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_discard: String {
+        switch self {
         case .en: "Discard Changes"
         case .ru: "Отменить изменения"
         case .pl: "Odrzuć zmiany"
@@ -1008,10 +1510,8 @@ public extension AppText {
         case .fr: "Abandonner les modifications"
         }
     }
-    /// native.photoEditor.undo: Undo
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`). The drawing's (`Paint_*`).
-    var native_photoEditor_undo: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_undo: String {
+        switch self {
         case .en: "Undo"
         case .ru: "Отменить"
         case .pl: "Cofnij"
@@ -1027,10 +1527,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.photoEditor.redo: Redo
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`). The drawing's (`Paint_*`).
-    var native_photoEditor_redo: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_redo: String {
+        switch self {
         case .en: "Redo"
         case .ru: "Повторить"
         case .pl: "Ponów"
@@ -1046,10 +1544,8 @@ public extension AppText {
         case .fr: "Rétablir"
         }
     }
-    /// native.photoEditor.clear: Clear
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`). The drawing's (`Paint_*`).
-    var native_photoEditor_clear: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_clear: String {
+        switch self {
         case .en: "Clear"
         case .ru: "Очистить"
         case .pl: "Wyczyść"
@@ -1065,10 +1561,8 @@ public extension AppText {
         case .fr: "Effacer"
         }
     }
-    /// native.photoEditor.clearAll: Clear All
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`). The drawing's (`Paint_*`).
-    var native_photoEditor_clearAll: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_clearAll: String {
+        switch self {
         case .en: "Clear All"
         case .ru: "Очистить всё"
         case .pl: "Wyczyść wszystko"
@@ -1084,10 +1578,8 @@ public extension AppText {
         case .fr: "Tout effacer"
         }
     }
-    /// native.photoEditor.zoomOut: Zoom Out
-    /// - Note: The crop's (`PhotoEditor.CropReset`, `CropAspectRatio*`). The drawing's (`Paint_*`).
-    var native_photoEditor_zoomOut: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_zoomOut: String {
+        switch self {
         case .en: "Zoom Out"
         case .ru: "Уменьшить"
         case .pl: "Pomniejsz"
@@ -1103,10 +1595,8 @@ public extension AppText {
         case .fr: "Zoom arrière"
         }
     }
-    /// native.photoEditor.size: Size
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_size: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_size: String {
+        switch self {
         case .en: "Size"
         case .ru: "Размер"
         case .pl: "Rozmiar"
@@ -1122,10 +1612,8 @@ public extension AppText {
         case .fr: "Taille"
         }
     }
-    /// native.photoEditor.color: Color
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_color: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_color: String {
+        switch self {
         case .en: "Color"
         case .ru: "Цвет"
         case .pl: "Kolor"
@@ -1141,10 +1629,8 @@ public extension AppText {
         case .fr: "Couleur"
         }
     }
-    /// native.photoEditor.tool: Pen
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool: String {
+        switch self {
         case .en: "Pen"
         case .ru: "Ручка"
         case .pl: "Pióro"
@@ -1160,10 +1646,8 @@ public extension AppText {
         case .fr: "Stylo"
         }
     }
-    /// native.photoEditor.tool_2: Arrow
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool_2: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool_2: String {
+        switch self {
         case .en: "Arrow"
         case .ru: "Стрелка"
         case .pl: "Strzałka"
@@ -1179,10 +1663,8 @@ public extension AppText {
         case .fr: "Flèche"
         }
     }
-    /// native.photoEditor.tool_3: Marker
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool_3: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool_3: String {
+        switch self {
         case .en: "Marker"
         case .ru: "Маркер"
         case .pl: "Zakreślacz"
@@ -1198,10 +1680,8 @@ public extension AppText {
         case .fr: "Surligneur"
         }
     }
-    /// native.photoEditor.tool_4: Neon
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool_4: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool_4: String {
+        switch self {
         case .en: "Neon"
         case .ru: "Неон"
         case .pl: "Neon"
@@ -1217,10 +1697,8 @@ public extension AppText {
         case .fr: "Néon"
         }
     }
-    /// native.photoEditor.tool_5: Blur
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool_5: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool_5: String {
+        switch self {
         case .en: "Blur"
         case .ru: "Размытие"
         case .pl: "Rozmycie"
@@ -1236,10 +1714,8 @@ public extension AppText {
         case .fr: "Flou"
         }
     }
-    /// native.photoEditor.tool_6: Eraser
-    /// - Note: The drawing's (`Paint_*`).
-    var native_photoEditor_tool_6: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_tool_6: String {
+        switch self {
         case .en: "Eraser"
         case .ru: "Ластик"
         case .pl: "Gumka"
@@ -1255,10 +1731,8 @@ public extension AppText {
         case .fr: "Gomme"
         }
     }
-    /// native.photoEditor.colors: Colors
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_colors: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_colors: String {
+        switch self {
         case .en: "Colors"
         case .ru: "Цвета"
         case .pl: "Kolory"
@@ -1274,10 +1748,8 @@ public extension AppText {
         case .fr: "Couleurs"
         }
     }
-    /// native.photoEditor.grid: Grid
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_grid: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_grid: String {
+        switch self {
         case .en: "Grid"
         case .ru: "Сетка"
         case .pl: "Siatka"
@@ -1293,10 +1765,8 @@ public extension AppText {
         case .fr: "Grille"
         }
     }
-    /// native.photoEditor.spectrum: Spectrum
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_spectrum: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_spectrum: String {
+        switch self {
         case .en: "Spectrum"
         case .ru: "Спектр"
         case .pl: "Spektrum"
@@ -1312,10 +1782,8 @@ public extension AppText {
         case .fr: "Spectre"
         }
     }
-    /// native.photoEditor.opacity: OPACITY
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_opacity: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_opacity: String {
+        switch self {
         case .en: "OPACITY"
         case .ru: "НЕПРОЗРАЧНОСТЬ"
         case .pl: "PRZEZROCZYSTOŚĆ"
@@ -1331,10 +1799,8 @@ public extension AppText {
         case .fr: "OPACITÉ"
         }
     }
-    /// native.photoEditor.eyedropper: Eyedropper
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_eyedropper: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_eyedropper: String {
+        switch self {
         case .en: "Eyedropper"
         case .ru: "Пипетка"
         case .pl: "Zakraplacz"
@@ -1350,10 +1816,8 @@ public extension AppText {
         case .fr: "Pipette"
         }
     }
-    /// native.photoEditor.close: Close
-    /// - Note: The colour sheet's (`Paint_Color*`).
-    var native_photoEditor_close: String {
-        switch languageCode {
+    @inline(never) var native_photoEditor_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -1369,9 +1833,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.pins.pin: Pin
-    var native_pins_pin: String {
-        switch languageCode {
+    @inline(never) var native_pins_pin: String {
+        switch self {
         case .en: "Pin"
         case .ru: "Закрепить"
         case .pl: "Przypnij"
@@ -1387,9 +1850,8 @@ public extension AppText {
         case .fr: "Épingler"
         }
     }
-    /// native.pins.unpin: Unpin
-    var native_pins_unpin: String {
-        switch languageCode {
+    @inline(never) var native_pins_unpin: String {
+        switch self {
         case .en: "Unpin"
         case .ru: "Открепить"
         case .pl: "Odepnij"
@@ -1405,9 +1867,8 @@ public extension AppText {
         case .fr: "Désépingler"
         }
     }
-    /// native.pins.collapsed: collapsed
-    var native_pins_collapsed: String {
-        switch languageCode {
+    @inline(never) var native_pins_collapsed: String {
+        switch self {
         case .en: "collapsed"
         case .ru: "свёрнуто"
         case .pl: "zwinięto"
@@ -1423,9 +1884,8 @@ public extension AppText {
         case .fr: "replié"
         }
     }
-    /// native.pins.expanded: expanded
-    var native_pins_expanded: String {
-        switch languageCode {
+    @inline(never) var native_pins_expanded: String {
+        switch self {
         case .en: "expanded"
         case .ru: "развёрнуто"
         case .pl: "rozwinięto"
@@ -1441,9 +1901,8 @@ public extension AppText {
         case .fr: "déplié"
         }
     }
-    /// native.pipelines.title: Pipelines
-    var native_pipelines_title: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_title: String {
+        switch self {
         case .en: "Pipelines"
         case .ru: "Пайплайны"
         case .pl: "Pipeline’y"
@@ -1459,9 +1918,8 @@ public extension AppText {
         case .fr: "Pipelines"
         }
     }
-    /// native.pipelines.runs: Runs
-    var native_pipelines_runs: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runs: String {
+        switch self {
         case .en: "Runs"
         case .ru: "Запуски"
         case .pl: "Przebiegi"
@@ -1477,9 +1935,8 @@ public extension AppText {
         case .fr: "Exécutions"
         }
     }
-    /// native.pipelines.loading: Loading pipelines…
-    var native_pipelines_loading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_loading: String {
+        switch self {
         case .en: "Loading pipelines…"
         case .ru: "Загрузка пайплайнов…"
         case .pl: "Wczytywanie pipeline’ów…"
@@ -1495,9 +1952,8 @@ public extension AppText {
         case .fr: "Chargement des pipelines…"
         }
     }
-    /// native.pipelines.empty: No pipelines yet. Agents create pipelines and run them. Ask an agent to set one up and it appears here.
-    var native_pipelines_empty: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_empty: String {
+        switch self {
         case .en: "No pipelines yet. Agents create pipelines and run them. Ask an agent to set one up and it appears here."
         case .ru: "Пайплайнов пока нет. Их создают и запускают агенты. Попросите агента настроить один, и он появится здесь."
         case .pl: "Nie ma jeszcze pipeline’ów. Agenci tworzą pipeline’y i je uruchamiają. Poproś agenta o utworzenie jednego, a pojawi się tutaj."
@@ -1513,9 +1969,8 @@ public extension AppText {
         case .fr: "Aucun pipeline pour l’instant. Les agents créent des pipelines et les exécutent. Demandez à un agent d’en configurer un et il apparaîtra ici."
         }
     }
-    /// native.pipelines.unavailable: Pipelines couldn’t be loaded.
-    var native_pipelines_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_unavailable: String {
+        switch self {
         case .en: "Pipelines couldn’t be loaded."
         case .ru: "Не удалось загрузить пайплайны."
         case .pl: "Nie udało się wczytać pipeline’ów."
@@ -1531,9 +1986,8 @@ public extension AppText {
         case .fr: "Impossible de charger les pipelines."
         }
     }
-    /// native.pipelines.outOfDate: Pipelines may be out of date.
-    var native_pipelines_outOfDate: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_outOfDate: String {
+        switch self {
         case .en: "Pipelines may be out of date."
         case .ru: "Пайплайны могут быть неактуальны."
         case .pl: "Pipeline’y mogą być nieaktualne."
@@ -1549,9 +2003,8 @@ public extension AppText {
         case .fr: "Les pipelines ne sont peut-être pas à jour."
         }
     }
-    /// native.pipelines.runsLoading: Reading the runs…
-    var native_pipelines_runsLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsLoading: String {
+        switch self {
         case .en: "Reading the runs…"
         case .ru: "Читаем запуски…"
         case .pl: "Odczytywanie przebiegów…"
@@ -1567,9 +2020,8 @@ public extension AppText {
         case .fr: "Lecture des exécutions…"
         }
     }
-    /// native.pipelines.runsEmpty: No runs yet. Agents allowed to start a pipeline run it with run_pipeline.
-    var native_pipelines_runsEmpty: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsEmpty: String {
+        switch self {
         case .en: "No runs yet. Agents allowed to start a pipeline run it with run_pipeline."
         case .ru: "Запусков пока нет. Агенты, которым разрешено запускать пайплайн, делают это через run_pipeline."
         case .pl: "Brak przebiegów. Agenci, którzy mogą uruchamiać pipeline, robią to przez run_pipeline."
@@ -1585,9 +2037,8 @@ public extension AppText {
         case .fr: "Aucune exécution pour l’instant. Les agents autorisés à lancer un pipeline l’exécutent avec run_pipeline."
         }
     }
-    /// native.pipelines.runsUnlisted: This server lists runs on each pipeline’s own page.
-    var native_pipelines_runsUnlisted: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsUnlisted: String {
+        switch self {
         case .en: "This server lists runs on each pipeline’s own page."
         case .ru: "Этот сервер показывает запуски на странице каждого пайплайна."
         case .pl: "Ten serwer wyświetla przebiegi na stronie każdego pipeline’u."
@@ -1603,9 +2054,8 @@ public extension AppText {
         case .fr: "Ce serveur liste les exécutions sur la page de chaque pipeline."
         }
     }
-    /// native.pipelines.runsOutOfDate: Runs may be out of date.
-    var native_pipelines_runsOutOfDate: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsOutOfDate: String {
+        switch self {
         case .en: "Runs may be out of date."
         case .ru: "Запуски могут быть неактуальны."
         case .pl: "Przebiegi mogą być nieaktualne."
@@ -1621,9 +2071,8 @@ public extension AppText {
         case .fr: "Les exécutions ne sont peut-être pas à jour."
         }
     }
-    /// native.pipelines.runsLoadingMore: Loading older runs…
-    var native_pipelines_runsLoadingMore: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsLoadingMore: String {
+        switch self {
         case .en: "Loading older runs…"
         case .ru: "Загрузка более старых запусков…"
         case .pl: "Wczytywanie starszych przebiegów…"
@@ -1639,9 +2088,8 @@ public extension AppText {
         case .fr: "Chargement des exécutions plus anciennes…"
         }
     }
-    /// native.pipelines.neverRun: Never run
-    var native_pipelines_neverRun: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_neverRun: String {
+        switch self {
         case .en: "Never run"
         case .ru: "Не запускался"
         case .pl: "Nigdy nie uruchamiano"
@@ -1657,9 +2105,8 @@ public extension AppText {
         case .fr: "Jamais exécuté"
         }
     }
-    /// native.pipelines.disabled: Disabled
-    var native_pipelines_disabled: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_disabled: String {
+        switch self {
         case .en: "Disabled"
         case .ru: "Отключён"
         case .pl: "Wyłączony"
@@ -1675,9 +2122,8 @@ public extension AppText {
         case .fr: "Désactivé"
         }
     }
-    /// native.pipelines.archived: Archived
-    var native_pipelines_archived: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_archived: String {
+        switch self {
         case .en: "Archived"
         case .ru: "В архиве"
         case .pl: "Zarchiwizowany"
@@ -1693,9 +2139,8 @@ public extension AppText {
         case .fr: "Archivé"
         }
     }
-    /// native.pipelines.state.queued: Queued
-    var native_pipelines_state_queued: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_queued: String {
+        switch self {
         case .en: "Queued"
         case .ru: "В очереди"
         case .pl: "W kolejce"
@@ -1711,9 +2156,8 @@ public extension AppText {
         case .fr: "En file d’attente"
         }
     }
-    /// native.pipelines.state.running: Running
-    var native_pipelines_state_running: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_running: String {
+        switch self {
         case .en: "Running"
         case .ru: "Выполняется"
         case .pl: "Działa"
@@ -1729,9 +2173,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.pipelines.state.succeeded: Succeeded
-    var native_pipelines_state_succeeded: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_succeeded: String {
+        switch self {
         case .en: "Succeeded"
         case .ru: "Успешно"
         case .pl: "Sukces"
@@ -1747,9 +2190,8 @@ public extension AppText {
         case .fr: "Réussie"
         }
     }
-    /// native.pipelines.state.failed: Failed
-    var native_pipelines_state_failed: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_failed: String {
+        switch self {
         case .en: "Failed"
         case .ru: "С ошибкой"
         case .pl: "Błąd"
@@ -1765,9 +2207,8 @@ public extension AppText {
         case .fr: "Échouée"
         }
     }
-    /// native.pipelines.state.aborted: Aborted
-    var native_pipelines_state_aborted: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_aborted: String {
+        switch self {
         case .en: "Aborted"
         case .ru: "Прервано"
         case .pl: "Przerwany"
@@ -1783,9 +2224,8 @@ public extension AppText {
         case .fr: "Abandonnée"
         }
     }
-    /// native.pipelines.state.superseded: Superseded
-    var native_pipelines_state_superseded: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_state_superseded: String {
+        switch self {
         case .en: "Superseded"
         case .ru: "Заменено"
         case .pl: "Zastąpiony"
@@ -1801,10 +2241,8 @@ public extension AppText {
         case .fr: "Remplacée"
         }
     }
-    /// native.pipelines.lastRun.queued: Run queued
-    /// - Note: How a pipeline's newest run stands, on its row.
-    var native_pipelines_lastRun_queued: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_lastRun_queued: String {
+        switch self {
         case .en: "Run queued"
         case .ru: "Запуск в очереди"
         case .pl: "Przebieg w kolejce"
@@ -1820,10 +2258,8 @@ public extension AppText {
         case .fr: "Exécution en file d’attente"
         }
     }
-    /// native.pipelines.lastRun.running: Running now
-    /// - Note: How a pipeline's newest run stands, on its row.
-    var native_pipelines_lastRun_running: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_lastRun_running: String {
+        switch self {
         case .en: "Running now"
         case .ru: "Выполняется"
         case .pl: "Działa teraz"
@@ -1839,10 +2275,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.pipelines.startedBy_2: Child run
-    /// - Note: Who started a run: an agent, or for a child the run and node it came from. `parent` names the parent's pipeline when that run is listed.
-    var native_pipelines_startedBy_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedBy_2: String {
+        switch self {
         case .en: "Child run"
         case .ru: "Дочерний запуск"
         case .pl: "Przebieg podrzędny"
@@ -1858,10 +2292,8 @@ public extension AppText {
         case .fr: "Exécution enfant"
         }
     }
-    /// native.pipelines.startedBy_4: Started by someone unknown
-    /// - Note: Who started a run: an agent, or for a child the run and node it came from. `parent` names the parent's pipeline when that run is listed.
-    var native_pipelines_startedBy_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedBy_4: String {
+        switch self {
         case .en: "Started by someone unknown"
         case .ru: "Инициатор неизвестен"
         case .pl: "Uruchomiony przez nieznaną osobę"
@@ -1877,10 +2309,8 @@ public extension AppText {
         case .fr: "Lancée par une personne inconnue"
         }
     }
-    /// native.pipelines.startedBy_5: Child run
-    /// - Note: Who started a run: an agent, or for a child the run and node it came from. `parent` names the parent's pipeline when that run is listed.
-    var native_pipelines_startedBy_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedBy_5: String {
+        switch self {
         case .en: "Child run"
         case .ru: "Дочерний запуск"
         case .pl: "Przebieg podrzędny"
@@ -1896,10 +2326,8 @@ public extension AppText {
         case .fr: "Exécution enfant"
         }
     }
-    /// native.pipelines.minutes_2: now
-    /// - Note: When, at a glance: `now`, `5m`, `3h`, a weekday within the week, then the day and month (desktop's `localAgoTime`).
-    var native_pipelines_minutes_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_minutes_2: String {
+        switch self {
         case .en: "now"
         case .ru: "сейчас"
         case .pl: "teraz"
@@ -1915,9 +2343,8 @@ public extension AppText {
         case .fr: "à l’instant"
         }
     }
-    /// native.pipelines.run: Run
-    var native_pipelines_run: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_run: String {
+        switch self {
         case .en: "Run"
         case .ru: "Запуск"
         case .pl: "Przebieg"
@@ -1933,9 +2360,8 @@ public extension AppText {
         case .fr: "Exécution"
         }
     }
-    /// native.pipelines.runLoading: Loading run…
-    var native_pipelines_runLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runLoading: String {
+        switch self {
         case .en: "Loading run…"
         case .ru: "Загрузка запуска…"
         case .pl: "Wczytywanie przebiegu…"
@@ -1951,9 +2377,8 @@ public extension AppText {
         case .fr: "Chargement de l’exécution…"
         }
     }
-    /// native.pipelines.runMissing: This server has no such run.
-    var native_pipelines_runMissing: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runMissing: String {
+        switch self {
         case .en: "This server has no such run."
         case .ru: "На этом сервере нет такого запуска."
         case .pl: "Ten serwer nie ma takiego przebiegu."
@@ -1969,9 +2394,8 @@ public extension AppText {
         case .fr: "Cette exécution est introuvable sur ce serveur."
         }
     }
-    /// native.pipelines.runUnreadable: This run couldn’t be read.
-    var native_pipelines_runUnreadable: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runUnreadable: String {
+        switch self {
         case .en: "This run couldn’t be read."
         case .ru: "Не удалось прочитать этот запуск."
         case .pl: "Nie udało się odczytać tego przebiegu."
@@ -1987,9 +2411,8 @@ public extension AppText {
         case .fr: "Impossible de lire cette exécution."
         }
     }
-    /// native.pipelines.runOutOfDate: This run may be out of date.
-    var native_pipelines_runOutOfDate: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runOutOfDate: String {
+        switch self {
         case .en: "This run may be out of date."
         case .ru: "Этот запуск может быть неактуален."
         case .pl: "Ten przebieg może być nieaktualny."
@@ -2005,9 +2428,8 @@ public extension AppText {
         case .fr: "Cette exécution n’est peut-être pas à jour."
         }
     }
-    /// native.pipelines.graphUnavailable: The version this run pinned couldn’t be read, so its nodes are listed by name.
-    var native_pipelines_graphUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_graphUnavailable: String {
+        switch self {
         case .en: "The version this run pinned couldn’t be read, so its nodes are listed by name."
         case .ru: "Не удалось прочитать версию, закреплённую за этим запуском, поэтому узлы перечислены по именам."
         case .pl: "Nie udało się odczytać wersji przypiętej do tego przebiegu, więc jego węzły są wymienione po nazwach."
@@ -2023,9 +2445,8 @@ public extension AppText {
         case .fr: "Impossible de lire la version épinglée par cette exécution ; ses nœuds sont donc listés par nom."
         }
     }
-    /// native.pipelines.aborting: Aborting…
-    var native_pipelines_aborting: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_aborting: String {
+        switch self {
         case .en: "Aborting…"
         case .ru: "Прерываем…"
         case .pl: "Przerywanie…"
@@ -2041,9 +2462,8 @@ public extension AppText {
         case .fr: "Abandon en cours…"
         }
     }
-    /// native.pipelines.abortTitle: Abort this run?
-    var native_pipelines_abortTitle: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_abortTitle: String {
+        switch self {
         case .en: "Abort this run?"
         case .ru: "Прервать этот запуск?"
         case .pl: "Przerwać ten przebieg?"
@@ -2059,9 +2479,8 @@ public extension AppText {
         case .fr: "Abandonner cette exécution ?"
         }
     }
-    /// native.pipelines.abortMessage: Its waiting and working nodes stop, and child runs nothing else waits for are aborted with it. This can’t be undone.
-    var native_pipelines_abortMessage: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_abortMessage: String {
+        switch self {
         case .en: "Its waiting and working nodes stop, and child runs nothing else waits for are aborted with it. This can’t be undone."
         case .ru: "Ожидающие и работающие узлы остановятся, а дочерние запуски, которых больше никто не ждёт, будут прерваны вместе с ним. Это нельзя отменить."
         case .pl: "Jego oczekujące i działające węzły zostaną zatrzymane, a przebiegi podrzędne, na które nic innego nie czeka, zostaną przerwane razem z nim. Tego nie można cofnąć."
@@ -2077,9 +2496,8 @@ public extension AppText {
         case .fr: "Ses nœuds en attente et en cours s’arrêtent, et les exécutions enfants dont rien d’autre n’attend le résultat sont abandonnées avec elle. Cette action est irréversible."
         }
     }
-    /// native.pipelines.abortConfirm: Abort Run
-    var native_pipelines_abortConfirm: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_abortConfirm: String {
+        switch self {
         case .en: "Abort Run"
         case .ru: "Прервать запуск"
         case .pl: "Przerwij przebieg"
@@ -2095,9 +2513,8 @@ public extension AppText {
         case .fr: "Abandonner l’exécution"
         }
     }
-    /// native.pipelines.abortFailed: The run wasn’t aborted.
-    var native_pipelines_abortFailed: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_abortFailed: String {
+        switch self {
         case .en: "The run wasn’t aborted. "
         case .ru: "Запуск не прерван. "
         case .pl: "Nie przerwano przebiegu. "
@@ -2113,9 +2530,8 @@ public extension AppText {
         case .fr: "L’exécution n’a pas été abandonnée. "
         }
     }
-    /// native.pipelines.abortFailed_2: Happy couldn’t connect. Check your internet connection.
-    var native_pipelines_abortFailed_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_abortFailed_2: String {
+        switch self {
         case .en: "Happy couldn’t connect. Check your internet connection."
         case .ru: "Happy не удалось подключиться. Проверьте подключение к интернету."
         case .pl: "Happy nie mogło się połączyć. Sprawdź połączenie z internetem."
@@ -2131,9 +2547,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu se connecter. Vérifiez votre connexion Internet."
         }
     }
-    /// native.pipelines.startedByLabel: Started by
-    var native_pipelines_startedByLabel: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedByLabel: String {
+        switch self {
         case .en: "Started by"
         case .ru: "Запустил"
         case .pl: "Uruchomiony przez"
@@ -2149,9 +2564,8 @@ public extension AppText {
         case .fr: "Lancée par"
         }
     }
-    /// native.pipelines.group: Group
-    var native_pipelines_group: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_group: String {
+        switch self {
         case .en: "Group"
         case .ru: "Группа"
         case .pl: "Grupa"
@@ -2167,9 +2581,8 @@ public extension AppText {
         case .fr: "Groupe"
         }
     }
-    /// native.pipelines.queuedAt: Queued
-    var native_pipelines_queuedAt: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_queuedAt: String {
+        switch self {
         case .en: "Queued"
         case .ru: "В очереди"
         case .pl: "W kolejce od"
@@ -2185,9 +2598,8 @@ public extension AppText {
         case .fr: "Mise en file d’attente"
         }
     }
-    /// native.pipelines.startedAt: Started
-    var native_pipelines_startedAt: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedAt: String {
+        switch self {
         case .en: "Started"
         case .ru: "Начат"
         case .pl: "Rozpoczęto"
@@ -2203,9 +2615,8 @@ public extension AppText {
         case .fr: "Démarrage"
         }
     }
-    /// native.pipelines.endedAt: Ended
-    var native_pipelines_endedAt: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_endedAt: String {
+        switch self {
         case .en: "Ended"
         case .ru: "Завершён"
         case .pl: "Zakończono"
@@ -2221,9 +2632,8 @@ public extension AppText {
         case .fr: "Fin"
         }
     }
-    /// native.pipelines.nodes: Nodes
-    var native_pipelines_nodes: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodes: String {
+        switch self {
         case .en: "Nodes"
         case .ru: "Узлы"
         case .pl: "Węzły"
@@ -2239,9 +2649,8 @@ public extension AppText {
         case .fr: "Nœuds"
         }
     }
-    /// native.pipelines.node: Node
-    var native_pipelines_node: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_node: String {
+        switch self {
         case .en: "Node"
         case .ru: "Узел"
         case .pl: "Węzeł"
@@ -2257,9 +2666,8 @@ public extension AppText {
         case .fr: "Nœud"
         }
     }
-    /// native.pipelines.nodeMissing: This run has no such node.
-    var native_pipelines_nodeMissing: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeMissing: String {
+        switch self {
         case .en: "This run has no such node."
         case .ru: "В этом запуске нет такого узла."
         case .pl: "Ten przebieg nie ma takiego węzła."
@@ -2275,9 +2683,8 @@ public extension AppText {
         case .fr: "Ce nœud est introuvable dans cette exécution."
         }
     }
-    /// native.pipelines.agent: Agent
-    var native_pipelines_agent: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_agent: String {
+        switch self {
         case .en: "Agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -2293,9 +2700,8 @@ public extension AppText {
         case .fr: "Agent"
         }
     }
-    /// native.pipelines.pipeline: Pipeline
-    var native_pipelines_pipeline: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_pipeline: String {
+        switch self {
         case .en: "Pipeline"
         case .ru: "Пайплайн"
         case .pl: "Pipeline"
@@ -2311,9 +2717,8 @@ public extension AppText {
         case .fr: "Pipeline"
         }
     }
-    /// native.pipelines.parentRun: Parent run
-    var native_pipelines_parentRun: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_parentRun: String {
+        switch self {
         case .en: "Parent run"
         case .ru: "Родительский запуск"
         case .pl: "Przebieg nadrzędny"
@@ -2329,9 +2734,8 @@ public extension AppText {
         case .fr: "Exécution parente"
         }
     }
-    /// native.pipelines.childRuns: Child runs
-    var native_pipelines_childRuns: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_childRuns: String {
+        switch self {
         case .en: "Child runs"
         case .ru: "Дочерние запуски"
         case .pl: "Przebiegi podrzędne"
@@ -2347,9 +2751,8 @@ public extension AppText {
         case .fr: "Exécutions enfants"
         }
     }
-    /// native.pipelines.childRun: Child run
-    var native_pipelines_childRun: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_childRun: String {
+        switch self {
         case .en: "Child run"
         case .ru: "Дочерний запуск"
         case .pl: "Przebieg podrzędny"
@@ -2365,9 +2768,8 @@ public extension AppText {
         case .fr: "Exécution enfant"
         }
     }
-    /// native.pipelines.input: Input
-    var native_pipelines_input: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_input: String {
+        switch self {
         case .en: "Input"
         case .ru: "Входные данные"
         case .pl: "Dane wejściowe"
@@ -2383,9 +2785,8 @@ public extension AppText {
         case .fr: "Entrée"
         }
     }
-    /// native.pipelines.output: Output
-    var native_pipelines_output: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_output: String {
+        switch self {
         case .en: "Output"
         case .ru: "Выходные данные"
         case .pl: "Dane wyjściowe"
@@ -2401,9 +2802,8 @@ public extension AppText {
         case .fr: "Sortie"
         }
     }
-    /// native.pipelines.result: Result
-    var native_pipelines_result: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_result: String {
+        switch self {
         case .en: "Result"
         case .ru: "Результат"
         case .pl: "Wynik"
@@ -2419,9 +2819,8 @@ public extension AppText {
         case .fr: "Résultat"
         }
     }
-    /// native.pipelines.failure: Failure
-    var native_pipelines_failure: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failure: String {
+        switch self {
         case .en: "Failure"
         case .ru: "Ошибка"
         case .pl: "Błąd"
@@ -2437,9 +2836,8 @@ public extension AppText {
         case .fr: "Échec"
         }
     }
-    /// native.pipelines.noMessage: No message.
-    var native_pipelines_noMessage: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_noMessage: String {
+        switch self {
         case .en: "No message."
         case .ru: "Сообщения нет."
         case .pl: "Brak wiadomości."
@@ -2455,9 +2853,8 @@ public extension AppText {
         case .fr: "Aucun message."
         }
     }
-    /// native.pipelines.usage: Usage
-    var native_pipelines_usage: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_usage: String {
+        switch self {
         case .en: "Usage"
         case .ru: "Использование"
         case .pl: "Użycie"
@@ -2473,9 +2870,8 @@ public extension AppText {
         case .fr: "Utilisation"
         }
     }
-    /// native.pipelines.cached: Cached
-    var native_pipelines_cached: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_cached: String {
+        switch self {
         case .en: "Cached"
         case .ru: "В кеше"
         case .pl: "W pamięci podręcznej"
@@ -2491,9 +2887,8 @@ public extension AppText {
         case .fr: "En cache"
         }
     }
-    /// native.pipelines.reasoning: Reasoning
-    var native_pipelines_reasoning: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_reasoning: String {
+        switch self {
         case .en: "Reasoning"
         case .ru: "Рассуждение"
         case .pl: "Rozumowanie"
@@ -2509,9 +2904,8 @@ public extension AppText {
         case .fr: "Raisonnement"
         }
     }
-    /// native.pipelines.notPriced: Not priced
-    var native_pipelines_notPriced: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_notPriced: String {
+        switch self {
         case .en: "Not priced"
         case .ru: "Без цены"
         case .pl: "Bez wyceny"
@@ -2527,9 +2921,8 @@ public extension AppText {
         case .fr: "Non tarifé"
         }
     }
-    /// native.pipelines.noInference: No inference yet.
-    var native_pipelines_noInference: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_noInference: String {
+        switch self {
         case .en: "No inference yet."
         case .ru: "Запросов к модели пока не было."
         case .pl: "Brak jeszcze wnioskowania."
@@ -2545,9 +2938,8 @@ public extension AppText {
         case .fr: "Aucune inférence pour l’instant."
         }
     }
-    /// native.pipelines.computers: Computers
-    var native_pipelines_computers: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_computers: String {
+        switch self {
         case .en: "Computers"
         case .ru: "Компьютеры"
         case .pl: "Komputery"
@@ -2563,9 +2955,8 @@ public extension AppText {
         case .fr: "Ordinateurs"
         }
     }
-    /// native.pipelines.log: Log
-    var native_pipelines_log: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_log: String {
+        switch self {
         case .en: "Log"
         case .ru: "Журнал"
         case .pl: "Log"
@@ -2581,9 +2972,8 @@ public extension AppText {
         case .fr: "Journal"
         }
     }
-    /// native.pipelines.logLive: Following as it runs
-    var native_pipelines_logLive: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_logLive: String {
+        switch self {
         case .en: "Following as it runs"
         case .ru: "Следим по ходу выполнения"
         case .pl: "Śledzenie na żywo"
@@ -2599,9 +2989,8 @@ public extension AppText {
         case .fr: "Suivi en direct"
         }
     }
-    /// native.pipelines.nodeSkipped: This node was skipped; it did nothing.
-    var native_pipelines_nodeSkipped: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeSkipped: String {
+        switch self {
         case .en: "This node was skipped; it did nothing."
         case .ru: "Этот узел пропущен; он ничего не делал."
         case .pl: "Ten węzeł został pominięty; nic nie zrobił."
@@ -2617,9 +3006,8 @@ public extension AppText {
         case .fr: "Ce nœud a été ignoré ; il n’a rien fait."
         }
     }
-    /// native.pipelines.nodePending: This node hasn’t started.
-    var native_pipelines_nodePending: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodePending: String {
+        switch self {
         case .en: "This node hasn’t started."
         case .ru: "Этот узел не запускался."
         case .pl: "Ten węzeł jeszcze się nie rozpoczął."
@@ -2635,9 +3023,8 @@ public extension AppText {
         case .fr: "Ce nœud n’a pas démarré."
         }
     }
-    /// native.pipelines.logLoading: Reading the log…
-    var native_pipelines_logLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_logLoading: String {
+        switch self {
         case .en: "Reading the log…"
         case .ru: "Читаем журнал…"
         case .pl: "Odczytywanie logu…"
@@ -2653,9 +3040,8 @@ public extension AppText {
         case .fr: "Lecture du journal…"
         }
     }
-    /// native.pipelines.logEmpty: Nothing logged yet.
-    var native_pipelines_logEmpty: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_logEmpty: String {
+        switch self {
         case .en: "Nothing logged yet."
         case .ru: "В журнале пока ничего нет."
         case .pl: "Nic jeszcze nie zalogowano."
@@ -2671,9 +3057,8 @@ public extension AppText {
         case .fr: "Rien n’a encore été consigné."
         }
     }
-    /// native.pipelines.logOutOfDate: The log may be out of date.
-    var native_pipelines_logOutOfDate: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_logOutOfDate: String {
+        switch self {
         case .en: "The log may be out of date."
         case .ru: "Журнал может быть неактуален."
         case .pl: "Log może być nieaktualny."
@@ -2689,9 +3074,8 @@ public extension AppText {
         case .fr: "Le journal n’est peut-être pas à jour."
         }
     }
-    /// native.pipelines.showOutput: Show output
-    var native_pipelines_showOutput: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_showOutput: String {
+        switch self {
         case .en: "Show output"
         case .ru: "Показать вывод"
         case .pl: "Pokaż dane wyjściowe"
@@ -2707,9 +3091,8 @@ public extension AppText {
         case .fr: "Afficher la sortie"
         }
     }
-    /// native.pipelines.hideOutput: Hide output
-    var native_pipelines_hideOutput: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_hideOutput: String {
+        switch self {
         case .en: "Hide output"
         case .ru: "Скрыть вывод"
         case .pl: "Ukryj dane wyjściowe"
@@ -2725,9 +3108,8 @@ public extension AppText {
         case .fr: "Masquer la sortie"
         }
     }
-    /// native.pipelines.outputCut: Earlier output was cut; this is the last 64 KiB.
-    var native_pipelines_outputCut: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_outputCut: String {
+        switch self {
         case .en: "Earlier output was cut; this is the last 64 KiB."
         case .ru: "Более ранний вывод обрезан; показаны последние 64 КиБ."
         case .pl: "Wcześniejsze dane wyjściowe obcięto; to ostatnie 64 KiB."
@@ -2743,9 +3125,8 @@ public extension AppText {
         case .fr: "La sortie antérieure a été tronquée ; voici les 64 derniers Kio."
         }
     }
-    /// native.pipelines.nodeState.pending: Waiting
-    var native_pipelines_nodeState_pending: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_pending: String {
+        switch self {
         case .en: "Waiting"
         case .ru: "Ожидает"
         case .pl: "Oczekuje"
@@ -2761,9 +3142,8 @@ public extension AppText {
         case .fr: "En attente"
         }
     }
-    /// native.pipelines.nodeState.running: Running
-    var native_pipelines_nodeState_running: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_running: String {
+        switch self {
         case .en: "Running"
         case .ru: "Выполняется"
         case .pl: "Działa"
@@ -2779,9 +3159,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.pipelines.nodeState.succeeded: Succeeded
-    var native_pipelines_nodeState_succeeded: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_succeeded: String {
+        switch self {
         case .en: "Succeeded"
         case .ru: "Успешно"
         case .pl: "Sukces"
@@ -2797,9 +3176,8 @@ public extension AppText {
         case .fr: "Réussi"
         }
     }
-    /// native.pipelines.nodeState.failed: Failed
-    var native_pipelines_nodeState_failed: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_failed: String {
+        switch self {
         case .en: "Failed"
         case .ru: "С ошибкой"
         case .pl: "Błąd"
@@ -2815,9 +3193,8 @@ public extension AppText {
         case .fr: "Échoué"
         }
     }
-    /// native.pipelines.nodeState.skipped: Skipped
-    var native_pipelines_nodeState_skipped: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_skipped: String {
+        switch self {
         case .en: "Skipped"
         case .ru: "Пропущен"
         case .pl: "Pominięty"
@@ -2833,9 +3210,8 @@ public extension AppText {
         case .fr: "Ignoré"
         }
     }
-    /// native.pipelines.nodeState.aborted: Aborted
-    var native_pipelines_nodeState_aborted: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeState_aborted: String {
+        switch self {
         case .en: "Aborted"
         case .ru: "Прервано"
         case .pl: "Przerwany"
@@ -2851,10 +3227,8 @@ public extension AppText {
         case .fr: "Abandonné"
         }
     }
-    /// native.pipelines.kind_2: Agent
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`.
-    var native_pipelines_kind_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_kind_2: String {
+        switch self {
         case .en: "Agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -2870,10 +3244,8 @@ public extension AppText {
         case .fr: "Agent"
         }
     }
-    /// native.pipelines.kind_4: Pipeline
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`.
-    var native_pipelines_kind_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_kind_4: String {
+        switch self {
         case .en: "Pipeline"
         case .ru: "Пайплайн"
         case .pl: "Pipeline"
@@ -2889,10 +3261,8 @@ public extension AppText {
         case .fr: "Pipeline"
         }
     }
-    /// native.pipelines.kind_5: Code
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`.
-    var native_pipelines_kind_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_kind_5: String {
+        switch self {
         case .en: "Code"
         case .ru: "Код"
         case .pl: "Kod"
@@ -2908,10 +3278,8 @@ public extension AppText {
         case .fr: "Code"
         }
     }
-    /// native.pipelines.failureTitle: Raised an exception
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle: String {
+        switch self {
         case .en: "Raised an exception"
         case .ru: "Возникло исключение"
         case .pl: "Zgłoszono wyjątek"
@@ -2927,10 +3295,8 @@ public extension AppText {
         case .fr: "A levé une exception"
         }
     }
-    /// native.pipelines.failureTitle_2: Didn’t fit its type
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_2: String {
+        switch self {
         case .en: "Didn’t fit its type"
         case .ru: "Не соответствует своему типу"
         case .pl: "Niezgodne ze swoim typem"
@@ -2946,10 +3312,8 @@ public extension AppText {
         case .fr: "Ne correspondait pas à son type"
         }
     }
-    /// native.pipelines.failureTitle_3: Returned an invalid output
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_3: String {
+        switch self {
         case .en: "Returned an invalid output"
         case .ru: "Вернул некорректный результат"
         case .pl: "Zwrócono nieprawidłowe dane wyjściowe"
@@ -2965,10 +3329,8 @@ public extension AppText {
         case .fr: "A renvoyé une sortie invalide"
         }
     }
-    /// native.pipelines.failureTitle_4: Output over 1 MiB
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_4: String {
+        switch self {
         case .en: "Output over 1 MiB"
         case .ru: "Результат больше 1 МиБ"
         case .pl: "Dane wyjściowe powyżej 1 MiB"
@@ -2984,10 +3346,8 @@ public extension AppText {
         case .fr: "Sortie de plus de 1 Mio"
         }
     }
-    /// native.pipelines.failureTitle_5: Ran out of time
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_5: String {
+        switch self {
         case .en: "Ran out of time"
         case .ru: "Время вышло"
         case .pl: "Upłynął limit czasu"
@@ -3003,10 +3363,8 @@ public extension AppText {
         case .fr: "Délai dépassé"
         }
     }
-    /// native.pipelines.failureTitle_6: Computer unavailable
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_6: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_6: String {
+        switch self {
         case .en: "Computer unavailable"
         case .ru: "Компьютер недоступен"
         case .pl: "Komputer niedostępny"
@@ -3022,10 +3380,8 @@ public extension AppText {
         case .fr: "Ordinateur indisponible"
         }
     }
-    /// native.pipelines.failureTitle_7: Not permitted
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_7: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_7: String {
+        switch self {
         case .en: "Not permitted"
         case .ru: "Не разрешено"
         case .pl: "Niedozwolone"
@@ -3041,10 +3397,8 @@ public extension AppText {
         case .fr: "Non autorisé"
         }
     }
-    /// native.pipelines.failureTitle_8: Not supported on this cluster
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_8: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_8: String {
+        switch self {
         case .en: "Not supported on this cluster"
         case .ru: "Не поддерживается на этом кластере"
         case .pl: "Nieobsługiwane w tym klastrze"
@@ -3060,10 +3414,8 @@ public extension AppText {
         case .fr: "Non pris en charge sur ce cluster"
         }
     }
-    /// native.pipelines.failureTitle_9: The cluster failed
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_9: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_9: String {
+        switch self {
         case .en: "The cluster failed"
         case .ru: "Сбой кластера"
         case .pl: "Awaria klastra"
@@ -3079,10 +3431,8 @@ public extension AppText {
         case .fr: "Échec du cluster"
         }
     }
-    /// native.pipelines.failureTitle_10: Ended without an output
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_10: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_10: String {
+        switch self {
         case .en: "Ended without an output"
         case .ru: "Завершено без результата"
         case .pl: "Zakończono bez danych wyjściowych"
@@ -3098,10 +3448,8 @@ public extension AppText {
         case .fr: "Terminé sans sortie"
         }
     }
-    /// native.pipelines.failureTitle_11: The agent’s turn failed
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_11: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_11: String {
+        switch self {
         case .en: "The agent’s turn failed"
         case .ru: "Сбой хода агента"
         case .pl: "Tura agenta nie powiodła się"
@@ -3117,10 +3465,8 @@ public extension AppText {
         case .fr: "Le tour de l’agent a échoué"
         }
     }
-    /// native.pipelines.failureTitle_12: Model unavailable
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_12: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_12: String {
+        switch self {
         case .en: "Model unavailable"
         case .ru: "Модель недоступна"
         case .pl: "Model niedostępny"
@@ -3136,10 +3482,8 @@ public extension AppText {
         case .fr: "Modèle indisponible"
         }
     }
-    /// native.pipelines.failureTitle_13: Its child run failed
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_13: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_13: String {
+        switch self {
         case .en: "Its child run failed"
         case .ru: "Дочерний запуск завершился с ошибкой"
         case .pl: "Jego przebieg podrzędny zakończył się błędem"
@@ -3155,10 +3499,8 @@ public extension AppText {
         case .fr: "Son exécution enfant a échoué"
         }
     }
-    /// native.pipelines.failureTitle_14: Its child run was aborted
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_14: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_14: String {
+        switch self {
         case .en: "Its child run was aborted"
         case .ru: "Дочерний запуск прерван"
         case .pl: "Jego przebieg podrzędny został przerwany"
@@ -3174,10 +3516,8 @@ public extension AppText {
         case .fr: "Son exécution enfant a été abandonnée"
         }
     }
-    /// native.pipelines.failureTitle_15: Its child run was superseded
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_15: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_15: String {
+        switch self {
         case .en: "Its child run was superseded"
         case .ru: "Дочерний запуск заменён"
         case .pl: "Jego przebieg podrzędny został zastąpiony"
@@ -3193,10 +3533,8 @@ public extension AppText {
         case .fr: "Son exécution enfant a été remplacée"
         }
     }
-    /// native.pipelines.failureTitle_16: Child run unavailable
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_16: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_16: String {
+        switch self {
         case .en: "Child run unavailable"
         case .ru: "Дочерний запуск недоступен"
         case .pl: "Przebieg podrzędny niedostępny"
@@ -3212,10 +3550,8 @@ public extension AppText {
         case .fr: "Exécution enfant indisponible"
         }
     }
-    /// native.pipelines.failureTitle_17: Would run a pipeline already running above it
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_17: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_17: String {
+        switch self {
         case .en: "Would run a pipeline already running above it"
         case .ru: "Запустит пайплайн, который уже выполняется выше"
         case .pl: "Uruchomiłby pipeline, który już działa wyżej"
@@ -3231,10 +3567,8 @@ public extension AppText {
         case .fr: "Lancerait un pipeline déjà en cours en amont"
         }
     }
-    /// native.pipelines.failureTitle_18: Child runs nested too deep
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_18: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_18: String {
+        switch self {
         case .en: "Child runs nested too deep"
         case .ru: "Слишком глубокая вложенность дочерних запусков"
         case .pl: "Zbyt głębokie zagnieżdżenie przebiegów podrzędnych"
@@ -3250,10 +3584,8 @@ public extension AppText {
         case .fr: "Exécutions enfants imbriquées trop profondément"
         }
     }
-    /// native.pipelines.failureTitle_19: Failed
-    /// - Note: What kind of step a node is: `Code`, `Agent · openai/gpt-6.1`, `Runs Build`. What the cluster's failure codes mean, in a few words; a code an agent node made up
-    var native_pipelines_failureTitle_19: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_failureTitle_19: String {
+        switch self {
         case .en: "Failed"
         case .ru: "Ошибка"
         case .pl: "Błąd"
@@ -3269,10 +3601,8 @@ public extension AppText {
         case .fr: "Échec"
         }
     }
-    /// native.pipelines.childVia.0: Started by this run
-    /// - Note: How a child run is tied to the run on screen: the nodes waiting on it.
-    var native_pipelines_childVia_0: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_childVia_0: String {
+        switch self {
         case .en: "Started by this run"
         case .ru: "Запущен этим запуском"
         case .pl: "Uruchomiony przez ten przebieg"
@@ -3288,10 +3618,8 @@ public extension AppText {
         case .fr: "Lancée par cette exécution"
         }
     }
-    /// native.pipelines.parentVia: Started this run
-    /// - Note: How a child run is tied to the run on screen: the nodes waiting on it.
-    var native_pipelines_parentVia: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_parentVia: String {
+        switch self {
         case .en: "Started this run"
         case .ru: "Запустил этот запуск"
         case .pl: "Uruchomił ten przebieg"
@@ -3307,10 +3635,8 @@ public extension AppText {
         case .fr: "A lancé cette exécution"
         }
     }
-    /// native.pipelines.progress.queued: Queued behind its group
-    /// - Note: Where a run beside this one stands: how far through its nodes, and its newest status line while it runs.
-    var native_pipelines_progress_queued: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_progress_queued: String {
+        switch self {
         case .en: "Queued behind its group"
         case .ru: "В очереди за своей группой"
         case .pl: "W kolejce za swoją grupą"
@@ -3326,10 +3652,8 @@ public extension AppText {
         case .fr: "En attente derrière son groupe"
         }
     }
-    /// native.pipelines.tokens: %.1fk
-    /// - Note: A status line's progress, as a percentage. A token count at a glance: `840`, `12.4k`, `3.1M`.
-    var native_pipelines_tokens: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_tokens: String {
+        switch self {
         case .en: "%.1fk"
         case .ru: "%.1fk"
         case .pl: "%.1fk"
@@ -3345,10 +3669,8 @@ public extension AppText {
         case .fr: "%.1fk"
         }
     }
-    /// native.pipelines.tokens_2: %.0fk
-    /// - Note: A status line's progress, as a percentage. A token count at a glance: `840`, `12.4k`, `3.1M`.
-    var native_pipelines_tokens_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_tokens_2: String {
+        switch self {
         case .en: "%.0fk"
         case .ru: "%.0fk"
         case .pl: "%.0fk"
@@ -3364,10 +3686,8 @@ public extension AppText {
         case .fr: "%.0fk"
         }
     }
-    /// native.pipelines.costOf:  (some unpriced)
-    /// - Note: US dollars to the cent, and a hint below a cent.
-    var native_pipelines_costOf: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_costOf: String {
+        switch self {
         case .en: " (some unpriced)"
         case .ru: " (часть без цены)"
         case .pl: " (część bez wyceny)"
@@ -3383,10 +3703,8 @@ public extension AppText {
         case .fr: " (certains non tarifés)"
         }
     }
-    /// native.pipelines.commandState: Running
-    /// - Note: A command's state, as its row ends: `Running`, `Aborted`, `Exit 1`.
-    var native_pipelines_commandState: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_commandState: String {
+        switch self {
         case .en: "Running"
         case .ru: "Выполняется"
         case .pl: "Działa"
@@ -3402,10 +3720,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.pipelines.commandState_2: Aborted
-    /// - Note: A command's state, as its row ends: `Running`, `Aborted`, `Exit 1`.
-    var native_pipelines_commandState_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_commandState_2: String {
+        switch self {
         case .en: "Aborted"
         case .ru: "Прервано"
         case .pl: "Przerwany"
@@ -3421,10 +3737,8 @@ public extension AppText {
         case .fr: "Abandonné"
         }
     }
-    /// native.pipelines.toolState: Running
-    /// - Note: A command's state, as its row ends: `Running`, `Aborted`, `Exit 1`.
-    var native_pipelines_toolState: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_toolState: String {
+        switch self {
         case .en: "Running"
         case .ru: "Выполняется"
         case .pl: "Działa"
@@ -3440,10 +3754,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.pipelines.toolState_2: Done
-    /// - Note: A command's state, as its row ends: `Running`, `Aborted`, `Exit 1`.
-    var native_pipelines_toolState_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_toolState_2: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -3459,10 +3771,8 @@ public extension AppText {
         case .fr: "Terminé"
         }
     }
-    /// native.pipelines.toolState_3: Failed
-    /// - Note: A command's state, as its row ends: `Running`, `Aborted`, `Exit 1`.
-    var native_pipelines_toolState_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_toolState_3: String {
+        switch self {
         case .en: "Failed"
         case .ru: "Ошибка"
         case .pl: "Błąd"
@@ -3478,10 +3788,8 @@ public extension AppText {
         case .fr: "Échoué"
         }
     }
-    /// native.pipelines.value: null
-    /// - Note: When, exactly: the time today, else the day and time. A JSON value as it reads, indented; `null` for nothing.
-    var native_pipelines_value: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_value: String {
+        switch self {
         case .en: "null"
         case .ru: "null"
         case .pl: "null"
@@ -3497,9 +3805,8 @@ public extension AppText {
         case .fr: "null"
         }
     }
-    /// native.pipelines.pipelineLoading: Loading pipeline…
-    var native_pipelines_pipelineLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_pipelineLoading: String {
+        switch self {
         case .en: "Loading pipeline…"
         case .ru: "Загрузка пайплайна…"
         case .pl: "Wczytywanie pipeline’u…"
@@ -3515,9 +3822,8 @@ public extension AppText {
         case .fr: "Chargement du pipeline…"
         }
     }
-    /// native.pipelines.pipelineMissing: This server has no such pipeline.
-    var native_pipelines_pipelineMissing: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_pipelineMissing: String {
+        switch self {
         case .en: "This server has no such pipeline."
         case .ru: "На этом сервере нет такого пайплайна."
         case .pl: "Ten serwer nie ma takiego pipeline’u."
@@ -3533,9 +3839,8 @@ public extension AppText {
         case .fr: "Ce pipeline est introuvable sur ce serveur."
         }
     }
-    /// native.pipelines.archivedNote: It no longer runs, and its definition and history can’t be read. Its runs are below.
-    var native_pipelines_archivedNote: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_archivedNote: String {
+        switch self {
         case .en: "It no longer runs, and its definition and history can’t be read. Its runs are below."
         case .ru: "Он больше не запускается, его определение и история недоступны для чтения. Его запуски ниже."
         case .pl: "Już się nie uruchamia, a jego definicji i historii nie można odczytać. Jego przebiegi są poniżej."
@@ -3551,9 +3856,8 @@ public extension AppText {
         case .fr: "Il ne s’exécute plus, et sa définition et son historique sont illisibles. Ses exécutions figurent ci-dessous."
         }
     }
-    /// native.pipelines.pipelineUnreadable: This pipeline couldn’t be read.
-    var native_pipelines_pipelineUnreadable: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_pipelineUnreadable: String {
+        switch self {
         case .en: "This pipeline couldn’t be read."
         case .ru: "Не удалось прочитать этот пайплайн."
         case .pl: "Nie udało się odczytać tego pipeline’u."
@@ -3569,9 +3873,8 @@ public extension AppText {
         case .fr: "Impossible de lire ce pipeline."
         }
     }
-    /// native.pipelines.pipelineOutOfDate: This pipeline may be out of date.
-    var native_pipelines_pipelineOutOfDate: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_pipelineOutOfDate: String {
+        switch self {
         case .en: "This pipeline may be out of date."
         case .ru: "Этот пайплайн может быть неактуален."
         case .pl: "Ten pipeline może być nieaktualny."
@@ -3587,9 +3890,8 @@ public extension AppText {
         case .fr: "Ce pipeline n’est peut-être pas à jour."
         }
     }
-    /// native.pipelines.definitionLoading: Reading this version…
-    var native_pipelines_definitionLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionLoading: String {
+        switch self {
         case .en: "Reading this version…"
         case .ru: "Читаем эту версию…"
         case .pl: "Odczytywanie tej wersji…"
@@ -3605,9 +3907,8 @@ public extension AppText {
         case .fr: "Lecture de cette version…"
         }
     }
-    /// native.pipelines.definitionUnreadable: This version couldn’t be read, or is in a form this app doesn’t read yet.
-    var native_pipelines_definitionUnreadable: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionUnreadable: String {
+        switch self {
         case .en: "This version couldn’t be read, or is in a form this app doesn’t read yet."
         case .ru: "Не удалось прочитать эту версию, или она в формате, который приложение пока не читает."
         case .pl: "Nie udało się odczytać tej wersji albo ma ona postać, której ta aplikacja jeszcze nie odczytuje."
@@ -3623,9 +3924,8 @@ public extension AppText {
         case .fr: "Cette version est illisible, ou dans un format que cette app ne sait pas encore lire."
         }
     }
-    /// native.pipelines.status: Status
-    var native_pipelines_status: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_status: String {
+        switch self {
         case .en: "Status"
         case .ru: "Статус"
         case .pl: "Status"
@@ -3641,9 +3941,8 @@ public extension AppText {
         case .fr: "Statut"
         }
     }
-    /// native.pipelines.enabled: Enabled
-    var native_pipelines_enabled: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_enabled: String {
+        switch self {
         case .en: "Enabled"
         case .ru: "Включён"
         case .pl: "Włączony"
@@ -3659,9 +3958,8 @@ public extension AppText {
         case .fr: "Activé"
         }
     }
-    /// native.pipelines.disabledNote: Disabled: it refuses new runs
-    var native_pipelines_disabledNote: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_disabledNote: String {
+        switch self {
         case .en: "Disabled: it refuses new runs"
         case .ru: "Отключён: новые запуски отклоняются"
         case .pl: "Wyłączony: odrzuca nowe przebiegi"
@@ -3677,9 +3975,8 @@ public extension AppText {
         case .fr: "Désactivé : il refuse les nouvelles exécutions"
         }
     }
-    /// native.pipelines.description: Description
-    var native_pipelines_description: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_description: String {
+        switch self {
         case .en: "Description"
         case .ru: "Описание"
         case .pl: "Opis"
@@ -3695,9 +3992,8 @@ public extension AppText {
         case .fr: "Description"
         }
     }
-    /// native.pipelines.createdBy: Created by
-    var native_pipelines_createdBy: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_createdBy: String {
+        switch self {
         case .en: "Created by"
         case .ru: "Создал"
         case .pl: "Autor"
@@ -3713,9 +4009,8 @@ public extension AppText {
         case .fr: "Créé par"
         }
     }
-    /// native.pipelines.updated: Updated
-    var native_pipelines_updated: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_updated: String {
+        switch self {
         case .en: "Updated"
         case .ru: "Обновлён"
         case .pl: "Zaktualizowano"
@@ -3731,9 +4026,8 @@ public extension AppText {
         case .fr: "Mis à jour"
         }
     }
-    /// native.pipelines.latest: Latest
-    var native_pipelines_latest: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_latest: String {
+        switch self {
         case .en: "Latest"
         case .ru: "Последняя"
         case .pl: "Najnowsza"
@@ -3749,9 +4043,8 @@ public extension AppText {
         case .fr: "Dernière"
         }
     }
-    /// native.pipelines.versions: Versions
-    var native_pipelines_versions: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_versions: String {
+        switch self {
         case .en: "Versions"
         case .ru: "Версии"
         case .pl: "Wersje"
@@ -3767,9 +4060,8 @@ public extension AppText {
         case .fr: "Versions"
         }
     }
-    /// native.pipelines.versionsLoading: Reading the history…
-    var native_pipelines_versionsLoading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_versionsLoading: String {
+        switch self {
         case .en: "Reading the history…"
         case .ru: "Читаем историю…"
         case .pl: "Odczytywanie historii…"
@@ -3785,9 +4077,8 @@ public extension AppText {
         case .fr: "Lecture de l’historique…"
         }
     }
-    /// native.pipelines.versionNoMessage: No message
-    var native_pipelines_versionNoMessage: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_versionNoMessage: String {
+        switch self {
         case .en: "No message"
         case .ru: "Без сообщения"
         case .pl: "Bez wiadomości"
@@ -3803,9 +4094,8 @@ public extension AppText {
         case .fr: "Aucun message"
         }
     }
-    /// native.pipelines.digest: Digest
-    var native_pipelines_digest: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_digest: String {
+        switch self {
         case .en: "Digest"
         case .ru: "Дайджест"
         case .pl: "Skrót"
@@ -3821,9 +4111,8 @@ public extension AppText {
         case .fr: "Empreinte"
         }
     }
-    /// native.pipelines.concurrency: Concurrency
-    var native_pipelines_concurrency: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_concurrency: String {
+        switch self {
         case .en: "Concurrency"
         case .ru: "Параллелизм"
         case .pl: "Współbieżność"
@@ -3839,9 +4128,8 @@ public extension AppText {
         case .fr: "Simultanéité"
         }
     }
-    /// native.pipelines.startedByHeading: Who may start it
-    var native_pipelines_startedByHeading: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedByHeading: String {
+        switch self {
         case .en: "Who may start it"
         case .ru: "Кто может его запускать"
         case .pl: "Kto może go uruchamiać"
@@ -3857,9 +4145,8 @@ public extension AppText {
         case .fr: "Qui peut le lancer"
         }
     }
-    /// native.pipelines.noTrigger: No agent may start it yet.
-    var native_pipelines_noTrigger: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_noTrigger: String {
+        switch self {
         case .en: "No agent may start it yet."
         case .ru: "Пока ни один агент не может его запускать."
         case .pl: "Żaden agent nie może go jeszcze uruchamiać."
@@ -3875,9 +4162,8 @@ public extension AppText {
         case .fr: "Aucun agent ne peut encore le lancer."
         }
     }
-    /// native.pipelines.rawSchema: JSON Schema
-    var native_pipelines_rawSchema: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_rawSchema: String {
+        switch self {
         case .en: "JSON Schema"
         case .ru: "JSON Schema"
         case .pl: "JSON Schema"
@@ -3893,9 +4179,8 @@ public extension AppText {
         case .fr: "JSON Schema"
         }
     }
-    /// native.pipelines.graph: Graph
-    var native_pipelines_graph: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_graph: String {
+        switch self {
         case .en: "Graph"
         case .ru: "Граф"
         case .pl: "Graf"
@@ -3911,9 +4196,8 @@ public extension AppText {
         case .fr: "Graphe"
         }
     }
-    /// native.pipelines.root: Root
-    var native_pipelines_root: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_root: String {
+        switch self {
         case .en: "Root"
         case .ru: "Корень"
         case .pl: "Początek"
@@ -3929,9 +4213,8 @@ public extension AppText {
         case .fr: "Racine"
         }
     }
-    /// native.pipelines.endsRun: Ends the run
-    var native_pipelines_endsRun: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_endsRun: String {
+        switch self {
         case .en: "Ends the run"
         case .ru: "Завершает запуск"
         case .pl: "Kończy przebieg"
@@ -3947,9 +4230,8 @@ public extension AppText {
         case .fr: "Termine l’exécution"
         }
     }
-    /// native.pipelines.permissions: Permissions
-    var native_pipelines_permissions: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_permissions: String {
+        switch self {
         case .en: "Permissions"
         case .ru: "Разрешения"
         case .pl: "Uprawnienia"
@@ -3965,9 +4247,8 @@ public extension AppText {
         case .fr: "Autorisations"
         }
     }
-    /// native.pipelines.ceiling: The pipeline
-    var native_pipelines_ceiling: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_ceiling: String {
+        switch self {
         case .en: "The pipeline"
         case .ru: "Пайплайн"
         case .pl: "Pipeline"
@@ -3983,9 +4264,8 @@ public extension AppText {
         case .fr: "Le pipeline"
         }
     }
-    /// native.pipelines.nothingGranted: Nothing granted
-    var native_pipelines_nothingGranted: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nothingGranted: String {
+        switch self {
         case .en: "Nothing granted"
         case .ru: "Ничего не разрешено"
         case .pl: "Nic nie przyznano"
@@ -4001,9 +4281,8 @@ public extension AppText {
         case .fr: "Aucune autorisation accordée"
         }
     }
-    /// native.pipelines.nothingGrantedNote: Nothing is allowed unless granted: its nodes may compute and nothing else.
-    var native_pipelines_nothingGrantedNote: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nothingGrantedNote: String {
+        switch self {
         case .en: "Nothing is allowed unless granted: its nodes may compute and nothing else."
         case .ru: "Ничего не разрешено, кроме явно выданного: его узлы могут только вычислять."
         case .pl: "Wszystko jest zabronione, dopóki nie zostanie przyznane: jego węzły mogą tylko obliczać."
@@ -4019,9 +4298,8 @@ public extension AppText {
         case .fr: "Rien n’est autorisé sans autorisation explicite : ses nœuds peuvent uniquement calculer."
         }
     }
-    /// native.pipelines.nodeNothingGranted: Nothing granted: it may compute and nothing else.
-    var native_pipelines_nodeNothingGranted: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_nodeNothingGranted: String {
+        switch self {
         case .en: "Nothing granted: it may compute and nothing else."
         case .ru: "Ничего не разрешено: он может только вычислять."
         case .pl: "Nic nie przyznano: może tylko obliczać."
@@ -4037,9 +4315,8 @@ public extension AppText {
         case .fr: "Aucune autorisation accordée : il peut uniquement calculer."
         }
     }
-    /// native.pipelines.compute: Compute
-    var native_pipelines_compute: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_compute: String {
+        switch self {
         case .en: "Compute"
         case .ru: "Вычисления"
         case .pl: "Obliczenia"
@@ -4055,9 +4332,8 @@ public extension AppText {
         case .fr: "Calcul"
         }
     }
-    /// native.pipelines.source: Source
-    var native_pipelines_source: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_source: String {
+        switch self {
         case .en: "Source"
         case .ru: "Источник"
         case .pl: "Źródło"
@@ -4073,9 +4349,8 @@ public extension AppText {
         case .fr: "Source"
         }
     }
-    /// native.pipelines.instructions: Instructions
-    var native_pipelines_instructions: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_instructions: String {
+        switch self {
         case .en: "Instructions"
         case .ru: "Инструкции"
         case .pl: "Instrukcje"
@@ -4091,9 +4366,8 @@ public extension AppText {
         case .fr: "Instructions"
         }
     }
-    /// native.pipelines.lastRunLabel: Last run
-    var native_pipelines_lastRunLabel: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_lastRunLabel: String {
+        switch self {
         case .en: "Last run"
         case .ru: "Последний запуск"
         case .pl: "Ostatni przebieg"
@@ -4109,9 +4383,8 @@ public extension AppText {
         case .fr: "Dernière exécution"
         }
     }
-    /// native.pipelines.thisPipelineRunsEmpty: No runs yet.
-    var native_pipelines_thisPipelineRunsEmpty: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_thisPipelineRunsEmpty: String {
+        switch self {
         case .en: "No runs yet."
         case .ru: "Запусков пока нет."
         case .pl: "Brak przebiegów."
@@ -4127,10 +4400,8 @@ public extension AppText {
         case .fr: "Aucune exécution pour l’instant."
         }
     }
-    /// native.pipelines.mode.independent: Independent
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_independent: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_independent: String {
+        switch self {
         case .en: "Independent"
         case .ru: "Независимо"
         case .pl: "Niezależny"
@@ -4146,10 +4417,8 @@ public extension AppText {
         case .fr: "Indépendant"
         }
     }
-    /// native.pipelines.mode.independent_2: Every run starts at once, alongside any already running
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_independent_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_independent_2: String {
+        switch self {
         case .en: "Every run starts at once, alongside any already running"
         case .ru: "Каждый запуск стартует сразу, наряду с уже идущими"
         case .pl: "Każdy przebieg rusza od razu, obok już działających"
@@ -4165,10 +4434,8 @@ public extension AppText {
         case .fr: "Chaque exécution démarre immédiatement, en parallèle de celles déjà en cours"
         }
     }
-    /// native.pipelines.mode.supersede: Supersede
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_supersede: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_supersede: String {
+        switch self {
         case .en: "Supersede"
         case .ru: "Замещение"
         case .pl: "Zastępowanie"
@@ -4184,10 +4451,8 @@ public extension AppText {
         case .fr: "Remplacement"
         }
     }
-    /// native.pipelines.mode.supersede_2: A new run aborts the one running and takes its place
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_supersede_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_supersede_2: String {
+        switch self {
         case .en: "A new run aborts the one running and takes its place"
         case .ru: "Новый запуск прерывает идущий и занимает его место"
         case .pl: "Nowy przebieg przerywa działający i zajmuje jego miejsce"
@@ -4203,10 +4468,8 @@ public extension AppText {
         case .fr: "Une nouvelle exécution abandonne celle en cours et prend sa place"
         }
     }
-    /// native.pipelines.mode.queue: Queue
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_queue: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_queue: String {
+        switch self {
         case .en: "Queue"
         case .ru: "Очередь"
         case .pl: "Kolejka"
@@ -4222,10 +4485,8 @@ public extension AppText {
         case .fr: "File d’attente"
         }
     }
-    /// native.pipelines.mode.queue_2: Runs wait their turn, one at a time
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_mode_queue_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_mode_queue_2: String {
+        switch self {
         case .en: "Runs wait their turn, one at a time"
         case .ru: "Запуски ждут своей очереди и идут по одному"
         case .pl: "Przebiegi czekają na swoją kolej, jeden po drugim"
@@ -4241,10 +4502,8 @@ public extension AppText {
         case .fr: "Les exécutions attendent leur tour, une à la fois"
         }
     }
-    /// native.pipelines.group_2: One group
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_group_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_group_2: String {
+        switch self {
         case .en: "One group"
         case .ru: "Одна группа"
         case .pl: "Jedna grupa"
@@ -4260,10 +4519,8 @@ public extension AppText {
         case .fr: "Un seul groupe"
         }
     }
-    /// native.pipelines.group_3: Every run of it is in the same group
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_group_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_group_3: String {
+        switch self {
         case .en: "Every run of it is in the same group"
         case .ru: "Все его запуски входят в одну группу"
         case .pl: "Każdy jego przebieg należy do tej samej grupy"
@@ -4279,10 +4536,8 @@ public extension AppText {
         case .fr: "Toutes ses exécutions sont dans le même groupe"
         }
     }
-    /// native.pipelines.group_5: Runs with the same value share a group; others don’t wait for them
-    /// - Note: How runs of it share the cluster, in plain words (desktop's `CONCURRENCY_TEXT`).
-    var native_pipelines_group_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_group_5: String {
+        switch self {
         case .en: "Runs with the same value share a group; others don’t wait for them"
         case .ru: "Запуски с одинаковым значением входят в одну группу; остальные их не ждут"
         case .pl: "Przebiegi z tą samą wartością należą do jednej grupy; pozostałe na nie nie czekają"
@@ -4298,9 +4553,8 @@ public extension AppText {
         case .fr: "Les exécutions ayant la même valeur partagent un groupe ; les autres ne les attendent pas"
         }
     }
-    /// native.pipelines.batching: Batching
-    var native_pipelines_batching: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_batching: String {
+        switch self {
         case .en: "Batching"
         case .ru: "Пакетирование"
         case .pl: "Wsadowanie"
@@ -4316,9 +4570,8 @@ public extension AppText {
         case .fr: "Traitement par lots"
         }
     }
-    /// native.pipelines.batching_2: Waiting runs are merged into the next one, their inputs as a list
-    var native_pipelines_batching_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_batching_2: String {
+        switch self {
         case .en: "Waiting runs are merged into the next one, their inputs as a list"
         case .ru: "Ожидающие запуски объединяются со следующим, а их входные данные образуют список"
         case .pl: "Oczekujące przebiegi są łączone z następnym, a ich dane wejściowe tworzą listę"
@@ -4334,10 +4587,8 @@ public extension AppText {
         case .fr: "Les exécutions en attente sont fusionnées dans la suivante, leurs entrées sous forme de liste"
         }
     }
-    /// native.pipelines.creator: You
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`.
-    var native_pipelines_creator: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_creator: String {
+        switch self {
         case .en: "You"
         case .ru: "Вы"
         case .pl: "Ty"
@@ -4353,10 +4604,8 @@ public extension AppText {
         case .fr: "Vous"
         }
     }
-    /// native.pipelines.creator_2: Someone
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`.
-    var native_pipelines_creator_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_creator_2: String {
+        switch self {
         case .en: "Someone"
         case .ru: "Кто-то"
         case .pl: "Ktoś"
@@ -4372,10 +4621,8 @@ public extension AppText {
         case .fr: "Une personne"
         }
     }
-    /// native.pipelines.person: you
-    /// - Note: Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a version, by name where this app knows it: `By you`, `By Olga’s agent`.
-    var native_pipelines_person: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_person: String {
+        switch self {
         case .en: "you"
         case .ru: "вы"
         case .pl: "ty"
@@ -4391,10 +4638,8 @@ public extension AppText {
         case .fr: "vous"
         }
     }
-    /// native.pipelines.author.user: By
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
-    var native_pipelines_author_user: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_author_user: String {
+        switch self {
         case .en: "By "
         case .ru: "Автор: "
         case .pl: "Autor: "
@@ -4410,10 +4655,8 @@ public extension AppText {
         case .fr: "Par "
         }
     }
-    /// native.pipelines.author.user_2: someone
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
-    var native_pipelines_author_user_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_author_user_2: String {
+        switch self {
         case .en: "someone"
         case .ru: "кто-то"
         case .pl: "ktoś"
@@ -4429,9 +4672,8 @@ public extension AppText {
         case .fr: "une personne"
         }
     }
-    /// native.pipelines.name_3: By an agent
-    var native_pipelines_name_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_name_3: String {
+        switch self {
         case .en: "By an agent"
         case .ru: "Автор: агент"
         case .pl: "Autor: agent"
@@ -4447,10 +4689,8 @@ public extension AppText {
         case .fr: "Par un agent"
         }
     }
-    /// native.pipelines.author: By your agent
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
-    var native_pipelines_author: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_author: String {
+        switch self {
         case .en: "By your agent"
         case .ru: "Автор: ваш агент"
         case .pl: "Autor: Twój agent"
@@ -4466,10 +4706,8 @@ public extension AppText {
         case .fr: "Par votre agent"
         }
     }
-    /// native.pipelines.author.nil: Author unknown
-    /// - Note: What a pipeline result's row in a chat names: `Deploy preview · version 7`. Who made the pipeline: `You`, a teammate's name, or `Someone`. Who published a versi
-    var native_pipelines_author_nil: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_author_nil: String {
+        switch self {
         case .en: "Author unknown"
         case .ru: "Автор неизвестен"
         case .pl: "Autor nieznany"
@@ -4485,10 +4723,8 @@ public extension AppText {
         case .fr: "Provenance inconnue"
         }
     }
-    /// native.pipelines.values: one of
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_values: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_values: String {
+        switch self {
         case .en: "one of "
         case .ru: "одно из "
         case .pl: "jedna z: "
@@ -4504,10 +4740,8 @@ public extension AppText {
         case .fr: "parmi "
         }
     }
-    /// native.pipelines.type.string: text
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_string: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_string: String {
+        switch self {
         case .en: "text"
         case .ru: "текст"
         case .pl: "tekst"
@@ -4523,10 +4757,8 @@ public extension AppText {
         case .fr: "texte"
         }
     }
-    /// native.pipelines.type.number: number
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_number: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_number: String {
+        switch self {
         case .en: "number"
         case .ru: "число"
         case .pl: "liczba"
@@ -4542,10 +4774,8 @@ public extension AppText {
         case .fr: "nombre"
         }
     }
-    /// native.pipelines.type.integer: whole number
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_integer: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_integer: String {
+        switch self {
         case .en: "whole number"
         case .ru: "целое число"
         case .pl: "liczba całkowita"
@@ -4561,10 +4791,8 @@ public extension AppText {
         case .fr: "nombre entier"
         }
     }
-    /// native.pipelines.type.boolean: true or false
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_boolean: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_boolean: String {
+        switch self {
         case .en: "true or false"
         case .ru: "true или false"
         case .pl: "prawda lub fałsz"
@@ -4580,10 +4808,8 @@ public extension AppText {
         case .fr: "vrai ou faux"
         }
     }
-    /// native.pipelines.type.null: null
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_null: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_null: String {
+        switch self {
         case .en: "null"
         case .ru: "null"
         case .pl: "null"
@@ -4599,10 +4825,8 @@ public extension AppText {
         case .fr: "null"
         }
     }
-    /// native.pipelines.type.array: list of
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_array: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_array: String {
+        switch self {
         case .en: "list of "
         case .ru: "список: "
         case .pl: "lista: "
@@ -4618,10 +4842,8 @@ public extension AppText {
         case .fr: "liste de "
         }
     }
-    /// native.pipelines.type.array_2: anything
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_array_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_array_2: String {
+        switch self {
         case .en: "anything"
         case .ru: "что угодно"
         case .pl: "cokolwiek"
@@ -4637,10 +4859,8 @@ public extension AppText {
         case .fr: "tout type"
         }
     }
-    /// native.pipelines.type.object: empty object
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_object: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_object: String {
+        switch self {
         case .en: "empty object"
         case .ru: "пустой объект"
         case .pl: "pusty obiekt"
@@ -4656,10 +4876,8 @@ public extension AppText {
         case .fr: "objet vide"
         }
     }
-    /// native.pipelines.type.object_2: object
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type_object_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type_object_2: String {
+        switch self {
         case .en: "object"
         case .ru: "объект"
         case .pl: "obiekt"
@@ -4675,10 +4893,8 @@ public extension AppText {
         case .fr: "objet"
         }
     }
-    /// native.pipelines.type:  or null
-    /// - Note: A type in a few plain words: `text`, `list of whole number`, `one of "a", "b"`, `… or null`.
-    var native_pipelines_type: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_type: String {
+        switch self {
         case .en: " or null"
         case .ru: " или null"
         case .pl: " lub null"
@@ -4694,9 +4910,8 @@ public extension AppText {
         case .fr: " ou null"
         }
     }
-    /// native.pipelines.requirement: Required
-    var native_pipelines_requirement: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_requirement: String {
+        switch self {
         case .en: "Required"
         case .ru: "Обязательно"
         case .pl: "Wymagane"
@@ -4712,9 +4927,8 @@ public extension AppText {
         case .fr: "Obligatoire"
         }
     }
-    /// native.pipelines.requirement_2: Optional
-    var native_pipelines_requirement_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_requirement_2: String {
+        switch self {
         case .en: "Optional"
         case .ru: "Необязательно"
         case .pl: "Opcjonalne"
@@ -4730,9 +4944,8 @@ public extension AppText {
         case .fr: "Facultatif"
         }
     }
-    /// native.pipelines.outputPresence: Always there
-    var native_pipelines_outputPresence: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_outputPresence: String {
+        switch self {
         case .en: "Always there"
         case .ru: "Есть всегда"
         case .pl: "Zawsze obecne"
@@ -4748,9 +4961,8 @@ public extension AppText {
         case .fr: "Toujours présent"
         }
     }
-    /// native.pipelines.outputPresence_2: There when the run reaches it
-    var native_pipelines_outputPresence_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_outputPresence_2: String {
+        switch self {
         case .en: "There when the run reaches it"
         case .ru: "Есть, когда запуск доходит до него"
         case .pl: "Obecne, gdy przebieg do niego dotrze"
@@ -4766,9 +4978,8 @@ public extension AppText {
         case .fr: "Présent quand l’exécution l’atteint"
         }
     }
-    /// native.pipelines.wholeType: The whole value is
-    var native_pipelines_wholeType: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_wholeType: String {
+        switch self {
         case .en: "The whole value is "
         case .ru: "Всё значение — "
         case .pl: "Cała wartość to "
@@ -4784,10 +4995,8 @@ public extension AppText {
         case .fr: "La valeur complète est "
         }
     }
-    /// native.pipelines.definitionKind: Agent
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
-    var native_pipelines_definitionKind: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionKind: String {
+        switch self {
         case .en: "Agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -4803,10 +5012,8 @@ public extension AppText {
         case .fr: "Agent"
         }
     }
-    /// native.pipelines.definitionKind_3: Runs
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
-    var native_pipelines_definitionKind_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionKind_3: String {
+        switch self {
         case .en: "Runs "
         case .ru: "Запускает "
         case .pl: "Uruchamia "
@@ -4822,10 +5029,8 @@ public extension AppText {
         case .fr: "Exécute "
         }
     }
-    /// native.pipelines.definitionKind_4: a pipeline
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
-    var native_pipelines_definitionKind_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionKind_4: String {
+        switch self {
         case .en: "a pipeline"
         case .ru: "пайплайн"
         case .pl: "pipeline"
@@ -4841,10 +5046,8 @@ public extension AppText {
         case .fr: "un pipeline"
         }
     }
-    /// native.pipelines.definitionKind_5: Code
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`.
-    var native_pipelines_definitionKind_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_definitionKind_5: String {
+        switch self {
         case .en: "Code"
         case .ru: "Код"
         case .pl: "Kod"
@@ -4860,10 +5063,8 @@ public extension AppText {
         case .fr: "Code"
         }
     }
-    /// native.pipelines.leads: On success →
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`. Where a node leads: `On success → b, c · On failure → d`, or that the r
-    var native_pipelines_leads: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_leads: String {
+        switch self {
         case .en: "On success → "
         case .ru: "При успехе → "
         case .pl: "Po sukcesie → "
@@ -4879,10 +5080,8 @@ public extension AppText {
         case .fr: "En cas de réussite → "
         }
     }
-    /// native.pipelines.leads_2: On failure →
-    /// - Note: What a node does: `Code`, `Agent · openai/gpt-6.1 · high effort`, `Runs Build and sign`. Where a node leads: `On success → b, c · On failure → d`, or that the r
-    var native_pipelines_leads_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_leads_2: String {
+        switch self {
         case .en: "On failure → "
         case .ru: "При ошибке → "
         case .pl: "Po błędzie → "
@@ -4898,10 +5097,8 @@ public extension AppText {
         case .fr: "En cas d’échec → "
         }
     }
-    /// native.pipelines.grants: Vaults
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants: String {
+        switch self {
         case .en: "Vaults"
         case .ru: "Хранилища"
         case .pl: "Magazyny"
@@ -4917,10 +5114,8 @@ public extension AppText {
         case .fr: "Coffres"
         }
     }
-    /// native.pipelines.grants_2: vault
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_2: String {
+        switch self {
         case .en: "vault"
         case .ru: "хранилище"
         case .pl: "magazyn"
@@ -4936,10 +5131,8 @@ public extension AppText {
         case .fr: "coffre"
         }
     }
-    /// native.pipelines.grants_3: Secrets
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_3: String {
+        switch self {
         case .en: "Secrets"
         case .ru: "Секреты"
         case .pl: "Sekrety"
@@ -4955,10 +5148,8 @@ public extension AppText {
         case .fr: "Secrets"
         }
     }
-    /// native.pipelines.grants_4: secret
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_4: String {
+        switch self {
         case .en: "secret"
         case .ru: "секрет"
         case .pl: "sekret"
@@ -4974,10 +5165,8 @@ public extension AppText {
         case .fr: "secret"
         }
     }
-    /// native.pipelines.grants_5: Repositories
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_5: String {
+        switch self {
         case .en: "Repositories"
         case .ru: "Репозитории"
         case .pl: "Repozytoria"
@@ -4993,10 +5182,8 @@ public extension AppText {
         case .fr: "Dépôts"
         }
     }
-    /// native.pipelines.grants_6: repository
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_6: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_6: String {
+        switch self {
         case .en: "repository"
         case .ru: "репозиторий"
         case .pl: "repozytorium"
@@ -5012,10 +5199,8 @@ public extension AppText {
         case .fr: "dépôt"
         }
     }
-    /// native.pipelines.grants_7: Messages agents
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_7: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_7: String {
+        switch self {
         case .en: "Messages agents"
         case .ru: "Пишет агентам"
         case .pl: "Wysyła wiadomości do agentów"
@@ -5031,10 +5216,8 @@ public extension AppText {
         case .fr: "Envoie des messages aux agents"
         }
     }
-    /// native.pipelines.grants_8: agent
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_8: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_8: String {
+        switch self {
         case .en: "agent"
         case .ru: "агент"
         case .pl: "agent"
@@ -5050,10 +5233,8 @@ public extension AppText {
         case .fr: "agent"
         }
     }
-    /// native.pipelines.grants_9: Runs pipelines
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_9: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_9: String {
+        switch self {
         case .en: "Runs pipelines"
         case .ru: "Запускает пайплайны"
         case .pl: "Uruchamia pipeline’y"
@@ -5069,10 +5250,8 @@ public extension AppText {
         case .fr: "Exécute des pipelines"
         }
     }
-    /// native.pipelines.grants_10: pipeline
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_10: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_10: String {
+        switch self {
         case .en: "pipeline"
         case .ru: "пайплайн"
         case .pl: "pipeline"
@@ -5088,10 +5267,8 @@ public extension AppText {
         case .fr: "pipeline"
         }
     }
-    /// native.pipelines.grants_11: Tools
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_11: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_11: String {
+        switch self {
         case .en: "Tools"
         case .ru: "Инструменты"
         case .pl: "Narzędzia"
@@ -5107,10 +5284,8 @@ public extension AppText {
         case .fr: "Outils"
         }
     }
-    /// native.pipelines.grants_12: Reaches hosts
-    /// - Note: Where a node leads: `On success → b, c · On failure → d`, or that the run ends there. A permission set, one line per kind of grant it holds.
-    var native_pipelines_grants_12: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_grants_12: String {
+        switch self {
         case .en: "Reaches hosts"
         case .ru: "Обращается к хостам"
         case .pl: "Łączy się z hostami"
@@ -5126,9 +5301,8 @@ public extension AppText {
         case .fr: "Accède à des hôtes"
         }
     }
-    /// native.pipelines.compute_2: pools
-    var native_pipelines_compute_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_compute_2: String {
+        switch self {
         case .en: "pools "
         case .ru: "пулы "
         case .pl: "pule "
@@ -5144,9 +5318,8 @@ public extension AppText {
         case .fr: "pools "
         }
     }
-    /// native.pipelines.compute_3: computers
-    var native_pipelines_compute_3: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_compute_3: String {
+        switch self {
         case .en: "computers "
         case .ru: "компьютеры "
         case .pl: "komputery "
@@ -5162,9 +5335,8 @@ public extension AppText {
         case .fr: "ordinateurs "
         }
     }
-    /// native.pipelines.compute_4: Computers
-    var native_pipelines_compute_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_compute_4: String {
+        switch self {
         case .en: "Computers"
         case .ru: "Компьютеры"
         case .pl: "Komputery"
@@ -5180,10 +5352,8 @@ public extension AppText {
         case .fr: "Ordinateurs"
         }
     }
-    /// native.pipelines.leases: Acquires
-    /// - Note: A node's leases: what it acquires, uses and hands on.
-    var native_pipelines_leases: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_leases: String {
+        switch self {
         case .en: "Acquires"
         case .ru: "Получает"
         case .pl: "Pozyskuje"
@@ -5199,10 +5369,8 @@ public extension AppText {
         case .fr: "Acquiert"
         }
     }
-    /// native.pipelines.leases_4: Uses
-    /// - Note: A node's leases: what it acquires, uses and hands on.
-    var native_pipelines_leases_4: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_leases_4: String {
+        switch self {
         case .en: "Uses"
         case .ru: "Использует"
         case .pl: "Używa"
@@ -5218,10 +5386,8 @@ public extension AppText {
         case .fr: "Utilise"
         }
     }
-    /// native.pipelines.leases_5: Hands on
-    /// - Note: A node's leases: what it acquires, uses and hands on.
-    var native_pipelines_leases_5: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_leases_5: String {
+        switch self {
         case .en: "Hands on"
         case .ru: "Передаёт дальше"
         case .pl: "Przekazuje dalej"
@@ -5237,10 +5403,8 @@ public extension AppText {
         case .fr: "Transmet"
         }
     }
-    /// native.pipelines.join: Any edge into it fired
-    /// - Note: Seconds as the largest whole unit that fits: `10 min`, `1 h`, `90 s`.
-    var native_pipelines_join: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_join: String {
+        switch self {
         case .en: "Any edge into it fired"
         case .ru: "Сработало любое входящее ребро"
         case .pl: "Zadziałała dowolna prowadząca do niego krawędź"
@@ -5256,10 +5420,8 @@ public extension AppText {
         case .fr: "Une arête entrante a été déclenchée"
         }
     }
-    /// native.pipelines.join_2: Every edge into it fired
-    /// - Note: Seconds as the largest whole unit that fits: `10 min`, `1 h`, `90 s`.
-    var native_pipelines_join_2: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_join_2: String {
+        switch self {
         case .en: "Every edge into it fired"
         case .ru: "Сработали все входящие рёбра"
         case .pl: "Zadziałały wszystkie prowadzące do niego krawędzie"
@@ -5275,10 +5437,8 @@ public extension AppText {
         case .fr: "Toutes les arêtes entrantes ont été déclenchées"
         }
     }
-    /// native.pipelines.timesOut: Times out after
-    /// - Note: Seconds as the largest whole unit that fits: `10 min`, `1 h`, `90 s`.
-    var native_pipelines_timesOut: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_timesOut: String {
+        switch self {
         case .en: "Times out after"
         case .ru: "Тайм-аут через"
         case .pl: "Przekracza limit czasu po"
@@ -5294,10 +5454,8 @@ public extension AppText {
         case .fr: "Expire après"
         }
     }
-    /// native.pipelines.runsWhen: Runs when
-    /// - Note: Seconds as the largest whole unit that fits: `10 min`, `1 h`, `90 s`.
-    var native_pipelines_runsWhen: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_runsWhen: String {
+        switch self {
         case .en: "Runs when"
         case .ru: "Запускается, когда"
         case .pl: "Uruchamia się, gdy"
@@ -5313,10 +5471,8 @@ public extension AppText {
         case .fr: "S’exécute quand"
         }
     }
-    /// native.pipelines.childPipeline: Child pipeline
-    /// - Note: Seconds as the largest whole unit that fits: `10 min`, `1 h`, `90 s`.
-    var native_pipelines_childPipeline: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_childPipeline: String {
+        switch self {
         case .en: "Child pipeline"
         case .ru: "Дочерний пайплайн"
         case .pl: "Pipeline podrzędny"
@@ -5332,9 +5488,8 @@ public extension AppText {
         case .fr: "Pipeline enfant"
         }
     }
-    /// native.plugins.title: Plugins
-    var native_plugins_title: String {
-        switch languageCode {
+    @inline(never) var native_plugins_title: String {
+        switch self {
         case .en: "Plugins"
         case .ru: "Плагины"
         case .pl: "Wtyczki"
@@ -5350,9 +5505,8 @@ public extension AppText {
         case .fr: "Plug-ins"
         }
     }
-    /// native.plugins.installed: Installed
-    var native_plugins_installed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_installed: String {
+        switch self {
         case .en: "Installed"
         case .ru: "Установлено"
         case .pl: "Zainstalowane"
@@ -5368,9 +5522,8 @@ public extension AppText {
         case .fr: "Installés"
         }
     }
-    /// native.plugins.loading: Loading plugins…
-    var native_plugins_loading: String {
-        switch languageCode {
+    @inline(never) var native_plugins_loading: String {
+        switch self {
         case .en: "Loading plugins…"
         case .ru: "Загрузка плагинов…"
         case .pl: "Wczytywanie wtyczek…"
@@ -5386,9 +5539,8 @@ public extension AppText {
         case .fr: "Chargement des plug-ins…"
         }
     }
-    /// native.plugins.loadFailed: Couldn’t load the plugins.
-    var native_plugins_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load the plugins."
         case .ru: "Не удалось загрузить плагины."
         case .pl: "Nie udało się wczytać wtyczek."
@@ -5404,9 +5556,8 @@ public extension AppText {
         case .fr: "Impossible de charger les plug-ins."
         }
     }
-    /// native.plugins.tryAgain: Try Again
-    var native_plugins_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_plugins_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -5422,9 +5573,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.plugins.noneOffered: This server offers no plugins yet.
-    var native_plugins_noneOffered: String {
-        switch languageCode {
+    @inline(never) var native_plugins_noneOffered: String {
+        switch self {
         case .en: "This server offers no plugins yet."
         case .ru: "На этом сервере пока нет плагинов."
         case .pl: "Ten serwer nie oferuje jeszcze żadnych wtyczek."
@@ -5440,9 +5590,8 @@ public extension AppText {
         case .fr: "Ce serveur ne propose pas encore de plug-ins."
         }
     }
-    /// native.plugins.membersCantSetUp: Only people who manage plugins can install and set them up.
-    var native_plugins_membersCantSetUp: String {
-        switch languageCode {
+    @inline(never) var native_plugins_membersCantSetUp: String {
+        switch self {
         case .en: "Only people who manage plugins can install and set them up."
         case .ru: "Устанавливать и настраивать плагины могут только те, кто ими управляет."
         case .pl: "Tylko osoby zarządzające wtyczkami mogą je instalować i konfigurować."
@@ -5458,9 +5607,8 @@ public extension AppText {
         case .fr: "Seules les personnes qui gèrent les plug-ins peuvent les installer et les configurer."
         }
     }
-    /// native.plugins.notOffered: This server doesn’t offer this plugin.
-    var native_plugins_notOffered: String {
-        switch languageCode {
+    @inline(never) var native_plugins_notOffered: String {
+        switch self {
         case .en: "This server doesn’t offer this plugin."
         case .ru: "Этот сервер не предлагает этот плагин."
         case .pl: "Ten serwer nie oferuje tej wtyczki."
@@ -5476,9 +5624,8 @@ public extension AppText {
         case .fr: "Ce serveur ne propose pas ce plug-in."
         }
     }
-    /// native.plugins.noLongerOffered: This server no longer offers this plugin.
-    var native_plugins_noLongerOffered: String {
-        switch languageCode {
+    @inline(never) var native_plugins_noLongerOffered: String {
+        switch self {
         case .en: "This server no longer offers this plugin."
         case .ru: "Этот сервер больше не предлагает этот плагин."
         case .pl: "Ten serwer już nie oferuje tej wtyczki."
@@ -5494,9 +5641,8 @@ public extension AppText {
         case .fr: "Ce serveur ne propose plus ce plug-in."
         }
     }
-    /// native.plugins.uninstall: Uninstall
-    var native_plugins_uninstall: String {
-        switch languageCode {
+    @inline(never) var native_plugins_uninstall: String {
+        switch self {
         case .en: "Uninstall"
         case .ru: "Удалить"
         case .pl: "Odinstaluj"
@@ -5512,9 +5658,8 @@ public extension AppText {
         case .fr: "Désinstaller"
         }
     }
-    /// native.plugins.uninstallFailed: Couldn’t uninstall the plugin
-    var native_plugins_uninstallFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_uninstallFailed: String {
+        switch self {
         case .en: "Couldn’t uninstall the plugin"
         case .ru: "Не удалось удалить плагин"
         case .pl: "Nie udało się odinstalować wtyczki"
@@ -5530,9 +5675,8 @@ public extension AppText {
         case .fr: "Impossible de désinstaller le plug-in"
         }
     }
-    /// native.plugins.install: Install
-    var native_plugins_install: String {
-        switch languageCode {
+    @inline(never) var native_plugins_install: String {
+        switch self {
         case .en: "Install"
         case .ru: "Установить"
         case .pl: "Zainstaluj"
@@ -5548,9 +5692,8 @@ public extension AppText {
         case .fr: "Installer"
         }
     }
-    /// native.plugins.installAgain: Install Again
-    var native_plugins_installAgain: String {
-        switch languageCode {
+    @inline(never) var native_plugins_installAgain: String {
+        switch self {
         case .en: "Install Again"
         case .ru: "Установить снова"
         case .pl: "Zainstaluj ponownie"
@@ -5566,9 +5709,8 @@ public extension AppText {
         case .fr: "Réinstaller"
         }
     }
-    /// native.plugins.signOut: Sign Out
-    var native_plugins_signOut: String {
-        switch languageCode {
+    @inline(never) var native_plugins_signOut: String {
+        switch self {
         case .en: "Sign Out"
         case .ru: "Выйти"
         case .pl: "Wyloguj"
@@ -5584,9 +5726,8 @@ public extension AppText {
         case .fr: "Se déconnecter"
         }
     }
-    /// native.plugins.remove: Remove
-    var native_plugins_remove: String {
-        switch languageCode {
+    @inline(never) var native_plugins_remove: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Убрать"
         case .pl: "Usuń"
@@ -5602,9 +5743,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// native.plugins.removeMessage: Its sign-in and everything it stored are deleted, and agents lose its tools.
-    var native_plugins_removeMessage: String {
-        switch languageCode {
+    @inline(never) var native_plugins_removeMessage: String {
+        switch self {
         case .en: "Its sign-in and everything it stored are deleted, and agents lose its tools."
         case .ru: "Вход в плагин и всё, что он сохранил, будут удалены, а агенты потеряют его инструменты."
         case .pl: "Jej logowanie i wszystko, co zapisała, zostaną usunięte, a agenci stracą jej narzędzia."
@@ -5620,9 +5760,8 @@ public extension AppText {
         case .fr: "Sa connexion et tout ce qu’il a stocké sont supprimés, et les agents perdent ses outils."
         }
     }
-    /// native.plugins.removeConfirm: Remove Plugin
-    var native_plugins_removeConfirm: String {
-        switch languageCode {
+    @inline(never) var native_plugins_removeConfirm: String {
+        switch self {
         case .en: "Remove Plugin"
         case .ru: "Убрать плагин"
         case .pl: "Usuń wtyczkę"
@@ -5638,9 +5777,8 @@ public extension AppText {
         case .fr: "Retirer le plug-in"
         }
     }
-    /// native.plugins.connect: Connect
-    var native_plugins_connect: String {
-        switch languageCode {
+    @inline(never) var native_plugins_connect: String {
+        switch self {
         case .en: "Connect"
         case .ru: "Подключить"
         case .pl: "Połącz"
@@ -5656,9 +5794,8 @@ public extension AppText {
         case .fr: "Connecter"
         }
     }
-    /// native.plugins.installFailed: Couldn’t install the plugin
-    var native_plugins_installFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_installFailed: String {
+        switch self {
         case .en: "Couldn’t install the plugin"
         case .ru: "Не удалось установить плагин"
         case .pl: "Nie udało się zainstalować wtyczki"
@@ -5674,9 +5811,8 @@ public extension AppText {
         case .fr: "Impossible d’installer le plug-in"
         }
     }
-    /// native.plugins.removeFailed: Couldn’t remove the plugin
-    var native_plugins_removeFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_removeFailed: String {
+        switch self {
         case .en: "Couldn’t remove the plugin"
         case .ru: "Не удалось убрать плагин"
         case .pl: "Nie udało się usunąć wtyczki"
@@ -5692,9 +5828,8 @@ public extension AppText {
         case .fr: "Impossible de retirer le plug-in"
         }
     }
-    /// native.plugins.signOutFailed: Couldn’t sign out
-    var native_plugins_signOutFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_signOutFailed: String {
+        switch self {
         case .en: "Couldn’t sign out"
         case .ru: "Не удалось выйти"
         case .pl: "Nie udało się wylogować"
@@ -5710,9 +5845,8 @@ public extension AppText {
         case .fr: "Impossible de se déconnecter"
         }
     }
-    /// native.plugins.connectFailed: Couldn’t start the sign-in
-    var native_plugins_connectFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_connectFailed: String {
+        switch self {
         case .en: "Couldn’t start the sign-in"
         case .ru: "Не удалось начать вход"
         case .pl: "Nie udało się rozpocząć logowania"
@@ -5728,9 +5862,8 @@ public extension AppText {
         case .fr: "Impossible de démarrer la connexion"
         }
     }
-    /// native.plugins.setupFailed: Couldn’t set up the plugin
-    var native_plugins_setupFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_setupFailed: String {
+        switch self {
         case .en: "Couldn’t set up the plugin"
         case .ru: "Не удалось настроить плагин"
         case .pl: "Nie udało się skonfigurować wtyczki"
@@ -5746,9 +5879,8 @@ public extension AppText {
         case .fr: "Impossible de configurer le plug-in"
         }
     }
-    /// native.plugins.setupHint: Sent once to the server and kept there, never on this phone.
-    var native_plugins_setupHint: String {
-        switch languageCode {
+    @inline(never) var native_plugins_setupHint: String {
+        switch self {
         case .en: "Sent once to the server and kept there, never on this phone."
         case .ru: "Отправляется на сервер один раз и хранится там, не на этом телефоне."
         case .pl: "Wysyłane raz na serwer i tam przechowywane, nigdy na tym telefonie."
@@ -5764,9 +5896,8 @@ public extension AppText {
         case .fr: "Envoyé une seule fois au serveur et conservé là-bas, jamais sur ce téléphone."
         }
     }
-    /// native.plugins.searchPlaceholder: Search plugins
-    var native_plugins_searchPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_plugins_searchPlaceholder: String {
+        switch self {
         case .en: "Search plugins"
         case .ru: "Поиск плагинов"
         case .pl: "Szukaj wtyczek"
@@ -5782,9 +5913,8 @@ public extension AppText {
         case .fr: "Rechercher des plug-ins"
         }
     }
-    /// native.plugins.discover: Discover
-    var native_plugins_discover: String {
-        switch languageCode {
+    @inline(never) var native_plugins_discover: String {
+        switch self {
         case .en: "Discover"
         case .ru: "Каталог"
         case .pl: "Odkrywaj"
@@ -5800,9 +5930,8 @@ public extension AppText {
         case .fr: "Découvrir"
         }
     }
-    /// native.plugins.madeByTeam: Made by your team
-    var native_plugins_madeByTeam: String {
-        switch languageCode {
+    @inline(never) var native_plugins_madeByTeam: String {
+        switch self {
         case .en: "Made by your team"
         case .ru: "Создано вашей командой"
         case .pl: "Utworzone przez Twój zespół"
@@ -5818,9 +5947,8 @@ public extension AppText {
         case .fr: "Créés par votre équipe"
         }
     }
-    /// native.plugins.open: Open
-    var native_plugins_open: String {
-        switch languageCode {
+    @inline(never) var native_plugins_open: String {
+        switch self {
         case .en: "Open"
         case .ru: "Открыть"
         case .pl: "Otwórz"
@@ -5836,9 +5964,8 @@ public extension AppText {
         case .fr: "Ouvrir"
         }
     }
-    /// native.plugins.configure: Configure
-    var native_plugins_configure: String {
-        switch languageCode {
+    @inline(never) var native_plugins_configure: String {
+        switch self {
         case .en: "Configure"
         case .ru: "Настроить"
         case .pl: "Konfiguruj"
@@ -5854,9 +5981,8 @@ public extension AppText {
         case .fr: "Configurer"
         }
     }
-    /// native.plugins.view: View
-    var native_plugins_view: String {
-        switch languageCode {
+    @inline(never) var native_plugins_view: String {
+        switch self {
         case .en: "View"
         case .ru: "Посмотреть"
         case .pl: "Wyświetl"
@@ -5872,9 +5998,8 @@ public extension AppText {
         case .fr: "Afficher"
         }
     }
-    /// native.plugins.noResults: No plugins match your search.
-    var native_plugins_noResults: String {
-        switch languageCode {
+    @inline(never) var native_plugins_noResults: String {
+        switch self {
         case .en: "No plugins match your search."
         case .ru: "Нет плагинов по вашему запросу."
         case .pl: "Żadne wtyczki nie pasują do wyszukiwania."
@@ -5890,9 +6015,8 @@ public extension AppText {
         case .fr: "Aucun plug-in ne correspond à votre recherche."
         }
     }
-    /// native.plugins.nothingInstalledYet: Nothing installed yet.
-    var native_plugins_nothingInstalledYet: String {
-        switch languageCode {
+    @inline(never) var native_plugins_nothingInstalledYet: String {
+        switch self {
         case .en: "Nothing installed yet."
         case .ru: "Ничего не установлено."
         case .pl: "Nic jeszcze nie zainstalowano."
@@ -5908,9 +6032,8 @@ public extension AppText {
         case .fr: "Aucun plug-in installé pour l’instant."
         }
     }
-    /// native.plugins.everythingInstalled: You’ve installed every plugin.
-    var native_plugins_everythingInstalled: String {
-        switch languageCode {
+    @inline(never) var native_plugins_everythingInstalled: String {
+        switch self {
         case .en: "You’ve installed every plugin."
         case .ru: "Вы установили все плагины."
         case .pl: "Wszystkie wtyczki są już zainstalowane."
@@ -5926,9 +6049,8 @@ public extension AppText {
         case .fr: "Tous les plug-ins sont installés."
         }
     }
-    /// native.plugins.nothingFromTeam: Your team hasn’t made a plugin yet.
-    var native_plugins_nothingFromTeam: String {
-        switch languageCode {
+    @inline(never) var native_plugins_nothingFromTeam: String {
+        switch self {
         case .en: "Your team hasn’t made a plugin yet."
         case .ru: "Ваша команда ещё не создала ни одного плагина."
         case .pl: "Twój zespół nie utworzył jeszcze wtyczki."
@@ -5944,9 +6066,8 @@ public extension AppText {
         case .fr: "Votre équipe n’a pas encore créé de plug-in."
         }
     }
-    /// native.plugins.preview: Preview
-    var native_plugins_preview: String {
-        switch languageCode {
+    @inline(never) var native_plugins_preview: String {
+        switch self {
         case .en: "Preview"
         case .ru: "Предпросмотр"
         case .pl: "Podgląd"
@@ -5962,9 +6083,8 @@ public extension AppText {
         case .fr: "Aperçu"
         }
     }
-    /// native.plugins.whatAgentsCanDo: What agents can do
-    var native_plugins_whatAgentsCanDo: String {
-        switch languageCode {
+    @inline(never) var native_plugins_whatAgentsCanDo: String {
+        switch self {
         case .en: "What agents can do"
         case .ru: "Что умеют агенты"
         case .pl: "Co mogą robić agenci"
@@ -5980,9 +6100,8 @@ public extension AppText {
         case .fr: "Ce que les agents peuvent faire"
         }
     }
-    /// native.plugins.about: About
-    var native_plugins_about: String {
-        switch languageCode {
+    @inline(never) var native_plugins_about: String {
+        switch self {
         case .en: "About"
         case .ru: "О плагине"
         case .pl: "O wtyczce"
@@ -5998,9 +6117,8 @@ public extension AppText {
         case .fr: "À propos"
         }
     }
-    /// native.plugins.information: Information
-    var native_plugins_information: String {
-        switch languageCode {
+    @inline(never) var native_plugins_information: String {
+        switch self {
         case .en: "Information"
         case .ru: "Информация"
         case .pl: "Informacje"
@@ -6016,9 +6134,8 @@ public extension AppText {
         case .fr: "Informations"
         }
     }
-    /// native.plugins.madeBy: Made by
-    var native_plugins_madeBy: String {
-        switch languageCode {
+    @inline(never) var native_plugins_madeBy: String {
+        switch self {
         case .en: "Made by"
         case .ru: "Автор"
         case .pl: "Autor"
@@ -6034,9 +6151,8 @@ public extension AppText {
         case .fr: "Créé par"
         }
     }
-    /// native.plugins.category: Category
-    var native_plugins_category: String {
-        switch languageCode {
+    @inline(never) var native_plugins_category: String {
+        switch self {
         case .en: "Category"
         case .ru: "Категория"
         case .pl: "Kategoria"
@@ -6052,9 +6168,8 @@ public extension AppText {
         case .fr: "Catégorie"
         }
     }
-    /// native.plugins.installedFor: Installed for
-    var native_plugins_installedFor: String {
-        switch languageCode {
+    @inline(never) var native_plugins_installedFor: String {
+        switch self {
         case .en: "Installed for"
         case .ru: "Установлено для"
         case .pl: "Zainstalowano dla"
@@ -6070,9 +6185,8 @@ public extension AppText {
         case .fr: "Installé pour"
         }
     }
-    /// native.plugins.wholeTeam: Whole team
-    var native_plugins_wholeTeam: String {
-        switch languageCode {
+    @inline(never) var native_plugins_wholeTeam: String {
+        switch self {
         case .en: "Whole team"
         case .ru: "Вся команда"
         case .pl: "Cały zespół"
@@ -6088,9 +6202,8 @@ public extension AppText {
         case .fr: "Toute l’équipe"
         }
     }
-    /// native.plugins.justYou: Just you
-    var native_plugins_justYou: String {
-        switch languageCode {
+    @inline(never) var native_plugins_justYou: String {
+        switch self {
         case .en: "Just you"
         case .ru: "Только вы"
         case .pl: "Tylko Ty"
@@ -6106,9 +6219,8 @@ public extension AppText {
         case .fr: "Vous uniquement"
         }
     }
-    /// native.plugins.versionLabel: Version
-    var native_plugins_versionLabel: String {
-        switch languageCode {
+    @inline(never) var native_plugins_versionLabel: String {
+        switch self {
         case .en: "Version"
         case .ru: "Версия"
         case .pl: "Wersja"
@@ -6124,9 +6236,8 @@ public extension AppText {
         case .fr: "Version"
         }
     }
-    /// native.plugins.more: More
-    var native_plugins_more: String {
-        switch languageCode {
+    @inline(never) var native_plugins_more: String {
+        switch self {
         case .en: "More"
         case .ru: "Ещё"
         case .pl: "Więcej"
@@ -6142,10 +6253,8 @@ public extension AppText {
         case .fr: "Plus"
         }
     }
-    /// native.plugins.who: For you, on every server you’re on.
-    /// - Note: The note beside the main button.
-    var native_plugins_who: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who: String {
+        switch self {
         case .en: "For you, on every server you’re on."
         case .ru: "Для вас, на всех серверах, где вы состоите."
         case .pl: "Dla Ciebie, na każdym serwerze, na którym jesteś."
@@ -6161,10 +6270,8 @@ public extension AppText {
         case .fr: "Pour vous, sur tous vos serveurs."
         }
     }
-    /// native.plugins.who_2: For the whole team.
-    /// - Note: The note beside the main button.
-    var native_plugins_who_2: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who_2: String {
+        switch self {
         case .en: "For the whole team."
         case .ru: "Для всей команды."
         case .pl: "Dla całego zespołu."
@@ -6180,10 +6287,8 @@ public extension AppText {
         case .fr: "Pour toute l’équipe."
         }
     }
-    /// native.plugins.who.configure: Installed for the whole team. Connect an account to turn it on.
-    /// - Note: The note beside the main button.
-    var native_plugins_who_configure: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who_configure: String {
+        switch self {
         case .en: "Installed for the whole team. Connect an account to turn it on."
         case .ru: "Установлено для всей команды. Подключите аккаунт, чтобы включить."
         case .pl: "Zainstalowano dla całego zespołu. Połącz konto, aby ją włączyć."
@@ -6199,10 +6304,8 @@ public extension AppText {
         case .fr: "Installé pour toute l’équipe. Connectez un compte pour l’activer."
         }
     }
-    /// native.plugins.who.open: Installed for you.
-    /// - Note: The note beside the main button.
-    var native_plugins_who_open: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who_open: String {
+        switch self {
         case .en: "Installed for you."
         case .ru: "Установлено для вас."
         case .pl: "Zainstalowano dla Ciebie."
@@ -6218,10 +6321,8 @@ public extension AppText {
         case .fr: "Installé pour vous."
         }
     }
-    /// native.plugins.who.open_2: Installed for the whole team.
-    /// - Note: The note beside the main button.
-    var native_plugins_who_open_2: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who_open_2: String {
+        switch self {
         case .en: "Installed for the whole team."
         case .ru: "Установлено для всей команды."
         case .pl: "Zainstalowano dla całego zespołu."
@@ -6237,10 +6338,8 @@ public extension AppText {
         case .fr: "Installé pour toute l’équipe."
         }
     }
-    /// native.plugins.who.working: Installing…
-    /// - Note: The note beside the main button.
-    var native_plugins_who_working: String {
-        switch languageCode {
+    @inline(never) var native_plugins_who_working: String {
+        switch self {
         case .en: "Installing…"
         case .ru: "Установка…"
         case .pl: "Instalowanie…"
@@ -6256,9 +6355,8 @@ public extension AppText {
         case .fr: "Installation…"
         }
     }
-    /// native.plugins.oneStepLeftLead: One step left.
-    var native_plugins_oneStepLeftLead: String {
-        switch languageCode {
+    @inline(never) var native_plugins_oneStepLeftLead: String {
+        switch self {
         case .en: "One step left."
         case .ru: "Остался один шаг."
         case .pl: "Został jeszcze jeden krok."
@@ -6274,9 +6372,8 @@ public extension AppText {
         case .fr: "Plus qu’une étape."
         }
     }
-    /// native.plugins.setUpSubtitle: For the whole team. You can change this any time.
-    var native_plugins_setUpSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_plugins_setUpSubtitle: String {
+        switch self {
         case .en: "For the whole team. You can change this any time."
         case .ru: "Для всей команды. Это можно изменить в любой момент."
         case .pl: "Dla całego zespołu. Możesz to zmienić w dowolnej chwili."
@@ -6292,10 +6389,8 @@ public extension AppText {
         case .fr: "Pour toute l’équipe. Vous pouvez modifier cela à tout moment."
         }
     }
-    /// native.plugins.howItSignsIn: How it signs in
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_howItSignsIn: String {
-        switch languageCode {
+    @inline(never) var native_plugins_howItSignsIn: String {
+        switch self {
         case .en: "How it signs in"
         case .ru: "Как выполняется вход"
         case .pl: "Jak się loguje"
@@ -6311,10 +6406,8 @@ public extension AppText {
         case .fr: "Mode de connexion"
         }
     }
-    /// native.plugins.connectStep: Connect
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_connectStep: String {
-        switch languageCode {
+    @inline(never) var native_plugins_connectStep: String {
+        switch self {
         case .en: "Connect"
         case .ru: "Подключение"
         case .pl: "Połącz"
@@ -6330,10 +6423,8 @@ public extension AppText {
         case .fr: "Connecter"
         }
     }
-    /// native.plugins.pasteStep: Paste your credentials
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_pasteStep: String {
-        switch languageCode {
+    @inline(never) var native_plugins_pasteStep: String {
+        switch self {
         case .en: "Paste your credentials"
         case .ru: "Вставьте учётные данные"
         case .pl: "Wklej dane uwierzytelniające"
@@ -6349,10 +6440,8 @@ public extension AppText {
         case .fr: "Collez vos identifiants"
         }
     }
-    /// native.plugins.whatAgentsMayDo: What agents may do
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_whatAgentsMayDo: String {
-        switch languageCode {
+    @inline(never) var native_plugins_whatAgentsMayDo: String {
+        switch self {
         case .en: "What agents may do"
         case .ru: "Что разрешено агентам"
         case .pl: "Co mogą robić agenci"
@@ -6368,10 +6457,8 @@ public extension AppText {
         case .fr: "Ce que les agents peuvent faire"
         }
     }
-    /// native.plugins.recommended: Recommended
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_recommended: String {
-        switch languageCode {
+    @inline(never) var native_plugins_recommended: String {
+        switch self {
         case .en: "Recommended"
         case .ru: "Рекомендуется"
         case .pl: "Zalecane"
@@ -6387,10 +6474,8 @@ public extension AppText {
         case .fr: "Recommandé"
         }
     }
-    /// native.plugins.connectHint: Opens the provider’s page. Come back here when you’re done.
-    /// - Note: A setup step's header: "2 · Connect".
-    var native_plugins_connectHint: String {
-        switch languageCode {
+    @inline(never) var native_plugins_connectHint: String {
+        switch self {
         case .en: "Opens the provider’s page. Come back here when you’re done."
         case .ru: "Откроется страница провайдера. Когда закончите, вернитесь сюда."
         case .pl: "Otwiera stronę dostawcy. Wróć tutaj, gdy skończysz."
@@ -6406,9 +6491,8 @@ public extension AppText {
         case .fr: "Ouvre la page du fournisseur. Revenez ici ensuite."
         }
     }
-    /// native.plugins.connected: Connected
-    var native_plugins_connected: String {
-        switch languageCode {
+    @inline(never) var native_plugins_connected: String {
+        switch self {
         case .en: "Connected"
         case .ru: "Подключено"
         case .pl: "Połączono"
@@ -6424,9 +6508,8 @@ public extension AppText {
         case .fr: "Connexion établie"
         }
     }
-    /// native.plugins.howToGet: How to get it
-    var native_plugins_howToGet: String {
-        switch languageCode {
+    @inline(never) var native_plugins_howToGet: String {
+        switch self {
         case .en: "How to get it"
         case .ru: "Как получить"
         case .pl: "Jak to uzyskać"
@@ -6442,9 +6525,8 @@ public extension AppText {
         case .fr: "Comment l’obtenir"
         }
     }
-    /// native.plugins.groupsFailed: Couldn’t change what agents may do
-    var native_plugins_groupsFailed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_groupsFailed: String {
+        switch self {
         case .en: "Couldn’t change what agents may do"
         case .ru: "Не удалось изменить, что разрешено агентам"
         case .pl: "Nie udało się zmienić uprawnień agentów"
@@ -6460,9 +6542,8 @@ public extension AppText {
         case .fr: "Impossible de modifier ce que les agents peuvent faire"
         }
     }
-    /// native.plugins.groupsNeedSetup: Connect first, then choose what agents may do.
-    var native_plugins_groupsNeedSetup: String {
-        switch languageCode {
+    @inline(never) var native_plugins_groupsNeedSetup: String {
+        switch self {
         case .en: "Connect first, then choose what agents may do."
         case .ru: "Сначала подключитесь, затем выберите, что разрешено агентам."
         case .pl: "Najpierw połącz, a potem wybierz, co mogą robić agenci."
@@ -6478,9 +6559,8 @@ public extension AppText {
         case .fr: "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire."
         }
     }
-    /// native.plugins.done: Done
-    var native_plugins_done: String {
-        switch languageCode {
+    @inline(never) var native_plugins_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -6496,9 +6576,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.plugins.words.let: Some fields were refused.
-    var native_plugins_words_let: String {
-        switch languageCode {
+    @inline(never) var native_plugins_words_let: String {
+        switch self {
         case .en: "Some fields were refused."
         case .ru: "Некоторые поля отклонены."
         case .pl: "Niektóre pola zostały odrzucone."
@@ -6514,9 +6593,8 @@ public extension AppText {
         case .fr: "Certains champs ont été refusés."
         }
     }
-    /// native.plugins.words.AgentClientError: This server can’t do sign-ins like this yet.
-    var native_plugins_words_AgentClientError: String {
-        switch languageCode {
+    @inline(never) var native_plugins_words_AgentClientError: String {
+        switch self {
         case .en: "This server can’t do sign-ins like this yet."
         case .ru: "Этот сервер пока не поддерживает такой вход."
         case .pl: "Ten serwer nie obsługuje jeszcze takich logowań."
@@ -6532,9 +6610,8 @@ public extension AppText {
         case .fr: "Ce serveur ne gère pas encore ce type de connexion."
         }
     }
-    /// native.plugins.status: Unavailable
-    var native_plugins_status: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status: String {
+        switch self {
         case .en: "Unavailable"
         case .ru: "Недоступно"
         case .pl: "Niedostępne"
@@ -6550,9 +6627,8 @@ public extension AppText {
         case .fr: "Indisponible"
         }
     }
-    /// native.plugins.status.active: Ready
-    var native_plugins_status_active: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status_active: String {
+        switch self {
         case .en: "Ready"
         case .ru: "Готов"
         case .pl: "Gotowe"
@@ -6568,9 +6644,8 @@ public extension AppText {
         case .fr: "Prêt"
         }
     }
-    /// native.plugins.status.installing: Installing…
-    var native_plugins_status_installing: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status_installing: String {
+        switch self {
         case .en: "Installing…"
         case .ru: "Установка…"
         case .pl: "Instalowanie…"
@@ -6586,9 +6661,8 @@ public extension AppText {
         case .fr: "Installation…"
         }
     }
-    /// native.plugins.status.failed: Couldn’t install
-    var native_plugins_status_failed: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status_failed: String {
+        switch self {
         case .en: "Couldn’t install"
         case .ru: "Не удалось установить"
         case .pl: "Nie udało się zainstalować"
@@ -6604,9 +6678,8 @@ public extension AppText {
         case .fr: "Échec de l’installation"
         }
     }
-    /// native.plugins.status.notConfigured: Needs setup
-    var native_plugins_status_notConfigured: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status_notConfigured: String {
+        switch self {
         case .en: "Needs setup"
         case .ru: "Нужна настройка"
         case .pl: "Wymaga konfiguracji"
@@ -6622,9 +6695,8 @@ public extension AppText {
         case .fr: "Configuration requise"
         }
     }
-    /// native.plugins.status.methodUnavailable: Needs setup again
-    var native_plugins_status_methodUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_plugins_status_methodUnavailable: String {
+        switch self {
         case .en: "Needs setup again"
         case .ru: "Нужна повторная настройка"
         case .pl: "Wymaga ponownej konfiguracji"
@@ -6640,9 +6712,8 @@ public extension AppText {
         case .fr: "Nouvelle configuration requise"
         }
     }
-    /// native.policyDocuments.title: Instructions
-    var native_policyDocuments_title: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_title: String {
+        switch self {
         case .en: "Instructions"
         case .ru: "Инструкции"
         case .pl: "Instrukcje"
@@ -6658,9 +6729,8 @@ public extension AppText {
         case .fr: "Instructions"
         }
     }
-    /// native.policyDocuments.title_2: Security Policy
-    var native_policyDocuments_title_2: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_title_2: String {
+        switch self {
         case .en: "Security Policy"
         case .ru: "Политика безопасности"
         case .pl: "Polityka bezpieczeństwa"
@@ -6676,9 +6746,8 @@ public extension AppText {
         case .fr: "Politique de sécurité"
         }
     }
-    /// native.policyDocuments.about: Every agent on this server follows these instructions (AGENTS.md).
-    var native_policyDocuments_about: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_about: String {
+        switch self {
         case .en: "Every agent on this server follows these instructions (AGENTS.md)."
         case .ru: "Все агенты на этом сервере следуют этим инструкциям (AGENTS.md)."
         case .pl: "Każdy agent na tym serwerze stosuje te instrukcje (AGENTS.md)."
@@ -6694,9 +6763,8 @@ public extension AppText {
         case .fr: "Chaque agent de ce serveur suit ces instructions (AGENTS.md)."
         }
     }
-    /// native.policyDocuments.about_2: Every agent on this server must follow this security policy (SECURITY.md).
-    var native_policyDocuments_about_2: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_about_2: String {
+        switch self {
         case .en: "Every agent on this server must follow this security policy (SECURITY.md)."
         case .ru: "Все агенты на этом сервере обязаны соблюдать эту политику безопасности (SECURITY.md)."
         case .pl: "Każdy agent na tym serwerze musi przestrzegać tej polityki bezpieczeństwa (SECURITY.md)."
@@ -6712,9 +6780,8 @@ public extension AppText {
         case .fr: "Chaque agent de ce serveur doit respecter cette politique de sécurité (SECURITY.md)."
         }
     }
-    /// native.policyDocuments.ownersOnly: Only owners can change this. Agents can’t.
-    var native_policyDocuments_ownersOnly: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_ownersOnly: String {
+        switch self {
         case .en: "Only owners can change this. Agents can’t."
         case .ru: "Изменять это могут только владельцы. Агенты не могут."
         case .pl: "Tylko właściciele mogą to zmieniać. Agenci nie mogą."
@@ -6730,9 +6797,8 @@ public extension AppText {
         case .fr: "Modification réservée aux propriétaires. Les agents ne peuvent pas modifier ce document."
         }
     }
-    /// native.policyDocuments.empty: Nothing here yet.
-    var native_policyDocuments_empty: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_empty: String {
+        switch self {
         case .en: "Nothing here yet."
         case .ru: "Пока пусто."
         case .pl: "Nic tu jeszcze nie ma."
@@ -6748,9 +6814,8 @@ public extension AppText {
         case .fr: "Rien ici pour l’instant."
         }
     }
-    /// native.policyDocuments.save: Save
-    var native_policyDocuments_save: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -6766,9 +6831,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.policyDocuments.loading: Loading…
-    var native_policyDocuments_loading: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_loading: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -6784,9 +6848,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.policyDocuments.loadFailed: Couldn’t load this.
-    var native_policyDocuments_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load this."
         case .ru: "Не удалось загрузить."
         case .pl: "Nie udało się tego wczytać."
@@ -6802,9 +6865,8 @@ public extension AppText {
         case .fr: "Chargement impossible."
         }
     }
-    /// native.policyDocuments.tryAgain: Try Again
-    var native_policyDocuments_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -6820,9 +6882,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.policyDocuments.saveFailed: Couldn’t save. Try again.
-    var native_policyDocuments_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_saveFailed: String {
+        switch self {
         case .en: "Couldn’t save. Try again."
         case .ru: "Не удалось сохранить. Попробуйте ещё раз."
         case .pl: "Nie udało się zapisać. Spróbuj ponownie."
@@ -6838,9 +6899,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer. Réessayez."
         }
     }
-    /// native.policyDocuments.notAllowed: Only owners can change this.
-    var native_policyDocuments_notAllowed: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_notAllowed: String {
+        switch self {
         case .en: "Only owners can change this."
         case .ru: "Изменять это могут только владельцы."
         case .pl: "Tylko właściciele mogą to zmieniać."
@@ -6856,9 +6916,8 @@ public extension AppText {
         case .fr: "Modification réservée aux propriétaires."
         }
     }
-    /// native.policyDocuments.discardTitle: Discard your changes?
-    var native_policyDocuments_discardTitle: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_discardTitle: String {
+        switch self {
         case .en: "Discard your changes?"
         case .ru: "Отменить изменения?"
         case .pl: "Odrzucić zmiany?"
@@ -6874,9 +6933,8 @@ public extension AppText {
         case .fr: "Abandonner vos modifications ?"
         }
     }
-    /// native.policyDocuments.discard: Discard
-    var native_policyDocuments_discard: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_discard: String {
+        switch self {
         case .en: "Discard"
         case .ru: "Отменить"
         case .pl: "Odrzuć"
@@ -6892,9 +6950,8 @@ public extension AppText {
         case .fr: "Abandonner"
         }
     }
-    /// native.policyDocuments.keepEditing: Keep Editing
-    var native_policyDocuments_keepEditing: String {
-        switch languageCode {
+    @inline(never) var native_policyDocuments_keepEditing: String {
+        switch self {
         case .en: "Keep Editing"
         case .ru: "Продолжить редактирование"
         case .pl: "Edytuj dalej"
@@ -6910,10 +6967,8 @@ public extension AppText {
         case .fr: "Continuer à modifier"
         }
     }
-    /// native.profile.title: Profile
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_title: String {
-        switch languageCode {
+    @inline(never) var native_profile_title: String {
+        switch self {
         case .en: "Profile"
         case .ru: "Профиль"
         case .pl: "Profil"
@@ -6929,10 +6984,8 @@ public extension AppText {
         case .fr: "Profil"
         }
     }
-    /// native.profile.name: Name
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_name: String {
-        switch languageCode {
+    @inline(never) var native_profile_name: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Imię i nazwisko"
@@ -6948,10 +7001,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.profile.changePhoto: Change Photo
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_changePhoto: String {
-        switch languageCode {
+    @inline(never) var native_profile_changePhoto: String {
+        switch self {
         case .en: "Change Photo"
         case .ru: "Изменить фото"
         case .pl: "Zmień zdjęcie"
@@ -6967,10 +7018,8 @@ public extension AppText {
         case .fr: "Changer de photo"
         }
     }
-    /// native.profile.removePhoto: Remove Photo
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_removePhoto: String {
-        switch languageCode {
+    @inline(never) var native_profile_removePhoto: String {
+        switch self {
         case .en: "Remove Photo"
         case .ru: "Удалить фото"
         case .pl: "Usuń zdjęcie"
@@ -6986,10 +7035,8 @@ public extension AppText {
         case .fr: "Supprimer la photo"
         }
     }
-    /// native.profile.couldNotSave: Could not save your profile
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_couldNotSave: String {
-        switch languageCode {
+    @inline(never) var native_profile_couldNotSave: String {
+        switch self {
         case .en: "Could not save your profile"
         case .ru: "Не удалось сохранить профиль"
         case .pl: "Nie udało się zapisać profilu"
@@ -7005,10 +7052,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer votre profil"
         }
     }
-    /// native.profile.couldNotChangePhoto: Could not change your photo
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_couldNotChangePhoto: String {
-        switch languageCode {
+    @inline(never) var native_profile_couldNotChangePhoto: String {
+        switch self {
         case .en: "Could not change your photo"
         case .ru: "Не удалось изменить фото"
         case .pl: "Nie udało się zmienić zdjęcia"
@@ -7024,10 +7069,8 @@ public extension AppText {
         case .fr: "Impossible de changer votre photo"
         }
     }
-    /// native.profile.couldNotRemovePhoto: Could not remove your photo
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_couldNotRemovePhoto: String {
-        switch languageCode {
+    @inline(never) var native_profile_couldNotRemovePhoto: String {
+        switch self {
         case .en: "Could not remove your photo"
         case .ru: "Не удалось удалить фото"
         case .pl: "Nie udało się usunąć zdjęcia"
@@ -7043,10 +7086,8 @@ public extension AppText {
         case .fr: "Impossible de supprimer votre photo"
         }
     }
-    /// native.profile.changeAgentName: Change agent name
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_changeAgentName: String {
-        switch languageCode {
+    @inline(never) var native_profile_changeAgentName: String {
+        switch self {
         case .en: "Change agent name"
         case .ru: "Изменить имя агента"
         case .pl: "Zmień nazwę agenta"
@@ -7062,10 +7103,8 @@ public extension AppText {
         case .fr: "Modifier le nom de l’agent"
         }
     }
-    /// native.profile.changeAgentAvatar: Change agent avatar
-    /// - Note: happy-app's `settingsAccount.profile` and `.name`.
-    var native_profile_changeAgentAvatar: String {
-        switch languageCode {
+    @inline(never) var native_profile_changeAgentAvatar: String {
+        switch self {
         case .en: "Change agent avatar"
         case .ru: "Изменить аватар агента"
         case .pl: "Zmień awatar agenta"
@@ -7081,9 +7120,8 @@ public extension AppText {
         case .fr: "Modifier l’avatar de l’agent"
         }
     }
-    /// native.providerAccounts.title: Inference
-    var native_providerAccounts_title: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_title: String {
+        switch self {
         case .en: "Inference"
         case .ru: "Inference"
         case .pl: "Inferencja"
@@ -7099,9 +7137,8 @@ public extension AppText {
         case .fr: "Inférence"
         }
     }
-    /// native.providerAccounts.accountsHeader: Accounts
-    var native_providerAccounts_accountsHeader: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_accountsHeader: String {
+        switch self {
         case .en: "Accounts"
         case .ru: "Аккаунты"
         case .pl: "Konta"
@@ -7117,9 +7154,8 @@ public extension AppText {
         case .fr: "Comptes"
         }
     }
-    /// native.providerAccounts.systemLogin: Using system login
-    var native_providerAccounts_systemLogin: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_systemLogin: String {
+        switch self {
         case .en: "Using system login"
         case .ru: "Используется системный вход"
         case .pl: "Używa logowania systemowego"
@@ -7135,9 +7171,8 @@ public extension AppText {
         case .fr: "Connexion système utilisée"
         }
     }
-    /// native.providerAccounts.signedInToHappy: Signed in to Happy
-    var native_providerAccounts_signedInToHappy: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signedInToHappy: String {
+        switch self {
         case .en: "Signed in to Happy"
         case .ru: "Выполнен вход в Happy"
         case .pl: "Zalogowano do Happy"
@@ -7153,9 +7188,8 @@ public extension AppText {
         case .fr: "Connexion à Happy établie"
         }
     }
-    /// native.providerAccounts.configured: Configured in config file
-    var native_providerAccounts_configured: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_configured: String {
+        switch self {
         case .en: "Configured in config file"
         case .ru: "Настроено в файле конфигурации"
         case .pl: "Skonfigurowano w pliku konfiguracji"
@@ -7171,9 +7205,8 @@ public extension AppText {
         case .fr: "Configuré dans le fichier de configuration"
         }
     }
-    /// native.providerAccounts.signedOut: Signed out
-    var native_providerAccounts_signedOut: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signedOut: String {
+        switch self {
         case .en: "Signed out"
         case .ru: "Вход не выполнен"
         case .pl: "Wylogowano"
@@ -7189,9 +7222,8 @@ public extension AppText {
         case .fr: "Déconnecté"
         }
     }
-    /// native.providerAccounts.inProgress: In progress
-    var native_providerAccounts_inProgress: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_inProgress: String {
+        switch self {
         case .en: "In progress"
         case .ru: "В процессе"
         case .pl: "W toku"
@@ -7207,9 +7239,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.providerAccounts.signInAgain: Sign in again
-    var native_providerAccounts_signInAgain: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signInAgain: String {
+        switch self {
         case .en: "Sign in again"
         case .ru: "Войти снова"
         case .pl: "Zaloguj się ponownie"
@@ -7225,9 +7256,8 @@ public extension AppText {
         case .fr: "Se reconnecter"
         }
     }
-    /// native.providerAccounts.updateToken: Update token
-    var native_providerAccounts_updateToken: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_updateToken: String {
+        switch self {
         case .en: "Update token"
         case .ru: "Обновить токен"
         case .pl: "Zaktualizuj token"
@@ -7243,9 +7273,8 @@ public extension AppText {
         case .fr: "Mettre à jour le jeton"
         }
     }
-    /// native.providerAccounts.footer: Signing in here gives this account a login only Happy uses, so it stops using the system login.
-    var native_providerAccounts_footer: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_footer: String {
+        switch self {
         case .en: "Signing in here gives this account a login only Happy uses, so it stops using the system login."
         case .ru: "Вход здесь создаёт для этого аккаунта отдельный логин, которым пользуется только Happy, поэтому системный вход перестаёт использоваться."
         case .pl: "Zalogowanie tutaj daje temu kontu login używany tylko przez Happy, więc przestaje ono używać logowania systemowego."
@@ -7261,9 +7290,8 @@ public extension AppText {
         case .fr: "Se connecter ici donne à ce compte une connexion que seul Happy utilise ; il cesse donc d’utiliser la connexion système."
         }
     }
-    /// native.providerAccounts.ownerOnly: Only the team owner can change how accounts sign in.
-    var native_providerAccounts_ownerOnly: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_ownerOnly: String {
+        switch self {
         case .en: "Only the team owner can change how accounts sign in."
         case .ru: "Изменять способ входа аккаунтов может только владелец команды."
         case .pl: "Tylko właściciel zespołu może zmieniać sposób logowania kont."
@@ -7279,9 +7307,8 @@ public extension AppText {
         case .fr: "La façon dont les comptes se connectent ne peut être modifiée que par les propriétaires de l’équipe."
         }
     }
-    /// native.providerAccounts.signsInOnComputer: This account signs in on the computer, not from a phone.
-    var native_providerAccounts_signsInOnComputer: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signsInOnComputer: String {
+        switch self {
         case .en: "This account signs in on the computer, not from a phone."
         case .ru: "Этот аккаунт входит на компьютере, а не с телефона."
         case .pl: "To konto loguje się na komputerze, nie z telefonu."
@@ -7297,9 +7324,8 @@ public extension AppText {
         case .fr: "Ce compte se connecte sur l’ordinateur, pas depuis un téléphone."
         }
     }
-    /// native.providerAccounts.empty: No accounts sign in with a subscription.
-    var native_providerAccounts_empty: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_empty: String {
+        switch self {
         case .en: "No accounts sign in with a subscription."
         case .ru: "Нет аккаунтов, которые входят по подписке."
         case .pl: "Żadne konta nie logują się za pomocą subskrypcji."
@@ -7315,9 +7341,8 @@ public extension AppText {
         case .fr: "Aucun compte ne se connecte avec un abonnement."
         }
     }
-    /// native.providerAccounts.noAccounts: No accounts
-    var native_providerAccounts_noAccounts: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_noAccounts: String {
+        switch self {
         case .en: "No accounts"
         case .ru: "Нет аккаунтов"
         case .pl: "Brak kont"
@@ -7333,9 +7358,8 @@ public extension AppText {
         case .fr: "Aucun compte"
         }
     }
-    /// native.providerAccounts.loadFailed: Couldn’t load the accounts.
-    var native_providerAccounts_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load the accounts."
         case .ru: "Не удалось загрузить аккаунты."
         case .pl: "Nie udało się wczytać kont."
@@ -7351,10 +7375,8 @@ public extension AppText {
         case .fr: "Impossible de charger les comptes."
         }
     }
-    /// native.providerAccounts.off: Off
-    /// - Note: The vendor's program that signs `cli` in.
-    var native_providerAccounts_off: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_off: String {
+        switch self {
         case .en: "Off"
         case .ru: "Выкл."
         case .pl: "Wyłączone"
@@ -7370,10 +7392,8 @@ public extension AppText {
         case .fr: "Désactivé"
         }
     }
-    /// native.providerAccounts.systemPrefix: System login
-    /// - Note: The vendor's program that signs `cli` in.
-    var native_providerAccounts_systemPrefix: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_systemPrefix: String {
+        switch self {
         case .en: "System login"
         case .ru: "Системный вход"
         case .pl: "Logowanie systemowe"
@@ -7389,10 +7409,8 @@ public extension AppText {
         case .fr: "Connexion système"
         }
     }
-    /// native.providerAccounts.notUsedYet: Not used yet
-    /// - Note: The vendor's program that signs `cli` in.
-    var native_providerAccounts_notUsedYet: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_notUsedYet: String {
+        switch self {
         case .en: "Not used yet"
         case .ru: "Ещё не использовался"
         case .pl: "Jeszcze nieużywane"
@@ -7408,10 +7426,8 @@ public extension AppText {
         case .fr: "Pas encore utilisé"
         }
     }
-    /// native.providerAccounts.status_2: Needs sign-in
-    /// - Note: The row's one line. `expires`, while renewing fails and the login runs out within a day, takes the place of when it was last tried.
-    var native_providerAccounts_status_2: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_status_2: String {
+        switch self {
         case .en: "Needs sign-in"
         case .ru: "Нужен вход"
         case .pl: "Wymaga logowania"
@@ -7427,10 +7443,8 @@ public extension AppText {
         case .fr: "Connexion requise"
         }
     }
-    /// native.providerAccounts.when: login expired
-    /// - Note: The row's one line. `expires`, while renewing fails and the login runs out within a day, takes the place of when it was last tried.
-    var native_providerAccounts_when: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_when: String {
+        switch self {
         case .en: "login expired"
         case .ru: "срок входа истёк"
         case .pl: "login wygasł"
@@ -7446,10 +7460,8 @@ public extension AppText {
         case .fr: "connexion expirée"
         }
     }
-    /// native.providerAccounts.status_3: Couldn’t refresh
-    /// - Note: The row's one line. `expires`, while renewing fails and the login runs out within a day, takes the place of when it was last tried.
-    var native_providerAccounts_status_3: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_status_3: String {
+        switch self {
         case .en: "Couldn’t refresh"
         case .ru: "Не удалось обновить"
         case .pl: "Nie udało się odświeżyć"
@@ -7465,10 +7477,8 @@ public extension AppText {
         case .fr: "Actualisation impossible"
         }
     }
-    /// native.providerAccounts.ago: just now
-    /// - Note: "just now", "4m ago", "3h ago", "2d ago".
-    var native_providerAccounts_ago: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_ago: String {
+        switch self {
         case .en: "just now"
         case .ru: "только что"
         case .pl: "przed chwilą"
@@ -7484,10 +7494,8 @@ public extension AppText {
         case .fr: "à l’instant"
         }
     }
-    /// native.providerAccounts.vendor: Vendor
-    /// - Note: "4m", "3h", "2d".
-    var native_providerAccounts_vendor: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_vendor: String {
+        switch self {
         case .en: "Vendor"
         case .ru: "Поставщик"
         case .pl: "Dostawca"
@@ -7503,10 +7511,8 @@ public extension AppText {
         case .fr: "Éditeur"
         }
     }
-    /// native.providerAccounts.enabled: Enabled
-    /// - Note: "4m", "3h", "2d".
-    var native_providerAccounts_enabled: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_enabled: String {
+        switch self {
         case .en: "Enabled"
         case .ru: "Включено"
         case .pl: "Włączone"
@@ -7522,10 +7528,8 @@ public extension AppText {
         case .fr: "Activé"
         }
     }
-    /// native.providerAccounts.loginHeader: Login
-    /// - Note: "4m", "3h", "2d".
-    var native_providerAccounts_loginHeader: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_loginHeader: String {
+        switch self {
         case .en: "Login"
         case .ru: "Вход"
         case .pl: "Login"
@@ -7541,10 +7545,8 @@ public extension AppText {
         case .fr: "Connexion"
         }
     }
-    /// native.providerAccounts.source: Source
-    /// - Note: "4m", "3h", "2d".
-    var native_providerAccounts_source: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_source: String {
+        switch self {
         case .en: "Source"
         case .ru: "Источник"
         case .pl: "Źródło"
@@ -7560,9 +7562,8 @@ public extension AppText {
         case .fr: "Source"
         }
     }
-    /// native.providerAccounts.lastUsed: Last used
-    var native_providerAccounts_lastUsed: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_lastUsed: String {
+        switch self {
         case .en: "Last used"
         case .ru: "Последнее использование"
         case .pl: "Ostatnie użycie"
@@ -7578,9 +7579,8 @@ public extension AppText {
         case .fr: "Dernière utilisation"
         }
     }
-    /// native.providerAccounts.lastRefresh: Last refresh
-    var native_providerAccounts_lastRefresh: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_lastRefresh: String {
+        switch self {
         case .en: "Last refresh"
         case .ru: "Последнее обновление"
         case .pl: "Ostatnie odświeżenie"
@@ -7596,9 +7596,8 @@ public extension AppText {
         case .fr: "Dernière actualisation"
         }
     }
-    /// native.providerAccounts.tokenExpires: Token expires
-    var native_providerAccounts_tokenExpires: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tokenExpires: String {
+        switch self {
         case .en: "Token expires"
         case .ru: "Токен истекает"
         case .pl: "Token wygasa"
@@ -7614,9 +7613,8 @@ public extension AppText {
         case .fr: "Expiration du jeton"
         }
     }
-    /// native.providerAccounts.lastRefreshError: Last refresh error
-    var native_providerAccounts_lastRefreshError: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_lastRefreshError: String {
+        switch self {
         case .en: "Last refresh error"
         case .ru: "Последняя ошибка обновления"
         case .pl: "Ostatni błąd odświeżania"
@@ -7632,10 +7630,8 @@ public extension AppText {
         case .fr: "Dernière erreur d’actualisation"
         }
     }
-    /// native.providerAccounts.ownerOnlyShort: Owner only
-    /// - Note: A value the computer doesn't know, or an error there isn't.
-    var native_providerAccounts_ownerOnlyShort: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_ownerOnlyShort: String {
+        switch self {
         case .en: "Owner only"
         case .ru: "Только владелец"
         case .pl: "Tylko właściciel"
@@ -7651,10 +7647,8 @@ public extension AppText {
         case .fr: "Réservé aux propriétaires"
         }
     }
-    /// native.providerAccounts.notInstalledShort: Not installed
-    /// - Note: A value the computer doesn't know, or an error there isn't.
-    var native_providerAccounts_notInstalledShort: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_notInstalledShort: String {
+        switch self {
         case .en: "Not installed"
         case .ru: "Не установлено"
         case .pl: "Niezainstalowane"
@@ -7670,10 +7664,8 @@ public extension AppText {
         case .fr: "Non installé"
         }
     }
-    /// native.providerAccounts.onComputerShort: On the computer
-    /// - Note: A value the computer doesn't know, or an error there isn't.
-    var native_providerAccounts_onComputerShort: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_onComputerShort: String {
+        switch self {
         case .en: "On the computer"
         case .ru: "На компьютере"
         case .pl: "Na komputerze"
@@ -7689,10 +7681,8 @@ public extension AppText {
         case .fr: "Sur l’ordinateur"
         }
     }
-    /// native.providerAccounts.couldNotSwitch: Couldn’t change the account
-    /// - Note: A value the computer doesn't know, or an error there isn't.
-    var native_providerAccounts_couldNotSwitch: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_couldNotSwitch: String {
+        switch self {
         case .en: "Couldn’t change the account"
         case .ru: "Не удалось изменить аккаунт"
         case .pl: "Nie udało się zmienić konta"
@@ -7708,10 +7698,8 @@ public extension AppText {
         case .fr: "Impossible de changer de compte"
         }
     }
-    /// native.providerAccounts.expiry: Expired
-    /// - Note: A value the computer doesn't know, or an error there isn't.
-    var native_providerAccounts_expiry: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_expiry: String {
+        switch self {
         case .en: "Expired"
         case .ru: "Срок истёк"
         case .pl: "Wygasło"
@@ -7727,9 +7715,8 @@ public extension AppText {
         case .fr: "Expiré"
         }
     }
-    /// native.providerAccounts.starting: Starting the sign-in…
-    var native_providerAccounts_starting: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_starting: String {
+        switch self {
         case .en: "Starting the sign-in…"
         case .ru: "Начинаем вход…"
         case .pl: "Rozpoczynanie logowania…"
@@ -7745,9 +7732,8 @@ public extension AppText {
         case .fr: "Démarrage de la connexion…"
         }
     }
-    /// native.providerAccounts.deviceInstructions: Enter this code on the sign-in page
-    var native_providerAccounts_deviceInstructions: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_deviceInstructions: String {
+        switch self {
         case .en: "Enter this code on the sign-in page"
         case .ru: "Введите этот код на странице входа"
         case .pl: "Wpisz ten kod na stronie logowania"
@@ -7763,9 +7749,8 @@ public extension AppText {
         case .fr: "Saisissez ce code sur la page de connexion"
         }
     }
-    /// native.providerAccounts.browserInstructions: Open the sign-in page, then paste the code it shows.
-    var native_providerAccounts_browserInstructions: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_browserInstructions: String {
+        switch self {
         case .en: "Open the sign-in page, then paste the code it shows."
         case .ru: "Откройте страницу входа и вставьте показанный код."
         case .pl: "Otwórz stronę logowania, a następnie wklej wyświetlony kod."
@@ -7781,9 +7766,8 @@ public extension AppText {
         case .fr: "Ouvrez la page de connexion, puis collez le code affiché."
         }
     }
-    /// native.providerAccounts.finishOnComputerTitle: Finish on the computer
-    var native_providerAccounts_finishOnComputerTitle: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_finishOnComputerTitle: String {
+        switch self {
         case .en: "Finish on the computer"
         case .ru: "Завершите на компьютере"
         case .pl: "Dokończ na komputerze"
@@ -7799,9 +7783,8 @@ public extension AppText {
         case .fr: "Terminer sur l’ordinateur"
         }
     }
-    /// native.providerAccounts.finishOnComputer: This sign-in finishes in a browser on the computer. Finish it there, or cancel it.
-    var native_providerAccounts_finishOnComputer: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_finishOnComputer: String {
+        switch self {
         case .en: "This sign-in finishes in a browser on the computer. Finish it there, or cancel it."
         case .ru: "Этот вход завершается в браузере на компьютере. Завершите его там или отмените."
         case .pl: "To logowanie kończy się w przeglądarce na komputerze. Dokończ je tam albo anuluj."
@@ -7817,9 +7800,8 @@ public extension AppText {
         case .fr: "Cette connexion se termine dans un navigateur sur l’ordinateur. Terminez-la là-bas, ou annulez-la."
         }
     }
-    /// native.providerAccounts.openPage: Open sign-in page
-    var native_providerAccounts_openPage: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_openPage: String {
+        switch self {
         case .en: "Open sign-in page"
         case .ru: "Открыть страницу входа"
         case .pl: "Otwórz stronę logowania"
@@ -7835,9 +7817,8 @@ public extension AppText {
         case .fr: "Ouvrir la page de connexion"
         }
     }
-    /// native.providerAccounts.codePlaceholder: Paste the code
-    var native_providerAccounts_codePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_codePlaceholder: String {
+        switch self {
         case .en: "Paste the code"
         case .ru: "Вставьте код"
         case .pl: "Wklej kod"
@@ -7853,9 +7834,8 @@ public extension AppText {
         case .fr: "Collez le code"
         }
     }
-    /// native.providerAccounts.submitCode: Continue
-    var native_providerAccounts_submitCode: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_submitCode: String {
+        switch self {
         case .en: "Continue"
         case .ru: "Продолжить"
         case .pl: "Kontynuuj"
@@ -7871,9 +7851,8 @@ public extension AppText {
         case .fr: "Continuer"
         }
     }
-    /// native.providerAccounts.waiting: Waiting for you to finish…
-    var native_providerAccounts_waiting: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_waiting: String {
+        switch self {
         case .en: "Waiting for you to finish…"
         case .ru: "Ждём, пока вы закончите…"
         case .pl: "Czekam na zakończenie…"
@@ -7889,9 +7868,8 @@ public extension AppText {
         case .fr: "En attente que vous terminiez…"
         }
     }
-    /// native.providerAccounts.checking: Checking…
-    var native_providerAccounts_checking: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_checking: String {
+        switch self {
         case .en: "Checking…"
         case .ru: "Проверка…"
         case .pl: "Sprawdzanie…"
@@ -7907,9 +7885,8 @@ public extension AppText {
         case .fr: "Vérification…"
         }
     }
-    /// native.providerAccounts.signedIn: Signed in
-    var native_providerAccounts_signedIn: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signedIn: String {
+        switch self {
         case .en: "Signed in"
         case .ru: "Вход выполнен"
         case .pl: "Zalogowano"
@@ -7925,9 +7902,8 @@ public extension AppText {
         case .fr: "Connexion établie"
         }
     }
-    /// native.providerAccounts.done: Done
-    var native_providerAccounts_done: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -7943,9 +7919,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.providerAccounts.signInFailed: Sign-in failed
-    var native_providerAccounts_signInFailed: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signInFailed: String {
+        switch self {
         case .en: "Sign-in failed"
         case .ru: "Не удалось войти"
         case .pl: "Logowanie nie powiodło się"
@@ -7961,9 +7936,8 @@ public extension AppText {
         case .fr: "Échec de la connexion"
         }
     }
-    /// native.providerAccounts.signInExpired: Sign-in expired
-    var native_providerAccounts_signInExpired: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_signInExpired: String {
+        switch self {
         case .en: "Sign-in expired"
         case .ru: "Срок входа истёк"
         case .pl: "Logowanie wygasło"
@@ -7979,9 +7953,8 @@ public extension AppText {
         case .fr: "Connexion expirée"
         }
     }
-    /// native.providerAccounts.saveFailed: Couldn’t save the sign-in
-    var native_providerAccounts_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_saveFailed: String {
+        switch self {
         case .en: "Couldn’t save the sign-in"
         case .ru: "Не удалось сохранить вход"
         case .pl: "Nie udało się zapisać logowania"
@@ -7997,9 +7970,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer la connexion"
         }
     }
-    /// native.providerAccounts.keptLogin: The account keeps the login it had.
-    var native_providerAccounts_keptLogin: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_keptLogin: String {
+        switch self {
         case .en: "The account keeps the login it had."
         case .ru: "У аккаунта остаётся прежний вход."
         case .pl: "Konto zachowuje dotychczasowy login."
@@ -8015,9 +7987,8 @@ public extension AppText {
         case .fr: "Le compte conserve la connexion qu’il avait."
         }
     }
-    /// native.providerAccounts.tryAgain: Try again
-    var native_providerAccounts_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tryAgain: String {
+        switch self {
         case .en: "Try again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -8033,9 +8004,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.providerAccounts.close: Close
-    var native_providerAccounts_close: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -8051,10 +8021,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.providerAccounts.tokenMessage: Paste a token from `claude setup-token` on your computer.
-    /// - Note: A failed sign-in's title, by its code.
-    var native_providerAccounts_tokenMessage: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tokenMessage: String {
+        switch self {
         case .en: "Paste a token from `claude setup-token` on your computer."
         case .ru: "Вставьте токен из `claude setup-token` на вашем компьютере."
         case .pl: "Wklej token z `claude setup-token` na swoim komputerze."
@@ -8070,10 +8038,8 @@ public extension AppText {
         case .fr: "Collez un jeton issu de `claude setup-token` sur votre ordinateur."
         }
     }
-    /// native.providerAccounts.tokenPlaceholder: Setup token
-    /// - Note: A failed sign-in's title, by its code.
-    var native_providerAccounts_tokenPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tokenPlaceholder: String {
+        switch self {
         case .en: "Setup token"
         case .ru: "Setup-токен"
         case .pl: "Token konfiguracji"
@@ -8089,10 +8055,8 @@ public extension AppText {
         case .fr: "Jeton de configuration"
         }
     }
-    /// native.providerAccounts.save: Save
-    /// - Note: A failed sign-in's title, by its code.
-    var native_providerAccounts_save: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -8108,10 +8072,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.providerAccounts.tokenSaved: Token updated
-    /// - Note: A failed sign-in's title, by its code.
-    var native_providerAccounts_tokenSaved: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tokenSaved: String {
+        switch self {
         case .en: "Token updated"
         case .ru: "Токен обновлён"
         case .pl: "Zaktualizowano token"
@@ -8127,10 +8089,8 @@ public extension AppText {
         case .fr: "Jeton mis à jour"
         }
     }
-    /// native.providerAccounts.tokenFailed: Couldn’t update the token
-    /// - Note: A failed sign-in's title, by its code.
-    var native_providerAccounts_tokenFailed: String {
-        switch languageCode {
+    @inline(never) var native_providerAccounts_tokenFailed: String {
+        switch self {
         case .en: "Couldn’t update the token"
         case .ru: "Не удалось обновить токен"
         case .pl: "Nie udało się zaktualizować tokenu"
@@ -8146,9 +8106,8 @@ public extension AppText {
         case .fr: "Impossible de mettre à jour le jeton"
         }
     }
-    /// native.providers.title: Inference
-    var native_providers_title: String {
-        switch languageCode {
+    @inline(never) var native_providers_title: String {
+        switch self {
         case .en: "Inference"
         case .ru: "Inference"
         case .pl: "Inferencja"
@@ -8164,9 +8123,8 @@ public extension AppText {
         case .fr: "Inférence"
         }
     }
-    /// native.providers.included: Included
-    var native_providers_included: String {
-        switch languageCode {
+    @inline(never) var native_providers_included: String {
+        switch self {
         case .en: "Included"
         case .ru: "Включено"
         case .pl: "W zestawie"
@@ -8182,9 +8140,8 @@ public extension AppText {
         case .fr: "Inclus"
         }
     }
-    /// native.providers.team: Server
-    var native_providers_team: String {
-        switch languageCode {
+    @inline(never) var native_providers_team: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -8200,9 +8157,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.providers.mine: My account
-    var native_providers_mine: String {
-        switch languageCode {
+    @inline(never) var native_providers_mine: String {
+        switch self {
         case .en: "My account"
         case .ru: "Мой аккаунт"
         case .pl: "Moje konto"
@@ -8218,9 +8174,8 @@ public extension AppText {
         case .fr: "Mon compte"
         }
     }
-    /// native.providers.empty: Nothing added yet
-    var native_providers_empty: String {
-        switch languageCode {
+    @inline(never) var native_providers_empty: String {
+        switch self {
         case .en: "Nothing added yet"
         case .ru: "Пока ничего не добавлено"
         case .pl: "Nic jeszcze nie dodano"
@@ -8236,9 +8191,8 @@ public extension AppText {
         case .fr: "Aucun fournisseur ajouté pour l’instant"
         }
     }
-    /// native.providers.off: Off
-    var native_providers_off: String {
-        switch languageCode {
+    @inline(never) var native_providers_off: String {
+        switch self {
         case .en: "Off"
         case .ru: "Выкл."
         case .pl: "Wyłączone"
@@ -8254,9 +8208,8 @@ public extension AppText {
         case .fr: "Désactivé"
         }
     }
-    /// native.providers.needsAttention: Needs attention
-    var native_providers_needsAttention: String {
-        switch languageCode {
+    @inline(never) var native_providers_needsAttention: String {
+        switch self {
         case .en: "Needs attention"
         case .ru: "Требует внимания"
         case .pl: "Wymaga uwagi"
@@ -8272,9 +8225,8 @@ public extension AppText {
         case .fr: "À vérifier"
         }
     }
-    /// native.providers.add: Add a provider
-    var native_providers_add: String {
-        switch languageCode {
+    @inline(never) var native_providers_add: String {
+        switch self {
         case .en: "Add a provider"
         case .ru: "Добавить провайдера"
         case .pl: "Dodaj dostawcę"
@@ -8290,9 +8242,8 @@ public extension AppText {
         case .fr: "Ajouter un fournisseur"
         }
     }
-    /// native.providers.footer: A chat runs on the connection you pick for it. Keys and sign-ins are kept on the server, never on this phone.
-    var native_providers_footer: String {
-        switch languageCode {
+    @inline(never) var native_providers_footer: String {
+        switch self {
         case .en: "A chat runs on the connection you pick for it. Keys and sign-ins are kept on the server, never on this phone."
         case .ru: "Чат работает через подключение, которое вы для него выберете. Ключи и входы хранятся на сервере, не на этом телефоне."
         case .pl: "Czat działa na połączeniu, które dla niego wybierzesz. Klucze i dane logowania są przechowywane na serwerze, nigdy na tym telefonie."
@@ -8308,9 +8259,8 @@ public extension AppText {
         case .fr: "Une discussion utilise la connexion que vous choisissez pour elle. Les clés et connexions sont conservées sur le serveur, jamais sur ce téléphone."
         }
     }
-    /// native.providers.footer.included: Included with Happy Cloud.
-    var native_providers_footer_included: String {
-        switch languageCode {
+    @inline(never) var native_providers_footer_included: String {
+        switch self {
         case .en: "Included with Happy Cloud."
         case .ru: "Входит в Happy Cloud."
         case .pl: "W zestawie z Happy Cloud."
@@ -8326,9 +8276,8 @@ public extension AppText {
         case .fr: "Inclus avec Happy Cloud."
         }
     }
-    /// native.providers.footer.team: Shared with everyone on this server.
-    var native_providers_footer_team: String {
-        switch languageCode {
+    @inline(never) var native_providers_footer_team: String {
+        switch self {
         case .en: "Shared with everyone on this server."
         case .ru: "Доступно всем на этом сервере."
         case .pl: "Współdzielone ze wszystkimi na tym serwerze."
@@ -8344,9 +8293,8 @@ public extension AppText {
         case .fr: "Partagés avec tout le monde sur ce serveur."
         }
     }
-    /// native.providers.footer.mine: Only you can use these.
-    var native_providers_footer_mine: String {
-        switch languageCode {
+    @inline(never) var native_providers_footer_mine: String {
+        switch self {
         case .en: "Only you can use these."
         case .ru: "Только для вас."
         case .pl: "Tylko Ty możesz z nich korzystać."
@@ -8362,9 +8310,8 @@ public extension AppText {
         case .fr: "Réservés à votre usage."
         }
     }
-    /// native.providers.loadFailed: Couldn’t load the providers.
-    var native_providers_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_providers_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load the providers."
         case .ru: "Не удалось загрузить провайдеров."
         case .pl: "Nie udało się wczytać dostawców."
@@ -8380,10 +8327,8 @@ public extension AppText {
         case .fr: "Impossible de charger les fournisseurs."
         }
     }
-    /// native.providers.plugins: Plugins
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_plugins: String {
-        switch languageCode {
+    @inline(never) var native_providers_plugins: String {
+        switch self {
         case .en: "Plugins"
         case .ru: "Плагины"
         case .pl: "Wtyczki"
@@ -8399,10 +8344,8 @@ public extension AppText {
         case .fr: "Plug-ins"
         }
     }
-    /// native.providers.models: Models
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_models: String {
-        switch languageCode {
+    @inline(never) var native_providers_models: String {
+        switch self {
         case .en: "Models"
         case .ru: "Модели"
         case .pl: "Modele"
@@ -8418,10 +8361,8 @@ public extension AppText {
         case .fr: "Modèles"
         }
     }
-    /// native.providers.addProvider: Add provider
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_addProvider: String {
-        switch languageCode {
+    @inline(never) var native_providers_addProvider: String {
+        switch self {
         case .en: "Add provider"
         case .ru: "Добавить провайдера"
         case .pl: "Dodaj dostawcę"
@@ -8437,10 +8378,8 @@ public extension AppText {
         case .fr: "Ajouter un fournisseur"
         }
     }
-    /// native.providers.manageModels: Manage models
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_manageModels: String {
-        switch languageCode {
+    @inline(never) var native_providers_manageModels: String {
+        switch self {
         case .en: "Manage models"
         case .ru: "Управление моделями"
         case .pl: "Zarządzaj modelami"
@@ -8456,10 +8395,8 @@ public extension AppText {
         case .fr: "Gérer les modèles"
         }
     }
-    /// native.providers.removeProvider: Remove provider
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_removeProvider: String {
-        switch languageCode {
+    @inline(never) var native_providers_removeProvider: String {
+        switch self {
         case .en: "Remove provider"
         case .ru: "Удалить провайдера"
         case .pl: "Usuń dostawcę"
@@ -8475,10 +8412,8 @@ public extension AppText {
         case .fr: "Retirer le fournisseur"
         }
     }
-    /// native.providers.save: Save
-    /// - Note: A plugin's provider (`pluginProviders`): its models picked for everyone.
-    var native_providers_save: String {
-        switch languageCode {
+    @inline(never) var native_providers_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -8494,9 +8429,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.providers.removeDetail: Its models leave the model picker for everyone on this server. The plugin stays installed.
-    var native_providers_removeDetail: String {
-        switch languageCode {
+    @inline(never) var native_providers_removeDetail: String {
+        switch self {
         case .en: "Its models leave the model picker for everyone on this server. The plugin stays installed."
         case .ru: "Его модели исчезнут из выбора моделей у всех на этом сервере. Плагин останется установленным."
         case .pl: "Jej modele znikną z wyboru modeli dla wszystkich na tym serwerze. Wtyczka pozostaje zainstalowana."
@@ -8512,9 +8446,8 @@ public extension AppText {
         case .fr: "Ses modèles disparaissent du sélecteur de modèle pour tout le monde sur ce serveur. Le plug-in reste installé."
         }
     }
-    /// native.providers.saveFailed: Couldn’t save the models.
-    var native_providers_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_providers_saveFailed: String {
+        switch self {
         case .en: "Couldn’t save the models."
         case .ru: "Не удалось сохранить модели."
         case .pl: "Nie udało się zapisać modeli."
@@ -8530,9 +8463,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer les modèles."
         }
     }
-    /// native.providers.signInChatGPT: Sign in with ChatGPT
-    var native_providers_signInChatGPT: String {
-        switch languageCode {
+    @inline(never) var native_providers_signInChatGPT: String {
+        switch self {
         case .en: "Sign in with ChatGPT"
         case .ru: "Войти через ChatGPT"
         case .pl: "Zaloguj się przez ChatGPT"
@@ -8548,9 +8480,8 @@ public extension AppText {
         case .fr: "Se connecter avec ChatGPT"
         }
     }
-    /// native.providers.claudeSetupToken: Use a Claude setup token
-    var native_providers_claudeSetupToken: String {
-        switch languageCode {
+    @inline(never) var native_providers_claudeSetupToken: String {
+        switch self {
         case .en: "Use a Claude setup token"
         case .ru: "Использовать setup-токен Claude"
         case .pl: "Użyj tokenu konfiguracji Claude"
@@ -8566,9 +8497,8 @@ public extension AppText {
         case .fr: "Utiliser un jeton de configuration Claude"
         }
     }
-    /// native.providers.addAPIKey: Add API key
-    var native_providers_addAPIKey: String {
-        switch languageCode {
+    @inline(never) var native_providers_addAPIKey: String {
+        switch self {
         case .en: "Add API key"
         case .ru: "Добавить ключ API"
         case .pl: "Dodaj klucz API"
@@ -8584,9 +8514,8 @@ public extension AppText {
         case .fr: "Ajouter une clé d’API"
         }
     }
-    /// native.providers.custom: Custom provider
-    var native_providers_custom: String {
-        switch languageCode {
+    @inline(never) var native_providers_custom: String {
+        switch self {
         case .en: "Custom provider"
         case .ru: "Свой провайдер"
         case .pl: "Własny dostawca"
@@ -8602,10 +8531,8 @@ public extension AppText {
         case .fr: "Fournisseur personnalisé"
         }
     }
-    /// native.providers.family.custom: Custom
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_family_custom: String {
-        switch languageCode {
+    @inline(never) var native_providers_family_custom: String {
+        switch self {
         case .en: "Custom"
         case .ru: "Свой"
         case .pl: "Własny"
@@ -8621,10 +8548,8 @@ public extension AppText {
         case .fr: "Personnalisé"
         }
     }
-    /// native.providers.ways: Any endpoint that speaks OpenAI’s API
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_ways: String {
-        switch languageCode {
+    @inline(never) var native_providers_ways: String {
+        switch self {
         case .en: "Any endpoint that speaks OpenAI’s API"
         case .ru: "Любой endpoint, поддерживающий API OpenAI"
         case .pl: "Dowolny endpoint obsługujący API OpenAI"
@@ -8640,10 +8565,8 @@ public extension AppText {
         case .fr: "Tout point de terminaison compatible avec l’API d’OpenAI"
         }
     }
-    /// native.providers.ways.signIn: Sign in
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_ways_signIn: String {
-        switch languageCode {
+    @inline(never) var native_providers_ways_signIn: String {
+        switch self {
         case .en: "Sign in"
         case .ru: "Войти"
         case .pl: "Zaloguj się"
@@ -8659,10 +8582,8 @@ public extension AppText {
         case .fr: "Connexion"
         }
     }
-    /// native.providers.ways.setupToken: Setup token
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_ways_setupToken: String {
-        switch languageCode {
+    @inline(never) var native_providers_ways_setupToken: String {
+        switch self {
         case .en: "Setup token"
         case .ru: "Setup-токен"
         case .pl: "Token konfiguracji"
@@ -8678,10 +8599,8 @@ public extension AppText {
         case .fr: "Jeton de configuration"
         }
     }
-    /// native.providers.ways.apiKey: xAI API key
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_ways_apiKey: String {
-        switch languageCode {
+    @inline(never) var native_providers_ways_apiKey: String {
+        switch self {
         case .en: "xAI API key"
         case .ru: "Ключ API xAI"
         case .pl: "Klucz API xAI"
@@ -8697,10 +8616,8 @@ public extension AppText {
         case .fr: "Clé d’API xAI"
         }
     }
-    /// native.providers.ways.apiKey_2: API key
-    /// - Note: The chooser's families, each with a line for its ways, and the ways where a family has two.
-    var native_providers_ways_apiKey_2: String {
-        switch languageCode {
+    @inline(never) var native_providers_ways_apiKey_2: String {
+        switch self {
         case .en: "API key"
         case .ru: "Ключ API"
         case .pl: "Klucz API"
@@ -8716,9 +8633,8 @@ public extension AppText {
         case .fr: "Clé d’API"
         }
     }
-    /// native.providers.method.signIn: Uses your ChatGPT plan
-    var native_providers_method_signIn: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_signIn: String {
+        switch self {
         case .en: "Uses your ChatGPT plan"
         case .ru: "Использует ваш тариф ChatGPT"
         case .pl: "Korzysta z Twojego planu ChatGPT"
@@ -8734,9 +8650,8 @@ public extension AppText {
         case .fr: "Utilise votre offre ChatGPT"
         }
     }
-    /// native.providers.method.setupToken: Use a setup token
-    var native_providers_method_setupToken: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_setupToken: String {
+        switch self {
         case .en: "Use a setup token"
         case .ru: "Использовать setup-токен"
         case .pl: "Użyj tokenu konfiguracji"
@@ -8752,9 +8667,8 @@ public extension AppText {
         case .fr: "Utiliser un jeton de configuration"
         }
     }
-    /// native.providers.method.setupToken_2: Uses your Claude plan, from claude setup-token
-    var native_providers_method_setupToken_2: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_setupToken_2: String {
+        switch self {
         case .en: "Uses your Claude plan, from claude setup-token"
         case .ru: "Использует ваш тариф Claude, через claude setup-token"
         case .pl: "Korzysta z Twojego planu Claude, z claude setup-token"
@@ -8770,9 +8684,8 @@ public extension AppText {
         case .fr: "Utilise votre offre Claude, via claude setup-token"
         }
     }
-    /// native.providers.method: Anthropic API key
-    var native_providers_method: String {
-        switch languageCode {
+    @inline(never) var native_providers_method: String {
+        switch self {
         case .en: "Anthropic API key"
         case .ru: "Ключ API Anthropic"
         case .pl: "Klucz API Anthropic"
@@ -8788,9 +8701,8 @@ public extension AppText {
         case .fr: "Clé d’API Anthropic"
         }
     }
-    /// native.providers.method_2: Billed to your Anthropic account
-    var native_providers_method_2: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_2: String {
+        switch self {
         case .en: "Billed to your Anthropic account"
         case .ru: "Оплата с вашего аккаунта Anthropic"
         case .pl: "Rozliczane na Twoim koncie Anthropic"
@@ -8806,9 +8718,8 @@ public extension AppText {
         case .fr: "Facturé sur votre compte Anthropic"
         }
     }
-    /// native.providers.method_3: xAI API key
-    var native_providers_method_3: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_3: String {
+        switch self {
         case .en: "xAI API key"
         case .ru: "Ключ API xAI"
         case .pl: "Klucz API xAI"
@@ -8824,9 +8735,8 @@ public extension AppText {
         case .fr: "Clé d’API xAI"
         }
     }
-    /// native.providers.method_4: Billed to your xAI account
-    var native_providers_method_4: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_4: String {
+        switch self {
         case .en: "Billed to your xAI account"
         case .ru: "Оплата с вашего аккаунта xAI"
         case .pl: "Rozliczane na Twoim koncie xAI"
@@ -8842,9 +8752,8 @@ public extension AppText {
         case .fr: "Facturé sur votre compte xAI"
         }
     }
-    /// native.providers.method_5: OpenAI API key
-    var native_providers_method_5: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_5: String {
+        switch self {
         case .en: "OpenAI API key"
         case .ru: "Ключ API OpenAI"
         case .pl: "Klucz API OpenAI"
@@ -8860,9 +8769,8 @@ public extension AppText {
         case .fr: "Clé d’API OpenAI"
         }
     }
-    /// native.providers.method_6: Billed to your OpenAI account
-    var native_providers_method_6: String {
-        switch languageCode {
+    @inline(never) var native_providers_method_6: String {
+        switch self {
         case .en: "Billed to your OpenAI account"
         case .ru: "Оплата с вашего аккаунта OpenAI"
         case .pl: "Rozliczane na Twoim koncie OpenAI"
@@ -8878,9 +8786,8 @@ public extension AppText {
         case .fr: "Facturé sur votre compte OpenAI"
         }
     }
-    /// native.providers.customName: Name
-    var native_providers_customName: String {
-        switch languageCode {
+    @inline(never) var native_providers_customName: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -8896,9 +8803,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.providers.customNamePlaceholder: Together AI
-    var native_providers_customNamePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_providers_customNamePlaceholder: String {
+        switch self {
         case .en: "Together AI"
         case .ru: "Together AI"
         case .pl: "Together AI"
@@ -8914,9 +8820,8 @@ public extension AppText {
         case .fr: "Together AI"
         }
     }
-    /// native.providers.customBaseUrl: Base URL
-    var native_providers_customBaseUrl: String {
-        switch languageCode {
+    @inline(never) var native_providers_customBaseUrl: String {
+        switch self {
         case .en: "Base URL"
         case .ru: "Базовый URL"
         case .pl: "Bazowy adres URL"
@@ -8932,9 +8837,8 @@ public extension AppText {
         case .fr: "URL de base"
         }
     }
-    /// native.providers.customBaseUrlHelp: An endpoint that speaks OpenAI’s Responses API.
-    var native_providers_customBaseUrlHelp: String {
-        switch languageCode {
+    @inline(never) var native_providers_customBaseUrlHelp: String {
+        switch self {
         case .en: "An endpoint that speaks OpenAI’s Responses API."
         case .ru: "Endpoint, поддерживающий OpenAI Responses API."
         case .pl: "Endpoint obsługujący API Responses firmy OpenAI."
@@ -8950,9 +8854,8 @@ public extension AppText {
         case .fr: "Un point de terminaison compatible avec l’API Responses d’OpenAI."
         }
     }
-    /// native.providers.customModel: Model name, sent exactly as typed
-    var native_providers_customModel: String {
-        switch languageCode {
+    @inline(never) var native_providers_customModel: String {
+        switch self {
         case .en: "Model name, sent exactly as typed"
         case .ru: "Имя модели, отправляется в точности как введено"
         case .pl: "Nazwa modelu, wysyłana dokładnie tak, jak wpisana"
@@ -8968,9 +8871,8 @@ public extension AppText {
         case .fr: "Nom du modèle, envoyé exactement tel que saisi"
         }
     }
-    /// native.providers.customModelPlaceholder: moonshotai/Kimi-K3.1-Pro
-    var native_providers_customModelPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_providers_customModelPlaceholder: String {
+        switch self {
         case .en: "moonshotai/Kimi-K3.1-Pro"
         case .ru: "moonshotai/Kimi-K3.1-Pro"
         case .pl: "moonshotai/Kimi-K3.1-Pro"
@@ -8986,9 +8888,8 @@ public extension AppText {
         case .fr: "moonshotai/Kimi-K3.1-Pro"
         }
     }
-    /// native.providers.customModels: Models on the endpoint
-    var native_providers_customModels: String {
-        switch languageCode {
+    @inline(never) var native_providers_customModels: String {
+        switch self {
         case .en: "Models on the endpoint"
         case .ru: "Модели на endpoint"
         case .pl: "Modele na endpoincie"
@@ -9004,9 +8905,8 @@ public extension AppText {
         case .fr: "Modèles du point de terminaison"
         }
     }
-    /// native.providers.loadModels: Load models
-    var native_providers_loadModels: String {
-        switch languageCode {
+    @inline(never) var native_providers_loadModels: String {
+        switch self {
         case .en: "Load models"
         case .ru: "Загрузить модели"
         case .pl: "Wczytaj modele"
@@ -9022,9 +8922,8 @@ public extension AppText {
         case .fr: "Charger les modèles"
         }
     }
-    /// native.providers.loadingModels: Loading models…
-    var native_providers_loadingModels: String {
-        switch languageCode {
+    @inline(never) var native_providers_loadingModels: String {
+        switch self {
         case .en: "Loading models…"
         case .ru: "Загрузка моделей…"
         case .pl: "Wczytywanie modeli…"
@@ -9040,9 +8939,8 @@ public extension AppText {
         case .fr: "Chargement des modèles…"
         }
     }
-    /// native.providers.customModelsFooter: Pick one or more, or type a name above. Each is sent to the endpoint exactly as it reads here.
-    var native_providers_customModelsFooter: String {
-        switch languageCode {
+    @inline(never) var native_providers_customModelsFooter: String {
+        switch self {
         case .en: "Pick one or more, or type a name above. Each is sent to the endpoint exactly as it reads here."
         case .ru: "Выберите одну или несколько либо введите имя выше. Каждая отправляется на endpoint в точности так, как здесь написана."
         case .pl: "Wybierz jeden lub kilka albo wpisz nazwę powyżej. Każdy jest wysyłany do endpointu dokładnie tak, jak tu wygląda."
@@ -9058,9 +8956,8 @@ public extension AppText {
         case .fr: "Choisissez-en un ou plusieurs, ou saisissez un nom ci-dessus. Chacun est envoyé au point de terminaison exactement tel qu’il apparaît ici."
         }
     }
-    /// native.providers.noModels: The endpoint lists no models. Type the model’s name above.
-    var native_providers_noModels: String {
-        switch languageCode {
+    @inline(never) var native_providers_noModels: String {
+        switch self {
         case .en: "The endpoint lists no models. Type the model’s name above."
         case .ru: "Endpoint не показывает моделей. Введите имя модели выше."
         case .pl: "Endpoint nie podaje żadnych modeli. Wpisz nazwę modelu powyżej."
@@ -9076,9 +8973,8 @@ public extension AppText {
         case .fr: "Le point de terminaison ne liste aucun modèle. Saisissez le nom du modèle ci-dessus."
         }
     }
-    /// native.providers.customFooter: Shared with everyone on this server. The key is sent once and kept on the server, never on this phone.
-    var native_providers_customFooter: String {
-        switch languageCode {
+    @inline(never) var native_providers_customFooter: String {
+        switch self {
         case .en: "Shared with everyone on this server. The key is sent once and kept on the server, never on this phone."
         case .ru: "Доступно всем на этом сервере. Ключ отправляется один раз и хранится на сервере, не на этом телефоне."
         case .pl: "Współdzielone ze wszystkimi na tym serwerze. Klucz jest wysyłany raz i przechowywany na serwerze, nigdy na tym telefonie."
@@ -9094,9 +8990,8 @@ public extension AppText {
         case .fr: "Partagé avec tout le monde sur ce serveur. La clé est envoyée une seule fois et conservée sur le serveur, jamais sur ce téléphone."
         }
     }
-    /// native.providers.customFailed: Couldn’t add the provider
-    var native_providers_customFailed: String {
-        switch languageCode {
+    @inline(never) var native_providers_customFailed: String {
+        switch self {
         case .en: "Couldn’t add the provider"
         case .ru: "Не удалось добавить провайдера"
         case .pl: "Nie udało się dodać dostawcy"
@@ -9112,9 +9007,8 @@ public extension AppText {
         case .fr: "Impossible d’ajouter le fournisseur"
         }
     }
-    /// native.providers.addAction: Add
-    var native_providers_addAction: String {
-        switch languageCode {
+    @inline(never) var native_providers_addAction: String {
+        switch self {
         case .en: "Add"
         case .ru: "Добавить"
         case .pl: "Dodaj"
@@ -9130,9 +9024,8 @@ public extension AppText {
         case .fr: "Ajouter"
         }
     }
-    /// native.providers.saveTo: Save to
-    var native_providers_saveTo: String {
-        switch languageCode {
+    @inline(never) var native_providers_saveTo: String {
+        switch self {
         case .en: "Save to"
         case .ru: "Сохранить в"
         case .pl: "Zapisz w"
@@ -9148,9 +9041,8 @@ public extension AppText {
         case .fr: "Enregistrer dans"
         }
     }
-    /// native.providers.destinationRefused: Can’t add to this connection
-    var native_providers_destinationRefused: String {
-        switch languageCode {
+    @inline(never) var native_providers_destinationRefused: String {
+        switch self {
         case .en: "Can’t add to this connection"
         case .ru: "Нельзя добавить к этому подключению"
         case .pl: "Nie można dodać do tego połączenia"
@@ -9166,9 +9058,8 @@ public extension AppText {
         case .fr: "Impossible d’ajouter à cette connexion"
         }
     }
-    /// native.providers.destinationRefusedHint: You don’t have permission to save providers to the requested connection. Nothing was added.
-    var native_providers_destinationRefusedHint: String {
-        switch languageCode {
+    @inline(never) var native_providers_destinationRefusedHint: String {
+        switch self {
         case .en: "You don’t have permission to save providers to the requested connection. Nothing was added."
         case .ru: "У вас нет права сохранять провайдеров в запрошенное подключение. Ничего не добавлено."
         case .pl: "Nie masz uprawnień do zapisywania dostawców w żądanym połączeniu. Nic nie zostało dodane."
@@ -9184,9 +9075,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas l’autorisation d’enregistrer des fournisseurs dans la connexion demandée. Rien n’a été ajouté."
         }
     }
-    /// native.providers.copy: Copy
-    var native_providers_copy: String {
-        switch languageCode {
+    @inline(never) var native_providers_copy: String {
+        switch self {
         case .en: "Copy"
         case .ru: "Скопировать"
         case .pl: "Kopiuj"
@@ -9202,9 +9092,8 @@ public extension AppText {
         case .fr: "Copier"
         }
     }
-    /// native.providers.copied: Copied
-    var native_providers_copied: String {
-        switch languageCode {
+    @inline(never) var native_providers_copied: String {
+        switch self {
         case .en: "Copied"
         case .ru: "Скопировано"
         case .pl: "Skopiowano"
@@ -9220,9 +9109,8 @@ public extension AppText {
         case .fr: "Copié"
         }
     }
-    /// native.providers.connect: Connect
-    var native_providers_connect: String {
-        switch languageCode {
+    @inline(never) var native_providers_connect: String {
+        switch self {
         case .en: "Connect"
         case .ru: "Подключить"
         case .pl: "Połącz"
@@ -9238,9 +9126,8 @@ public extension AppText {
         case .fr: "Connecter"
         }
     }
-    /// native.providers.addSetupToken: Add setup token
-    var native_providers_addSetupToken: String {
-        switch languageCode {
+    @inline(never) var native_providers_addSetupToken: String {
+        switch self {
         case .en: "Add setup token"
         case .ru: "Добавить setup-токен"
         case .pl: "Dodaj token konfiguracji"
@@ -9256,9 +9143,8 @@ public extension AppText {
         case .fr: "Ajouter un jeton de configuration"
         }
     }
-    /// native.providers.setupToken: Setup token
-    var native_providers_setupToken: String {
-        switch languageCode {
+    @inline(never) var native_providers_setupToken: String {
+        switch self {
         case .en: "Setup token"
         case .ru: "Setup-токен"
         case .pl: "Token konfiguracji"
@@ -9274,9 +9160,8 @@ public extension AppText {
         case .fr: "Jeton de configuration"
         }
     }
-    /// native.providers.setupTokenHint: From `claude setup-token` on your computer.
-    var native_providers_setupTokenHint: String {
-        switch languageCode {
+    @inline(never) var native_providers_setupTokenHint: String {
+        switch self {
         case .en: "From `claude setup-token` on your computer."
         case .ru: "Из `claude setup-token` на вашем компьютере."
         case .pl: "Z `claude setup-token` na Twoim komputerze."
@@ -9292,9 +9177,8 @@ public extension AppText {
         case .fr: "Issu de `claude setup-token` sur votre ordinateur."
         }
     }
-    /// native.providers.apiKey: API key
-    var native_providers_apiKey: String {
-        switch languageCode {
+    @inline(never) var native_providers_apiKey: String {
+        switch self {
         case .en: "API key"
         case .ru: "Ключ API"
         case .pl: "Klucz API"
@@ -9310,9 +9194,8 @@ public extension AppText {
         case .fr: "Clé d’API"
         }
     }
-    /// native.providers.checking: Checking the key…
-    var native_providers_checking: String {
-        switch languageCode {
+    @inline(never) var native_providers_checking: String {
+        switch self {
         case .en: "Checking the key…"
         case .ru: "Проверяем ключ…"
         case .pl: "Sprawdzanie klucza…"
@@ -9328,9 +9211,8 @@ public extension AppText {
         case .fr: "Vérification de la clé…"
         }
     }
-    /// native.providers.chatGPTConnected: ChatGPT connected
-    var native_providers_chatGPTConnected: String {
-        switch languageCode {
+    @inline(never) var native_providers_chatGPTConnected: String {
+        switch self {
         case .en: "ChatGPT connected"
         case .ru: "ChatGPT подключён"
         case .pl: "Połączono z ChatGPT"
@@ -9346,9 +9228,8 @@ public extension AppText {
         case .fr: "ChatGPT connecté"
         }
     }
-    /// native.providers.claudeConnected: Claude connected
-    var native_providers_claudeConnected: String {
-        switch languageCode {
+    @inline(never) var native_providers_claudeConnected: String {
+        switch self {
         case .en: "Claude connected"
         case .ru: "Claude подключён"
         case .pl: "Połączono z Claude"
@@ -9364,9 +9245,8 @@ public extension AppText {
         case .fr: "Claude connecté"
         }
     }
-    /// native.providers.keyAdded: API key added
-    var native_providers_keyAdded: String {
-        switch languageCode {
+    @inline(never) var native_providers_keyAdded: String {
+        switch self {
         case .en: "API key added"
         case .ru: "Ключ API добавлен"
         case .pl: "Dodano klucz API"
@@ -9382,9 +9262,8 @@ public extension AppText {
         case .fr: "Clé d’API ajoutée"
         }
     }
-    /// native.providers.signInFailed: Sign-in failed
-    var native_providers_signInFailed: String {
-        switch languageCode {
+    @inline(never) var native_providers_signInFailed: String {
+        switch self {
         case .en: "Sign-in failed"
         case .ru: "Не удалось войти"
         case .pl: "Logowanie nie powiodło się"
@@ -9400,9 +9279,8 @@ public extension AppText {
         case .fr: "Échec de la connexion"
         }
     }
-    /// native.providers.couldNotAddKey: Couldn’t add the key
-    var native_providers_couldNotAddKey: String {
-        switch languageCode {
+    @inline(never) var native_providers_couldNotAddKey: String {
+        switch self {
         case .en: "Couldn’t add the key"
         case .ru: "Не удалось добавить ключ"
         case .pl: "Nie udało się dodać klucza"
@@ -9418,9 +9296,8 @@ public extension AppText {
         case .fr: "Impossible d’ajouter la clé"
         }
     }
-    /// native.providers.tryAgain: Try Again
-    var native_providers_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_providers_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -9436,9 +9313,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.providers.notAvailable: This server doesn’t offer this sign-in yet.
-    var native_providers_notAvailable: String {
-        switch languageCode {
+    @inline(never) var native_providers_notAvailable: String {
+        switch self {
         case .en: "This server doesn’t offer this sign-in yet."
         case .ru: "Этот сервер пока не поддерживает такой вход."
         case .pl: "Ten serwer nie oferuje jeszcze takiego logowania."
@@ -9454,10 +9330,8 @@ public extension AppText {
         case .fr: "Ce serveur ne propose pas encore cette connexion."
         }
     }
-    /// native.pushDevice.reregister: Re-register This Device
-    /// - Note: hooks/useHappyAction.ts's alert, which is hard-coded there. settings/account.tsx's push rows that `Strings.Push` lacks; hard-coded English there too.
-    var native_pushDevice_reregister: String {
-        switch languageCode {
+    @inline(never) var native_pushDevice_reregister: String {
+        switch self {
         case .en: "Re-register This Device"
         case .ru: "Зарегистрировать устройство заново"
         case .pl: "Zarejestruj to urządzenie ponownie"
@@ -9473,10 +9347,8 @@ public extension AppText {
         case .fr: "Réenregistrer cet appareil"
         }
     }
-    /// native.pushDevice.refreshed: This device push token was refreshed.
-    /// - Note: hooks/useHappyAction.ts's alert, which is hard-coded there. settings/account.tsx's push rows that `Strings.Push` lacks; hard-coded English there too.
-    var native_pushDevice_refreshed: String {
-        switch languageCode {
+    @inline(never) var native_pushDevice_refreshed: String {
+        switch self {
         case .en: "This device push token was refreshed."
         case .ru: "Push-токен этого устройства обновлён."
         case .pl: "Token powiadomień push tego urządzenia został odświeżony."
@@ -9492,10 +9364,8 @@ public extension AppText {
         case .fr: "Le jeton push de cet appareil a été actualisé."
         }
     }
-    /// native.pushDevice.notEnabledYet: Push notifications are not enabled for this device yet.
-    /// - Note: hooks/useHappyAction.ts's alert, which is hard-coded there. settings/account.tsx's push rows that `Strings.Push` lacks; hard-coded English there too.
-    var native_pushDevice_notEnabledYet: String {
-        switch languageCode {
+    @inline(never) var native_pushDevice_notEnabledYet: String {
+        switch self {
         case .en: "Push notifications are not enabled for this device yet."
         case .ru: "Push-уведомления для этого устройства ещё не включены."
         case .pl: "Powiadomienia push nie są jeszcze włączone na tym urządzeniu."
@@ -9511,10 +9381,8 @@ public extension AppText {
         case .fr: "Les notifications push ne sont pas encore activées pour cet appareil."
         }
     }
-    /// native.pushDevice.refreshFailed: Failed to refresh this device push token.
-    /// - Note: settings/account.tsx's push rows that `Strings.Push` lacks; hard-coded English there too.
-    var native_pushDevice_refreshFailed: String {
-        switch languageCode {
+    @inline(never) var native_pushDevice_refreshFailed: String {
+        switch self {
         case .en: "Failed to refresh this device push token."
         case .ru: "Не удалось обновить push-токен этого устройства."
         case .pl: "Nie udało się odświeżyć tokenu powiadomień push tego urządzenia."
@@ -9530,10 +9398,8 @@ public extension AppText {
         case .fr: "Impossible d’actualiser le jeton push de cet appareil."
         }
     }
-    /// native.pushDevice.thisDevice: This device
-    /// - Note: settings/account.tsx's push rows that `Strings.Push` lacks; hard-coded English there too.
-    var native_pushDevice_thisDevice: String {
-        switch languageCode {
+    @inline(never) var native_pushDevice_thisDevice: String {
+        switch self {
         case .en: "This device"
         case .ru: "Это устройство"
         case .pl: "To urządzenie"
@@ -9549,10 +9415,8 @@ public extension AppText {
         case .fr: "Cet appareil"
         }
     }
-    /// native.push.title: Push Notifications
-    /// - Note: settings/account.tsx's push section, which en.ts does not cover.
-    var native_push_title: String {
-        switch languageCode {
+    @inline(never) var native_push_title: String {
+        switch self {
         case .en: "Push Notifications"
         case .ru: "Push-уведомления"
         case .pl: "Powiadomienia push"
@@ -9568,10 +9432,8 @@ public extension AppText {
         case .fr: "Notifications push"
         }
     }
-    /// native.push.footer: Shows every push token registered on your account. Tap an old token to delete it.
-    /// - Note: settings/account.tsx's push section, which en.ts does not cover.
-    var native_push_footer: String {
-        switch languageCode {
+    @inline(never) var native_push_footer: String {
+        switch self {
         case .en: "Shows every push token registered on your account. Tap an old token to delete it."
         case .ru: "Показывает все push-токены, зарегистрированные в вашем аккаунте. Нажмите на старый токен, чтобы удалить его."
         case .pl: "Pokazuje każdy token push zarejestrowany na Twoim koncie. Stuknij stary token, aby go usunąć."
@@ -9587,10 +9449,8 @@ public extension AppText {
         case .fr: "Affiche tous les jetons push enregistrés sur votre compte. Touchez un ancien jeton pour le supprimer."
         }
     }
-    /// native.push.permission: Permission
-    /// - Note: settings/account.tsx's push section, which en.ts does not cover.
-    var native_push_permission: String {
-        switch languageCode {
+    @inline(never) var native_push_permission: String {
+        switch self {
         case .en: "Permission"
         case .ru: "Разрешение"
         case .pl: "Uprawnienie"
@@ -9606,10 +9466,8 @@ public extension AppText {
         case .fr: "Autorisation"
         }
     }
-    /// native.push.requestAgain: Request Permission Again
-    /// - Note: settings/account.tsx's push section, which en.ts does not cover.
-    var native_push_requestAgain: String {
-        switch languageCode {
+    @inline(never) var native_push_requestAgain: String {
+        switch self {
         case .en: "Request Permission Again"
         case .ru: "Запросить разрешение снова"
         case .pl: "Poproś o uprawnienie ponownie"
@@ -9625,10 +9483,8 @@ public extension AppText {
         case .fr: "Redemander l’autorisation"
         }
     }
-    /// native.push.enabled: Push notifications are enabled for this device.
-    /// - Note: settings/account.tsx's push section, which en.ts does not cover.
-    var native_push_enabled: String {
-        switch languageCode {
+    @inline(never) var native_push_enabled: String {
+        switch self {
         case .en: "Push notifications are enabled for this device."
         case .ru: "Push-уведомления включены для этого устройства."
         case .pl: "Powiadomienia push są włączone na tym urządzeniu."
@@ -9644,9 +9500,8 @@ public extension AppText {
         case .fr: "Les notifications push sont activées pour cet appareil."
         }
     }
-    /// native.push.openSettingsTitle: Open Settings
-    var native_push_openSettingsTitle: String {
-        switch languageCode {
+    @inline(never) var native_push_openSettingsTitle: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть Настройки"
         case .pl: "Otwórz Ustawienia"
@@ -9662,9 +9517,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.push.openedSettings: The system will not show the permission prompt again, so Happy opened Settings instead.
-    var native_push_openedSettings: String {
-        switch languageCode {
+    @inline(never) var native_push_openedSettings: String {
+        switch self {
         case .en: "The system will not show the permission prompt again, so Happy opened Settings instead."
         case .ru: "Система больше не покажет запрос разрешения, поэтому Happy открыл Настройки."
         case .pl: "System nie wyświetli ponownie prośby o uprawnienie, więc Happy otworzyło Ustawienia."
@@ -9680,9 +9534,8 @@ public extension AppText {
         case .fr: "Le système n’affichera plus la demande d’autorisation ; Happy a donc ouvert Réglages."
         }
     }
-    /// native.push.notGranted: Push notification permission was not granted.
-    var native_push_notGranted: String {
-        switch languageCode {
+    @inline(never) var native_push_notGranted: String {
+        switch self {
         case .en: "Push notification permission was not granted."
         case .ru: "Разрешение на push-уведомления не предоставлено."
         case .pl: "Nie przyznano uprawnienia do powiadomień push."
@@ -9698,9 +9551,8 @@ public extension AppText {
         case .fr: "L’autorisation des notifications push n’a pas été accordée."
         }
     }
-    /// native.push.requestFailed: Failed to request push notification permission.
-    var native_push_requestFailed: String {
-        switch languageCode {
+    @inline(never) var native_push_requestFailed: String {
+        switch self {
         case .en: "Failed to request push notification permission."
         case .ru: "Не удалось запросить разрешение на push-уведомления."
         case .pl: "Nie udało się poprosić o uprawnienie do powiadomień push."
@@ -9716,9 +9568,8 @@ public extension AppText {
         case .fr: "Échec de la demande d’autorisation des notifications push."
         }
     }
-    /// native.push.tokensFooter: Current-device metadata comes from this phone. Older tokens use their token fingerprint plus server timestamps.
-    var native_push_tokensFooter: String {
-        switch languageCode {
+    @inline(never) var native_push_tokensFooter: String {
+        switch self {
         case .en: "Current-device metadata comes from this phone. Older tokens use their token fingerprint plus server timestamps."
         case .ru: "Данные текущего устройства берутся с этого телефона. Для старых токенов используются отпечаток токена и временные метки сервера."
         case .pl: "Metadane bieżącego urządzenia pochodzą z tego telefonu. Starsze tokeny używają odcisku tokenu i znaczników czasu serwera."
@@ -9734,9 +9585,8 @@ public extension AppText {
         case .fr: "Les métadonnées de l’appareil actuel proviennent de ce téléphone. Les jetons plus anciens utilisent leur empreinte ainsi que les horodatages du serveur."
         }
     }
-    /// native.push.noTokens: No registered push tokens
-    var native_push_noTokens: String {
-        switch languageCode {
+    @inline(never) var native_push_noTokens: String {
+        switch self {
         case .en: "No registered push tokens"
         case .ru: "Нет зарегистрированных push-токенов"
         case .pl: "Brak zarejestrowanych tokenów push"
@@ -9752,9 +9602,8 @@ public extension AppText {
         case .fr: "Aucun jeton push enregistré"
         }
     }
-    /// native.push.deleteTitle: Delete Push Token
-    var native_push_deleteTitle: String {
-        switch languageCode {
+    @inline(never) var native_push_deleteTitle: String {
+        switch self {
         case .en: "Delete Push Token"
         case .ru: "Удалить push-токен"
         case .pl: "Usuń token push"
@@ -9770,9 +9619,8 @@ public extension AppText {
         case .fr: "Supprimer le jeton push"
         }
     }
-    /// native.push.deleteFailed: Failed to delete push token.
-    var native_push_deleteFailed: String {
-        switch languageCode {
+    @inline(never) var native_push_deleteFailed: String {
+        switch self {
         case .en: "Failed to delete push token."
         case .ru: "Не удалось удалить push-токен."
         case .pl: "Nie udało się usunąć tokenu push."
@@ -9788,9 +9636,8 @@ public extension AppText {
         case .fr: "Échec de la suppression du jeton push."
         }
     }
-    /// native.push.loadFailed: Failed to load push notification settings.
-    var native_push_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_push_loadFailed: String {
+        switch self {
         case .en: "Failed to load push notification settings."
         case .ru: "Не удалось загрузить настройки push-уведомлений."
         case .pl: "Nie udało się wczytać ustawień powiadomień push."
@@ -9806,9 +9653,8 @@ public extension AppText {
         case .fr: "Échec du chargement des réglages des notifications push."
         }
     }
-    /// native.pendingChatLaunch.thisChatIsNo: This chat is no longer waiting to start
-    var native_pendingChatLaunch_thisChatIsNo: String {
-        switch languageCode {
+    @inline(never) var native_pendingChatLaunch_thisChatIsNo: String {
+        switch self {
         case .en: "This chat is no longer waiting to start"
         case .ru: "Этот чат больше не ожидает запуска"
         case .pl: "Ten czat nie oczekuje już na rozpoczęcie"
@@ -9824,9 +9670,8 @@ public extension AppText {
         case .fr: "Cette discussion n’attend plus de démarrer"
         }
     }
-    /// native.pluginStore.installed: Installed
-    var native_pluginStore_installed: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_installed: String {
+        switch self {
         case .en: "Installed"
         case .ru: "Установлено"
         case .pl: "Zainstalowane"
@@ -9842,9 +9687,8 @@ public extension AppText {
         case .fr: "Installés"
         }
     }
-    /// native.pluginStore.madeByYourTeam: Made by your team
-    var native_pluginStore_madeByYourTeam: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_madeByYourTeam: String {
+        switch self {
         case .en: "Made by your team"
         case .ru: "Создано вашей командой"
         case .pl: "Stworzone przez Twój zespół"
@@ -9860,9 +9704,8 @@ public extension AppText {
         case .fr: "Créés par votre équipe"
         }
     }
-    /// native.pluginStore.results: Results
-    var native_pluginStore_results: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_results: String {
+        switch self {
         case .en: "Results"
         case .ru: "Результаты"
         case .pl: "Wyniki"
@@ -9878,9 +9721,8 @@ public extension AppText {
         case .fr: "Résultats"
         }
     }
-    /// native.pluginStore.morePlugins: More plugins
-    var native_pluginStore_morePlugins: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_morePlugins: String {
+        switch self {
         case .en: "More plugins"
         case .ru: "Другие плагины"
         case .pl: "Więcej wtyczek"
@@ -9896,9 +9738,8 @@ public extension AppText {
         case .fr: "Plus de plug-ins"
         }
     }
-    /// native.pluginStore.allPlugins: All plugins
-    var native_pluginStore_allPlugins: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_allPlugins: String {
+        switch self {
         case .en: "All plugins"
         case .ru: "Все плагины"
         case .pl: "Wszystkie wtyczki"
@@ -9914,9 +9755,8 @@ public extension AppText {
         case .fr: "Tous les plug-ins"
         }
     }
-    /// native.pluginStore.madeBy: MADE BY
-    var native_pluginStore_madeBy: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_madeBy: String {
+        switch self {
         case .en: "MADE BY"
         case .ru: "АВТОР"
         case .pl: "AUTOR"
@@ -9932,9 +9772,8 @@ public extension AppText {
         case .fr: "CRÉÉ PAR"
         }
     }
-    /// native.pluginStore.ready: Ready
-    var native_pluginStore_ready: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_ready: String {
+        switch self {
         case .en: "Ready"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -9950,9 +9789,8 @@ public extension AppText {
         case .fr: "Prêt"
         }
     }
-    /// native.pluginStore.workingNow: working now
-    var native_pluginStore_workingNow: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_workingNow: String {
+        switch self {
         case .en: "working now"
         case .ru: "работает"
         case .pl: "działa"
@@ -9968,9 +9806,8 @@ public extension AppText {
         case .fr: "en cours"
         }
     }
-    /// native.pluginStore.needsSetup: Needs setup
-    var native_pluginStore_needsSetup: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_needsSetup: String {
+        switch self {
         case .en: "Needs setup"
         case .ru: "Нужна настройка"
         case .pl: "Wymaga konfiguracji"
@@ -9986,9 +9823,8 @@ public extension AppText {
         case .fr: "Configuration requise"
         }
     }
-    /// native.pluginStore.notConnectedYet: not connected yet
-    var native_pluginStore_notConnectedYet: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_notConnectedYet: String {
+        switch self {
         case .en: "not connected yet"
         case .ru: "пока не подключено"
         case .pl: "jeszcze nie połączono"
@@ -10004,9 +9840,8 @@ public extension AppText {
         case .fr: "pas encore connecté"
         }
     }
-    /// native.pluginStore.none: None
-    var native_pluginStore_none: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_none: String {
+        switch self {
         case .en: "None"
         case .ru: "Нет"
         case .pl: "Brak"
@@ -10022,9 +9857,8 @@ public extension AppText {
         case .fr: "Aucune"
         }
     }
-    /// native.pluginStore.worksRightAway: works right away
-    var native_pluginStore_worksRightAway: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_worksRightAway: String {
+        switch self {
         case .en: "works right away"
         case .ru: "работает сразу"
         case .pl: "działa od razu"
@@ -10040,9 +9874,8 @@ public extension AppText {
         case .fr: "fonctionne immédiatement"
         }
     }
-    /// native.pluginStore.signIn: Sign in
-    var native_pluginStore_signIn: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_signIn: String {
+        switch self {
         case .en: "Sign in"
         case .ru: "Войти"
         case .pl: "Zaloguj się"
@@ -10058,9 +9891,8 @@ public extension AppText {
         case .fr: "Se connecter"
         }
     }
-    /// native.pluginStore.connectAnAccount: connect an account
-    var native_pluginStore_connectAnAccount: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_connectAnAccount: String {
+        switch self {
         case .en: "connect an account"
         case .ru: "подключите аккаунт"
         case .pl: "połącz konto"
@@ -10076,9 +9908,8 @@ public extension AppText {
         case .fr: "connectez un compte"
         }
     }
-    /// native.pluginStore.builtIn: built in
-    var native_pluginStore_builtIn: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_builtIn: String {
+        switch self {
         case .en: "built in"
         case .ru: "встроенный"
         case .pl: "wbudowane"
@@ -10094,9 +9925,8 @@ public extension AppText {
         case .fr: "intégré"
         }
     }
-    /// native.pluginStore.yourTeam: your team
-    var native_pluginStore_yourTeam: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_yourTeam: String {
+        switch self {
         case .en: "your team"
         case .ru: "ваша команда"
         case .pl: "Twój zespół"
@@ -10112,9 +9942,8 @@ public extension AppText {
         case .fr: "votre équipe"
         }
     }
-    /// native.pluginStore.free: Free
-    var native_pluginStore_free: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_free: String {
+        switch self {
         case .en: "Free"
         case .ru: "Бесплатно"
         case .pl: "Bezpłatne"
@@ -10130,9 +9959,8 @@ public extension AppText {
         case .fr: "Gratuit"
         }
     }
-    /// native.pluginStore.payPerUse: Pay per use
-    var native_pluginStore_payPerUse: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_payPerUse: String {
+        switch self {
         case .en: "Pay per use"
         case .ru: "Оплата по использованию"
         case .pl: "Płatność za użycie"
@@ -10148,9 +9976,8 @@ public extension AppText {
         case .fr: "Paiement à l’usage"
         }
     }
-    /// native.pluginStore.yourPlan: Your plan
-    var native_pluginStore_yourPlan: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_yourPlan: String {
+        switch self {
         case .en: "Your plan"
         case .ru: "Ваш тариф"
         case .pl: "Twój plan"
@@ -10166,9 +9993,8 @@ public extension AppText {
         case .fr: "Votre offre"
         }
     }
-    /// native.pluginStore.nothingToPay: nothing to pay
-    var native_pluginStore_nothingToPay: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_nothingToPay: String {
+        switch self {
         case .en: "nothing to pay"
         case .ru: "платить не нужно"
         case .pl: "nic do zapłaty"
@@ -10184,9 +10010,8 @@ public extension AppText {
         case .fr: "rien à payer"
         }
     }
-    /// native.pluginStore.fromYourHappyCredits: from your Happy credits
-    var native_pluginStore_fromYourHappyCredits: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_fromYourHappyCredits: String {
+        switch self {
         case .en: "from your Happy credits"
         case .ru: "с вашего баланса Happy"
         case .pl: "z Twoich środków Happy"
@@ -10202,9 +10027,8 @@ public extension AppText {
         case .fr: "avec vos crédits Happy"
         }
     }
-    /// native.pluginStore.usesYourOwnAccount: uses your own account
-    var native_pluginStore_usesYourOwnAccount: String {
-        switch languageCode {
+    @inline(never) var native_pluginStore_usesYourOwnAccount: String {
+        switch self {
         case .en: "uses your own account"
         case .ru: "использует ваш аккаунт"
         case .pl: "używa Twojego własnego konta"
@@ -10220,9 +10044,8 @@ public extension AppText {
         case .fr: "utilise votre propre compte"
         }
     }
-    /// native.pairing.title: Link your computer
-    var native_pairing_title: String {
-        switch languageCode {
+    @inline(never) var native_pairing_title: String {
+        switch self {
         case .en: "Link your computer"
         case .ru: "Связать с компьютером"
         case .pl: "Połącz komputer"
@@ -10238,9 +10061,8 @@ public extension AppText {
         case .fr: "Associer votre ordinateur"
         }
     }
-    /// native.pairing.question: Does your computer show the same four emoji, in this order?
-    var native_pairing_question: String {
-        switch languageCode {
+    @inline(never) var native_pairing_question: String {
+        switch self {
         case .en: "Does your computer show the same four emoji, in this order?"
         case .ru: "Видите ли вы на компьютере те же четыре эмодзи в том же порядке?"
         case .pl: "Czy na komputerze widać te same cztery emoji w tej samej kolejności?"
@@ -10256,9 +10078,8 @@ public extension AppText {
         case .fr: "Votre ordinateur affiche-t-il les quatre mêmes émojis, dans cet ordre ?"
         }
     }
-    /// native.pairing.waiting: Waiting for your computer…
-    var native_pairing_waiting: String {
-        switch languageCode {
+    @inline(never) var native_pairing_waiting: String {
+        switch self {
         case .en: "Waiting for your computer…"
         case .ru: "Ожидание компьютера…"
         case .pl: "Oczekiwanie na komputer…"
@@ -10274,9 +10095,8 @@ public extension AppText {
         case .fr: "En attente de votre ordinateur…"
         }
     }
-    /// native.pairing.waitingShort: Waiting
-    var native_pairing_waitingShort: String {
-        switch languageCode {
+    @inline(never) var native_pairing_waitingShort: String {
+        switch self {
         case .en: "Waiting"
         case .ru: "Ожидание"
         case .pl: "Oczekiwanie"
@@ -10292,9 +10112,8 @@ public extension AppText {
         case .fr: "En attente"
         }
     }
-    /// native.pairing.dontMatch: Don’t match
-    var native_pairing_dontMatch: String {
-        switch languageCode {
+    @inline(never) var native_pairing_dontMatch: String {
+        switch self {
         case .en: "Don’t match"
         case .ru: "Не совпадают"
         case .pl: "Nie pasują"
@@ -10310,9 +10129,8 @@ public extension AppText {
         case .fr: "Ne correspondent pas"
         }
     }
-    /// native.pairing.emojiMatch: Emoji match
-    var native_pairing_emojiMatch: String {
-        switch languageCode {
+    @inline(never) var native_pairing_emojiMatch: String {
+        switch self {
         case .en: "Emoji match"
         case .ru: "Эмодзи совпадают"
         case .pl: "Emoji pasują"
@@ -10328,9 +10146,8 @@ public extension AppText {
         case .fr: "Émojis identiques"
         }
     }
-    /// native.pairing.connecting: Connecting to your computer…
-    var native_pairing_connecting: String {
-        switch languageCode {
+    @inline(never) var native_pairing_connecting: String {
+        switch self {
         case .en: "Connecting to your computer…"
         case .ru: "Подключение к компьютеру…"
         case .pl: "Łączenie z komputerem…"
@@ -10346,9 +10163,8 @@ public extension AppText {
         case .fr: "Connexion à votre ordinateur…"
         }
     }
-    /// native.pairing.onlyIfMatch: Only pair if all four match.
-    var native_pairing_onlyIfMatch: String {
-        switch languageCode {
+    @inline(never) var native_pairing_onlyIfMatch: String {
+        switch self {
         case .en: "Only pair if all four match."
         case .ru: "Подключайте, только если совпадают все четыре."
         case .pl: "Paruj tylko wtedy, gdy wszystkie cztery pasują."
@@ -10364,9 +10180,8 @@ public extension AppText {
         case .fr: "N’associez que si les quatre correspondent."
         }
     }
-    /// native.pairing.couldNotPair: Could not pair
-    var native_pairing_couldNotPair: String {
-        switch languageCode {
+    @inline(never) var native_pairing_couldNotPair: String {
+        switch self {
         case .en: "Could not pair"
         case .ru: "Не удалось подключить"
         case .pl: "Nie udało się sparować"
@@ -10382,10 +10197,8 @@ public extension AppText {
         case .fr: "Association impossible"
         }
     }
-    /// native.pipelines.readWrite: read and write
-    /// - Note: Lower case, in parentheses after a vault or repository name: the pipeline's access to it.
-    var native_pipelines_readWrite: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_readWrite: String {
+        switch self {
         case .en: "read and write"
         case .ru: "чтение и запись"
         case .pl: "odczyt i zapis"
@@ -10401,10 +10214,8 @@ public extension AppText {
         case .fr: "lecture et écriture"
         }
     }
-    /// native.pipelines.readOnly: read only
-    /// - Note: Lower case, in parentheses after a vault or repository name: the pipeline's access to it.
-    var native_pipelines_readOnly: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_readOnly: String {
+        switch self {
         case .en: "read only"
         case .ru: "только чтение"
         case .pl: "tylko odczyt"
@@ -10420,10 +10231,8 @@ public extension AppText {
         case .fr: "lecture seule"
         }
     }
-    /// native.pipelines.startedByAgent: by an agent
-    /// - Note: Who started a pipeline run, when the agent's name isn't known. Pairs with “by ${name}”.
-    var native_pipelines_startedByAgent: String {
-        switch languageCode {
+    @inline(never) var native_pipelines_startedByAgent: String {
+        switch self {
         case .en: "by an agent"
         case .ru: "агентом"
         case .pl: "przez agenta"

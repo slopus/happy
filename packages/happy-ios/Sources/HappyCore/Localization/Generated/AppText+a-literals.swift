@@ -2,10 +2,415 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// agentInput.agent.claude: Claude
-    var agentInput_agent_claude: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var agentInput_agent_claude: String { languageCode.agentInput_agent_claude }
+    var agentInput_agent_codex: String { languageCode.agentInput_agent_codex }
+    var agentInput_agent_gemini: String { languageCode.agentInput_agent_gemini }
+    var agentInput_agent_openclaw: String { languageCode.agentInput_agent_openclaw }
+    var agentInput_codexModel_gpt5CodexHigh: String { languageCode.agentInput_codexModel_gpt5CodexHigh }
+    var agentInput_codexModel_gpt5CodexLow: String { languageCode.agentInput_codexModel_gpt5CodexLow }
+    var agentInput_codexModel_gpt5CodexMedium: String { languageCode.agentInput_codexModel_gpt5CodexMedium }
+    var agentInput_codexModel_gpt5High: String { languageCode.agentInput_codexModel_gpt5High }
+    var agentInput_codexModel_gpt5Low: String { languageCode.agentInput_codexModel_gpt5Low }
+    var agentInput_codexModel_gpt5Medium: String { languageCode.agentInput_codexModel_gpt5Medium }
+    var agentInput_codexModel_gpt5Minimal: String { languageCode.agentInput_codexModel_gpt5Minimal }
+    var agentInput_codexModel_title: String { languageCode.agentInput_codexModel_title }
+    var agentInput_codexPermissionMode_autoDescription: String { languageCode.agentInput_codexPermissionMode_autoDescription }
+    var agentInput_codexPermissionMode_badgeReadOnly: String { languageCode.agentInput_codexPermissionMode_badgeReadOnly }
+    var agentInput_codexPermissionMode_badgeSafeYolo: String { languageCode.agentInput_codexPermissionMode_badgeSafeYolo }
+    var agentInput_codexPermissionMode_badgeYolo: String { languageCode.agentInput_codexPermissionMode_badgeYolo }
+    var agentInput_codexPermissionMode_default: String { languageCode.agentInput_codexPermissionMode_default }
+    var agentInput_codexPermissionMode_defaultDescription: String { languageCode.agentInput_codexPermissionMode_defaultDescription }
+    var agentInput_codexPermissionMode_readOnly: String { languageCode.agentInput_codexPermissionMode_readOnly }
+    var agentInput_codexPermissionMode_readOnlyDescription: String { languageCode.agentInput_codexPermissionMode_readOnlyDescription }
+    var agentInput_codexPermissionMode_safeYolo: String { languageCode.agentInput_codexPermissionMode_safeYolo }
+    var agentInput_codexPermissionMode_safeYoloDescription: String { languageCode.agentInput_codexPermissionMode_safeYoloDescription }
+    var agentInput_codexPermissionMode_title: String { languageCode.agentInput_codexPermissionMode_title }
+    var agentInput_codexPermissionMode_yolo: String { languageCode.agentInput_codexPermissionMode_yolo }
+    var agentInput_codexPermissionMode_yoloDescription: String { languageCode.agentInput_codexPermissionMode_yoloDescription }
+    var agentInput_effort_title: String { languageCode.agentInput_effort_title }
+    var agentInput_geminiPermissionMode_autoEdit: String { languageCode.agentInput_geminiPermissionMode_autoEdit }
+    var agentInput_geminiPermissionMode_badgeAutoEdit: String { languageCode.agentInput_geminiPermissionMode_badgeAutoEdit }
+    var agentInput_geminiPermissionMode_badgePlan: String { languageCode.agentInput_geminiPermissionMode_badgePlan }
+    var agentInput_geminiPermissionMode_badgeYolo: String { languageCode.agentInput_geminiPermissionMode_badgeYolo }
+    var agentInput_geminiPermissionMode_default: String { languageCode.agentInput_geminiPermissionMode_default }
+    var agentInput_geminiPermissionMode_plan: String { languageCode.agentInput_geminiPermissionMode_plan }
+    var agentInput_geminiPermissionMode_title: String { languageCode.agentInput_geminiPermissionMode_title }
+    var agentInput_geminiPermissionMode_yolo: String { languageCode.agentInput_geminiPermissionMode_yolo }
+    var agentInput_model_configureInCli: String { languageCode.agentInput_model_configureInCli }
+    var agentInput_model_title: String { languageCode.agentInput_model_title }
+    var agentInput_noMachinesAvailable: String { languageCode.agentInput_noMachinesAvailable }
+    var agentInput_permissionMode_acceptEdits: String { languageCode.agentInput_permissionMode_acceptEdits }
+    var agentInput_permissionMode_agyDefault: String { languageCode.agentInput_permissionMode_agyDefault }
+    var agentInput_permissionMode_auto: String { languageCode.agentInput_permissionMode_auto }
+    var agentInput_permissionMode_badgeAcceptAllEdits: String { languageCode.agentInput_permissionMode_badgeAcceptAllEdits }
+    var agentInput_permissionMode_badgeBypassAllPermissions: String { languageCode.agentInput_permissionMode_badgeBypassAllPermissions }
+    var agentInput_permissionMode_badgePlanMode: String { languageCode.agentInput_permissionMode_badgePlanMode }
+    var agentInput_permissionMode_bypassPermissions: String { languageCode.agentInput_permissionMode_bypassPermissions }
+    var agentInput_permissionMode_default: String { languageCode.agentInput_permissionMode_default }
+    var agentInput_permissionMode_dontAsk: String { languageCode.agentInput_permissionMode_dontAsk }
+    var agentInput_permissionMode_openclawInert: String { languageCode.agentInput_permissionMode_openclawInert }
+    var agentInput_permissionMode_plan: String { languageCode.agentInput_permissionMode_plan }
+    var agentInput_permissionMode_title: String { languageCode.agentInput_permissionMode_title }
+    var agentInput_suggestion_fileLabel: String { languageCode.agentInput_suggestion_fileLabel }
+    var agentInput_suggestion_folderLabel: String { languageCode.agentInput_suggestion_folderLabel }
+    var agentInput_usagePopup_session: String { languageCode.agentInput_usagePopup_session }
+    var agentInput_usagePopup_week: String { languageCode.agentInput_usagePopup_week }
+    var agentQuestion_chooseMultiple: String { languageCode.agentQuestion_chooseMultiple }
+    var agentQuestion_dismiss: String { languageCode.agentQuestion_dismiss }
+    var agentQuestion_ownAnswer: String { languageCode.agentQuestion_ownAnswer }
+    var agentQuestion_ownAnswerPlaceholder: String { languageCode.agentQuestion_ownAnswerPlaceholder }
+    var agentQuestion_submit: String { languageCode.agentQuestion_submit }
+    var agentQuestion_submitFailed: String { languageCode.agentQuestion_submitFailed }
+    var agentQuestion_title: String { languageCode.agentQuestion_title }
+    var agentQuestion_unsupportedTitle: String { languageCode.agentQuestion_unsupportedTitle }
+    var artifacts_bodyLabel: String { languageCode.artifacts_bodyLabel }
+    var artifacts_bodyPlaceholder: String { languageCode.artifacts_bodyPlaceholder }
+    var artifacts_countSingular: String { languageCode.artifacts_countSingular }
+    var artifacts_createError: String { languageCode.artifacts_createError }
+    var artifacts_delete: String { languageCode.artifacts_delete }
+    var artifacts_deleteConfirm: String { languageCode.artifacts_deleteConfirm }
+    var artifacts_deleteConfirmDescription: String { languageCode.artifacts_deleteConfirmDescription }
+    var artifacts_discardChanges: String { languageCode.artifacts_discardChanges }
+    var artifacts_discardChangesDescription: String { languageCode.artifacts_discardChangesDescription }
+    var artifacts_edit: String { languageCode.artifacts_edit }
+    var artifacts_empty: String { languageCode.artifacts_empty }
+    var artifacts_emptyDescription: String { languageCode.artifacts_emptyDescription }
+    var artifacts_emptyFieldsError: String { languageCode.artifacts_emptyFieldsError }
+    var artifacts_error: String { languageCode.artifacts_error }
+    var artifacts_loading: String { languageCode.artifacts_loading }
+    var artifacts_new: String { languageCode.artifacts_new }
+    var artifacts_notFound: String { languageCode.artifacts_notFound }
+    var artifacts_save: String { languageCode.artifacts_save }
+    var artifacts_saving: String { languageCode.artifacts_saving }
+    var artifacts_title: String { languageCode.artifacts_title }
+    var artifacts_titleLabel: String { languageCode.artifacts_titleLabel }
+    var artifacts_titlePlaceholder: String { languageCode.artifacts_titlePlaceholder }
+    var artifacts_updateError: String { languageCode.artifacts_updateError }
+    var native_automations_title: String { languageCode.native_automations_title }
+    var native_automations_loading: String { languageCode.native_automations_loading }
+    var native_automations_empty: String { languageCode.native_automations_empty }
+    var native_automations_ongoing: String { languageCode.native_automations_ongoing }
+    var native_automations_blocked: String { languageCode.native_automations_blocked }
+    var native_automations_paused: String { languageCode.native_automations_paused }
+    var native_automations_completed: String { languageCode.native_automations_completed }
+    var native_automations_success: String { languageCode.native_automations_success }
+    var native_automations_failure: String { languageCode.native_automations_failure }
+    var native_automations_canceled: String { languageCode.native_automations_canceled }
+    var native_automations_restricted: String { languageCode.native_automations_restricted }
+    var native_automations_updatedJustNow: String { languageCode.native_automations_updatedJustNow }
+    var native_accountKind_addCLIAccount: String { languageCode.native_accountKind_addCLIAccount }
+    var native_accountKind_connectAgent: String { languageCode.native_accountKind_connectAgent }
+    var native_accountKind_restoreCLIAccount: String { languageCode.native_accountKind_restoreCLIAccount }
+    var native_accountKind_cliServer: String { languageCode.native_accountKind_cliServer }
+    var native_accountKind_disconnectAgentTitle: String { languageCode.native_accountKind_disconnectAgentTitle }
+    var native_accountKind_signOutCLITitle: String { languageCode.native_accountKind_signOutCLITitle }
+    var native_accountKind_deviceNeedsCLIAccount: String { languageCode.native_accountKind_deviceNeedsCLIAccount }
+    var native_accountKind_accountNotShareable: String { languageCode.native_accountKind_accountNotShareable }
+    var native_accountKind_enterLinkMessage: String { languageCode.native_accountKind_enterLinkMessage }
+    var native_accountKind_restoreAnotherCLIAccount: String { languageCode.native_accountKind_restoreAnotherCLIAccount }
+    var native_accountKind_restoreAnotherFooter: String { languageCode.native_accountKind_restoreAnotherFooter }
+    var native_agents_search: String { languageCode.native_agents_search }
+    var native_agents_create: String { languageCode.native_agents_create }
+    var native_agents_quickActions: String { languageCode.native_agents_quickActions }
+    var native_agents_settingsResults: String { languageCode.native_agents_settingsResults }
+    var native_agents_newWork: String { languageCode.native_agents_newWork }
+    var native_agents_newWorkWithPicture: String { languageCode.native_agents_newWorkWithPicture }
+    var native_agents_openSettingsAction: String { languageCode.native_agents_openSettingsAction }
+    var native_agents_untitled: String { languageCode.native_agents_untitled }
+    var native_agents_untitledSession: String { languageCode.native_agents_untitledSession }
+    var native_agents_prioritizing: String { languageCode.native_agents_prioritizing }
+    var native_agents_newRow: String { languageCode.native_agents_newRow }
+    var native_agents_workingRow: String { languageCode.native_agents_workingRow }
+    var native_agents_renameTask: String { languageCode.native_agents_renameTask }
+    var native_agents_renameBot: String { languageCode.native_agents_renameBot }
+    var native_agents_renameSection: String { languageCode.native_agents_renameSection }
+    var native_agents_renameHint: String { languageCode.native_agents_renameHint }
+    var native_agents_back: String { languageCode.native_agents_back }
+    var native_agents_closeNewWork: String { languageCode.native_agents_closeNewWork }
+    var native_agents_leaveTask: String { languageCode.native_agents_leaveTask }
+    var native_agents_leaveSurface: String { languageCode.native_agents_leaveSurface }
+    var native_agents_archiveTask: String { languageCode.native_agents_archiveTask }
+    var native_agents_archiveBot: String { languageCode.native_agents_archiveBot }
+    var native_agents_archive: String { languageCode.native_agents_archive }
+    var native_agents_remove: String { languageCode.native_agents_remove }
+    var native_agents_forbidden: String { languageCode.native_agents_forbidden }
+    var native_agents_readOnlyConversation: String { languageCode.native_agents_readOnlyConversation }
+    var native_agents_taskArchivedLocked: String { languageCode.native_agents_taskArchivedLocked }
+    var native_agents_taskBeingArchived: String { languageCode.native_agents_taskBeingArchived }
+    var native_agents_botRefusal_2: String { languageCode.native_agents_botRefusal_2 }
+    var native_agents_archiveSubtask: String { languageCode.native_agents_archiveSubtask }
+    var native_agents_deleteSection: String { languageCode.native_agents_deleteSection }
+    var native_agents_agentMessage: String { languageCode.native_agents_agentMessage }
+    var native_agents_agentMessageToItself: String { languageCode.native_agents_agentMessageToItself }
+    var native_agents_subagent: String { languageCode.native_agents_subagent }
+    var native_agents_untitledAgent: String { languageCode.native_agents_untitledAgent }
+    var native_agents_agentMessageOpenHint: String { languageCode.native_agents_agentMessageOpenHint }
+    var native_agents_agentMessageCloseHint: String { languageCode.native_agents_agentMessageCloseHint }
+    var native_agents_closeMenu: String { languageCode.native_agents_closeMenu }
+    var native_agents_cancel: String { languageCode.native_agents_cancel }
+    var native_agents_save: String { languageCode.native_agents_save }
+    var native_agents_proposedSidebar: String { languageCode.native_agents_proposedSidebar }
+    var native_agents_keepMine: String { languageCode.native_agents_keepMine }
+    var native_agents_useThisSidebar: String { languageCode.native_agents_useThisSidebar }
+    var native_agents_proposalAccepted: String { languageCode.native_agents_proposalAccepted }
+    var native_agents_proposalDeclined: String { languageCode.native_agents_proposalDeclined }
+    var native_agents_proposalLoading: String { languageCode.native_agents_proposalLoading }
+    var native_agents_proposalMissing: String { languageCode.native_agents_proposalMissing }
+    var native_agents_proposalFailed: String { languageCode.native_agents_proposalFailed }
+    var native_agents_noAgentConnection: String { languageCode.native_agents_noAgentConnection }
+    var native_agents_connectAgent: String { languageCode.native_agents_connectAgent }
+    var native_agents_unsupported: String { languageCode.native_agents_unsupported }
+    var native_agents_connecting: String { languageCode.native_agents_connecting }
+    var native_agents_refused: String { languageCode.native_agents_refused }
+    var native_agents_introLine: String { languageCode.native_agents_introLine }
+    var native_agents_newWorkTask: String { languageCode.native_agents_newWorkTask }
+    var native_agents_newWorkBot: String { languageCode.native_agents_newWorkBot }
+    var native_agents_newWorkName: String { languageCode.native_agents_newWorkName }
+    var native_agents_newWorkTaskNote: String { languageCode.native_agents_newWorkTaskNote }
+    var native_agents_newWorkBotNote: String { languageCode.native_agents_newWorkBotNote }
+    var native_agents_phaseWaitingForModel: String { languageCode.native_agents_phaseWaitingForModel }
+    var native_agents_phaseThinking: String { languageCode.native_agents_phaseThinking }
+    var native_agents_phasePreparingTools: String { languageCode.native_agents_phasePreparingTools }
+    var native_agents_phaseRunningTools: String { languageCode.native_agents_phaseRunningTools }
+    var native_agents_phaseWorking: String { languageCode.native_agents_phaseWorking }
+    var native_agents_phaseDelegating: String { languageCode.native_agents_phaseDelegating }
+    var native_agents_phaseAwaitingAnswer: String { languageCode.native_agents_phaseAwaitingAnswer }
+    var native_agents_phaseWaitEnding: String { languageCode.native_agents_phaseWaitEnding }
+    var native_agents_count: String { languageCode.native_agents_count }
+    var native_agents_sending: String { languageCode.native_agents_sending }
+    var native_agents_queuedMessage: String { languageCode.native_agents_queuedMessage }
+    var native_agents_sendFailed: String { languageCode.native_agents_sendFailed }
+    var native_agents_failure: String { languageCode.native_agents_failure }
+    var native_agents_retry: String { languageCode.native_agents_retry }
+    var native_agents_retried: String { languageCode.native_agents_retried }
+    var native_agents_handled: String { languageCode.native_agents_handled }
+    var native_agents_failureDetails: String { languageCode.native_agents_failureDetails }
+    var native_agents_endpointURL: String { languageCode.native_agents_endpointURL }
+    var native_agents_modelSent: String { languageCode.native_agents_modelSent }
+    var native_agents_httpStatus: String { languageCode.native_agents_httpStatus }
+    var native_agents_errorCode: String { languageCode.native_agents_errorCode }
+    var native_agents_copyDetails: String { languageCode.native_agents_copyDetails }
+    var native_agents_copiedDetails: String { languageCode.native_agents_copiedDetails }
+    var native_agents_messageFailedToDisplay: String { languageCode.native_agents_messageFailedToDisplay }
+    var native_agents_reportBug: String { languageCode.native_agents_reportBug }
+    var native_agents_messageFailedReport: String { languageCode.native_agents_messageFailedReport }
+    var native_agents_showFull: String { languageCode.native_agents_showFull }
+    var native_agents_showLess: String { languageCode.native_agents_showLess }
+    var native_agents_picture: String { languageCode.native_agents_picture }
+    var native_agents_video: String { languageCode.native_agents_video }
+    var native_agents_playVideo: String { languageCode.native_agents_playVideo }
+    var native_agents_addPicture: String { languageCode.native_agents_addPicture }
+    var native_agents_close: String { languageCode.native_agents_close }
+    var native_agents_jumpToLatest: String { languageCode.native_agents_jumpToLatest }
+    var native_agents_jumpWorking: String { languageCode.native_agents_jumpWorking }
+    var native_agents_jumpIdle: String { languageCode.native_agents_jumpIdle }
+    var native_agents_mediaLoading: String { languageCode.native_agents_mediaLoading }
+    var native_agents_mediaLoaded: String { languageCode.native_agents_mediaLoaded }
+    var native_agents_mediaFailed: String { languageCode.native_agents_mediaFailed }
+    var native_agents_fileKind: String { languageCode.native_agents_fileKind }
+    var native_agents_parts: String { languageCode.native_agents_parts }
+    var native_agents_parts_2: String { languageCode.native_agents_parts_2 }
+    var native_agents_parts_3: String { languageCode.native_agents_parts_3 }
+    var native_agents_parts_4: String { languageCode.native_agents_parts_4 }
+    var native_agents_parts_5: String { languageCode.native_agents_parts_5 }
+    var native_agents_artifactKind: String { languageCode.native_agents_artifactKind }
+    var native_agents_artifactKind_2: String { languageCode.native_agents_artifactKind_2 }
+    var native_agents_artifactKind_3: String { languageCode.native_agents_artifactKind_3 }
+    var native_agents_artifactKind_4: String { languageCode.native_agents_artifactKind_4 }
+    var native_agents_artifactKind_5: String { languageCode.native_agents_artifactKind_5 }
+    var native_agents_artifactKind_6: String { languageCode.native_agents_artifactKind_6 }
+    var native_agents_artifactKind_7: String { languageCode.native_agents_artifactKind_7 }
+    var native_agents_artifactKind_8: String { languageCode.native_agents_artifactKind_8 }
+    var native_agents_artifactKind_9: String { languageCode.native_agents_artifactKind_9 }
+    var native_agents_artifactKind_10: String { languageCode.native_agents_artifactKind_10 }
+    var native_agents_untitledArtifact: String { languageCode.native_agents_untitledArtifact }
+    var native_agents_artifactDeleted: String { languageCode.native_agents_artifactDeleted }
+    var native_agents_artifactUnavailable: String { languageCode.native_agents_artifactUnavailable }
+    var native_agents_artifactLive: String { languageCode.native_agents_artifactLive }
+    var native_agents_fileUnavailable: String { languageCode.native_agents_fileUnavailable }
+    var native_agents_accounts: String { languageCode.native_agents_accounts }
+    var native_agents_happySettings: String { languageCode.native_agents_happySettings }
+    var native_agents_openSettings: String { languageCode.native_agents_openSettings }
+    var native_agents_edit: String { languageCode.native_agents_edit }
+    var native_agents_done: String { languageCode.native_agents_done }
+    var native_agents_searchSettings: String { languageCode.native_agents_searchSettings }
+    var native_agents_connectAgentTile: String { languageCode.native_agents_connectAgentTile }
+    var native_agents_more: String { languageCode.native_agents_more }
+    var native_agents_account: String { languageCode.native_agents_account }
+    var native_agents_appearance: String { languageCode.native_agents_appearance }
+    var native_agents_language: String { languageCode.native_agents_language }
+    var native_agents_disconnect: String { languageCode.native_agents_disconnect }
+    var native_agents_signOut: String { languageCode.native_agents_signOut }
+    var native_agents_removeDetail: String { languageCode.native_agents_removeDetail }
+    var native_agents_couldNotRename: String { languageCode.native_agents_couldNotRename }
+    var native_agents_couldNotSwitch: String { languageCode.native_agents_couldNotSwitch }
+    var native_agents_couldNotRemove: String { languageCode.native_agents_couldNotRemove }
+    var native_agents_nothingFound: String { languageCode.native_agents_nothingFound }
+    var native_agents_qrCode: String { languageCode.native_agents_qrCode }
+    var native_agents_qrText: String { languageCode.native_agents_qrText }
+    var native_agents_enterLink: String { languageCode.native_agents_enterLink }
+    var native_agents_model: String { languageCode.native_agents_model }
+    var native_agents_permission: String { languageCode.native_agents_permission }
+    var native_agents_permissionName: String { languageCode.native_agents_permissionName }
+    var native_agents_permissionName_2: String { languageCode.native_agents_permissionName_2 }
+    var native_agents_permissionDetail: String { languageCode.native_agents_permissionDetail }
+    var native_agents_permissionDetail_2: String { languageCode.native_agents_permissionDetail_2 }
+    var native_agents_provider: String { languageCode.native_agents_provider }
+    var native_agents_effort: String { languageCode.native_agents_effort }
+    var native_agents_speed: String { languageCode.native_agents_speed }
+    var native_agents_effortAndSpeedKind: String { languageCode.native_agents_effortAndSpeedKind }
+    var native_agents_modelsNotConfigured: String { languageCode.native_agents_modelsNotConfigured }
+    var native_agents_hiddenAccount: String { languageCode.native_agents_hiddenAccount }
+    var native_agents_window_week: String { languageCode.native_agents_window_week }
+    var native_agents_window_session: String { languageCode.native_agents_window_session }
+    var native_agents_usageUnknown: String { languageCode.native_agents_usageUnknown }
+    var native_agents_limitReached: String { languageCode.native_agents_limitReached }
+    var native_agents_selectModel: String { languageCode.native_agents_selectModel }
+    var native_agents_selectEffort: String { languageCode.native_agents_selectEffort }
+    var native_agents_selectSpeed: String { languageCode.native_agents_selectSpeed }
+    var native_agents_selectEffortAndSpeed: String { languageCode.native_agents_selectEffortAndSpeed }
+    var native_agents_anyAccount: String { languageCode.native_agents_anyAccount }
+    var native_agents_fallsBack: String { languageCode.native_agents_fallsBack }
+    var native_agents_updating: String { languageCode.native_agents_updating }
+    var native_agents_couldntRefresh: String { languageCode.native_agents_couldntRefresh }
+    var native_agents_minutes: String { languageCode.native_agents_minutes }
+    var native_agentVoice_supportTitle: String { languageCode.native_agentVoice_supportTitle }
+    var native_agentVoice_supportThanksTitle: String { languageCode.native_agentVoice_supportThanksTitle }
+    var native_agentVoice_supportManage: String { languageCode.native_agentVoice_supportManage }
+    var native_agentVoice_supportThanksSpoken: String { languageCode.native_agentVoice_supportThanksSpoken }
+    var native_agentVoice_sheetTitle: String { languageCode.native_agentVoice_sheetTitle }
+    var native_agentVoice_sheetReplay: String { languageCode.native_agentVoice_sheetReplay }
+    var native_agentVoice_sheetNotYet: String { languageCode.native_agentVoice_sheetNotYet }
+    var native_agentVoice_sheetSubscribedNoPrice: String { languageCode.native_agentVoice_sheetSubscribedNoPrice }
+    var native_agentVoice_sheetThanks: String { languageCode.native_agentVoice_sheetThanks }
+    var native_agentVoice_sheetPreviewMessage: String { languageCode.native_agentVoice_sheetPreviewMessage }
+    var native_agentVoice_title: String { languageCode.native_agentVoice_title }
+    var native_agentVoice_usedUp: String { languageCode.native_agentVoice_usedUp }
+    var native_agentVoice_plan: String { languageCode.native_agentVoice_plan }
+    var native_agentVoice_free: String { languageCode.native_agentVoice_free }
+    var native_agentVoice_freeTime: String { languageCode.native_agentVoice_freeTime }
+    var native_agentVoice_freeTimeValue: String { languageCode.native_agentVoice_freeTimeValue }
+    var native_agentVoice_left: String { languageCode.native_agentVoice_left }
+    var native_agentVoice_back: String { languageCode.native_agentVoice_back }
+    var native_agentVoice_about: String { languageCode.native_agentVoice_about }
+    var native_agentVoice_notYet: String { languageCode.native_agentVoice_notYet }
+    var native_agentVoice_notYetHint: String { languageCode.native_agentVoice_notYetHint }
+    var native_agentVoice_restoreHint: String { languageCode.native_agentVoice_restoreHint }
+    var native_artifactApp_kind: String { languageCode.native_artifactApp_kind }
+    var native_artifactApp_open: String { languageCode.native_artifactApp_open }
+    var native_artifactApp_close: String { languageCode.native_artifactApp_close }
+    var native_artifactMedia_share: String { languageCode.native_artifactMedia_share }
+    var native_artifactMedia_fileUnavailable: String { languageCode.native_artifactMedia_fileUnavailable }
+    var native_artifacts_title: String { languageCode.native_artifacts_title }
+    var native_artifacts_search: String { languageCode.native_artifacts_search }
+    var native_artifacts_empty: String { languageCode.native_artifacts_empty }
+    var native_artifacts_noMatches: String { languageCode.native_artifacts_noMatches }
+    var native_artifacts_unsupported: String { languageCode.native_artifacts_unsupported }
+    var native_artifacts_unavailable: String { languageCode.native_artifacts_unavailable }
+    var native_artifacts_loading: String { languageCode.native_artifacts_loading }
+    var native_artifacts_open: String { languageCode.native_artifacts_open }
+    var native_artifacts_copyTitle: String { languageCode.native_artifacts_copyTitle }
+    var native_artifacts_new: String { languageCode.native_artifacts_new }
+    var native_artifacts_newDocument: String { languageCode.native_artifacts_newDocument }
+    var native_artifacts_newTodoList: String { languageCode.native_artifacts_newTodoList }
+    var native_artifacts_namePlaceholder: String { languageCode.native_artifacts_namePlaceholder }
+    var native_artifacts_create: String { languageCode.native_artifacts_create }
+    var native_artifacts_cancel: String { languageCode.native_artifacts_cancel }
+    var native_artifacts_save: String { languageCode.native_artifacts_save }
+    var native_artifacts_notMadeTitle: String { languageCode.native_artifacts_notMadeTitle }
+    var native_artifacts_rename: String { languageCode.native_artifacts_rename }
+    var native_artifacts_renameTitle: String { languageCode.native_artifacts_renameTitle }
+    var native_artifacts_pictureFailedTitle: String { languageCode.native_artifacts_pictureFailedTitle }
+    var native_artifacts_calendarElsewhere: String { languageCode.native_artifacts_calendarElsewhere }
+    var native_artifacts_kind: String { languageCode.native_artifacts_kind }
+    var native_artifacts_kind_2: String { languageCode.native_artifacts_kind_2 }
+    var native_artifacts_kind_3: String { languageCode.native_artifacts_kind_3 }
+    var native_artifacts_kind_4: String { languageCode.native_artifacts_kind_4 }
+    var native_artifacts_kind_5: String { languageCode.native_artifacts_kind_5 }
+    var native_artifacts_kind_6: String { languageCode.native_artifacts_kind_6 }
+    var native_artifacts_kind_7: String { languageCode.native_artifacts_kind_7 }
+    var native_artifacts_kind_8: String { languageCode.native_artifacts_kind_8 }
+    var native_artifacts_kind_9: String { languageCode.native_artifacts_kind_9 }
+    var native_artifacts_kind_10: String { languageCode.native_artifacts_kind_10 }
+    var native_artifacts_kind_11: String { languageCode.native_artifacts_kind_11 }
+    var native_artifacts_kindModel: String { languageCode.native_artifacts_kindModel }
+    var native_artifacts_dateWords_bucket_previous7Days: String { languageCode.native_artifacts_dateWords_bucket_previous7Days }
+    var native_artifacts_dateWords_bucket_previous30Days: String { languageCode.native_artifacts_dateWords_bucket_previous30Days }
+    var native_attachMenu_gallery: String { languageCode.native_attachMenu_gallery }
+    var native_attachMenu_files: String { languageCode.native_attachMenu_files }
+    var native_attachMenu_recents: String { languageCode.native_attachMenu_recents }
+    var native_attachMenu_camera: String { languageCode.native_attachMenu_camera }
+    var native_attachMenu_cameraHint: String { languageCode.native_attachMenu_cameraHint }
+    var native_attachMenu_selectFromFiles: String { languageCode.native_attachMenu_selectFromFiles }
+    var native_attachMenu_selectPhotos: String { languageCode.native_attachMenu_selectPhotos }
+    var native_attachMenu_accessTitle: String { languageCode.native_attachMenu_accessTitle }
+    var native_attachMenu_accessText: String { languageCode.native_attachMenu_accessText }
+    var native_attachMenu_choosePhotos: String { languageCode.native_attachMenu_choosePhotos }
+    var native_attachMenu_openSettings: String { languageCode.native_attachMenu_openSettings }
+    var native_attachMenu_openCamera: String { languageCode.native_attachMenu_openCamera }
+    var native_attachMenu_preview: String { languageCode.native_attachMenu_preview }
+    var native_attachMenu_send: String { languageCode.native_attachMenu_send }
+    var native_attachMenu_confirmHint: String { languageCode.native_attachMenu_confirmHint }
+    var native_attachMenu_cancelSelection: String { languageCode.native_attachMenu_cancelSelection }
+    var native_attachMenu_cancelSelectionYes: String { languageCode.native_attachMenu_cancelSelectionYes }
+    var native_attachMenu_cancelSelectionNo: String { languageCode.native_attachMenu_cancelSelectionNo }
+    var native_attachMenu_albums: String { languageCode.native_attachMenu_albums }
+    var native_accountSwitcher_waitlist: String { languageCode.native_accountSwitcher_waitlist }
+    var native_artifactFiles_allFiles: String { languageCode.native_artifactFiles_allFiles }
+    var native_artifactFiles_save: String { languageCode.native_artifactFiles_save }
+    var native_agentMenu_button: String { languageCode.native_agentMenu_button }
+    var native_agentMenu_changeAvatar: String { languageCode.native_agentMenu_changeAvatar }
+    var native_agentMenu_editName: String { languageCode.native_agentMenu_editName }
+    var native_accountSwitcher_title: String { languageCode.native_accountSwitcher_title }
+    var native_accountSwitcher_footer: String { languageCode.native_accountSwitcher_footer }
+    var native_accountSwitcher_addAccount: String { languageCode.native_accountSwitcher_addAccount }
+    var native_accountSwitcher_add: String { languageCode.native_accountSwitcher_add }
+    var native_accountSwitcher_switcher: String { languageCode.native_accountSwitcher_switcher }
+    var native_accountSwitcher_signOut: String { languageCode.native_accountSwitcher_signOut }
+    var native_accountSwitcher_switchFailed: String { languageCode.native_accountSwitcher_switchFailed }
+    var native_accountSwitcher_signOutFailed: String { languageCode.native_accountSwitcher_signOutFailed }
+    var native_agents_machines: String { languageCode.native_agents_machines }
+    var native_agents_noMachines: String { languageCode.native_agents_noMachines }
+    var native_agents_noMachinesSubtitle: String { languageCode.native_agents_noMachinesSubtitle }
+    var native_agents_defaults: String { languageCode.native_agents_defaults }
+    var native_agents_clearOverrides: String { languageCode.native_agents_clearOverrides }
+    var native_agents_clearOverridesSubtitle: String { languageCode.native_agents_clearOverridesSubtitle }
+    var native_agents_useCodeDefault: String { languageCode.native_agents_useCodeDefault }
+    var native_agents_customModel: String { languageCode.native_agents_customModel }
+    var native_agents_customModelSubtitle: String { languageCode.native_agents_customModelSubtitle }
+    var native_agents_customModelTitle: String { languageCode.native_agents_customModelTitle }
+    var native_agents_customModelMessage: String { languageCode.native_agents_customModelMessage }
+    var native_agents_customModelPlaceholder: String { languageCode.native_agents_customModelPlaceholder }
+    var native_accountDetails_otherDeviceOrStale: String { languageCode.native_accountDetails_otherDeviceOrStale }
+    var native_agentDefaults_auto: String { languageCode.native_agentDefaults_auto }
+    var native_agentDefaults_asksWhenUnsure: String { languageCode.native_agentDefaults_asksWhenUnsure }
+    var native_agentDefaults_edits: String { languageCode.native_agentDefaults_edits }
+    var native_agentDefaults_plan: String { languageCode.native_agentDefaults_plan }
+    var native_agentDefaults_planFirst: String { languageCode.native_agentDefaults_planFirst }
+    var native_agentDefaults_default: String { languageCode.native_agentDefaults_default }
+    var native_agentDefaults_harnessSetting: String { languageCode.native_agentDefaults_harnessSetting }
+    var native_agentDefaults_workspace: String { languageCode.native_agentDefaults_workspace }
+    var native_agentDefaults_read: String { languageCode.native_agentDefaults_read }
+    var native_agentDefaults_noWrites: String { languageCode.native_agentDefaults_noWrites }
+    var native_agentDefaults_fullAccess: String { languageCode.native_agentDefaults_fullAccess }
+    var native_agentDefaults_notApplied: String { languageCode.native_agentDefaults_notApplied }
+    var native_agentDefaults_agySandbox: String { languageCode.native_agentDefaults_agySandbox }
+    var native_agentDefaults_mostCapable: String { languageCode.native_agentDefaults_mostCapable }
+    var native_agentDefaults_latestMostCapable: String { languageCode.native_agentDefaults_latestMostCapable }
+    var native_agentDefaults_defaultModel: String { languageCode.native_agentDefaults_defaultModel }
+    var native_agentDefaults_customModel: String { languageCode.native_agentDefaults_customModel }
+    var native_agentDefaults_savedModel: String { languageCode.native_agentDefaults_savedModel }
+    var native_agentConnectionStorage_connecting: String { languageCode.native_agentConnectionStorage_connecting }
+    var native_agentConnectionStorage_connected: String { languageCode.native_agentConnectionStorage_connected }
+    var native_agentConnectionStorage_reconnecting: String { languageCode.native_agentConnectionStorage_reconnecting }
+    var native_agentConnectionStorage_paused: String { languageCode.native_agentConnectionStorage_paused }
+    var native_agentConnectionStorage_pairAgain: String { languageCode.native_agentConnectionStorage_pairAgain }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var agentInput_agent_claude: String {
+        switch self {
         case .en: "Claude"
         case .ru: "Claude"
         case .pl: "Claude"
@@ -21,9 +426,8 @@ public extension AppText {
         case .fr: "Claude"
         }
     }
-    /// agentInput.agent.codex: Codex
-    var agentInput_agent_codex: String {
-        switch languageCode {
+    @inline(never) var agentInput_agent_codex: String {
+        switch self {
         case .en: "Codex"
         case .ru: "Codex"
         case .pl: "Codex"
@@ -39,9 +443,8 @@ public extension AppText {
         case .fr: "Codex"
         }
     }
-    /// agentInput.agent.gemini: Gemini
-    var agentInput_agent_gemini: String {
-        switch languageCode {
+    @inline(never) var agentInput_agent_gemini: String {
+        switch self {
         case .en: "Gemini"
         case .ru: "Gemini"
         case .pl: "Gemini"
@@ -57,9 +460,8 @@ public extension AppText {
         case .fr: "Gemini"
         }
     }
-    /// agentInput.agent.openclaw: OpenClaw
-    var agentInput_agent_openclaw: String {
-        switch languageCode {
+    @inline(never) var agentInput_agent_openclaw: String {
+        switch self {
         case .en: "OpenClaw"
         case .ru: "OpenClaw"
         case .pl: "OpenClaw"
@@ -75,9 +477,8 @@ public extension AppText {
         case .fr: "OpenClaw"
         }
     }
-    /// agentInput.codexModel.gpt5CodexHigh: gpt-5-codex high
-    var agentInput_codexModel_gpt5CodexHigh: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5CodexHigh: String {
+        switch self {
         case .en: "gpt-5-codex high"
         case .ru: "gpt-5-codex high"
         case .pl: "gpt-5-codex high"
@@ -93,9 +494,8 @@ public extension AppText {
         case .fr: "gpt-5-codex high"
         }
     }
-    /// agentInput.codexModel.gpt5CodexLow: gpt-5-codex low
-    var agentInput_codexModel_gpt5CodexLow: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5CodexLow: String {
+        switch self {
         case .en: "gpt-5-codex low"
         case .ru: "gpt-5-codex low"
         case .pl: "gpt-5-codex low"
@@ -111,9 +511,8 @@ public extension AppText {
         case .fr: "gpt-5-codex low"
         }
     }
-    /// agentInput.codexModel.gpt5CodexMedium: gpt-5-codex medium
-    var agentInput_codexModel_gpt5CodexMedium: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5CodexMedium: String {
+        switch self {
         case .en: "gpt-5-codex medium"
         case .ru: "gpt-5-codex medium"
         case .pl: "gpt-5-codex medium"
@@ -129,9 +528,8 @@ public extension AppText {
         case .fr: "gpt-5-codex medium"
         }
     }
-    /// agentInput.codexModel.gpt5High: GPT-5 High
-    var agentInput_codexModel_gpt5High: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5High: String {
+        switch self {
         case .en: "GPT-5 High"
         case .ru: "GPT-5 High"
         case .pl: "GPT-5 High"
@@ -147,9 +545,8 @@ public extension AppText {
         case .fr: "GPT-5 High"
         }
     }
-    /// agentInput.codexModel.gpt5Low: GPT-5 Low
-    var agentInput_codexModel_gpt5Low: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5Low: String {
+        switch self {
         case .en: "GPT-5 Low"
         case .ru: "GPT-5 Low"
         case .pl: "GPT-5 Low"
@@ -165,9 +562,8 @@ public extension AppText {
         case .fr: "GPT-5 Low"
         }
     }
-    /// agentInput.codexModel.gpt5Medium: GPT-5 Medium
-    var agentInput_codexModel_gpt5Medium: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5Medium: String {
+        switch self {
         case .en: "GPT-5 Medium"
         case .ru: "GPT-5 Medium"
         case .pl: "GPT-5 Medium"
@@ -183,9 +579,8 @@ public extension AppText {
         case .fr: "GPT-5 Medium"
         }
     }
-    /// agentInput.codexModel.gpt5Minimal: GPT-5 Minimal
-    var agentInput_codexModel_gpt5Minimal: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_gpt5Minimal: String {
+        switch self {
         case .en: "GPT-5 Minimal"
         case .ru: "GPT-5 Minimal"
         case .pl: "GPT-5 Minimal"
@@ -201,9 +596,8 @@ public extension AppText {
         case .fr: "GPT-5 Minimal"
         }
     }
-    /// agentInput.codexModel.title: CODEX MODEL
-    var agentInput_codexModel_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexModel_title: String {
+        switch self {
         case .en: "CODEX MODEL"
         case .ru: "МОДЕЛЬ CODEX"
         case .pl: "MODEL CODEX"
@@ -219,9 +613,8 @@ public extension AppText {
         case .fr: "MODÈLE CODEX"
         }
     }
-    /// agentInput.codexPermissionMode.autoDescription: asks when unsure
-    var agentInput_codexPermissionMode_autoDescription: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_autoDescription: String {
+        switch self {
         case .en: "asks when unsure"
         case .ru: "спрашивает при сомнении"
         case .pl: "decyduje samodzielnie, pyta w razie wątpliwości"
@@ -237,9 +630,8 @@ public extension AppText {
         case .fr: "Demande en cas de doute"
         }
     }
-    /// agentInput.codexPermissionMode.badgeReadOnly: read-only
-    var agentInput_codexPermissionMode_badgeReadOnly: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_badgeReadOnly: String {
+        switch self {
         case .en: "read-only"
         case .ru: "Только чтение"
         case .pl: "Tylko do odczytu"
@@ -255,9 +647,8 @@ public extension AppText {
         case .fr: "lecture seule"
         }
     }
-    /// agentInput.codexPermissionMode.badgeSafeYolo: safe yolo
-    var agentInput_codexPermissionMode_badgeSafeYolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_badgeSafeYolo: String {
+        switch self {
         case .en: "safe yolo"
         case .ru: "Safe YOLO"
         case .pl: "Safe YOLO"
@@ -273,9 +664,8 @@ public extension AppText {
         case .fr: "yolo sécurisé"
         }
     }
-    /// agentInput.codexPermissionMode.badgeYolo: yolo
-    var agentInput_codexPermissionMode_badgeYolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_badgeYolo: String {
+        switch self {
         case .en: "yolo"
         case .ru: "YOLO"
         case .pl: "YOLO"
@@ -291,9 +681,8 @@ public extension AppText {
         case .fr: "yolo"
         }
     }
-    /// agentInput.codexPermissionMode.default: default permissions
-    var agentInput_codexPermissionMode_default: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_default: String {
+        switch self {
         case .en: "default permissions"
         case .ru: "разрешения по умолчанию"
         case .pl: "Domyślne uprawnienia"
@@ -309,9 +698,8 @@ public extension AppText {
         case .fr: "autorisations par défaut"
         }
     }
-    /// agentInput.codexPermissionMode.defaultDescription: Uses your Codex settings
-    var agentInput_codexPermissionMode_defaultDescription: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_defaultDescription: String {
+        switch self {
         case .en: "Uses your Codex settings"
         case .ru: "Использует ваши настройки Codex"
         case .pl: "Korzysta z Twoich ustawień Codex"
@@ -327,9 +715,8 @@ public extension AppText {
         case .fr: "Utilise vos réglages Codex"
         }
     }
-    /// agentInput.codexPermissionMode.readOnly: read-only
-    var agentInput_codexPermissionMode_readOnly: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_readOnly: String {
+        switch self {
         case .en: "read-only"
         case .ru: "только чтение"
         case .pl: "Tylko do odczytu"
@@ -345,9 +732,8 @@ public extension AppText {
         case .fr: "lecture seule"
         }
     }
-    /// agentInput.codexPermissionMode.readOnlyDescription: no writes
-    var agentInput_codexPermissionMode_readOnlyDescription: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_readOnlyDescription: String {
+        switch self {
         case .en: "no writes"
         case .ru: "без записи"
         case .pl: "bez zapisu"
@@ -363,9 +749,8 @@ public extension AppText {
         case .fr: "Ne peut pas écrire dans les fichiers"
         }
     }
-    /// agentInput.codexPermissionMode.safeYolo: safe yolo
-    var agentInput_codexPermissionMode_safeYolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_safeYolo: String {
+        switch self {
         case .en: "safe yolo"
         case .ru: "Safe YOLO"
         case .pl: "Safe YOLO"
@@ -381,9 +766,8 @@ public extension AppText {
         case .fr: "yolo sécurisé"
         }
     }
-    /// agentInput.codexPermissionMode.safeYoloDescription: Runs in a sandbox and can request more access
-    var agentInput_codexPermissionMode_safeYoloDescription: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_safeYoloDescription: String {
+        switch self {
         case .en: "Runs in a sandbox and can request more access"
         case .ru: "Работает в песочнице и может запросить дополнительные права"
         case .pl: "Działa w piaskownicy i może poprosić o dodatkowe uprawnienia"
@@ -399,9 +783,8 @@ public extension AppText {
         case .fr: "S’exécute dans un environnement isolé et peut demander plus de droits"
         }
     }
-    /// agentInput.codexPermissionMode.title: CODEX PERMISSION MODE
-    var agentInput_codexPermissionMode_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_title: String {
+        switch self {
         case .en: "CODEX PERMISSION MODE"
         case .ru: "РЕЖИМ РАЗРЕШЕНИЙ CODEX"
         case .pl: "TRYB UPRAWNIEŃ CODEX"
@@ -417,9 +800,8 @@ public extension AppText {
         case .fr: "MODE D’AUTORISATION CODEX"
         }
     }
-    /// agentInput.codexPermissionMode.yolo: yolo
-    var agentInput_codexPermissionMode_yolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_yolo: String {
+        switch self {
         case .en: "yolo"
         case .ru: "YOLO"
         case .pl: "YOLO"
@@ -435,9 +817,8 @@ public extension AppText {
         case .fr: "yolo"
         }
     }
-    /// agentInput.codexPermissionMode.yoloDescription: full access
-    var agentInput_codexPermissionMode_yoloDescription: String {
-        switch languageCode {
+    @inline(never) var agentInput_codexPermissionMode_yoloDescription: String {
+        switch self {
         case .en: "full access"
         case .ru: "без запросов, полный доступ"
         case .pl: "bez pytań, pełny dostęp"
@@ -453,9 +834,8 @@ public extension AppText {
         case .fr: "Accès complet"
         }
     }
-    /// agentInput.effort.title: EFFORT
-    var agentInput_effort_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_effort_title: String {
+        switch self {
         case .en: "EFFORT"
         case .ru: "УСИЛИЕ"
         case .pl: "WYSIŁEK"
@@ -471,9 +851,8 @@ public extension AppText {
         case .fr: "EFFORT"
         }
     }
-    /// agentInput.geminiPermissionMode.autoEdit: accept file edits
-    var agentInput_geminiPermissionMode_autoEdit: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_autoEdit: String {
+        switch self {
         case .en: "accept file edits"
         case .ru: "принимать правки файлов"
         case .pl: "Automatycznie akceptuje zmiany w plikach"
@@ -489,9 +868,8 @@ public extension AppText {
         case .fr: "accepte les modifications de fichiers"
         }
     }
-    /// agentInput.geminiPermissionMode.badgeAutoEdit: auto edit
-    var agentInput_geminiPermissionMode_badgeAutoEdit: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_badgeAutoEdit: String {
+        switch self {
         case .en: "auto edit"
         case .ru: "Авто-редактирование"
         case .pl: "Auto edycja"
@@ -507,9 +885,8 @@ public extension AppText {
         case .fr: "modif. auto"
         }
     }
-    /// agentInput.geminiPermissionMode.badgePlan: plan
-    var agentInput_geminiPermissionMode_badgePlan: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_badgePlan: String {
+        switch self {
         case .en: "plan"
         case .ru: "Планирование"
         case .pl: "Planowanie"
@@ -525,9 +902,8 @@ public extension AppText {
         case .fr: "plan"
         }
     }
-    /// agentInput.geminiPermissionMode.badgeYolo: yolo
-    var agentInput_geminiPermissionMode_badgeYolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_badgeYolo: String {
+        switch self {
         case .en: "yolo"
         case .ru: "YOLO"
         case .pl: "YOLO"
@@ -543,9 +919,8 @@ public extension AppText {
         case .fr: "yolo"
         }
     }
-    /// agentInput.geminiPermissionMode.default: ask before every tool
-    var agentInput_geminiPermissionMode_default: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_default: String {
+        switch self {
         case .en: "ask before every tool"
         case .ru: "спрашивать перед каждым инструментом"
         case .pl: "Pyta przed każdym użyciem narzędzia"
@@ -561,9 +936,8 @@ public extension AppText {
         case .fr: "Demande l’autorisation avant d’utiliser chaque outil"
         }
     }
-    /// agentInput.geminiPermissionMode.plan: read only, plan first
-    var agentInput_geminiPermissionMode_plan: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_plan: String {
+        switch self {
         case .en: "read only, plan first"
         case .ru: "только чтение, сначала план"
         case .pl: "Tylko odczyt, najpierw plan"
@@ -579,9 +953,8 @@ public extension AppText {
         case .fr: "lecture seule, planifie d’abord"
         }
     }
-    /// agentInput.geminiPermissionMode.title: GEMINI PERMISSION MODE
-    var agentInput_geminiPermissionMode_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_title: String {
+        switch self {
         case .en: "GEMINI PERMISSION MODE"
         case .ru: "РЕЖИМ РАЗРЕШЕНИЙ GEMINI"
         case .pl: "TRYB UPRAWNIEŃ GEMINI"
@@ -597,9 +970,8 @@ public extension AppText {
         case .fr: "MODE D’AUTORISATION GEMINI"
         }
     }
-    /// agentInput.geminiPermissionMode.yolo: never ask, full access
-    var agentInput_geminiPermissionMode_yolo: String {
-        switch languageCode {
+    @inline(never) var agentInput_geminiPermissionMode_yolo: String {
+        switch self {
         case .en: "never ask, full access"
         case .ru: "без вопросов, полный доступ"
         case .pl: "Pełny dostęp bez pytania o zgodę"
@@ -615,9 +987,8 @@ public extension AppText {
         case .fr: "Accès complet sans demander d’autorisation"
         }
     }
-    /// agentInput.model.configureInCli: Configure models in CLI settings
-    var agentInput_model_configureInCli: String {
-        switch languageCode {
+    @inline(never) var agentInput_model_configureInCli: String {
+        switch self {
         case .en: "Configure models in CLI settings"
         case .ru: "Настройте модели в настройках CLI"
         case .pl: "Skonfiguruj modele w ustawieniach CLI"
@@ -633,9 +1004,8 @@ public extension AppText {
         case .fr: "Configurez les modèles dans les paramètres de la CLI"
         }
     }
-    /// agentInput.model.title: MODEL
-    var agentInput_model_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_model_title: String {
+        switch self {
         case .en: "MODEL"
         case .ru: "МОДЕЛЬ"
         case .pl: "MODEL"
@@ -651,9 +1021,8 @@ public extension AppText {
         case .fr: "MODÈLE"
         }
     }
-    /// agentInput.noMachinesAvailable: No machines
-    var agentInput_noMachinesAvailable: String {
-        switch languageCode {
+    @inline(never) var agentInput_noMachinesAvailable: String {
+        switch self {
         case .en: "No machines"
         case .ru: "Нет машин"
         case .pl: "Brak maszyn"
@@ -669,9 +1038,8 @@ public extension AppText {
         case .fr: "Aucune machine"
         }
     }
-    /// agentInput.permissionMode.acceptEdits: Edits without asking
-    var agentInput_permissionMode_acceptEdits: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_acceptEdits: String {
+        switch self {
         case .en: "Edits without asking"
         case .ru: "Редактирует файлы без подтверждения"
         case .pl: "Edytuje pliki bez pytania"
@@ -687,9 +1055,8 @@ public extension AppText {
         case .fr: "Modifie sans demander"
         }
     }
-    /// agentInput.permissionMode.agyDefault: agy sandbox
-    var agentInput_permissionMode_agyDefault: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_agyDefault: String {
+        switch self {
         case .en: "agy sandbox"
         case .ru: "песочница agy"
         case .pl: "Piaskownica agy"
@@ -705,9 +1072,8 @@ public extension AppText {
         case .fr: "Environnement isolé d’agy"
         }
     }
-    /// agentInput.permissionMode.auto: asks when unsure
-    var agentInput_permissionMode_auto: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_auto: String {
+        switch self {
         case .en: "asks when unsure"
         case .ru: "спрашивает при сомнении"
         case .pl: "decyduje samodzielnie, pyta w razie wątpliwości"
@@ -723,9 +1089,8 @@ public extension AppText {
         case .fr: "Demande en cas de doute"
         }
     }
-    /// agentInput.permissionMode.badgeAcceptAllEdits: accept all edits
-    var agentInput_permissionMode_badgeAcceptAllEdits: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_badgeAcceptAllEdits: String {
+        switch self {
         case .en: "accept all edits"
         case .ru: "Принимать все правки"
         case .pl: "Akceptuj wszystkie edycje"
@@ -741,9 +1106,8 @@ public extension AppText {
         case .fr: "accepte les modifications"
         }
     }
-    /// agentInput.permissionMode.badgeBypassAllPermissions: yolo
-    var agentInput_permissionMode_badgeBypassAllPermissions: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_badgeBypassAllPermissions: String {
+        switch self {
         case .en: "yolo"
         case .ru: "Обход всех разрешений"
         case .pl: "Omiń wszystkie uprawnienia"
@@ -759,9 +1123,8 @@ public extension AppText {
         case .fr: "yolo"
         }
     }
-    /// agentInput.permissionMode.badgePlanMode: plan mode
-    var agentInput_permissionMode_badgePlanMode: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_badgePlanMode: String {
+        switch self {
         case .en: "plan mode"
         case .ru: "Режим планирования"
         case .pl: "Tryb planowania"
@@ -777,9 +1140,8 @@ public extension AppText {
         case .fr: "mode plan"
         }
     }
-    /// agentInput.permissionMode.bypassPermissions: Never asks for approval
-    var agentInput_permissionMode_bypassPermissions: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_bypassPermissions: String {
+        switch self {
         case .en: "Never asks for approval"
         case .ru: "Никогда не запрашивает разрешения"
         case .pl: "Nigdy nie prosi o zgodę"
@@ -795,9 +1157,8 @@ public extension AppText {
         case .fr: "Ne demande jamais d’autorisation"
         }
     }
-    /// agentInput.permissionMode.default: harness setting
-    var agentInput_permissionMode_default: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_default: String {
+        switch self {
         case .en: "harness setting"
         case .ru: "как в harness"
         case .pl: "Korzysta z ustawień środowiska"
@@ -813,9 +1174,8 @@ public extension AppText {
         case .fr: "Utilise les réglages du moteur"
         }
     }
-    /// agentInput.permissionMode.dontAsk: don't ask
-    var agentInput_permissionMode_dontAsk: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_dontAsk: String {
+        switch self {
         case .en: "don't ask"
         case .ru: "не спрашивать"
         case .pl: "Nie pytaj"
@@ -831,9 +1191,8 @@ public extension AppText {
         case .fr: "ne pas demander"
         }
     }
-    /// agentInput.permissionMode.openclawInert: not applied
-    var agentInput_permissionMode_openclawInert: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_openclawInert: String {
+        switch self {
         case .en: "not applied"
         case .ru: "не применяется"
         case .pl: "nieużywane przez openclaw"
@@ -849,9 +1208,8 @@ public extension AppText {
         case .fr: "Ne s’applique pas"
         }
     }
-    /// agentInput.permissionMode.plan: plan first
-    var agentInput_permissionMode_plan: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_plan: String {
+        switch self {
         case .en: "plan first"
         case .ru: "сначала план"
         case .pl: "Najpierw przygotowuje plan"
@@ -867,9 +1225,8 @@ public extension AppText {
         case .fr: "Planifie d’abord"
         }
     }
-    /// agentInput.permissionMode.title: PERMISSION MODE
-    var agentInput_permissionMode_title: String {
-        switch languageCode {
+    @inline(never) var agentInput_permissionMode_title: String {
+        switch self {
         case .en: "PERMISSION MODE"
         case .ru: "РЕЖИМ РАЗРЕШЕНИЙ"
         case .pl: "TRYB UPRAWNIEŃ"
@@ -885,9 +1242,8 @@ public extension AppText {
         case .fr: "MODE D’AUTORISATION"
         }
     }
-    /// agentInput.suggestion.fileLabel: FILE
-    var agentInput_suggestion_fileLabel: String {
-        switch languageCode {
+    @inline(never) var agentInput_suggestion_fileLabel: String {
+        switch self {
         case .en: "FILE"
         case .ru: "ФАЙЛ"
         case .pl: "PLIK"
@@ -903,9 +1259,8 @@ public extension AppText {
         case .fr: "FICHIER"
         }
     }
-    /// agentInput.suggestion.folderLabel: FOLDER
-    var agentInput_suggestion_folderLabel: String {
-        switch languageCode {
+    @inline(never) var agentInput_suggestion_folderLabel: String {
+        switch self {
         case .en: "FOLDER"
         case .ru: "ПАПКА"
         case .pl: "FOLDER"
@@ -921,9 +1276,8 @@ public extension AppText {
         case .fr: "DOSSIER"
         }
     }
-    /// agentInput.usagePopup.session: Session
-    var agentInput_usagePopup_session: String {
-        switch languageCode {
+    @inline(never) var agentInput_usagePopup_session: String {
+        switch self {
         case .en: "Session"
         case .ru: "Сессия"
         case .pl: "Sesja"
@@ -939,9 +1293,8 @@ public extension AppText {
         case .fr: "Session"
         }
     }
-    /// agentInput.usagePopup.week: Week
-    var agentInput_usagePopup_week: String {
-        switch languageCode {
+    @inline(never) var agentInput_usagePopup_week: String {
+        switch self {
         case .en: "Week"
         case .ru: "Неделя"
         case .pl: "Tydzień"
@@ -957,9 +1310,8 @@ public extension AppText {
         case .fr: "Semaine"
         }
     }
-    /// agentQuestion.chooseMultiple: Choose as many as apply
-    var agentQuestion_chooseMultiple: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_chooseMultiple: String {
+        switch self {
         case .en: "Choose as many as apply"
         case .ru: "Выберите все подходящие"
         case .pl: "Wybierz wszystkie pasujące"
@@ -975,9 +1327,8 @@ public extension AppText {
         case .fr: "Choisissez toutes les réponses qui s’appliquent"
         }
     }
-    /// agentQuestion.dismiss: Dismiss
-    var agentQuestion_dismiss: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_dismiss: String {
+        switch self {
         case .en: "Dismiss"
         case .ru: "Скрыть"
         case .pl: "Odrzuć"
@@ -993,9 +1344,8 @@ public extension AppText {
         case .fr: "Ignorer"
         }
     }
-    /// agentQuestion.ownAnswer: Your own answer
-    var agentQuestion_ownAnswer: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_ownAnswer: String {
+        switch self {
         case .en: "Your own answer"
         case .ru: "Свой ответ"
         case .pl: "Własna odpowiedź"
@@ -1011,9 +1361,8 @@ public extension AppText {
         case .fr: "Votre propre réponse"
         }
     }
-    /// agentQuestion.ownAnswerPlaceholder: Write an answer instead
-    var agentQuestion_ownAnswerPlaceholder: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_ownAnswerPlaceholder: String {
+        switch self {
         case .en: "Write an answer instead"
         case .ru: "Напишите свой ответ"
         case .pl: "Wpisz odpowiedź"
@@ -1029,9 +1378,8 @@ public extension AppText {
         case .fr: "Écrivez plutôt une réponse"
         }
     }
-    /// agentQuestion.submit: Send answer
-    var agentQuestion_submit: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_submit: String {
+        switch self {
         case .en: "Send answer"
         case .ru: "Отправить ответ"
         case .pl: "Wyślij odpowiedź"
@@ -1047,9 +1395,8 @@ public extension AppText {
         case .fr: "Envoyer la réponse"
         }
     }
-    /// agentQuestion.submitFailed: Could not send your answer
-    var agentQuestion_submitFailed: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_submitFailed: String {
+        switch self {
         case .en: "Could not send your answer"
         case .ru: "Не удалось отправить ответ"
         case .pl: "Nie udało się wysłać odpowiedzi"
@@ -1065,9 +1412,8 @@ public extension AppText {
         case .fr: "Impossible d’envoyer votre réponse"
         }
     }
-    /// agentQuestion.title: Question
-    var agentQuestion_title: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_title: String {
+        switch self {
         case .en: "Question"
         case .ru: "Вопрос"
         case .pl: "Pytanie"
@@ -1083,9 +1429,8 @@ public extension AppText {
         case .fr: "Question"
         }
     }
-    /// agentQuestion.unsupportedTitle: Unsupported request
-    var agentQuestion_unsupportedTitle: String {
-        switch languageCode {
+    @inline(never) var agentQuestion_unsupportedTitle: String {
+        switch self {
         case .en: "Unsupported request"
         case .ru: "Неподдерживаемый запрос"
         case .pl: "Nieobsługiwane żądanie"
@@ -1101,9 +1446,8 @@ public extension AppText {
         case .fr: "Demande non prise en charge"
         }
     }
-    /// artifacts.bodyLabel: CONTENT
-    var artifacts_bodyLabel: String {
-        switch languageCode {
+    @inline(never) var artifacts_bodyLabel: String {
+        switch self {
         case .en: "CONTENT"
         case .ru: "СОДЕРЖИМОЕ"
         case .pl: "TREŚĆ"
@@ -1119,9 +1463,8 @@ public extension AppText {
         case .fr: "CONTENU"
         }
     }
-    /// artifacts.bodyPlaceholder: Write your content here...
-    var artifacts_bodyPlaceholder: String {
-        switch languageCode {
+    @inline(never) var artifacts_bodyPlaceholder: String {
+        switch self {
         case .en: "Write your content here..."
         case .ru: "Напишите ваш контент здесь..."
         case .pl: "Napisz swoją treść tutaj..."
@@ -1137,9 +1480,8 @@ public extension AppText {
         case .fr: "Écrivez votre contenu ici…"
         }
     }
-    /// artifacts.countSingular: 1 artifact
-    var artifacts_countSingular: String {
-        switch languageCode {
+    @inline(never) var artifacts_countSingular: String {
+        switch self {
         case .en: "1 artifact"
         case .ru: "1 артефакт"
         case .pl: "1 artefakt"
@@ -1155,9 +1497,8 @@ public extension AppText {
         case .fr: "1 artefact"
         }
     }
-    /// artifacts.createError: Failed to create artifact. Please try again.
-    var artifacts_createError: String {
-        switch languageCode {
+    @inline(never) var artifacts_createError: String {
+        switch self {
         case .en: "Failed to create artifact. Please try again."
         case .ru: "Не удалось создать артефакт. Пожалуйста, попробуйте снова."
         case .pl: "Nie udało się utworzyć artefaktu. Spróbuj ponownie."
@@ -1173,9 +1514,8 @@ public extension AppText {
         case .fr: "Impossible de créer l’artefact. Veuillez réessayer."
         }
     }
-    /// artifacts.delete: Delete
-    var artifacts_delete: String {
-        switch languageCode {
+    @inline(never) var artifacts_delete: String {
+        switch self {
         case .en: "Delete"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -1191,9 +1531,8 @@ public extension AppText {
         case .fr: "Supprimer"
         }
     }
-    /// artifacts.deleteConfirm: Delete artifact?
-    var artifacts_deleteConfirm: String {
-        switch languageCode {
+    @inline(never) var artifacts_deleteConfirm: String {
+        switch self {
         case .en: "Delete artifact?"
         case .ru: "Удалить артефакт?"
         case .pl: "Usunąć artefakt?"
@@ -1209,9 +1548,8 @@ public extension AppText {
         case .fr: "Supprimer l’artefact ?"
         }
     }
-    /// artifacts.deleteConfirmDescription: This action cannot be undone
-    var artifacts_deleteConfirmDescription: String {
-        switch languageCode {
+    @inline(never) var artifacts_deleteConfirmDescription: String {
+        switch self {
         case .en: "This action cannot be undone"
         case .ru: "Это действие нельзя отменить"
         case .pl: "Tej operacji nie można cofnąć"
@@ -1227,9 +1565,8 @@ public extension AppText {
         case .fr: "Cette action est irréversible"
         }
     }
-    /// artifacts.discardChanges: Discard changes?
-    var artifacts_discardChanges: String {
-        switch languageCode {
+    @inline(never) var artifacts_discardChanges: String {
+        switch self {
         case .en: "Discard changes?"
         case .ru: "Отменить изменения?"
         case .pl: "Odrzucić zmiany?"
@@ -1245,9 +1582,8 @@ public extension AppText {
         case .fr: "Abandonner les modifications ?"
         }
     }
-    /// artifacts.discardChangesDescription: You have unsaved changes. Are you sure you want to discard them?
-    var artifacts_discardChangesDescription: String {
-        switch languageCode {
+    @inline(never) var artifacts_discardChangesDescription: String {
+        switch self {
         case .en: "You have unsaved changes. Are you sure you want to discard them?"
         case .ru: "У вас есть несохраненные изменения. Вы уверены, что хотите их отменить?"
         case .pl: "Masz niezapisane zmiany. Czy na pewno chcesz je odrzucić?"
@@ -1263,9 +1599,8 @@ public extension AppText {
         case .fr: "Certaines modifications ne sont pas enregistrées. Voulez-vous vraiment les abandonner ?"
         }
     }
-    /// artifacts.edit: Edit Artifact
-    var artifacts_edit: String {
-        switch languageCode {
+    @inline(never) var artifacts_edit: String {
+        switch self {
         case .en: "Edit Artifact"
         case .ru: "Редактировать артефакт"
         case .pl: "Edytuj artefakt"
@@ -1281,9 +1616,8 @@ public extension AppText {
         case .fr: "Modifier l’artefact"
         }
     }
-    /// artifacts.empty: No artifacts yet
-    var artifacts_empty: String {
-        switch languageCode {
+    @inline(never) var artifacts_empty: String {
+        switch self {
         case .en: "No artifacts yet"
         case .ru: "Артефактов пока нет"
         case .pl: "Brak artefaktów"
@@ -1299,9 +1633,8 @@ public extension AppText {
         case .fr: "Aucun artefact pour l’instant"
         }
     }
-    /// artifacts.emptyDescription: Create your first artifact to get started
-    var artifacts_emptyDescription: String {
-        switch languageCode {
+    @inline(never) var artifacts_emptyDescription: String {
+        switch self {
         case .en: "Create your first artifact to get started"
         case .ru: "Создайте первый артефакт, чтобы начать"
         case .pl: "Utwórz pierwszy artefakt, aby rozpocząć"
@@ -1317,9 +1650,8 @@ public extension AppText {
         case .fr: "Créez votre premier artefact pour commencer"
         }
     }
-    /// artifacts.emptyFieldsError: Please enter a title or content
-    var artifacts_emptyFieldsError: String {
-        switch languageCode {
+    @inline(never) var artifacts_emptyFieldsError: String {
+        switch self {
         case .en: "Please enter a title or content"
         case .ru: "Пожалуйста, введите заголовок или содержимое"
         case .pl: "Proszę wprowadzić tytuł lub treść"
@@ -1335,9 +1667,8 @@ public extension AppText {
         case .fr: "Saisissez un titre ou un contenu"
         }
     }
-    /// artifacts.error: Failed to load artifact
-    var artifacts_error: String {
-        switch languageCode {
+    @inline(never) var artifacts_error: String {
+        switch self {
         case .en: "Failed to load artifact"
         case .ru: "Не удалось загрузить артефакт"
         case .pl: "Nie udało się załadować artefaktu"
@@ -1353,9 +1684,8 @@ public extension AppText {
         case .fr: "Impossible de charger l’artefact"
         }
     }
-    /// artifacts.loading: Loading artifacts...
-    var artifacts_loading: String {
-        switch languageCode {
+    @inline(never) var artifacts_loading: String {
+        switch self {
         case .en: "Loading artifacts..."
         case .ru: "Загрузка артефактов..."
         case .pl: "Ładowanie artefaktów..."
@@ -1371,9 +1701,8 @@ public extension AppText {
         case .fr: "Chargement des artefacts…"
         }
     }
-    /// artifacts.new: New Artifact
-    var artifacts_new: String {
-        switch languageCode {
+    @inline(never) var artifacts_new: String {
+        switch self {
         case .en: "New Artifact"
         case .ru: "Новый артефакт"
         case .pl: "Nowy artefakt"
@@ -1389,9 +1718,8 @@ public extension AppText {
         case .fr: "Nouvel artefact"
         }
     }
-    /// artifacts.notFound: Artifact not found
-    var artifacts_notFound: String {
-        switch languageCode {
+    @inline(never) var artifacts_notFound: String {
+        switch self {
         case .en: "Artifact not found"
         case .ru: "Артефакт не найден"
         case .pl: "Artefakt nie został znaleziony"
@@ -1407,9 +1735,8 @@ public extension AppText {
         case .fr: "Artefact introuvable"
         }
     }
-    /// artifacts.save: Save
-    var artifacts_save: String {
-        switch languageCode {
+    @inline(never) var artifacts_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -1425,9 +1752,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// artifacts.saving: Saving...
-    var artifacts_saving: String {
-        switch languageCode {
+    @inline(never) var artifacts_saving: String {
+        switch self {
         case .en: "Saving..."
         case .ru: "Сохранение..."
         case .pl: "Zapisywanie..."
@@ -1443,9 +1769,8 @@ public extension AppText {
         case .fr: "Enregistrement…"
         }
     }
-    /// artifacts.title: Artifacts
-    var artifacts_title: String {
-        switch languageCode {
+    @inline(never) var artifacts_title: String {
+        switch self {
         case .en: "Artifacts"
         case .ru: "Артефакты"
         case .pl: "Artefakty"
@@ -1461,9 +1786,8 @@ public extension AppText {
         case .fr: "Artefacts"
         }
     }
-    /// artifacts.titleLabel: TITLE
-    var artifacts_titleLabel: String {
-        switch languageCode {
+    @inline(never) var artifacts_titleLabel: String {
+        switch self {
         case .en: "TITLE"
         case .ru: "ЗАГОЛОВОК"
         case .pl: "TYTUŁ"
@@ -1479,9 +1803,8 @@ public extension AppText {
         case .fr: "TITRE"
         }
     }
-    /// artifacts.titlePlaceholder: Enter a title for your artifact
-    var artifacts_titlePlaceholder: String {
-        switch languageCode {
+    @inline(never) var artifacts_titlePlaceholder: String {
+        switch self {
         case .en: "Enter a title for your artifact"
         case .ru: "Введите заголовок для вашего артефакта"
         case .pl: "Wprowadź tytuł dla swojego artefaktu"
@@ -1497,9 +1820,8 @@ public extension AppText {
         case .fr: "Saisissez un titre pour votre artefact"
         }
     }
-    /// artifacts.updateError: Failed to update artifact. Please try again.
-    var artifacts_updateError: String {
-        switch languageCode {
+    @inline(never) var artifacts_updateError: String {
+        switch self {
         case .en: "Failed to update artifact. Please try again."
         case .ru: "Не удалось обновить артефакт. Пожалуйста, попробуйте еще раз."
         case .pl: "Nie udało się zaktualizować artefaktu. Spróbuj ponownie."
@@ -1515,9 +1837,8 @@ public extension AppText {
         case .fr: "Impossible de mettre à jour l’artefact. Veuillez réessayer."
         }
     }
-    /// native.automations.title: Automations
-    var native_automations_title: String {
-        switch languageCode {
+    @inline(never) var native_automations_title: String {
+        switch self {
         case .en: "Automations"
         case .ru: "Automations"
         case .pl: "Automations"
@@ -1533,9 +1854,8 @@ public extension AppText {
         case .fr: "Automatisations"
         }
     }
-    /// native.automations.loading: Loading automations…
-    var native_automations_loading: String {
-        switch languageCode {
+    @inline(never) var native_automations_loading: String {
+        switch self {
         case .en: "Loading automations…"
         case .ru: "Загрузка автоматизаций…"
         case .pl: "Wczytywanie automatyzacji…"
@@ -1551,9 +1871,8 @@ public extension AppText {
         case .fr: "Chargement des automatisations…"
         }
     }
-    /// native.automations.empty: No automations yet
-    var native_automations_empty: String {
-        switch languageCode {
+    @inline(never) var native_automations_empty: String {
+        switch self {
         case .en: "No automations yet"
         case .ru: "Автоматизаций пока нет"
         case .pl: "Nie ma jeszcze automatyzacji"
@@ -1569,9 +1888,8 @@ public extension AppText {
         case .fr: "Aucune automatisation pour le moment"
         }
     }
-    /// native.automations.ongoing: Ongoing
-    var native_automations_ongoing: String {
-        switch languageCode {
+    @inline(never) var native_automations_ongoing: String {
+        switch self {
         case .en: "Ongoing"
         case .ru: "Работает"
         case .pl: "W toku"
@@ -1587,9 +1905,8 @@ public extension AppText {
         case .fr: "En cours"
         }
     }
-    /// native.automations.blocked: Blocked
-    var native_automations_blocked: String {
-        switch languageCode {
+    @inline(never) var native_automations_blocked: String {
+        switch self {
         case .en: "Blocked"
         case .ru: "Заблокирована"
         case .pl: "Zablokowana"
@@ -1605,9 +1922,8 @@ public extension AppText {
         case .fr: "Bloquées"
         }
     }
-    /// native.automations.paused: Paused
-    var native_automations_paused: String {
-        switch languageCode {
+    @inline(never) var native_automations_paused: String {
+        switch self {
         case .en: "Paused"
         case .ru: "На паузе"
         case .pl: "Wstrzymana"
@@ -1623,9 +1939,8 @@ public extension AppText {
         case .fr: "En pause"
         }
     }
-    /// native.automations.completed: Completed
-    var native_automations_completed: String {
-        switch languageCode {
+    @inline(never) var native_automations_completed: String {
+        switch self {
         case .en: "Completed"
         case .ru: "Завершена"
         case .pl: "Zakończona"
@@ -1641,9 +1956,8 @@ public extension AppText {
         case .fr: "Terminées"
         }
     }
-    /// native.automations.success: Succeeded
-    var native_automations_success: String {
-        switch languageCode {
+    @inline(never) var native_automations_success: String {
+        switch self {
         case .en: "Succeeded"
         case .ru: "Успешно"
         case .pl: "Sukces"
@@ -1659,9 +1973,8 @@ public extension AppText {
         case .fr: "Réussie"
         }
     }
-    /// native.automations.failure: Failed
-    var native_automations_failure: String {
-        switch languageCode {
+    @inline(never) var native_automations_failure: String {
+        switch self {
         case .en: "Failed"
         case .ru: "С ошибкой"
         case .pl: "Błąd"
@@ -1677,9 +1990,8 @@ public extension AppText {
         case .fr: "Échec"
         }
     }
-    /// native.automations.canceled: Canceled
-    var native_automations_canceled: String {
-        switch languageCode {
+    @inline(never) var native_automations_canceled: String {
+        switch self {
         case .en: "Canceled"
         case .ru: "Отменена"
         case .pl: "Anulowana"
@@ -1695,9 +2007,8 @@ public extension AppText {
         case .fr: "Annulée"
         }
     }
-    /// native.automations.restricted: Only some people can see it
-    var native_automations_restricted: String {
-        switch languageCode {
+    @inline(never) var native_automations_restricted: String {
+        switch self {
         case .en: "Only some people can see it"
         case .ru: "Видна не всем"
         case .pl: "Widoczna tylko dla niektórych"
@@ -1713,9 +2024,8 @@ public extension AppText {
         case .fr: "Visible par certaines personnes seulement"
         }
     }
-    /// native.automations.updatedJustNow: Updated just now
-    var native_automations_updatedJustNow: String {
-        switch languageCode {
+    @inline(never) var native_automations_updatedJustNow: String {
+        switch self {
         case .en: "Updated just now"
         case .ru: "Обновлено только что"
         case .pl: "Zaktualizowano przed chwilą"
@@ -1731,9 +2041,8 @@ public extension AppText {
         case .fr: "Mise à jour à l’instant"
         }
     }
-    /// native.accountKind.addCLIAccount: Add Happy CLI account
-    var native_accountKind_addCLIAccount: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_addCLIAccount: String {
+        switch self {
         case .en: "Add Happy CLI account"
         case .ru: "Добавить аккаунт Happy CLI"
         case .pl: "Dodaj konto Happy CLI"
@@ -1749,9 +2058,8 @@ public extension AppText {
         case .fr: "Ajouter un compte Happy CLI"
         }
     }
-    /// native.accountKind.connectAgent: Connect Happy Agent
-    var native_accountKind_connectAgent: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_connectAgent: String {
+        switch self {
         case .en: "Connect Happy Agent"
         case .ru: "Подключить Happy Agent"
         case .pl: "Połącz z Happy Agent"
@@ -1767,9 +2075,8 @@ public extension AppText {
         case .fr: "Connecter Happy Agent"
         }
     }
-    /// native.accountKind.restoreCLIAccount: Restore Happy CLI account
-    var native_accountKind_restoreCLIAccount: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_restoreCLIAccount: String {
+        switch self {
         case .en: "Restore Happy CLI account"
         case .ru: "Восстановить аккаунт Happy CLI"
         case .pl: "Przywróć konto Happy CLI"
@@ -1785,9 +2092,8 @@ public extension AppText {
         case .fr: "Restaurer un compte Happy CLI"
         }
     }
-    /// native.accountKind.cliServer: Happy CLI server
-    var native_accountKind_cliServer: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_cliServer: String {
+        switch self {
         case .en: "Happy CLI server"
         case .ru: "Сервер Happy CLI"
         case .pl: "Serwer Happy CLI"
@@ -1803,9 +2109,8 @@ public extension AppText {
         case .fr: "Serveur Happy CLI"
         }
     }
-    /// native.accountKind.disconnectAgentTitle: Disconnect Happy Agent?
-    var native_accountKind_disconnectAgentTitle: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_disconnectAgentTitle: String {
+        switch self {
         case .en: "Disconnect Happy Agent?"
         case .ru: "Отключить Happy Agent?"
         case .pl: "Odłączyć Happy Agent?"
@@ -1821,9 +2126,8 @@ public extension AppText {
         case .fr: "Déconnecter Happy Agent ?"
         }
     }
-    /// native.accountKind.signOutCLITitle: Sign out of Happy CLI?
-    var native_accountKind_signOutCLITitle: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_signOutCLITitle: String {
+        switch self {
         case .en: "Sign out of Happy CLI?"
         case .ru: "Выйти из Happy CLI?"
         case .pl: "Wylogować się z Happy CLI?"
@@ -1839,9 +2143,8 @@ public extension AppText {
         case .fr: "Se déconnecter de Happy CLI ?"
         }
     }
-    /// native.accountKind.deviceNeedsCLIAccount: This code asks for a Happy CLI account. Add one on this phone first.
-    var native_accountKind_deviceNeedsCLIAccount: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_deviceNeedsCLIAccount: String {
+        switch self {
         case .en: "This code asks for a Happy CLI account. Add one on this phone first."
         case .ru: "Этому коду нужен аккаунт Happy CLI. Сначала добавьте его на этом телефоне."
         case .pl: "Ten kod wymaga konta Happy CLI. Najpierw dodaj je na tym telefonie."
@@ -1857,9 +2160,8 @@ public extension AppText {
         case .fr: "Ce code requiert un compte Happy CLI. Ajoutez-en un d’abord sur ce téléphone."
         }
     }
-    /// native.accountKind.accountNotShareable: This account was made for your computer, and its key never leaves this phone. Only a Happy CLI account with a secret key to back up can be linked to another dev
-    var native_accountKind_accountNotShareable: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_accountNotShareable: String {
+        switch self {
         case .en: "This account was made for your computer, and its key never leaves this phone. Only a Happy CLI account with a secret key to back up can be linked to another device."
         case .ru: "Этот аккаунт создан для вашего компьютера, и его ключ никогда не покидает этот телефон. С другим устройством можно связать только аккаунт Happy CLI, у которого есть секретный ключ для резервной копии."
         case .pl: "To konto zostało utworzone dla Twojego komputera, a jego klucz nigdy nie opuszcza tego telefonu. Z innym urządzeniem można połączyć tylko konto Happy CLI, które ma klucz tajny do zapisania w kopii zapasowej."
@@ -1875,9 +2177,8 @@ public extension AppText {
         case .fr: "Ce compte a été créé pour votre ordinateur, et sa clé ne quitte jamais ce téléphone. Seul un compte Happy CLI avec une clé secrète à sauvegarder peut être associé à un autre appareil."
         }
     }
-    /// native.accountKind.enterLinkMessage: Paste the link from Happy CLI on your computer or from Happy Agent.
-    var native_accountKind_enterLinkMessage: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_enterLinkMessage: String {
+        switch self {
         case .en: "Paste the link from Happy CLI on your computer or from Happy Agent."
         case .ru: "Вставьте ссылку из Happy CLI на компьютере или из Happy Agent."
         case .pl: "Wklej link z Happy CLI na komputerze albo z Happy Agent."
@@ -1893,9 +2194,8 @@ public extension AppText {
         case .fr: "Collez ici le lien fourni par Happy CLI sur votre ordinateur ou celui de Happy Agent."
         }
     }
-    /// native.accountKind.restoreAnotherCLIAccount: Restore a Happy CLI Account
-    var native_accountKind_restoreAnotherCLIAccount: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_restoreAnotherCLIAccount: String {
+        switch self {
         case .en: "Restore a Happy CLI Account"
         case .ru: "Восстановить аккаунт Happy CLI"
         case .pl: "Przywróć konto Happy CLI"
@@ -1911,9 +2211,8 @@ public extension AppText {
         case .fr: "Restaurer un compte Happy CLI"
         }
     }
-    /// native.accountKind.restoreAnotherFooter: Sign in to another Happy CLI account with its secret key, or with a phone that has it. This account stays here.
-    var native_accountKind_restoreAnotherFooter: String {
-        switch languageCode {
+    @inline(never) var native_accountKind_restoreAnotherFooter: String {
+        switch self {
         case .en: "Sign in to another Happy CLI account with its secret key, or with a phone that has it. This account stays here."
         case .ru: "Войдите в другой аккаунт Happy CLI с помощью его секретного ключа или телефона, на котором он есть. Этот аккаунт останется здесь."
         case .pl: "Zaloguj się na inne konto Happy CLI za pomocą jego klucza tajnego lub telefonu, na którym jest zalogowane. To konto tu zostanie."
@@ -1929,9 +2228,8 @@ public extension AppText {
         case .fr: "Connectez-vous à un autre compte Happy CLI avec sa clé secrète, ou avec un téléphone qui la possède. Ce compte reste ici."
         }
     }
-    /// native.agents.search: Search
-    var native_agents_search: String {
-        switch languageCode {
+    @inline(never) var native_agents_search: String {
+        switch self {
         case .en: "Search"
         case .ru: "Поиск"
         case .pl: "Szukaj"
@@ -1947,9 +2245,8 @@ public extension AppText {
         case .fr: "Rechercher"
         }
     }
-    /// native.agents.create: Create
-    var native_agents_create: String {
-        switch languageCode {
+    @inline(never) var native_agents_create: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -1965,9 +2262,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.agents.quickActions: Quick actions
-    var native_agents_quickActions: String {
-        switch languageCode {
+    @inline(never) var native_agents_quickActions: String {
+        switch self {
         case .en: "Quick actions"
         case .ru: "Быстрые действия"
         case .pl: "Szybkie akcje"
@@ -1983,9 +2279,8 @@ public extension AppText {
         case .fr: "Actions rapides"
         }
     }
-    /// native.agents.settingsResults: Settings
-    var native_agents_settingsResults: String {
-        switch languageCode {
+    @inline(never) var native_agents_settingsResults: String {
+        switch self {
         case .en: "Settings"
         case .ru: "Настройки"
         case .pl: "Ustawienia"
@@ -2001,10 +2296,8 @@ public extension AppText {
         case .fr: "Réglages"
         }
     }
-    /// native.agents.newWork: New Tab
-    /// - Note: Search's quick action and the New Tab page's name, as desktop and Android name it (a new page to start a thread, channel or DM from).
-    var native_agents_newWork: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWork: String {
+        switch self {
         case .en: "New Tab"
         case .ru: "Новая вкладка"
         case .pl: "Nowa karta"
@@ -2020,10 +2313,8 @@ public extension AppText {
         case .fr: "Nouvelle discussion"
         }
     }
-    /// native.agents.newWorkWithPicture: New Tab with a picture
-    /// - Note: Search's quick action: open New Tab with a picture attached.
-    var native_agents_newWorkWithPicture: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkWithPicture: String {
+        switch self {
         case .en: "New Tab with a picture"
         case .ru: "Новая вкладка с картинкой"
         case .pl: "Nowa karta z obrazem"
@@ -2039,9 +2330,8 @@ public extension AppText {
         case .fr: "Nouvelle discussion avec une image"
         }
     }
-    /// native.agents.openSettingsAction: Open settings
-    var native_agents_openSettingsAction: String {
-        switch languageCode {
+    @inline(never) var native_agents_openSettingsAction: String {
+        switch self {
         case .en: "Open settings"
         case .ru: "Открыть настройки"
         case .pl: "Otwórz ustawienia"
@@ -2057,10 +2347,8 @@ public extension AppText {
         case .fr: "Ouvrir les réglages"
         }
     }
-    /// native.agents.untitled: New
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name.
-    var native_agents_untitled: String {
-        switch languageCode {
+    @inline(never) var native_agents_untitled: String {
+        switch self {
         case .en: "New"
         case .ru: "Новая"
         case .pl: "Nowe"
@@ -2076,10 +2364,8 @@ public extension AppText {
         case .fr: "Nouveau"
         }
     }
-    /// native.agents.untitledSession: Untitled
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name.
-    var native_agents_untitledSession: String {
-        switch languageCode {
+    @inline(never) var native_agents_untitledSession: String {
+        switch self {
         case .en: "Untitled"
         case .ru: "Без названия"
         case .pl: "Bez nazwy"
@@ -2095,10 +2381,8 @@ public extension AppText {
         case .fr: "Sans titre"
         }
     }
-    /// native.agents.prioritizing: Prioritizing
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name.
-    var native_agents_prioritizing: String {
-        switch languageCode {
+    @inline(never) var native_agents_prioritizing: String {
+        switch self {
         case .en: "Prioritizing"
         case .ru: "Расстановка приоритетов"
         case .pl: "Ustalanie priorytetów"
@@ -2114,10 +2398,8 @@ public extension AppText {
         case .fr: "Priorisation"
         }
     }
-    /// native.agents.newRow: new
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name. A row someone looped the person into, not yet opened, for VoiceOver.
-    var native_agents_newRow: String {
-        switch languageCode {
+    @inline(never) var native_agents_newRow: String {
+        switch self {
         case .en: "new"
         case .ru: "новая"
         case .pl: "nowe"
@@ -2133,10 +2415,8 @@ public extension AppText {
         case .fr: "nouveau"
         }
     }
-    /// native.agents.workingRow: working
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name. A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while
-    var native_agents_workingRow: String {
-        switch languageCode {
+    @inline(never) var native_agents_workingRow: String {
+        switch self {
         case .en: "working"
         case .ru: "работает"
         case .pl: "w toku"
@@ -2152,10 +2432,8 @@ public extension AppText {
         case .fr: "en cours"
         }
     }
-    /// native.agents.renameTask: Rename task
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name. A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while
-    var native_agents_renameTask: String {
-        switch languageCode {
+    @inline(never) var native_agents_renameTask: String {
+        switch self {
         case .en: "Rename task"
         case .ru: "Переименовать задачу"
         case .pl: "Zmień nazwę zadania"
@@ -2171,10 +2449,8 @@ public extension AppText {
         case .fr: "Renommer la tâche"
         }
     }
-    /// native.agents.renameBot: Rename bot
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name. A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while
-    var native_agents_renameBot: String {
-        switch languageCode {
+    @inline(never) var native_agents_renameBot: String {
+        switch self {
         case .en: "Rename bot"
         case .ru: "Переименовать бота"
         case .pl: "Zmień nazwę bota"
@@ -2190,10 +2466,8 @@ public extension AppText {
         case .fr: "Renommer le bot"
         }
     }
-    /// native.agents.renameSection: Rename section
-    /// - Note: `happyAgentSpaceLabel`: work is "New" until it has a name. A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while
-    var native_agents_renameSection: String {
-        switch languageCode {
+    @inline(never) var native_agents_renameSection: String {
+        switch self {
         case .en: "Rename section"
         case .ru: "Переименовать раздел"
         case .pl: "Zmień nazwę sekcji"
@@ -2209,10 +2483,8 @@ public extension AppText {
         case .fr: "Renommer la section"
         }
     }
-    /// native.agents.renameHint: Renames it
-    /// - Note: A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while its work runs, for VoiceOver. The conversation's name in i
-    var native_agents_renameHint: String {
-        switch languageCode {
+    @inline(never) var native_agents_renameHint: String {
+        switch self {
         case .en: "Renames it"
         case .ru: "Переименует"
         case .pl: "Zmienia nazwę"
@@ -2228,10 +2500,8 @@ public extension AppText {
         case .fr: "Le renomme"
         }
     }
-    /// native.agents.back: Back
-    /// - Note: A row someone looped the person into, not yet opened, for VoiceOver. A row whose title shimmers while its work runs, for VoiceOver. The conversation's name in i
-    var native_agents_back: String {
-        switch languageCode {
+    @inline(never) var native_agents_back: String {
+        switch self {
         case .en: "Back"
         case .ru: "Назад"
         case .pl: "Wstecz"
@@ -2247,10 +2517,8 @@ public extension AppText {
         case .fr: "Retour"
         }
     }
-    /// native.agents.closeNewWork: Close New Tab
-    /// - Note: Button that closes the New Tab page.
-    var native_agents_closeNewWork: String {
-        switch languageCode {
+    @inline(never) var native_agents_closeNewWork: String {
+        switch self {
         case .en: "Close New Tab"
         case .ru: "Закрыть новую вкладку"
         case .pl: "Zamknij nową kartę"
@@ -2266,10 +2534,8 @@ public extension AppText {
         case .fr: "Fermer la nouvelle discussion"
         }
     }
-    /// native.agents.leaveTask: Leave task
-    /// - Note: The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone.
-    var native_agents_leaveTask: String {
-        switch languageCode {
+    @inline(never) var native_agents_leaveTask: String {
+        switch self {
         case .en: "Leave task"
         case .ru: "Выйти из задачи"
         case .pl: "Opuść zadanie"
@@ -2285,10 +2551,8 @@ public extension AppText {
         case .fr: "Quitter la tâche"
         }
     }
-    /// native.agents.leaveSurface: Leave
-    /// - Note: The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone. A Surface's, as desktop's menu says it.
-    var native_agents_leaveSurface: String {
-        switch languageCode {
+    @inline(never) var native_agents_leaveSurface: String {
+        switch self {
         case .en: "Leave"
         case .ru: "Выйти"
         case .pl: "Opuść"
@@ -2304,10 +2568,8 @@ public extension AppText {
         case .fr: "Quitter"
         }
     }
-    /// native.agents.archiveTask: Archive task
-    /// - Note: The conversation's name in its bar, for VoiceOver. A file picked for a message, which carries text and pictures alone. A Surface's, as desktop's menu says it.
-    var native_agents_archiveTask: String {
-        switch languageCode {
+    @inline(never) var native_agents_archiveTask: String {
+        switch self {
         case .en: "Archive task"
         case .ru: "Архивировать задачу"
         case .pl: "Zarchiwizuj zadanie"
@@ -2323,10 +2585,8 @@ public extension AppText {
         case .fr: "Archiver la tâche"
         }
     }
-    /// native.agents.archiveBot: Archive bot
-    /// - Note: A file picked for a message, which carries text and pictures alone. A Surface's, as desktop's menu says it.
-    var native_agents_archiveBot: String {
-        switch languageCode {
+    @inline(never) var native_agents_archiveBot: String {
+        switch self {
         case .en: "Archive bot"
         case .ru: "Архивировать бота"
         case .pl: "Zarchiwizuj bota"
@@ -2342,10 +2602,8 @@ public extension AppText {
         case .fr: "Archiver le bot"
         }
     }
-    /// native.agents.archive: Archive
-    /// - Note: A file picked for a message, which carries text and pictures alone. A Surface's, as desktop's menu says it. A bot's swipe action, as iOS names it.
-    var native_agents_archive: String {
-        switch languageCode {
+    @inline(never) var native_agents_archive: String {
+        switch self {
         case .en: "Archive"
         case .ru: "Архивировать"
         case .pl: "Zarchiwizuj"
@@ -2361,10 +2619,8 @@ public extension AppText {
         case .fr: "Archiver"
         }
     }
-    /// native.agents.remove: Remove
-    /// - Note: A Surface's, as desktop's menu says it. A bot's swipe action, as iOS names it. A task's or shortcut's swipe action: off the person's list, archiving nothing.
-    var native_agents_remove: String {
-        switch languageCode {
+    @inline(never) var native_agents_remove: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Убрать"
         case .pl: "Usuń"
@@ -2380,10 +2636,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// native.agents.forbidden: You don’t have permission to do that.
-    /// - Note: What a Happy Cloud server refused because of the person's role (`403 forbidden`), or a bot it won't let go (`botRefusal`), in our words, never the server's; nil
-    var native_agents_forbidden: String {
-        switch languageCode {
+    @inline(never) var native_agents_forbidden: String {
+        switch self {
         case .en: "You don’t have permission to do that."
         case .ru: "У вас нет прав на это действие."
         case .pl: "Nie masz uprawnień, aby to zrobić."
@@ -2399,10 +2653,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas l’autorisation d’effectuer cette action."
         }
     }
-    /// native.agents.readOnlyConversation: You can read this conversation, but you don’t have permission to send messages.
-    /// - Note: (`403 forbidden`), or a bot it won't let go (`botRefusal`), in our words, never the server's; nil for any other error. In the composer's place where the person'
-    var native_agents_readOnlyConversation: String {
-        switch languageCode {
+    @inline(never) var native_agents_readOnlyConversation: String {
+        switch self {
         case .en: "You can read this conversation, but you don’t have permission to send messages."
         case .ru: "Вы можете читать эту беседу, но у вас нет прав отправлять сообщения."
         case .pl: "Możesz czytać tę rozmowę, ale nie masz uprawnień do wysyłania wiadomości."
@@ -2418,10 +2670,8 @@ public extension AppText {
         case .fr: "Vous pouvez lire cette conversation, mais vous n’avez pas l’autorisation d’y envoyer des messages."
         }
     }
-    /// native.agents.taskArchivedLocked: This task is archived. Only its owner or a team owner can bring it back.
-    /// - Note: In the composer's place where the person's role can't write. In the composer's place in an archived task the person may not restore (`TaskAccess.locked`).
-    var native_agents_taskArchivedLocked: String {
-        switch languageCode {
+    @inline(never) var native_agents_taskArchivedLocked: String {
+        switch self {
         case .en: "This task is archived. Only its owner or a team owner can bring it back."
         case .ru: "Задача в архиве. Вернуть её могут только её владелец и владелец команды."
         case .pl: "To zadanie jest zarchiwizowane. Przywrócić je może tylko jego właściciel lub właściciel zespołu."
@@ -2437,10 +2687,8 @@ public extension AppText {
         case .fr: "Cette tâche est archivée. Sa restauration est réservée aux propriétaires de la tâche ou de l’équipe."
         }
     }
-    /// native.agents.taskBeingArchived: Being archived…
-    /// - Note: restore (`TaskAccess.locked`). In the composer's place while a task's agent cleans up before its archive (`TaskAccess.archiving`); it is brought back once that
-    var native_agents_taskBeingArchived: String {
-        switch languageCode {
+    @inline(never) var native_agents_taskBeingArchived: String {
+        switch self {
         case .en: "Being archived…"
         case .ru: "Архивация…"
         case .pl: "Archiwizowanie…"
@@ -2456,10 +2704,8 @@ public extension AppText {
         case .fr: "Archivage en cours…"
         }
     }
-    /// native.agents.botRefusal_2: This is the last admin bot, so it has to stay an admin. Make another bot an admin first.
-    /// - Note: A Happy Cloud server's refusals to take a bot away (`409 system_bot_protected`, `409 last_admin_bot`), plainly; nil for any other error.
-    var native_agents_botRefusal_2: String {
-        switch languageCode {
+    @inline(never) var native_agents_botRefusal_2: String {
+        switch self {
         case .en: "This is the last admin bot, so it has to stay an admin. Make another bot an admin first."
         case .ru: "Это последний бот-администратор, поэтому он должен оставаться администратором. Сначала назначьте администратором другого бота."
         case .pl: "To ostatni bot administrator, więc musi nim pozostać. Najpierw ustaw innego bota jako administratora."
@@ -2475,10 +2721,8 @@ public extension AppText {
         case .fr: "C’est le dernier bot admin : il doit le rester. Nommez d’abord un autre bot admin."
         }
     }
-    /// native.agents.archiveSubtask: Archive subtask
-    /// - Note: for any other error.
-    var native_agents_archiveSubtask: String {
-        switch languageCode {
+    @inline(never) var native_agents_archiveSubtask: String {
+        switch self {
         case .en: "Archive subtask"
         case .ru: "Архивировать подзадачу"
         case .pl: "Zarchiwizuj podzadanie"
@@ -2494,10 +2738,8 @@ public extension AppText {
         case .fr: "Archiver la sous-tâche"
         }
     }
-    /// native.agents.deleteSection: Delete section
-    /// - Note: for any other error.
-    var native_agents_deleteSection: String {
-        switch languageCode {
+    @inline(never) var native_agents_deleteSection: String {
+        switch self {
         case .en: "Delete section"
         case .ru: "Удалить раздел"
         case .pl: "Usuń sekcję"
@@ -2513,9 +2755,8 @@ public extension AppText {
         case .fr: "Supprimer la section"
         }
     }
-    /// native.agents.agentMessage: Message
-    var native_agents_agentMessage: String {
-        switch languageCode {
+    @inline(never) var native_agents_agentMessage: String {
+        switch self {
         case .en: "Message"
         case .ru: "Сообщение"
         case .pl: "Wiadomość"
@@ -2531,10 +2772,8 @@ public extension AppText {
         case .fr: "Message"
         }
     }
-    /// native.agents.agentMessageToItself: to itself
-    /// - Note: After "Message", on the agent's message to itself.
-    var native_agents_agentMessageToItself: String {
-        switch languageCode {
+    @inline(never) var native_agents_agentMessageToItself: String {
+        switch self {
         case .en: "to itself"
         case .ru: "самому себе"
         case .pl: "do siebie"
@@ -2550,10 +2789,8 @@ public extension AppText {
         case .fr: "à soi-même"
         }
     }
-    /// native.agents.subagent: Subagent
-    /// - Note: After "Message", on the agent's message to itself. An agent this one spawned that has no title yet (`projectSubagents`).
-    var native_agents_subagent: String {
-        switch languageCode {
+    @inline(never) var native_agents_subagent: String {
+        switch self {
         case .en: "Subagent"
         case .ru: "Субагент"
         case .pl: "Subagent"
@@ -2569,10 +2806,8 @@ public extension AppText {
         case .fr: "Sous-agent"
         }
     }
-    /// native.agents.untitledAgent: Untitled agent
-    /// - Note: After "Message", on the agent's message to itself. An agent this one spawned that has no title yet (`projectSubagents`).
-    var native_agents_untitledAgent: String {
-        switch languageCode {
+    @inline(never) var native_agents_untitledAgent: String {
+        switch self {
         case .en: "Untitled agent"
         case .ru: "Агент без названия"
         case .pl: "Agent bez nazwy"
@@ -2588,10 +2823,8 @@ public extension AppText {
         case .fr: "Agent sans titre"
         }
     }
-    /// native.agents.agentMessageOpenHint: Shows the message
-    /// - Note: After "Message", on the agent's message to itself. An agent this one spawned that has no title yet (`projectSubagents`).
-    var native_agents_agentMessageOpenHint: String {
-        switch languageCode {
+    @inline(never) var native_agents_agentMessageOpenHint: String {
+        switch self {
         case .en: "Shows the message"
         case .ru: "Показывает сообщение"
         case .pl: "Pokazuje wiadomość"
@@ -2607,10 +2840,8 @@ public extension AppText {
         case .fr: "Affiche le message"
         }
     }
-    /// native.agents.agentMessageCloseHint: Hides the message
-    /// - Note: After "Message", on the agent's message to itself. An agent this one spawned that has no title yet (`projectSubagents`).
-    var native_agents_agentMessageCloseHint: String {
-        switch languageCode {
+    @inline(never) var native_agents_agentMessageCloseHint: String {
+        switch self {
         case .en: "Hides the message"
         case .ru: "Скрывает сообщение"
         case .pl: "Ukrywa wiadomość"
@@ -2626,10 +2857,8 @@ public extension AppText {
         case .fr: "Masque le message"
         }
     }
-    /// native.agents.closeMenu: Close menu
-    /// - Note: An agent this one spawned that has no title yet (`projectSubagents`). A section's "+", for VoiceOver. The blurred screen behind a held row's menu, for VoiceOver
-    var native_agents_closeMenu: String {
-        switch languageCode {
+    @inline(never) var native_agents_closeMenu: String {
+        switch self {
         case .en: "Close menu"
         case .ru: "Закрыть меню"
         case .pl: "Zamknij menu"
@@ -2645,10 +2874,8 @@ public extension AppText {
         case .fr: "Fermer le menu"
         }
     }
-    /// native.agents.cancel: Cancel
-    /// - Note: An agent this one spawned that has no title yet (`projectSubagents`). A section's "+", for VoiceOver. The blurred screen behind a held row's menu, for VoiceOver
-    var native_agents_cancel: String {
-        switch languageCode {
+    @inline(never) var native_agents_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -2664,10 +2891,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.agents.save: Save
-    /// - Note: An agent this one spawned that has no title yet (`projectSubagents`). A section's "+", for VoiceOver. The blurred screen behind a held row's menu, for VoiceOver
-    var native_agents_save: String {
-        switch languageCode {
+    @inline(never) var native_agents_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -2683,10 +2908,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.agents.proposedSidebar: Proposed sidebar
-    /// - Note: A section's "+", for VoiceOver. The blurred screen behind a held row's menu, for VoiceOver.
-    var native_agents_proposedSidebar: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposedSidebar: String {
+        switch self {
         case .en: "Proposed sidebar"
         case .ru: "Предложенная боковая панель"
         case .pl: "Proponowany pasek boczny"
@@ -2702,10 +2925,8 @@ public extension AppText {
         case .fr: "Barre latérale proposée"
         }
     }
-    /// native.agents.keepMine: Keep mine
-    /// - Note: A section's "+", for VoiceOver. The blurred screen behind a held row's menu, for VoiceOver.
-    var native_agents_keepMine: String {
-        switch languageCode {
+    @inline(never) var native_agents_keepMine: String {
+        switch self {
         case .en: "Keep mine"
         case .ru: "Оставить мою"
         case .pl: "Zostaw mój"
@@ -2721,10 +2942,8 @@ public extension AppText {
         case .fr: "Garder la mienne"
         }
     }
-    /// native.agents.useThisSidebar: Use this sidebar
-    /// - Note: The blurred screen behind a held row's menu, for VoiceOver.
-    var native_agents_useThisSidebar: String {
-        switch languageCode {
+    @inline(never) var native_agents_useThisSidebar: String {
+        switch self {
         case .en: "Use this sidebar"
         case .ru: "Использовать эту панель"
         case .pl: "Użyj tego paska bocznego"
@@ -2740,9 +2959,8 @@ public extension AppText {
         case .fr: "Utiliser cette barre latérale"
         }
     }
-    /// native.agents.proposalAccepted: You use this sidebar now.
-    var native_agents_proposalAccepted: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposalAccepted: String {
+        switch self {
         case .en: "You use this sidebar now."
         case .ru: "Теперь вы используете эту боковую панель."
         case .pl: "Używasz teraz tego paska bocznego."
@@ -2758,9 +2976,8 @@ public extension AppText {
         case .fr: "Vous utilisez maintenant cette barre latérale."
         }
     }
-    /// native.agents.proposalDeclined: You kept your own sidebar.
-    var native_agents_proposalDeclined: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposalDeclined: String {
+        switch self {
         case .en: "You kept your own sidebar."
         case .ru: "Вы оставили свою боковую панель."
         case .pl: "Został Twój własny pasek boczny."
@@ -2776,9 +2993,8 @@ public extension AppText {
         case .fr: "Vous avez gardé votre propre barre latérale."
         }
     }
-    /// native.agents.proposalLoading: Loading the proposed sidebar…
-    var native_agents_proposalLoading: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposalLoading: String {
+        switch self {
         case .en: "Loading the proposed sidebar…"
         case .ru: "Загрузка предложенной боковой панели…"
         case .pl: "Wczytywanie proponowanego paska bocznego…"
@@ -2794,9 +3010,8 @@ public extension AppText {
         case .fr: "Chargement de la barre latérale proposée…"
         }
     }
-    /// native.agents.proposalMissing: This proposal is no longer available.
-    var native_agents_proposalMissing: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposalMissing: String {
+        switch self {
         case .en: "This proposal is no longer available."
         case .ru: "Это предложение больше недоступно."
         case .pl: "Ta propozycja nie jest już dostępna."
@@ -2812,9 +3027,8 @@ public extension AppText {
         case .fr: "Cette proposition n’est plus disponible."
         }
     }
-    /// native.agents.proposalFailed: That didn't reach your computer. Try again.
-    var native_agents_proposalFailed: String {
-        switch languageCode {
+    @inline(never) var native_agents_proposalFailed: String {
+        switch self {
         case .en: "That didn't reach your computer. Try again."
         case .ru: "Не дошло до вашего компьютера. Повторите попытку."
         case .pl: "To nie dotarło do komputera. Spróbuj ponownie."
@@ -2830,9 +3044,8 @@ public extension AppText {
         case .fr: "La demande n’a pas atteint votre ordinateur. Réessayez."
         }
     }
-    /// native.agents.noAgentConnection: Connect an agent to see its work.
-    var native_agents_noAgentConnection: String {
-        switch languageCode {
+    @inline(never) var native_agents_noAgentConnection: String {
+        switch self {
         case .en: "Connect an agent to see its work."
         case .ru: "Подключите агента, чтобы видеть его работу."
         case .pl: "Połącz agenta, aby zobaczyć jego pracę."
@@ -2848,9 +3061,8 @@ public extension AppText {
         case .fr: "Connectez un agent pour voir son travail."
         }
     }
-    /// native.agents.connectAgent: Connect Agent
-    var native_agents_connectAgent: String {
-        switch languageCode {
+    @inline(never) var native_agents_connectAgent: String {
+        switch self {
         case .en: "Connect Agent"
         case .ru: "Подключить агента"
         case .pl: "Połącz agenta"
@@ -2866,9 +3078,8 @@ public extension AppText {
         case .fr: "Connecter un agent"
         }
     }
-    /// native.agents.unsupported: This computer's Happy Agent is too old for this app. Update it, then come back.
-    var native_agents_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_agents_unsupported: String {
+        switch self {
         case .en: "This computer's Happy Agent is too old for this app. Update it, then come back."
         case .ru: "Happy Agent на этом компьютере слишком старый для приложения. Обновите его и возвращайтесь."
         case .pl: "Happy Agent na tym komputerze jest za stary dla tej aplikacji. Zaktualizuj go i wróć."
@@ -2884,9 +3095,8 @@ public extension AppText {
         case .fr: "Le Happy Agent de cet ordinateur est trop ancien pour cette app. Mettez-le à jour, puis revenez."
         }
     }
-    /// native.agents.connecting: Connecting…
-    var native_agents_connecting: String {
-        switch languageCode {
+    @inline(never) var native_agents_connecting: String {
+        switch self {
         case .en: "Connecting…"
         case .ru: "Подключение…"
         case .pl: "Łączenie…"
@@ -2902,10 +3112,8 @@ public extension AppText {
         case .fr: "Connexion…"
         }
     }
-    /// native.agents.refused: The computer refused that, so it was undone.
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_refused: String {
-        switch languageCode {
+    @inline(never) var native_agents_refused: String {
+        switch self {
         case .en: "The computer refused that, so it was undone."
         case .ru: "Компьютер отклонил это действие, поэтому оно отменено."
         case .pl: "Komputer odrzucił tę akcję, więc ją cofnięto."
@@ -2921,10 +3129,8 @@ public extension AppText {
         case .fr: "L’ordinateur a refusé cette action, elle a donc été annulée."
         }
     }
-    /// native.agents.introLine: Say what it is — it’ll find its place.
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_introLine: String {
-        switch languageCode {
+    @inline(never) var native_agents_introLine: String {
+        switch self {
         case .en: "Say what it is — it’ll find its place."
         case .ru: "Расскажите, что это, — и оно найдёт своё место."
         case .pl: "Powiedz, co to jest — samo znajdzie swoje miejsce."
@@ -2940,10 +3146,8 @@ public extension AppText {
         case .fr: "Dites de quoi il s’agit, il trouvera sa place."
         }
     }
-    /// native.agents.newWorkTask: Task
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_newWorkTask: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkTask: String {
+        switch self {
         case .en: "Task"
         case .ru: "Задача"
         case .pl: "Zadanie"
@@ -2959,10 +3163,8 @@ public extension AppText {
         case .fr: "Tâche"
         }
     }
-    /// native.agents.newWorkBot: Bot
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_newWorkBot: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkBot: String {
+        switch self {
         case .en: "Bot"
         case .ru: "Бот"
         case .pl: "Bot"
@@ -2978,10 +3180,8 @@ public extension AppText {
         case .fr: "Bot"
         }
     }
-    /// native.agents.newWorkName: Name (optional)
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_newWorkName: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkName: String {
+        switch self {
         case .en: "Name (optional)"
         case .ru: "Название (необязательно)"
         case .pl: "Nazwa (opcjonalnie)"
@@ -2997,10 +3197,8 @@ public extension AppText {
         case .fr: "Nom (facultatif)"
         }
     }
-    /// native.agents.newWorkTaskNote: A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks.
-    /// - Note: An action the computer refused, undone here.
-    var native_agents_newWorkTaskNote: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkTaskNote: String {
+        switch self {
         case .en: "A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks."
         case .ru: "Задача — это одна работа, большая или маленькая. Она может охватывать несколько проектов и передавать части подзадачам."
         case .pl: "Zadanie to jedna porcja pracy, duża lub mała. Może obejmować kilka projektów i przekazywać części podzadaniom."
@@ -3016,9 +3214,8 @@ public extension AppText {
         case .fr: "Une tâche est un travail, grand ou petit. Elle peut s’étendre sur plusieurs projets et déléguer des parties à des sous-tâches."
         }
     }
-    /// native.agents.newWorkBotNote: A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message.
-    var native_agents_newWorkBotNote: String {
-        switch languageCode {
+    @inline(never) var native_agents_newWorkBotNote: String {
+        switch self {
         case .en: "A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message."
         case .ru: "Бот — как коллега: одна постоянная беседа с собственной папкой. В первом сообщении скажите ему, что делать."
         case .pl: "Bot jest jak współpracownik: jedna trwała rozmowa z własnym folderem. W pierwszej wiadomości powiedz mu, co ma robić."
@@ -3034,9 +3231,8 @@ public extension AppText {
         case .fr: "Un bot est comme un collègue : une conversation durable avec son propre dossier. Dites-lui quoi faire dans votre premier message."
         }
     }
-    /// native.agents.phaseWaitingForModel: Waiting for model
-    var native_agents_phaseWaitingForModel: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseWaitingForModel: String {
+        switch self {
         case .en: "Waiting for model"
         case .ru: "Ожидание модели"
         case .pl: "Oczekiwanie na model"
@@ -3052,9 +3248,8 @@ public extension AppText {
         case .fr: "En attente du modèle"
         }
     }
-    /// native.agents.phaseThinking: Thinking
-    var native_agents_phaseThinking: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseThinking: String {
+        switch self {
         case .en: "Thinking"
         case .ru: "Думает"
         case .pl: "Myślenie"
@@ -3070,9 +3265,8 @@ public extension AppText {
         case .fr: "Réflexion"
         }
     }
-    /// native.agents.phasePreparingTools: Preparing tools
-    var native_agents_phasePreparingTools: String {
-        switch languageCode {
+    @inline(never) var native_agents_phasePreparingTools: String {
+        switch self {
         case .en: "Preparing tools"
         case .ru: "Подготовка инструментов"
         case .pl: "Przygotowywanie narzędzi"
@@ -3088,9 +3282,8 @@ public extension AppText {
         case .fr: "Préparation des outils"
         }
     }
-    /// native.agents.phaseRunningTools: Running tools
-    var native_agents_phaseRunningTools: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseRunningTools: String {
+        switch self {
         case .en: "Running tools"
         case .ru: "Выполнение инструментов"
         case .pl: "Uruchamianie narzędzi"
@@ -3106,9 +3299,8 @@ public extension AppText {
         case .fr: "Exécution des outils"
         }
     }
-    /// native.agents.phaseWorking: Working
-    var native_agents_phaseWorking: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseWorking: String {
+        switch self {
         case .en: "Working"
         case .ru: "Работает"
         case .pl: "Pracuje"
@@ -3124,9 +3316,8 @@ public extension AppText {
         case .fr: "Travail en cours"
         }
     }
-    /// native.agents.phaseDelegating: Working in subagents
-    var native_agents_phaseDelegating: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseDelegating: String {
+        switch self {
         case .en: "Working in subagents"
         case .ru: "Работа в субагентах"
         case .pl: "Praca w subagentach"
@@ -3142,9 +3333,8 @@ public extension AppText {
         case .fr: "Travail délégué à des sous-agents"
         }
     }
-    /// native.agents.phaseAwaitingAnswer: Waiting for answer
-    var native_agents_phaseAwaitingAnswer: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseAwaitingAnswer: String {
+        switch self {
         case .en: "Waiting for answer"
         case .ru: "Ожидание ответа"
         case .pl: "Oczekiwanie na odpowiedź"
@@ -3160,9 +3350,8 @@ public extension AppText {
         case .fr: "En attente d’une réponse"
         }
     }
-    /// native.agents.phaseWaitEnding: Wait ending
-    var native_agents_phaseWaitEnding: String {
-        switch languageCode {
+    @inline(never) var native_agents_phaseWaitEnding: String {
+        switch self {
         case .en: "Wait ending"
         case .ru: "Ожидание заканчивается"
         case .pl: "Oczekiwanie się kończy"
@@ -3178,10 +3367,8 @@ public extension AppText {
         case .fr: "Fin de l’attente"
         }
     }
-    /// native.agents.count: Context full — resetting, then retrying…
-    /// - Note: conversationFailureText.ts `conversationRetryingLabel`.
-    var native_agents_count: String {
-        switch languageCode {
+    @inline(never) var native_agents_count: String {
+        switch self {
         case .en: "Context full — resetting, then retrying…"
         case .ru: "Контекст заполнен — сброс и повторная попытка…"
         case .pl: "Kontekst pełny — resetowanie i ponawianie…"
@@ -3197,9 +3384,8 @@ public extension AppText {
         case .fr: "Contexte plein — réinitialisation, puis nouvelle tentative…"
         }
     }
-    /// native.agents.sending: Sending…
-    var native_agents_sending: String {
-        switch languageCode {
+    @inline(never) var native_agents_sending: String {
+        switch self {
         case .en: "Sending…"
         case .ru: "Отправка…"
         case .pl: "Wysyłanie…"
@@ -3215,9 +3401,8 @@ public extension AppText {
         case .fr: "Envoi…"
         }
     }
-    /// native.agents.queuedMessage: Message queued. Retrying automatically…
-    var native_agents_queuedMessage: String {
-        switch languageCode {
+    @inline(never) var native_agents_queuedMessage: String {
+        switch self {
         case .en: "Message queued. Retrying automatically…"
         case .ru: "Сообщение в очереди. Повторная отправка выполнится автоматически…"
         case .pl: "Wiadomość w kolejce. Automatyczne ponawianie…"
@@ -3233,9 +3418,8 @@ public extension AppText {
         case .fr: "Message en attente. Nouvelle tentative automatique…"
         }
     }
-    /// native.agents.sendFailed: Not sent. Tap to retry.
-    var native_agents_sendFailed: String {
-        switch languageCode {
+    @inline(never) var native_agents_sendFailed: String {
+        switch self {
         case .en: "Not sent. Tap to retry."
         case .ru: "Не отправлено. Нажмите, чтобы повторить."
         case .pl: "Nie wysłano. Stuknij, aby ponowić."
@@ -3251,10 +3435,8 @@ public extension AppText {
         case .fr: "Non envoyé. Touchez pour réessayer."
         }
     }
-    /// native.agents.failure: Failure
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts).
-    var native_agents_failure: String {
-        switch languageCode {
+    @inline(never) var native_agents_failure: String {
+        switch self {
         case .en: "Failure"
         case .ru: "Сбой"
         case .pl: "Błąd"
@@ -3270,10 +3452,8 @@ public extension AppText {
         case .fr: "Échec"
         }
     }
-    /// native.agents.retry: Retry
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts).
-    var native_agents_retry: String {
-        switch languageCode {
+    @inline(never) var native_agents_retry: String {
+        switch self {
         case .en: "Retry"
         case .ru: "Повторить"
         case .pl: "Ponów"
@@ -3289,10 +3469,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.agents.retried: Retried
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts).
-    var native_agents_retried: String {
-        switch languageCode {
+    @inline(never) var native_agents_retried: String {
+        switch self {
         case .en: "Retried"
         case .ru: "Повторено"
         case .pl: "Ponowiono"
@@ -3308,10 +3486,8 @@ public extension AppText {
         case .fr: "Réessayé"
         }
     }
-    /// native.agents.handled: Handled
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts).
-    var native_agents_handled: String {
-        switch languageCode {
+    @inline(never) var native_agents_handled: String {
+        switch self {
         case .en: "Handled"
         case .ru: "Обработано"
         case .pl: "Obsłużono"
@@ -3327,10 +3503,8 @@ public extension AppText {
         case .fr: "Traité"
         }
     }
-    /// native.agents.failureDetails: Details
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts). Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_failureDetails: String {
-        switch languageCode {
+    @inline(never) var native_agents_failureDetails: String {
+        switch self {
         case .en: "Details"
         case .ru: "Подробности"
         case .pl: "Szczegóły"
@@ -3346,10 +3520,8 @@ public extension AppText {
         case .fr: "Détails"
         }
     }
-    /// native.agents.endpointURL: Endpoint URL
-    /// - Note: A failed turn's card (happyAgentConversationProject.ts, conversationFailureText.ts). Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_endpointURL: String {
-        switch languageCode {
+    @inline(never) var native_agents_endpointURL: String {
+        switch self {
         case .en: "Endpoint URL"
         case .ru: "URL конечной точки"
         case .pl: "Adres URL punktu końcowego"
@@ -3365,10 +3537,8 @@ public extension AppText {
         case .fr: "URL du point de terminaison"
         }
     }
-    /// native.agents.modelSent: Model sent
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_modelSent: String {
-        switch languageCode {
+    @inline(never) var native_agents_modelSent: String {
+        switch self {
         case .en: "Model sent"
         case .ru: "Отправленная модель"
         case .pl: "Wysłany model"
@@ -3384,10 +3554,8 @@ public extension AppText {
         case .fr: "Modèle envoyé"
         }
     }
-    /// native.agents.httpStatus: HTTP status
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_httpStatus: String {
-        switch languageCode {
+    @inline(never) var native_agents_httpStatus: String {
+        switch self {
         case .en: "HTTP status"
         case .ru: "Статус HTTP"
         case .pl: "Status HTTP"
@@ -3403,10 +3571,8 @@ public extension AppText {
         case .fr: "Statut HTTP"
         }
     }
-    /// native.agents.errorCode: Error code
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_errorCode: String {
-        switch languageCode {
+    @inline(never) var native_agents_errorCode: String {
+        switch self {
         case .en: "Error code"
         case .ru: "Код ошибки"
         case .pl: "Kod błędu"
@@ -3422,10 +3588,8 @@ public extension AppText {
         case .fr: "Code d’erreur"
         }
     }
-    /// native.agents.copyDetails: Copy details
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_copyDetails: String {
-        switch languageCode {
+    @inline(never) var native_agents_copyDetails: String {
+        switch self {
         case .en: "Copy details"
         case .ru: "Скопировать подробности"
         case .pl: "Kopiuj szczegóły"
@@ -3441,10 +3605,8 @@ public extension AppText {
         case .fr: "Copier les détails"
         }
     }
-    /// native.agents.copiedDetails: Copied
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy.
-    var native_agents_copiedDetails: String {
-        switch languageCode {
+    @inline(never) var native_agents_copiedDetails: String {
+        switch self {
         case .en: "Copied"
         case .ru: "Скопировано"
         case .pl: "Skopiowano"
@@ -3460,10 +3622,8 @@ public extension AppText {
         case .fr: "Copié"
         }
     }
-    /// native.agents.messageFailedToDisplay: Hey, this message failed to display.
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy. A message that doesn't match the protocol schema, in its place.
-    var native_agents_messageFailedToDisplay: String {
-        switch languageCode {
+    @inline(never) var native_agents_messageFailedToDisplay: String {
+        switch self {
         case .en: "Hey, this message failed to display."
         case .ru: "Это сообщение не удалось отобразить."
         case .pl: "Hej, ta wiadomość nie wyświetliła się poprawnie."
@@ -3479,10 +3639,8 @@ public extension AppText {
         case .fr: "Oups, ce message n’a pas pu s’afficher."
         }
     }
-    /// native.agents.reportBug: Report bug
-    /// - Note: Its Details: what a team's own endpoint was sent, with Copy. A message that doesn't match the protocol schema, in its place.
-    var native_agents_reportBug: String {
-        switch languageCode {
+    @inline(never) var native_agents_reportBug: String {
+        switch self {
         case .en: "Report bug"
         case .ru: "Сообщить об ошибке"
         case .pl: "Zgłoś błąd"
@@ -3498,10 +3656,8 @@ public extension AppText {
         case .fr: "Signaler un bug"
         }
     }
-    /// native.agents.messageFailedReport: iOS: a message failed to display
-    /// - Note: A message that doesn't match the protocol schema, in its place. Its bug report on GitHub, filled in: which agent and message, when their IDs are plain, and wher
-    var native_agents_messageFailedReport: String {
-        switch languageCode {
+    @inline(never) var native_agents_messageFailedReport: String {
+        switch self {
         case .en: "iOS: a message failed to display"
         case .ru: "iOS: не удалось отобразить сообщение"
         case .pl: "iOS: nie udało się wyświetlić wiadomości"
@@ -3517,10 +3673,8 @@ public extension AppText {
         case .fr: "iOS: a message failed to display"
         }
     }
-    /// native.agents.showFull: Show full
-    /// - Note: their IDs are plain, and where and how it failed, never what it said. Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_showFull: String {
-        switch languageCode {
+    @inline(never) var native_agents_showFull: String {
+        switch self {
         case .en: "Show full"
         case .ru: "Показать полностью"
         case .pl: "Pokaż całość"
@@ -3536,10 +3690,8 @@ public extension AppText {
         case .fr: "Tout afficher"
         }
     }
-    /// native.agents.showLess: Show less
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_showLess: String {
-        switch languageCode {
+    @inline(never) var native_agents_showLess: String {
+        switch self {
         case .en: "Show less"
         case .ru: "Свернуть"
         case .pl: "Pokaż mniej"
@@ -3555,10 +3707,8 @@ public extension AppText {
         case .fr: "Afficher moins"
         }
     }
-    /// native.agents.picture: Picture
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_picture: String {
-        switch languageCode {
+    @inline(never) var native_agents_picture: String {
+        switch self {
         case .en: "Picture"
         case .ru: "Картинка"
         case .pl: "Zdjęcie"
@@ -3574,10 +3724,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.agents.video: Video
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_video: String {
-        switch languageCode {
+    @inline(never) var native_agents_video: String {
+        switch self {
         case .en: "Video"
         case .ru: "Видео"
         case .pl: "Wideo"
@@ -3593,10 +3741,8 @@ public extension AppText {
         case .fr: "Vidéo"
         }
     }
-    /// native.agents.playVideo: Play video
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_playVideo: String {
-        switch languageCode {
+    @inline(never) var native_agents_playVideo: String {
+        switch self {
         case .en: "Play video"
         case .ru: "Воспроизвести видео"
         case .pl: "Odtwórz wideo"
@@ -3612,10 +3758,8 @@ public extension AppText {
         case .fr: "Lire la vidéo"
         }
     }
-    /// native.agents.addPicture: Add a picture
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_addPicture: String {
-        switch languageCode {
+    @inline(never) var native_agents_addPicture: String {
+        switch self {
         case .en: "Add a picture"
         case .ru: "Добавить картинку"
         case .pl: "Dodaj zdjęcie"
@@ -3631,10 +3775,8 @@ public extension AppText {
         case .fr: "Ajouter une image"
         }
     }
-    /// native.agents.close: Close
-    /// - Note: Under a long message cut to its first lines, and opened (desktop's).
-    var native_agents_close: String {
-        switch languageCode {
+    @inline(never) var native_agents_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -3650,10 +3792,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.agents.jumpToLatest: Jump to latest
-    /// - Note: Where the viewer is among the conversation's pictures. Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests re
-    var native_agents_jumpToLatest: String {
-        switch languageCode {
+    @inline(never) var native_agents_jumpToLatest: String {
+        switch self {
         case .en: "Jump to latest"
         case .ru: "К последнему"
         case .pl: "Przejdź do najnowszych"
@@ -3669,10 +3809,8 @@ public extension AppText {
         case .fr: "Aller au plus récent"
         }
     }
-    /// native.agents.jumpWorking: working
-    /// - Note: Where the viewer is among the conversation's pictures. Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests re
-    var native_agents_jumpWorking: String {
-        switch languageCode {
+    @inline(never) var native_agents_jumpWorking: String {
+        switch self {
         case .en: "working"
         case .ru: "работает"
         case .pl: "pracuje"
@@ -3688,10 +3826,8 @@ public extension AppText {
         case .fr: "en cours"
         }
     }
-    /// native.agents.jumpIdle: idle
-    /// - Note: Where the viewer is among the conversation's pictures. Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests re
-    var native_agents_jumpIdle: String {
-        switch languageCode {
+    @inline(never) var native_agents_jumpIdle: String {
+        switch self {
         case .en: "idle"
         case .ru: "ожидает"
         case .pl: "bezczynny"
@@ -3707,10 +3843,8 @@ public extension AppText {
         case .fr: "inactif"
         }
     }
-    /// native.agents.mediaLoading: loading
-    /// - Note: Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests read. A tile's accessibility value, which UI tests wait o
-    var native_agents_mediaLoading: String {
-        switch languageCode {
+    @inline(never) var native_agents_mediaLoading: String {
+        switch self {
         case .en: "loading"
         case .ru: "загрузка"
         case .pl: "wczytywanie"
@@ -3726,10 +3860,8 @@ public extension AppText {
         case .fr: "chargement"
         }
     }
-    /// native.agents.mediaLoaded: loaded
-    /// - Note: Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests read. A tile's accessibility value, which UI tests wait o
-    var native_agents_mediaLoaded: String {
-        switch languageCode {
+    @inline(never) var native_agents_mediaLoaded: String {
+        switch self {
         case .en: "loaded"
         case .ru: "загружено"
         case .pl: "wczytano"
@@ -3745,10 +3877,8 @@ public extension AppText {
         case .fr: "chargé"
         }
     }
-    /// native.agents.mediaFailed: failed
-    /// - Note: Desktop's way back to the newest message, and whether the agent is working as it shows, which UI tests read. A tile's accessibility value, which UI tests wait o
-    var native_agents_mediaFailed: String {
-        switch languageCode {
+    @inline(never) var native_agents_mediaFailed: String {
+        switch self {
         case .en: "failed"
         case .ru: "не удалось"
         case .pl: "błąd"
@@ -3764,10 +3894,8 @@ public extension AppText {
         case .fr: "échec"
         }
     }
-    /// native.agents.fileKind: Document
-    /// - Note: is working as it shows, which UI tests read. A tile's accessibility value, which UI tests wait on. What kind of file a presented item is, in a word, from its me
-    var native_agents_fileKind: String {
-        switch languageCode {
+    @inline(never) var native_agents_fileKind: String {
+        switch self {
         case .en: "Document"
         case .ru: "Документ"
         case .pl: "Dokument"
@@ -3783,10 +3911,8 @@ public extension AppText {
         case .fr: "Document"
         }
     }
-    /// native.agents.parts: Image
-    /// - Note: What kind of file a presented item is, in a word, from its media type.
-    var native_agents_parts: String {
-        switch languageCode {
+    @inline(never) var native_agents_parts: String {
+        switch self {
         case .en: "Image"
         case .ru: "Изображение"
         case .pl: "Obraz"
@@ -3802,10 +3928,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.agents.parts_2: Video
-    /// - Note: What kind of file a presented item is, in a word, from its media type.
-    var native_agents_parts_2: String {
-        switch languageCode {
+    @inline(never) var native_agents_parts_2: String {
+        switch self {
         case .en: "Video"
         case .ru: "Видео"
         case .pl: "Wideo"
@@ -3821,10 +3945,8 @@ public extension AppText {
         case .fr: "Vidéo"
         }
     }
-    /// native.agents.parts_3: Audio
-    /// - Note: What kind of file a presented item is, in a word, from its media type.
-    var native_agents_parts_3: String {
-        switch languageCode {
+    @inline(never) var native_agents_parts_3: String {
+        switch self {
         case .en: "Audio"
         case .ru: "Аудио"
         case .pl: "Dźwięk"
@@ -3840,10 +3962,8 @@ public extension AppText {
         case .fr: "Audio"
         }
     }
-    /// native.agents.parts_4: Text
-    /// - Note: What kind of file a presented item is, in a word, from its media type.
-    var native_agents_parts_4: String {
-        switch languageCode {
+    @inline(never) var native_agents_parts_4: String {
+        switch self {
         case .en: "Text"
         case .ru: "Текст"
         case .pl: "Tekst"
@@ -3859,10 +3979,8 @@ public extension AppText {
         case .fr: "Texte"
         }
     }
-    /// native.agents.parts_5: File
-    /// - Note: What kind of file a presented item is, in a word, from its media type.
-    var native_agents_parts_5: String {
-        switch languageCode {
+    @inline(never) var native_agents_parts_5: String {
+        switch self {
         case .en: "File"
         case .ru: "Файл"
         case .pl: "Plik"
@@ -3878,9 +3996,8 @@ public extension AppText {
         case .fr: "Fichier"
         }
     }
-    /// native.agents.artifactKind: Web page
-    var native_agents_artifactKind: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind: String {
+        switch self {
         case .en: "Web page"
         case .ru: "Веб-страница"
         case .pl: "Strona internetowa"
@@ -3896,9 +4013,8 @@ public extension AppText {
         case .fr: "Page web"
         }
     }
-    /// native.agents.artifactKind_2: Image
-    var native_agents_artifactKind_2: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_2: String {
+        switch self {
         case .en: "Image"
         case .ru: "Изображение"
         case .pl: "Obraz"
@@ -3914,9 +4030,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.agents.artifactKind_3: Image series
-    var native_agents_artifactKind_3: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_3: String {
+        switch self {
         case .en: "Image series"
         case .ru: "Серия изображений"
         case .pl: "Seria obrazów"
@@ -3932,9 +4047,8 @@ public extension AppText {
         case .fr: "Série d’images"
         }
     }
-    /// native.agents.artifactKind_4: Video
-    var native_agents_artifactKind_4: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_4: String {
+        switch self {
         case .en: "Video"
         case .ru: "Видео"
         case .pl: "Wideo"
@@ -3950,9 +4064,8 @@ public extension AppText {
         case .fr: "Vidéo"
         }
     }
-    /// native.agents.artifactKind_5: File
-    var native_agents_artifactKind_5: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_5: String {
+        switch self {
         case .en: "File"
         case .ru: "Файл"
         case .pl: "Plik"
@@ -3968,9 +4081,8 @@ public extension AppText {
         case .fr: "Fichier"
         }
     }
-    /// native.agents.artifactKind_6: Document
-    var native_agents_artifactKind_6: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_6: String {
+        switch self {
         case .en: "Document"
         case .ru: "Документ"
         case .pl: "Dokument"
@@ -3986,9 +4098,8 @@ public extension AppText {
         case .fr: "Document"
         }
     }
-    /// native.agents.artifactKind_7: Todo list
-    var native_agents_artifactKind_7: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_7: String {
+        switch self {
         case .en: "Todo list"
         case .ru: "Список дел"
         case .pl: "Lista zadań"
@@ -4004,9 +4115,8 @@ public extension AppText {
         case .fr: "Liste de to-do"
         }
     }
-    /// native.agents.artifactKind_8: Calendar
-    var native_agents_artifactKind_8: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_8: String {
+        switch self {
         case .en: "Calendar"
         case .ru: "Календарь"
         case .pl: "Kalendarz"
@@ -4022,9 +4132,8 @@ public extension AppText {
         case .fr: "Calendrier"
         }
     }
-    /// native.agents.artifactKind_9: Gen UI
-    var native_agents_artifactKind_9: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_9: String {
+        switch self {
         case .en: "Gen UI"
         case .ru: "Gen UI"
         case .pl: "Gen UI"
@@ -4040,9 +4149,8 @@ public extension AppText {
         case .fr: "Gen UI"
         }
     }
-    /// native.agents.artifactKind_10: Artifact
-    var native_agents_artifactKind_10: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactKind_10: String {
+        switch self {
         case .en: "Artifact"
         case .ru: "Артефакт"
         case .pl: "Artefakt"
@@ -4058,10 +4166,8 @@ public extension AppText {
         case .fr: "Artefact"
         }
     }
-    /// native.agents.untitledArtifact: Untitled artifact
-    /// - Note: A creation's card names its kind; a change's, the version it made.
-    var native_agents_untitledArtifact: String {
-        switch languageCode {
+    @inline(never) var native_agents_untitledArtifact: String {
+        switch self {
         case .en: "Untitled artifact"
         case .ru: "Артефакт без названия"
         case .pl: "Artefakt bez nazwy"
@@ -4077,10 +4183,8 @@ public extension AppText {
         case .fr: "Artefact sans titre"
         }
     }
-    /// native.agents.artifactDeleted: This artifact was deleted.
-    /// - Note: A creation's card names its kind; a change's, the version it made.
-    var native_agents_artifactDeleted: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactDeleted: String {
+        switch self {
         case .en: "This artifact was deleted."
         case .ru: "Этот артефакт удалён."
         case .pl: "Ten artefakt został usunięty."
@@ -4096,10 +4200,8 @@ public extension AppText {
         case .fr: "Cet artefact a été supprimé."
         }
     }
-    /// native.agents.artifactUnavailable: This artifact couldn’t be loaded. Check that your computer is on.
-    /// - Note: A creation's card names its kind; a change's, the version it made.
-    var native_agents_artifactUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactUnavailable: String {
+        switch self {
         case .en: "This artifact couldn’t be loaded. Check that your computer is on."
         case .ru: "Не удалось загрузить этот артефакт. Проверьте, что компьютер включён."
         case .pl: "Nie udało się wczytać tego artefaktu. Sprawdź, czy komputer jest włączony."
@@ -4115,10 +4217,8 @@ public extension AppText {
         case .fr: "Impossible de charger cet artefact. Vérifiez que votre ordinateur est allumé."
         }
     }
-    /// native.agents.artifactLive: This page runs on your computer. Open it there.
-    /// - Note: A creation's card names its kind; a change's, the version it made.
-    var native_agents_artifactLive: String {
-        switch languageCode {
+    @inline(never) var native_agents_artifactLive: String {
+        switch self {
         case .en: "This page runs on your computer. Open it there."
         case .ru: "Эта страница работает на вашем компьютере. Откройте её там."
         case .pl: "Ta strona działa na Twoim komputerze. Otwórz ją tam."
@@ -4134,9 +4234,8 @@ public extension AppText {
         case .fr: "Cette page s’exécute sur votre ordinateur. Ouvrez-la là-bas."
         }
     }
-    /// native.agents.fileUnavailable: This file couldn’t be loaded. Check that your computer is on.
-    var native_agents_fileUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_agents_fileUnavailable: String {
+        switch self {
         case .en: "This file couldn’t be loaded. Check that your computer is on."
         case .ru: "Не удалось загрузить этот файл. Проверьте, что компьютер включён."
         case .pl: "Nie udało się wczytać tego pliku. Sprawdź, czy komputer jest włączony."
@@ -4152,9 +4251,8 @@ public extension AppText {
         case .fr: "Impossible de charger ce fichier. Vérifiez que votre ordinateur est allumé."
         }
     }
-    /// native.agents.accounts: Accounts
-    var native_agents_accounts: String {
-        switch languageCode {
+    @inline(never) var native_agents_accounts: String {
+        switch self {
         case .en: "Accounts"
         case .ru: "Учётные записи"
         case .pl: "Konta"
@@ -4170,9 +4268,8 @@ public extension AppText {
         case .fr: "Comptes"
         }
     }
-    /// native.agents.happySettings: Happy settings
-    var native_agents_happySettings: String {
-        switch languageCode {
+    @inline(never) var native_agents_happySettings: String {
+        switch self {
         case .en: "Happy settings"
         case .ru: "Настройки Happy"
         case .pl: "Ustawienia Happy"
@@ -4188,9 +4285,8 @@ public extension AppText {
         case .fr: "Réglages de Happy"
         }
     }
-    /// native.agents.openSettings: Settings
-    var native_agents_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_agents_openSettings: String {
+        switch self {
         case .en: "Settings"
         case .ru: "Настройки"
         case .pl: "Ustawienia"
@@ -4206,9 +4302,8 @@ public extension AppText {
         case .fr: "Réglages"
         }
     }
-    /// native.agents.edit: Edit
-    var native_agents_edit: String {
-        switch languageCode {
+    @inline(never) var native_agents_edit: String {
+        switch self {
         case .en: "Edit"
         case .ru: "Изменить"
         case .pl: "Edytuj"
@@ -4224,9 +4319,8 @@ public extension AppText {
         case .fr: "Modifier"
         }
     }
-    /// native.agents.done: Done
-    var native_agents_done: String {
-        switch languageCode {
+    @inline(never) var native_agents_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -4242,9 +4336,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.agents.searchSettings: Search settings
-    var native_agents_searchSettings: String {
-        switch languageCode {
+    @inline(never) var native_agents_searchSettings: String {
+        switch self {
         case .en: "Search settings"
         case .ru: "Поиск по настройкам"
         case .pl: "Szukaj w ustawieniach"
@@ -4260,9 +4353,8 @@ public extension AppText {
         case .fr: "Rechercher dans les réglages"
         }
     }
-    /// native.agents.connectAgentTile: Connect Agent
-    var native_agents_connectAgentTile: String {
-        switch languageCode {
+    @inline(never) var native_agents_connectAgentTile: String {
+        switch self {
         case .en: "Connect Agent"
         case .ru: "Подключить агента"
         case .pl: "Połącz agenta"
@@ -4278,9 +4370,8 @@ public extension AppText {
         case .fr: "Connecter un agent"
         }
     }
-    /// native.agents.more: More
-    var native_agents_more: String {
-        switch languageCode {
+    @inline(never) var native_agents_more: String {
+        switch self {
         case .en: "More"
         case .ru: "Ещё"
         case .pl: "Więcej"
@@ -4296,9 +4387,8 @@ public extension AppText {
         case .fr: "Plus"
         }
     }
-    /// native.agents.account: Account
-    var native_agents_account: String {
-        switch languageCode {
+    @inline(never) var native_agents_account: String {
+        switch self {
         case .en: "Account"
         case .ru: "Аккаунт"
         case .pl: "Konto"
@@ -4314,9 +4404,8 @@ public extension AppText {
         case .fr: "Compte"
         }
     }
-    /// native.agents.appearance: Appearance
-    var native_agents_appearance: String {
-        switch languageCode {
+    @inline(never) var native_agents_appearance: String {
+        switch self {
         case .en: "Appearance"
         case .ru: "Внешний вид"
         case .pl: "Wygląd"
@@ -4332,9 +4421,8 @@ public extension AppText {
         case .fr: "Apparence"
         }
     }
-    /// native.agents.language: Language
-    var native_agents_language: String {
-        switch languageCode {
+    @inline(never) var native_agents_language: String {
+        switch self {
         case .en: "Language"
         case .ru: "Язык"
         case .pl: "Język"
@@ -4350,9 +4438,8 @@ public extension AppText {
         case .fr: "Langue"
         }
     }
-    /// native.agents.disconnect: Disconnect
-    var native_agents_disconnect: String {
-        switch languageCode {
+    @inline(never) var native_agents_disconnect: String {
+        switch self {
         case .en: "Disconnect"
         case .ru: "Отключить"
         case .pl: "Odłącz"
@@ -4368,9 +4455,8 @@ public extension AppText {
         case .fr: "Déconnecter"
         }
     }
-    /// native.agents.signOut: Sign out
-    var native_agents_signOut: String {
-        switch languageCode {
+    @inline(never) var native_agents_signOut: String {
+        switch self {
         case .en: "Sign out"
         case .ru: "Выйти"
         case .pl: "Wyloguj"
@@ -4386,10 +4472,8 @@ public extension AppText {
         case .fr: "Se déconnecter"
         }
     }
-    /// native.agents.removeDetail: This removes the connection and its credentials from this phone.
-    /// - Note: What a Happy account on the relay is, and what one with no name of its own yet is called (one made for a computer goes by the computer once it has paired).
-    var native_agents_removeDetail: String {
-        switch languageCode {
+    @inline(never) var native_agents_removeDetail: String {
+        switch self {
         case .en: "This removes the connection and its credentials from this phone."
         case .ru: "Подключение и его учётные данные будут удалены с этого телефона."
         case .pl: "To usuwa połączenie i jego dane uwierzytelniające z tego telefonu."
@@ -4405,10 +4489,8 @@ public extension AppText {
         case .fr: "Cela supprime la connexion et ses identifiants de ce téléphone."
         }
     }
-    /// native.agents.couldNotRename: Could not rename
-    /// - Note: What a Happy account on the relay is, and what one with no name of its own yet is called (one made for a computer goes by the computer once it has paired).
-    var native_agents_couldNotRename: String {
-        switch languageCode {
+    @inline(never) var native_agents_couldNotRename: String {
+        switch self {
         case .en: "Could not rename"
         case .ru: "Не удалось переименовать"
         case .pl: "Nie udało się zmienić nazwy"
@@ -4424,10 +4506,8 @@ public extension AppText {
         case .fr: "Impossible de renommer"
         }
     }
-    /// native.agents.couldNotSwitch: Could not switch
-    /// - Note: What a Happy account on the relay is, and what one with no name of its own yet is called (one made for a computer goes by the computer once it has paired).
-    var native_agents_couldNotSwitch: String {
-        switch languageCode {
+    @inline(never) var native_agents_couldNotSwitch: String {
+        switch self {
         case .en: "Could not switch"
         case .ru: "Не удалось переключить"
         case .pl: "Nie udało się przełączyć"
@@ -4443,10 +4523,8 @@ public extension AppText {
         case .fr: "Impossible de changer"
         }
     }
-    /// native.agents.couldNotRemove: Could not remove
-    /// - Note: its own yet is called (one made for a computer goes by the computer once it has paired).
-    var native_agents_couldNotRemove: String {
-        switch languageCode {
+    @inline(never) var native_agents_couldNotRemove: String {
+        switch self {
         case .en: "Could not remove"
         case .ru: "Не удалось убрать"
         case .pl: "Nie udało się usunąć"
@@ -4462,10 +4540,8 @@ public extension AppText {
         case .fr: "Impossible de supprimer"
         }
     }
-    /// native.agents.nothingFound: Nothing found
-    /// - Note: its own yet is called (one made for a computer goes by the computer once it has paired).
-    var native_agents_nothingFound: String {
-        switch languageCode {
+    @inline(never) var native_agents_nothingFound: String {
+        switch self {
         case .en: "Nothing found"
         case .ru: "Ничего не найдено"
         case .pl: "Nic nie znaleziono"
@@ -4481,9 +4557,8 @@ public extension AppText {
         case .fr: "Aucun résultat"
         }
     }
-    /// native.agents.qrCode: QR Code
-    var native_agents_qrCode: String {
-        switch languageCode {
+    @inline(never) var native_agents_qrCode: String {
+        switch self {
         case .en: "QR Code"
         case .ru: "QR-код"
         case .pl: "Kod QR"
@@ -4499,9 +4574,8 @@ public extension AppText {
         case .fr: "Code QR"
         }
     }
-    /// native.agents.qrText: Scan a Happy Agent pairing code, or a Happy CLI code from the terminal or another device.
-    var native_agents_qrText: String {
-        switch languageCode {
+    @inline(never) var native_agents_qrText: String {
+        switch self {
         case .en: "Scan a Happy Agent pairing code, or a Happy CLI code from the terminal or another device."
         case .ru: "Отсканируйте код сопряжения Happy Agent или код Happy CLI из терминала либо с другого устройства."
         case .pl: "Zeskanuj kod parowania Happy Agent lub kod Happy CLI z terminala albo innego urządzenia."
@@ -4517,9 +4591,8 @@ public extension AppText {
         case .fr: "Scannez un code d’association Happy Agent, ou un code Happy CLI affiché dans le terminal ou sur un autre appareil."
         }
     }
-    /// native.agents.enterLink: Enter link manually
-    var native_agents_enterLink: String {
-        switch languageCode {
+    @inline(never) var native_agents_enterLink: String {
+        switch self {
         case .en: "Enter link manually"
         case .ru: "Ввести ссылку вручную"
         case .pl: "Wpisz link ręcznie"
@@ -4535,9 +4608,8 @@ public extension AppText {
         case .fr: "Saisir le lien manuellement"
         }
     }
-    /// native.agents.model: Model
-    var native_agents_model: String {
-        switch languageCode {
+    @inline(never) var native_agents_model: String {
+        switch self {
         case .en: "Model"
         case .ru: "Модель"
         case .pl: "Model"
@@ -4553,10 +4625,8 @@ public extension AppText {
         case .fr: "Modèle"
         }
     }
-    /// native.agents.permission: Permission
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_permission: String {
-        switch languageCode {
+    @inline(never) var native_agents_permission: String {
+        switch self {
         case .en: "Permission"
         case .ru: "Разрешения"
         case .pl: "Uprawnienia"
@@ -4572,10 +4642,8 @@ public extension AppText {
         case .fr: "Autorisation"
         }
     }
-    /// native.agents.permissionName: Auto
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_permissionName: String {
-        switch languageCode {
+    @inline(never) var native_agents_permissionName: String {
+        switch self {
         case .en: "Auto"
         case .ru: "Авто"
         case .pl: "Auto"
@@ -4591,10 +4659,8 @@ public extension AppText {
         case .fr: "Auto"
         }
     }
-    /// native.agents.permissionName_2: Full access
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_permissionName_2: String {
-        switch languageCode {
+    @inline(never) var native_agents_permissionName_2: String {
+        switch self {
         case .en: "Full access"
         case .ru: "Полный доступ"
         case .pl: "Pełny dostęp"
@@ -4610,10 +4676,8 @@ public extension AppText {
         case .fr: "Accès complet"
         }
     }
-    /// native.agents.permissionDetail: Anything past its workspace is reviewed first.
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_permissionDetail: String {
-        switch languageCode {
+    @inline(never) var native_agents_permissionDetail: String {
+        switch self {
         case .en: "Anything past its workspace is reviewed first."
         case .ru: "Всё за пределами рабочей области сначала проверяется."
         case .pl: "Wszystko poza obszarem roboczym jest najpierw sprawdzane."
@@ -4629,10 +4693,8 @@ public extension AppText {
         case .fr: "Tout ce qui dépasse son espace de travail est d’abord examiné."
         }
     }
-    /// native.agents.permissionDetail_2: Acts on the whole computer without asking.
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_permissionDetail_2: String {
-        switch languageCode {
+    @inline(never) var native_agents_permissionDetail_2: String {
+        switch self {
         case .en: "Acts on the whole computer without asking."
         case .ru: "Может работать на всём компьютере без подтверждения."
         case .pl: "Działa na całym komputerze bez pytania."
@@ -4648,10 +4710,8 @@ public extension AppText {
         case .fr: "Agit sur tout l’ordinateur sans demander."
         }
     }
-    /// native.agents.provider: Provider
-    /// - Note: The permission modes a message runs with (API.md's `permissionMode`).
-    var native_agents_provider: String {
-        switch languageCode {
+    @inline(never) var native_agents_provider: String {
+        switch self {
         case .en: "Provider"
         case .ru: "Провайдер"
         case .pl: "Dostawca"
@@ -4667,9 +4727,8 @@ public extension AppText {
         case .fr: "Fournisseur"
         }
     }
-    /// native.agents.effort: Effort
-    var native_agents_effort: String {
-        switch languageCode {
+    @inline(never) var native_agents_effort: String {
+        switch self {
         case .en: "Effort"
         case .ru: "Усилие"
         case .pl: "Wysiłek"
@@ -4685,10 +4744,8 @@ public extension AppText {
         case .fr: "Effort"
         }
     }
-    /// native.agents.speed: Speed
-    /// - Note: Desktop's Speed menu; its choices are named by the computer.
-    var native_agents_speed: String {
-        switch languageCode {
+    @inline(never) var native_agents_speed: String {
+        switch self {
         case .en: "Speed"
         case .ru: "Скорость"
         case .pl: "Szybkość"
@@ -4704,10 +4761,8 @@ public extension AppText {
         case .fr: "Vitesse"
         }
     }
-    /// native.agents.effortAndSpeedKind: Effort and speed
-    /// - Note: Desktop's Speed menu; its choices are named by the computer. The effort chip's name when it opens the speeds too.
-    var native_agents_effortAndSpeedKind: String {
-        switch languageCode {
+    @inline(never) var native_agents_effortAndSpeedKind: String {
+        switch self {
         case .en: "Effort and speed"
         case .ru: "Усилие и скорость"
         case .pl: "Wysiłek i szybkość"
@@ -4723,10 +4778,8 @@ public extension AppText {
         case .fr: "Effort et vitesse"
         }
     }
-    /// native.agents.modelsNotConfigured: Models not configured
-    /// - Note: Desktop's Speed menu; its choices are named by the computer. The effort chip's name when it opens the speeds too. The effort chip with a speed other than the de
-    var native_agents_modelsNotConfigured: String {
-        switch languageCode {
+    @inline(never) var native_agents_modelsNotConfigured: String {
+        switch self {
         case .en: "Models not configured"
         case .ru: "Модели не настроены"
         case .pl: "Modele nie są skonfigurowane"
@@ -4742,10 +4795,8 @@ public extension AppText {
         case .fr: "Modèles non configurés"
         }
     }
-    /// native.agents.hiddenAccount: Hidden account. It still works; it’s only kept out of the lists.
-    /// - Note: Desktop's Speed menu; its choices are named by the computer. The effort chip's name when it opens the speeds too. The effort chip with a speed other than the de
-    var native_agents_hiddenAccount: String {
-        switch languageCode {
+    @inline(never) var native_agents_hiddenAccount: String {
+        switch self {
         case .en: "Hidden account. It still works; it’s only kept out of the lists."
         case .ru: "Скрытая учётная запись. Она по-прежнему работает, просто не показывается в списках."
         case .pl: "Ukryte konto. Nadal działa, tylko nie pojawia się na listach."
@@ -4761,9 +4812,8 @@ public extension AppText {
         case .fr: "Compte masqué. Il fonctionne toujours ; il n’est simplement pas affiché dans les listes."
         }
     }
-    /// native.agents.window.week: Week
-    var native_agents_window_week: String {
-        switch languageCode {
+    @inline(never) var native_agents_window_week: String {
+        switch self {
         case .en: "Week"
         case .ru: "Неделя"
         case .pl: "Tydzień"
@@ -4779,9 +4829,8 @@ public extension AppText {
         case .fr: "Semaine"
         }
     }
-    /// native.agents.window.session: Session
-    var native_agents_window_session: String {
-        switch languageCode {
+    @inline(never) var native_agents_window_session: String {
+        switch self {
         case .en: "Session"
         case .ru: "Сессия"
         case .pl: "Sesja"
@@ -4797,9 +4846,8 @@ public extension AppText {
         case .fr: "Session"
         }
     }
-    /// native.agents.usageUnknown: Usage unknown
-    var native_agents_usageUnknown: String {
-        switch languageCode {
+    @inline(never) var native_agents_usageUnknown: String {
+        switch self {
         case .en: "Usage unknown"
         case .ru: "Расход неизвестен"
         case .pl: "Użycie nieznane"
@@ -4815,9 +4863,8 @@ public extension AppText {
         case .fr: "Utilisation inconnue"
         }
     }
-    /// native.agents.limitReached: Limit reached
-    var native_agents_limitReached: String {
-        switch languageCode {
+    @inline(never) var native_agents_limitReached: String {
+        switch self {
         case .en: "Limit reached"
         case .ru: "Лимит исчерпан"
         case .pl: "Osiągnięto limit"
@@ -4833,10 +4880,8 @@ public extension AppText {
         case .fr: "Limite atteinte"
         }
     }
-    /// native.agents.selectModel: Select model
-    /// - Note: Desktop's service header: "Claude (Current CLI)". The lists' names, as desktop labels its panels.
-    var native_agents_selectModel: String {
-        switch languageCode {
+    @inline(never) var native_agents_selectModel: String {
+        switch self {
         case .en: "Select model"
         case .ru: "Выбрать модель"
         case .pl: "Wybierz model"
@@ -4852,10 +4897,8 @@ public extension AppText {
         case .fr: "Choisir le modèle"
         }
     }
-    /// native.agents.selectEffort: Select effort
-    /// - Note: Desktop's service header: "Claude (Current CLI)". The lists' names, as desktop labels its panels. Under a team endpoint's model: the exact name it is sent as.
-    var native_agents_selectEffort: String {
-        switch languageCode {
+    @inline(never) var native_agents_selectEffort: String {
+        switch self {
         case .en: "Select effort"
         case .ru: "Выбрать усилие"
         case .pl: "Wybierz wysiłek"
@@ -4871,10 +4914,8 @@ public extension AppText {
         case .fr: "Choisir l’effort"
         }
     }
-    /// native.agents.selectSpeed: Select speed
-    /// - Note: Desktop's service header: "Claude (Current CLI)". The lists' names, as desktop labels its panels. Under a team endpoint's model: the exact name it is sent as.
-    var native_agents_selectSpeed: String {
-        switch languageCode {
+    @inline(never) var native_agents_selectSpeed: String {
+        switch self {
         case .en: "Select speed"
         case .ru: "Выбрать скорость"
         case .pl: "Wybierz szybkość"
@@ -4890,10 +4931,8 @@ public extension AppText {
         case .fr: "Choisir la vitesse"
         }
     }
-    /// native.agents.selectEffortAndSpeed: Select effort and speed
-    /// - Note: The lists' names, as desktop labels its panels. Under a team endpoint's model: the exact name it is sent as.
-    var native_agents_selectEffortAndSpeed: String {
-        switch languageCode {
+    @inline(never) var native_agents_selectEffortAndSpeed: String {
+        switch self {
         case .en: "Select effort and speed"
         case .ru: "Выбрать усилие и скорость"
         case .pl: "Wybierz wysiłek i szybkość"
@@ -4909,10 +4948,8 @@ public extension AppText {
         case .fr: "Choisir l’effort et la vitesse"
         }
     }
-    /// native.agents.anyAccount: Any account
-    /// - Note: Under a team endpoint's model: the exact name it is sent as. A Happy Cloud connection as a choice: the provider picks which of its accounts.
-    var native_agents_anyAccount: String {
-        switch languageCode {
+    @inline(never) var native_agents_anyAccount: String {
+        switch self {
         case .en: "Any account"
         case .ru: "Любая учётная запись"
         case .pl: "Dowolne konto"
@@ -4928,10 +4965,8 @@ public extension AppText {
         case .fr: "N’importe quel compte"
         }
     }
-    /// native.agents.fallsBack: Falls back to another account if refused
-    /// - Note: A Happy Cloud connection as a choice: the provider picks which of its accounts. Under a connection's accounts: a pick is where a chat starts, not a promise.
-    var native_agents_fallsBack: String {
-        switch languageCode {
+    @inline(never) var native_agents_fallsBack: String {
+        switch self {
         case .en: "Falls back to another account if refused"
         case .ru: "При отказе переключается на другую учётную запись"
         case .pl: "Przełącza na inne konto, jeśli odmówi"
@@ -4947,10 +4982,8 @@ public extension AppText {
         case .fr: "Bascule vers un autre compte en cas de refus"
         }
     }
-    /// native.agents.updating: Updating…
-    /// - Note: A gauge: the share left, alone at a row's end or with "left" in the windows.
-    var native_agents_updating: String {
-        switch languageCode {
+    @inline(never) var native_agents_updating: String {
+        switch self {
         case .en: "Updating…"
         case .ru: "Обновление…"
         case .pl: "Aktualizowanie…"
@@ -4966,10 +4999,8 @@ public extension AppText {
         case .fr: "Mise à jour…"
         }
     }
-    /// native.agents.couldntRefresh: Couldn’t refresh
-    /// - Note: A gauge: the share left, alone at a row's end or with "left" in the windows.
-    var native_agents_couldntRefresh: String {
-        switch languageCode {
+    @inline(never) var native_agents_couldntRefresh: String {
+        switch self {
         case .en: "Couldn’t refresh"
         case .ru: "Не удалось обновить"
         case .pl: "Nie udało się odświeżyć"
@@ -4985,10 +5016,8 @@ public extension AppText {
         case .fr: "Actualisation impossible"
         }
     }
-    /// native.agents.minutes: just now
-    /// - Note: `usageAge`: how long ago, in a word.
-    var native_agents_minutes: String {
-        switch languageCode {
+    @inline(never) var native_agents_minutes: String {
+        switch self {
         case .en: "just now"
         case .ru: "только что"
         case .pl: "przed chwilą"
@@ -5004,10 +5033,8 @@ public extension AppText {
         case .fr: "à l’instant"
         }
     }
-    /// native.agentVoice.supportTitle: Happy is open source
-    /// - Note: An agent connection's Settings: the Support Happy row under Profile and the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no
-    var native_agentVoice_supportTitle: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_supportTitle: String {
+        switch self {
         case .en: "Happy is open source"
         case .ru: "Happy — проект с открытым кодом"
         case .pl: "Happy jest open source"
@@ -5023,10 +5050,8 @@ public extension AppText {
         case .fr: "Happy est open source"
         }
     }
-    /// native.agentVoice.supportThanksTitle: Thank you for supporting Happy
-    /// - Note: the Voice page (`AgentVoiceViewController`). New with the native apps: happy-app has no such rows, so nothing here is in en.ts.
-    var native_agentVoice_supportThanksTitle: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_supportThanksTitle: String {
+        switch self {
         case .en: "Thank you for supporting Happy"
         case .ru: "Спасибо, что поддерживаете Happy"
         case .pl: "Dziękujemy za wsparcie Happy"
@@ -5042,10 +5067,8 @@ public extension AppText {
         case .fr: "Merci de soutenir Happy"
         }
     }
-    /// native.agentVoice.supportManage: Manage your subscription
-    /// - Note: happy-app has no such rows, so nothing here is in en.ts.
-    var native_agentVoice_supportManage: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_supportManage: String {
+        switch self {
         case .en: "Manage your subscription"
         case .ru: "Управление подпиской"
         case .pl: "Zarządzaj subskrypcją"
@@ -5061,9 +5084,8 @@ public extension AppText {
         case .fr: "Gérer votre abonnement"
         }
     }
-    /// native.agentVoice.supportThanksSpoken: Thank you for supporting Happy. Manage your subscription
-    var native_agentVoice_supportThanksSpoken: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_supportThanksSpoken: String {
+        switch self {
         case .en: "Thank you for supporting Happy. Manage your subscription"
         case .ru: "Спасибо, что поддерживаете Happy. Управление подпиской"
         case .pl: "Dziękujemy za wsparcie Happy. Zarządzaj subskrypcją"
@@ -5079,9 +5101,8 @@ public extension AppText {
         case .fr: "Merci de soutenir Happy. Gérer votre abonnement"
         }
     }
-    /// native.agentVoice.sheetTitle: Support Happy open source
-    var native_agentVoice_sheetTitle: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetTitle: String {
+        switch self {
         case .en: "Support Happy open source"
         case .ru: "Поддержать открытый проект Happy"
         case .pl: "Wesprzyj open source Happy"
@@ -5097,9 +5118,8 @@ public extension AppText {
         case .fr: "Soutenir Happy, projet open source"
         }
     }
-    /// native.agentVoice.sheetReplay: Play the boba again
-    var native_agentVoice_sheetReplay: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetReplay: String {
+        switch self {
         case .en: "Play the boba again"
         case .ru: "Повторить анимацию бабл-ти"
         case .pl: "Odtwórz animację herbaty bąbelkowej ponownie"
@@ -5115,9 +5135,8 @@ public extension AppText {
         case .fr: "Rejouer l’animation du bubble tea"
         }
     }
-    /// native.agentVoice.sheetNotYet: Pledges aren’t open yet.
-    var native_agentVoice_sheetNotYet: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetNotYet: String {
+        switch self {
         case .en: "Pledges aren’t open yet."
         case .ru: "Пожертвования пока не открыты."
         case .pl: "Wsparcie nie jest jeszcze dostępne."
@@ -5133,9 +5152,8 @@ public extension AppText {
         case .fr: "Les engagements ne sont pas encore ouverts."
         }
     }
-    /// native.agentVoice.sheetSubscribedNoPrice: You’re subscribed.
-    var native_agentVoice_sheetSubscribedNoPrice: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetSubscribedNoPrice: String {
+        switch self {
         case .en: "You’re subscribed."
         case .ru: "Подписка оформлена."
         case .pl: "Subskrypcja aktywna."
@@ -5151,9 +5169,8 @@ public extension AppText {
         case .fr: "Abonnement actif."
         }
     }
-    /// native.agentVoice.sheetThanks: Thank you for your support!
-    var native_agentVoice_sheetThanks: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetThanks: String {
+        switch self {
         case .en: "Thank you for your support!"
         case .ru: "Спасибо за вашу поддержку!"
         case .pl: "Dziękujemy za wsparcie!"
@@ -5169,9 +5186,8 @@ public extension AppText {
         case .fr: "Merci pour votre soutien !"
         }
     }
-    /// native.agentVoice.sheetPreviewMessage: Pledges aren’t open yet. Nothing was bought or charged.
-    var native_agentVoice_sheetPreviewMessage: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_sheetPreviewMessage: String {
+        switch self {
         case .en: "Pledges aren’t open yet. Nothing was bought or charged."
         case .ru: "Пожертвования пока не открыты. Ничего не куплено и не списано."
         case .pl: "Wsparcie nie jest jeszcze dostępne. Nic nie zostało kupione ani pobrane."
@@ -5187,9 +5203,8 @@ public extension AppText {
         case .fr: "Les engagements ne sont pas encore ouverts. Rien n’a été acheté ni facturé."
         }
     }
-    /// native.agentVoice.title: Voice
-    var native_agentVoice_title: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_title: String {
+        switch self {
         case .en: "Voice"
         case .ru: "Голос"
         case .pl: "Głos"
@@ -5205,9 +5220,8 @@ public extension AppText {
         case .fr: "Voix"
         }
     }
-    /// native.agentVoice.usedUp: Used up
-    var native_agentVoice_usedUp: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_usedUp: String {
+        switch self {
         case .en: "Used up"
         case .ru: "Исчерпано"
         case .pl: "Wykorzystano"
@@ -5223,9 +5237,8 @@ public extension AppText {
         case .fr: "Épuisé"
         }
     }
-    /// native.agentVoice.plan: Plan
-    var native_agentVoice_plan: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_plan: String {
+        switch self {
         case .en: "Plan"
         case .ru: "Тариф"
         case .pl: "Plan"
@@ -5241,9 +5254,8 @@ public extension AppText {
         case .fr: "Formule"
         }
     }
-    /// native.agentVoice.free: Free
-    var native_agentVoice_free: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_free: String {
+        switch self {
         case .en: "Free"
         case .ru: "Бесплатно"
         case .pl: "Bezpłatny"
@@ -5259,9 +5271,8 @@ public extension AppText {
         case .fr: "Gratuit"
         }
     }
-    /// native.agentVoice.freeTime: Free voice
-    var native_agentVoice_freeTime: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_freeTime: String {
+        switch self {
         case .en: "Free voice"
         case .ru: "Бесплатные звонки"
         case .pl: "Bezpłatne rozmowy"
@@ -5277,9 +5288,8 @@ public extension AppText {
         case .fr: "Voix gratuite"
         }
     }
-    /// native.agentVoice.freeTimeValue: 20 min / 30 days
-    var native_agentVoice_freeTimeValue: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_freeTimeValue: String {
+        switch self {
         case .en: "20 min / 30 days"
         case .ru: "20 мин / 30 дней"
         case .pl: "20 min / 30 dni"
@@ -5295,9 +5305,8 @@ public extension AppText {
         case .fr: "20 min / 30 jours"
         }
     }
-    /// native.agentVoice.left: Left
-    var native_agentVoice_left: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_left: String {
+        switch self {
         case .en: "Left"
         case .ru: "Осталось"
         case .pl: "Pozostało"
@@ -5313,9 +5322,8 @@ public extension AppText {
         case .fr: "Restant"
         }
     }
-    /// native.agentVoice.back: More minutes available
-    var native_agentVoice_back: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_back: String {
+        switch self {
         case .en: "More minutes available"
         case .ru: "Минуты снова доступны"
         case .pl: "Kolejne minuty od"
@@ -5331,9 +5339,8 @@ public extension AppText {
         case .fr: "Minutes à nouveau disponibles"
         }
     }
-    /// native.agentVoice.about: Voice uses ElevenLabs to help you talk to your agents. The microphone is on only during a call.
-    var native_agentVoice_about: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_about: String {
+        switch self {
         case .en: "Voice uses ElevenLabs to help you talk to your agents. The microphone is on only during a call."
         case .ru: "Голосовой режим использует ElevenLabs, чтобы вы могли разговаривать с агентами. Микрофон включён только во время звонка."
         case .pl: "Głos korzysta z ElevenLabs, aby ułatwić rozmowę z agentami. Mikrofon jest włączony tylko podczas rozmowy."
@@ -5349,9 +5356,8 @@ public extension AppText {
         case .fr: "La voix utilise ElevenLabs pour vous aider à parler à vos agents. Le micro n’est activé que pendant un appel."
         }
     }
-    /// native.agentVoice.notYet: Not on sale yet
-    var native_agentVoice_notYet: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_notYet: String {
+        switch self {
         case .en: "Not on sale yet"
         case .ru: "Пока не в продаже"
         case .pl: "Jeszcze niedostępne"
@@ -5367,9 +5373,8 @@ public extension AppText {
         case .fr: "Pas encore en vente"
         }
     }
-    /// native.agentVoice.notYetHint: Voice subscriptions aren’t on sale yet.
-    var native_agentVoice_notYetHint: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_notYetHint: String {
+        switch self {
         case .en: "Voice subscriptions aren’t on sale yet."
         case .ru: "Голосовые подписки пока не в продаже."
         case .pl: "Subskrypcje głosu nie są jeszcze dostępne."
@@ -5385,9 +5390,8 @@ public extension AppText {
         case .fr: "Les abonnements vocaux ne sont pas encore en vente."
         }
     }
-    /// native.agentVoice.restoreHint: Nothing to restore until voice subscriptions are on sale.
-    var native_agentVoice_restoreHint: String {
-        switch languageCode {
+    @inline(never) var native_agentVoice_restoreHint: String {
+        switch self {
         case .en: "Nothing to restore until voice subscriptions are on sale."
         case .ru: "Восстанавливать нечего, пока голосовые подписки не в продаже."
         case .pl: "Nie ma czego przywracać, dopóki subskrypcje głosu nie będą dostępne."
@@ -5403,10 +5407,8 @@ public extension AppText {
         case .fr: "Rien à restaurer tant que les abonnements vocaux ne sont pas en vente."
         }
     }
-    /// native.artifactApp.kind: App
-    /// - Note: Its kind on its card, where a page says "Web page".
-    var native_artifactApp_kind: String {
-        switch languageCode {
+    @inline(never) var native_artifactApp_kind: String {
+        switch self {
         case .en: "App"
         case .ru: "Приложение"
         case .pl: "Aplikacja"
@@ -5422,10 +5424,8 @@ public extension AppText {
         case .fr: "App"
         }
     }
-    /// native.artifactApp.open: Open
-    /// - Note: Its kind on its card, where a page says "Web page".
-    var native_artifactApp_open: String {
-        switch languageCode {
+    @inline(never) var native_artifactApp_open: String {
+        switch self {
         case .en: "Open"
         case .ru: "Открыть"
         case .pl: "Otwórz"
@@ -5441,10 +5441,8 @@ public extension AppText {
         case .fr: "Ouvrir"
         }
     }
-    /// native.artifactApp.close: Close
-    /// - Note: Its kind on its card, where a page says "Web page". The full-screen app's one way out, as VoiceOver reads it.
-    var native_artifactApp_close: String {
-        switch languageCode {
+    @inline(never) var native_artifactApp_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -5460,10 +5458,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.artifactMedia.share: Share
-    /// - Note: The viewer's share button, for VoiceOver.
-    var native_artifactMedia_share: String {
-        switch languageCode {
+    @inline(never) var native_artifactMedia_share: String {
+        switch self {
         case .en: "Share"
         case .ru: "Поделиться"
         case .pl: "Udostępnij"
@@ -5479,10 +5475,8 @@ public extension AppText {
         case .fr: "Partager"
         }
     }
-    /// native.artifactMedia.fileUnavailable: This file couldn’t be opened.
-    /// - Note: A recording's length, as its pill shows it: "0:07", "12:30", "1:02:03". A file of the artifact that this phone can't open here.
-    var native_artifactMedia_fileUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_artifactMedia_fileUnavailable: String {
+        switch self {
         case .en: "This file couldn’t be opened."
         case .ru: "Не удалось открыть этот файл."
         case .pl: "Nie udało się otworzyć tego pliku."
@@ -5498,9 +5492,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir ce fichier."
         }
     }
-    /// native.artifacts.title: Artifacts
-    var native_artifacts_title: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_title: String {
+        switch self {
         case .en: "Artifacts"
         case .ru: "Артефакты"
         case .pl: "Artefakty"
@@ -5516,9 +5509,8 @@ public extension AppText {
         case .fr: "Artefacts"
         }
     }
-    /// native.artifacts.search: Search artifacts
-    var native_artifacts_search: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_search: String {
+        switch self {
         case .en: "Search artifacts"
         case .ru: "Поиск артефактов"
         case .pl: "Szukaj artefaktów"
@@ -5534,9 +5526,8 @@ public extension AppText {
         case .fr: "Rechercher des artefacts"
         }
     }
-    /// native.artifacts.empty: No artifacts yet. Ask an agent to make one.
-    var native_artifacts_empty: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_empty: String {
+        switch self {
         case .en: "No artifacts yet. Ask an agent to make one."
         case .ru: "Артефактов пока нет. Попросите агента создать."
         case .pl: "Nie ma jeszcze artefaktów. Poproś agenta, aby jakiś utworzył."
@@ -5552,9 +5543,8 @@ public extension AppText {
         case .fr: "Aucun artefact pour le moment. Demandez à un agent d’en créer un."
         }
     }
-    /// native.artifacts.noMatches: No artifacts match.
-    var native_artifacts_noMatches: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_noMatches: String {
+        switch self {
         case .en: "No artifacts match."
         case .ru: "Подходящих артефактов нет."
         case .pl: "Brak pasujących artefaktów."
@@ -5570,9 +5560,8 @@ public extension AppText {
         case .fr: "Aucun artefact ne correspond."
         }
     }
-    /// native.artifacts.unsupported: This Happy Agent doesn’t keep artifacts.
-    var native_artifacts_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_unsupported: String {
+        switch self {
         case .en: "This Happy Agent doesn’t keep artifacts."
         case .ru: "Этот Happy Agent не хранит артефакты."
         case .pl: "Ten Happy Agent nie przechowuje artefaktów."
@@ -5588,9 +5577,8 @@ public extension AppText {
         case .fr: "Ce Happy Agent ne conserve pas d’artefacts."
         }
     }
-    /// native.artifacts.unavailable: Artifacts couldn’t be loaded. Check that your computer is on.
-    var native_artifacts_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_unavailable: String {
+        switch self {
         case .en: "Artifacts couldn’t be loaded. Check that your computer is on."
         case .ru: "Не удалось загрузить артефакты. Проверьте, что компьютер включён."
         case .pl: "Nie udało się wczytać artefaktów. Sprawdź, czy komputer jest włączony."
@@ -5606,9 +5594,8 @@ public extension AppText {
         case .fr: "Impossible de charger les artefacts. Vérifiez que votre ordinateur est allumé."
         }
     }
-    /// native.artifacts.loading: Loading artifacts…
-    var native_artifacts_loading: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_loading: String {
+        switch self {
         case .en: "Loading artifacts…"
         case .ru: "Загрузка артефактов…"
         case .pl: "Wczytywanie artefaktów…"
@@ -5624,9 +5611,8 @@ public extension AppText {
         case .fr: "Chargement des artefacts…"
         }
     }
-    /// native.artifacts.open: Open
-    var native_artifacts_open: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_open: String {
+        switch self {
         case .en: "Open"
         case .ru: "Открыть"
         case .pl: "Otwórz"
@@ -5642,9 +5628,8 @@ public extension AppText {
         case .fr: "Ouvrir"
         }
     }
-    /// native.artifacts.copyTitle: Copy Title
-    var native_artifacts_copyTitle: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_copyTitle: String {
+        switch self {
         case .en: "Copy Title"
         case .ru: "Скопировать название"
         case .pl: "Kopiuj tytuł"
@@ -5660,9 +5645,8 @@ public extension AppText {
         case .fr: "Copier le titre"
         }
     }
-    /// native.artifacts.new: New
-    var native_artifacts_new: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_new: String {
+        switch self {
         case .en: "New"
         case .ru: "Новый"
         case .pl: "Nowy"
@@ -5678,9 +5662,8 @@ public extension AppText {
         case .fr: "Nouveau"
         }
     }
-    /// native.artifacts.newDocument: New document
-    var native_artifacts_newDocument: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_newDocument: String {
+        switch self {
         case .en: "New document"
         case .ru: "Новый документ"
         case .pl: "Nowy dokument"
@@ -5696,9 +5679,8 @@ public extension AppText {
         case .fr: "Nouveau document"
         }
     }
-    /// native.artifacts.newTodoList: New todo list
-    var native_artifacts_newTodoList: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_newTodoList: String {
+        switch self {
         case .en: "New todo list"
         case .ru: "Новый список дел"
         case .pl: "Nowa lista zadań"
@@ -5714,9 +5696,8 @@ public extension AppText {
         case .fr: "Nouvelle liste de to-do"
         }
     }
-    /// native.artifacts.namePlaceholder: Name
-    var native_artifacts_namePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_namePlaceholder: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -5732,9 +5713,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.artifacts.create: Create
-    var native_artifacts_create: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_create: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -5750,9 +5730,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.artifacts.cancel: Cancel
-    var native_artifacts_cancel: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -5768,9 +5747,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.artifacts.save: Save
-    var native_artifacts_save: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -5786,9 +5764,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.artifacts.notMadeTitle: Not made
-    var native_artifacts_notMadeTitle: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_notMadeTitle: String {
+        switch self {
         case .en: "Not made"
         case .ru: "Не создано"
         case .pl: "Nie utworzono"
@@ -5804,9 +5781,8 @@ public extension AppText {
         case .fr: "Non créé"
         }
     }
-    /// native.artifacts.rename: Rename
-    var native_artifacts_rename: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_rename: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -5822,9 +5798,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// native.artifacts.renameTitle: Rename
-    var native_artifacts_renameTitle: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_renameTitle: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -5840,9 +5815,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// native.artifacts.pictureFailedTitle: Picture not changed
-    var native_artifacts_pictureFailedTitle: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_pictureFailedTitle: String {
+        switch self {
         case .en: "Picture not changed"
         case .ru: "Картинка не изменена"
         case .pl: "Zdjęcie bez zmian"
@@ -5858,10 +5832,8 @@ public extension AppText {
         case .fr: "Image non modifiée"
         }
     }
-    /// native.artifacts.calendarElsewhere: Open this calendar on your computer.
-    /// - Note: A calendar opens on the computer: the phone has no calendar.
-    var native_artifacts_calendarElsewhere: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_calendarElsewhere: String {
+        switch self {
         case .en: "Open this calendar on your computer."
         case .ru: "Откройте этот календарь на компьютере."
         case .pl: "Otwórz ten kalendarz na komputerze."
@@ -5877,10 +5849,8 @@ public extension AppText {
         case .fr: "Ouvrez ce calendrier sur votre ordinateur."
         }
     }
-    /// native.artifacts.kind: Live page
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind: String {
+        switch self {
         case .en: "Live page"
         case .ru: "Живая страница"
         case .pl: "Strona na żywo"
@@ -5896,10 +5866,8 @@ public extension AppText {
         case .fr: "Page en direct"
         }
     }
-    /// native.artifacts.kind_2: Web page
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_2: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_2: String {
+        switch self {
         case .en: "Web page"
         case .ru: "Веб-страница"
         case .pl: "Strona internetowa"
@@ -5915,10 +5883,8 @@ public extension AppText {
         case .fr: "Page web"
         }
     }
-    /// native.artifacts.kind_3: Image
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_3: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_3: String {
+        switch self {
         case .en: "Image"
         case .ru: "Изображение"
         case .pl: "Obraz"
@@ -5934,10 +5900,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.artifacts.kind_4: Images
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_4: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_4: String {
+        switch self {
         case .en: "Images"
         case .ru: "Изображения"
         case .pl: "Obrazy"
@@ -5953,10 +5917,8 @@ public extension AppText {
         case .fr: "Images"
         }
     }
-    /// native.artifacts.kind_5: Video
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_5: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_5: String {
+        switch self {
         case .en: "Video"
         case .ru: "Видео"
         case .pl: "Wideo"
@@ -5972,10 +5934,8 @@ public extension AppText {
         case .fr: "Vidéo"
         }
     }
-    /// native.artifacts.kind_6: File
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_6: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_6: String {
+        switch self {
         case .en: "File"
         case .ru: "Файл"
         case .pl: "Plik"
@@ -5991,10 +5951,8 @@ public extension AppText {
         case .fr: "Fichier"
         }
     }
-    /// native.artifacts.kind_7: Gen UI
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_7: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_7: String {
+        switch self {
         case .en: "Gen UI"
         case .ru: "Gen UI"
         case .pl: "Gen UI"
@@ -6010,10 +5968,8 @@ public extension AppText {
         case .fr: "Gen UI"
         }
     }
-    /// native.artifacts.kind_8: Document
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_8: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_8: String {
+        switch self {
         case .en: "Document"
         case .ru: "Документ"
         case .pl: "Dokument"
@@ -6029,10 +5985,8 @@ public extension AppText {
         case .fr: "Document"
         }
     }
-    /// native.artifacts.kind_9: Todo list
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_9: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_9: String {
+        switch self {
         case .en: "Todo list"
         case .ru: "Список дел"
         case .pl: "Lista zadań"
@@ -6048,10 +6002,8 @@ public extension AppText {
         case .fr: "Liste de to-do"
         }
     }
-    /// native.artifacts.kind_10: Calendar
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_10: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_10: String {
+        switch self {
         case .en: "Calendar"
         case .ru: "Календарь"
         case .pl: "Kalendarz"
@@ -6067,10 +6019,8 @@ public extension AppText {
         case .fr: "Calendrier"
         }
     }
-    /// native.artifacts.kind_11: Artifact
-    /// - Note: A calendar opens on the computer: the phone has no calendar. A kind's name, as a row's subtitle says it.
-    var native_artifacts_kind_11: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kind_11: String {
+        switch self {
         case .en: "Artifact"
         case .ru: "Артефакт"
         case .pl: "Artefakt"
@@ -6086,10 +6036,8 @@ public extension AppText {
         case .fr: "Artefact"
         }
     }
-    /// native.artifacts.kindModel: 3D model
-    /// - Note: A 3D model artifact's kind, as its row, card and search result name it.
-    var native_artifacts_kindModel: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_kindModel: String {
+        switch self {
         case .en: "3D model"
         case .ru: "3D-модель"
         case .pl: "Model 3D"
@@ -6105,10 +6053,8 @@ public extension AppText {
         case .fr: "Modèle 3D"
         }
     }
-    /// native.artifacts.dateWords.bucket.previous7Days: Previous 7 Days
-    /// - Note: main thread when the screen is built (`localized` is the main thread's), so the work off it never reads the screens' language. A date bucket's heading.
-    var native_artifacts_dateWords_bucket_previous7Days: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_dateWords_bucket_previous7Days: String {
+        switch self {
         case .en: "Previous 7 Days"
         case .ru: "Предыдущие 7 дней"
         case .pl: "Poprzednie 7 dni"
@@ -6124,10 +6070,8 @@ public extension AppText {
         case .fr: "7 derniers jours"
         }
     }
-    /// native.artifacts.dateWords.bucket.previous30Days: Previous 30 Days
-    /// - Note: main thread when the screen is built (`localized` is the main thread's), so the work off it never reads the screens' language. A date bucket's heading.
-    var native_artifacts_dateWords_bucket_previous30Days: String {
-        switch languageCode {
+    @inline(never) var native_artifacts_dateWords_bucket_previous30Days: String {
+        switch self {
         case .en: "Previous 30 Days"
         case .ru: "Предыдущие 30 дней"
         case .pl: "Poprzednie 30 dni"
@@ -6143,10 +6087,8 @@ public extension AppText {
         case .fr: "30 derniers jours"
         }
     }
-    /// native.attachMenu.gallery: Gallery
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`.
-    var native_attachMenu_gallery: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_gallery: String {
+        switch self {
         case .en: "Gallery"
         case .ru: "Галерея"
         case .pl: "Galeria"
@@ -6162,10 +6104,8 @@ public extension AppText {
         case .fr: "Photothèque"
         }
     }
-    /// native.attachMenu.files: File
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`.
-    var native_attachMenu_files: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_files: String {
+        switch self {
         case .en: "File"
         case .ru: "Файл"
         case .pl: "Plik"
@@ -6181,10 +6121,8 @@ public extension AppText {
         case .fr: "Fichier"
         }
     }
-    /// native.attachMenu.recents: Recents
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`.
-    var native_attachMenu_recents: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_recents: String {
+        switch self {
         case .en: "Recents"
         case .ru: "Недавние"
         case .pl: "Ostatnie"
@@ -6200,10 +6138,8 @@ public extension AppText {
         case .fr: "Récents"
         }
     }
-    /// native.attachMenu.camera: Camera
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`.
-    var native_attachMenu_camera: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_camera: String {
+        switch self {
         case .en: "Camera"
         case .ru: "Камера"
         case .pl: "Aparat"
@@ -6219,10 +6155,8 @@ public extension AppText {
         case .fr: "Appareil photo"
         }
     }
-    /// native.attachMenu.cameraHint: Take a photo or video
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`.
-    var native_attachMenu_cameraHint: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_cameraHint: String {
+        switch self {
         case .en: "Take a photo or video"
         case .ru: "Снять фото или видео"
         case .pl: "Zrób zdjęcie lub nagraj wideo"
@@ -6238,10 +6172,8 @@ public extension AppText {
         case .fr: "Prendre une photo ou une vidéo"
         }
     }
-    /// native.attachMenu.selectFromFiles: Select from Files
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`. Telegram's "Select from Files" and "Select from Gallery".
-    var native_attachMenu_selectFromFiles: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_selectFromFiles: String {
+        switch self {
         case .en: "Select from Files"
         case .ru: "Выбрать из «Файлов»"
         case .pl: "Wybierz z Plików"
@@ -6257,10 +6189,8 @@ public extension AppText {
         case .fr: "Choisir dans Fichiers"
         }
     }
-    /// native.attachMenu.selectPhotos: Select Photos or Videos
-    /// - Note: Telegram's `Attachment.Gallery` and `Attachment.File`. Telegram's "Select from Files" and "Select from Gallery".
-    var native_attachMenu_selectPhotos: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_selectPhotos: String {
+        switch self {
         case .en: "Select Photos or Videos"
         case .ru: "Выбрать фото или видео"
         case .pl: "Wybierz zdjęcia lub filmy"
@@ -6276,10 +6206,8 @@ public extension AppText {
         case .fr: "Sélectionner des photos ou des vidéos"
         }
     }
-    /// native.attachMenu.accessTitle: Access Your Photos and Videos
-    /// - Note: Telegram's "Select from Files" and "Select from Gallery". No library: Telegram's `Attachment_MediaAccessTitle`, then why, then the system's picker under it.
-    var native_attachMenu_accessTitle: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_accessTitle: String {
+        switch self {
         case .en: "Access Your Photos and Videos"
         case .ru: "Доступ к фото и видео"
         case .pl: "Dostęp do zdjęć i filmów"
@@ -6295,10 +6223,8 @@ public extension AppText {
         case .fr: "Accéder à vos photos et vidéos"
         }
     }
-    /// native.attachMenu.accessText: Allow Happy to see your library to pick photos and videos right here, or choose them one at a time without giving access.
-    /// - Note: Telegram's "Select from Files" and "Select from Gallery". No library: Telegram's `Attachment_MediaAccessTitle`, then why, then the system's picker under it.
-    var native_attachMenu_accessText: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_accessText: String {
+        switch self {
         case .en: "Allow Happy to see your library to pick photos and videos right here, or choose them one at a time without giving access."
         case .ru: "Разрешите Happy просматривать вашу медиатеку, чтобы выбирать фото и видео прямо здесь, или выбирайте их по одному без предоставления доступа."
         case .pl: "Zezwól Happy na dostęp do biblioteki, aby wybierać zdjęcia i filmy tutaj, albo wybieraj je pojedynczo bez udzielania dostępu."
@@ -6314,10 +6240,8 @@ public extension AppText {
         case .fr: "Autorisez Happy à voir votre photothèque pour choisir photos et vidéos directement ici, ou choisissez-les une par une sans donner l’accès."
         }
     }
-    /// native.attachMenu.choosePhotos: Choose Photos or Videos
-    /// - Note: Telegram's "Select from Files" and "Select from Gallery". No library: Telegram's `Attachment_MediaAccessTitle`, then why, then the system's picker under it.
-    var native_attachMenu_choosePhotos: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_choosePhotos: String {
+        switch self {
         case .en: "Choose Photos or Videos"
         case .ru: "Выбрать фото или видео"
         case .pl: "Wybierz zdjęcia lub filmy"
@@ -6333,10 +6257,8 @@ public extension AppText {
         case .fr: "Choisir des photos ou des vidéos"
         }
     }
-    /// native.attachMenu.openSettings: Allow Access in Settings
-    /// - Note: No library: Telegram's `Attachment_MediaAccessTitle`, then why, then the system's picker under it.
-    var native_attachMenu_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_openSettings: String {
+        switch self {
         case .en: "Allow Access in Settings"
         case .ru: "Разрешить доступ в настройках"
         case .pl: "Zezwól na dostęp w Ustawieniach"
@@ -6352,10 +6274,8 @@ public extension AppText {
         case .fr: "Autoriser l’accès dans Réglages"
         }
     }
-    /// native.attachMenu.openCamera: Open Camera
-    /// - Note: No library: Telegram's `Attachment_MediaAccessTitle`, then why, then the system's picker under it.
-    var native_attachMenu_openCamera: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_openCamera: String {
+        switch self {
         case .en: "Open Camera"
         case .ru: "Открыть камеру"
         case .pl: "Otwórz aparat"
@@ -6371,10 +6291,8 @@ public extension AppText {
         case .fr: "Ouvrir l’appareil photo"
         }
     }
-    /// native.attachMenu.preview: Preview
-    /// - Note: The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it.
-    var native_attachMenu_preview: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_preview: String {
+        switch self {
         case .en: "Preview"
         case .ru: "Просмотр"
         case .pl: "Podgląd"
@@ -6390,10 +6308,8 @@ public extension AppText {
         case .fr: "Aperçu"
         }
     }
-    /// native.attachMenu.send: Send
-    /// - Note: The picked count over the grid, as VoiceOver reads it. A picture's other action: Telegram opens it, the circle picks it.
-    var native_attachMenu_send: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -6409,10 +6325,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.attachMenu.confirmHint: Adds them to the message
-    /// - Note: A picture's other action: Telegram opens it, the circle picks it. The picked count at the top right, which puts them in the message rather than sending them.
-    var native_attachMenu_confirmHint: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_confirmHint: String {
+        switch self {
         case .en: "Adds them to the message"
         case .ru: "Добавляет их в сообщение"
         case .pl: "Dodaje je do wiadomości"
@@ -6428,10 +6342,8 @@ public extension AppText {
         case .fr: "Les ajoute au message"
         }
     }
-    /// native.attachMenu.cancelSelection: Cancel selection?
-    /// - Note: message rather than sending them. Telegram's question before a pull or a tap outside drops the picks (`Attachment.CancelSelectionAlert*`).
-    var native_attachMenu_cancelSelection: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_cancelSelection: String {
+        switch self {
         case .en: "Cancel selection?"
         case .ru: "Отменить выбор?"
         case .pl: "Anulować zaznaczenie?"
@@ -6447,10 +6359,8 @@ public extension AppText {
         case .fr: "Annuler la sélection ?"
         }
     }
-    /// native.attachMenu.cancelSelectionYes: Yes
-    /// - Note: message rather than sending them. Telegram's question before a pull or a tap outside drops the picks (`Attachment.CancelSelectionAlert*`).
-    var native_attachMenu_cancelSelectionYes: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_cancelSelectionYes: String {
+        switch self {
         case .en: "Yes"
         case .ru: "Да"
         case .pl: "Tak"
@@ -6466,10 +6376,8 @@ public extension AppText {
         case .fr: "Oui"
         }
     }
-    /// native.attachMenu.cancelSelectionNo: No
-    /// - Note: message rather than sending them. Telegram's question before a pull or a tap outside drops the picks (`Attachment.CancelSelectionAlert*`).
-    var native_attachMenu_cancelSelectionNo: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_cancelSelectionNo: String {
+        switch self {
         case .en: "No"
         case .ru: "Нет"
         case .pl: "Nie"
@@ -6485,10 +6393,8 @@ public extension AppText {
         case .fr: "Non"
         }
     }
-    /// native.attachMenu.albums: Albums
-    /// - Note: Telegram's question before a pull or a tap outside drops the picks (`Attachment.CancelSelectionAlert*`). The title's albums (`MediaGroupsContextMenuContent`).
-    var native_attachMenu_albums: String {
-        switch languageCode {
+    @inline(never) var native_attachMenu_albums: String {
+        switch self {
         case .en: "Albums"
         case .ru: "Альбомы"
         case .pl: "Albumy"
@@ -6504,10 +6410,8 @@ public extension AppText {
         case .fr: "Albums"
         }
     }
-    /// native.accountSwitcher.waitlist: Waitlist
-    /// - Note: A waitlisted Happy Cloud server's row, under its `@handle`. Android's word too.
-    var native_accountSwitcher_waitlist: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_waitlist: String {
+        switch self {
         case .en: "Waitlist"
         case .ru: "Список ожидания"
         case .pl: "Lista oczekujących"
@@ -6523,10 +6427,8 @@ public extension AppText {
         case .fr: "Liste d’attente"
         }
     }
-    /// native.artifactFiles.allFiles: All Files
-    /// - Note: "Surface, Clay": a picker's button, for VoiceOver. A version's other files, each saved as its own.
-    var native_artifactFiles_allFiles: String {
-        switch languageCode {
+    @inline(never) var native_artifactFiles_allFiles: String {
+        switch self {
         case .en: "All Files"
         case .ru: "Все файлы"
         case .pl: "Wszystkie pliki"
@@ -6542,10 +6444,8 @@ public extension AppText {
         case .fr: "Tous les fichiers"
         }
     }
-    /// native.artifactFiles.save: Save
-    /// - Note: "Surface, Clay": a picker's button, for VoiceOver. A version's other files, each saved as its own.
-    var native_artifactFiles_save: String {
-        switch languageCode {
+    @inline(never) var native_artifactFiles_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -6561,9 +6461,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.agentMenu.button: Edit agent
-    var native_agentMenu_button: String {
-        switch languageCode {
+    @inline(never) var native_agentMenu_button: String {
+        switch self {
         case .en: "Edit agent"
         case .ru: "Изменить агента"
         case .pl: "Edytuj agenta"
@@ -6579,9 +6478,8 @@ public extension AppText {
         case .fr: "Modifier l’agent"
         }
     }
-    /// native.agentMenu.changeAvatar: Change avatar
-    var native_agentMenu_changeAvatar: String {
-        switch languageCode {
+    @inline(never) var native_agentMenu_changeAvatar: String {
+        switch self {
         case .en: "Change avatar"
         case .ru: "Изменить аватар"
         case .pl: "Zmień awatar"
@@ -6597,9 +6495,8 @@ public extension AppText {
         case .fr: "Changer d’avatar"
         }
     }
-    /// native.agentMenu.editName: Edit name
-    var native_agentMenu_editName: String {
-        switch languageCode {
+    @inline(never) var native_agentMenu_editName: String {
+        switch self {
         case .en: "Edit name"
         case .ru: "Изменить имя"
         case .pl: "Edytuj nazwę"
@@ -6615,10 +6512,8 @@ public extension AppText {
         case .fr: "Modifier le nom"
         }
     }
-    /// native.accountSwitcher.title: Accounts
-    /// - Note: The account switcher at the top of Settings › Account. happy-app has one account per install, so this copy is new.
-    var native_accountSwitcher_title: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_title: String {
+        switch self {
         case .en: "Accounts"
         case .ru: "Аккаунты"
         case .pl: "Konta"
@@ -6634,10 +6529,8 @@ public extension AppText {
         case .fr: "Comptes"
         }
     }
-    /// native.accountSwitcher.footer: Tap an account to switch to it. Touch and hold an account to sign it out.
-    /// - Note: The account switcher at the top of Settings › Account. happy-app has one account per install, so this copy is new.
-    var native_accountSwitcher_footer: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_footer: String {
+        switch self {
         case .en: "Tap an account to switch to it. Touch and hold an account to sign it out."
         case .ru: "Нажмите на аккаунт, чтобы переключиться на него. Нажмите и удерживайте аккаунт, чтобы выйти из него."
         case .pl: "Stuknij konto, aby na nie przełączyć. Dotknij konto i przytrzymaj, aby się z niego wylogować."
@@ -6653,10 +6546,8 @@ public extension AppText {
         case .fr: "Touchez un compte pour passer à celui-ci. Maintenez le doigt sur un compte pour vous en déconnecter."
         }
     }
-    /// native.accountSwitcher.addAccount: Add Account
-    /// - Note: The account switcher at the top of Settings › Account. happy-app has one account per install, so this copy is new.
-    var native_accountSwitcher_addAccount: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_addAccount: String {
+        switch self {
         case .en: "Add Account"
         case .ru: "Добавить аккаунт"
         case .pl: "Dodaj konto"
@@ -6672,10 +6563,8 @@ public extension AppText {
         case .fr: "Ajouter un compte"
         }
     }
-    /// native.accountSwitcher.add: Add
-    /// - Note: one account per install, so this copy is new. The account switcher's one way to add an account or a connection: Self Hosted or Happy Cloud, or a scanned code.
-    var native_accountSwitcher_add: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_add: String {
+        switch self {
         case .en: "Add"
         case .ru: "Добавить"
         case .pl: "Dodaj"
@@ -6691,10 +6580,8 @@ public extension AppText {
         case .fr: "Ajouter"
         }
     }
-    /// native.accountSwitcher.switcher: Account
-    /// - Note: The account switcher's one way to add an account or a connection: Self Hosted or Happy Cloud, or a scanned code. The bar's switcher, to VoiceOver.
-    var native_accountSwitcher_switcher: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_switcher: String {
+        switch self {
         case .en: "Account"
         case .ru: "Аккаунт"
         case .pl: "Konto"
@@ -6710,10 +6597,8 @@ public extension AppText {
         case .fr: "Compte"
         }
     }
-    /// native.accountSwitcher.signOut: Sign Out
-    /// - Note: The account switcher's one way to add an account or a connection: Self Hosted or Happy Cloud, or a scanned code. The bar's switcher, to VoiceOver.
-    var native_accountSwitcher_signOut: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_signOut: String {
+        switch self {
         case .en: "Sign Out"
         case .ru: "Выйти"
         case .pl: "Wyloguj"
@@ -6729,10 +6614,8 @@ public extension AppText {
         case .fr: "Se déconnecter"
         }
     }
-    /// native.accountSwitcher.switchFailed: Couldn’t switch accounts. Try again.
-    /// - Note: An account made for a computer has no key to back up: its secret is on this phone only (the computer got its content key).
-    var native_accountSwitcher_switchFailed: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_switchFailed: String {
+        switch self {
         case .en: "Couldn’t switch accounts. Try again."
         case .ru: "Не удалось переключить аккаунт. Попробуйте ещё раз."
         case .pl: "Nie udało się przełączyć kont. Spróbuj ponownie."
@@ -6748,10 +6631,8 @@ public extension AppText {
         case .fr: "Impossible de changer de compte. Réessayez."
         }
     }
-    /// native.accountSwitcher.signOutFailed: Couldn’t sign out of that account. Try again.
-    /// - Note: An account made for a computer has no key to back up: its secret is on this phone only (the computer got its content key).
-    var native_accountSwitcher_signOutFailed: String {
-        switch languageCode {
+    @inline(never) var native_accountSwitcher_signOutFailed: String {
+        switch self {
         case .en: "Couldn’t sign out of that account. Try again."
         case .ru: "Не удалось выйти из этого аккаунта. Попробуйте ещё раз."
         case .pl: "Nie udało się wylogować z tego konta. Spróbuj ponownie."
@@ -6767,10 +6648,8 @@ public extension AppText {
         case .fr: "Impossible de déconnecter ce compte. Réessayez."
         }
     }
-    /// native.agents.machines: Machines
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_machines: String {
-        switch languageCode {
+    @inline(never) var native_agents_machines: String {
+        switch self {
         case .en: "Machines"
         case .ru: "Машины"
         case .pl: "Maszyny"
@@ -6786,10 +6665,8 @@ public extension AppText {
         case .fr: "Ordinateurs"
         }
     }
-    /// native.agents.noMachines: No connected machines
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_noMachines: String {
-        switch languageCode {
+    @inline(never) var native_agents_noMachines: String {
+        switch self {
         case .en: "No connected machines"
         case .ru: "Нет подключённых машин"
         case .pl: "Brak połączonych maszyn"
@@ -6805,10 +6682,8 @@ public extension AppText {
         case .fr: "Aucun ordinateur connecté"
         }
     }
-    /// native.agents.noMachinesSubtitle: Run Happy on a computer to connect it
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_noMachinesSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_agents_noMachinesSubtitle: String {
+        switch self {
         case .en: "Run Happy on a computer to connect it"
         case .ru: "Запустите Happy на компьютере, чтобы подключить его"
         case .pl: "Uruchom Happy na komputerze, aby go połączyć"
@@ -6824,10 +6699,8 @@ public extension AppText {
         case .fr: "Lancez Happy sur un ordinateur pour le connecter"
         }
     }
-    /// native.agents.defaults: Defaults
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_defaults: String {
-        switch languageCode {
+    @inline(never) var native_agents_defaults: String {
+        switch self {
         case .en: "Defaults"
         case .ru: "По умолчанию"
         case .pl: "Wartości domyślne"
@@ -6843,10 +6716,8 @@ public extension AppText {
         case .fr: "Valeurs par défaut"
         }
     }
-    /// native.agents.clearOverrides: Clear Overrides
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_clearOverrides: String {
-        switch languageCode {
+    @inline(never) var native_agents_clearOverrides: String {
+        switch self {
         case .en: "Clear Overrides"
         case .ru: "Сбросить переопределения"
         case .pl: "Wyczyść nadpisania"
@@ -6862,10 +6733,8 @@ public extension AppText {
         case .fr: "Effacer les remplacements"
         }
     }
-    /// native.agents.clearOverridesSubtitle: Return every agent to code defaults
-    /// - Note: app/(app)/settings/agents.tsx, which en.ts does not cover.
-    var native_agents_clearOverridesSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_agents_clearOverridesSubtitle: String {
+        switch self {
         case .en: "Return every agent to code defaults"
         case .ru: "Вернуть всем агентам значения по умолчанию из кода"
         case .pl: "Przywróć wszystkim agentom domyślne ustawienia z kodu"
@@ -6881,9 +6750,8 @@ public extension AppText {
         case .fr: "Rétablir les valeurs par défaut du code pour chaque agent"
         }
     }
-    /// native.agents.useCodeDefault: Use code default
-    var native_agents_useCodeDefault: String {
-        switch languageCode {
+    @inline(never) var native_agents_useCodeDefault: String {
+        switch self {
         case .en: "Use code default"
         case .ru: "Использовать значение из кода"
         case .pl: "Użyj domyślnej z kodu"
@@ -6899,9 +6767,8 @@ public extension AppText {
         case .fr: "Utiliser la valeur par défaut du code"
         }
     }
-    /// native.agents.customModel: Custom model…
-    var native_agents_customModel: String {
-        switch languageCode {
+    @inline(never) var native_agents_customModel: String {
+        switch self {
         case .en: "Custom model…"
         case .ru: "Своя модель…"
         case .pl: "Własny model…"
@@ -6917,9 +6784,8 @@ public extension AppText {
         case .fr: "Modèle personnalisé…"
         }
     }
-    /// native.agents.customModelSubtitle: Enter an exact model ID
-    var native_agents_customModelSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_agents_customModelSubtitle: String {
+        switch self {
         case .en: "Enter an exact model ID"
         case .ru: "Введите точный ID модели"
         case .pl: "Wpisz dokładny identyfikator modelu"
@@ -6935,9 +6801,8 @@ public extension AppText {
         case .fr: "Saisir un ID de modèle exact"
         }
     }
-    /// native.agents.customModelTitle: Custom Codex model
-    var native_agents_customModelTitle: String {
-        switch languageCode {
+    @inline(never) var native_agents_customModelTitle: String {
+        switch self {
         case .en: "Custom Codex model"
         case .ru: "Своя модель Codex"
         case .pl: "Własny model Codex"
@@ -6953,9 +6818,8 @@ public extension AppText {
         case .fr: "Modèle Codex personnalisé"
         }
     }
-    /// native.agents.customModelMessage: Enter an exact model ID. Availability depends on your Codex account or API configuration.
-    var native_agents_customModelMessage: String {
-        switch languageCode {
+    @inline(never) var native_agents_customModelMessage: String {
+        switch self {
         case .en: "Enter an exact model ID. Availability depends on your Codex account or API configuration."
         case .ru: "Введите точный ID модели. Доступность зависит от вашего аккаунта Codex или конфигурации API."
         case .pl: "Wpisz dokładny identyfikator modelu. Dostępność zależy od Twojego konta Codex lub konfiguracji API."
@@ -6971,9 +6835,8 @@ public extension AppText {
         case .fr: "Saisissez un ID de modèle exact. La disponibilité dépend de votre compte Codex ou de votre configuration d’API."
         }
     }
-    /// native.agents.customModelPlaceholder: model-id
-    var native_agents_customModelPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_agents_customModelPlaceholder: String {
+        switch self {
         case .en: "model-id"
         case .ru: "model-id"
         case .pl: "model-id"
@@ -6989,9 +6852,8 @@ public extension AppText {
         case .fr: "model-id"
         }
     }
-    /// native.accountDetails.otherDeviceOrStale: Other device or stale registration
-    var native_accountDetails_otherDeviceOrStale: String {
-        switch languageCode {
+    @inline(never) var native_accountDetails_otherDeviceOrStale: String {
+        switch self {
         case .en: "Other device or stale registration"
         case .ru: "Другое устройство или устаревшая регистрация"
         case .pl: "Inne urządzenie lub nieaktualna rejestracja"
@@ -7007,9 +6869,8 @@ public extension AppText {
         case .fr: "Autre appareil ou enregistrement obsolète"
         }
     }
-    /// native.agentDefaults.auto: Auto
-    var native_agentDefaults_auto: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_auto: String {
+        switch self {
         case .en: "Auto"
         case .ru: "Авто"
         case .pl: "Auto"
@@ -7025,9 +6886,8 @@ public extension AppText {
         case .fr: "Auto"
         }
     }
-    /// native.agentDefaults.asksWhenUnsure: asks when unsure
-    var native_agentDefaults_asksWhenUnsure: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_asksWhenUnsure: String {
+        switch self {
         case .en: "asks when unsure"
         case .ru: "решает сам, спрашивает при сомнении"
         case .pl: "pyta, gdy nie ma pewności"
@@ -7043,9 +6903,8 @@ public extension AppText {
         case .fr: "Demande en cas de doute"
         }
     }
-    /// native.agentDefaults.edits: Edits
-    var native_agentDefaults_edits: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_edits: String {
+        switch self {
         case .en: "Edits"
         case .ru: "Правки"
         case .pl: "Edycje"
@@ -7061,9 +6920,8 @@ public extension AppText {
         case .fr: "Modifications"
         }
     }
-    /// native.agentDefaults.plan: Plan
-    var native_agentDefaults_plan: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_plan: String {
+        switch self {
         case .en: "Plan"
         case .ru: "Планирование"
         case .pl: "Planowanie"
@@ -7079,9 +6937,8 @@ public extension AppText {
         case .fr: "Plan"
         }
     }
-    /// native.agentDefaults.planFirst: plan first
-    var native_agentDefaults_planFirst: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_planFirst: String {
+        switch self {
         case .en: "plan first"
         case .ru: "сначала план"
         case .pl: "najpierw plan"
@@ -7097,9 +6954,8 @@ public extension AppText {
         case .fr: "Planifie d’abord"
         }
     }
-    /// native.agentDefaults.default: Default
-    var native_agentDefaults_default: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_default: String {
+        switch self {
         case .en: "Default"
         case .ru: "По умолчанию"
         case .pl: "Domyślny"
@@ -7115,9 +6971,8 @@ public extension AppText {
         case .fr: "Par défaut"
         }
     }
-    /// native.agentDefaults.harnessSetting: harness setting
-    var native_agentDefaults_harnessSetting: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_harnessSetting: String {
+        switch self {
         case .en: "harness setting"
         case .ru: "настройка среды"
         case .pl: "ustawienie środowiska"
@@ -7133,9 +6988,8 @@ public extension AppText {
         case .fr: "Utilise les réglages du moteur"
         }
     }
-    /// native.agentDefaults.workspace: Workspace
-    var native_agentDefaults_workspace: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_workspace: String {
+        switch self {
         case .en: "Workspace"
         case .ru: "Рабочая папка"
         case .pl: "Obszar roboczy"
@@ -7151,9 +7005,8 @@ public extension AppText {
         case .fr: "Espace de travail"
         }
     }
-    /// native.agentDefaults.read: Read
-    var native_agentDefaults_read: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_read: String {
+        switch self {
         case .en: "Read"
         case .ru: "Чтение"
         case .pl: "Odczyt"
@@ -7169,9 +7022,8 @@ public extension AppText {
         case .fr: "Lecture"
         }
     }
-    /// native.agentDefaults.noWrites: no writes
-    var native_agentDefaults_noWrites: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_noWrites: String {
+        switch self {
         case .en: "no writes"
         case .ru: "без записи"
         case .pl: "bez zapisu"
@@ -7187,9 +7039,8 @@ public extension AppText {
         case .fr: "Ne peut pas écrire dans les fichiers"
         }
     }
-    /// native.agentDefaults.fullAccess: full access
-    var native_agentDefaults_fullAccess: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_fullAccess: String {
+        switch self {
         case .en: "full access"
         case .ru: "полный доступ"
         case .pl: "pełny dostęp"
@@ -7205,9 +7056,8 @@ public extension AppText {
         case .fr: "Accès complet"
         }
     }
-    /// native.agentDefaults.notApplied: not applied
-    var native_agentDefaults_notApplied: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_notApplied: String {
+        switch self {
         case .en: "not applied"
         case .ru: "не применяется"
         case .pl: "nie zastosowano"
@@ -7223,9 +7073,8 @@ public extension AppText {
         case .fr: "Ne s’applique pas"
         }
     }
-    /// native.agentDefaults.agySandbox: agy sandbox
-    var native_agentDefaults_agySandbox: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_agySandbox: String {
+        switch self {
         case .en: "agy sandbox"
         case .ru: "песочница agy"
         case .pl: "piaskownica agy"
@@ -7241,9 +7090,8 @@ public extension AppText {
         case .fr: "Environnement isolé d’agy"
         }
     }
-    /// native.agentDefaults.mostCapable: most capable
-    var native_agentDefaults_mostCapable: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_mostCapable: String {
+        switch self {
         case .en: "most capable"
         case .ru: "самая мощная"
         case .pl: "najbardziej zaawansowany"
@@ -7259,9 +7107,8 @@ public extension AppText {
         case .fr: "le plus performant"
         }
     }
-    /// native.agentDefaults.latestMostCapable: latest & most capable
-    var native_agentDefaults_latestMostCapable: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_latestMostCapable: String {
+        switch self {
         case .en: "latest & most capable"
         case .ru: "новейшая и самая мощная"
         case .pl: "najnowszy i najbardziej zaawansowany"
@@ -7277,9 +7124,8 @@ public extension AppText {
         case .fr: "le plus récent et le plus performant"
         }
     }
-    /// native.agentDefaults.defaultModel: Default model
-    var native_agentDefaults_defaultModel: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_defaultModel: String {
+        switch self {
         case .en: "Default model"
         case .ru: "Модель по умолчанию"
         case .pl: "Model domyślny"
@@ -7295,9 +7141,8 @@ public extension AppText {
         case .fr: "Modèle par défaut"
         }
     }
-    /// native.agentDefaults.customModel: custom model
-    var native_agentDefaults_customModel: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_customModel: String {
+        switch self {
         case .en: "custom model"
         case .ru: "своя модель"
         case .pl: "model niestandardowy"
@@ -7313,9 +7158,8 @@ public extension AppText {
         case .fr: "modèle personnalisé"
         }
     }
-    /// native.agentDefaults.savedModel: saved model
-    var native_agentDefaults_savedModel: String {
-        switch languageCode {
+    @inline(never) var native_agentDefaults_savedModel: String {
+        switch self {
         case .en: "saved model"
         case .ru: "сохранённая модель"
         case .pl: "zapisany model"
@@ -7331,9 +7175,8 @@ public extension AppText {
         case .fr: "modèle enregistré"
         }
     }
-    /// native.agentConnectionStorage.connecting: Connecting
-    var native_agentConnectionStorage_connecting: String {
-        switch languageCode {
+    @inline(never) var native_agentConnectionStorage_connecting: String {
+        switch self {
         case .en: "Connecting"
         case .ru: "Подключение"
         case .pl: "Łączenie"
@@ -7349,9 +7192,8 @@ public extension AppText {
         case .fr: "Connexion en cours"
         }
     }
-    /// native.agentConnectionStorage.connected: Connected
-    var native_agentConnectionStorage_connected: String {
-        switch languageCode {
+    @inline(never) var native_agentConnectionStorage_connected: String {
+        switch self {
         case .en: "Connected"
         case .ru: "Подключено"
         case .pl: "Połączono"
@@ -7367,9 +7209,8 @@ public extension AppText {
         case .fr: "Connecté"
         }
     }
-    /// native.agentConnectionStorage.reconnecting: Reconnecting
-    var native_agentConnectionStorage_reconnecting: String {
-        switch languageCode {
+    @inline(never) var native_agentConnectionStorage_reconnecting: String {
+        switch self {
         case .en: "Reconnecting"
         case .ru: "Переподключение"
         case .pl: "Ponowne łączenie"
@@ -7385,9 +7226,8 @@ public extension AppText {
         case .fr: "Reconnexion en cours"
         }
     }
-    /// native.agentConnectionStorage.paused: Paused
-    var native_agentConnectionStorage_paused: String {
-        switch languageCode {
+    @inline(never) var native_agentConnectionStorage_paused: String {
+        switch self {
         case .en: "Paused"
         case .ru: "На паузе"
         case .pl: "Wstrzymano"
@@ -7403,9 +7243,8 @@ public extension AppText {
         case .fr: "En pause"
         }
     }
-    /// native.agentConnectionStorage.pairAgain: Pair again
-    var native_agentConnectionStorage_pairAgain: String {
-        switch languageCode {
+    @inline(never) var native_agentConnectionStorage_pairAgain: String {
+        switch self {
         case .en: "Pair again"
         case .ru: "Подключить заново"
         case .pl: "Sparuj ponownie"

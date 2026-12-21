@@ -2,10 +2,63 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// updateBanner.nativeUpdateAvailable: App Update Available
-    var updateBanner_nativeUpdateAvailable: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var updateBanner_nativeUpdateAvailable: String { languageCode.updateBanner_nativeUpdateAvailable }
+    var updateBanner_pressToApply: String { languageCode.updateBanner_pressToApply }
+    var updateBanner_seeLatest: String { languageCode.updateBanner_seeLatest }
+    var updateBanner_tapToUpdateAppStore: String { languageCode.updateBanner_tapToUpdateAppStore }
+    var updateBanner_tapToUpdatePlayStore: String { languageCode.updateBanner_tapToUpdatePlayStore }
+    var updateBanner_updateAvailable: String { languageCode.updateBanner_updateAvailable }
+    var updateBanner_whatsNew: String { languageCode.updateBanner_whatsNew }
+    var usage_byModel: String { languageCode.usage_byModel }
+    var usage_cost: String { languageCode.usage_cost }
+    var usage_last30Days: String { languageCode.usage_last30Days }
+    var usage_last7Days: String { languageCode.usage_last7Days }
+    var usage_noData: String { languageCode.usage_noData }
+    var usage_today: String { languageCode.usage_today }
+    var usage_tokens: String { languageCode.usage_tokens }
+    var usage_totalCost: String { languageCode.usage_totalCost }
+    var usage_totalTokens: String { languageCode.usage_totalTokens }
+    var usage_usageOverTime: String { languageCode.usage_usageOverTime }
+    var native_upload_waiting: String { languageCode.native_upload_waiting }
+    var native_upload_failed: String { languageCode.native_upload_failed }
+    var native_upload_cancel: String { languageCode.native_upload_cancel }
+    var native_usage_title: String { languageCode.native_usage_title }
+    var native_usage_activity: String { languageCode.native_usage_activity }
+    var native_usage_otherAccounts: String { languageCode.native_usage_otherAccounts }
+    var native_usage_loading: String { languageCode.native_usage_loading }
+    var native_usage_emptyTitle: String { languageCode.native_usage_emptyTitle }
+    var native_usage_emptyBody: String { languageCode.native_usage_emptyBody }
+    var native_usage_noUsage: String { languageCode.native_usage_noUsage }
+    var native_usage_gridLabel: String { languageCode.native_usage_gridLabel }
+    var native_usage_byModel: String { languageCode.native_usage_byModel }
+    var native_usage_modelTotals: String { languageCode.native_usage_modelTotals }
+    var native_usage_modelTotals_2: String { languageCode.native_usage_modelTotals_2 }
+    var native_usage_modelTotals_3: String { languageCode.native_usage_modelTotals_3 }
+    var native_userProfile_people: String { languageCode.native_userProfile_people }
+    var native_userProfile_tasks: String { languageCode.native_userProfile_tasks }
+    var native_userProfile_activeTasks: String { languageCode.native_userProfile_activeTasks }
+    var native_userProfile_activeDays: String { languageCode.native_userProfile_activeDays }
+    var native_userProfile_lastActive: String { languageCode.native_userProfile_lastActive }
+    var native_userProfile_tokens: String { languageCode.native_userProfile_tokens }
+    var native_userProfile_teams: String { languageCode.native_userProfile_teams }
+    var native_userProfile_owner: String { languageCode.native_userProfile_owner }
+    var native_userProfile_member: String { languageCode.native_userProfile_member }
+    var native_userProfile_lastActivity: String { languageCode.native_userProfile_lastActivity }
+    var native_userProfile_untitledTask: String { languageCode.native_userProfile_untitledTask }
+    var native_userProfile_leftServer: String { languageCode.native_userProfile_leftServer }
+    var native_userProfile_notAllowed: String { languageCode.native_userProfile_notAllowed }
+    var native_userProfile_notFound: String { languageCode.native_userProfile_notFound }
+    var native_userProfile_failed: String { languageCode.native_userProfile_failed }
+    var native_userProfile_window_hour: String { languageCode.native_userProfile_window_hour }
+    var native_userProfile_window_day: String { languageCode.native_userProfile_window_day }
+    var native_userProfile_window_week: String { languageCode.native_userProfile_window_week }
+    var native_userProfile_window_month: String { languageCode.native_userProfile_window_month }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var updateBanner_nativeUpdateAvailable: String {
+        switch self {
         case .en: "App Update Available"
         case .ru: "Доступно обновление приложения"
         case .pl: "Dostępna aktualizacja aplikacji"
@@ -21,9 +74,8 @@ public extension AppText {
         case .fr: "Mise à jour de l’app disponible"
         }
     }
-    /// updateBanner.pressToApply: Press to apply the update
-    var updateBanner_pressToApply: String {
-        switch languageCode {
+    @inline(never) var updateBanner_pressToApply: String {
+        switch self {
         case .en: "Press to apply the update"
         case .ru: "Нажмите, чтобы применить обновление"
         case .pl: "Naciśnij, aby zastosować aktualizację"
@@ -39,9 +91,8 @@ public extension AppText {
         case .fr: "Appuyez pour appliquer la mise à jour"
         }
     }
-    /// updateBanner.seeLatest: See the latest updates and improvements
-    var updateBanner_seeLatest: String {
-        switch languageCode {
+    @inline(never) var updateBanner_seeLatest: String {
+        switch self {
         case .en: "See the latest updates and improvements"
         case .ru: "Посмотреть последние обновления и улучшения"
         case .pl: "Zobacz najnowsze aktualizacje i ulepszenia"
@@ -57,9 +108,8 @@ public extension AppText {
         case .fr: "Découvrir les dernières mises à jour et améliorations"
         }
     }
-    /// updateBanner.tapToUpdateAppStore: Tap to update in App Store
-    var updateBanner_tapToUpdateAppStore: String {
-        switch languageCode {
+    @inline(never) var updateBanner_tapToUpdateAppStore: String {
+        switch self {
         case .en: "Tap to update in App Store"
         case .ru: "Нажмите для обновления в App Store"
         case .pl: "Naciśnij, aby zaktualizować w App Store"
@@ -75,9 +125,8 @@ public extension AppText {
         case .fr: "Touchez pour mettre à jour dans l’App Store"
         }
     }
-    /// updateBanner.tapToUpdatePlayStore: Tap to update in Play Store
-    var updateBanner_tapToUpdatePlayStore: String {
-        switch languageCode {
+    @inline(never) var updateBanner_tapToUpdatePlayStore: String {
+        switch self {
         case .en: "Tap to update in Play Store"
         case .ru: "Нажмите для обновления в Play Store"
         case .pl: "Naciśnij, aby zaktualizować w Sklepie Play"
@@ -93,9 +142,8 @@ public extension AppText {
         case .fr: "Touchez pour mettre à jour dans le Play Store"
         }
     }
-    /// updateBanner.updateAvailable: Update available
-    var updateBanner_updateAvailable: String {
-        switch languageCode {
+    @inline(never) var updateBanner_updateAvailable: String {
+        switch self {
         case .en: "Update available"
         case .ru: "Доступно обновление"
         case .pl: "Dostępna aktualizacja"
@@ -111,9 +159,8 @@ public extension AppText {
         case .fr: "Mise à jour disponible"
         }
     }
-    /// updateBanner.whatsNew: What's new
-    var updateBanner_whatsNew: String {
-        switch languageCode {
+    @inline(never) var updateBanner_whatsNew: String {
+        switch self {
         case .en: "What's new"
         case .ru: "Что нового"
         case .pl: "Co nowego"
@@ -129,9 +176,8 @@ public extension AppText {
         case .fr: "Nouveautés"
         }
     }
-    /// usage.byModel: By Model
-    var usage_byModel: String {
-        switch languageCode {
+    @inline(never) var usage_byModel: String {
+        switch self {
         case .en: "By Model"
         case .ru: "По модели"
         case .pl: "Według modelu"
@@ -147,9 +193,8 @@ public extension AppText {
         case .fr: "Par modèle"
         }
     }
-    /// usage.cost: Cost
-    var usage_cost: String {
-        switch languageCode {
+    @inline(never) var usage_cost: String {
+        switch self {
         case .en: "Cost"
         case .ru: "Стоимость"
         case .pl: "Koszt"
@@ -165,9 +210,8 @@ public extension AppText {
         case .fr: "Coût"
         }
     }
-    /// usage.last30Days: Last 30 days
-    var usage_last30Days: String {
-        switch languageCode {
+    @inline(never) var usage_last30Days: String {
+        switch self {
         case .en: "Last 30 days"
         case .ru: "Последние 30 дней"
         case .pl: "Ostatnie 30 dni"
@@ -183,9 +227,8 @@ public extension AppText {
         case .fr: "30 derniers jours"
         }
     }
-    /// usage.last7Days: Last 7 days
-    var usage_last7Days: String {
-        switch languageCode {
+    @inline(never) var usage_last7Days: String {
+        switch self {
         case .en: "Last 7 days"
         case .ru: "Последние 7 дней"
         case .pl: "Ostatnie 7 dni"
@@ -201,9 +244,8 @@ public extension AppText {
         case .fr: "7 derniers jours"
         }
     }
-    /// usage.noData: No usage data available
-    var usage_noData: String {
-        switch languageCode {
+    @inline(never) var usage_noData: String {
+        switch self {
         case .en: "No usage data available"
         case .ru: "Данные об использовании недоступны"
         case .pl: "Brak danych o użyciu"
@@ -219,9 +261,8 @@ public extension AppText {
         case .fr: "Aucune donnée d’utilisation disponible"
         }
     }
-    /// usage.today: Today
-    var usage_today: String {
-        switch languageCode {
+    @inline(never) var usage_today: String {
+        switch self {
         case .en: "Today"
         case .ru: "Сегодня"
         case .pl: "Dzisiaj"
@@ -237,9 +278,8 @@ public extension AppText {
         case .fr: "Aujourd’hui"
         }
     }
-    /// usage.tokens: Tokens
-    var usage_tokens: String {
-        switch languageCode {
+    @inline(never) var usage_tokens: String {
+        switch self {
         case .en: "Tokens"
         case .ru: "Токены"
         case .pl: "Tokeny"
@@ -255,9 +295,8 @@ public extension AppText {
         case .fr: "Tokens"
         }
     }
-    /// usage.totalCost: Total Cost
-    var usage_totalCost: String {
-        switch languageCode {
+    @inline(never) var usage_totalCost: String {
+        switch self {
         case .en: "Total Cost"
         case .ru: "Общая стоимость"
         case .pl: "Całkowity koszt"
@@ -273,9 +312,8 @@ public extension AppText {
         case .fr: "Coût total"
         }
     }
-    /// usage.totalTokens: Total Tokens
-    var usage_totalTokens: String {
-        switch languageCode {
+    @inline(never) var usage_totalTokens: String {
+        switch self {
         case .en: "Total Tokens"
         case .ru: "Всего токенов"
         case .pl: "Łącznie tokenów"
@@ -291,9 +329,8 @@ public extension AppText {
         case .fr: "Total des tokens"
         }
     }
-    /// usage.usageOverTime: Usage over time
-    var usage_usageOverTime: String {
-        switch languageCode {
+    @inline(never) var usage_usageOverTime: String {
+        switch self {
         case .en: "Usage over time"
         case .ru: "Использование во времени"
         case .pl: "Użycie w czasie"
@@ -309,10 +346,8 @@ public extension AppText {
         case .fr: "Utilisation dans le temps"
         }
     }
-    /// native.upload.waiting: waiting to upload
-    /// - Note: (`Attachment.CancelSelectionAlert*`). The title's albums (`MediaGroupsContextMenuContent`). A sending picture's or video's ring, as VoiceOver reads it.
-    var native_upload_waiting: String {
-        switch languageCode {
+    @inline(never) var native_upload_waiting: String {
+        switch self {
         case .en: "waiting to upload"
         case .ru: "ожидает загрузки"
         case .pl: "oczekuje na wysłanie"
@@ -328,10 +363,8 @@ public extension AppText {
         case .fr: "en attente d’envoi"
         }
     }
-    /// native.upload.failed: not sent, double-tap to retry
-    /// - Note: (`Attachment.CancelSelectionAlert*`). The title's albums (`MediaGroupsContextMenuContent`). A sending picture's or video's ring, as VoiceOver reads it.
-    var native_upload_failed: String {
-        switch languageCode {
+    @inline(never) var native_upload_failed: String {
+        switch self {
         case .en: "not sent, double-tap to retry"
         case .ru: "не отправлено, дважды коснитесь, чтобы повторить"
         case .pl: "nie wysłano, stuknij dwukrotnie, aby ponowić"
@@ -347,10 +380,8 @@ public extension AppText {
         case .fr: "non envoyé, touchez deux fois pour réessayer"
         }
     }
-    /// native.upload.cancel: Remove from message
-    /// - Note: The title's albums (`MediaGroupsContextMenuContent`). A sending picture's or video's ring, as VoiceOver reads it.
-    var native_upload_cancel: String {
-        switch languageCode {
+    @inline(never) var native_upload_cancel: String {
+        switch self {
         case .en: "Remove from message"
         case .ru: "Убрать из сообщения"
         case .pl: "Usuń z wiadomości"
@@ -366,9 +397,8 @@ public extension AppText {
         case .fr: "Retirer du message"
         }
     }
-    /// native.usage.title: Usage
-    var native_usage_title: String {
-        switch languageCode {
+    @inline(never) var native_usage_title: String {
+        switch self {
         case .en: "Usage"
         case .ru: "Использование"
         case .pl: "Użycie"
@@ -384,9 +414,8 @@ public extension AppText {
         case .fr: "Utilisation"
         }
     }
-    /// native.usage.activity: Activity
-    var native_usage_activity: String {
-        switch languageCode {
+    @inline(never) var native_usage_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -402,10 +431,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.usage.otherAccounts: Other accounts
-    /// - Note: A service the server doesn't configure.
-    var native_usage_otherAccounts: String {
-        switch languageCode {
+    @inline(never) var native_usage_otherAccounts: String {
+        switch self {
         case .en: "Other accounts"
         case .ru: "Другие аккаунты"
         case .pl: "Inne konta"
@@ -421,10 +448,8 @@ public extension AppText {
         case .fr: "Autres comptes"
         }
     }
-    /// native.usage.loading: Loading usage…
-    /// - Note: A service the server doesn't configure.
-    var native_usage_loading: String {
-        switch languageCode {
+    @inline(never) var native_usage_loading: String {
+        switch self {
         case .en: "Loading usage…"
         case .ru: "Загрузка использования…"
         case .pl: "Wczytywanie użycia…"
@@ -440,10 +465,8 @@ public extension AppText {
         case .fr: "Chargement de l’utilisation…"
         }
     }
-    /// native.usage.emptyTitle: No usage yet
-    /// - Note: A service the server doesn't configure.
-    var native_usage_emptyTitle: String {
-        switch languageCode {
+    @inline(never) var native_usage_emptyTitle: String {
+        switch self {
         case .en: "No usage yet"
         case .ru: "Использования пока нет"
         case .pl: "Brak użycia"
@@ -459,10 +482,8 @@ public extension AppText {
         case .fr: "Aucune utilisation pour le moment"
         }
     }
-    /// native.usage.emptyBody: Once an account reports its plan or spends tokens, it appears here.
-    /// - Note: A service the server doesn't configure.
-    var native_usage_emptyBody: String {
-        switch languageCode {
+    @inline(never) var native_usage_emptyBody: String {
+        switch self {
         case .en: "Once an account reports its plan or spends tokens, it appears here."
         case .ru: "Как только аккаунт сообщит свой тариф или потратит токены, он появится здесь."
         case .pl: "Gdy konto zgłosi swój plan lub zużyje tokeny, pojawi się tutaj."
@@ -478,10 +499,8 @@ public extension AppText {
         case .fr: "Dès qu’un compte signale son offre ou consomme des tokens, il apparaît ici."
         }
     }
-    /// native.usage.noUsage: No usage
-    /// - Note: A service the server doesn't configure.
-    var native_usage_noUsage: String {
-        switch languageCode {
+    @inline(never) var native_usage_noUsage: String {
+        switch self {
         case .en: "No usage"
         case .ru: "Нет использования"
         case .pl: "Brak użycia"
@@ -497,10 +516,8 @@ public extension AppText {
         case .fr: "Aucune utilisation"
         }
     }
-    /// native.usage.gridLabel: Tokens used each day
-    /// - Note: A service the server doesn't configure.
-    var native_usage_gridLabel: String {
-        switch languageCode {
+    @inline(never) var native_usage_gridLabel: String {
+        switch self {
         case .en: "Tokens used each day"
         case .ru: "Токены, использованные за каждый день"
         case .pl: "Tokeny zużywane każdego dnia"
@@ -516,10 +533,8 @@ public extension AppText {
         case .fr: "Tokens utilisés chaque jour"
         }
     }
-    /// native.usage.byModel: Tokens by model
-    /// - Note: A service the server doesn't configure.
-    var native_usage_byModel: String {
-        switch languageCode {
+    @inline(never) var native_usage_byModel: String {
+        switch self {
         case .en: "Tokens by model"
         case .ru: "Токены по моделям"
         case .pl: "Tokeny według modelu"
@@ -535,10 +550,8 @@ public extension AppText {
         case .fr: "Tokens par modèle"
         }
     }
-    /// native.usage.modelTotals: day
-    /// - Note: The weekday column's three: Mon, Wed, Fri. "5.7M day · 37.4M week · 134.7M month", leaving out a window with nothing in it.
-    var native_usage_modelTotals: String {
-        switch languageCode {
+    @inline(never) var native_usage_modelTotals: String {
+        switch self {
         case .en: "day"
         case .ru: "день"
         case .pl: "dzień"
@@ -554,10 +567,8 @@ public extension AppText {
         case .fr: "jour"
         }
     }
-    /// native.usage.modelTotals_2: week
-    /// - Note: The weekday column's three: Mon, Wed, Fri. "5.7M day · 37.4M week · 134.7M month", leaving out a window with nothing in it.
-    var native_usage_modelTotals_2: String {
-        switch languageCode {
+    @inline(never) var native_usage_modelTotals_2: String {
+        switch self {
         case .en: "week"
         case .ru: "неделя"
         case .pl: "tydzień"
@@ -573,10 +584,8 @@ public extension AppText {
         case .fr: "semaine"
         }
     }
-    /// native.usage.modelTotals_3: month
-    /// - Note: The weekday column's three: Mon, Wed, Fri. "5.7M day · 37.4M week · 134.7M month", leaving out a window with nothing in it.
-    var native_usage_modelTotals_3: String {
-        switch languageCode {
+    @inline(never) var native_usage_modelTotals_3: String {
+        switch self {
         case .en: "month"
         case .ru: "месяц"
         case .pl: "miesiąc"
@@ -592,9 +601,8 @@ public extension AppText {
         case .fr: "mois"
         }
     }
-    /// native.userProfile.people: People
-    var native_userProfile_people: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_people: String {
+        switch self {
         case .en: "People"
         case .ru: "Люди"
         case .pl: "Osoby"
@@ -610,9 +618,8 @@ public extension AppText {
         case .fr: "Personnes"
         }
     }
-    /// native.userProfile.tasks: Tasks
-    var native_userProfile_tasks: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_tasks: String {
+        switch self {
         case .en: "Tasks"
         case .ru: "Задачи"
         case .pl: "Zadania"
@@ -628,9 +635,8 @@ public extension AppText {
         case .fr: "Tâches"
         }
     }
-    /// native.userProfile.activeTasks: Active tasks
-    var native_userProfile_activeTasks: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_activeTasks: String {
+        switch self {
         case .en: "Active tasks"
         case .ru: "Активные задачи"
         case .pl: "Aktywne zadania"
@@ -646,9 +652,8 @@ public extension AppText {
         case .fr: "Tâches actives"
         }
     }
-    /// native.userProfile.activeDays: Active days
-    var native_userProfile_activeDays: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_activeDays: String {
+        switch self {
         case .en: "Active days"
         case .ru: "Активные дни"
         case .pl: "Aktywne dni"
@@ -664,9 +669,8 @@ public extension AppText {
         case .fr: "Jours d’activité"
         }
     }
-    /// native.userProfile.lastActive: Last active
-    var native_userProfile_lastActive: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_lastActive: String {
+        switch self {
         case .en: "Last active"
         case .ru: "Последняя активность"
         case .pl: "Ostatnia aktywność"
@@ -682,9 +686,8 @@ public extension AppText {
         case .fr: "Dernière activité"
         }
     }
-    /// native.userProfile.tokens: Tokens
-    var native_userProfile_tokens: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_tokens: String {
+        switch self {
         case .en: "Tokens"
         case .ru: "Токены"
         case .pl: "Tokeny"
@@ -700,9 +703,8 @@ public extension AppText {
         case .fr: "Tokens"
         }
     }
-    /// native.userProfile.teams: Teams
-    var native_userProfile_teams: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_teams: String {
+        switch self {
         case .en: "Teams"
         case .ru: "Команды"
         case .pl: "Zespoły"
@@ -718,9 +720,8 @@ public extension AppText {
         case .fr: "Équipes"
         }
     }
-    /// native.userProfile.owner: Owner
-    var native_userProfile_owner: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_owner: String {
+        switch self {
         case .en: "Owner"
         case .ru: "Владелец"
         case .pl: "Właściciel"
@@ -736,9 +737,8 @@ public extension AppText {
         case .fr: "Propriétaire"
         }
     }
-    /// native.userProfile.member: Member
-    var native_userProfile_member: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_member: String {
+        switch self {
         case .en: "Member"
         case .ru: "Участник"
         case .pl: "Członek"
@@ -754,9 +754,8 @@ public extension AppText {
         case .fr: "Membre"
         }
     }
-    /// native.userProfile.lastActivity: Last activity
-    var native_userProfile_lastActivity: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_lastActivity: String {
+        switch self {
         case .en: "Last activity"
         case .ru: "Последняя активность"
         case .pl: "Ostatnia aktywność"
@@ -772,9 +771,8 @@ public extension AppText {
         case .fr: "Dernière activité"
         }
     }
-    /// native.userProfile.untitledTask: Untitled task
-    var native_userProfile_untitledTask: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_untitledTask: String {
+        switch self {
         case .en: "Untitled task"
         case .ru: "Задача без названия"
         case .pl: "Zadanie bez nazwy"
@@ -790,9 +788,8 @@ public extension AppText {
         case .fr: "Tâche sans titre"
         }
     }
-    /// native.userProfile.leftServer: Left the server
-    var native_userProfile_leftServer: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_leftServer: String {
+        switch self {
         case .en: "Left the server"
         case .ru: "Больше не на сервере"
         case .pl: "Opuszczono serwer"
@@ -808,9 +805,8 @@ public extension AppText {
         case .fr: "A quitté le serveur"
         }
     }
-    /// native.userProfile.notAllowed: You can't see profiles here
-    var native_userProfile_notAllowed: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_notAllowed: String {
+        switch self {
         case .en: "You can't see profiles here"
         case .ru: "Здесь нельзя смотреть профили"
         case .pl: "Nie możesz tu wyświetlać profili"
@@ -826,9 +822,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas voir les profils ici"
         }
     }
-    /// native.userProfile.notFound: Not on this server
-    var native_userProfile_notFound: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_notFound: String {
+        switch self {
         case .en: "Not on this server"
         case .ru: "Нет на этом сервере"
         case .pl: "Nie ma na tym serwerze"
@@ -844,9 +839,8 @@ public extension AppText {
         case .fr: "Ne fait pas partie de ce serveur"
         }
     }
-    /// native.userProfile.failed: Couldn't load this profile
-    var native_userProfile_failed: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_failed: String {
+        switch self {
         case .en: "Couldn't load this profile"
         case .ru: "Не удалось загрузить этот профиль"
         case .pl: "Nie udało się wczytać tego profilu"
@@ -862,10 +856,8 @@ public extension AppText {
         case .fr: "Impossible de charger ce profil"
         }
     }
-    /// native.userProfile.window.hour: Past hour
-    /// - Note: "14 of 30". The window a token total counts over.
-    var native_userProfile_window_hour: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_window_hour: String {
+        switch self {
         case .en: "Past hour"
         case .ru: "Последний час"
         case .pl: "Ostatnia godzina"
@@ -881,10 +873,8 @@ public extension AppText {
         case .fr: "Dernière heure"
         }
     }
-    /// native.userProfile.window.day: Past day
-    /// - Note: "14 of 30". The window a token total counts over.
-    var native_userProfile_window_day: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_window_day: String {
+        switch self {
         case .en: "Past day"
         case .ru: "Последние сутки"
         case .pl: "Ostatnia doba"
@@ -900,10 +890,8 @@ public extension AppText {
         case .fr: "Dernier jour"
         }
     }
-    /// native.userProfile.window.week: Past week
-    /// - Note: "14 of 30". The window a token total counts over.
-    var native_userProfile_window_week: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_window_week: String {
+        switch self {
         case .en: "Past week"
         case .ru: "Последняя неделя"
         case .pl: "Ostatni tydzień"
@@ -919,10 +907,8 @@ public extension AppText {
         case .fr: "Dernière semaine"
         }
     }
-    /// native.userProfile.window.month: Past month
-    /// - Note: "14 of 30". The window a token total counts over.
-    var native_userProfile_window_month: String {
-        switch languageCode {
+    @inline(never) var native_userProfile_window_month: String {
+        switch self {
         case .en: "Past month"
         case .ru: "Последний месяц"
         case .pl: "Ostatni miesiąc"

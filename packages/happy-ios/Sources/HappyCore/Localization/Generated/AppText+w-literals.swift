@@ -2,10 +2,35 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// welcome.createAccount: Create account
-    var welcome_createAccount: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var welcome_createAccount: String { languageCode.welcome_createAccount }
+    var welcome_linkOrRestoreAccount: String { languageCode.welcome_linkOrRestoreAccount }
+    var welcome_loginWithMobileApp: String { languageCode.welcome_loginWithMobileApp }
+    var welcome_subtitle: String { languageCode.welcome_subtitle }
+    var welcome_title: String { languageCode.welcome_title }
+    var native_workspaceChanges_changes: String { languageCode.native_workspaceChanges_changes }
+    var native_workspaceChanges_noRepository: String { languageCode.native_workspaceChanges_noRepository }
+    var native_worktrees_notAGitRepository: String { languageCode.native_worktrees_notAGitRepository }
+    var native_worktrees_failedToConnectTo: String { languageCode.native_worktrees_failedToConnectTo }
+    var native_worktrees_failedToCreateWorktree: String { languageCode.native_worktrees_failedToCreateWorktree }
+    var native_workspaceChanges_thisFileIsToo: String { languageCode.native_workspaceChanges_thisFileIsToo }
+    var native_widgets_title: String { languageCode.native_widgets_title }
+    var native_widgets_create: String { languageCode.native_widgets_create }
+    var native_widgets_addToSidebar: String { languageCode.native_widgets_addToSidebar }
+    var native_widgets_removeFromSidebar: String { languageCode.native_widgets_removeFromSidebar }
+    var native_widgets_delete: String { languageCode.native_widgets_delete }
+    var native_widgets_deleteWidget: String { languageCode.native_widgets_deleteWidget }
+    var native_widgets_deleteBody: String { languageCode.native_widgets_deleteBody }
+    var native_widgets_deleteFailed: String { languageCode.native_widgets_deleteFailed }
+    var native_widgets_loading: String { languageCode.native_widgets_loading }
+    var native_widgets_removed: String { languageCode.native_widgets_removed }
+    var native_widgets_open: String { languageCode.native_widgets_open }
+    var native_widgets_ask: String { languageCode.native_widgets_ask }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var welcome_createAccount: String {
+        switch self {
         case .en: "Create account"
         case .ru: "Создать аккаунт"
         case .pl: "Utwórz konto"
@@ -21,9 +46,8 @@ public extension AppText {
         case .fr: "Créer un compte"
         }
     }
-    /// welcome.linkOrRestoreAccount: Link or restore account
-    var welcome_linkOrRestoreAccount: String {
-        switch languageCode {
+    @inline(never) var welcome_linkOrRestoreAccount: String {
+        switch self {
         case .en: "Link or restore account"
         case .ru: "Связать или восстановить аккаунт"
         case .pl: "Połącz lub przywróć konto"
@@ -39,9 +63,8 @@ public extension AppText {
         case .fr: "Associer ou restaurer un compte"
         }
     }
-    /// welcome.loginWithMobileApp: Login with mobile app
-    var welcome_loginWithMobileApp: String {
-        switch languageCode {
+    @inline(never) var welcome_loginWithMobileApp: String {
+        switch self {
         case .en: "Login with mobile app"
         case .ru: "Войти через мобильное приложение"
         case .pl: "Zaloguj się przez aplikację mobilną"
@@ -57,9 +80,8 @@ public extension AppText {
         case .fr: "Se connecter avec l’app mobile"
         }
     }
-    /// welcome.subtitle: End-to-end encrypted and your account is stored only on your device.
-    var welcome_subtitle: String {
-        switch languageCode {
+    @inline(never) var welcome_subtitle: String {
+        switch self {
         case .en: "End-to-end encrypted and your account is stored only on your device."
         case .ru: "Сквозное шифрование, аккаунт хранится только на вашем устройстве."
         case .pl: "Szyfrowanie end-to-end, a Twoje konto jest przechowywane tylko na Twoim urządzeniu."
@@ -75,9 +97,8 @@ public extension AppText {
         case .fr: "Chiffré de bout en bout, votre compte est stocké uniquement sur votre appareil."
         }
     }
-    /// welcome.title: Codex and Claude Code mobile client
-    var welcome_title: String {
-        switch languageCode {
+    @inline(never) var welcome_title: String {
+        switch self {
         case .en: "Codex and Claude Code mobile client"
         case .ru: "Мобильный клиент Codex и Claude Code"
         case .pl: "Mobilny klient Codex i Claude Code"
@@ -93,10 +114,8 @@ public extension AppText {
         case .fr: "Client mobile pour Codex et Claude Code"
         }
     }
-    /// native.workspaceChanges.changes: Changes
-    /// - Note: "high" → "High".
-    var native_workspaceChanges_changes: String {
-        switch languageCode {
+    @inline(never) var native_workspaceChanges_changes: String {
+        switch self {
         case .en: "Changes"
         case .ru: "Изменения"
         case .pl: "Zmiany"
@@ -112,10 +131,8 @@ public extension AppText {
         case .fr: "Modifications"
         }
     }
-    /// native.workspaceChanges.noRepository: This workspace is not a Git repository.
-    /// - Note: "high" → "High".
-    var native_workspaceChanges_noRepository: String {
-        switch languageCode {
+    @inline(never) var native_workspaceChanges_noRepository: String {
+        switch self {
         case .en: "This workspace is not a Git repository."
         case .ru: "Эта рабочая папка — не репозиторий Git."
         case .pl: "Ten obszar roboczy nie jest repozytorium Git."
@@ -131,9 +148,8 @@ public extension AppText {
         case .fr: "Cet espace de travail n’est pas un dépôt Git."
         }
     }
-    /// native.worktrees.notAGitRepository: Not a Git repository
-    var native_worktrees_notAGitRepository: String {
-        switch languageCode {
+    @inline(never) var native_worktrees_notAGitRepository: String {
+        switch self {
         case .en: "Not a Git repository"
         case .ru: "Это не репозиторий Git"
         case .pl: "To nie jest repozytorium Git"
@@ -149,9 +165,8 @@ public extension AppText {
         case .fr: "Ce n’est pas un dépôt Git"
         }
     }
-    /// native.worktrees.failedToConnectTo: Failed to connect to machine
-    var native_worktrees_failedToConnectTo: String {
-        switch languageCode {
+    @inline(never) var native_worktrees_failedToConnectTo: String {
+        switch self {
         case .en: "Failed to connect to machine"
         case .ru: "Не удалось подключиться к машине"
         case .pl: "Nie udało się połączyć z maszyną"
@@ -167,9 +182,8 @@ public extension AppText {
         case .fr: "Échec de la connexion à l’ordinateur"
         }
     }
-    /// native.worktrees.failedToCreateWorktree: Failed to create worktree
-    var native_worktrees_failedToCreateWorktree: String {
-        switch languageCode {
+    @inline(never) var native_worktrees_failedToCreateWorktree: String {
+        switch self {
         case .en: "Failed to create worktree"
         case .ru: "Не удалось создать worktree"
         case .pl: "Nie udało się utworzyć worktree"
@@ -185,9 +199,8 @@ public extension AppText {
         case .fr: "Échec de la création du worktree"
         }
     }
-    /// native.workspaceChanges.thisFileIsToo: This file is too large to preview on the phone.
-    var native_workspaceChanges_thisFileIsToo: String {
-        switch languageCode {
+    @inline(never) var native_workspaceChanges_thisFileIsToo: String {
+        switch self {
         case .en: "This file is too large to preview on the phone."
         case .ru: "Этот файл слишком большой для предпросмотра на телефоне."
         case .pl: "Ten plik jest zbyt duży, aby wyświetlić go w podglądzie na telefonie."
@@ -203,10 +216,8 @@ public extension AppText {
         case .fr: "Ce fichier est trop volumineux pour être prévisualisé sur le téléphone."
         }
     }
-    /// native.widgets.title: Widgets
-    /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
-    var native_widgets_title: String {
-        switch languageCode {
+    @inline(never) var native_widgets_title: String {
+        switch self {
         case .en: "Widgets"
         case .ru: "Виджеты"
         case .pl: "Widgets"
@@ -222,10 +233,8 @@ public extension AppText {
         case .fr: "Widgets"
         }
     }
-    /// native.widgets.create: Create a widget
-    /// - Note: Button.
-    var native_widgets_create: String {
-        switch languageCode {
+    @inline(never) var native_widgets_create: String {
+        switch self {
         case .en: "Create a widget"
         case .ru: "Создать виджет"
         case .pl: "Utwórz widżet"
@@ -241,10 +250,8 @@ public extension AppText {
         case .fr: "Créer un widget"
         }
     }
-    /// native.widgets.addToSidebar: Add to sidebar
-    /// - Note: Menu item on a widget.
-    var native_widgets_addToSidebar: String {
-        switch languageCode {
+    @inline(never) var native_widgets_addToSidebar: String {
+        switch self {
         case .en: "Add to sidebar"
         case .ru: "Добавить на боковую панель"
         case .pl: "Dodaj do paska bocznego"
@@ -260,10 +267,8 @@ public extension AppText {
         case .fr: "Ajouter à la barre latérale"
         }
     }
-    /// native.widgets.removeFromSidebar: Remove from sidebar
-    /// - Note: Menu item on a widget.
-    var native_widgets_removeFromSidebar: String {
-        switch languageCode {
+    @inline(never) var native_widgets_removeFromSidebar: String {
+        switch self {
         case .en: "Remove from sidebar"
         case .ru: "Убрать с боковой панели"
         case .pl: "Usuń z paska bocznego"
@@ -279,10 +284,8 @@ public extension AppText {
         case .fr: "Retirer de la barre latérale"
         }
     }
-    /// native.widgets.delete: Delete
-    /// - Note: Confirmation button.
-    var native_widgets_delete: String {
-        switch languageCode {
+    @inline(never) var native_widgets_delete: String {
+        switch self {
         case .en: "Delete"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -298,10 +301,8 @@ public extension AppText {
         case .fr: "Supprimer"
         }
     }
-    /// native.widgets.deleteWidget: Delete widget
-    /// - Note: Menu item.
-    var native_widgets_deleteWidget: String {
-        switch languageCode {
+    @inline(never) var native_widgets_deleteWidget: String {
+        switch self {
         case .en: "Delete widget"
         case .ru: "Удалить виджет"
         case .pl: "Usuń widżet"
@@ -317,10 +318,8 @@ public extension AppText {
         case .fr: "Supprimer le widget"
         }
     }
-    /// native.widgets.deleteBody: It goes for everyone on the server, from every sidebar too.
-    /// - Note: Confirmation body: deleting a widget removes it for every member.
-    var native_widgets_deleteBody: String {
-        switch languageCode {
+    @inline(never) var native_widgets_deleteBody: String {
+        switch self {
         case .en: "It goes for everyone on the server, from every sidebar too."
         case .ru: "Он исчезнет у всех на сервере, в том числе со всех боковых панелей."
         case .pl: "Zniknie dla wszystkich na serwerze, także z każdego paska bocznego."
@@ -336,10 +335,8 @@ public extension AppText {
         case .fr: "Il sera supprimé pour tous les membres du serveur, y compris de chaque barre latérale."
         }
     }
-    /// native.widgets.deleteFailed: Couldn't delete the widget
-    /// - Note: Error notice.
-    var native_widgets_deleteFailed: String {
-        switch languageCode {
+    @inline(never) var native_widgets_deleteFailed: String {
+        switch self {
         case .en: "Couldn't delete the widget"
         case .ru: "Не удалось удалить виджет"
         case .pl: "Nie udało się usunąć widżetu"
@@ -355,10 +352,8 @@ public extension AppText {
         case .fr: "Impossible de supprimer le widget"
         }
     }
-    /// native.widgets.loading: Loading widget…
-    /// - Note: Placeholder while a widget loads.
-    var native_widgets_loading: String {
-        switch languageCode {
+    @inline(never) var native_widgets_loading: String {
+        switch self {
         case .en: "Loading widget…"
         case .ru: "Загрузка виджета…"
         case .pl: "Wczytywanie widżetu…"
@@ -374,10 +369,8 @@ public extension AppText {
         case .fr: "Chargement du widget…"
         }
     }
-    /// native.widgets.removed: Widget removed
-    /// - Note: A widget card in a chat or sidebar whose widget was deleted.
-    var native_widgets_removed: String {
-        switch languageCode {
+    @inline(never) var native_widgets_removed: String {
+        switch self {
         case .en: "Widget removed"
         case .ru: "Виджет удалён"
         case .pl: "Widżet usunięty"
@@ -393,10 +386,8 @@ public extension AppText {
         case .fr: "Widget supprimé"
         }
     }
-    /// native.widgets.open: Open in Widgets
-    /// - Note: Button on a widget card in a chat: open it on the Widgets page.
-    var native_widgets_open: String {
-        switch languageCode {
+    @inline(never) var native_widgets_open: String {
+        switch self {
         case .en: "Open in Widgets"
         case .ru: "Открыть в разделе «Виджеты»"
         case .pl: "Otwórz w Widgets"
@@ -412,10 +403,8 @@ public extension AppText {
         case .fr: "Ouvrir dans Widgets"
         }
     }
-    /// native.widgets.ask: Create a widget that shows
-    /// - Note: Composer prefix for the person to finish (what the widget should show). Keep the trailing space.
-    var native_widgets_ask: String {
-        switch languageCode {
+    @inline(never) var native_widgets_ask: String {
+        switch self {
         case .en: "Create a widget that shows "
         case .ru: "Создай виджет, который показывает "
         case .pl: "Utwórz widżet, który pokazuje "

@@ -4,8 +4,8 @@
 // app's own words (packages/happy-ios/Localization).
 //
 // Every language becomes a struct conforming to `AppText`. Plain strings
-// switch exhaustively on the language. Parameterized keys are protocol
-// requirements, and each language's `Plural` function requires every form
+// switch exhaustively on the language. Every key is a protocol requirement,
+// and each language's `Plural` function requires every form
 // its CLDR rules need. Check these here too, with the key, and check for
 // placeholders a translation adds or leaves out.
 //
@@ -330,10 +330,11 @@ ${languages.map(code => `        case ${languageCase(code)} = ${JSON.stringify(c
     }
 }
 
-/// Each language implements the parameterized messages. Plain strings are
-/// shared getters on this protocol with one case per language.
+/// Every key is a requirement so custom catalogs supply their own words
+/// even when accessed through a generic, an existential or a key path.
 public protocol AppText: Sendable {
-    var languageCode: AppLanguage.Code { get }
+    /// The language code, from \`AppLanguage.supported\`.
+    var language: String { get }
 `;
     for (const key of keys) {
         const entry = entries.get(key);
@@ -342,27 +343,42 @@ public protocol AppText: Sendable {
         let doc = `    /// ${key}: ${docLine(shown)}`.trimEnd() + '\n';
         if (entry.source === 'own' && typeof english === 'object' && english.note) doc += `    /// - Note: ${docLine(english.note)}`.trimEnd() + '\n';
         const sig = signature(key, entry);
+        protocol += `${doc}    ${sig}${sig.startsWith('var') ? ' { get }' : ''}\n`;
         if (sig.startsWith('func')) {
             methods.push(key);
-            protocol += `${doc}    ${sig}\n`;
             continue;
         }
 
-        // One getter per key avoids a getter and protocol witness per
-        // language. Group by initial so unrelated edits stay in other files.
-        const initial = key.replace(/^native\./, '')[0].toUpperCase();
+        // Group by initial to keep edits local and interleave the files
+        // with the language structs in Swift's alphabetical compile batches.
+        const initial = key.replace(/^native\./, '')[0].toLowerCase();
+        if (!literals.has(initial)) literals.set(initial, { getters: '', switches: '' });
+        const group = literals.get(initial);
+        group.getters += `    ${sig} { languageCode.${member(key)} }\n`;
+
+        // Keep the switch on the concrete enum and out of line. Otherwise
+        // -O specializes it again for each of the 13 language witnesses.
         const cases = languages.map(code => `        case .${languageCase(code)}: ${body(code, key, entry)}`).join('\n');
-        const getter = `${doc}    ${sig} {\n        switch languageCode {\n${cases}\n        }\n    }\n`;
-        literals.set(initial, (literals.get(initial) ?? '') + getter);
+        group.switches += `    @inline(never) ${sig} {\n        switch self {\n${cases}\n        }\n    }\n`;
     }
-    for (const [initial, getters] of literals) {
-        files.set(`AppText+Literals${initial}.swift`, `${header}\npublic extension AppText {\n${getters}}\n`);
+    for (const [initial, { getters, switches }] of literals) {
+        files.set(`AppText+${initial}-literals.swift`, `${header}
+public extension GeneratedAppText {
+${getters}}
+
+private extension AppLanguage.Code {
+${switches}}
+`);
     }
     protocol += `}
 
-extension AppText {
-    /// The language code, from \`AppLanguage.supported\`.
-    public var language: String { languageCode.rawValue }
+/// Only the generated catalogs share the exhaustive language switches.
+public protocol GeneratedAppText: AppText {
+    var languageCode: AppLanguage.Code { get }
+}
+
+public extension GeneratedAppText {
+    var language: String { languageCode.rawValue }
 }
 
 extension AppText where Self == EnglishText {
@@ -426,7 +442,7 @@ ${languages.filter(code => code !== 'en').map(code => `    case ${JSON.stringify
 
     for (const code of languages) {
         let swift = `${header}
-public struct ${info[code].type}: AppText {
+public struct ${info[code].type}: GeneratedAppText {
     public init() {}
     public var languageCode: AppLanguage.Code { .${languageCase(code)} }
 }

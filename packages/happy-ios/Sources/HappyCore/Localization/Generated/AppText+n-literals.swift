@@ -2,10 +2,123 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// navigation.connectTerminal: Connect Terminal
-    var navigation_connectTerminal: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var navigation_connectTerminal: String { languageCode.navigation_connectTerminal }
+    var navigation_friends: String { languageCode.navigation_friends }
+    var navigation_linkNewDevice: String { languageCode.navigation_linkNewDevice }
+    var navigation_restoreWithSecretKey: String { languageCode.navigation_restoreWithSecretKey }
+    var navigation_whatsNew: String { languageCode.navigation_whatsNew }
+    var newSession_machineOffline: String { languageCode.newSession_machineOffline }
+    var newSession_switchMachinesHint: String { languageCode.newSession_switchMachinesHint }
+    var newSession_title: String { languageCode.newSession_title }
+    var newWork_bot: String { languageCode.newWork_bot }
+    var newWork_botNote: String { languageCode.newWork_botNote }
+    var newWork_name: String { languageCode.newWork_name }
+    var newWork_task: String { languageCode.newWork_task }
+    var newWork_taskNote: String { languageCode.newWork_taskNote }
+    var native_newSession_startNewSession: String { languageCode.native_newSession_startNewSession }
+    var native_newSession_happyAgentOffline: String { languageCode.native_newSession_happyAgentOffline }
+    var native_newSession_searchMachines: String { languageCode.native_newSession_searchMachines }
+    var native_newSession_searchWorktrees: String { languageCode.native_newSession_searchWorktrees }
+    var native_newSession_searchWorkspaces: String { languageCode.native_newSession_searchWorkspaces }
+    var native_newSession_searchAgents: String { languageCode.native_newSession_searchAgents }
+    var native_newSession_noResults: String { languageCode.native_newSession_noResults }
+    var native_newSession_pathPlaceholder: String { languageCode.native_newSession_pathPlaceholder }
+    var native_newSession_usingCustomPath: String { languageCode.native_newSession_usingCustomPath }
+    var native_newSession_recent: String { languageCode.native_newSession_recent }
+    var native_newSession_noRecentProjects: String { languageCode.native_newSession_noRecentProjects }
+    var native_newSession_voiceInput: String { languageCode.native_newSession_voiceInput }
+    var native_newSessions_startOn: String { languageCode.native_newSessions_startOn }
+    var native_newSessions_defaultModel: String { languageCode.native_newSessions_defaultModel }
+    var native_newSessions_defaultEffort: String { languageCode.native_newSessions_defaultEffort }
+    var native_newSessions_defaultAccess: String { languageCode.native_newSessions_defaultAccess }
+    var native_newSessions_reading: String { languageCode.native_newSessions_reading }
+    var native_newSessions_start_lastSession: String { languageCode.native_newSessions_start_lastSession }
+    var native_newSessions_start_defaultModel: String { languageCode.native_newSessions_start_defaultModel }
+    var native_newSessions_startFooter_lastSession: String { languageCode.native_newSessions_startFooter_lastSession }
+    var native_newSessions_startFooter_defaultModel: String { languageCode.native_newSessions_startFooter_defaultModel }
+    var native_newSessions_modelFooter_lastSession: String { languageCode.native_newSessions_modelFooter_lastSession }
+    var native_newSessions_modelFooter_defaultModel: String { languageCode.native_newSessions_modelFooter_defaultModel }
+    var native_newSessions_accessFooter: String { languageCode.native_newSessions_accessFooter }
+    var native_newSessionChoices_project: String { languageCode.native_newSessionChoices_project }
+    var native_newSessionChoices_noWorktree: String { languageCode.native_newSessionChoices_noWorktree }
+    var native_newSessionChoices_createNewWorkspace: String { languageCode.native_newSessionChoices_createNewWorkspace }
+    var native_newSessionChoices_createNewWorktree: String { languageCode.native_newSessionChoices_createNewWorktree }
+    var native_newSessionChoices_main: String { languageCode.native_newSessionChoices_main }
+    var native_newSessionChoices_nameYourBot: String { languageCode.native_newSessionChoices_nameYourBot }
+    var native_newSessionChoices_askClaudeCode: String { languageCode.native_newSessionChoices_askClaudeCode }
+    var native_newSessionChoices_askCodex: String { languageCode.native_newSessionChoices_askCodex }
+    var native_newSessionChoices_pleaseSelectAMachine: String { languageCode.native_newSessionChoices_pleaseSelectAMachine }
+    var native_newSessionChoices_thisSessionsComputerIs: String { languageCode.native_newSessionChoices_thisSessionsComputerIs }
+    var native_newSessionChoices_happyAgentIsNot: String { languageCode.native_newSessionChoices_happyAgentIsNot }
+    var native_newSessionChoices_happyCliIsNot: String { languageCode.native_newSessionChoices_happyCliIsNot }
+    var native_newSessionChoices_machineIsOffline: String { languageCode.native_newSessionChoices_machineIsOffline }
+    var native_newSessionChoices_happyCliIsOffline: String { languageCode.native_newSessionChoices_happyCliIsOffline }
+    var native_newSessionChoices_thisMachineCannotStart: String { languageCode.native_newSessionChoices_thisMachineCannotStart }
+    var native_newSessionChoices_happyAgentOnThis: String { languageCode.native_newSessionChoices_happyAgentOnThis }
+    var native_newSessionChoices_happyAgentOnThis_2: String { languageCode.native_newSessionChoices_happyAgentOnThis_2 }
+    var native_newSessionChoices_theSelectedAgentConfiguration: String { languageCode.native_newSessionChoices_theSelectedAgentConfiguration }
+    var native_newSessionChoices_onlyHappyAgentKnows: String { languageCode.native_newSessionChoices_onlyHappyAgentKnows }
+    var native_newSessionChoices_theSelectedWorkspaceIs: String { languageCode.native_newSessionChoices_theSelectedWorkspaceIs }
+    var native_newSessionScreenModel_selectMachine: String { languageCode.native_newSessionScreenModel_selectMachine }
+    var native_newSessionScreenModel_project: String { languageCode.native_newSessionScreenModel_project }
+    var native_newSessionScreenModel_createNew: String { languageCode.native_newSessionScreenModel_createNew }
+    var native_newSessionScreenModel_newWorktree: String { languageCode.native_newSessionScreenModel_newWorktree }
+    var native_newSessionScreenModel_main: String { languageCode.native_newSessionScreenModel_main }
+    var native_newSessionScreenModel_noWorktree: String { languageCode.native_newSessionScreenModel_noWorktree }
+    var native_newSessionScreenModel_askCodex: String { languageCode.native_newSessionScreenModel_askCodex }
+    var native_newSessionDraft_giveTheBotA: String { languageCode.native_newSessionDraft_giveTheBotA }
+    var native_newSessionDraft_aBotsNameCannot: String { languageCode.native_newSessionDraft_aBotsNameCannot }
+    var native_newSessionSupport_creatingWorkspace: String { languageCode.native_newSessionSupport_creatingWorkspace }
+    var native_newSessionSupport_creatingWorktree: String { languageCode.native_newSessionSupport_creatingWorktree }
+    var native_newSessionSupport_creatingBot: String { languageCode.native_newSessionSupport_creatingBot }
+    var native_newSessionSupport_creatingTask: String { languageCode.native_newSessionSupport_creatingTask }
+    var native_newSessionSupport_openingBot: String { languageCode.native_newSessionSupport_openingBot }
+    var native_newSessionSupport_openingTask: String { languageCode.native_newSessionSupport_openingTask }
+    var native_newSessionSupport_openingSession: String { languageCode.native_newSessionSupport_openingSession }
+    var native_networkPath_noNetwork: String { languageCode.native_networkPath_noNetwork }
+    var native_networkPath_lowDataMode: String { languageCode.native_networkPath_lowDataMode }
+    var native_nativeSessionModel_selectASignedIn: String { languageCode.native_nativeSessionModel_selectASignedIn }
+    var native_newTab_start: String { languageCode.native_newTab_start }
+    var native_newTab_thread: String { languageCode.native_newTab_thread }
+    var native_newTab_channel: String { languageCode.native_newTab_channel }
+    var native_newTab_dm: String { languageCode.native_newTab_dm }
+    var native_newTab_goTo: String { languageCode.native_newTab_goTo }
+    var native_newTab_spaces: String { languageCode.native_newTab_spaces }
+    var native_newTab_plugins: String { languageCode.native_newTab_plugins }
+    var native_newTab_automations: String { languageCode.native_newTab_automations }
+    var native_newTab_threadDetail: String { languageCode.native_newTab_threadDetail }
+    var native_newTab_channelDetail: String { languageCode.native_newTab_channelDetail }
+    var native_newTab_dmDetail: String { languageCode.native_newTab_dmDetail }
+    var native_newTab_spacesDetail: String { languageCode.native_newTab_spacesDetail }
+    var native_newTab_pluginsDetail: String { languageCode.native_newTab_pluginsDetail }
+    var native_newTab_automationsDetail: String { languageCode.native_newTab_automationsDetail }
+    var native_newTab_widgetsDetail: String { languageCode.native_newTab_widgetsDetail }
+    var native_newTab_artifactsDetail: String { languageCode.native_newTab_artifactsDetail }
+    var native_newTab_activityDetail: String { languageCode.native_newTab_activityDetail }
+    var native_newTab_findChannel: String { languageCode.native_newTab_findChannel }
+    var native_newTab_newChannel: String { languageCode.native_newTab_newChannel }
+    var native_newTab_findPerson: String { languageCode.native_newTab_findPerson }
+    var native_newTab_newGroupDM: String { languageCode.native_newTab_newGroupDM }
+    var native_newTab_recent: String { languageCode.native_newTab_recent }
+    var native_newTab_people: String { languageCode.native_newTab_people }
+    var native_newTab_inLabel: String { languageCode.native_newTab_inLabel }
+    var native_newTab_toLabel: String { languageCode.native_newTab_toLabel }
+    var native_newTab_createAndSend: String { languageCode.native_newTab_createAndSend }
+    var native_newTab_send: String { languageCode.native_newTab_send }
+    var native_newTab_pickChannel: String { languageCode.native_newTab_pickChannel }
+    var native_newTab_pickPeople: String { languageCode.native_newTab_pickPeople }
+    var native_newTab_notAvailable: String { languageCode.native_newTab_notAvailable }
+    var native_newTab_picturesInThreads: String { languageCode.native_newTab_picturesInThreads }
+    var native_newTab_sendFailed: String { languageCode.native_newTab_sendFailed }
+    var native_newTab_handbookDetail: String { languageCode.native_newTab_handbookDetail }
+    var native_newTab_memoryDetail: String { languageCode.native_newTab_memoryDetail }
+    var native_newTab_filesDetail: String { languageCode.native_newTab_filesDetail }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var navigation_connectTerminal: String {
+        switch self {
         case .en: "Connect Terminal"
         case .ru: "Подключить терминал"
         case .pl: "Połącz terminal"
@@ -21,9 +134,8 @@ public extension AppText {
         case .fr: "Connecter le terminal"
         }
     }
-    /// navigation.friends: Friends
-    var navigation_friends: String {
-        switch languageCode {
+    @inline(never) var navigation_friends: String {
+        switch self {
         case .en: "Friends"
         case .ru: "Друзья"
         case .pl: "Przyjaciele"
@@ -39,9 +151,8 @@ public extension AppText {
         case .fr: "Contacts"
         }
     }
-    /// navigation.linkNewDevice: Link New Device
-    var navigation_linkNewDevice: String {
-        switch languageCode {
+    @inline(never) var navigation_linkNewDevice: String {
+        switch self {
         case .en: "Link New Device"
         case .ru: "Связать новое устройство"
         case .pl: "Połącz nowe urządzenie"
@@ -57,9 +168,8 @@ public extension AppText {
         case .fr: "Associer un appareil"
         }
     }
-    /// navigation.restoreWithSecretKey: Restore with Secret Key
-    var navigation_restoreWithSecretKey: String {
-        switch languageCode {
+    @inline(never) var navigation_restoreWithSecretKey: String {
+        switch self {
         case .en: "Restore with Secret Key"
         case .ru: "Восстановить секретным ключом"
         case .pl: "Przywróć kluczem tajnym"
@@ -75,9 +185,8 @@ public extension AppText {
         case .fr: "Restaurer avec la clé secrète"
         }
     }
-    /// navigation.whatsNew: What's New
-    var navigation_whatsNew: String {
-        switch languageCode {
+    @inline(never) var navigation_whatsNew: String {
+        switch self {
         case .en: "What's New"
         case .ru: "Что нового"
         case .pl: "Co nowego"
@@ -93,9 +202,8 @@ public extension AppText {
         case .fr: "Nouveautés"
         }
     }
-    /// newSession.machineOffline: Machine is offline
-    var newSession_machineOffline: String {
-        switch languageCode {
+    @inline(never) var newSession_machineOffline: String {
+        switch self {
         case .en: "Machine is offline"
         case .ru: "Машина недоступна"
         case .pl: "Maszyna jest offline"
@@ -111,9 +219,8 @@ public extension AppText {
         case .fr: "La machine est hors ligne"
         }
     }
-    /// newSession.switchMachinesHint: • Switch machines by clicking on the machine above
-    var newSession_switchMachinesHint: String {
-        switch languageCode {
+    @inline(never) var newSession_switchMachinesHint: String {
+        switch self {
         case .en: "• Switch machines by clicking on the machine above"
         case .ru: "• Переключите машину, нажав на неё выше"
         case .pl: "• Przełącz maszynę, klikając na nią powyżej"
@@ -129,9 +236,8 @@ public extension AppText {
         case .fr: "• Changez de machine en touchant la machine ci-dessus"
         }
     }
-    /// newSession.title: Start New Session
-    var newSession_title: String {
-        switch languageCode {
+    @inline(never) var newSession_title: String {
+        switch self {
         case .en: "Start New Session"
         case .ru: "Начать новую сессию"
         case .pl: "Rozpocznij nową sesję"
@@ -147,9 +253,8 @@ public extension AppText {
         case .fr: "Nouvelle session"
         }
     }
-    /// newWork.bot: Bot
-    var newWork_bot: String {
-        switch languageCode {
+    @inline(never) var newWork_bot: String {
+        switch self {
         case .en: "Bot"
         case .ru: "Бот"
         case .pl: "Bot"
@@ -165,9 +270,8 @@ public extension AppText {
         case .fr: "Bot"
         }
     }
-    /// newWork.botNote: A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message.
-    var newWork_botNote: String {
-        switch languageCode {
+    @inline(never) var newWork_botNote: String {
+        switch self {
         case .en: "A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message."
         case .ru: "Бот — как коллега: один долгий разговор со своей папкой. Скажите ему, что делать, в первом сообщении."
         case .pl: "Bot jest jak współpracownik: jedna trwała rozmowa z własnym folderem. Powiedz mu, co ma robić, w pierwszej wiadomości."
@@ -183,9 +287,8 @@ public extension AppText {
         case .fr: "Un bot est comme un collègue : une conversation durable avec son propre dossier. Dites-lui quoi faire dans votre premier message."
         }
     }
-    /// newWork.name: Name (optional)
-    var newWork_name: String {
-        switch languageCode {
+    @inline(never) var newWork_name: String {
+        switch self {
         case .en: "Name (optional)"
         case .ru: "Название (необязательно)"
         case .pl: "Nazwa (opcjonalnie)"
@@ -201,9 +304,8 @@ public extension AppText {
         case .fr: "Nom (facultatif)"
         }
     }
-    /// newWork.task: Task
-    var newWork_task: String {
-        switch languageCode {
+    @inline(never) var newWork_task: String {
+        switch self {
         case .en: "Task"
         case .ru: "Задача"
         case .pl: "Zadanie"
@@ -219,9 +321,8 @@ public extension AppText {
         case .fr: "Tâche"
         }
     }
-    /// newWork.taskNote: A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks.
-    var newWork_taskNote: String {
-        switch languageCode {
+    @inline(never) var newWork_taskNote: String {
+        switch self {
         case .en: "A task is one piece of work, big or small. It can reach across several projects and hand parts off to subtasks."
         case .ru: "Задача — это одна работа, большая или маленькая. Она может охватывать несколько проектов и передавать части подзадачам."
         case .pl: "Zadanie to jedna praca, duża lub mała. Może obejmować kilka projektów i przekazywać części podzadaniom."
@@ -237,10 +338,8 @@ public extension AppText {
         case .fr: "Une tâche est un travail, petit ou grand. Elle peut s’étendre à plusieurs projets et confier des parties à des sous-tâches."
         }
     }
-    /// native.newSession.startNewSession: Start New Session
-    /// - Note: is written there in English; the rest is `t()`. `newSession.title`. EmptyMainScreen.tsx's button, written there in English.
-    var native_newSession_startNewSession: String {
-        switch languageCode {
+    @inline(never) var native_newSession_startNewSession: String {
+        switch self {
         case .en: "Start New Session"
         case .ru: "Начать новую сессию"
         case .pl: "Rozpocznij nową sesję"
@@ -256,10 +355,8 @@ public extension AppText {
         case .fr: "Démarrer une nouvelle session"
         }
     }
-    /// native.newSession.happyAgentOffline: Happy Agent is offline on this computer
-    /// - Note: `newSession.machineOffline`. `machine.offlineHelp`.
-    var native_newSession_happyAgentOffline: String {
-        switch languageCode {
+    @inline(never) var native_newSession_happyAgentOffline: String {
+        switch self {
         case .en: "Happy Agent is offline on this computer"
         case .ru: "Happy Agent не в сети на этом компьютере"
         case .pl: "Happy Agent jest offline na tym komputerze"
@@ -275,10 +372,8 @@ public extension AppText {
         case .fr: "Happy Agent est hors ligne sur cet ordinateur"
         }
     }
-    /// native.newSession.searchMachines: search machines...
-    /// - Note: `newSession.switchMachinesHint`.
-    var native_newSession_searchMachines: String {
-        switch languageCode {
+    @inline(never) var native_newSession_searchMachines: String {
+        switch self {
         case .en: "search machines..."
         case .ru: "поиск машин..."
         case .pl: "szukaj maszyn..."
@@ -294,10 +389,8 @@ public extension AppText {
         case .fr: "rechercher des ordinateurs…"
         }
     }
-    /// native.newSession.searchWorktrees: search worktrees...
-    /// - Note: `newSession.switchMachinesHint`.
-    var native_newSession_searchWorktrees: String {
-        switch languageCode {
+    @inline(never) var native_newSession_searchWorktrees: String {
+        switch self {
         case .en: "search worktrees..."
         case .ru: "поиск worktree..."
         case .pl: "szukaj worktree..."
@@ -313,10 +406,8 @@ public extension AppText {
         case .fr: "rechercher des worktrees…"
         }
     }
-    /// native.newSession.searchWorkspaces: search workspaces...
-    /// - Note: `newSession.switchMachinesHint`.
-    var native_newSession_searchWorkspaces: String {
-        switch languageCode {
+    @inline(never) var native_newSession_searchWorkspaces: String {
+        switch self {
         case .en: "search workspaces..."
         case .ru: "поиск рабочих пространств..."
         case .pl: "szukaj obszarów roboczych..."
@@ -332,10 +423,8 @@ public extension AppText {
         case .fr: "rechercher des espaces de travail…"
         }
     }
-    /// native.newSession.searchAgents: search agents...
-    /// - Note: `newSession.switchMachinesHint`.
-    var native_newSession_searchAgents: String {
-        switch languageCode {
+    @inline(never) var native_newSession_searchAgents: String {
+        switch self {
         case .en: "search agents..."
         case .ru: "поиск агентов..."
         case .pl: "szukaj agentów..."
@@ -351,10 +440,8 @@ public extension AppText {
         case .fr: "rechercher des agents…"
         }
     }
-    /// native.newSession.noResults: no results
-    /// - Note: `newSession.switchMachinesHint`.
-    var native_newSession_noResults: String {
-        switch languageCode {
+    @inline(never) var native_newSession_noResults: String {
+        switch self {
         case .en: "no results"
         case .ru: "нет результатов"
         case .pl: "brak wyników"
@@ -370,9 +457,8 @@ public extension AppText {
         case .fr: "aucun résultat"
         }
     }
-    /// native.newSession.pathPlaceholder: Enter project path
-    var native_newSession_pathPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_newSession_pathPlaceholder: String {
+        switch self {
         case .en: "Enter project path"
         case .ru: "Введите путь к проекту"
         case .pl: "Wpisz ścieżkę projektu"
@@ -388,9 +474,8 @@ public extension AppText {
         case .fr: "Saisissez le chemin du projet"
         }
     }
-    /// native.newSession.usingCustomPath: using custom path above
-    var native_newSession_usingCustomPath: String {
-        switch languageCode {
+    @inline(never) var native_newSession_usingCustomPath: String {
+        switch self {
         case .en: "using custom path above"
         case .ru: "используется путь, указанный выше"
         case .pl: "używam własnej ścieżki powyżej"
@@ -406,9 +491,8 @@ public extension AppText {
         case .fr: "avec le chemin personnalisé ci-dessus"
         }
     }
-    /// native.newSession.recent: Recent
-    var native_newSession_recent: String {
-        switch languageCode {
+    @inline(never) var native_newSession_recent: String {
+        switch self {
         case .en: "Recent"
         case .ru: "Недавние"
         case .pl: "Ostatnie"
@@ -424,9 +508,8 @@ public extension AppText {
         case .fr: "Récents"
         }
     }
-    /// native.newSession.noRecentProjects: no recent projects yet
-    var native_newSession_noRecentProjects: String {
-        switch languageCode {
+    @inline(never) var native_newSession_noRecentProjects: String {
+        switch self {
         case .en: "no recent projects yet"
         case .ru: "недавних проектов пока нет"
         case .pl: "brak ostatnich projektów"
@@ -442,10 +525,8 @@ public extension AppText {
         case .fr: "aucun projet récent pour l’instant"
         }
     }
-    /// native.newSession.voiceInput: Voice input
-    /// - Note: `settings.title`.
-    var native_newSession_voiceInput: String {
-        switch languageCode {
+    @inline(never) var native_newSession_voiceInput: String {
+        switch self {
         case .en: "Voice input"
         case .ru: "Голосовой ввод"
         case .pl: "Wprowadzanie głosowe"
@@ -461,10 +542,8 @@ public extension AppText {
         case .fr: "Saisie vocale"
         }
     }
-    /// native.newSessions.startOn: New Sessions Start On
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_startOn: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_startOn: String {
+        switch self {
         case .en: "New Sessions Start On"
         case .ru: "Новые сессии запускаются на"
         case .pl: "Nowe sesje zaczynają od"
@@ -480,10 +559,8 @@ public extension AppText {
         case .fr: "Les nouvelles sessions démarrent avec"
         }
     }
-    /// native.newSessions.defaultModel: Default Model
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_defaultModel: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_defaultModel: String {
+        switch self {
         case .en: "Default Model"
         case .ru: "Модель по умолчанию"
         case .pl: "Domyślny model"
@@ -499,10 +576,8 @@ public extension AppText {
         case .fr: "Modèle par défaut"
         }
     }
-    /// native.newSessions.defaultEffort: Default Effort
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_defaultEffort: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_defaultEffort: String {
+        switch self {
         case .en: "Default Effort"
         case .ru: "Усилие по умолчанию"
         case .pl: "Domyślny wysiłek"
@@ -518,10 +593,8 @@ public extension AppText {
         case .fr: "Effort par défaut"
         }
     }
-    /// native.newSessions.defaultAccess: Default Access Mode
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_defaultAccess: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_defaultAccess: String {
+        switch self {
         case .en: "Default Access Mode"
         case .ru: "Режим доступа по умолчанию"
         case .pl: "Domyślny tryb dostępu"
@@ -537,10 +610,8 @@ public extension AppText {
         case .fr: "Mode d’accès par défaut"
         }
     }
-    /// native.newSessions.reading: Reading…
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_reading: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_reading: String {
+        switch self {
         case .en: "Reading…"
         case .ru: "Чтение…"
         case .pl: "Odczytywanie…"
@@ -556,10 +627,8 @@ public extension AppText {
         case .fr: "Lecture…"
         }
     }
-    /// native.newSessions.start.lastSession: Last Session
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_start_lastSession: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_start_lastSession: String {
+        switch self {
         case .en: "Last Session"
         case .ru: "Последней сессии"
         case .pl: "Ostatnia sesja"
@@ -575,10 +644,8 @@ public extension AppText {
         case .fr: "Dernière session"
         }
     }
-    /// native.newSessions.start.defaultModel: Default Model
-    /// - Note: A computer's Settings › Agents: what a new session starts on, in desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_start_defaultModel: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_start_defaultModel: String {
+        switch self {
         case .en: "Default Model"
         case .ru: "Модели по умолчанию"
         case .pl: "Domyślny model"
@@ -594,10 +661,8 @@ public extension AppText {
         case .fr: "Modèle par défaut"
         }
     }
-    /// native.newSessions.startFooter.lastSession: The model and effort of the last session you started.
-    /// - Note: desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_startFooter_lastSession: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_startFooter_lastSession: String {
+        switch self {
         case .en: "The model and effort of the last session you started."
         case .ru: "Модель и усилие последней запущенной вами сессии."
         case .pl: "Model i wysiłek ostatnio uruchomionej sesji."
@@ -613,10 +678,8 @@ public extension AppText {
         case .fr: "Le modèle et l’effort de la dernière session que vous avez lancée."
         }
     }
-    /// native.newSessions.startFooter.defaultModel: The model and effort chosen below.
-    /// - Note: desktop's words (General › New sessions), its rows title-cased.
-    var native_newSessions_startFooter_defaultModel: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_startFooter_defaultModel: String {
+        switch self {
         case .en: "The model and effort chosen below."
         case .ru: "Модель и усилие, выбранные ниже."
         case .pl: "Model i wysiłek wybrane poniżej."
@@ -632,9 +695,8 @@ public extension AppText {
         case .fr: "Le modèle et l’effort choisis ci-dessous."
         }
     }
-    /// native.newSessions.modelFooter.lastSession: Follows the last session you started, on the account you last picked.
-    var native_newSessions_modelFooter_lastSession: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_modelFooter_lastSession: String {
+        switch self {
         case .en: "Follows the last session you started, on the account you last picked."
         case .ru: "Следует последней запущенной вами сессии, на последнем выбранном аккаунте."
         case .pl: "Zgodnie z ostatnio uruchomioną sesją, na ostatnio wybranym koncie."
@@ -650,9 +712,8 @@ public extension AppText {
         case .fr: "Suit la dernière session que vous avez lancée, sur le compte choisi en dernier."
         }
     }
-    /// native.newSessions.modelFooter.defaultModel: Runs on the account you last picked in a chat.
-    var native_newSessions_modelFooter_defaultModel: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_modelFooter_defaultModel: String {
+        switch self {
         case .en: "Runs on the account you last picked in a chat."
         case .ru: "Работает на аккаунте, выбранном в чате последним."
         case .pl: "Działa na koncie ostatnio wybranym w czacie."
@@ -668,9 +729,8 @@ public extension AppText {
         case .fr: "Fonctionne avec le compte choisi en dernier dans une discussion."
         }
     }
-    /// native.newSessions.accessFooter: What a new session may do without asking. Saved to your account, so they follow you across devices.
-    var native_newSessions_accessFooter: String {
-        switch languageCode {
+    @inline(never) var native_newSessions_accessFooter: String {
+        switch self {
         case .en: "What a new session may do without asking. Saved to your account, so they follow you across devices."
         case .ru: "Что новая сессия может делать без запроса. Сохраняется в вашем аккаунте, поэтому действует на всех ваших устройствах."
         case .pl: "Co nowa sesja może robić bez pytania. Zapisywane na Twoim koncie, więc dotyczy wszystkich Twoich urządzeń."
@@ -686,9 +746,8 @@ public extension AppText {
         case .fr: "Définit ce qu’une nouvelle session peut faire sans votre autorisation préalable. Ce réglage est enregistré dans votre compte et s’applique à tous vos appareils."
         }
     }
-    /// native.newSessionChoices.project: Project
-    var native_newSessionChoices_project: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_project: String {
+        switch self {
         case .en: "Project"
         case .ru: "Проект"
         case .pl: "Projekt"
@@ -704,9 +763,8 @@ public extension AppText {
         case .fr: "Projet"
         }
     }
-    /// native.newSessionChoices.noWorktree: No worktree
-    var native_newSessionChoices_noWorktree: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_noWorktree: String {
+        switch self {
         case .en: "No worktree"
         case .ru: "Без worktree"
         case .pl: "Bez worktree"
@@ -722,9 +780,8 @@ public extension AppText {
         case .fr: "Aucun worktree"
         }
     }
-    /// native.newSessionChoices.createNewWorkspace: Create New Workspace
-    var native_newSessionChoices_createNewWorkspace: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_createNewWorkspace: String {
+        switch self {
         case .en: "Create New Workspace"
         case .ru: "Создать рабочее пространство"
         case .pl: "Utwórz nowy obszar roboczy"
@@ -740,9 +797,8 @@ public extension AppText {
         case .fr: "Créer un espace de travail"
         }
     }
-    /// native.newSessionChoices.createNewWorktree: Create New Worktree
-    var native_newSessionChoices_createNewWorktree: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_createNewWorktree: String {
+        switch self {
         case .en: "Create New Worktree"
         case .ru: "Создать worktree"
         case .pl: "Utwórz nowy worktree"
@@ -758,9 +814,8 @@ public extension AppText {
         case .fr: "Créer un worktree"
         }
     }
-    /// native.newSessionChoices.main: Main
-    var native_newSessionChoices_main: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_main: String {
+        switch self {
         case .en: "Main"
         case .ru: "Основная"
         case .pl: "Główny"
@@ -776,9 +831,8 @@ public extension AppText {
         case .fr: "Principal"
         }
     }
-    /// native.newSessionChoices.nameYourBot: Name your bot
-    var native_newSessionChoices_nameYourBot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_nameYourBot: String {
+        switch self {
         case .en: "Name your bot"
         case .ru: "Назовите бота"
         case .pl: "Nazwij bota"
@@ -794,9 +848,8 @@ public extension AppText {
         case .fr: "Nommez votre bot"
         }
     }
-    /// native.newSessionChoices.askClaudeCode: Ask Claude Code
-    var native_newSessionChoices_askClaudeCode: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_askClaudeCode: String {
+        switch self {
         case .en: "Ask Claude Code"
         case .ru: "Спросить Claude Code"
         case .pl: "Zapytaj Claude Code"
@@ -812,9 +865,8 @@ public extension AppText {
         case .fr: "Demander à Claude Code"
         }
     }
-    /// native.newSessionChoices.askCodex: Ask Codex
-    var native_newSessionChoices_askCodex: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_askCodex: String {
+        switch self {
         case .en: "Ask Codex"
         case .ru: "Спросить Codex"
         case .pl: "Zapytaj Codex"
@@ -830,9 +882,8 @@ public extension AppText {
         case .fr: "Demander à Codex"
         }
     }
-    /// native.newSessionChoices.pleaseSelectAMachine: Please select a machine
-    var native_newSessionChoices_pleaseSelectAMachine: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_pleaseSelectAMachine: String {
+        switch self {
         case .en: "Please select a machine"
         case .ru: "Выберите машину"
         case .pl: "Wybierz maszynę"
@@ -848,9 +899,8 @@ public extension AppText {
         case .fr: "Sélectionnez un ordinateur"
         }
     }
-    /// native.newSessionChoices.thisSessionsComputerIs: This session’s computer is not registered with this account, so nothing can start a session on it. Check that Happy is running there and signed in to this accou
-    var native_newSessionChoices_thisSessionsComputerIs: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_thisSessionsComputerIs: String {
+        switch self {
         case .en: "This session’s computer is not registered with this account, so nothing can start a session on it. Check that Happy is running there and signed in to this account."
         case .ru: "Компьютер этой сессии не зарегистрирован в этом аккаунте, поэтому запустить на нём сессию нельзя. Убедитесь, что Happy запущен там и выполнен вход в этот аккаунт."
         case .pl: "Komputer tej sesji nie jest zarejestrowany na tym koncie, więc nic nie może na nim rozpocząć sesji. Sprawdź, czy Happy działa tam i jest zalogowane na to konto."
@@ -866,9 +916,8 @@ public extension AppText {
         case .fr: "L’ordinateur de cette session n’est pas enregistré auprès de ce compte ; rien ne peut donc y démarrer de session. Vérifiez que Happy y est lancé et connecté à ce compte."
         }
     }
-    /// native.newSessionChoices.happyAgentIsNot: Happy Agent is not running on this computer
-    var native_newSessionChoices_happyAgentIsNot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_happyAgentIsNot: String {
+        switch self {
         case .en: "Happy Agent is not running on this computer"
         case .ru: "Happy Agent не запущен на этом компьютере"
         case .pl: "Happy Agent nie działa na tym komputerze"
@@ -884,9 +933,8 @@ public extension AppText {
         case .fr: "Happy Agent n’est pas lancé sur cet ordinateur"
         }
     }
-    /// native.newSessionChoices.happyCliIsNot: Happy CLI is not available on your computer. Run `happy daemon start` on your computer, then try again.
-    var native_newSessionChoices_happyCliIsNot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_happyCliIsNot: String {
+        switch self {
         case .en: "Happy CLI is not available on your computer. Run `happy daemon start` on your computer, then try again."
         case .ru: "Happy CLI недоступен на вашем компьютере. Выполните `happy daemon start` на компьютере и повторите попытку."
         case .pl: "Happy CLI jest niedostępne na Twoim komputerze. Uruchom `happy daemon start` na komputerze i spróbuj ponownie."
@@ -902,9 +950,8 @@ public extension AppText {
         case .fr: "Happy CLI n’est pas disponible sur votre ordinateur. Exécutez `happy daemon start` sur votre ordinateur, puis réessayez."
         }
     }
-    /// native.newSessionChoices.machineIsOffline: Machine is offline
-    var native_newSessionChoices_machineIsOffline: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_machineIsOffline: String {
+        switch self {
         case .en: "Machine is offline"
         case .ru: "Машина недоступна"
         case .pl: "Maszyna jest offline"
@@ -920,9 +967,8 @@ public extension AppText {
         case .fr: "L’ordinateur est hors ligne"
         }
     }
-    /// native.newSessionChoices.happyCliIsOffline: Happy CLI is offline on your computer. Run `happy daemon start` on your computer, then try again.
-    var native_newSessionChoices_happyCliIsOffline: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_happyCliIsOffline: String {
+        switch self {
         case .en: "Happy CLI is offline on your computer. Run `happy daemon start` on your computer, then try again."
         case .ru: "Happy CLI не в сети на вашем компьютере. Выполните `happy daemon start` на компьютере и повторите попытку."
         case .pl: "Happy CLI jest offline na Twoim komputerze. Uruchom `happy daemon start` na komputerze i spróbuj ponownie."
@@ -938,9 +984,8 @@ public extension AppText {
         case .fr: "Happy CLI est hors ligne sur votre ordinateur. Exécutez `happy daemon start` sur votre ordinateur, puis réessayez."
         }
     }
-    /// native.newSessionChoices.thisMachineCannotStart: This machine cannot start Happy agent sessions
-    var native_newSessionChoices_thisMachineCannotStart: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_thisMachineCannotStart: String {
+        switch self {
         case .en: "This machine cannot start Happy agent sessions"
         case .ru: "Эта машина не может запускать сессии агентов Happy"
         case .pl: "Ta maszyna nie może rozpoczynać sesji agentów Happy"
@@ -956,9 +1001,8 @@ public extension AppText {
         case .fr: "Cet ordinateur ne peut pas démarrer de sessions d’agent Happy"
         }
     }
-    /// native.newSessionChoices.happyAgentOnThis: Happy Agent on this computer cannot create bots yet. Update it and try again.
-    var native_newSessionChoices_happyAgentOnThis: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_happyAgentOnThis: String {
+        switch self {
         case .en: "Happy Agent on this computer cannot create bots yet. Update it and try again."
         case .ru: "Happy Agent на этом компьютере пока не умеет создавать ботов. Обновите его и повторите попытку."
         case .pl: "Happy Agent na tym komputerze nie umie jeszcze tworzyć botów. Zaktualizuj go i spróbuj ponownie."
@@ -974,9 +1018,8 @@ public extension AppText {
         case .fr: "Happy Agent sur cet ordinateur ne peut pas encore créer de bots. Mettez-le à jour et réessayez."
         }
     }
-    /// native.newSessionChoices.happyAgentOnThis_2: Happy Agent on this computer cannot create tasks yet. Update it and try again.
-    var native_newSessionChoices_happyAgentOnThis_2: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_happyAgentOnThis_2: String {
+        switch self {
         case .en: "Happy Agent on this computer cannot create tasks yet. Update it and try again."
         case .ru: "Happy Agent на этом компьютере пока не умеет создавать задачи. Обновите его и повторите попытку."
         case .pl: "Happy Agent na tym komputerze nie umie jeszcze tworzyć zadań. Zaktualizuj go i spróbuj ponownie."
@@ -992,9 +1035,8 @@ public extension AppText {
         case .fr: "Happy Agent sur cet ordinateur ne peut pas encore créer de tâches. Mettez-le à jour et réessayez."
         }
     }
-    /// native.newSessionChoices.theSelectedAgentConfiguration: The selected agent configuration is unavailable
-    var native_newSessionChoices_theSelectedAgentConfiguration: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_theSelectedAgentConfiguration: String {
+        switch self {
         case .en: "The selected agent configuration is unavailable"
         case .ru: "Выбранная конфигурация агента недоступна"
         case .pl: "Wybrana konfiguracja agenta jest niedostępna"
@@ -1010,9 +1052,8 @@ public extension AppText {
         case .fr: "La configuration d’agent sélectionnée est indisponible"
         }
     }
-    /// native.newSessionChoices.onlyHappyAgentKnows: Only Happy Agent knows where this project is, so no other harness can open it. Switch the harness back to Happy Agent, or pick the project’s folder.
-    var native_newSessionChoices_onlyHappyAgentKnows: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_onlyHappyAgentKnows: String {
+        switch self {
         case .en: "Only Happy Agent knows where this project is, so no other harness can open it. Switch the harness back to Happy Agent, or pick the project’s folder."
         case .ru: "Только Happy Agent знает, где находится этот проект, поэтому другая среда не сможет его открыть. Вернитесь к Happy Agent или выберите папку проекта."
         case .pl: "Tylko Happy Agent wie, gdzie jest ten projekt, więc inne środowiska nie mogą go otworzyć. Przełącz środowisko z powrotem na Happy Agent albo wybierz folder projektu."
@@ -1028,9 +1069,8 @@ public extension AppText {
         case .fr: "Seul Happy Agent sait où se trouve ce projet ; aucun autre moteur ne peut donc l’ouvrir. Repassez le moteur sur Happy Agent, ou choisissez le dossier du projet."
         }
     }
-    /// native.newSessionChoices.theSelectedWorkspaceIs: The selected workspace is unavailable
-    var native_newSessionChoices_theSelectedWorkspaceIs: String {
-        switch languageCode {
+    @inline(never) var native_newSessionChoices_theSelectedWorkspaceIs: String {
+        switch self {
         case .en: "The selected workspace is unavailable"
         case .ru: "Выбранное рабочее пространство недоступно"
         case .pl: "Wybrany obszar roboczy jest niedostępny"
@@ -1046,9 +1086,8 @@ public extension AppText {
         case .fr: "L’espace de travail sélectionné est indisponible"
         }
     }
-    /// native.newSessionScreenModel.selectMachine: Select machine
-    var native_newSessionScreenModel_selectMachine: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_selectMachine: String {
+        switch self {
         case .en: "Select machine"
         case .ru: "Выберите машину"
         case .pl: "Wybierz maszynę"
@@ -1064,9 +1103,8 @@ public extension AppText {
         case .fr: "Sélectionner un ordinateur"
         }
     }
-    /// native.newSessionScreenModel.project: Project
-    var native_newSessionScreenModel_project: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_project: String {
+        switch self {
         case .en: "Project"
         case .ru: "Проект"
         case .pl: "Projekt"
@@ -1082,9 +1120,8 @@ public extension AppText {
         case .fr: "Projet"
         }
     }
-    /// native.newSessionScreenModel.createNew: Create New
-    var native_newSessionScreenModel_createNew: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_createNew: String {
+        switch self {
         case .en: "Create New"
         case .ru: "Создать"
         case .pl: "Utwórz nowy"
@@ -1100,9 +1137,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.newSessionScreenModel.newWorktree: new worktree
-    var native_newSessionScreenModel_newWorktree: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_newWorktree: String {
+        switch self {
         case .en: "new worktree"
         case .ru: "новый worktree"
         case .pl: "nowy worktree"
@@ -1118,9 +1154,8 @@ public extension AppText {
         case .fr: "nouveau worktree"
         }
     }
-    /// native.newSessionScreenModel.main: Main
-    var native_newSessionScreenModel_main: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_main: String {
+        switch self {
         case .en: "Main"
         case .ru: "Основная"
         case .pl: "Główny"
@@ -1136,9 +1171,8 @@ public extension AppText {
         case .fr: "Principal"
         }
     }
-    /// native.newSessionScreenModel.noWorktree: no worktree
-    var native_newSessionScreenModel_noWorktree: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_noWorktree: String {
+        switch self {
         case .en: "no worktree"
         case .ru: "без worktree"
         case .pl: "bez worktree"
@@ -1154,9 +1188,8 @@ public extension AppText {
         case .fr: "aucun worktree"
         }
     }
-    /// native.newSessionScreenModel.askCodex: Ask Codex
-    var native_newSessionScreenModel_askCodex: String {
-        switch languageCode {
+    @inline(never) var native_newSessionScreenModel_askCodex: String {
+        switch self {
         case .en: "Ask Codex"
         case .ru: "Спросить Codex"
         case .pl: "Zapytaj Codex"
@@ -1172,9 +1205,8 @@ public extension AppText {
         case .fr: "Demander à Codex"
         }
     }
-    /// native.newSessionDraft.giveTheBotA: Give the bot a name
-    var native_newSessionDraft_giveTheBotA: String {
-        switch languageCode {
+    @inline(never) var native_newSessionDraft_giveTheBotA: String {
+        switch self {
         case .en: "Give the bot a name"
         case .ru: "Дайте боту имя"
         case .pl: "Nadaj botowi nazwę"
@@ -1190,9 +1222,8 @@ public extension AppText {
         case .fr: "Donnez un nom au bot"
         }
     }
-    /// native.newSessionDraft.aBotsNameCannot: A bot's name cannot contain line breaks or control characters
-    var native_newSessionDraft_aBotsNameCannot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionDraft_aBotsNameCannot: String {
+        switch self {
         case .en: "A bot's name cannot contain line breaks or control characters"
         case .ru: "Имя бота не может содержать переводы строк и управляющие символы"
         case .pl: "Nazwa bota nie może zawierać podziałów wierszy ani znaków sterujących"
@@ -1208,9 +1239,8 @@ public extension AppText {
         case .fr: "Le nom d’un bot ne peut contenir ni sauts de ligne ni caractères de contrôle"
         }
     }
-    /// native.newSessionSupport.creatingWorkspace: Creating workspace…
-    var native_newSessionSupport_creatingWorkspace: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_creatingWorkspace: String {
+        switch self {
         case .en: "Creating workspace…"
         case .ru: "Создание рабочего пространства…"
         case .pl: "Tworzenie obszaru roboczego…"
@@ -1226,9 +1256,8 @@ public extension AppText {
         case .fr: "Création de l’espace de travail…"
         }
     }
-    /// native.newSessionSupport.creatingWorktree: Creating worktree…
-    var native_newSessionSupport_creatingWorktree: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_creatingWorktree: String {
+        switch self {
         case .en: "Creating worktree…"
         case .ru: "Создание worktree…"
         case .pl: "Tworzenie worktree…"
@@ -1244,9 +1273,8 @@ public extension AppText {
         case .fr: "Création du worktree…"
         }
     }
-    /// native.newSessionSupport.creatingBot: Creating bot…
-    var native_newSessionSupport_creatingBot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_creatingBot: String {
+        switch self {
         case .en: "Creating bot…"
         case .ru: "Создание бота…"
         case .pl: "Tworzenie bota…"
@@ -1262,9 +1290,8 @@ public extension AppText {
         case .fr: "Création du bot…"
         }
     }
-    /// native.newSessionSupport.creatingTask: Creating task…
-    var native_newSessionSupport_creatingTask: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_creatingTask: String {
+        switch self {
         case .en: "Creating task…"
         case .ru: "Создание задачи…"
         case .pl: "Tworzenie zadania…"
@@ -1280,9 +1307,8 @@ public extension AppText {
         case .fr: "Création de la tâche…"
         }
     }
-    /// native.newSessionSupport.openingBot: Opening bot…
-    var native_newSessionSupport_openingBot: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_openingBot: String {
+        switch self {
         case .en: "Opening bot…"
         case .ru: "Открытие бота…"
         case .pl: "Otwieranie bota…"
@@ -1298,9 +1324,8 @@ public extension AppText {
         case .fr: "Ouverture du bot…"
         }
     }
-    /// native.newSessionSupport.openingTask: Opening task…
-    var native_newSessionSupport_openingTask: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_openingTask: String {
+        switch self {
         case .en: "Opening task…"
         case .ru: "Открытие задачи…"
         case .pl: "Otwieranie zadania…"
@@ -1316,9 +1341,8 @@ public extension AppText {
         case .fr: "Ouverture de la tâche…"
         }
     }
-    /// native.newSessionSupport.openingSession: Opening session…
-    var native_newSessionSupport_openingSession: String {
-        switch languageCode {
+    @inline(never) var native_newSessionSupport_openingSession: String {
+        switch self {
         case .en: "Opening session…"
         case .ru: "Открытие сессии…"
         case .pl: "Otwieranie sesji…"
@@ -1334,9 +1358,8 @@ public extension AppText {
         case .fr: "Ouverture de la session…"
         }
     }
-    /// native.networkPath.noNetwork: No network
-    var native_networkPath_noNetwork: String {
-        switch languageCode {
+    @inline(never) var native_networkPath_noNetwork: String {
+        switch self {
         case .en: "No network"
         case .ru: "Нет сети"
         case .pl: "Brak sieci"
@@ -1352,9 +1375,8 @@ public extension AppText {
         case .fr: "Aucun réseau"
         }
     }
-    /// native.networkPath.lowDataMode: Low Data Mode
-    var native_networkPath_lowDataMode: String {
-        switch languageCode {
+    @inline(never) var native_networkPath_lowDataMode: String {
+        switch self {
         case .en: "Low Data Mode"
         case .ru: "Режим экономии данных"
         case .pl: "Tryb niskiego transferu danych"
@@ -1370,9 +1392,8 @@ public extension AppText {
         case .fr: "Mode économie de données"
         }
     }
-    /// native.nativeSessionModel.selectASignedIn: Select a signed-in session before sending a message.
-    var native_nativeSessionModel_selectASignedIn: String {
-        switch languageCode {
+    @inline(never) var native_nativeSessionModel_selectASignedIn: String {
+        switch self {
         case .en: "Select a signed-in session before sending a message."
         case .ru: "Выберите сессию с выполненным входом, прежде чем отправлять сообщение."
         case .pl: "Wybierz zalogowaną sesję, zanim wyślesz wiadomość."
@@ -1388,10 +1409,8 @@ public extension AppText {
         case .fr: "Sélectionnez une session connectée avant d’envoyer un message."
         }
     }
-    /// native.newTab.start: Start
-    /// - Note: Section heading on the New Tab page: what to start (a thread, channel or DM).
-    var native_newTab_start: String {
-        switch languageCode {
+    @inline(never) var native_newTab_start: String {
+        switch self {
         case .en: "Start"
         case .ru: "Начать"
         case .pl: "Zacznij"
@@ -1407,10 +1426,8 @@ public extension AppText {
         case .fr: "Démarrer"
         }
     }
-    /// native.newTab.thread: Thread
-    /// - Note: Card on the New Tab page: start a conversation with an agent.
-    var native_newTab_thread: String {
-        switch languageCode {
+    @inline(never) var native_newTab_thread: String {
+        switch self {
         case .en: "Thread"
         case .ru: "Ветка"
         case .pl: "Wątek"
@@ -1426,10 +1443,8 @@ public extension AppText {
         case .fr: "Fil"
         }
     }
-    /// native.newTab.channel: Channel
-    /// - Note: Card on the New Tab page: post in a team channel.
-    var native_newTab_channel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_channel: String {
+        switch self {
         case .en: "Channel"
         case .ru: "Канал"
         case .pl: "Kanał"
@@ -1445,10 +1460,8 @@ public extension AppText {
         case .fr: "Canal"
         }
     }
-    /// native.newTab.dm: DM
-    /// - Note: Card on the New Tab page: a direct message. Use the usual short form for direct message in the language.
-    var native_newTab_dm: String {
-        switch languageCode {
+    @inline(never) var native_newTab_dm: String {
+        switch self {
         case .en: "DM"
         case .ru: "ЛС"
         case .pl: "DM"
@@ -1464,10 +1477,8 @@ public extension AppText {
         case .fr: "MP"
         }
     }
-    /// native.newTab.goTo: Go to
-    /// - Note: Section heading on the New Tab page: places to go to (Spaces, Plugins, Automations).
-    var native_newTab_goTo: String {
-        switch languageCode {
+    @inline(never) var native_newTab_goTo: String {
+        switch self {
         case .en: "Go to"
         case .ru: "Перейти"
         case .pl: "Przejdź do"
@@ -1483,10 +1494,8 @@ public extension AppText {
         case .fr: "Aller à"
         }
     }
-    /// native.newTab.spaces: Spaces
-    /// - Note: Card on the New Tab page: the Spaces page (Happy apps).
-    var native_newTab_spaces: String {
-        switch languageCode {
+    @inline(never) var native_newTab_spaces: String {
+        switch self {
         case .en: "Spaces"
         case .ru: "Spaces"
         case .pl: "Spaces"
@@ -1502,10 +1511,8 @@ public extension AppText {
         case .fr: "Spaces"
         }
     }
-    /// native.newTab.plugins: Plugins
-    /// - Note: Card on the New Tab page: the Plugins page.
-    var native_newTab_plugins: String {
-        switch languageCode {
+    @inline(never) var native_newTab_plugins: String {
+        switch self {
         case .en: "Plugins"
         case .ru: "Плагины"
         case .pl: "Plugins"
@@ -1521,10 +1528,8 @@ public extension AppText {
         case .fr: "Plug-ins"
         }
     }
-    /// native.newTab.automations: Automations
-    /// - Note: Card on the New Tab page: the Automations page.
-    var native_newTab_automations: String {
-        switch languageCode {
+    @inline(never) var native_newTab_automations: String {
+        switch self {
         case .en: "Automations"
         case .ru: "Automations"
         case .pl: "Automations"
@@ -1540,10 +1545,8 @@ public extension AppText {
         case .fr: "Automatisations"
         }
     }
-    /// native.newTab.threadDetail: Talk to an agent
-    /// - Note: Under the Thread card.
-    var native_newTab_threadDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_threadDetail: String {
+        switch self {
         case .en: "Talk to an agent"
         case .ru: "Поговорить с агентом"
         case .pl: "Porozmawiaj z agentem"
@@ -1559,10 +1562,8 @@ public extension AppText {
         case .fr: "Parler à un agent"
         }
     }
-    /// native.newTab.channelDetail: Post to your team
-    /// - Note: Under the Channel card.
-    var native_newTab_channelDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_channelDetail: String {
+        switch self {
         case .en: "Post to your team"
         case .ru: "Написать команде"
         case .pl: "Napisz do zespołu"
@@ -1578,10 +1579,8 @@ public extension AppText {
         case .fr: "Publier pour votre équipe"
         }
     }
-    /// native.newTab.dmDetail: Message a person
-    /// - Note: Under the DM card.
-    var native_newTab_dmDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_dmDetail: String {
+        switch self {
         case .en: "Message a person"
         case .ru: "Написать человеку"
         case .pl: "Napisz do osoby"
@@ -1597,10 +1596,8 @@ public extension AppText {
         case .fr: "Écrire à une personne"
         }
     }
-    /// native.newTab.spacesDetail: Build and open apps
-    /// - Note: Under the Spaces card.
-    var native_newTab_spacesDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_spacesDetail: String {
+        switch self {
         case .en: "Build and open apps"
         case .ru: "Создавайте и открывайте приложения"
         case .pl: "Twórz i otwieraj aplikacje"
@@ -1616,10 +1613,8 @@ public extension AppText {
         case .fr: "Créer et ouvrir des apps"
         }
     }
-    /// native.newTab.pluginsDetail: Add tools and skills
-    /// - Note: Under the Plugins card.
-    var native_newTab_pluginsDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_pluginsDetail: String {
+        switch self {
         case .en: "Add tools and skills"
         case .ru: "Добавьте инструменты и навыки"
         case .pl: "Dodaj narzędzia i umiejętności"
@@ -1635,10 +1630,8 @@ public extension AppText {
         case .fr: "Ajouter des outils et des skills"
         }
     }
-    /// native.newTab.automationsDetail: Run on a schedule
-    /// - Note: Under the Automations card.
-    var native_newTab_automationsDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_automationsDetail: String {
+        switch self {
         case .en: "Run on a schedule"
         case .ru: "Запуск по расписанию"
         case .pl: "Uruchamiaj według harmonogramu"
@@ -1654,10 +1647,8 @@ public extension AppText {
         case .fr: "Exécuter selon un planning"
         }
     }
-    /// native.newTab.widgetsDetail: Glance at live info
-    /// - Note: Under the Widgets card.
-    var native_newTab_widgetsDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_widgetsDetail: String {
+        switch self {
         case .en: "Glance at live info"
         case .ru: "Живые данные с одного взгляда"
         case .pl: "Bieżące informacje w skrócie"
@@ -1673,10 +1664,8 @@ public extension AppText {
         case .fr: "Infos en direct d'un coup d'œil"
         }
     }
-    /// native.newTab.artifactsDetail: Docs, pages and files
-    /// - Note: Under the Artifacts card.
-    var native_newTab_artifactsDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_artifactsDetail: String {
+        switch self {
         case .en: "Docs, pages and files"
         case .ru: "Документы, страницы и файлы"
         case .pl: "Dokumenty, strony i pliki"
@@ -1692,10 +1681,8 @@ public extension AppText {
         case .fr: "Documents, pages et fichiers"
         }
     }
-    /// native.newTab.activityDetail: What your agents are doing
-    /// - Note: Under the Activity card.
-    var native_newTab_activityDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_activityDetail: String {
+        switch self {
         case .en: "What your agents are doing"
         case .ru: "Что делают ваши агенты"
         case .pl: "Co robią Twoi agenci"
@@ -1711,10 +1698,8 @@ public extension AppText {
         case .fr: "Ce que font vos agents"
         }
     }
-    /// native.newTab.findChannel: Find a channel or type a new name…
-    /// - Note: Search field placeholder.
-    var native_newTab_findChannel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_findChannel: String {
+        switch self {
         case .en: "Find a channel or type a new name…"
         case .ru: "Найдите канал или введите новое название…"
         case .pl: "Znajdź kanał lub wpisz nową nazwę…"
@@ -1730,10 +1715,8 @@ public extension AppText {
         case .fr: "Rechercher un canal ou saisir un nouveau nom…"
         }
     }
-    /// native.newTab.newChannel: + New channel
-    /// - Note: List row; keep the leading “+ ”.
-    var native_newTab_newChannel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_newChannel: String {
+        switch self {
         case .en: "+ New channel"
         case .ru: "+ Новый канал"
         case .pl: "+ Nowy kanał"
@@ -1749,10 +1732,8 @@ public extension AppText {
         case .fr: "+ Nouveau canal"
         }
     }
-    /// native.newTab.findPerson: Find a person…
-    /// - Note: Search field placeholder.
-    var native_newTab_findPerson: String {
-        switch languageCode {
+    @inline(never) var native_newTab_findPerson: String {
+        switch self {
         case .en: "Find a person…"
         case .ru: "Найдите человека…"
         case .pl: "Znajdź osobę…"
@@ -1768,10 +1749,8 @@ public extension AppText {
         case .fr: "Rechercher une personne…"
         }
     }
-    /// native.newTab.newGroupDM: + New group DM
-    /// - Note: List row; keep the leading “+ ”. DM: direct message, the same short form as the DM card.
-    var native_newTab_newGroupDM: String {
-        switch languageCode {
+    @inline(never) var native_newTab_newGroupDM: String {
+        switch self {
         case .en: "+ New group DM"
         case .ru: "+ Новый групповой чат"
         case .pl: "+ Nowa grupowa wiadomość"
@@ -1787,10 +1766,8 @@ public extension AppText {
         case .fr: "+ Nouveau MP de groupe"
         }
     }
-    /// native.newTab.recent: Recent
-    /// - Note: List section heading: recent channels or conversations.
-    var native_newTab_recent: String {
-        switch languageCode {
+    @inline(never) var native_newTab_recent: String {
+        switch self {
         case .en: "Recent"
         case .ru: "Недавние"
         case .pl: "Ostatnie"
@@ -1806,10 +1783,8 @@ public extension AppText {
         case .fr: "Récents"
         }
     }
-    /// native.newTab.people: People
-    /// - Note: List section heading.
-    var native_newTab_people: String {
-        switch languageCode {
+    @inline(never) var native_newTab_people: String {
+        switch self {
         case .en: "People"
         case .ru: "Люди"
         case .pl: "Osoby"
@@ -1825,10 +1800,8 @@ public extension AppText {
         case .fr: "Personnes"
         }
     }
-    /// native.newTab.inLabel: In:
-    /// - Note: Short label before the chosen channel, above the composer.
-    var native_newTab_inLabel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_inLabel: String {
+        switch self {
         case .en: "In:"
         case .ru: "В:"
         case .pl: "W:"
@@ -1844,10 +1817,8 @@ public extension AppText {
         case .fr: "Dans :"
         }
     }
-    /// native.newTab.toLabel: To:
-    /// - Note: Short label before the chosen people, above the composer.
-    var native_newTab_toLabel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_toLabel: String {
+        switch self {
         case .en: "To:"
         case .ru: "Кому:"
         case .pl: "Do:"
@@ -1863,10 +1834,8 @@ public extension AppText {
         case .fr: "À :"
         }
     }
-    /// native.newTab.createAndSend: Create & send
-    /// - Note: Button: create the new channel and send the message.
-    var native_newTab_createAndSend: String {
-        switch languageCode {
+    @inline(never) var native_newTab_createAndSend: String {
+        switch self {
         case .en: "Create & send"
         case .ru: "Создать и отправить"
         case .pl: "Utwórz i wyślij"
@@ -1882,10 +1851,8 @@ public extension AppText {
         case .fr: "Créer et envoyer"
         }
     }
-    /// native.newTab.send: Send
-    /// - Note: Button.
-    var native_newTab_send: String {
-        switch languageCode {
+    @inline(never) var native_newTab_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -1901,10 +1868,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.newTab.pickChannel: Pick a channel
-    /// - Note: Placeholder after “In:” when no channel is chosen yet.
-    var native_newTab_pickChannel: String {
-        switch languageCode {
+    @inline(never) var native_newTab_pickChannel: String {
+        switch self {
         case .en: "Pick a channel"
         case .ru: "Выберите канал"
         case .pl: "Wybierz kanał"
@@ -1920,10 +1885,8 @@ public extension AppText {
         case .fr: "Choisir un canal"
         }
     }
-    /// native.newTab.pickPeople: Pick someone
-    /// - Note: Placeholder after “To:” when nobody is chosen yet.
-    var native_newTab_pickPeople: String {
-        switch languageCode {
+    @inline(never) var native_newTab_pickPeople: String {
+        switch self {
         case .en: "Pick someone"
         case .ru: "Выберите, кому"
         case .pl: "Wybierz odbiorcę"
@@ -1939,10 +1902,8 @@ public extension AppText {
         case .fr: "Choisir une personne"
         }
     }
-    /// native.newTab.notAvailable: Not available on this server
-    /// - Note: Under a card the server doesn't offer.
-    var native_newTab_notAvailable: String {
-        switch languageCode {
+    @inline(never) var native_newTab_notAvailable: String {
+        switch self {
         case .en: "Not available on this server"
         case .ru: "Недоступно на этом сервере"
         case .pl: "Niedostępne na tym serwerze"
@@ -1958,10 +1919,8 @@ public extension AppText {
         case .fr: "Non disponible sur ce serveur"
         }
     }
-    /// native.newTab.picturesInThreads: Pictures go in a thread for now. Remove them to send here, or pick Thread.
-    /// - Note: Thread is the card's name; use the same word as for the Thread card.
-    var native_newTab_picturesInThreads: String {
-        switch languageCode {
+    @inline(never) var native_newTab_picturesInThreads: String {
+        switch self {
         case .en: "Pictures go in a thread for now. Remove them to send here, or pick Thread."
         case .ru: "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»."
         case .pl: "Obrazy na razie trafiają do wątku. Usuń je, aby wysłać tutaj, lub wybierz Wątek."
@@ -1977,10 +1936,8 @@ public extension AppText {
         case .fr: "Les images vont dans un fil pour le moment. Retirez-les pour envoyer ici, ou choisissez Fil."
         }
     }
-    /// native.newTab.sendFailed: Couldn’t send
-    /// - Note: Error notice.
-    var native_newTab_sendFailed: String {
-        switch languageCode {
+    @inline(never) var native_newTab_sendFailed: String {
+        switch self {
         case .en: "Couldn’t send"
         case .ru: "Не удалось отправить"
         case .pl: "Nie udało się wysłać"
@@ -1996,10 +1953,8 @@ public extension AppText {
         case .fr: "Échec de l'envoi"
         }
     }
-    /// native.newTab.handbookDetail: Read how work is done here
-    /// - Note: Under the Handbook card on the New Tab page.
-    var native_newTab_handbookDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_handbookDetail: String {
+        switch self {
         case .en: "Read how work is done here"
         case .ru: "Узнайте, как здесь работают"
         case .pl: "Przeczytaj, jak tu pracujemy"
@@ -2015,10 +1970,8 @@ public extension AppText {
         case .fr: "Découvrez comment on travaille ici"
         }
     }
-    /// native.newTab.memoryDetail: See what your team remembers
-    /// - Note: Under the Memory card on the New Tab page.
-    var native_newTab_memoryDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_memoryDetail: String {
+        switch self {
         case .en: "See what your team remembers"
         case .ru: "Посмотрите, что помнит команда"
         case .pl: "Zobacz, co pamięta zespół"
@@ -2034,10 +1987,8 @@ public extension AppText {
         case .fr: "Voyez ce que votre équipe a retenu"
         }
     }
-    /// native.newTab.filesDetail: Browse your team’s vaults
-    /// - Note: Under the Files card on the New Tab page.
-    var native_newTab_filesDetail: String {
-        switch languageCode {
+    @inline(never) var native_newTab_filesDetail: String {
+        switch self {
         case .en: "Browse your team’s vaults"
         case .ru: "Просматривайте хранилища команды"
         case .pl: "Przeglądaj skarbce zespołu"

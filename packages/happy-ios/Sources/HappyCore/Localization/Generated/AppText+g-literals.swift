@@ -2,10 +2,169 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// native.genui.selected: Selected
-    var native_genui_selected: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var native_genui_selected: String { languageCode.native_genui_selected }
+    var native_genui_unavailable: String { languageCode.native_genui_unavailable }
+    var native_genui_saved: String { languageCode.native_genui_saved }
+    var native_genui_setUp: String { languageCode.native_genui_setUp }
+    var native_genui_failed: String { languageCode.native_genui_failed }
+    var native_genui_applied: String { languageCode.native_genui_applied }
+    var native_genuiForm_waiting: String { languageCode.native_genuiForm_waiting }
+    var native_genuiForm_open: String { languageCode.native_genuiForm_open }
+    var native_genuiForm_sending: String { languageCode.native_genuiForm_sending }
+    var native_genuiForm_answered: String { languageCode.native_genuiForm_answered }
+    var native_genuiForm_expired: String { languageCode.native_genuiForm_expired }
+    var native_genuiForm_cancelled: String { languageCode.native_genuiForm_cancelled }
+    var native_genuiForm_unsupported: String { languageCode.native_genuiForm_unsupported }
+    var native_genuiForm_failed: String { languageCode.native_genuiForm_failed }
+    var native_genuiForm_refused: String { languageCode.native_genuiForm_refused }
+    var native_genuiForm_check: String { languageCode.native_genuiForm_check }
+    var native_genuiForm_required: String { languageCode.native_genuiForm_required }
+    var native_genuiForm_mustAccept: String { languageCode.native_genuiForm_mustAccept }
+    var native_genuiForm_email: String { languageCode.native_genuiForm_email }
+    var native_genuiForm_url: String { languageCode.native_genuiForm_url }
+    var native_genuiForm_number: String { languageCode.native_genuiForm_number }
+    var native_genuiForm_date: String { languageCode.native_genuiForm_date }
+    var native_genuiForm_otherEmpty: String { languageCode.native_genuiForm_otherEmpty }
+    var native_genuiForm_choose: String { languageCode.native_genuiForm_choose }
+    var native_genuiForm_clear: String { languageCode.native_genuiForm_clear }
+    var native_genuiForm_formAnswered: String { languageCode.native_genuiForm_formAnswered }
+    var native_genuiSecret_newTitle: String { languageCode.native_genuiSecret_newTitle }
+    var native_genuiSecret_changeTitle: String { languageCode.native_genuiSecret_changeTitle }
+    var native_genuiSecret_addedTitle: String { languageCode.native_genuiSecret_addedTitle }
+    var native_genuiSecret_updatedTitle: String { languageCode.native_genuiSecret_updatedTitle }
+    var native_genuiSecret_done: String { languageCode.native_genuiSecret_done }
+    var native_genuiSecret_name: String { languageCode.native_genuiSecret_name }
+    var native_genuiSecret_nameProblem: String { languageCode.native_genuiSecret_nameProblem }
+    var native_genuiSecret_checking: String { languageCode.native_genuiSecret_checking }
+    var native_genuiSecret_changes: String { languageCode.native_genuiSecret_changes }
+    var native_genuiSecret_managed: String { languageCode.native_genuiSecret_managed }
+    var native_genuiSecret_description: String { languageCode.native_genuiSecret_description }
+    var native_genuiSecret_descriptionPlaceholder: String { languageCode.native_genuiSecret_descriptionPlaceholder }
+    var native_genuiSecret_descriptionProblem: String { languageCode.native_genuiSecret_descriptionProblem }
+    var native_genuiSecret_variables: String { languageCode.native_genuiSecret_variables }
+    var native_genuiSecret_variableName: String { languageCode.native_genuiSecret_variableName }
+    var native_genuiSecret_value: String { languageCode.native_genuiSecret_value }
+    var native_genuiSecret_keepPlaceholder: String { languageCode.native_genuiSecret_keepPlaceholder }
+    var native_genuiSecret_valueMissing: String { languageCode.native_genuiSecret_valueMissing }
+    var native_genuiSecret_remove: String { languageCode.native_genuiSecret_remove }
+    var native_genuiSecret_add: String { languageCode.native_genuiSecret_add }
+    var native_genuiSecret_noVariables: String { languageCode.native_genuiSecret_noVariables }
+    var native_genuiSecret_variableNameProblem: String { languageCode.native_genuiSecret_variableNameProblem }
+    var native_genuiSecret_variableTwice: String { languageCode.native_genuiSecret_variableTwice }
+    var native_genuiSecret_valueProblem: String { languageCode.native_genuiSecret_valueProblem }
+    var native_genuiSecret_about: String { languageCode.native_genuiSecret_about }
+    var native_genuiSecret_failedTitle: String { languageCode.native_genuiSecret_failedTitle }
+    var native_genuiSecret_stale: String { languageCode.native_genuiSecret_stale }
+    var native_genuiSecret_exists: String { languageCode.native_genuiSecret_exists }
+    var native_genuiSecret_conflict: String { languageCode.native_genuiSecret_conflict }
+    var native_genuiSecret_refused: String { languageCode.native_genuiSecret_refused }
+    var native_genuiSecret_unavailable: String { languageCode.native_genuiSecret_unavailable }
+    var native_genuiSecret_failed: String { languageCode.native_genuiSecret_failed }
+    var native_genuiClusterSecret_missing: String { languageCode.native_genuiClusterSecret_missing }
+    var native_genuiClusterSecret_ownerNoServer: String { languageCode.native_genuiClusterSecret_ownerNoServer }
+    var native_genuiClusterSecret_ownerNoMine: String { languageCode.native_genuiClusterSecret_ownerNoMine }
+    var native_genuiClusterSecret_ownerProblem: String { languageCode.native_genuiClusterSecret_ownerProblem }
+    var native_genuiClusterSecret_loadFailed: String { languageCode.native_genuiClusterSecret_loadFailed }
+    var native_genuiClusterSecret_moveTeam: String { languageCode.native_genuiClusterSecret_moveTeam }
+    var native_genuiClusterSecret_moveMe: String { languageCode.native_genuiClusterSecret_moveMe }
+    var native_genuiClusterSecret_moveTeamAbout: String { languageCode.native_genuiClusterSecret_moveTeamAbout }
+    var native_genuiClusterSecret_moveMeAbout: String { languageCode.native_genuiClusterSecret_moveMeAbout }
+    var native_genuiClusterSecret_moveFailed: String { languageCode.native_genuiClusterSecret_moveFailed }
+    var native_genuiClusterSecret_movedTold: String { languageCode.native_genuiClusterSecret_movedTold }
+    var native_genuiClusterSecret_alreadyOwned: String { languageCode.native_genuiClusterSecret_alreadyOwned }
+    var native_genuiClusterSecret_loading: String { languageCode.native_genuiClusterSecret_loading }
+    var native_genuiClusterSecret_remove: String { languageCode.native_genuiClusterSecret_remove }
+    var native_genuiClusterSecret_nameProblem: String { languageCode.native_genuiClusterSecret_nameProblem }
+    var native_genuiClusterSecret_owner: String { languageCode.native_genuiClusterSecret_owner }
+    var native_genuiClusterSecret_me: String { languageCode.native_genuiClusterSecret_me }
+    var native_genuiClusterSecret_team: String { languageCode.native_genuiClusterSecret_team }
+    var native_genuiClusterSecret_ownerNote: String { languageCode.native_genuiClusterSecret_ownerNote }
+    var native_genuiClusterSecret_uses: String { languageCode.native_genuiClusterSecret_uses }
+    var native_genuiClusterSecret_use_egress: String { languageCode.native_genuiClusterSecret_use_egress }
+    var native_genuiClusterSecret_use_mcp: String { languageCode.native_genuiClusterSecret_use_mcp }
+    var native_genuiClusterSecret_use_ssh: String { languageCode.native_genuiClusterSecret_use_ssh }
+    var native_genuiClusterSecret_use_git: String { languageCode.native_genuiClusterSecret_use_git }
+    var native_genuiClusterSecret_use_environment: String { languageCode.native_genuiClusterSecret_use_environment }
+    var native_genuiClusterSecret_usesProblem: String { languageCode.native_genuiClusterSecret_usesProblem }
+    var native_genuiClusterSecret_targets: String { languageCode.native_genuiClusterSecret_targets }
+    var native_genuiClusterSecret_addTarget: String { languageCode.native_genuiClusterSecret_addTarget }
+    var native_genuiClusterSecret_targetsProblem: String { languageCode.native_genuiClusterSecret_targetsProblem }
+    var native_genuiClusterSecret_targetsNote: String { languageCode.native_genuiClusterSecret_targetsNote }
+    var native_genuiClusterSecret_headers: String { languageCode.native_genuiClusterSecret_headers }
+    var native_genuiClusterSecret_addHeader: String { languageCode.native_genuiClusterSecret_addHeader }
+    var native_genuiClusterSecret_headersProblem: String { languageCode.native_genuiClusterSecret_headersProblem }
+    var native_genuiClusterSecret_headersNote: String { languageCode.native_genuiClusterSecret_headersNote }
+    var native_genuiClusterSecret_portsLabel: String { languageCode.native_genuiClusterSecret_portsLabel }
+    var native_genuiClusterSecret_pathsLabel: String { languageCode.native_genuiClusterSecret_pathsLabel }
+    var native_genuiClusterSecret_methodsLabel: String { languageCode.native_genuiClusterSecret_methodsLabel }
+    var native_genuiClusterSecret_prefixLabel: String { languageCode.native_genuiClusterSecret_prefixLabel }
+    var native_genuiClusterSecret_sshHosts: String { languageCode.native_genuiClusterSecret_sshHosts }
+    var native_genuiClusterSecret_hostsProblem: String { languageCode.native_genuiClusterSecret_hostsProblem }
+    var native_genuiClusterSecret_portProblem: String { languageCode.native_genuiClusterSecret_portProblem }
+    var native_genuiClusterSecret_server: String { languageCode.native_genuiClusterSecret_server }
+    var native_genuiClusterSecret_serverProblem: String { languageCode.native_genuiClusterSecret_serverProblem }
+    var native_genuiClusterSecret_method: String { languageCode.native_genuiClusterSecret_method }
+    var native_genuiClusterSecret_method_sshKey: String { languageCode.native_genuiClusterSecret_method_sshKey }
+    var native_genuiClusterSecret_method_password: String { languageCode.native_genuiClusterSecret_method_password }
+    var native_genuiClusterSecret_method_token: String { languageCode.native_genuiClusterSecret_method_token }
+    var native_genuiClusterSecret_methodNote_sshKey: String { languageCode.native_genuiClusterSecret_methodNote_sshKey }
+    var native_genuiClusterSecret_methodNote_password: String { languageCode.native_genuiClusterSecret_methodNote_password }
+    var native_genuiClusterSecret_methodNote_token: String { languageCode.native_genuiClusterSecret_methodNote_token }
+    var native_genuiClusterSecret_access: String { languageCode.native_genuiClusterSecret_access }
+    var native_genuiClusterSecret_operation_read: String { languageCode.native_genuiClusterSecret_operation_read }
+    var native_genuiClusterSecret_operation_write: String { languageCode.native_genuiClusterSecret_operation_write }
+    var native_genuiClusterSecret_operation_sign: String { languageCode.native_genuiClusterSecret_operation_sign }
+    var native_genuiClusterSecret_valuesNote: String { languageCode.native_genuiClusterSecret_valuesNote }
+    var native_genuiClusterSecret_knownHosts: String { languageCode.native_genuiClusterSecret_knownHosts }
+    var native_genuiClusterSecret_addKnownHost: String { languageCode.native_genuiClusterSecret_addKnownHost }
+    var native_genuiClusterSecret_knownHostsNote: String { languageCode.native_genuiClusterSecret_knownHostsNote }
+    var native_genuiClusterSecret_keyNote: String { languageCode.native_genuiClusterSecret_keyNote }
+    var native_genuiClusterSecret_portLabel: String { languageCode.native_genuiClusterSecret_portLabel }
+    var native_genuiClusterSecret_usernameLabel: String { languageCode.native_genuiClusterSecret_usernameLabel }
+    var native_genuiClusterSecret_reposLabel: String { languageCode.native_genuiClusterSecret_reposLabel }
+    var native_genuiClusterSecret_passphraseLabel: String { languageCode.native_genuiClusterSecret_passphraseLabel }
+    var native_genuiClusterSecret_optional: String { languageCode.native_genuiClusterSecret_optional }
+    var native_genuiClusterSecret_portPlaceholder: String { languageCode.native_genuiClusterSecret_portPlaceholder }
+    var native_genuiClusterSecret_reposPlaceholder: String { languageCode.native_genuiClusterSecret_reposPlaceholder }
+    var native_genuiClusterSecret_variablesProblem: String { languageCode.native_genuiClusterSecret_variablesProblem }
+    var native_genuiClusterSecret_about: String { languageCode.native_genuiClusterSecret_about }
+    var native_genuiClusterSecret_moves: String { languageCode.native_genuiClusterSecret_moves }
+    var native_genuiClusterSecret_changes: String { languageCode.native_genuiClusterSecret_changes }
+    var native_genuiClusterSecret_resaving: String { languageCode.native_genuiClusterSecret_resaving }
+    var native_genuiClusterSecret_told: String { languageCode.native_genuiClusterSecret_told }
+    var native_genuiClusterSecret_toldUngranted: String { languageCode.native_genuiClusterSecret_toldUngranted }
+    var native_genuiClusterSecret_failed: String { languageCode.native_genuiClusterSecret_failed }
+    var native_genuiClusterSecret_noOrigin: String { languageCode.native_genuiClusterSecret_noOrigin }
+    var native_genuiClusterSecret_forbidden: String { languageCode.native_genuiClusterSecret_forbidden }
+    var native_genuiClusterSecret_unavailable: String { languageCode.native_genuiClusterSecret_unavailable }
+    var native_genUISecret_namePlaceholder: String { languageCode.native_genUISecret_namePlaceholder }
+    var native_genUISecret_variablePlaceholder: String { languageCode.native_genUISecret_variablePlaceholder }
+    var native_genUIClusterSecret_namePlaceholder: String { languageCode.native_genUIClusterSecret_namePlaceholder }
+    var native_genUIClusterSecret_variablePlaceholder: String { languageCode.native_genUIClusterSecret_variablePlaceholder }
+    var native_genUIClusterSecret_methodsPlaceholder: String { languageCode.native_genUIClusterSecret_methodsPlaceholder }
+    var native_genUIClusterSecret_headerPlaceholder: String { languageCode.native_genUIClusterSecret_headerPlaceholder }
+    var native_genUIClusterSecret_prefixPlaceholder: String { languageCode.native_genUIClusterSecret_prefixPlaceholder }
+    var native_genUIClusterSecret_hostsPlaceholder: String { languageCode.native_genUIClusterSecret_hostsPlaceholder }
+    var native_genUIClusterSecret_knownHostPlaceholder: String { languageCode.native_genUIClusterSecret_knownHostPlaceholder }
+    var native_genUIClusterSecret_keyPlaceholder: String { languageCode.native_genUIClusterSecret_keyPlaceholder }
+    var native_genUIClusterSecret_usernamePlaceholder: String { languageCode.native_genUIClusterSecret_usernamePlaceholder }
+    var native_gitPreview_happyAgentReturnedAn: String { languageCode.native_gitPreview_happyAgentReturnedAn }
+    var native_gitPreview_happyAgentReturnedAn_2: String { languageCode.native_gitPreview_happyAgentReturnedAn_2 }
+    var native_gitPreview_thisFileHasUnresolved: String { languageCode.native_gitPreview_thisFileHasUnresolved }
+    var native_gitPreview_submoduleChangesCannotBe: String { languageCode.native_gitPreview_submoduleChangesCannotBe }
+    var native_gitPreview_thisFileChangedType: String { languageCode.native_gitPreview_thisFileChangedType }
+    var native_gitPreview_thisFileHasNo: String { languageCode.native_gitPreview_thisFileHasNo }
+    var native_gitPreview_binaryFileChangesCannot: String { languageCode.native_gitPreview_binaryFileChangesCannot }
+    var native_gitPreview_imageContentIsEmpty: String { languageCode.native_gitPreview_imageContentIsEmpty }
+    var native_gitPreview_thisFileIsNot: String { languageCode.native_gitPreview_thisFileIsNot }
+    var native_gitPreview_thisFileContainsBinary: String { languageCode.native_gitPreview_thisFileContainsBinary }
+    var native_gitPreview_thisFileHasToo: String { languageCode.native_gitPreview_thisFileHasToo }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var native_genui_selected: String {
+        switch self {
         case .en: "Selected"
         case .ru: "Выбрано"
         case .pl: "Wybrano"
@@ -21,9 +180,8 @@ public extension AppText {
         case .fr: "Sélectionné"
         }
     }
-    /// native.genui.unavailable: Unavailable here
-    var native_genui_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_genui_unavailable: String {
+        switch self {
         case .en: "Unavailable here"
         case .ru: "Здесь недоступно"
         case .pl: "Niedostępne tutaj"
@@ -39,9 +197,8 @@ public extension AppText {
         case .fr: "Indisponible ici"
         }
     }
-    /// native.genui.saved: Saved
-    var native_genui_saved: String {
-        switch languageCode {
+    @inline(never) var native_genui_saved: String {
+        switch self {
         case .en: "Saved"
         case .ru: "Сохранено"
         case .pl: "Zapisano"
@@ -57,9 +214,8 @@ public extension AppText {
         case .fr: "Enregistré"
         }
     }
-    /// native.genui.setUp: Set up
-    var native_genui_setUp: String {
-        switch languageCode {
+    @inline(never) var native_genui_setUp: String {
+        switch self {
         case .en: "Set up"
         case .ru: "Настроено"
         case .pl: "Skonfigurowano"
@@ -75,9 +231,8 @@ public extension AppText {
         case .fr: "Configuré"
         }
     }
-    /// native.genui.failed: Failed
-    var native_genui_failed: String {
-        switch languageCode {
+    @inline(never) var native_genui_failed: String {
+        switch self {
         case .en: "Failed"
         case .ru: "Ошибка"
         case .pl: "Niepowodzenie"
@@ -93,9 +248,8 @@ public extension AppText {
         case .fr: "Échec"
         }
     }
-    /// native.genui.applied: Applied
-    var native_genui_applied: String {
-        switch languageCode {
+    @inline(never) var native_genui_applied: String {
+        switch self {
         case .en: "Applied"
         case .ru: "Применено"
         case .pl: "Zastosowano"
@@ -111,9 +265,8 @@ public extension AppText {
         case .fr: "Appliqué"
         }
     }
-    /// native.genuiForm.waiting: Waiting for your answer
-    var native_genuiForm_waiting: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_waiting: String {
+        switch self {
         case .en: "Waiting for your answer"
         case .ru: "Ждёт вашего ответа"
         case .pl: "Czeka na Twoją odpowiedź"
@@ -129,9 +282,8 @@ public extension AppText {
         case .fr: "En attente de votre réponse"
         }
     }
-    /// native.genuiForm.open: Not answered yet
-    var native_genuiForm_open: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_open: String {
+        switch self {
         case .en: "Not answered yet"
         case .ru: "Ещё без ответа"
         case .pl: "Jeszcze bez odpowiedzi"
@@ -147,9 +299,8 @@ public extension AppText {
         case .fr: "Pas encore de réponse"
         }
     }
-    /// native.genuiForm.sending: Sending…
-    var native_genuiForm_sending: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_sending: String {
+        switch self {
         case .en: "Sending…"
         case .ru: "Отправка…"
         case .pl: "Wysyłanie…"
@@ -165,9 +316,8 @@ public extension AppText {
         case .fr: "Envoi…"
         }
     }
-    /// native.genuiForm.answered: Answered
-    var native_genuiForm_answered: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_answered: String {
+        switch self {
         case .en: "Answered"
         case .ru: "Ответ отправлен"
         case .pl: "Odpowiedziano"
@@ -183,9 +333,8 @@ public extension AppText {
         case .fr: "Réponse envoyée"
         }
     }
-    /// native.genuiForm.expired: This form expired
-    var native_genuiForm_expired: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_expired: String {
+        switch self {
         case .en: "This form expired"
         case .ru: "Время формы истекло"
         case .pl: "Ten formularz wygasł"
@@ -201,9 +350,8 @@ public extension AppText {
         case .fr: "Ce formulaire a expiré"
         }
     }
-    /// native.genuiForm.cancelled: This form was cancelled
-    var native_genuiForm_cancelled: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_cancelled: String {
+        switch self {
         case .en: "This form was cancelled"
         case .ru: "Форма отменена"
         case .pl: "Ten formularz został anulowany"
@@ -219,9 +367,8 @@ public extension AppText {
         case .fr: "Ce formulaire a été annulé"
         }
     }
-    /// native.genuiForm.unsupported: This server can’t take answers from here
-    var native_genuiForm_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_unsupported: String {
+        switch self {
         case .en: "This server can’t take answers from here"
         case .ru: "Этот сервер не принимает ответы отсюда"
         case .pl: "Ten serwer nie przyjmuje stąd odpowiedzi"
@@ -237,9 +384,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas recevoir de réponses d’ici"
         }
     }
-    /// native.genuiForm.failed: Couldn’t send. Try again.
-    var native_genuiForm_failed: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_failed: String {
+        switch self {
         case .en: "Couldn’t send. Try again."
         case .ru: "Не удалось отправить. Попробуйте ещё раз."
         case .pl: "Nie udało się wysłać. Spróbuj ponownie."
@@ -255,9 +401,8 @@ public extension AppText {
         case .fr: "Envoi impossible. Réessayez."
         }
     }
-    /// native.genuiForm.refused: Couldn’t send this answer
-    var native_genuiForm_refused: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_refused: String {
+        switch self {
         case .en: "Couldn’t send this answer"
         case .ru: "Не удалось отправить этот ответ"
         case .pl: "Nie udało się wysłać tej odpowiedzi"
@@ -273,9 +418,8 @@ public extension AppText {
         case .fr: "Cette réponse n’a pas pu être envoyée"
         }
     }
-    /// native.genuiForm.check: Check the marked fields
-    var native_genuiForm_check: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_check: String {
+        switch self {
         case .en: "Check the marked fields"
         case .ru: "Проверьте отмеченные поля"
         case .pl: "Sprawdź zaznaczone pola"
@@ -291,9 +435,8 @@ public extension AppText {
         case .fr: "Vérifiez les champs signalés"
         }
     }
-    /// native.genuiForm.required: Required
-    var native_genuiForm_required: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_required: String {
+        switch self {
         case .en: "Required"
         case .ru: "Обязательное поле"
         case .pl: "Wymagane"
@@ -309,9 +452,8 @@ public extension AppText {
         case .fr: "Obligatoire"
         }
     }
-    /// native.genuiForm.mustAccept: Turn this on to go on
-    var native_genuiForm_mustAccept: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_mustAccept: String {
+        switch self {
         case .en: "Turn this on to go on"
         case .ru: "Включите, чтобы продолжить"
         case .pl: "Włącz, aby kontynuować"
@@ -327,9 +469,8 @@ public extension AppText {
         case .fr: "Activez cette option pour continuer"
         }
     }
-    /// native.genuiForm.email: Enter an email address
-    var native_genuiForm_email: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_email: String {
+        switch self {
         case .en: "Enter an email address"
         case .ru: "Введите адрес почты"
         case .pl: "Wpisz adres e-mail"
@@ -345,9 +486,8 @@ public extension AppText {
         case .fr: "Saisissez une adresse e-mail"
         }
     }
-    /// native.genuiForm.url: Enter a web address
-    var native_genuiForm_url: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_url: String {
+        switch self {
         case .en: "Enter a web address"
         case .ru: "Введите веб-адрес"
         case .pl: "Wpisz adres strony"
@@ -363,9 +503,8 @@ public extension AppText {
         case .fr: "Saisissez une adresse web"
         }
     }
-    /// native.genuiForm.number: Enter a number
-    var native_genuiForm_number: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_number: String {
+        switch self {
         case .en: "Enter a number"
         case .ru: "Введите число"
         case .pl: "Wpisz liczbę"
@@ -381,9 +520,8 @@ public extension AppText {
         case .fr: "Saisissez un nombre"
         }
     }
-    /// native.genuiForm.date: Pick a date
-    var native_genuiForm_date: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_date: String {
+        switch self {
         case .en: "Pick a date"
         case .ru: "Выберите дату"
         case .pl: "Wybierz datę"
@@ -399,9 +537,8 @@ public extension AppText {
         case .fr: "Choisissez une date"
         }
     }
-    /// native.genuiForm.otherEmpty: Type your answer
-    var native_genuiForm_otherEmpty: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_otherEmpty: String {
+        switch self {
         case .en: "Type your answer"
         case .ru: "Введите свой ответ"
         case .pl: "Wpisz swoją odpowiedź"
@@ -417,9 +554,8 @@ public extension AppText {
         case .fr: "Saisissez votre réponse"
         }
     }
-    /// native.genuiForm.choose: Choose…
-    var native_genuiForm_choose: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_choose: String {
+        switch self {
         case .en: "Choose…"
         case .ru: "Выбрать…"
         case .pl: "Wybierz…"
@@ -435,9 +571,8 @@ public extension AppText {
         case .fr: "Choisir…"
         }
     }
-    /// native.genuiForm.clear: Clear
-    var native_genuiForm_clear: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_clear: String {
+        switch self {
         case .en: "Clear"
         case .ru: "Очистить"
         case .pl: "Wyczyść"
@@ -453,9 +588,8 @@ public extension AppText {
         case .fr: "Effacer"
         }
     }
-    /// native.genuiForm.formAnswered: Form answered
-    var native_genuiForm_formAnswered: String {
-        switch languageCode {
+    @inline(never) var native_genuiForm_formAnswered: String {
+        switch self {
         case .en: "Form answered"
         case .ru: "Ответ на форму"
         case .pl: "Odpowiedź na formularz"
@@ -471,9 +605,8 @@ public extension AppText {
         case .fr: "Formulaire envoyé"
         }
     }
-    /// native.genuiSecret.newTitle: New Secret
-    var native_genuiSecret_newTitle: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_newTitle: String {
+        switch self {
         case .en: "New Secret"
         case .ru: "Новый секрет"
         case .pl: "Nowy sekret"
@@ -489,9 +622,8 @@ public extension AppText {
         case .fr: "Nouveau secret"
         }
     }
-    /// native.genuiSecret.changeTitle: Change Secret
-    var native_genuiSecret_changeTitle: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_changeTitle: String {
+        switch self {
         case .en: "Change Secret"
         case .ru: "Изменить секрет"
         case .pl: "Zmień sekret"
@@ -507,9 +639,8 @@ public extension AppText {
         case .fr: "Modifier le secret"
         }
     }
-    /// native.genuiSecret.addedTitle: Secret Added
-    var native_genuiSecret_addedTitle: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_addedTitle: String {
+        switch self {
         case .en: "Secret Added"
         case .ru: "Секрет добавлен"
         case .pl: "Dodano sekret"
@@ -525,9 +656,8 @@ public extension AppText {
         case .fr: "Secret ajouté"
         }
     }
-    /// native.genuiSecret.updatedTitle: Secret Updated
-    var native_genuiSecret_updatedTitle: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_updatedTitle: String {
+        switch self {
         case .en: "Secret Updated"
         case .ru: "Секрет изменён"
         case .pl: "Zmieniono sekret"
@@ -543,9 +673,8 @@ public extension AppText {
         case .fr: "Secret mis à jour"
         }
     }
-    /// native.genuiSecret.done: Done
-    var native_genuiSecret_done: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -561,9 +690,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.genuiSecret.name: Name
-    var native_genuiSecret_name: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_name: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -579,9 +707,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.genuiSecret.nameProblem: 2–32 characters: a lowercase letter, then lowercase letters, digits, _ or -.
-    var native_genuiSecret_nameProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_nameProblem: String {
+        switch self {
         case .en: "2–32 characters: a lowercase letter, then lowercase letters, digits, _ or -."
         case .ru: "2–32 символа: строчная буква, затем строчные буквы, цифры, _ или -."
         case .pl: "2–32 znaki: mała litera, potem małe litery, cyfry, _ lub -."
@@ -597,9 +724,8 @@ public extension AppText {
         case .fr: "2 à 32 caractères : une lettre minuscule, puis des lettres minuscules, des chiffres, _ ou -."
         }
     }
-    /// native.genuiSecret.checking: Checking for a secret with this name…
-    var native_genuiSecret_checking: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_checking: String {
+        switch self {
         case .en: "Checking for a secret with this name…"
         case .ru: "Ищем секрет с этим именем…"
         case .pl: "Szukamy sekretu o tej nazwie…"
@@ -615,9 +741,8 @@ public extension AppText {
         case .fr: "Recherche d’un secret portant ce nom…"
         }
     }
-    /// native.genuiSecret.changes: A secret with this name exists. Saving changes it; a value left empty keeps what is stored.
-    var native_genuiSecret_changes: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_changes: String {
+        switch self {
         case .en: "A secret with this name exists. Saving changes it; a value left empty keeps what is stored."
         case .ru: "Секрет с таким именем уже есть. Сохранение изменит его; пустое значение оставит сохранённое."
         case .pl: "Sekret o tej nazwie już istnieje. Zapisanie go zmieni; puste pole zachowa zapisaną wartość."
@@ -633,9 +758,8 @@ public extension AppText {
         case .fr: "Un secret portant ce nom existe. L’enregistrement le modifie ; une valeur laissée vide conserve celle qui est stockée."
         }
     }
-    /// native.genuiSecret.managed: This secret is managed by Happy Agent and can’t be changed here.
-    var native_genuiSecret_managed: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_managed: String {
+        switch self {
         case .en: "This secret is managed by Happy Agent and can’t be changed here."
         case .ru: "Этим секретом управляет Happy Agent, здесь его изменить нельзя."
         case .pl: "Tym sekretem zarządza Happy Agent i nie można go tu zmienić."
@@ -651,9 +775,8 @@ public extension AppText {
         case .fr: "Ce secret est géré par Happy Agent et ne peut pas être modifié ici."
         }
     }
-    /// native.genuiSecret.description: Description
-    var native_genuiSecret_description: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_description: String {
+        switch self {
         case .en: "Description"
         case .ru: "Описание"
         case .pl: "Opis"
@@ -669,9 +792,8 @@ public extension AppText {
         case .fr: "Description"
         }
     }
-    /// native.genuiSecret.descriptionPlaceholder: What these values are for
-    var native_genuiSecret_descriptionPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_descriptionPlaceholder: String {
+        switch self {
         case .en: "What these values are for"
         case .ru: "Для чего эти значения"
         case .pl: "Do czego służą te wartości"
@@ -687,9 +809,8 @@ public extension AppText {
         case .fr: "À quoi servent ces valeurs"
         }
     }
-    /// native.genuiSecret.descriptionProblem: Say what the secret is for, in at most 2,000 characters.
-    var native_genuiSecret_descriptionProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_descriptionProblem: String {
+        switch self {
         case .en: "Say what the secret is for, in at most 2,000 characters."
         case .ru: "Укажите, для чего этот секрет, не более 2000 символов."
         case .pl: "Napisz, do czego służy sekret, w maksymalnie 2000 znakach."
@@ -705,9 +826,8 @@ public extension AppText {
         case .fr: "Indiquez à quoi sert le secret, en 2 000 caractères au maximum."
         }
     }
-    /// native.genuiSecret.variables: Variables
-    var native_genuiSecret_variables: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_variables: String {
+        switch self {
         case .en: "Variables"
         case .ru: "Переменные"
         case .pl: "Zmienne"
@@ -723,9 +843,8 @@ public extension AppText {
         case .fr: "Variables"
         }
     }
-    /// native.genuiSecret.variableName: Variable name
-    var native_genuiSecret_variableName: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_variableName: String {
+        switch self {
         case .en: "Variable name"
         case .ru: "Имя переменной"
         case .pl: "Nazwa zmiennej"
@@ -741,9 +860,8 @@ public extension AppText {
         case .fr: "Nom de la variable"
         }
     }
-    /// native.genuiSecret.value: Value
-    var native_genuiSecret_value: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_value: String {
+        switch self {
         case .en: "Value"
         case .ru: "Значение"
         case .pl: "Wartość"
@@ -759,9 +877,8 @@ public extension AppText {
         case .fr: "Valeur"
         }
     }
-    /// native.genuiSecret.keepPlaceholder: Keep the stored value
-    var native_genuiSecret_keepPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_keepPlaceholder: String {
+        switch self {
         case .en: "Keep the stored value"
         case .ru: "Оставить сохранённое значение"
         case .pl: "Zachowaj zapisaną wartość"
@@ -777,9 +894,8 @@ public extension AppText {
         case .fr: "Conserver la valeur stockée"
         }
     }
-    /// native.genuiSecret.valueMissing: Needs a value
-    var native_genuiSecret_valueMissing: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_valueMissing: String {
+        switch self {
         case .en: "Needs a value"
         case .ru: "Нужно значение"
         case .pl: "Wymaga wartości"
@@ -795,9 +911,8 @@ public extension AppText {
         case .fr: "Valeur requise"
         }
     }
-    /// native.genuiSecret.remove: Remove Variable
-    var native_genuiSecret_remove: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_remove: String {
+        switch self {
         case .en: "Remove Variable"
         case .ru: "Удалить переменную"
         case .pl: "Usuń zmienną"
@@ -813,9 +928,8 @@ public extension AppText {
         case .fr: "Supprimer la variable"
         }
     }
-    /// native.genuiSecret.add: Add Variable
-    var native_genuiSecret_add: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_add: String {
+        switch self {
         case .en: "Add Variable"
         case .ru: "Добавить переменную"
         case .pl: "Dodaj zmienną"
@@ -831,9 +945,8 @@ public extension AppText {
         case .fr: "Ajouter une variable"
         }
     }
-    /// native.genuiSecret.noVariables: Add at least one variable.
-    var native_genuiSecret_noVariables: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_noVariables: String {
+        switch self {
         case .en: "Add at least one variable."
         case .ru: "Добавьте хотя бы одну переменную."
         case .pl: "Dodaj co najmniej jedną zmienną."
@@ -849,9 +962,8 @@ public extension AppText {
         case .fr: "Ajoutez au moins une variable."
         }
     }
-    /// native.genuiSecret.variableNameProblem: Variable names are letters, digits and _, not starting with a digit.
-    var native_genuiSecret_variableNameProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_variableNameProblem: String {
+        switch self {
         case .en: "Variable names are letters, digits and _, not starting with a digit."
         case .ru: "Имена переменных состоят из букв, цифр и _ и не начинаются с цифры."
         case .pl: "Nazwy zmiennych składają się z liter, cyfr i _ i nie zaczynają się od cyfry."
@@ -867,9 +979,8 @@ public extension AppText {
         case .fr: "Les noms de variables se composent de lettres, de chiffres et de _, sans commencer par un chiffre."
         }
     }
-    /// native.genuiSecret.variableTwice: Each variable needs its own name.
-    var native_genuiSecret_variableTwice: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_variableTwice: String {
+        switch self {
         case .en: "Each variable needs its own name."
         case .ru: "У каждой переменной должно быть своё имя."
         case .pl: "Każda zmienna musi mieć własną nazwę."
@@ -885,9 +996,8 @@ public extension AppText {
         case .fr: "Chaque variable doit avoir son propre nom."
         }
     }
-    /// native.genuiSecret.valueProblem: Type a value for every variable.
-    var native_genuiSecret_valueProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_valueProblem: String {
+        switch self {
         case .en: "Type a value for every variable."
         case .ru: "Введите значение для каждой переменной."
         case .pl: "Wpisz wartość każdej zmiennej."
@@ -903,9 +1013,8 @@ public extension AppText {
         case .fr: "Saisissez une valeur pour chaque variable."
         }
     }
-    /// native.genuiSecret.about: Values go straight to your computer and are never shown to the agent. It is told the secret’s name and its variables.
-    var native_genuiSecret_about: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_about: String {
+        switch self {
         case .en: "Values go straight to your computer and are never shown to the agent. It is told the secret’s name and its variables."
         case .ru: "Значения уходят прямо на ваш компьютер, агент их никогда не видит. Он узнаёт только имя секрета и его переменные."
         case .pl: "Wartości trafiają prosto na twój komputer i nigdy nie są pokazywane agentowi. Poznaje on tylko nazwę sekretu i jego zmienne."
@@ -921,9 +1030,8 @@ public extension AppText {
         case .fr: "Les valeurs vont directement vers votre ordinateur et ne sont jamais montrées à l’agent. Celui-ci reçoit uniquement le nom du secret et ses variables."
         }
     }
-    /// native.genuiSecret.failedTitle: Couldn’t Save
-    var native_genuiSecret_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_failedTitle: String {
+        switch self {
         case .en: "Couldn’t Save"
         case .ru: "Не удалось сохранить"
         case .pl: "Nie udało się zapisać"
@@ -939,9 +1047,8 @@ public extension AppText {
         case .fr: "Enregistrement impossible"
         }
     }
-    /// native.genuiSecret.stale: The secret changed since this form opened. It shows the secret as it is now; check it and save again.
-    var native_genuiSecret_stale: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_stale: String {
+        switch self {
         case .en: "The secret changed since this form opened. It shows the secret as it is now; check it and save again."
         case .ru: "Секрет изменился, пока была открыта форма. Теперь она показывает его текущее состояние; проверьте и сохраните ещё раз."
         case .pl: "Sekret zmienił się od otwarcia formularza. Formularz pokazuje go teraz w obecnej postaci; sprawdź go i zapisz ponownie."
@@ -957,9 +1064,8 @@ public extension AppText {
         case .fr: "Le secret a changé depuis l’ouverture de ce formulaire. Il s’affiche tel qu’il est maintenant ; vérifiez-le et enregistrez à nouveau."
         }
     }
-    /// native.genuiSecret.exists: A secret with this name already exists. The form now changes it; check it and save again.
-    var native_genuiSecret_exists: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_exists: String {
+        switch self {
         case .en: "A secret with this name already exists. The form now changes it; check it and save again."
         case .ru: "Секрет с таким именем уже есть. Теперь форма изменяет его; проверьте и сохраните ещё раз."
         case .pl: "Sekret o tej nazwie już istnieje. Formularz teraz go zmienia; sprawdź go i zapisz ponownie."
@@ -975,9 +1081,8 @@ public extension AppText {
         case .fr: "Un secret portant ce nom existe déjà. Le formulaire le modifie désormais ; vérifiez-le et enregistrez à nouveau."
         }
     }
-    /// native.genuiSecret.conflict: The computer can’t save this here. The agent that asked may be gone, or the secret is managed elsewhere.
-    var native_genuiSecret_conflict: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_conflict: String {
+        switch self {
         case .en: "The computer can’t save this here. The agent that asked may be gone, or the secret is managed elsewhere."
         case .ru: "Компьютер не может сохранить это здесь. Возможно, агента, который просил, уже нет, или секретом управляют в другом месте."
         case .pl: "Komputer nie może tego tu zapisać. Agenta, który prosił, może już nie być albo sekretem zarządza coś innego."
@@ -993,9 +1098,8 @@ public extension AppText {
         case .fr: "L’ordinateur ne peut pas l’enregistrer ici. L’agent à l’origine de la demande n’est peut-être plus là, ou le secret est géré ailleurs."
         }
     }
-    /// native.genuiSecret.refused: The computer refused this form. Check the name, description and variables.
-    var native_genuiSecret_refused: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_refused: String {
+        switch self {
         case .en: "The computer refused this form. Check the name, description and variables."
         case .ru: "Компьютер отклонил форму. Проверьте имя, описание и переменные."
         case .pl: "Komputer odrzucił formularz. Sprawdź nazwę, opis i zmienne."
@@ -1011,9 +1115,8 @@ public extension AppText {
         case .fr: "L’ordinateur a refusé ce formulaire. Vérifiez le nom, la description et les variables."
         }
     }
-    /// native.genuiSecret.unavailable: This computer can’t save secrets from here.
-    var native_genuiSecret_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_unavailable: String {
+        switch self {
         case .en: "This computer can’t save secrets from here."
         case .ru: "Этот компьютер не может сохранять секреты отсюда."
         case .pl: "Ten komputer nie może stąd zapisywać sekretów."
@@ -1029,9 +1132,8 @@ public extension AppText {
         case .fr: "Cet ordinateur ne peut pas enregistrer de secrets d’ici."
         }
     }
-    /// native.genuiSecret.failed: Couldn’t reach the computer. Your values are still in the form; try again.
-    var native_genuiSecret_failed: String {
-        switch languageCode {
+    @inline(never) var native_genuiSecret_failed: String {
+        switch self {
         case .en: "Couldn’t reach the computer. Your values are still in the form; try again."
         case .ru: "Не удалось связаться с компьютером. Значения остались в форме; попробуйте ещё раз."
         case .pl: "Nie udało się połączyć z komputerem. Wartości są nadal w formularzu; spróbuj ponownie."
@@ -1047,9 +1149,8 @@ public extension AppText {
         case .fr: "Impossible de joindre l’ordinateur. Vos valeurs sont toujours dans le formulaire ; réessayez."
         }
     }
-    /// native.genuiClusterSecret.missing: This secret is gone, or you can’t see it.
-    var native_genuiClusterSecret_missing: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_missing: String {
+        switch self {
         case .en: "This secret is gone, or you can’t see it."
         case .ru: "Этого секрета больше нет, или у вас нет к нему доступа."
         case .pl: "Ten sekret już nie istnieje albo nie możesz go zobaczyć."
@@ -1065,9 +1166,8 @@ public extension AppText {
         case .fr: "Ce secret n’existe plus, ou vous ne pouvez pas le voir."
         }
     }
-    /// native.genuiClusterSecret.ownerNoServer: Only people who manage the team’s secrets can add one for the team.
-    var native_genuiClusterSecret_ownerNoServer: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_ownerNoServer: String {
+        switch self {
         case .en: "Only people who manage the team’s secrets can add one for the team."
         case .ru: "Добавить секрет команды могут только те, кто управляет секретами команды."
         case .pl: "Tylko osoby zarządzające sekretami zespołu mogą dodać sekret zespołu."
@@ -1083,9 +1183,8 @@ public extension AppText {
         case .fr: "Seules les personnes qui gèrent les secrets de l’équipe peuvent en ajouter un pour l’équipe."
         }
     }
-    /// native.genuiClusterSecret.ownerNoMine: Your role can’t add secrets of your own here.
-    var native_genuiClusterSecret_ownerNoMine: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_ownerNoMine: String {
+        switch self {
         case .en: "Your role can’t add secrets of your own here."
         case .ru: "Ваша роль не позволяет добавлять здесь личные секреты."
         case .pl: "Twoja rola nie pozwala tu dodawać własnych sekretów."
@@ -1101,9 +1200,8 @@ public extension AppText {
         case .fr: "Votre rôle ne permet pas d’ajouter ici vos propres secrets."
         }
     }
-    /// native.genuiClusterSecret.ownerProblem: You don’t have permission to add these secrets.
-    var native_genuiClusterSecret_ownerProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_ownerProblem: String {
+        switch self {
         case .en: "You don’t have permission to add these secrets."
         case .ru: "У вас нет права добавлять такие секреты."
         case .pl: "Nie masz uprawnień do dodawania takich sekretów."
@@ -1119,9 +1217,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas l’autorisation d’ajouter ces secrets."
         }
     }
-    /// native.genuiClusterSecret.loadFailed: Couldn’t open this form. Close it and try again.
-    var native_genuiClusterSecret_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_loadFailed: String {
+        switch self {
         case .en: "Couldn’t open this form. Close it and try again."
         case .ru: "Не удалось открыть форму. Закройте её и попробуйте снова."
         case .pl: "Nie udało się otworzyć formularza. Zamknij go i spróbuj ponownie."
@@ -1137,9 +1234,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir ce formulaire. Fermez-le et réessayez."
         }
     }
-    /// native.genuiClusterSecret.moveTeam: Move to Team
-    var native_genuiClusterSecret_moveTeam: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moveTeam: String {
+        switch self {
         case .en: "Move to Team"
         case .ru: "Перенести в команду"
         case .pl: "Przenieś do zespołu"
@@ -1155,9 +1251,8 @@ public extension AppText {
         case .fr: "Déplacer vers l’équipe"
         }
     }
-    /// native.genuiClusterSecret.moveMe: Make personal
-    var native_genuiClusterSecret_moveMe: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moveMe: String {
+        switch self {
         case .en: "Make personal"
         case .ru: "Сделать личным"
         case .pl: "Ustaw jako osobisty"
@@ -1173,9 +1268,8 @@ public extension AppText {
         case .fr: "Rendre personnel"
         }
     }
-    /// native.genuiClusterSecret.moveTeamAbout: The server’s agents can be granted it, and people who manage the server’s secrets can change it. Its values stay as they are.
-    var native_genuiClusterSecret_moveTeamAbout: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moveTeamAbout: String {
+        switch self {
         case .en: "The server’s agents can be granted it, and people who manage the server’s secrets can change it. Its values stay as they are."
         case .ru: "Его можно будет выдать агентам сервера, а изменять — тем, кто управляет секретами сервера. Значения останутся прежними."
         case .pl: "Będzie można go przyznać agentom serwera, a zmieniać — osobom zarządzającym sekretami serwera. Jego wartości się nie zmienią."
@@ -1191,9 +1285,8 @@ public extension AppText {
         case .fr: "Il pourra être accordé aux agents du serveur, et les personnes qui gèrent les secrets du serveur pourront le modifier. Ses valeurs restent inchangées."
         }
     }
-    /// native.genuiClusterSecret.moveMeAbout: It becomes yours: only your own agents can be granted it. Its values stay as they are.
-    var native_genuiClusterSecret_moveMeAbout: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moveMeAbout: String {
+        switch self {
         case .en: "It becomes yours: only your own agents can be granted it. Its values stay as they are."
         case .ru: "Он станет вашим: выдать его можно будет только вашим агентам. Значения останутся прежними."
         case .pl: "Stanie się twój: będzie można go przyznać tylko twoim agentom. Jego wartości się nie zmienią."
@@ -1209,9 +1302,8 @@ public extension AppText {
         case .fr: "Il devient le vôtre : seuls vos propres agents pourront en bénéficier. Ses valeurs restent inchangées."
         }
     }
-    /// native.genuiClusterSecret.moveFailed: Couldn’t move this secret
-    var native_genuiClusterSecret_moveFailed: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moveFailed: String {
+        switch self {
         case .en: "Couldn’t move this secret"
         case .ru: "Не удалось перенести секрет"
         case .pl: "Nie udało się przenieść sekretu"
@@ -1227,9 +1319,8 @@ public extension AppText {
         case .fr: "Impossible de déplacer ce secret"
         }
     }
-    /// native.genuiClusterSecret.movedTold: Its values are unchanged. The agent that asked has been told.
-    var native_genuiClusterSecret_movedTold: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_movedTold: String {
+        switch self {
         case .en: "Its values are unchanged. The agent that asked has been told."
         case .ru: "Значения не изменились. Агент, который просил, получил уведомление."
         case .pl: "Jego wartości się nie zmieniły. Agent, który prosił, został powiadomiony."
@@ -1245,9 +1336,8 @@ public extension AppText {
         case .fr: "Ses valeurs sont inchangées. L’agent à l’origine de la demande en a été informé."
         }
     }
-    /// native.genuiClusterSecret.alreadyOwned: It already belongs there.
-    var native_genuiClusterSecret_alreadyOwned: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_alreadyOwned: String {
+        switch self {
         case .en: "It already belongs there."
         case .ru: "Он уже там."
         case .pl: "Już tam jest."
@@ -1263,9 +1353,8 @@ public extension AppText {
         case .fr: "Il y appartient déjà."
         }
     }
-    /// native.genuiClusterSecret.loading: Loading the secret…
-    var native_genuiClusterSecret_loading: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_loading: String {
+        switch self {
         case .en: "Loading the secret…"
         case .ru: "Загружаем секрет…"
         case .pl: "Wczytywanie sekretu…"
@@ -1281,9 +1370,8 @@ public extension AppText {
         case .fr: "Chargement du secret…"
         }
     }
-    /// native.genuiClusterSecret.remove: Remove
-    var native_genuiClusterSecret_remove: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_remove: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -1299,9 +1387,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// native.genuiClusterSecret.nameProblem: Give the secret a name of at most 100 characters, without spaces around it.
-    var native_genuiClusterSecret_nameProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_nameProblem: String {
+        switch self {
         case .en: "Give the secret a name of at most 100 characters, without spaces around it."
         case .ru: "Дайте секрету имя не длиннее 100 символов, без пробелов по краям."
         case .pl: "Nadaj sekretowi nazwę o długości maksymalnie 100 znaków, bez spacji na początku i końcu."
@@ -1317,9 +1404,8 @@ public extension AppText {
         case .fr: "Donnez au secret un nom de 100 caractères au maximum, sans espaces autour."
         }
     }
-    /// native.genuiClusterSecret.owner: Owner
-    var native_genuiClusterSecret_owner: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_owner: String {
+        switch self {
         case .en: "Owner"
         case .ru: "Владелец"
         case .pl: "Właściciel"
@@ -1335,9 +1421,8 @@ public extension AppText {
         case .fr: "Propriétaire"
         }
     }
-    /// native.genuiClusterSecret.me: Personal
-    var native_genuiClusterSecret_me: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_me: String {
+        switch self {
         case .en: "Personal"
         case .ru: "Личный"
         case .pl: "Osobisty"
@@ -1353,9 +1438,8 @@ public extension AppText {
         case .fr: "Personnel"
         }
     }
-    /// native.genuiClusterSecret.team: Team
-    var native_genuiClusterSecret_team: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_team: String {
+        switch self {
         case .en: "Team"
         case .ru: "Команда"
         case .pl: "Zespół"
@@ -1371,9 +1455,8 @@ public extension AppText {
         case .fr: "Équipe"
         }
     }
-    /// native.genuiClusterSecret.ownerNote: A server secret can be granted to the server’s agents; yours only to your own.
-    var native_genuiClusterSecret_ownerNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_ownerNote: String {
+        switch self {
         case .en: "A server secret can be granted to the server’s agents; yours only to your own."
         case .ru: "Секрет сервера можно выдать агентам сервера, ваш — только вашим агентам."
         case .pl: "Sekret serwera można przyznać agentom serwera, twój tylko twoim agentom."
@@ -1389,9 +1472,8 @@ public extension AppText {
         case .fr: "Un secret du serveur peut être accordé aux agents du serveur ; le vôtre, uniquement à vos propres agents."
         }
     }
-    /// native.genuiClusterSecret.uses: Used for
-    var native_genuiClusterSecret_uses: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_uses: String {
+        switch self {
         case .en: "Used for"
         case .ru: "Для чего"
         case .pl: "Do czego"
@@ -1407,9 +1489,8 @@ public extension AppText {
         case .fr: "Utilisé pour"
         }
     }
-    /// native.genuiClusterSecret.use.egress: Web requests
-    var native_genuiClusterSecret_use_egress: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_use_egress: String {
+        switch self {
         case .en: "Web requests"
         case .ru: "Веб-запросы"
         case .pl: "Żądania sieciowe"
@@ -1425,9 +1506,8 @@ public extension AppText {
         case .fr: "Requêtes web"
         }
     }
-    /// native.genuiClusterSecret.use.mcp: MCP servers
-    var native_genuiClusterSecret_use_mcp: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_use_mcp: String {
+        switch self {
         case .en: "MCP servers"
         case .ru: "MCP-серверы"
         case .pl: "Serwery MCP"
@@ -1443,9 +1523,8 @@ public extension AppText {
         case .fr: "Serveurs MCP"
         }
     }
-    /// native.genuiClusterSecret.use.ssh: SSH
-    var native_genuiClusterSecret_use_ssh: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_use_ssh: String {
+        switch self {
         case .en: "SSH"
         case .ru: "SSH"
         case .pl: "SSH"
@@ -1461,9 +1540,8 @@ public extension AppText {
         case .fr: "SSH"
         }
     }
-    /// native.genuiClusterSecret.use.git: Git
-    var native_genuiClusterSecret_use_git: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_use_git: String {
+        switch self {
         case .en: "Git"
         case .ru: "Git"
         case .pl: "Git"
@@ -1479,9 +1557,8 @@ public extension AppText {
         case .fr: "Git"
         }
     }
-    /// native.genuiClusterSecret.use.environment: Environment variables
-    var native_genuiClusterSecret_use_environment: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_use_environment: String {
+        switch self {
         case .en: "Environment variables"
         case .ru: "Переменные окружения"
         case .pl: "Zmienne środowiskowe"
@@ -1497,9 +1574,8 @@ public extension AppText {
         case .fr: "Variables d’environnement"
         }
     }
-    /// native.genuiClusterSecret.usesProblem: Choose at least one use.
-    var native_genuiClusterSecret_usesProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_usesProblem: String {
+        switch self {
         case .en: "Choose at least one use."
         case .ru: "Выберите хотя бы одно применение."
         case .pl: "Wybierz co najmniej jedno zastosowanie."
@@ -1515,9 +1591,8 @@ public extension AppText {
         case .fr: "Choisissez au moins un usage."
         }
     }
-    /// native.genuiClusterSecret.targets: Where it is sent
-    var native_genuiClusterSecret_targets: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_targets: String {
+        switch self {
         case .en: "Where it is sent"
         case .ru: "Куда отправляется"
         case .pl: "Dokąd jest wysyłany"
@@ -1533,9 +1608,8 @@ public extension AppText {
         case .fr: "Destination d’envoi"
         }
     }
-    /// native.genuiClusterSecret.addTarget: Add Host
-    var native_genuiClusterSecret_addTarget: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_addTarget: String {
+        switch self {
         case .en: "Add Host"
         case .ru: "Добавить хост"
         case .pl: "Dodaj host"
@@ -1551,9 +1625,8 @@ public extension AppText {
         case .fr: "Ajouter un hôte"
         }
     }
-    /// native.genuiClusterSecret.targetsProblem: Every host needs a name, and ports are numbers from 1 to 65535.
-    var native_genuiClusterSecret_targetsProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_targetsProblem: String {
+        switch self {
         case .en: "Every host needs a name, and ports are numbers from 1 to 65535."
         case .ru: "У каждого хоста должно быть имя, а порты — числа от 1 до 65535."
         case .pl: "Każdy host musi mieć nazwę, a porty to liczby od 1 do 65535."
@@ -1569,9 +1642,8 @@ public extension AppText {
         case .fr: "Chaque hôte doit avoir un nom, et les ports sont des nombres de 1 à 65535."
         }
     }
-    /// native.genuiClusterSecret.targetsNote: Only requests to these hosts get the headers. Ports, paths and methods are optional and comma-separated.
-    var native_genuiClusterSecret_targetsNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_targetsNote: String {
+        switch self {
         case .en: "Only requests to these hosts get the headers. Ports, paths and methods are optional and comma-separated."
         case .ru: "Заголовки получают только запросы к этим хостам. Порты, пути и методы необязательны, через запятую."
         case .pl: "Nagłówki dostają tylko żądania do tych hostów. Porty, ścieżki i metody są opcjonalne, rozdzielone przecinkami."
@@ -1587,9 +1659,8 @@ public extension AppText {
         case .fr: "Seules les requêtes vers ces hôtes reçoivent les en-têtes. Les ports, chemins et méthodes sont facultatifs et séparés par des virgules."
         }
     }
-    /// native.genuiClusterSecret.headers: Headers
-    var native_genuiClusterSecret_headers: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_headers: String {
+        switch self {
         case .en: "Headers"
         case .ru: "Заголовки"
         case .pl: "Nagłówki"
@@ -1605,9 +1676,8 @@ public extension AppText {
         case .fr: "En-têtes"
         }
     }
-    /// native.genuiClusterSecret.addHeader: Add Header
-    var native_genuiClusterSecret_addHeader: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_addHeader: String {
+        switch self {
         case .en: "Add Header"
         case .ru: "Добавить заголовок"
         case .pl: "Dodaj nagłówek"
@@ -1623,9 +1693,8 @@ public extension AppText {
         case .fr: "Ajouter un en-tête"
         }
     }
-    /// native.genuiClusterSecret.headersProblem: Every header needs a name.
-    var native_genuiClusterSecret_headersProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_headersProblem: String {
+        switch self {
         case .en: "Every header needs a name."
         case .ru: "У каждого заголовка должно быть имя."
         case .pl: "Każdy nagłówek musi mieć nazwę."
@@ -1641,9 +1710,8 @@ public extension AppText {
         case .fr: "Chaque en-tête doit avoir un nom."
         }
     }
-    /// native.genuiClusterSecret.headersNote: The proxy adds each header with its value to the request; the agent never sees the value.
-    var native_genuiClusterSecret_headersNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_headersNote: String {
+        switch self {
         case .en: "The proxy adds each header with its value to the request; the agent never sees the value."
         case .ru: "Прокси добавляет каждый заголовок со значением к запросу; агент значения не видит."
         case .pl: "Proxy dodaje każdy nagłówek z wartością do żądania; agent nigdy nie widzi wartości."
@@ -1659,9 +1727,8 @@ public extension AppText {
         case .fr: "Le proxy ajoute chaque en-tête avec sa valeur à la requête ; l’agent ne voit jamais la valeur."
         }
     }
-    /// native.genuiClusterSecret.portsLabel: Ports
-    var native_genuiClusterSecret_portsLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_portsLabel: String {
+        switch self {
         case .en: "Ports"
         case .ru: "Порты"
         case .pl: "Porty"
@@ -1677,9 +1744,8 @@ public extension AppText {
         case .fr: "Ports"
         }
     }
-    /// native.genuiClusterSecret.pathsLabel: Paths
-    var native_genuiClusterSecret_pathsLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_pathsLabel: String {
+        switch self {
         case .en: "Paths"
         case .ru: "Пути"
         case .pl: "Ścieżki"
@@ -1695,9 +1761,8 @@ public extension AppText {
         case .fr: "Chemins"
         }
     }
-    /// native.genuiClusterSecret.methodsLabel: Methods
-    var native_genuiClusterSecret_methodsLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_methodsLabel: String {
+        switch self {
         case .en: "Methods"
         case .ru: "Методы"
         case .pl: "Metody"
@@ -1713,9 +1778,8 @@ public extension AppText {
         case .fr: "Méthodes"
         }
     }
-    /// native.genuiClusterSecret.prefixLabel: Prefix
-    var native_genuiClusterSecret_prefixLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_prefixLabel: String {
+        switch self {
         case .en: "Prefix"
         case .ru: "Префикс"
         case .pl: "Prefiks"
@@ -1731,9 +1795,8 @@ public extension AppText {
         case .fr: "Préfixe"
         }
     }
-    /// native.genuiClusterSecret.sshHosts: Hosts
-    var native_genuiClusterSecret_sshHosts: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_sshHosts: String {
+        switch self {
         case .en: "Hosts"
         case .ru: "Хосты"
         case .pl: "Hosty"
@@ -1749,9 +1812,8 @@ public extension AppText {
         case .fr: "Hôtes"
         }
     }
-    /// native.genuiClusterSecret.hostsProblem: Name at least one host.
-    var native_genuiClusterSecret_hostsProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_hostsProblem: String {
+        switch self {
         case .en: "Name at least one host."
         case .ru: "Укажите хотя бы один хост."
         case .pl: "Podaj co najmniej jeden host."
@@ -1767,9 +1829,8 @@ public extension AppText {
         case .fr: "Indiquez au moins un hôte."
         }
     }
-    /// native.genuiClusterSecret.portProblem: Ports are numbers from 1 to 65535.
-    var native_genuiClusterSecret_portProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_portProblem: String {
+        switch self {
         case .en: "Ports are numbers from 1 to 65535."
         case .ru: "Порты — числа от 1 до 65535."
         case .pl: "Porty to liczby od 1 do 65535."
@@ -1785,9 +1846,8 @@ public extension AppText {
         case .fr: "Les ports sont des nombres de 1 à 65535."
         }
     }
-    /// native.genuiClusterSecret.server: Server
-    var native_genuiClusterSecret_server: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_server: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -1803,9 +1863,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.genuiClusterSecret.serverProblem: Name the Git server.
-    var native_genuiClusterSecret_serverProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_serverProblem: String {
+        switch self {
         case .en: "Name the Git server."
         case .ru: "Укажите Git-сервер."
         case .pl: "Podaj serwer Git."
@@ -1821,9 +1880,8 @@ public extension AppText {
         case .fr: "Indiquez le serveur Git."
         }
     }
-    /// native.genuiClusterSecret.method: Sign in with
-    var native_genuiClusterSecret_method: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_method: String {
+        switch self {
         case .en: "Sign in with"
         case .ru: "Способ входа"
         case .pl: "Logowanie przez"
@@ -1839,9 +1897,8 @@ public extension AppText {
         case .fr: "Méthode de connexion"
         }
     }
-    /// native.genuiClusterSecret.method.sshKey: SSH Key
-    var native_genuiClusterSecret_method_sshKey: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_method_sshKey: String {
+        switch self {
         case .en: "SSH Key"
         case .ru: "SSH-ключ"
         case .pl: "Klucz SSH"
@@ -1857,9 +1914,8 @@ public extension AppText {
         case .fr: "Clé SSH"
         }
     }
-    /// native.genuiClusterSecret.method.password: Password
-    var native_genuiClusterSecret_method_password: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_method_password: String {
+        switch self {
         case .en: "Password"
         case .ru: "Пароль"
         case .pl: "Hasło"
@@ -1875,9 +1931,8 @@ public extension AppText {
         case .fr: "Mot de passe"
         }
     }
-    /// native.genuiClusterSecret.method.token: Token
-    var native_genuiClusterSecret_method_token: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_method_token: String {
+        switch self {
         case .en: "Token"
         case .ru: "Токен"
         case .pl: "Token"
@@ -1893,9 +1948,8 @@ public extension AppText {
         case .fr: "Jeton"
         }
     }
-    /// native.genuiClusterSecret.methodNote.sshKey: Git connects over SSH with the key below.
-    var native_genuiClusterSecret_methodNote_sshKey: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_methodNote_sshKey: String {
+        switch self {
         case .en: "Git connects over SSH with the key below."
         case .ru: "Git подключается по SSH с ключом ниже."
         case .pl: "Git łączy się przez SSH kluczem poniżej."
@@ -1911,9 +1965,8 @@ public extension AppText {
         case .fr: "Git se connecte via SSH avec la clé ci-dessous."
         }
     }
-    /// native.genuiClusterSecret.methodNote.password: Git signs in over HTTPS with this username and a password.
-    var native_genuiClusterSecret_methodNote_password: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_methodNote_password: String {
+        switch self {
         case .en: "Git signs in over HTTPS with this username and a password."
         case .ru: "Git входит по HTTPS с этим именем пользователя и паролем."
         case .pl: "Git loguje się przez HTTPS tą nazwą użytkownika i hasłem."
@@ -1929,9 +1982,8 @@ public extension AppText {
         case .fr: "Git se connecte via HTTPS avec ce nom d’utilisateur et un mot de passe."
         }
     }
-    /// native.genuiClusterSecret.methodNote.token: Git signs in over HTTPS with a token; the username is optional.
-    var native_genuiClusterSecret_methodNote_token: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_methodNote_token: String {
+        switch self {
         case .en: "Git signs in over HTTPS with a token; the username is optional."
         case .ru: "Git входит по HTTPS с токеном; имя пользователя необязательно."
         case .pl: "Git loguje się przez HTTPS tokenem; nazwa użytkownika jest opcjonalna."
@@ -1947,9 +1999,8 @@ public extension AppText {
         case .fr: "Git se connecte via HTTPS avec un jeton ; le nom d’utilisateur est facultatif."
         }
     }
-    /// native.genuiClusterSecret.access: Access
-    var native_genuiClusterSecret_access: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_access: String {
+        switch self {
         case .en: "Access"
         case .ru: "Доступ"
         case .pl: "Dostęp"
@@ -1965,9 +2016,8 @@ public extension AppText {
         case .fr: "Accès"
         }
     }
-    /// native.genuiClusterSecret.operation.read: Read
-    var native_genuiClusterSecret_operation_read: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_operation_read: String {
+        switch self {
         case .en: "Read"
         case .ru: "Чтение"
         case .pl: "Odczyt"
@@ -1983,9 +2033,8 @@ public extension AppText {
         case .fr: "Lecture"
         }
     }
-    /// native.genuiClusterSecret.operation.write: Write
-    var native_genuiClusterSecret_operation_write: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_operation_write: String {
+        switch self {
         case .en: "Write"
         case .ru: "Запись"
         case .pl: "Zapis"
@@ -2001,9 +2050,8 @@ public extension AppText {
         case .fr: "Écriture"
         }
     }
-    /// native.genuiClusterSecret.operation.sign: Sign commits
-    var native_genuiClusterSecret_operation_sign: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_operation_sign: String {
+        switch self {
         case .en: "Sign commits"
         case .ru: "Подпись коммитов"
         case .pl: "Podpisywanie commitów"
@@ -2019,9 +2067,8 @@ public extension AppText {
         case .fr: "Signer les commits"
         }
     }
-    /// native.genuiClusterSecret.valuesNote: Typed once and sent straight to Happy Cloud. The agent never sees it.
-    var native_genuiClusterSecret_valuesNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_valuesNote: String {
+        switch self {
         case .en: "Typed once and sent straight to Happy Cloud. The agent never sees it."
         case .ru: "Вводится один раз и уходит прямо в Happy Cloud. Агент его не видит."
         case .pl: "Wpisywane raz i wysyłane prosto do Happy Cloud. Agent nigdy tego nie widzi."
@@ -2037,9 +2084,8 @@ public extension AppText {
         case .fr: "Saisie une seule fois et envoyée directement à Happy Cloud. L’agent ne la voit jamais."
         }
     }
-    /// native.genuiClusterSecret.knownHosts: Known hosts
-    var native_genuiClusterSecret_knownHosts: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_knownHosts: String {
+        switch self {
         case .en: "Known hosts"
         case .ru: "Известные хосты"
         case .pl: "Znane hosty"
@@ -2055,9 +2101,8 @@ public extension AppText {
         case .fr: "Hôtes connus"
         }
     }
-    /// native.genuiClusterSecret.addKnownHost: Add Known Host
-    var native_genuiClusterSecret_addKnownHost: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_addKnownHost: String {
+        switch self {
         case .en: "Add Known Host"
         case .ru: "Добавить известный хост"
         case .pl: "Dodaj znany host"
@@ -2073,9 +2118,8 @@ public extension AppText {
         case .fr: "Ajouter un hôte connu"
         }
     }
-    /// native.genuiClusterSecret.knownHostsNote: Optional known_hosts lines to pin the server’s key.
-    var native_genuiClusterSecret_knownHostsNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_knownHostsNote: String {
+        switch self {
         case .en: "Optional known_hosts lines to pin the server’s key."
         case .ru: "Необязательные строки known_hosts, чтобы закрепить ключ сервера."
         case .pl: "Opcjonalne wiersze known_hosts przypinające klucz serwera."
@@ -2091,9 +2135,8 @@ public extension AppText {
         case .fr: "Lignes known_hosts facultatives pour épingler la clé du serveur."
         }
     }
-    /// native.genuiClusterSecret.keyNote: Paste the private key; a passphrase is optional. Happy Cloud keeps it and derives the public key.
-    var native_genuiClusterSecret_keyNote: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_keyNote: String {
+        switch self {
         case .en: "Paste the private key; a passphrase is optional. Happy Cloud keeps it and derives the public key."
         case .ru: "Вставьте закрытый ключ; парольная фраза необязательна. Happy Cloud хранит его и сам выводит открытый ключ."
         case .pl: "Wklej klucz prywatny; hasło jest opcjonalne. Happy Cloud go przechowuje i wyznacza klucz publiczny."
@@ -2109,9 +2152,8 @@ public extension AppText {
         case .fr: "Collez la clé privée ; une phrase secrète est facultative. Happy Cloud la conserve et en déduit la clé publique."
         }
     }
-    /// native.genuiClusterSecret.portLabel: Port
-    var native_genuiClusterSecret_portLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_portLabel: String {
+        switch self {
         case .en: "Port"
         case .ru: "Порт"
         case .pl: "Port"
@@ -2127,9 +2169,8 @@ public extension AppText {
         case .fr: "Port"
         }
     }
-    /// native.genuiClusterSecret.usernameLabel: Username
-    var native_genuiClusterSecret_usernameLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_usernameLabel: String {
+        switch self {
         case .en: "Username"
         case .ru: "Пользователь"
         case .pl: "Użytkownik"
@@ -2145,9 +2186,8 @@ public extension AppText {
         case .fr: "Nom d’utilisateur"
         }
     }
-    /// native.genuiClusterSecret.reposLabel: Repos
-    var native_genuiClusterSecret_reposLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_reposLabel: String {
+        switch self {
         case .en: "Repos"
         case .ru: "Репозитории"
         case .pl: "Repozytoria"
@@ -2163,9 +2203,8 @@ public extension AppText {
         case .fr: "Dépôts"
         }
     }
-    /// native.genuiClusterSecret.passphraseLabel: Passphrase
-    var native_genuiClusterSecret_passphraseLabel: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_passphraseLabel: String {
+        switch self {
         case .en: "Passphrase"
         case .ru: "Пароль ключа"
         case .pl: "Hasło klucza"
@@ -2181,9 +2220,8 @@ public extension AppText {
         case .fr: "Phrase secrète"
         }
     }
-    /// native.genuiClusterSecret.optional: Optional
-    var native_genuiClusterSecret_optional: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_optional: String {
+        switch self {
         case .en: "Optional"
         case .ru: "Необязательно"
         case .pl: "Opcjonalnie"
@@ -2199,9 +2237,8 @@ public extension AppText {
         case .fr: "Facultatif"
         }
     }
-    /// native.genuiClusterSecret.portPlaceholder: Default
-    var native_genuiClusterSecret_portPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_portPlaceholder: String {
+        switch self {
         case .en: "Default"
         case .ru: "По умолчанию"
         case .pl: "Domyślny"
@@ -2217,9 +2254,8 @@ public extension AppText {
         case .fr: "Par défaut"
         }
     }
-    /// native.genuiClusterSecret.reposPlaceholder: owner/repo, all when empty
-    var native_genuiClusterSecret_reposPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_reposPlaceholder: String {
+        switch self {
         case .en: "owner/repo, all when empty"
         case .ru: "owner/repo, пусто — все"
         case .pl: "owner/repo, puste — wszystkie"
@@ -2235,9 +2271,8 @@ public extension AppText {
         case .fr: "owner/repo, tous si vide"
         }
     }
-    /// native.genuiClusterSecret.variablesProblem: Variable names are letters, digits and _, not starting with a digit, each its own.
-    var native_genuiClusterSecret_variablesProblem: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_variablesProblem: String {
+        switch self {
         case .en: "Variable names are letters, digits and _, not starting with a digit, each its own."
         case .ru: "Имена переменных — буквы, цифры и _, не начинаются с цифры и не повторяются."
         case .pl: "Nazwy zmiennych to litery, cyfry i _, nie zaczynają się od cyfry i nie powtarzają się."
@@ -2253,9 +2288,8 @@ public extension AppText {
         case .fr: "Les noms de variables se composent de lettres, de chiffres et de _, sans commencer par un chiffre, et chacun est unique."
         }
     }
-    /// native.genuiClusterSecret.about: Values go straight to Happy Cloud and are never shown to the agent. It is granted the secret and told its name.
-    var native_genuiClusterSecret_about: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_about: String {
+        switch self {
         case .en: "Values go straight to Happy Cloud and are never shown to the agent. It is granted the secret and told its name."
         case .ru: "Значения уходят прямо в Happy Cloud, агент их никогда не видит. Он получает доступ к секрету и узнаёт его имя."
         case .pl: "Wartości trafiają prosto do Happy Cloud i nigdy nie są pokazywane agentowi. Dostaje on dostęp do sekretu i poznaje jego nazwę."
@@ -2271,9 +2305,8 @@ public extension AppText {
         case .fr: "Les valeurs vont directement vers Happy Cloud et ne sont jamais montrées à l’agent. Il reçoit l’accès au secret et en connaît le nom."
         }
     }
-    /// native.genuiClusterSecret.moves: This changes where the values go, so type each one again.
-    var native_genuiClusterSecret_moves: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_moves: String {
+        switch self {
         case .en: "This changes where the values go, so type each one again."
         case .ru: "Это меняет, куда уходят значения, поэтому введите каждое заново."
         case .pl: "To zmienia, dokąd trafiają wartości, więc wpisz każdą ponownie."
@@ -2289,9 +2322,8 @@ public extension AppText {
         case .fr: "Cela change la destination des valeurs : saisissez-les à nouveau une par une."
         }
     }
-    /// native.genuiClusterSecret.changes: Saving changes this stored secret; a value left empty keeps what is stored.
-    var native_genuiClusterSecret_changes: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_changes: String {
+        switch self {
         case .en: "Saving changes this stored secret; a value left empty keeps what is stored."
         case .ru: "Сохранение изменит этот секрет; пустое значение оставит сохранённое."
         case .pl: "Zapisanie zmieni ten sekret; puste pole zachowa zapisaną wartość."
@@ -2307,9 +2339,8 @@ public extension AppText {
         case .fr: "L’enregistrement modifie ce secret stocké ; une valeur laissée vide conserve celle qui est stockée."
         }
     }
-    /// native.genuiClusterSecret.resaving: This form saved this secret before. Saving changes it again, with every value typed again.
-    var native_genuiClusterSecret_resaving: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_resaving: String {
+        switch self {
         case .en: "This form saved this secret before. Saving changes it again, with every value typed again."
         case .ru: "Эта форма уже сохраняла этот секрет. Сохранение снова изменит его, все значения нужно ввести заново."
         case .pl: "Ten formularz już zapisał ten sekret. Zapisanie zmieni go ponownie; wpisz wszystkie wartości jeszcze raz."
@@ -2325,9 +2356,8 @@ public extension AppText {
         case .fr: "Ce formulaire a déjà enregistré ce secret. Un nouvel enregistrement le modifie à nouveau, avec toutes les valeurs à ressaisir."
         }
     }
-    /// native.genuiClusterSecret.told: The agent can now use it. It was told in its conversation; the values stay in Happy Cloud.
-    var native_genuiClusterSecret_told: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_told: String {
+        switch self {
         case .en: "The agent can now use it. It was told in its conversation; the values stay in Happy Cloud."
         case .ru: "Теперь агент может его использовать. Ему сообщили об этом в его разговоре; значения остаются в Happy Cloud."
         case .pl: "Agent może go teraz używać. Dowiedział się o tym w swojej rozmowie; wartości zostają w Happy Cloud."
@@ -2343,9 +2373,8 @@ public extension AppText {
         case .fr: "L’agent peut désormais l’utiliser. Il en a été informé dans sa conversation ; les valeurs restent dans Happy Cloud."
         }
     }
-    /// native.genuiClusterSecret.toldUngranted: The secret is saved. The agent was told, but couldn’t be granted it; grant it from the secret’s page.
-    var native_genuiClusterSecret_toldUngranted: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_toldUngranted: String {
+        switch self {
         case .en: "The secret is saved. The agent was told, but couldn’t be granted it; grant it from the secret’s page."
         case .ru: "Секрет сохранён. Агенту сообщили, но выдать ему секрет не удалось; выдайте его на странице секрета."
         case .pl: "Sekret został zapisany. Agent został powiadomiony, ale nie udało się mu go przyznać; przyznaj go na stronie sekretu."
@@ -2361,9 +2390,8 @@ public extension AppText {
         case .fr: "Le secret est enregistré. L’agent en a été informé, mais l’accès n’a pas pu lui être accordé ; accordez-le depuis la page du secret."
         }
     }
-    /// native.genuiClusterSecret.failed: Happy couldn’t connect. Your values are still in the form; check your internet connection and try again.
-    var native_genuiClusterSecret_failed: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_failed: String {
+        switch self {
         case .en: "Happy couldn’t connect. Your values are still in the form; check your internet connection and try again."
         case .ru: "Happy не удалось подключиться. Значения остались в форме; проверьте подключение к интернету и попробуйте ещё раз."
         case .pl: "Happy nie mogło się połączyć. Wartości są nadal w formularzu; sprawdź połączenie z internetem i spróbuj ponownie."
@@ -2379,9 +2407,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu se connecter. Vos valeurs sont toujours dans le formulaire ; vérifiez votre connexion Internet et réessayez."
         }
     }
-    /// native.genuiClusterSecret.noOrigin: The agent that asked for this secret is gone, so it can’t be granted. Ask again from its conversation.
-    var native_genuiClusterSecret_noOrigin: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_noOrigin: String {
+        switch self {
         case .en: "The agent that asked for this secret is gone, so it can’t be granted. Ask again from its conversation."
         case .ru: "Агента, который просил этот секрет, больше нет, поэтому выдать его нельзя. Попросите заново из его разговора."
         case .pl: "Agenta, który prosił o ten sekret, już nie ma, więc nie można go przyznać. Poproś ponownie z jego rozmowy."
@@ -2397,9 +2424,8 @@ public extension AppText {
         case .fr: "L’agent qui a demandé ce secret n’existe plus, l’accès ne peut donc pas lui être accordé. Refaites la demande depuis sa conversation."
         }
     }
-    /// native.genuiClusterSecret.forbidden: You can’t save this secret here.
-    var native_genuiClusterSecret_forbidden: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_forbidden: String {
+        switch self {
         case .en: "You can’t save this secret here."
         case .ru: "Вы не можете сохранить этот секрет здесь."
         case .pl: "Nie możesz tu zapisać tego sekretu."
@@ -2415,9 +2441,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas enregistrer ce secret ici."
         }
     }
-    /// native.genuiClusterSecret.unavailable: This artifact can’t save secrets anymore.
-    var native_genuiClusterSecret_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_genuiClusterSecret_unavailable: String {
+        switch self {
         case .en: "This artifact can’t save secrets anymore."
         case .ru: "Этот артефакт больше не может сохранять секреты."
         case .pl: "Ten artefakt nie może już zapisywać sekretów."
@@ -2433,9 +2458,8 @@ public extension AppText {
         case .fr: "Cet artefact ne peut plus enregistrer de secrets."
         }
     }
-    /// native.genUISecret.namePlaceholder: stripe
-    var native_genUISecret_namePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUISecret_namePlaceholder: String {
+        switch self {
         case .en: "stripe"
         case .ru: "stripe"
         case .pl: "stripe"
@@ -2451,9 +2475,8 @@ public extension AppText {
         case .fr: "stripe"
         }
     }
-    /// native.genUISecret.variablePlaceholder: API_KEY
-    var native_genUISecret_variablePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUISecret_variablePlaceholder: String {
+        switch self {
         case .en: "API_KEY"
         case .ru: "API_KEY"
         case .pl: "API_KEY"
@@ -2469,9 +2492,8 @@ public extension AppText {
         case .fr: "API_KEY"
         }
     }
-    /// native.genUIClusterSecret.namePlaceholder: Stripe API
-    var native_genUIClusterSecret_namePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_namePlaceholder: String {
+        switch self {
         case .en: "Stripe API"
         case .ru: "Stripe API"
         case .pl: "Stripe API"
@@ -2487,9 +2509,8 @@ public extension AppText {
         case .fr: "Stripe API"
         }
     }
-    /// native.genUIClusterSecret.variablePlaceholder: API_KEY
-    var native_genUIClusterSecret_variablePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_variablePlaceholder: String {
+        switch self {
         case .en: "API_KEY"
         case .ru: "API_KEY"
         case .pl: "API_KEY"
@@ -2505,9 +2526,8 @@ public extension AppText {
         case .fr: "API_KEY"
         }
     }
-    /// native.genUIClusterSecret.methodsPlaceholder: GET, POST
-    var native_genUIClusterSecret_methodsPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_methodsPlaceholder: String {
+        switch self {
         case .en: "GET, POST"
         case .ru: "GET, POST"
         case .pl: "GET, POST"
@@ -2523,9 +2543,8 @@ public extension AppText {
         case .fr: "GET, POST"
         }
     }
-    /// native.genUIClusterSecret.headerPlaceholder: Authorization
-    var native_genUIClusterSecret_headerPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_headerPlaceholder: String {
+        switch self {
         case .en: "Authorization"
         case .ru: "Authorization"
         case .pl: "Authorization"
@@ -2541,9 +2560,8 @@ public extension AppText {
         case .fr: "Authorization"
         }
     }
-    /// native.genUIClusterSecret.prefixPlaceholder: Bearer
-    var native_genUIClusterSecret_prefixPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_prefixPlaceholder: String {
+        switch self {
         case .en: "Bearer "
         case .ru: "Bearer "
         case .pl: "Bearer "
@@ -2559,9 +2577,8 @@ public extension AppText {
         case .fr: "Bearer "
         }
     }
-    /// native.genUIClusterSecret.hostsPlaceholder: github.com, *.example.com
-    var native_genUIClusterSecret_hostsPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_hostsPlaceholder: String {
+        switch self {
         case .en: "github.com, *.example.com"
         case .ru: "github.com, *.example.com"
         case .pl: "github.com, *.example.com"
@@ -2577,9 +2594,8 @@ public extension AppText {
         case .fr: "github.com, *.example.com"
         }
     }
-    /// native.genUIClusterSecret.knownHostPlaceholder: github.com ssh-ed25519 AAAA…
-    var native_genUIClusterSecret_knownHostPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_knownHostPlaceholder: String {
+        switch self {
         case .en: "github.com ssh-ed25519 AAAA…"
         case .ru: "github.com ssh-ed25519 AAAA…"
         case .pl: "github.com ssh-ed25519 AAAA…"
@@ -2595,9 +2611,8 @@ public extension AppText {
         case .fr: "github.com ssh-ed25519 AAAA…"
         }
     }
-    /// native.genUIClusterSecret.keyPlaceholder: -----BEGIN OPENSSH PRIVATE KEY-----
-    var native_genUIClusterSecret_keyPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_keyPlaceholder: String {
+        switch self {
         case .en: "-----BEGIN OPENSSH PRIVATE KEY-----"
         case .ru: "-----BEGIN OPENSSH PRIVATE KEY-----"
         case .pl: "-----BEGIN OPENSSH PRIVATE KEY-----"
@@ -2613,9 +2628,8 @@ public extension AppText {
         case .fr: "-----BEGIN OPENSSH PRIVATE KEY-----"
         }
     }
-    /// native.genUIClusterSecret.usernamePlaceholder: git
-    var native_genUIClusterSecret_usernamePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_genUIClusterSecret_usernamePlaceholder: String {
+        switch self {
         case .en: "git"
         case .ru: "git"
         case .pl: "git"
@@ -2631,9 +2645,8 @@ public extension AppText {
         case .fr: "git"
         }
     }
-    /// native.gitPreview.happyAgentReturnedAn: Happy Agent returned an invalid Git state.
-    var native_gitPreview_happyAgentReturnedAn: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_happyAgentReturnedAn: String {
+        switch self {
         case .en: "Happy Agent returned an invalid Git state."
         case .ru: "Happy Agent вернул недопустимое состояние Git."
         case .pl: "Happy Agent zwrócił nieprawidłowy stan Git."
@@ -2649,9 +2662,8 @@ public extension AppText {
         case .fr: "Happy Agent a renvoyé un état Git non valide."
         }
     }
-    /// native.gitPreview.happyAgentReturnedAn_2: Happy Agent returned an invalid file response.
-    var native_gitPreview_happyAgentReturnedAn_2: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_happyAgentReturnedAn_2: String {
+        switch self {
         case .en: "Happy Agent returned an invalid file response."
         case .ru: "Happy Agent вернул недопустимый ответ по файлу."
         case .pl: "Happy Agent zwrócił nieprawidłową odpowiedź dotyczącą pliku."
@@ -2667,9 +2679,8 @@ public extension AppText {
         case .fr: "Happy Agent a renvoyé une réponse de fichier non valide."
         }
     }
-    /// native.gitPreview.thisFileHasUnresolved: This file has unresolved conflicts and cannot be previewed.
-    var native_gitPreview_thisFileHasUnresolved: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileHasUnresolved: String {
+        switch self {
         case .en: "This file has unresolved conflicts and cannot be previewed."
         case .ru: "В этом файле есть неразрешённые конфликты, предпросмотр недоступен."
         case .pl: "Ten plik ma nierozwiązane konflikty i nie można go wyświetlić w podglądzie."
@@ -2685,9 +2696,8 @@ public extension AppText {
         case .fr: "Ce fichier présente des conflits non résolus et ne peut pas être prévisualisé."
         }
     }
-    /// native.gitPreview.submoduleChangesCannotBe: Submodule changes cannot be previewed.
-    var native_gitPreview_submoduleChangesCannotBe: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_submoduleChangesCannotBe: String {
+        switch self {
         case .en: "Submodule changes cannot be previewed."
         case .ru: "Предпросмотр изменений подмодуля недоступен."
         case .pl: "Zmian w submodułach nie można wyświetlić w podglądzie."
@@ -2703,9 +2713,8 @@ public extension AppText {
         case .fr: "Les modifications de sous-module ne peuvent pas être prévisualisées."
         }
     }
-    /// native.gitPreview.thisFileChangedType: This file changed type and cannot be previewed.
-    var native_gitPreview_thisFileChangedType: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileChangedType: String {
+        switch self {
         case .en: "This file changed type and cannot be previewed."
         case .ru: "Тип этого файла изменился, предпросмотр недоступен."
         case .pl: "Ten plik zmienił typ i nie można go wyświetlić w podglądzie."
@@ -2721,9 +2730,8 @@ public extension AppText {
         case .fr: "Le type de ce fichier a changé ; il ne peut pas être prévisualisé."
         }
     }
-    /// native.gitPreview.thisFileHasNo: This file has no readable comparison side.
-    var native_gitPreview_thisFileHasNo: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileHasNo: String {
+        switch self {
         case .en: "This file has no readable comparison side."
         case .ru: "У этого файла нет читаемой стороны для сравнения."
         case .pl: "Ten plik nie ma czytelnej strony porównania."
@@ -2739,9 +2747,8 @@ public extension AppText {
         case .fr: "Ce fichier n’a aucun côté de comparaison lisible."
         }
     }
-    /// native.gitPreview.binaryFileChangesCannot: Binary file changes cannot be previewed.
-    var native_gitPreview_binaryFileChangesCannot: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_binaryFileChangesCannot: String {
+        switch self {
         case .en: "Binary file changes cannot be previewed."
         case .ru: "Предпросмотр изменений бинарного файла недоступен."
         case .pl: "Zmian w plikach binarnych nie można wyświetlić w podglądzie."
@@ -2757,9 +2764,8 @@ public extension AppText {
         case .fr: "Les modifications de fichiers binaires ne peuvent pas être prévisualisées."
         }
     }
-    /// native.gitPreview.imageContentIsEmpty: Image content is empty.
-    var native_gitPreview_imageContentIsEmpty: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_imageContentIsEmpty: String {
+        switch self {
         case .en: "Image content is empty."
         case .ru: "Изображение пустое."
         case .pl: "Zawartość obrazu jest pusta."
@@ -2775,9 +2781,8 @@ public extension AppText {
         case .fr: "Le contenu de l’image est vide."
         }
     }
-    /// native.gitPreview.thisFileIsNot: This file is not valid UTF-8 text.
-    var native_gitPreview_thisFileIsNot: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileIsNot: String {
+        switch self {
         case .en: "This file is not valid UTF-8 text."
         case .ru: "Этот файл не является текстом в кодировке UTF-8."
         case .pl: "Ten plik nie jest prawidłowym tekstem UTF-8."
@@ -2793,9 +2798,8 @@ public extension AppText {
         case .fr: "Ce fichier n’est pas du texte UTF-8 valide."
         }
     }
-    /// native.gitPreview.thisFileContainsBinary: This file contains binary data and cannot be shown as text.
-    var native_gitPreview_thisFileContainsBinary: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileContainsBinary: String {
+        switch self {
         case .en: "This file contains binary data and cannot be shown as text."
         case .ru: "Этот файл содержит бинарные данные и не может быть показан как текст."
         case .pl: "Ten plik zawiera dane binarne i nie można go wyświetlić jako tekstu."
@@ -2811,9 +2815,8 @@ public extension AppText {
         case .fr: "Ce fichier contient des données binaires et ne peut pas être affiché comme texte."
         }
     }
-    /// native.gitPreview.thisFileHasToo: This file has too many lines to preview here.
-    var native_gitPreview_thisFileHasToo: String {
-        switch languageCode {
+    @inline(never) var native_gitPreview_thisFileHasToo: String {
+        switch self {
         case .en: "This file has too many lines to preview here."
         case .ru: "В этом файле слишком много строк для предпросмотра."
         case .pl: "Ten plik ma zbyt wiele wierszy, aby wyświetlić go w podglądzie."

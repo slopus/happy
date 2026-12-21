@@ -2,7 +2,7 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public struct KoreanText: AppText {
+public struct KoreanText: GeneratedAppText {
     public init() {}
     public var languageCode: AppLanguage.Code { .ko }
 }

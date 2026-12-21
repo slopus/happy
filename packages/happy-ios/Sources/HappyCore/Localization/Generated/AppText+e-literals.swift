@@ -2,10 +2,49 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// errors.authenticationFailed: Authentication failed
-    var errors_authenticationFailed: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var errors_authenticationFailed: String { languageCode.errors_authenticationFailed }
+    var errors_connectionTimeout: String { languageCode.errors_connectionTimeout }
+    var errors_contactSupport: String { languageCode.errors_contactSupport }
+    var errors_failedToAcceptRequest: String { languageCode.errors_failedToAcceptRequest }
+    var errors_failedToLoadFriends: String { languageCode.errors_failedToLoadFriends }
+    var errors_failedToLoadProfile: String { languageCode.errors_failedToLoadProfile }
+    var errors_failedToRejectRequest: String { languageCode.errors_failedToRejectRequest }
+    var errors_failedToRemoveFriend: String { languageCode.errors_failedToRemoveFriend }
+    var errors_failedToSendRequest: String { languageCode.errors_failedToSendRequest }
+    var errors_fileNotFound: String { languageCode.errors_fileNotFound }
+    var errors_invalidFormat: String { languageCode.errors_invalidFormat }
+    var errors_networkError: String { languageCode.errors_networkError }
+    var errors_oauthAuthorizationDenied: String { languageCode.errors_oauthAuthorizationDenied }
+    var errors_oauthInitializationFailed: String { languageCode.errors_oauthInitializationFailed }
+    var errors_oauthStateMismatch: String { languageCode.errors_oauthStateMismatch }
+    var errors_operationFailed: String { languageCode.errors_operationFailed }
+    var errors_permissionDenied: String { languageCode.errors_permissionDenied }
+    var errors_searchFailed: String { languageCode.errors_searchFailed }
+    var errors_serverError: String { languageCode.errors_serverError }
+    var errors_sessionDeleted: String { languageCode.errors_sessionDeleted }
+    var errors_sessionDeletedDescription: String { languageCode.errors_sessionDeletedDescription }
+    var errors_sessionNotFound: String { languageCode.errors_sessionNotFound }
+    var errors_tokenExchangeFailed: String { languageCode.errors_tokenExchangeFailed }
+    var errors_tokenStorageFailed: String { languageCode.errors_tokenStorageFailed }
+    var errors_tryAgain: String { languageCode.errors_tryAgain }
+    var errors_unknownError: String { languageCode.errors_unknownError }
+    var errors_userNotFound: String { languageCode.errors_userNotFound }
+    var errors_voiceConversationLimitReached: String { languageCode.errors_voiceConversationLimitReached }
+    var errors_voiceLimitReachedTitle: String { languageCode.errors_voiceLimitReachedTitle }
+    var errors_voiceServiceUnavailable: String { languageCode.errors_voiceServiceUnavailable }
+    var errors_voiceSessionFailed: String { languageCode.errors_voiceSessionFailed }
+    var errors_webViewLoadFailed: String { languageCode.errors_webViewLoadFailed }
+    var native_emptyMain_noSessionsTitle: String { languageCode.native_emptyMain_noSessionsTitle }
+    var native_emptyMain_noSessionsDescription: String { languageCode.native_emptyMain_noSessionsDescription }
+    var native_entityIcons_change: String { languageCode.native_entityIcons_change }
+    var native_entityIcons_remove: String { languageCode.native_entityIcons_remove }
+    var native_entityIcons_failedUnnamed: String { languageCode.native_entityIcons_failedUnnamed }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var errors_authenticationFailed: String {
+        switch self {
         case .en: "Authentication failed"
         case .ru: "Ошибка авторизации"
         case .pl: "Uwierzytelnienie nie powiodło się"
@@ -21,9 +60,8 @@ public extension AppText {
         case .fr: "Échec de l’authentification"
         }
     }
-    /// errors.connectionTimeout: Connection timed out
-    var errors_connectionTimeout: String {
-        switch languageCode {
+    @inline(never) var errors_connectionTimeout: String {
+        switch self {
         case .en: "Connection timed out"
         case .ru: "Время соединения истекло"
         case .pl: "Przekroczono czas oczekiwania na połączenie"
@@ -39,9 +77,8 @@ public extension AppText {
         case .fr: "Délai de connexion dépassé"
         }
     }
-    /// errors.contactSupport: Contact support if the problem persists
-    var errors_contactSupport: String {
-        switch languageCode {
+    @inline(never) var errors_contactSupport: String {
+        switch self {
         case .en: "Contact support if the problem persists"
         case .ru: "Если проблема сохранится, обратитесь в поддержку"
         case .pl: "Skontaktuj się z pomocą techniczną, jeśli problem będzie się powtarzał"
@@ -57,9 +94,8 @@ public extension AppText {
         case .fr: "Contactez l’assistance si le problème persiste"
         }
     }
-    /// errors.failedToAcceptRequest: Failed to accept friend request
-    var errors_failedToAcceptRequest: String {
-        switch languageCode {
+    @inline(never) var errors_failedToAcceptRequest: String {
+        switch self {
         case .en: "Failed to accept friend request"
         case .ru: "Не удалось принять запрос в друзья"
         case .pl: "Nie udało się zaakceptować zaproszenia do znajomych"
@@ -75,9 +111,8 @@ public extension AppText {
         case .fr: "Impossible d’accepter la demande de contact"
         }
     }
-    /// errors.failedToLoadFriends: Failed to load friends list
-    var errors_failedToLoadFriends: String {
-        switch languageCode {
+    @inline(never) var errors_failedToLoadFriends: String {
+        switch self {
         case .en: "Failed to load friends list"
         case .ru: "Не удалось загрузить список друзей"
         case .pl: "Nie udało się załadować listy przyjaciół"
@@ -93,9 +128,8 @@ public extension AppText {
         case .fr: "Impossible de charger la liste de contacts"
         }
     }
-    /// errors.failedToLoadProfile: Failed to load user profile
-    var errors_failedToLoadProfile: String {
-        switch languageCode {
+    @inline(never) var errors_failedToLoadProfile: String {
+        switch self {
         case .en: "Failed to load user profile"
         case .ru: "Не удалось загрузить профиль пользователя"
         case .pl: "Nie udało się załadować profilu użytkownika"
@@ -111,9 +145,8 @@ public extension AppText {
         case .fr: "Impossible de charger le profil"
         }
     }
-    /// errors.failedToRejectRequest: Failed to reject friend request
-    var errors_failedToRejectRequest: String {
-        switch languageCode {
+    @inline(never) var errors_failedToRejectRequest: String {
+        switch self {
         case .en: "Failed to reject friend request"
         case .ru: "Не удалось отклонить запрос в друзья"
         case .pl: "Nie udało się odrzucić zaproszenia do znajomych"
@@ -129,9 +162,8 @@ public extension AppText {
         case .fr: "Impossible de refuser la demande de contact"
         }
     }
-    /// errors.failedToRemoveFriend: Failed to remove friend
-    var errors_failedToRemoveFriend: String {
-        switch languageCode {
+    @inline(never) var errors_failedToRemoveFriend: String {
+        switch self {
         case .en: "Failed to remove friend"
         case .ru: "Не удалось удалить друга"
         case .pl: "Nie udało się usunąć przyjaciela"
@@ -147,9 +179,8 @@ public extension AppText {
         case .fr: "Impossible de retirer le contact"
         }
     }
-    /// errors.failedToSendRequest: Failed to send friend request
-    var errors_failedToSendRequest: String {
-        switch languageCode {
+    @inline(never) var errors_failedToSendRequest: String {
+        switch self {
         case .en: "Failed to send friend request"
         case .ru: "Не удалось отправить запрос в друзья"
         case .pl: "Nie udało się wysłać zaproszenia do znajomych"
@@ -165,9 +196,8 @@ public extension AppText {
         case .fr: "Impossible d’envoyer la demande de contact"
         }
     }
-    /// errors.fileNotFound: File not found
-    var errors_fileNotFound: String {
-        switch languageCode {
+    @inline(never) var errors_fileNotFound: String {
+        switch self {
         case .en: "File not found"
         case .ru: "Файл не найден"
         case .pl: "Plik nie został znaleziony"
@@ -183,9 +213,8 @@ public extension AppText {
         case .fr: "Fichier introuvable"
         }
     }
-    /// errors.invalidFormat: Invalid format
-    var errors_invalidFormat: String {
-        switch languageCode {
+    @inline(never) var errors_invalidFormat: String {
+        switch self {
         case .en: "Invalid format"
         case .ru: "Неверный формат"
         case .pl: "Nieprawidłowy format"
@@ -201,9 +230,8 @@ public extension AppText {
         case .fr: "Format non valide"
         }
     }
-    /// errors.networkError: Network error occurred
-    var errors_networkError: String {
-        switch languageCode {
+    @inline(never) var errors_networkError: String {
+        switch self {
         case .en: "Network error occurred"
         case .ru: "Произошла ошибка сети"
         case .pl: "Wystąpił błąd sieci"
@@ -219,9 +247,8 @@ public extension AppText {
         case .fr: "Une erreur réseau s’est produite"
         }
     }
-    /// errors.oauthAuthorizationDenied: Authorization was denied
-    var errors_oauthAuthorizationDenied: String {
-        switch languageCode {
+    @inline(never) var errors_oauthAuthorizationDenied: String {
+        switch self {
         case .en: "Authorization was denied"
         case .ru: "В авторизации отказано"
         case .pl: "Autoryzacja została odrzucona"
@@ -237,9 +264,8 @@ public extension AppText {
         case .fr: "L’autorisation a été refusée"
         }
     }
-    /// errors.oauthInitializationFailed: Failed to initialize OAuth flow
-    var errors_oauthInitializationFailed: String {
-        switch languageCode {
+    @inline(never) var errors_oauthInitializationFailed: String {
+        switch self {
         case .en: "Failed to initialize OAuth flow"
         case .ru: "Не удалось инициализировать процесс OAuth"
         case .pl: "Nie udało się zainicjować przepływu OAuth"
@@ -255,9 +281,8 @@ public extension AppText {
         case .fr: "Impossible d’initialiser le flux OAuth"
         }
     }
-    /// errors.oauthStateMismatch: Security validation failed. Please try again
-    var errors_oauthStateMismatch: String {
-        switch languageCode {
+    @inline(never) var errors_oauthStateMismatch: String {
+        switch self {
         case .en: "Security validation failed. Please try again"
         case .ru: "Ошибка проверки безопасности. Попробуйте снова"
         case .pl: "Weryfikacja bezpieczeństwa nie powiodła się. Spróbuj ponownie"
@@ -273,9 +298,8 @@ public extension AppText {
         case .fr: "Échec de la vérification de sécurité. Veuillez réessayer"
         }
     }
-    /// errors.operationFailed: Operation failed
-    var errors_operationFailed: String {
-        switch languageCode {
+    @inline(never) var errors_operationFailed: String {
+        switch self {
         case .en: "Operation failed"
         case .ru: "Операция не выполнена"
         case .pl: "Operacja nie powiodła się"
@@ -291,9 +315,8 @@ public extension AppText {
         case .fr: "Échec de l’opération"
         }
     }
-    /// errors.permissionDenied: Permission denied
-    var errors_permissionDenied: String {
-        switch languageCode {
+    @inline(never) var errors_permissionDenied: String {
+        switch self {
         case .en: "Permission denied"
         case .ru: "Доступ запрещен"
         case .pl: "Brak uprawnień"
@@ -309,9 +332,8 @@ public extension AppText {
         case .fr: "Autorisation refusée"
         }
     }
-    /// errors.searchFailed: Search failed. Please try again.
-    var errors_searchFailed: String {
-        switch languageCode {
+    @inline(never) var errors_searchFailed: String {
+        switch self {
         case .en: "Search failed. Please try again."
         case .ru: "Поиск не удался. Пожалуйста, попробуйте снова."
         case .pl: "Wyszukiwanie nie powiodło się. Spróbuj ponownie."
@@ -327,9 +349,8 @@ public extension AppText {
         case .fr: "La recherche a échoué. Veuillez réessayer."
         }
     }
-    /// errors.serverError: Server error occurred
-    var errors_serverError: String {
-        switch languageCode {
+    @inline(never) var errors_serverError: String {
+        switch self {
         case .en: "Server error occurred"
         case .ru: "Произошла ошибка сервера"
         case .pl: "Wystąpił błąd serwera"
@@ -345,9 +366,8 @@ public extension AppText {
         case .fr: "Une erreur serveur s’est produite"
         }
     }
-    /// errors.sessionDeleted: Session has been deleted
-    var errors_sessionDeleted: String {
-        switch languageCode {
+    @inline(never) var errors_sessionDeleted: String {
+        switch self {
         case .en: "Session has been deleted"
         case .ru: "Сессия была удалена"
         case .pl: "Sesja została usunięta"
@@ -363,9 +383,8 @@ public extension AppText {
         case .fr: "La session a été supprimée"
         }
     }
-    /// errors.sessionDeletedDescription: This session has been permanently removed
-    var errors_sessionDeletedDescription: String {
-        switch languageCode {
+    @inline(never) var errors_sessionDeletedDescription: String {
+        switch self {
         case .en: "This session has been permanently removed"
         case .ru: "Эта сессия была окончательно удалена"
         case .pl: "Ta sesja została trwale usunięta"
@@ -381,9 +400,8 @@ public extension AppText {
         case .fr: "Cette session a été supprimée définitivement"
         }
     }
-    /// errors.sessionNotFound: Session not found
-    var errors_sessionNotFound: String {
-        switch languageCode {
+    @inline(never) var errors_sessionNotFound: String {
+        switch self {
         case .en: "Session not found"
         case .ru: "Сессия не найдена"
         case .pl: "Sesja nie została znaleziona"
@@ -399,9 +417,8 @@ public extension AppText {
         case .fr: "Session introuvable"
         }
     }
-    /// errors.tokenExchangeFailed: Failed to exchange authorization code
-    var errors_tokenExchangeFailed: String {
-        switch languageCode {
+    @inline(never) var errors_tokenExchangeFailed: String {
+        switch self {
         case .en: "Failed to exchange authorization code"
         case .ru: "Не удалось обменять код авторизации"
         case .pl: "Nie udało się wymienić kodu autoryzacji"
@@ -417,9 +434,8 @@ public extension AppText {
         case .fr: "Impossible d’échanger le code d’autorisation"
         }
     }
-    /// errors.tokenStorageFailed: Failed to store authentication tokens
-    var errors_tokenStorageFailed: String {
-        switch languageCode {
+    @inline(never) var errors_tokenStorageFailed: String {
+        switch self {
         case .en: "Failed to store authentication tokens"
         case .ru: "Не удалось сохранить токены аутентификации"
         case .pl: "Nie udało się zapisać tokenów uwierzytelniania"
@@ -435,9 +451,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer les jetons d’authentification"
         }
     }
-    /// errors.tryAgain: Please try again
-    var errors_tryAgain: String {
-        switch languageCode {
+    @inline(never) var errors_tryAgain: String {
+        switch self {
         case .en: "Please try again"
         case .ru: "Пожалуйста, попробуйте снова"
         case .pl: "Spróbuj ponownie"
@@ -453,9 +468,8 @@ public extension AppText {
         case .fr: "Veuillez réessayer"
         }
     }
-    /// errors.unknownError: An unknown error occurred
-    var errors_unknownError: String {
-        switch languageCode {
+    @inline(never) var errors_unknownError: String {
+        switch self {
         case .en: "An unknown error occurred"
         case .ru: "Произошла неизвестная ошибка"
         case .pl: "Wystąpił nieznany błąd"
@@ -471,9 +485,8 @@ public extension AppText {
         case .fr: "Une erreur inconnue s’est produite"
         }
     }
-    /// errors.userNotFound: User not found
-    var errors_userNotFound: String {
-        switch languageCode {
+    @inline(never) var errors_userNotFound: String {
+        switch self {
         case .en: "User not found"
         case .ru: "Пользователь не найден"
         case .pl: "Użytkownik nie został znaleziony"
@@ -489,9 +502,8 @@ public extension AppText {
         case .fr: "Compte introuvable"
         }
     }
-    /// errors.voiceConversationLimitReached: You've reached the maximum number of voice conversations this month. We may add on-demand voice usage in the future — please file an issue at github.com/nicepkg
-    var errors_voiceConversationLimitReached: String {
-        switch languageCode {
+    @inline(never) var errors_voiceConversationLimitReached: String {
+        switch self {
         case .en: "You've reached the maximum number of voice conversations this month. We may add on-demand voice usage in the future — please file an issue at github.com/nicepkg/happy/issues if you hit this limit."
         case .ru: "Вы достигли максимального количества голосовых разговоров в этом месяце. Возможно, в будущем мы добавим голосовое использование по запросу — пожалуйста, создайте заявку на github.com/nicepkg/happy/issues, если вы столкнулись с этим ограничением."
         case .pl: "Osiągnięto maksymalną liczbę rozmów głosowych w tym miesiącu. Możliwe, że w przyszłości dodamy korzystanie z głosu na żądanie — jeśli napotkasz ten limit, zgłoś to na github.com/nicepkg/happy/issues."
@@ -507,9 +519,8 @@ public extension AppText {
         case .fr: "Vous avez atteint le nombre maximal de conversations vocales ce mois-ci. Nous ajouterons peut-être un usage vocal à la demande — si vous atteignez cette limite, ouvrez un ticket sur github.com/nicepkg/happy/issues."
         }
     }
-    /// errors.voiceLimitReachedTitle: Voice Limit Reached
-    var errors_voiceLimitReachedTitle: String {
-        switch languageCode {
+    @inline(never) var errors_voiceLimitReachedTitle: String {
+        switch self {
         case .en: "Voice Limit Reached"
         case .ru: "Лимит голоса достигнут"
         case .pl: "Osiągnięto limit głosu"
@@ -525,9 +536,8 @@ public extension AppText {
         case .fr: "Limite vocale atteinte"
         }
     }
-    /// errors.voiceServiceUnavailable: Voice service is temporarily unavailable
-    var errors_voiceServiceUnavailable: String {
-        switch languageCode {
+    @inline(never) var errors_voiceServiceUnavailable: String {
+        switch self {
         case .en: "Voice service is temporarily unavailable"
         case .ru: "Голосовой сервис временно недоступен"
         case .pl: "Usługa głosowa jest tymczasowo niedostępna"
@@ -543,9 +553,8 @@ public extension AppText {
         case .fr: "Le service vocal est temporairement indisponible"
         }
     }
-    /// errors.voiceSessionFailed: Failed to start voice session
-    var errors_voiceSessionFailed: String {
-        switch languageCode {
+    @inline(never) var errors_voiceSessionFailed: String {
+        switch self {
         case .en: "Failed to start voice session"
         case .ru: "Не удалось запустить голосовую сессию"
         case .pl: "Nie udało się uruchomić sesji głosowej"
@@ -561,9 +570,8 @@ public extension AppText {
         case .fr: "Impossible de démarrer la session vocale"
         }
     }
-    /// errors.webViewLoadFailed: Failed to load authentication page
-    var errors_webViewLoadFailed: String {
-        switch languageCode {
+    @inline(never) var errors_webViewLoadFailed: String {
+        switch self {
         case .en: "Failed to load authentication page"
         case .ru: "Не удалось загрузить страницу аутентификации"
         case .pl: "Nie udało się załadować strony uwierzytelniania"
@@ -579,9 +587,8 @@ public extension AppText {
         case .fr: "Impossible de charger la page d’authentification"
         }
     }
-    /// native.emptyMain.noSessionsTitle: No sessions yet
-    var native_emptyMain_noSessionsTitle: String {
-        switch languageCode {
+    @inline(never) var native_emptyMain_noSessionsTitle: String {
+        switch self {
         case .en: "No sessions yet"
         case .ru: "Сессий пока нет"
         case .pl: "Brak sesji"
@@ -597,9 +604,8 @@ public extension AppText {
         case .fr: "Aucune session pour le moment"
         }
     }
-    /// native.emptyMain.noSessionsDescription: Start one on a connected machine.
-    var native_emptyMain_noSessionsDescription: String {
-        switch languageCode {
+    @inline(never) var native_emptyMain_noSessionsDescription: String {
+        switch self {
         case .en: "Start one on a connected machine."
         case .ru: "Запустите её на подключённой машине."
         case .pl: "Uruchom jedną na połączonej maszynie."
@@ -615,9 +621,8 @@ public extension AppText {
         case .fr: "Démarrez-en une sur un ordinateur connecté."
         }
     }
-    /// native.entityIcons.change: Change Icon…
-    var native_entityIcons_change: String {
-        switch languageCode {
+    @inline(never) var native_entityIcons_change: String {
+        switch self {
         case .en: "Change Icon…"
         case .ru: "Изменить значок…"
         case .pl: "Zmień ikonę…"
@@ -633,9 +638,8 @@ public extension AppText {
         case .fr: "Changer l’icône…"
         }
     }
-    /// native.entityIcons.remove: Remove Icon
-    var native_entityIcons_remove: String {
-        switch languageCode {
+    @inline(never) var native_entityIcons_remove: String {
+        switch self {
         case .en: "Remove Icon"
         case .ru: "Удалить значок"
         case .pl: "Usuń ikonę"
@@ -651,9 +655,8 @@ public extension AppText {
         case .fr: "Retirer l’icône"
         }
     }
-    /// native.entityIcons.failedUnnamed: Could not change the icon.
-    var native_entityIcons_failedUnnamed: String {
-        switch languageCode {
+    @inline(never) var native_entityIcons_failedUnnamed: String {
+        switch self {
         case .en: "Could not change the icon."
         case .ru: "Не удалось изменить значок."
         case .pl: "Nie udało się zmienić ikony."

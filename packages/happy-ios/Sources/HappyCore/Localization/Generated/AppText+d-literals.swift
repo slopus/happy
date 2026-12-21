@@ -2,10 +2,141 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// diff.binaryFile: Binary file not shown
-    var diff_binaryFile: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var diff_binaryFile: String { languageCode.diff_binaryFile }
+    var diff_ignoreWhitespace: String { languageCode.diff_ignoreWhitespace }
+    var diff_imageAfter: String { languageCode.diff_imageAfter }
+    var diff_imageBefore: String { languageCode.diff_imageBefore }
+    var diff_noChanges: String { languageCode.diff_noChanges }
+    var native_desktopMigration_close: String { languageCode.native_desktopMigration_close }
+    var native_desktopMigration_desktopTitle: String { languageCode.native_desktopMigration_desktopTitle }
+    var native_desktopMigration_desktopBody: String { languageCode.native_desktopMigration_desktopBody }
+    var native_desktopMigration_agentConnectionTitle: String { languageCode.native_desktopMigration_agentConnectionTitle }
+    var native_desktopMigration_agentConnectionBody: String { languageCode.native_desktopMigration_agentConnectionBody }
+    var native_desktopMigration_settingsStep: String { languageCode.native_desktopMigration_settingsStep }
+    var native_desktopMigration_serverStep: String { languageCode.native_desktopMigration_serverStep }
+    var native_desktopMigration_serverStepDetail: String { languageCode.native_desktopMigration_serverStepDetail }
+    var native_desktopMigration_learnMore: String { languageCode.native_desktopMigration_learnMore }
+    var native_desktopMigration_updateStep: String { languageCode.native_desktopMigration_updateStep }
+    var native_desktopMigration_relayCodeTitle: String { languageCode.native_desktopMigration_relayCodeTitle }
+    var native_desktopMigration_relayCodeBody: String { languageCode.native_desktopMigration_relayCodeBody }
+    var native_desktopMigration_relayCodeLink: String { languageCode.native_desktopMigration_relayCodeLink }
+    var native_detail_detailsHint: String { languageCode.native_detail_detailsHint }
+    var native_detail_rename: String { languageCode.native_detail_rename }
+    var native_detail_started: String { languageCode.native_detail_started }
+    var native_detail_media: String { languageCode.native_detail_media }
+    var native_detail_links: String { languageCode.native_detail_links }
+    var native_detail_showMore: String { languageCode.native_detail_showMore }
+    var native_detail_family: String { languageCode.native_detail_family }
+    var native_detail_activity: String { languageCode.native_detail_activity }
+    var native_detail_completed: String { languageCode.native_detail_completed }
+    var native_detail_expanded: String { languageCode.native_detail_expanded }
+    var native_detail_collapsed: String { languageCode.native_detail_collapsed }
+    var native_detail_bot: String { languageCode.native_detail_bot }
+    var native_detail_task: String { languageCode.native_detail_task }
+    var native_detail_subtask: String { languageCode.native_detail_subtask }
+    var native_detail_conversation: String { languageCode.native_detail_conversation }
+    var native_detail_sharedVideo: String { languageCode.native_detail_sharedVideo }
+    var native_detail_age_justNow: String { languageCode.native_detail_age_justNow }
+    var native_detail_activityStatus: String { languageCode.native_detail_activityStatus }
+    var native_detail_activityStatus_2: String { languageCode.native_detail_activityStatus_2 }
+    var native_detail_activityStatus_3: String { languageCode.native_detail_activityStatus_3 }
+    var native_detail_activityStatus_4: String { languageCode.native_detail_activityStatus_4 }
+    var native_detail_activityStatus_5: String { languageCode.native_detail_activityStatus_5 }
+    var native_detail_terminalRunning: String { languageCode.native_detail_terminalRunning }
+    var native_devices_title: String { languageCode.native_devices_title }
+    var native_devices_footer: String { languageCode.native_devices_footer }
+    var native_devices_loading: String { languageCode.native_devices_loading }
+    var native_devices_empty: String { languageCode.native_devices_empty }
+    var native_devices_failed: String { languageCode.native_devices_failed }
+    var native_devices_unavailable: String { languageCode.native_devices_unavailable }
+    var native_devices_unsupported: String { languageCode.native_devices_unsupported }
+    var native_devices_phone: String { languageCode.native_devices_phone }
+    var native_devices_tablet: String { languageCode.native_devices_tablet }
+    var native_devices_computer: String { languageCode.native_devices_computer }
+    var native_devices_browser: String { languageCode.native_devices_browser }
+    var native_devices_unknown: String { languageCode.native_devices_unknown }
+    var native_devices_account: String { languageCode.native_devices_account }
+    var native_devices_thisDevice: String { languageCode.native_devices_thisDevice }
+    var native_devices_activeNow: String { languageCode.native_devices_activeNow }
+    var native_devices_yesterday: String { languageCode.native_devices_yesterday }
+    var native_documents_untitled: String { languageCode.native_documents_untitled }
+    var native_documents_saved: String { languageCode.native_documents_saved }
+    var native_documents_saving: String { languageCode.native_documents_saving }
+    var native_documents_waiting: String { languageCode.native_documents_waiting }
+    var native_documents_loading: String { languageCode.native_documents_loading }
+    var native_documents_unavailable: String { languageCode.native_documents_unavailable }
+    var native_documents_markdownOnly: String { languageCode.native_documents_markdownOnly }
+    var native_documents_gone: String { languageCode.native_documents_gone }
+    var native_documents_refused: String { languageCode.native_documents_refused }
+    var native_documents_more: String { languageCode.native_documents_more }
+    var native_documents_history: String { languageCode.native_documents_history }
+    var native_documents_cancel: String { languageCode.native_documents_cancel }
+    var native_documents_save: String { languageCode.native_documents_save }
+    var native_documents_done: String { languageCode.native_documents_done }
+    var native_documents_text: String { languageCode.native_documents_text }
+    var native_documents_lineBreak: String { languageCode.native_documents_lineBreak }
+    var native_documents_headings: String { languageCode.native_documents_headings }
+    var native_documents_bold: String { languageCode.native_documents_bold }
+    var native_documents_italic: String { languageCode.native_documents_italic }
+    var native_documents_strike: String { languageCode.native_documents_strike }
+    var native_documents_code: String { languageCode.native_documents_code }
+    var native_documents_link: String { languageCode.native_documents_link }
+    var native_documents_bullets: String { languageCode.native_documents_bullets }
+    var native_documents_numbers: String { languageCode.native_documents_numbers }
+    var native_documents_checklist: String { languageCode.native_documents_checklist }
+    var native_documents_quote: String { languageCode.native_documents_quote }
+    var native_documents_codeBlock: String { languageCode.native_documents_codeBlock }
+    var native_documents_indent: String { languageCode.native_documents_indent }
+    var native_documents_outdent: String { languageCode.native_documents_outdent }
+    var native_documents_divider: String { languageCode.native_documents_divider }
+    var native_documents_hideKeyboard: String { languageCode.native_documents_hideKeyboard }
+    var native_documents_linkTitle: String { languageCode.native_documents_linkTitle }
+    var native_documents_removeLink: String { languageCode.native_documents_removeLink }
+    var native_documents_task: String { languageCode.native_documents_task }
+    var native_documents_taskDone: String { languageCode.native_documents_taskDone }
+    var native_documents_notDone: String { languageCode.native_documents_notDone }
+    var native_documents_toggleTask: String { languageCode.native_documents_toggleTask }
+    var native_documents_dividerLine: String { languageCode.native_documents_dividerLine }
+    var native_documents_picture: String { languageCode.native_documents_picture }
+    var native_documents_table: String { languageCode.native_documents_table }
+    var native_documents_unsupported: String { languageCode.native_documents_unsupported }
+    var native_documents_historyTitle: String { languageCode.native_documents_historyTitle }
+    var native_documents_historyEmpty: String { languageCode.native_documents_historyEmpty }
+    var native_documents_someone: String { languageCode.native_documents_someone }
+    var native_documents_agent: String { languageCode.native_documents_agent }
+    var native_documents_conversion: String { languageCode.native_documents_conversion }
+    var native_documents_current: String { languageCode.native_documents_current }
+    var native_drawer_open: String { languageCode.native_drawer_open }
+    var native_drawer_close: String { languageCode.native_drawer_close }
+    var native_download_notDownloaded: String { languageCode.native_download_notDownloaded }
+    var native_download_waiting: String { languageCode.native_download_waiting }
+    var native_download_failed: String { languageCode.native_download_failed }
+    var native_download_pause: String { languageCode.native_download_pause }
+    var native_download_resume: String { languageCode.native_download_resume }
+    var native_dataStorage_title: String { languageCode.native_dataStorage_title }
+    var native_dataStorage_subtitle: String { languageCode.native_dataStorage_subtitle }
+    var native_dataStorage_storage: String { languageCode.native_dataStorage_storage }
+    var native_dataStorage_storageUsage: String { languageCode.native_dataStorage_storageUsage }
+    var native_dataStorage_calculating: String { languageCode.native_dataStorage_calculating }
+    var native_dataStorage_clearMedia: String { languageCode.native_dataStorage_clearMedia }
+    var native_dataStorage_clearMediaFooter: String { languageCode.native_dataStorage_clearMediaFooter }
+    var native_dataStorage_clear: String { languageCode.native_dataStorage_clear }
+    var native_dataStorage_autoDownload: String { languageCode.native_dataStorage_autoDownload }
+    var native_dataStorage_autoDownloadFooter: String { languageCode.native_dataStorage_autoDownloadFooter }
+    var native_dataStorage_photos: String { languageCode.native_dataStorage_photos }
+    var native_dataStorage_videos: String { languageCode.native_dataStorage_videos }
+    var native_dataStorage_files: String { languageCode.native_dataStorage_files }
+    var native_dataStorage_limit: String { languageCode.native_dataStorage_limit }
+    var native_dataStorage_off: String { languageCode.native_dataStorage_off }
+    var native_diffDetail_badgeNew: String { languageCode.native_diffDetail_badgeNew }
+    var native_diffDetail_badgeDeleted: String { languageCode.native_diffDetail_badgeDeleted }
+    var native_diffDetail_badgeRenamed: String { languageCode.native_diffDetail_badgeRenamed }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var diff_binaryFile: String {
+        switch self {
         case .en: "Binary file not shown"
         case .ru: "Бинарный файл не показан"
         case .pl: "Plik binarny nie jest wyświetlany"
@@ -21,9 +152,8 @@ public extension AppText {
         case .fr: "Fichier binaire non affiché"
         }
     }
-    /// diff.ignoreWhitespace: Ignore whitespace
-    var diff_ignoreWhitespace: String {
-        switch languageCode {
+    @inline(never) var diff_ignoreWhitespace: String {
+        switch self {
         case .en: "Ignore whitespace"
         case .ru: "Игнорировать пробелы"
         case .pl: "Ignoruj białe znaki"
@@ -39,9 +169,8 @@ public extension AppText {
         case .fr: "Ignorer les espaces"
         }
     }
-    /// diff.imageAfter: After
-    var diff_imageAfter: String {
-        switch languageCode {
+    @inline(never) var diff_imageAfter: String {
+        switch self {
         case .en: "After"
         case .ru: "Стало"
         case .pl: "Po"
@@ -57,9 +186,8 @@ public extension AppText {
         case .fr: "Après"
         }
     }
-    /// diff.imageBefore: Before
-    var diff_imageBefore: String {
-        switch languageCode {
+    @inline(never) var diff_imageBefore: String {
+        switch self {
         case .en: "Before"
         case .ru: "Было"
         case .pl: "Przed"
@@ -75,9 +203,8 @@ public extension AppText {
         case .fr: "Avant"
         }
     }
-    /// diff.noChanges: No changes
-    var diff_noChanges: String {
-        switch languageCode {
+    @inline(never) var diff_noChanges: String {
+        switch self {
         case .en: "No changes"
         case .ru: "Нет изменений"
         case .pl: "Brak zmian"
@@ -93,9 +220,8 @@ public extension AppText {
         case .fr: "Aucune modification"
         }
     }
-    /// native.desktopMigration.close: Close
-    var native_desktopMigration_close: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -111,9 +237,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.desktopMigration.desktopTitle: Happy now on desktop
-    var native_desktopMigration_desktopTitle: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_desktopTitle: String {
+        switch self {
         case .en: "Happy now on desktop"
         case .ru: "Happy теперь на компьютере"
         case .pl: "Happy teraz na komputerze"
@@ -129,9 +254,8 @@ public extension AppText {
         case .fr: "Happy est désormais sur ordinateur"
         }
     }
-    /// native.desktopMigration.desktopBody: Multiplayer for remote servers, lower latency, better attachment support and much more. Please migrate! It takes around 5 minutes, a bit longer if you have seve
-    var native_desktopMigration_desktopBody: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_desktopBody: String {
+        switch self {
         case .en: "Multiplayer for remote servers, lower latency, better attachment support and much more. Please migrate! It takes around 5 minutes, a bit longer if you have several machines."
         case .ru: "Мультиплеер для удалённых серверов, меньше задержка, лучше поддержка вложений и многое другое. Пожалуйста, переходите! Это займёт около 5 минут, чуть дольше, если у вас несколько машин."
         case .pl: "Tryb wieloosobowy dla zdalnych serwerów, mniejsze opóźnienia, lepsza obsługa załączników i wiele więcej. Przejdź, proszę! To zajmie około 5 minut, trochę dłużej, jeśli masz kilka maszyn."
@@ -147,9 +271,8 @@ public extension AppText {
         case .fr: "Multijoueur pour les serveurs distants, latence réduite, meilleure prise en charge des pièces jointes et bien plus. Passez à la nouvelle version ! Comptez environ 5 minutes, un peu plus si vous avez plusieurs machines."
         }
     }
-    /// native.desktopMigration.agentConnectionTitle: Migrate to direct connection
-    var native_desktopMigration_agentConnectionTitle: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_agentConnectionTitle: String {
+        switch self {
         case .en: "Migrate to direct connection"
         case .ru: "Перейдите на прямое подключение"
         case .pl: "Przejdź na połączenie bezpośrednie"
@@ -165,9 +288,8 @@ public extension AppText {
         case .fr: "Passer à la connexion directe"
         }
     }
-    /// native.desktopMigration.agentConnectionBody: You’re using Happy Agent through the Happy server. Connect directly for the lowest latency and newest features.
-    var native_desktopMigration_agentConnectionBody: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_agentConnectionBody: String {
+        switch self {
         case .en: "You’re using Happy Agent through the Happy server. Connect directly for the lowest latency and newest features."
         case .ru: "Вы используете Happy Agent через сервер Happy. Подключитесь напрямую, чтобы получить минимальную задержку и новейшие функции."
         case .pl: "Używasz Happy Agent przez serwer Happy. Połącz się bezpośrednio, aby mieć najmniejsze opóźnienia i najnowsze funkcje."
@@ -183,9 +305,8 @@ public extension AppText {
         case .fr: "Vous utilisez Happy Agent via le serveur Happy. Connectez-vous directement pour une latence minimale et les dernières nouveautés."
         }
     }
-    /// native.desktopMigration.settingsStep: Go to Settings › Mobile access.
-    var native_desktopMigration_settingsStep: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_settingsStep: String {
+        switch self {
         case .en: "Go to Settings › Mobile access."
         case .ru: "Откройте Settings › Mobile access."
         case .pl: "Przejdź do Settings › Mobile access."
@@ -201,9 +322,8 @@ public extension AppText {
         case .fr: "Allez dans Settings › Mobile access."
         }
     }
-    /// native.desktopMigration.serverStep: Using Happy on a server?
-    var native_desktopMigration_serverStep: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_serverStep: String {
+        switch self {
         case .en: "Using Happy on a server?"
         case .ru: "Happy работает на сервере?"
         case .pl: "Używasz Happy na serwerze?"
@@ -219,9 +339,8 @@ public extension AppText {
         case .fr: "Vous utilisez Happy sur un serveur ?"
         }
     }
-    /// native.desktopMigration.serverStepDetail: Select it in Happy Desktop and scan its code. To set up a new remote server, just ask the Chief of Staff bot in Happy Desktop.
-    var native_desktopMigration_serverStepDetail: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_serverStepDetail: String {
+        switch self {
         case .en: "Select it in Happy Desktop and scan its code.\nTo set up a new remote server, just ask the Chief of Staff bot in Happy Desktop."
         case .ru: "Выберите его в Happy Desktop и отсканируйте его код.\nЧтобы настроить новый удалённый сервер, просто попросите бота Chief of Staff в Happy Desktop."
         case .pl: "Wybierz go w Happy Desktop i zeskanuj jego kod.\nAby skonfigurować nowy zdalny serwer, po prostu poproś bota Chief of Staff w Happy Desktop."
@@ -237,9 +356,8 @@ public extension AppText {
         case .fr: "Sélectionnez-le dans Happy Desktop et scannez son code.\nPour configurer un nouveau serveur distant, demandez simplement au bot Chief of Staff dans Happy Desktop."
         }
     }
-    /// native.desktopMigration.learnMore: Learn more
-    var native_desktopMigration_learnMore: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_learnMore: String {
+        switch self {
         case .en: "Learn more"
         case .ru: "Подробнее"
         case .pl: "Dowiedz się więcej"
@@ -255,9 +373,8 @@ public extension AppText {
         case .fr: "En savoir plus"
         }
     }
-    /// native.desktopMigration.updateStep: Make sure Happy Desktop is up to date.
-    var native_desktopMigration_updateStep: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_updateStep: String {
+        switch self {
         case .en: "Make sure Happy Desktop is up to date."
         case .ru: "Убедитесь, что Happy Desktop обновлён."
         case .pl: "Upewnij się, że Happy Desktop jest aktualny."
@@ -273,9 +390,8 @@ public extension AppText {
         case .fr: "Assurez-vous que Happy Desktop est à jour."
         }
     }
-    /// native.desktopMigration.relayCodeTitle: This is a Happy server code
-    var native_desktopMigration_relayCodeTitle: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_relayCodeTitle: String {
+        switch self {
         case .en: "This is a Happy server code"
         case .ru: "Это код сервера Happy"
         case .pl: "To kod serwera Happy"
@@ -291,9 +407,8 @@ public extension AppText {
         case .fr: "Ceci est un code de serveur Happy"
         }
     }
-    /// native.desktopMigration.relayCodeBody: This links your computer through the Happy server, not directly. If Happy Desktop shows a direct connection code, scan that instead. You may need to update Happ
-    var native_desktopMigration_relayCodeBody: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_relayCodeBody: String {
+        switch self {
         case .en: "This links your computer through the Happy server, not directly. If Happy Desktop shows a direct connection code, scan that instead. You may need to update Happy Desktop."
         case .ru: "Так компьютер подключится через сервер Happy, а не напрямую. Если Happy Desktop показывает код прямого подключения, отсканируйте его. Возможно, нужно обновить Happy Desktop."
         case .pl: "Komputer połączy się przez serwer Happy, a nie bezpośrednio. Jeśli Happy Desktop pokazuje kod połączenia bezpośredniego, zeskanuj go. Może być potrzebna aktualizacja Happy Desktop."
@@ -309,9 +424,8 @@ public extension AppText {
         case .fr: "Cela associe votre ordinateur via le serveur Happy, et non directement. Si Happy Desktop affiche un code de connexion directe, scannez plutôt celui-ci. Vous devrez peut-être mettre à jour Happy Desktop."
         }
     }
-    /// native.desktopMigration.relayCodeLink: Link anyway
-    var native_desktopMigration_relayCodeLink: String {
-        switch languageCode {
+    @inline(never) var native_desktopMigration_relayCodeLink: String {
+        switch self {
         case .en: "Link anyway"
         case .ru: "Всё равно подключить"
         case .pl: "Połącz mimo to"
@@ -327,9 +441,8 @@ public extension AppText {
         case .fr: "Associer quand même"
         }
     }
-    /// native.detail.detailsHint: Opens its details
-    var native_detail_detailsHint: String {
-        switch languageCode {
+    @inline(never) var native_detail_detailsHint: String {
+        switch self {
         case .en: "Opens its details"
         case .ru: "Открывает подробности"
         case .pl: "Otwiera szczegóły"
@@ -345,9 +458,8 @@ public extension AppText {
         case .fr: "Ouvre ses détails"
         }
     }
-    /// native.detail.rename: Rename
-    var native_detail_rename: String {
-        switch languageCode {
+    @inline(never) var native_detail_rename: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -363,9 +475,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// native.detail.started: Started
-    var native_detail_started: String {
-        switch languageCode {
+    @inline(never) var native_detail_started: String {
+        switch self {
         case .en: "Started"
         case .ru: "Начато"
         case .pl: "Rozpoczęto"
@@ -381,9 +492,8 @@ public extension AppText {
         case .fr: "Démarré"
         }
     }
-    /// native.detail.media: Media
-    var native_detail_media: String {
-        switch languageCode {
+    @inline(never) var native_detail_media: String {
+        switch self {
         case .en: "Media"
         case .ru: "Медиа"
         case .pl: "Multimedia"
@@ -399,9 +509,8 @@ public extension AppText {
         case .fr: "Médias"
         }
     }
-    /// native.detail.links: Links
-    var native_detail_links: String {
-        switch languageCode {
+    @inline(never) var native_detail_links: String {
+        switch self {
         case .en: "Links"
         case .ru: "Ссылки"
         case .pl: "Linki"
@@ -417,9 +526,8 @@ public extension AppText {
         case .fr: "Liens"
         }
     }
-    /// native.detail.showMore: Show more
-    var native_detail_showMore: String {
-        switch languageCode {
+    @inline(never) var native_detail_showMore: String {
+        switch self {
         case .en: "Show more"
         case .ru: "Ещё"
         case .pl: "Pokaż więcej"
@@ -435,9 +543,8 @@ public extension AppText {
         case .fr: "Afficher plus"
         }
     }
-    /// native.detail.family: Family
-    var native_detail_family: String {
-        switch languageCode {
+    @inline(never) var native_detail_family: String {
+        switch self {
         case .en: "Family"
         case .ru: "Семья"
         case .pl: "Rodzina"
@@ -453,9 +560,8 @@ public extension AppText {
         case .fr: "Famille"
         }
     }
-    /// native.detail.activity: Activity
-    var native_detail_activity: String {
-        switch languageCode {
+    @inline(never) var native_detail_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -471,9 +577,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.detail.completed: Completed
-    var native_detail_completed: String {
-        switch languageCode {
+    @inline(never) var native_detail_completed: String {
+        switch self {
         case .en: "Completed"
         case .ru: "Завершено"
         case .pl: "Zakończono"
@@ -489,9 +594,8 @@ public extension AppText {
         case .fr: "Terminé"
         }
     }
-    /// native.detail.expanded: Expanded
-    var native_detail_expanded: String {
-        switch languageCode {
+    @inline(never) var native_detail_expanded: String {
+        switch self {
         case .en: "Expanded"
         case .ru: "Развёрнуто"
         case .pl: "Rozwinięto"
@@ -507,9 +611,8 @@ public extension AppText {
         case .fr: "Développé"
         }
     }
-    /// native.detail.collapsed: Collapsed
-    var native_detail_collapsed: String {
-        switch languageCode {
+    @inline(never) var native_detail_collapsed: String {
+        switch self {
         case .en: "Collapsed"
         case .ru: "Свёрнуто"
         case .pl: "Zwinięto"
@@ -525,9 +628,8 @@ public extension AppText {
         case .fr: "Réduit"
         }
     }
-    /// native.detail.bot: Bot
-    var native_detail_bot: String {
-        switch languageCode {
+    @inline(never) var native_detail_bot: String {
+        switch self {
         case .en: "Bot"
         case .ru: "Бот"
         case .pl: "Bot"
@@ -543,9 +645,8 @@ public extension AppText {
         case .fr: "Bot"
         }
     }
-    /// native.detail.task: Task
-    var native_detail_task: String {
-        switch languageCode {
+    @inline(never) var native_detail_task: String {
+        switch self {
         case .en: "Task"
         case .ru: "Задача"
         case .pl: "Zadanie"
@@ -561,9 +662,8 @@ public extension AppText {
         case .fr: "Tâche"
         }
     }
-    /// native.detail.subtask: Subtask
-    var native_detail_subtask: String {
-        switch languageCode {
+    @inline(never) var native_detail_subtask: String {
+        switch self {
         case .en: "Subtask"
         case .ru: "Подзадача"
         case .pl: "Podzadanie"
@@ -579,9 +679,8 @@ public extension AppText {
         case .fr: "Sous-tâche"
         }
     }
-    /// native.detail.conversation: Conversation
-    var native_detail_conversation: String {
-        switch languageCode {
+    @inline(never) var native_detail_conversation: String {
+        switch self {
         case .en: "Conversation"
         case .ru: "Разговор"
         case .pl: "Rozmowa"
@@ -597,10 +696,8 @@ public extension AppText {
         case .fr: "Conversation"
         }
     }
-    /// native.detail.sharedVideo: Video
-    /// - Note: A recording in the shared media, for VoiceOver.
-    var native_detail_sharedVideo: String {
-        switch languageCode {
+    @inline(never) var native_detail_sharedVideo: String {
+        switch self {
         case .en: "Video"
         case .ru: "Видео"
         case .pl: "Wideo"
@@ -616,10 +713,8 @@ public extension AppText {
         case .fr: "Vidéo"
         }
     }
-    /// native.detail.age.justNow: Just now
-    /// - Note: A recording in the shared media, for VoiceOver.
-    var native_detail_age_justNow: String {
-        switch languageCode {
+    @inline(never) var native_detail_age_justNow: String {
+        switch self {
         case .en: "Just now"
         case .ru: "Только что"
         case .pl: "Przed chwilą"
@@ -635,10 +730,8 @@ public extension AppText {
         case .fr: "À l’instant"
         }
     }
-    /// native.detail.activityStatus: closed
-    /// - Note: A recording in the shared media, for VoiceOver. A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_activityStatus: String {
-        switch languageCode {
+    @inline(never) var native_detail_activityStatus: String {
+        switch self {
         case .en: "closed"
         case .ru: "закрыто"
         case .pl: "zamknięto"
@@ -654,10 +747,8 @@ public extension AppText {
         case .fr: "fermé"
         }
     }
-    /// native.detail.activityStatus_2: done
-    /// - Note: A recording in the shared media, for VoiceOver. A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_activityStatus_2: String {
-        switch languageCode {
+    @inline(never) var native_detail_activityStatus_2: String {
+        switch self {
         case .en: "done"
         case .ru: "готово"
         case .pl: "gotowe"
@@ -673,10 +764,8 @@ public extension AppText {
         case .fr: "terminé"
         }
     }
-    /// native.detail.activityStatus_3: thinking
-    /// - Note: A recording in the shared media, for VoiceOver. A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_activityStatus_3: String {
-        switch languageCode {
+    @inline(never) var native_detail_activityStatus_3: String {
+        switch self {
         case .en: "thinking"
         case .ru: "думает"
         case .pl: "myśli"
@@ -692,10 +781,8 @@ public extension AppText {
         case .fr: "réflexion"
         }
     }
-    /// native.detail.activityStatus_4: running tools
-    /// - Note: A recording in the shared media, for VoiceOver. A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_activityStatus_4: String {
-        switch languageCode {
+    @inline(never) var native_detail_activityStatus_4: String {
+        switch self {
         case .en: "running tools"
         case .ru: "запускает инструменты"
         case .pl: "uruchamia narzędzia"
@@ -711,10 +798,8 @@ public extension AppText {
         case .fr: "exécution d’outils"
         }
     }
-    /// native.detail.activityStatus_5: working
-    /// - Note: A recording in the shared media, for VoiceOver. A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_activityStatus_5: String {
-        switch languageCode {
+    @inline(never) var native_detail_activityStatus_5: String {
+        switch self {
         case .en: "working"
         case .ru: "работает"
         case .pl: "pracuje"
@@ -730,10 +815,8 @@ public extension AppText {
         case .fr: "en cours"
         }
     }
-    /// native.detail.terminalRunning: running
-    /// - Note: A child's or a terminal's state, as desktop's Activity words it.
-    var native_detail_terminalRunning: String {
-        switch languageCode {
+    @inline(never) var native_detail_terminalRunning: String {
+        switch self {
         case .en: "running"
         case .ru: "работает"
         case .pl: "działa"
@@ -749,9 +832,8 @@ public extension AppText {
         case .fr: "en cours d’exécution"
         }
     }
-    /// native.devices.title: Devices
-    var native_devices_title: String {
-        switch languageCode {
+    @inline(never) var native_devices_title: String {
+        switch self {
         case .en: "Devices"
         case .ru: "Устройства"
         case .pl: "Urządzenia"
@@ -767,9 +849,8 @@ public extension AppText {
         case .fr: "Appareils"
         }
     }
-    /// native.devices.footer: Every device signed in to your Happy account, the most recently used first.
-    var native_devices_footer: String {
-        switch languageCode {
+    @inline(never) var native_devices_footer: String {
+        switch self {
         case .en: "Every device signed in to your Happy account, the most recently used first."
         case .ru: "Все устройства, на которых выполнен вход в ваш аккаунт Happy; недавно использованные — первыми."
         case .pl: "Wszystkie urządzenia zalogowane na Twoje konto Happy, od ostatnio używanego."
@@ -785,9 +866,8 @@ public extension AppText {
         case .fr: "Tous les appareils connectés à votre compte Happy, les plus récemment utilisés en premier."
         }
     }
-    /// native.devices.loading: Reading your devices…
-    var native_devices_loading: String {
-        switch languageCode {
+    @inline(never) var native_devices_loading: String {
+        switch self {
         case .en: "Reading your devices…"
         case .ru: "Читаем список устройств…"
         case .pl: "Odczytywanie urządzeń…"
@@ -803,9 +883,8 @@ public extension AppText {
         case .fr: "Lecture de vos appareils…"
         }
     }
-    /// native.devices.empty: No devices
-    var native_devices_empty: String {
-        switch languageCode {
+    @inline(never) var native_devices_empty: String {
+        switch self {
         case .en: "No devices"
         case .ru: "Нет устройств"
         case .pl: "Brak urządzeń"
@@ -821,9 +900,8 @@ public extension AppText {
         case .fr: "Aucun appareil"
         }
     }
-    /// native.devices.failed: Couldn’t read your devices.
-    var native_devices_failed: String {
-        switch languageCode {
+    @inline(never) var native_devices_failed: String {
+        switch self {
         case .en: "Couldn’t read your devices."
         case .ru: "Не удалось прочитать список устройств."
         case .pl: "Nie udało się odczytać urządzeń."
@@ -839,9 +917,8 @@ public extension AppText {
         case .fr: "Impossible de lire vos appareils."
         }
     }
-    /// native.devices.unavailable: This server doesn’t list devices.
-    var native_devices_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_devices_unavailable: String {
+        switch self {
         case .en: "This server doesn’t list devices."
         case .ru: "Этот сервер не показывает список устройств."
         case .pl: "Ten serwer nie wyświetla urządzeń."
@@ -857,9 +934,8 @@ public extension AppText {
         case .fr: "Ce serveur n’affiche pas la liste des appareils."
         }
     }
-    /// native.devices.unsupported: This server can’t list devices yet.
-    var native_devices_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_devices_unsupported: String {
+        switch self {
         case .en: "This server can’t list devices yet."
         case .ru: "Этот сервер пока не умеет показывать список устройств."
         case .pl: "Ten serwer nie potrafi jeszcze wyświetlać urządzeń."
@@ -875,9 +951,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas encore afficher la liste des appareils."
         }
     }
-    /// native.devices.phone: Phone
-    var native_devices_phone: String {
-        switch languageCode {
+    @inline(never) var native_devices_phone: String {
+        switch self {
         case .en: "Phone"
         case .ru: "Телефон"
         case .pl: "Telefon"
@@ -893,9 +968,8 @@ public extension AppText {
         case .fr: "Téléphone"
         }
     }
-    /// native.devices.tablet: Tablet
-    var native_devices_tablet: String {
-        switch languageCode {
+    @inline(never) var native_devices_tablet: String {
+        switch self {
         case .en: "Tablet"
         case .ru: "Планшет"
         case .pl: "Tablet"
@@ -911,9 +985,8 @@ public extension AppText {
         case .fr: "Tablette"
         }
     }
-    /// native.devices.computer: Computer
-    var native_devices_computer: String {
-        switch languageCode {
+    @inline(never) var native_devices_computer: String {
+        switch self {
         case .en: "Computer"
         case .ru: "Компьютер"
         case .pl: "Komputer"
@@ -929,9 +1002,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.devices.browser: Browser
-    var native_devices_browser: String {
-        switch languageCode {
+    @inline(never) var native_devices_browser: String {
+        switch self {
         case .en: "Browser"
         case .ru: "Браузер"
         case .pl: "Przeglądarka"
@@ -947,9 +1019,8 @@ public extension AppText {
         case .fr: "Navigateur"
         }
     }
-    /// native.devices.unknown: Unknown device
-    var native_devices_unknown: String {
-        switch languageCode {
+    @inline(never) var native_devices_unknown: String {
+        switch self {
         case .en: "Unknown device"
         case .ru: "Неизвестное устройство"
         case .pl: "Nieznane urządzenie"
@@ -965,9 +1036,8 @@ public extension AppText {
         case .fr: "Appareil inconnu"
         }
     }
-    /// native.devices.account: Account
-    var native_devices_account: String {
-        switch languageCode {
+    @inline(never) var native_devices_account: String {
+        switch self {
         case .en: "Account"
         case .ru: "Аккаунт"
         case .pl: "Konto"
@@ -983,9 +1053,8 @@ public extension AppText {
         case .fr: "Compte"
         }
     }
-    /// native.devices.thisDevice: This device
-    var native_devices_thisDevice: String {
-        switch languageCode {
+    @inline(never) var native_devices_thisDevice: String {
+        switch self {
         case .en: "This device"
         case .ru: "Это устройство"
         case .pl: "To urządzenie"
@@ -1001,9 +1070,8 @@ public extension AppText {
         case .fr: "Cet appareil"
         }
     }
-    /// native.devices.activeNow: Active now
-    var native_devices_activeNow: String {
-        switch languageCode {
+    @inline(never) var native_devices_activeNow: String {
+        switch self {
         case .en: "Active now"
         case .ru: "Активно сейчас"
         case .pl: "Aktywne teraz"
@@ -1019,9 +1087,8 @@ public extension AppText {
         case .fr: "Actif à l’instant"
         }
     }
-    /// native.devices.yesterday: Yesterday
-    var native_devices_yesterday: String {
-        switch languageCode {
+    @inline(never) var native_devices_yesterday: String {
+        switch self {
         case .en: "Yesterday"
         case .ru: "Вчера"
         case .pl: "Wczoraj"
@@ -1037,9 +1104,8 @@ public extension AppText {
         case .fr: "Hier"
         }
     }
-    /// native.documents.untitled: Untitled
-    var native_documents_untitled: String {
-        switch languageCode {
+    @inline(never) var native_documents_untitled: String {
+        switch self {
         case .en: "Untitled"
         case .ru: "Без названия"
         case .pl: "Bez tytułu"
@@ -1055,9 +1121,8 @@ public extension AppText {
         case .fr: "Sans titre"
         }
     }
-    /// native.documents.saved: Saved
-    var native_documents_saved: String {
-        switch languageCode {
+    @inline(never) var native_documents_saved: String {
+        switch self {
         case .en: "Saved"
         case .ru: "Сохранено"
         case .pl: "Zapisano"
@@ -1073,9 +1138,8 @@ public extension AppText {
         case .fr: "Enregistré"
         }
     }
-    /// native.documents.saving: Saving…
-    var native_documents_saving: String {
-        switch languageCode {
+    @inline(never) var native_documents_saving: String {
+        switch self {
         case .en: "Saving…"
         case .ru: "Сохранение…"
         case .pl: "Zapisywanie…"
@@ -1091,10 +1155,8 @@ public extension AppText {
         case .fr: "Enregistrement…"
         }
     }
-    /// native.documents.waiting: Waiting to sync
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_waiting: String {
-        switch languageCode {
+    @inline(never) var native_documents_waiting: String {
+        switch self {
         case .en: "Waiting to sync"
         case .ru: "Ожидает синхронизации"
         case .pl: "Czeka na synchronizację"
@@ -1110,10 +1172,8 @@ public extension AppText {
         case .fr: "En attente de synchronisation"
         }
     }
-    /// native.documents.loading: Loading…
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_loading: String {
-        switch languageCode {
+    @inline(never) var native_documents_loading: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -1129,10 +1189,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.documents.unavailable: This document couldn't be opened.
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_documents_unavailable: String {
+        switch self {
         case .en: "This document couldn't be opened."
         case .ru: "Не удалось открыть этот документ."
         case .pl: "Nie udało się otworzyć tego dokumentu."
@@ -1148,10 +1206,8 @@ public extension AppText {
         case .fr: "Ce document n’a pas pu être ouvert."
         }
     }
-    /// native.documents.markdownOnly: Editing this document needs a newer Happy on the computer.
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_markdownOnly: String {
-        switch languageCode {
+    @inline(never) var native_documents_markdownOnly: String {
+        switch self {
         case .en: "Editing this document needs a newer Happy on the computer."
         case .ru: "Чтобы редактировать этот документ, нужна более новая версия Happy на компьютере."
         case .pl: "Edycja tego dokumentu wymaga nowszej wersji Happy na komputerze."
@@ -1167,10 +1223,8 @@ public extension AppText {
         case .fr: "Pour modifier ce document, une version plus récente de Happy est nécessaire sur l’ordinateur."
         }
     }
-    /// native.documents.gone: This document is gone.
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_gone: String {
-        switch languageCode {
+    @inline(never) var native_documents_gone: String {
+        switch self {
         case .en: "This document is gone."
         case .ru: "Этого документа больше нет."
         case .pl: "Ten dokument już nie istnieje."
@@ -1186,10 +1240,8 @@ public extension AppText {
         case .fr: "Ce document n’existe plus."
         }
     }
-    /// native.documents.refused: The computer didn't take a change, so this document was read again.
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_refused: String {
-        switch languageCode {
+    @inline(never) var native_documents_refused: String {
+        switch self {
         case .en: "The computer didn't take a change, so this document was read again."
         case .ru: "Компьютер не принял изменение, поэтому документ прочитан заново."
         case .pl: "Komputer nie przyjął zmiany, więc dokument został wczytany ponownie."
@@ -1205,10 +1257,8 @@ public extension AppText {
         case .fr: "L’ordinateur n’a pas accepté une modification ; ce document a donc été relu."
         }
     }
-    /// native.documents.more: More
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_more: String {
-        switch languageCode {
+    @inline(never) var native_documents_more: String {
+        switch self {
         case .en: "More"
         case .ru: "Ещё"
         case .pl: "Więcej"
@@ -1224,10 +1274,8 @@ public extension AppText {
         case .fr: "Plus"
         }
     }
-    /// native.documents.history: History
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_history: String {
-        switch languageCode {
+    @inline(never) var native_documents_history: String {
+        switch self {
         case .en: "History"
         case .ru: "История"
         case .pl: "Historia"
@@ -1243,10 +1291,8 @@ public extension AppText {
         case .fr: "Historique"
         }
     }
-    /// native.documents.cancel: Cancel
-    /// - Note: Kept on the phone while the computer can't be reached.
-    var native_documents_cancel: String {
-        switch languageCode {
+    @inline(never) var native_documents_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -1262,9 +1308,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.documents.save: Save
-    var native_documents_save: String {
-        switch languageCode {
+    @inline(never) var native_documents_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -1280,9 +1325,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.documents.done: Done
-    var native_documents_done: String {
-        switch languageCode {
+    @inline(never) var native_documents_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -1298,9 +1342,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.documents.text: Text
-    var native_documents_text: String {
-        switch languageCode {
+    @inline(never) var native_documents_text: String {
+        switch self {
         case .en: "Text"
         case .ru: "Текст"
         case .pl: "Tekst"
@@ -1316,9 +1359,8 @@ public extension AppText {
         case .fr: "Texte"
         }
     }
-    /// native.documents.lineBreak: Line Break
-    var native_documents_lineBreak: String {
-        switch languageCode {
+    @inline(never) var native_documents_lineBreak: String {
+        switch self {
         case .en: "Line Break"
         case .ru: "Перенос строки"
         case .pl: "Podział wiersza"
@@ -1334,9 +1376,8 @@ public extension AppText {
         case .fr: "Saut de ligne"
         }
     }
-    /// native.documents.headings: Text Style
-    var native_documents_headings: String {
-        switch languageCode {
+    @inline(never) var native_documents_headings: String {
+        switch self {
         case .en: "Text Style"
         case .ru: "Стиль текста"
         case .pl: "Styl tekstu"
@@ -1352,9 +1393,8 @@ public extension AppText {
         case .fr: "Style de texte"
         }
     }
-    /// native.documents.bold: Bold
-    var native_documents_bold: String {
-        switch languageCode {
+    @inline(never) var native_documents_bold: String {
+        switch self {
         case .en: "Bold"
         case .ru: "Жирный"
         case .pl: "Pogrubienie"
@@ -1370,9 +1410,8 @@ public extension AppText {
         case .fr: "Gras"
         }
     }
-    /// native.documents.italic: Italic
-    var native_documents_italic: String {
-        switch languageCode {
+    @inline(never) var native_documents_italic: String {
+        switch self {
         case .en: "Italic"
         case .ru: "Курсив"
         case .pl: "Kursywa"
@@ -1388,9 +1427,8 @@ public extension AppText {
         case .fr: "Italique"
         }
     }
-    /// native.documents.strike: Strikethrough
-    var native_documents_strike: String {
-        switch languageCode {
+    @inline(never) var native_documents_strike: String {
+        switch self {
         case .en: "Strikethrough"
         case .ru: "Зачёркнутый"
         case .pl: "Przekreślenie"
@@ -1406,9 +1444,8 @@ public extension AppText {
         case .fr: "Barré"
         }
     }
-    /// native.documents.code: Code
-    var native_documents_code: String {
-        switch languageCode {
+    @inline(never) var native_documents_code: String {
+        switch self {
         case .en: "Code"
         case .ru: "Код"
         case .pl: "Kod"
@@ -1424,9 +1461,8 @@ public extension AppText {
         case .fr: "Code"
         }
     }
-    /// native.documents.link: Link
-    var native_documents_link: String {
-        switch languageCode {
+    @inline(never) var native_documents_link: String {
+        switch self {
         case .en: "Link"
         case .ru: "Ссылка"
         case .pl: "Link"
@@ -1442,9 +1478,8 @@ public extension AppText {
         case .fr: "Lien"
         }
     }
-    /// native.documents.bullets: Bulleted List
-    var native_documents_bullets: String {
-        switch languageCode {
+    @inline(never) var native_documents_bullets: String {
+        switch self {
         case .en: "Bulleted List"
         case .ru: "Маркированный список"
         case .pl: "Lista punktowana"
@@ -1460,9 +1495,8 @@ public extension AppText {
         case .fr: "Liste à puces"
         }
     }
-    /// native.documents.numbers: Numbered List
-    var native_documents_numbers: String {
-        switch languageCode {
+    @inline(never) var native_documents_numbers: String {
+        switch self {
         case .en: "Numbered List"
         case .ru: "Нумерованный список"
         case .pl: "Lista numerowana"
@@ -1478,9 +1512,8 @@ public extension AppText {
         case .fr: "Liste numérotée"
         }
     }
-    /// native.documents.checklist: Checklist
-    var native_documents_checklist: String {
-        switch languageCode {
+    @inline(never) var native_documents_checklist: String {
+        switch self {
         case .en: "Checklist"
         case .ru: "Чек-лист"
         case .pl: "Lista kontrolna"
@@ -1496,9 +1529,8 @@ public extension AppText {
         case .fr: "Liste de contrôle"
         }
     }
-    /// native.documents.quote: Quote
-    var native_documents_quote: String {
-        switch languageCode {
+    @inline(never) var native_documents_quote: String {
+        switch self {
         case .en: "Quote"
         case .ru: "Цитата"
         case .pl: "Cytat"
@@ -1514,9 +1546,8 @@ public extension AppText {
         case .fr: "Citation"
         }
     }
-    /// native.documents.codeBlock: Code Block
-    var native_documents_codeBlock: String {
-        switch languageCode {
+    @inline(never) var native_documents_codeBlock: String {
+        switch self {
         case .en: "Code Block"
         case .ru: "Блок кода"
         case .pl: "Blok kodu"
@@ -1532,9 +1563,8 @@ public extension AppText {
         case .fr: "Bloc de code"
         }
     }
-    /// native.documents.indent: Indent
-    var native_documents_indent: String {
-        switch languageCode {
+    @inline(never) var native_documents_indent: String {
+        switch self {
         case .en: "Indent"
         case .ru: "Увеличить отступ"
         case .pl: "Zwiększ wcięcie"
@@ -1550,9 +1580,8 @@ public extension AppText {
         case .fr: "Augmenter le retrait"
         }
     }
-    /// native.documents.outdent: Outdent
-    var native_documents_outdent: String {
-        switch languageCode {
+    @inline(never) var native_documents_outdent: String {
+        switch self {
         case .en: "Outdent"
         case .ru: "Уменьшить отступ"
         case .pl: "Zmniejsz wcięcie"
@@ -1568,9 +1597,8 @@ public extension AppText {
         case .fr: "Diminuer le retrait"
         }
     }
-    /// native.documents.divider: Divider
-    var native_documents_divider: String {
-        switch languageCode {
+    @inline(never) var native_documents_divider: String {
+        switch self {
         case .en: "Divider"
         case .ru: "Разделитель"
         case .pl: "Separator"
@@ -1586,9 +1614,8 @@ public extension AppText {
         case .fr: "Séparateur"
         }
     }
-    /// native.documents.hideKeyboard: Hide Keyboard
-    var native_documents_hideKeyboard: String {
-        switch languageCode {
+    @inline(never) var native_documents_hideKeyboard: String {
+        switch self {
         case .en: "Hide Keyboard"
         case .ru: "Скрыть клавиатуру"
         case .pl: "Ukryj klawiaturę"
@@ -1604,9 +1631,8 @@ public extension AppText {
         case .fr: "Masquer le clavier"
         }
     }
-    /// native.documents.linkTitle: Link
-    var native_documents_linkTitle: String {
-        switch languageCode {
+    @inline(never) var native_documents_linkTitle: String {
+        switch self {
         case .en: "Link"
         case .ru: "Ссылка"
         case .pl: "Link"
@@ -1622,9 +1648,8 @@ public extension AppText {
         case .fr: "Lien"
         }
     }
-    /// native.documents.removeLink: Remove Link
-    var native_documents_removeLink: String {
-        switch languageCode {
+    @inline(never) var native_documents_removeLink: String {
+        switch self {
         case .en: "Remove Link"
         case .ru: "Удалить ссылку"
         case .pl: "Usuń link"
@@ -1640,9 +1665,8 @@ public extension AppText {
         case .fr: "Supprimer le lien"
         }
     }
-    /// native.documents.task: Task
-    var native_documents_task: String {
-        switch languageCode {
+    @inline(never) var native_documents_task: String {
+        switch self {
         case .en: "Task"
         case .ru: "Задача"
         case .pl: "Zadanie"
@@ -1658,9 +1682,8 @@ public extension AppText {
         case .fr: "Tâche"
         }
     }
-    /// native.documents.taskDone: Done
-    var native_documents_taskDone: String {
-        switch languageCode {
+    @inline(never) var native_documents_taskDone: String {
+        switch self {
         case .en: "Done"
         case .ru: "Выполнено"
         case .pl: "Gotowe"
@@ -1676,9 +1699,8 @@ public extension AppText {
         case .fr: "Terminée"
         }
     }
-    /// native.documents.notDone: Not done
-    var native_documents_notDone: String {
-        switch languageCode {
+    @inline(never) var native_documents_notDone: String {
+        switch self {
         case .en: "Not done"
         case .ru: "Не выполнено"
         case .pl: "Niewykonane"
@@ -1694,9 +1716,8 @@ public extension AppText {
         case .fr: "Non terminée"
         }
     }
-    /// native.documents.toggleTask: Toggle task
-    var native_documents_toggleTask: String {
-        switch languageCode {
+    @inline(never) var native_documents_toggleTask: String {
+        switch self {
         case .en: "Toggle task"
         case .ru: "Переключить задачу"
         case .pl: "Przełącz zadanie"
@@ -1712,9 +1733,8 @@ public extension AppText {
         case .fr: "Cocher ou décocher la tâche"
         }
     }
-    /// native.documents.dividerLine: Divider
-    var native_documents_dividerLine: String {
-        switch languageCode {
+    @inline(never) var native_documents_dividerLine: String {
+        switch self {
         case .en: "Divider"
         case .ru: "Разделитель"
         case .pl: "Separator"
@@ -1730,9 +1750,8 @@ public extension AppText {
         case .fr: "Séparateur"
         }
     }
-    /// native.documents.picture: Picture
-    var native_documents_picture: String {
-        switch languageCode {
+    @inline(never) var native_documents_picture: String {
+        switch self {
         case .en: "Picture"
         case .ru: "Изображение"
         case .pl: "Obraz"
@@ -1748,9 +1767,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.documents.table: Table
-    var native_documents_table: String {
-        switch languageCode {
+    @inline(never) var native_documents_table: String {
+        switch self {
         case .en: "Table"
         case .ru: "Таблица"
         case .pl: "Tabela"
@@ -1766,9 +1784,8 @@ public extension AppText {
         case .fr: "Tableau"
         }
     }
-    /// native.documents.unsupported: Something Happy can't show here
-    var native_documents_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_documents_unsupported: String {
+        switch self {
         case .en: "Something Happy can't show here"
         case .ru: "Это Happy здесь показать не может"
         case .pl: "Coś, czego Happy tu nie potrafi wyświetlić"
@@ -1784,9 +1801,8 @@ public extension AppText {
         case .fr: "Un élément que Happy ne peut pas afficher ici"
         }
     }
-    /// native.documents.historyTitle: History
-    var native_documents_historyTitle: String {
-        switch languageCode {
+    @inline(never) var native_documents_historyTitle: String {
+        switch self {
         case .en: "History"
         case .ru: "История"
         case .pl: "Historia"
@@ -1802,9 +1818,8 @@ public extension AppText {
         case .fr: "Historique"
         }
     }
-    /// native.documents.historyEmpty: No changes yet
-    var native_documents_historyEmpty: String {
-        switch languageCode {
+    @inline(never) var native_documents_historyEmpty: String {
+        switch self {
         case .en: "No changes yet"
         case .ru: "Изменений пока нет"
         case .pl: "Brak zmian"
@@ -1820,9 +1835,8 @@ public extension AppText {
         case .fr: "Aucune modification pour l’instant"
         }
     }
-    /// native.documents.someone: Someone
-    var native_documents_someone: String {
-        switch languageCode {
+    @inline(never) var native_documents_someone: String {
+        switch self {
         case .en: "Someone"
         case .ru: "Кто-то"
         case .pl: "Ktoś"
@@ -1838,9 +1852,8 @@ public extension AppText {
         case .fr: "Quelqu’un"
         }
     }
-    /// native.documents.agent: An agent
-    var native_documents_agent: String {
-        switch languageCode {
+    @inline(never) var native_documents_agent: String {
+        switch self {
         case .en: "An agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -1856,9 +1869,8 @@ public extension AppText {
         case .fr: "Un agent"
         }
     }
-    /// native.documents.conversion: Made from Markdown
-    var native_documents_conversion: String {
-        switch languageCode {
+    @inline(never) var native_documents_conversion: String {
+        switch self {
         case .en: "Made from Markdown"
         case .ru: "Создано из Markdown"
         case .pl: "Utworzono z Markdown"
@@ -1874,9 +1886,8 @@ public extension AppText {
         case .fr: "Créé à partir de Markdown"
         }
     }
-    /// native.documents.current: Current version
-    var native_documents_current: String {
-        switch languageCode {
+    @inline(never) var native_documents_current: String {
+        switch self {
         case .en: "Current version"
         case .ru: "Текущая версия"
         case .pl: "Bieżąca wersja"
@@ -1892,9 +1903,8 @@ public extension AppText {
         case .fr: "Version actuelle"
         }
     }
-    /// native.drawer.open: Open menu
-    var native_drawer_open: String {
-        switch languageCode {
+    @inline(never) var native_drawer_open: String {
+        switch self {
         case .en: "Open menu"
         case .ru: "Открыть меню"
         case .pl: "Otwórz menu"
@@ -1910,9 +1920,8 @@ public extension AppText {
         case .fr: "Ouvrir le menu"
         }
     }
-    /// native.drawer.close: Close menu
-    var native_drawer_close: String {
-        switch languageCode {
+    @inline(never) var native_drawer_close: String {
+        switch self {
         case .en: "Close menu"
         case .ru: "Закрыть меню"
         case .pl: "Zamknij menu"
@@ -1928,9 +1937,8 @@ public extension AppText {
         case .fr: "Fermer le menu"
         }
     }
-    /// native.download.notDownloaded: not downloaded, double-tap to download
-    var native_download_notDownloaded: String {
-        switch languageCode {
+    @inline(never) var native_download_notDownloaded: String {
+        switch self {
         case .en: "not downloaded, double-tap to download"
         case .ru: "не загружено, дважды нажмите, чтобы загрузить"
         case .pl: "niepobrane, stuknij dwukrotnie, aby pobrać"
@@ -1946,9 +1954,8 @@ public extension AppText {
         case .fr: "non téléchargé, touchez deux fois pour télécharger"
         }
     }
-    /// native.download.waiting: downloading
-    var native_download_waiting: String {
-        switch languageCode {
+    @inline(never) var native_download_waiting: String {
+        switch self {
         case .en: "downloading"
         case .ru: "загрузка"
         case .pl: "pobieranie"
@@ -1964,9 +1971,8 @@ public extension AppText {
         case .fr: "téléchargement"
         }
     }
-    /// native.download.failed: download failed, double-tap to retry
-    var native_download_failed: String {
-        switch languageCode {
+    @inline(never) var native_download_failed: String {
+        switch self {
         case .en: "download failed, double-tap to retry"
         case .ru: "загрузка не удалась, дважды нажмите, чтобы повторить"
         case .pl: "pobieranie nie powiodło się, stuknij dwukrotnie, aby ponowić"
@@ -1982,9 +1988,8 @@ public extension AppText {
         case .fr: "échec du téléchargement, touchez deux fois pour réessayer"
         }
     }
-    /// native.download.pause: Pause download
-    var native_download_pause: String {
-        switch languageCode {
+    @inline(never) var native_download_pause: String {
+        switch self {
         case .en: "Pause download"
         case .ru: "Приостановить загрузку"
         case .pl: "Wstrzymaj pobieranie"
@@ -2000,9 +2005,8 @@ public extension AppText {
         case .fr: "Mettre le téléchargement en pause"
         }
     }
-    /// native.download.resume: Download
-    var native_download_resume: String {
-        switch languageCode {
+    @inline(never) var native_download_resume: String {
+        switch self {
         case .en: "Download"
         case .ru: "Загрузить"
         case .pl: "Pobierz"
@@ -2018,9 +2022,8 @@ public extension AppText {
         case .fr: "Télécharger"
         }
     }
-    /// native.dataStorage.title: Data and Storage
-    var native_dataStorage_title: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_title: String {
+        switch self {
         case .en: "Data and Storage"
         case .ru: "Данные и память"
         case .pl: "Dane i pamięć"
@@ -2036,9 +2039,8 @@ public extension AppText {
         case .fr: "Données et stockage"
         }
     }
-    /// native.dataStorage.subtitle: Storage used, automatic media download
-    var native_dataStorage_subtitle: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_subtitle: String {
+        switch self {
         case .en: "Storage used, automatic media download"
         case .ru: "Занятая память, автозагрузка медиа"
         case .pl: "Zajęta pamięć, automatyczne pobieranie multimediów"
@@ -2054,9 +2056,8 @@ public extension AppText {
         case .fr: "Stockage utilisé, téléchargement automatique des médias"
         }
     }
-    /// native.dataStorage.storage: Storage
-    var native_dataStorage_storage: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_storage: String {
+        switch self {
         case .en: "Storage"
         case .ru: "Память"
         case .pl: "Pamięć"
@@ -2072,9 +2073,8 @@ public extension AppText {
         case .fr: "Stockage"
         }
     }
-    /// native.dataStorage.storageUsage: Storage Usage
-    var native_dataStorage_storageUsage: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_storageUsage: String {
+        switch self {
         case .en: "Storage Usage"
         case .ru: "Использование памяти"
         case .pl: "Zajęta pamięć"
@@ -2090,9 +2090,8 @@ public extension AppText {
         case .fr: "Utilisation du stockage"
         }
     }
-    /// native.dataStorage.calculating: Calculating…
-    var native_dataStorage_calculating: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_calculating: String {
+        switch self {
         case .en: "Calculating…"
         case .ru: "Подсчёт…"
         case .pl: "Obliczanie…"
@@ -2108,9 +2107,8 @@ public extension AppText {
         case .fr: "Calcul en cours…"
         }
     }
-    /// native.dataStorage.clearMedia: Clear Media
-    var native_dataStorage_clearMedia: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_clearMedia: String {
+        switch self {
         case .en: "Clear Media"
         case .ru: "Очистить медиа"
         case .pl: "Wyczyść multimedia"
@@ -2126,9 +2124,8 @@ public extension AppText {
         case .fr: "Effacer les médias"
         }
     }
-    /// native.dataStorage.clearMediaFooter: Photos, videos and files are kept on this iPhone for good, so they open without the network. Clearing them frees the space; anything cleared is downloaded again
-    var native_dataStorage_clearMediaFooter: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_clearMediaFooter: String {
+        switch self {
         case .en: "Photos, videos and files are kept on this iPhone for good, so they open without the network. Clearing them frees the space; anything cleared is downloaded again when it is opened."
         case .ru: "Фото, видео и файлы хранятся на этом iPhone постоянно, поэтому открываются без сети. Очистка освобождает место; очищенное загружается снова при открытии."
         case .pl: "Zdjęcia, filmy i pliki są przechowywane na tym iPhonie na stałe, więc otwierają się bez sieci. Wyczyszczenie zwalnia miejsce; wszystko, co wyczyszczono, jest pobierane ponownie po otwarciu."
@@ -2144,9 +2141,8 @@ public extension AppText {
         case .fr: "Les photos, vidéos et fichiers sont conservés durablement sur cet iPhone, pour s’ouvrir sans réseau. Les effacer libère de l’espace ; tout ce qui est effacé est retéléchargé à l’ouverture."
         }
     }
-    /// native.dataStorage.clear: Clear
-    var native_dataStorage_clear: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_clear: String {
+        switch self {
         case .en: "Clear"
         case .ru: "Очистить"
         case .pl: "Wyczyść"
@@ -2162,9 +2158,8 @@ public extension AppText {
         case .fr: "Effacer"
         }
     }
-    /// native.dataStorage.autoDownload: Automatic Media Download
-    var native_dataStorage_autoDownload: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_autoDownload: String {
+        switch self {
         case .en: "Automatic Media Download"
         case .ru: "Автозагрузка медиа"
         case .pl: "Automatyczne pobieranie multimediów"
@@ -2180,9 +2175,8 @@ public extension AppText {
         case .fr: "Téléchargement automatique des médias"
         }
     }
-    /// native.dataStorage.autoDownloadFooter: Media up to the size limit downloads by itself as it appears in a chat, so it is here offline. The same on Wi-Fi and cellular.
-    var native_dataStorage_autoDownloadFooter: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_autoDownloadFooter: String {
+        switch self {
         case .en: "Media up to the size limit downloads by itself as it appears in a chat, so it is here offline. The same on Wi-Fi and cellular."
         case .ru: "Медиа в пределах лимита размера загружаются сами, когда появляются в чате, поэтому доступны офлайн. Одинаково для Wi-Fi и сотовой сети."
         case .pl: "Multimedia do limitu rozmiaru pobierają się same, gdy pojawią się na czacie, więc są dostępne offline. Tak samo w Wi-Fi i w sieci komórkowej."
@@ -2198,9 +2192,8 @@ public extension AppText {
         case .fr: "Les médias jusqu’à la taille limite se téléchargent d’eux-mêmes à leur apparition dans une discussion, et sont donc disponibles hors ligne. Identique en Wi-Fi et en cellulaire."
         }
     }
-    /// native.dataStorage.photos: Photos
-    var native_dataStorage_photos: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_photos: String {
+        switch self {
         case .en: "Photos"
         case .ru: "Фото"
         case .pl: "Zdjęcia"
@@ -2216,9 +2209,8 @@ public extension AppText {
         case .fr: "Photos"
         }
     }
-    /// native.dataStorage.videos: Videos
-    var native_dataStorage_videos: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_videos: String {
+        switch self {
         case .en: "Videos"
         case .ru: "Видео"
         case .pl: "Filmy"
@@ -2234,9 +2226,8 @@ public extension AppText {
         case .fr: "Vidéos"
         }
     }
-    /// native.dataStorage.files: Files
-    var native_dataStorage_files: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_files: String {
+        switch self {
         case .en: "Files"
         case .ru: "Файлы"
         case .pl: "Pliki"
@@ -2252,9 +2243,8 @@ public extension AppText {
         case .fr: "Fichiers"
         }
     }
-    /// native.dataStorage.limit: Up To
-    var native_dataStorage_limit: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_limit: String {
+        switch self {
         case .en: "Up To"
         case .ru: "До"
         case .pl: "Do"
@@ -2270,9 +2260,8 @@ public extension AppText {
         case .fr: "Jusqu’à"
         }
     }
-    /// native.dataStorage.off: Off
-    var native_dataStorage_off: String {
-        switch languageCode {
+    @inline(never) var native_dataStorage_off: String {
+        switch self {
         case .en: "Off"
         case .ru: "Выкл."
         case .pl: "Wył."
@@ -2288,9 +2277,8 @@ public extension AppText {
         case .fr: "Désactivé"
         }
     }
-    /// native.diffDetail.badgeNew: new
-    var native_diffDetail_badgeNew: String {
-        switch languageCode {
+    @inline(never) var native_diffDetail_badgeNew: String {
+        switch self {
         case .en: "new"
         case .ru: "новый"
         case .pl: "nowy"
@@ -2306,9 +2294,8 @@ public extension AppText {
         case .fr: "nouveau"
         }
     }
-    /// native.diffDetail.badgeDeleted: deleted
-    var native_diffDetail_badgeDeleted: String {
-        switch languageCode {
+    @inline(never) var native_diffDetail_badgeDeleted: String {
+        switch self {
         case .en: "deleted"
         case .ru: "удалён"
         case .pl: "usunięty"
@@ -2324,9 +2311,8 @@ public extension AppText {
         case .fr: "supprimé"
         }
     }
-    /// native.diffDetail.badgeRenamed: renamed
-    var native_diffDetail_badgeRenamed: String {
-        switch languageCode {
+    @inline(never) var native_diffDetail_badgeRenamed: String {
+        switch self {
         case .en: "renamed"
         case .ru: "переименован"
         case .pl: "zmieniono nazwę"

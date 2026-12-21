@@ -3,6 +3,24 @@ import HappyCore
 import XCTest
 
 final class LiteralTranslationTests: XCTestCase {
+    /// An extension-only getter bypasses custom implementations through
+    /// `any AppText`, generics and key paths. Check the requirement list
+    /// without making every test build compile another full conformer.
+    func testAppTextRequiresOnlyLanguageAndEveryCatalogMember() throws {
+        let url = LocalizationSources.package.appendingPathComponent("Sources/HappyCore/Localization/Generated/AppText.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "public protocol AppText:")).upperBound
+        let end = try XCTUnwrap(source[start...].range(of: "\n}")).lowerBound
+        let pattern = try NSRegularExpression(pattern: #"(?m)^\s*(?:var|func) (\w+)"#)
+        let matches = pattern.matches(in: source, range: NSRange(start..<end, in: source))
+        let string = source as NSString
+        let members = Set(matches.map { string.substring(with: $0.range(at: 1)) })
+        let names = TranslationCatalog.english.keys.map { key in
+            key.replacingOccurrences(of: ".", with: "_").replacingOccurrences(of: "-", with: "_")
+        }
+        XCTAssertEqual(members.symmetricDifference(names + ["language"]), [])
+    }
+
     /// The dynamic index calls each typed getter. Compare every language
     /// case with its source, independently of the Swift generator.
     func testEveryPlainStringMatchesItsCatalog() throws {

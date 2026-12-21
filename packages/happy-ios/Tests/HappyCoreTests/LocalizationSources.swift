@@ -6,7 +6,7 @@ import HappyCore
 /// catalogs say: this app's own (`Localization/<language>.json`) and
 /// happy-app's shared catalogs (`packages/happy-i18n/translations`).
 enum LocalizationSources {
-    private static let package = URL(fileURLWithPath: #filePath)
+    static let package = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     static func nativeEntries(_ code: String) throws -> [String: Any] {

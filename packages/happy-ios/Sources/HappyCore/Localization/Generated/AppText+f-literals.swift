@@ -2,10 +2,165 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// feed.friendAcceptedGeneric: Friend request accepted
-    var feed_friendAcceptedGeneric: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var feed_friendAcceptedGeneric: String { languageCode.feed_friendAcceptedGeneric }
+    var feed_friendRequestGeneric: String { languageCode.feed_friendRequestGeneric }
+    var files_addPanel: String { languageCode.files_addPanel }
+    var files_allFiles: String { languageCode.files_allFiles }
+    var files_binaryFile: String { languageCode.files_binaryFile }
+    var files_cannotDisplayBinary: String { languageCode.files_cannotDisplayBinary }
+    var files_changes: String { languageCode.files_changes }
+    var files_closePanel: String { languageCode.files_closePanel }
+    var files_deleted: String { languageCode.files_deleted }
+    var files_detachedHead: String { languageCode.files_detachedHead }
+    var files_diff: String { languageCode.files_diff }
+    var files_editFile: String { languageCode.files_editFile }
+    var files_failedToRead: String { languageCode.files_failedToRead }
+    var files_failedToSave: String { languageCode.files_failedToSave }
+    var files_file: String { languageCode.files_file }
+    var files_fileConflict: String { languageCode.files_fileConflict }
+    var files_fileConflictDescription: String { languageCode.files_fileConflictDescription }
+    var files_fileEmpty: String { languageCode.files_fileEmpty }
+    var files_noChanges: String { languageCode.files_noChanges }
+    var files_noChangesSubtitle: String { languageCode.files_noChangesSubtitle }
+    var files_noChangesTitle: String { languageCode.files_noChangesTitle }
+    var files_noFilesFound: String { languageCode.files_noFilesFound }
+    var files_noFilesInProject: String { languageCode.files_noFilesInProject }
+    var files_notRepo: String { languageCode.files_notRepo }
+    var files_notUnderGit: String { languageCode.files_notUnderGit }
+    var files_overwrite: String { languageCode.files_overwrite }
+    var files_projectRoot: String { languageCode.files_projectRoot }
+    var files_reload: String { languageCode.files_reload }
+    var files_saveFile: String { languageCode.files_saveFile }
+    var files_searchPlaceholder: String { languageCode.files_searchPlaceholder }
+    var files_searching: String { languageCode.files_searching }
+    var files_tryDifferentTerm: String { languageCode.files_tryDifferentTerm }
+    var friends_accept: String { languageCode.friends_accept }
+    var friends_acceptRequest: String { languageCode.friends_acceptRequest }
+    var friends_addFriend: String { languageCode.friends_addFriend }
+    var friends_alreadyFriends: String { languageCode.friends_alreadyFriends }
+    var friends_bothMustHaveGithub: String { languageCode.friends_bothMustHaveGithub }
+    var friends_cancelRequest: String { languageCode.friends_cancelRequest }
+    var friends_cannotAddYourself: String { languageCode.friends_cannotAddYourself }
+    var friends_checkUsername: String { languageCode.friends_checkUsername }
+    var friends_confirmRemove: String { languageCode.friends_confirmRemove }
+    var friends_confirmRemoveMessage: String { languageCode.friends_confirmRemoveMessage }
+    var friends_denyRequest: String { languageCode.friends_denyRequest }
+    var friends_findFriends: String { languageCode.friends_findFriends }
+    var friends_findInstructions: String { languageCode.friends_findInstructions }
+    var friends_friendRemoved: String { languageCode.friends_friendRemoved }
+    var friends_howToFind: String { languageCode.friends_howToFind }
+    var friends_manageFriends: String { languageCode.friends_manageFriends }
+    var friends_myFriends: String { languageCode.friends_myFriends }
+    var friends_noFriendsYet: String { languageCode.friends_noFriendsYet }
+    var friends_noUserFound: String { languageCode.friends_noUserFound }
+    var friends_pendingRequest: String { languageCode.friends_pendingRequest }
+    var friends_pendingRequests: String { languageCode.friends_pendingRequests }
+    var friends_reject: String { languageCode.friends_reject }
+    var friends_remove: String { languageCode.friends_remove }
+    var friends_removeFriend: String { languageCode.friends_removeFriend }
+    var friends_requestAccepted: String { languageCode.friends_requestAccepted }
+    var friends_requestFriendship: String { languageCode.friends_requestFriendship }
+    var friends_requestPending: String { languageCode.friends_requestPending }
+    var friends_requestRejected: String { languageCode.friends_requestRejected }
+    var friends_requestSent: String { languageCode.friends_requestSent }
+    var friends_searchInstructions: String { languageCode.friends_searchInstructions }
+    var friends_searchPlaceholder: String { languageCode.friends_searchPlaceholder }
+    var friends_searchTitle: String { languageCode.friends_searchTitle }
+    var friends_searching: String { languageCode.friends_searching }
+    var friends_status_friend: String { languageCode.friends_status_friend }
+    var friends_status_none: String { languageCode.friends_status_none }
+    var friends_status_pending: String { languageCode.friends_status_pending }
+    var friends_status_rejected: String { languageCode.friends_status_rejected }
+    var friends_status_requested: String { languageCode.friends_status_requested }
+    var friends_title: String { languageCode.friends_title }
+    var friends_userNotFound: String { languageCode.friends_userNotFound }
+    var native_feed_activity: String { languageCode.native_feed_activity }
+    var native_feed_following: String { languageCode.native_feed_following }
+    var native_feed_teamView: String { languageCode.native_feed_teamView }
+    var native_feed_teamViewEmpty: String { languageCode.native_feed_teamViewEmpty }
+    var native_feed_markAllRead: String { languageCode.native_feed_markAllRead }
+    var native_feed_open: String { languageCode.native_feed_open }
+    var native_feed_peek: String { languageCode.native_feed_peek }
+    var native_feed_empty: String { languageCode.native_feed_empty }
+    var native_feed_loading: String { languageCode.native_feed_loading }
+    var native_feed_unavailable: String { languageCode.native_feed_unavailable }
+    var native_feed_unsupported: String { languageCode.native_feed_unsupported }
+    var native_feed_everywhere: String { languageCode.native_feed_everywhere }
+    var native_feed_places: String { languageCode.native_feed_places }
+    var native_feed_noClusters: String { languageCode.native_feed_noClusters }
+    var native_feed_loadingClusters: String { languageCode.native_feed_loadingClusters }
+    var native_feed_clustersUnavailable: String { languageCode.native_feed_clustersUnavailable }
+    var native_feed_peekEmpty: String { languageCode.native_feed_peekEmpty }
+    var native_feed_unreadMark: String { languageCode.native_feed_unreadMark }
+    var native_feed_you: String { languageCode.native_feed_you }
+    var native_feed_everything: String { languageCode.native_feed_everything }
+    var native_feed_team: String { languageCode.native_feed_team }
+    var native_feed_muted: String { languageCode.native_feed_muted }
+    var native_feed_filter: String { languageCode.native_feed_filter }
+    var native_feed_all: String { languageCode.native_feed_all }
+    var native_feed_highlights: String { languageCode.native_feed_highlights }
+    var native_feed_noHighlightsTitle: String { languageCode.native_feed_noHighlightsTitle }
+    var native_feed_noHighlights: String { languageCode.native_feed_noHighlights }
+    var native_feed_showMore: String { languageCode.native_feed_showMore }
+    var native_feed_showLess: String { languageCode.native_feed_showLess }
+    var native_feed_created: String { languageCode.native_feed_created }
+    var native_feed_changed: String { languageCode.native_feed_changed }
+    var native_forms_previous: String { languageCode.native_forms_previous }
+    var native_forms_next: String { languageCode.native_forms_next }
+    var native_forms_showChanges: String { languageCode.native_forms_showChanges }
+    var native_forms_hideChanges: String { languageCode.native_forms_hideChanges }
+    var native_forms_securityCheck: String { languageCode.native_forms_securityCheck }
+    var native_forms_secretValue: String { languageCode.native_forms_secretValue }
+    var native_forms_secretMissing: String { languageCode.native_forms_secretMissing }
+    var native_forms_cannotAnswer: String { languageCode.native_forms_cannotAnswer }
+    var native_forms_failed: String { languageCode.native_forms_failed }
+    var native_forms_refused: String { languageCode.native_forms_refused }
+    var native_feed_title: String { languageCode.native_feed_title }
+    var native_fileLinks_noAccessTitle: String { languageCode.native_fileLinks_noAccessTitle }
+    var native_fileLinks_noAccess: String { languageCode.native_fileLinks_noAccess }
+    var native_fileLinks_failedTitle: String { languageCode.native_fileLinks_failedTitle }
+    var native_fileLinks_noComputeTitle: String { languageCode.native_fileLinks_noComputeTitle }
+    var native_fileLinks_noCompute: String { languageCode.native_fileLinks_noCompute }
+    var native_filesDetail_failedToRead: String { languageCode.native_filesDetail_failedToRead }
+    var native_filesDetail_failedToLoad: String { languageCode.native_filesDetail_failedToLoad }
+    var native_failure_somethingWentWrong: String { languageCode.native_failure_somethingWentWrong }
+    var native_formPresentation_actionBlockedJoinA: String { languageCode.native_formPresentation_actionBlockedJoinA }
+    var native_formPresentation_actionBlockedNeedsUnlock: String { languageCode.native_formPresentation_actionBlockedNeedsUnlock }
+    var native_formPresentation_actionBlockedTheAgent: String { languageCode.native_formPresentation_actionBlockedTheAgent }
+    var native_formPresentation_actionBlockedTheAgent_2: String { languageCode.native_formPresentation_actionBlockedTheAgent_2 }
+    var native_formPresentation_theAgentIsWaiting: String { languageCode.native_formPresentation_theAgentIsWaiting }
+    var native_formPresentation_actionBlockedUntilYou: String { languageCode.native_formPresentation_actionBlockedUntilYou }
+    var native_formPresentation_expiring: String { languageCode.native_formPresentation_expiring }
+    var native_formPresentation_deniedWhenTimeRuns: String { languageCode.native_formPresentation_deniedWhenTimeRuns }
+    var native_formPresentation_defaultAnswerWhenTime: String { languageCode.native_formPresentation_defaultAnswerWhenTime }
+    var native_formPresentation_canceledWhenTimeRuns: String { languageCode.native_formPresentation_canceledWhenTimeRuns }
+    var native_formPresentation_expiredDeniedAutomatically: String { languageCode.native_formPresentation_expiredDeniedAutomatically }
+    var native_formPresentation_expiredDefaultAnswerUsed: String { languageCode.native_formPresentation_expiredDefaultAnswerUsed }
+    var native_formPresentation_expired: String { languageCode.native_formPresentation_expired }
+    var native_formPresentation_canceled: String { languageCode.native_formPresentation_canceled }
+    var native_formPresentation_replacedByANewer: String { languageCode.native_formPresentation_replacedByANewer }
+    var native_formPresentation_answered: String { languageCode.native_formPresentation_answered }
+    var native_formPresentation_approved: String { languageCode.native_formPresentation_approved }
+    var native_formPresentation_denied: String { languageCode.native_formPresentation_denied }
+    var native_formPresentation_applied: String { languageCode.native_formPresentation_applied }
+    var native_formPresentation_dismissed: String { languageCode.native_formPresentation_dismissed }
+    var native_formPresentation_rejected: String { languageCode.native_formPresentation_rejected }
+    var native_formPresentation_saved: String { languageCode.native_formPresentation_saved }
+    var native_formPresentation_desktop: String { languageCode.native_formPresentation_desktop }
+    var native_formPresentation_web: String { languageCode.native_formPresentation_web }
+    var native_formPresentation_anotherDevice: String { languageCode.native_formPresentation_anotherDevice }
+    var native_files_title: String { languageCode.native_files_title }
+    var native_files_loading: String { languageCode.native_files_loading }
+    var native_files_empty: String { languageCode.native_files_empty }
+    var native_files_emptyDetail: String { languageCode.native_files_emptyDetail }
+    var native_files_readOnly: String { languageCode.native_files_readOnly }
+    var native_files_policy: String { languageCode.native_files_policy }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var feed_friendAcceptedGeneric: String {
+        switch self {
         case .en: "Friend request accepted"
         case .ru: "Запрос в друзья принят"
         case .pl: "Zaproszenie do znajomych zaakceptowane"
@@ -21,9 +176,8 @@ public extension AppText {
         case .fr: "Demande de contact acceptée"
         }
     }
-    /// feed.friendRequestGeneric: New friend request
-    var feed_friendRequestGeneric: String {
-        switch languageCode {
+    @inline(never) var feed_friendRequestGeneric: String {
+        switch self {
         case .en: "New friend request"
         case .ru: "Новый запрос в друзья"
         case .pl: "Nowe zaproszenie do znajomych"
@@ -39,9 +193,8 @@ public extension AppText {
         case .fr: "Nouvelle demande de contact"
         }
     }
-    /// files.addPanel: Add panel
-    var files_addPanel: String {
-        switch languageCode {
+    @inline(never) var files_addPanel: String {
+        switch self {
         case .en: "Add panel"
         case .ru: "Добавить панель"
         case .pl: "Dodaj panel"
@@ -57,9 +210,8 @@ public extension AppText {
         case .fr: "Ajouter un panneau"
         }
     }
-    /// files.allFiles: All Files
-    var files_allFiles: String {
-        switch languageCode {
+    @inline(never) var files_allFiles: String {
+        switch self {
         case .en: "All Files"
         case .ru: "Все файлы"
         case .pl: "Wszystkie pliki"
@@ -75,9 +227,8 @@ public extension AppText {
         case .fr: "Tous les fichiers"
         }
     }
-    /// files.binaryFile: Binary File
-    var files_binaryFile: String {
-        switch languageCode {
+    @inline(never) var files_binaryFile: String {
+        switch self {
         case .en: "Binary File"
         case .ru: "Бинарный файл"
         case .pl: "Plik binarny"
@@ -93,9 +244,8 @@ public extension AppText {
         case .fr: "Fichier binaire"
         }
     }
-    /// files.cannotDisplayBinary: Cannot display binary file content
-    var files_cannotDisplayBinary: String {
-        switch languageCode {
+    @inline(never) var files_cannotDisplayBinary: String {
+        switch self {
         case .en: "Cannot display binary file content"
         case .ru: "Невозможно отобразить содержимое бинарного файла"
         case .pl: "Nie można wyświetlić zawartości pliku binarnego"
@@ -111,9 +261,8 @@ public extension AppText {
         case .fr: "Impossible d’afficher le contenu d’un fichier binaire"
         }
     }
-    /// files.changes: Changes
-    var files_changes: String {
-        switch languageCode {
+    @inline(never) var files_changes: String {
+        switch self {
         case .en: "Changes"
         case .ru: "Изменения"
         case .pl: "Zmiany"
@@ -129,9 +278,8 @@ public extension AppText {
         case .fr: "Modifications"
         }
     }
-    /// files.closePanel: Close panel
-    var files_closePanel: String {
-        switch languageCode {
+    @inline(never) var files_closePanel: String {
+        switch self {
         case .en: "Close panel"
         case .ru: "Закрыть панель"
         case .pl: "Zamknij panel"
@@ -147,9 +295,8 @@ public extension AppText {
         case .fr: "Fermer le panneau"
         }
     }
-    /// files.deleted: Deleted
-    var files_deleted: String {
-        switch languageCode {
+    @inline(never) var files_deleted: String {
+        switch self {
         case .en: "Deleted"
         case .ru: "Удалён"
         case .pl: "Usunięty"
@@ -165,9 +312,8 @@ public extension AppText {
         case .fr: "Supprimé"
         }
     }
-    /// files.detachedHead: detached HEAD
-    var files_detachedHead: String {
-        switch languageCode {
+    @inline(never) var files_detachedHead: String {
+        switch self {
         case .en: "detached HEAD"
         case .ru: "отделённый HEAD"
         case .pl: "odłączony HEAD"
@@ -183,9 +329,8 @@ public extension AppText {
         case .fr: "HEAD détachée"
         }
     }
-    /// files.diff: Diff
-    var files_diff: String {
-        switch languageCode {
+    @inline(never) var files_diff: String {
+        switch self {
         case .en: "Diff"
         case .ru: "Различия"
         case .pl: "Różnice"
@@ -201,9 +346,8 @@ public extension AppText {
         case .fr: "Diff"
         }
     }
-    /// files.editFile: Edit
-    var files_editFile: String {
-        switch languageCode {
+    @inline(never) var files_editFile: String {
+        switch self {
         case .en: "Edit"
         case .ru: "Редактировать"
         case .pl: "Edytuj"
@@ -219,9 +363,8 @@ public extension AppText {
         case .fr: "Modifier"
         }
     }
-    /// files.failedToRead: Failed to read file
-    var files_failedToRead: String {
-        switch languageCode {
+    @inline(never) var files_failedToRead: String {
+        switch self {
         case .en: "Failed to read file"
         case .ru: "Не удалось прочитать файл"
         case .pl: "Nie udało się odczytać pliku"
@@ -237,9 +380,8 @@ public extension AppText {
         case .fr: "Impossible de lire le fichier"
         }
     }
-    /// files.failedToSave: Failed to save file
-    var files_failedToSave: String {
-        switch languageCode {
+    @inline(never) var files_failedToSave: String {
+        switch self {
         case .en: "Failed to save file"
         case .ru: "Не удалось сохранить файл"
         case .pl: "Nie udało się zapisać pliku"
@@ -255,9 +397,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer le fichier"
         }
     }
-    /// files.file: File
-    var files_file: String {
-        switch languageCode {
+    @inline(never) var files_file: String {
+        switch self {
         case .en: "File"
         case .ru: "Файл"
         case .pl: "Plik"
@@ -273,9 +414,8 @@ public extension AppText {
         case .fr: "Fichier"
         }
     }
-    /// files.fileConflict: File conflict
-    var files_fileConflict: String {
-        switch languageCode {
+    @inline(never) var files_fileConflict: String {
+        switch self {
         case .en: "File conflict"
         case .ru: "Конфликт файла"
         case .pl: "Konflikt pliku"
@@ -291,9 +431,8 @@ public extension AppText {
         case .fr: "Conflit de fichier"
         }
     }
-    /// files.fileConflictDescription: This file was modified on the device while you were editing. Reload to see the latest version.
-    var files_fileConflictDescription: String {
-        switch languageCode {
+    @inline(never) var files_fileConflictDescription: String {
+        switch self {
         case .en: "This file was modified on the device while you were editing. Reload to see the latest version."
         case .ru: "Файл был изменён на устройстве пока вы его редактировали. Перезагрузите чтобы увидеть актуальную версию."
         case .pl: "Ten plik został zmodyfikowany na urządzeniu podczas edycji. Załaduj ponownie, aby zobaczyć najnowszą wersję."
@@ -309,9 +448,8 @@ public extension AppText {
         case .fr: "Ce fichier a été modifié sur l’appareil pendant votre modification. Rechargez pour voir la dernière version."
         }
     }
-    /// files.fileEmpty: File is empty
-    var files_fileEmpty: String {
-        switch languageCode {
+    @inline(never) var files_fileEmpty: String {
+        switch self {
         case .en: "File is empty"
         case .ru: "Файл пустой"
         case .pl: "Plik jest pusty"
@@ -327,9 +465,8 @@ public extension AppText {
         case .fr: "Le fichier est vide"
         }
     }
-    /// files.noChanges: No changes to display
-    var files_noChanges: String {
-        switch languageCode {
+    @inline(never) var files_noChanges: String {
+        switch self {
         case .en: "No changes to display"
         case .ru: "Нет изменений для отображения"
         case .pl: "Brak zmian do wyświetlenia"
@@ -345,9 +482,8 @@ public extension AppText {
         case .fr: "Aucune modification à afficher"
         }
     }
-    /// files.noChangesSubtitle: Working tree is clean
-    var files_noChangesSubtitle: String {
-        switch languageCode {
+    @inline(never) var files_noChangesSubtitle: String {
+        switch self {
         case .en: "Working tree is clean"
         case .ru: "Рабочее дерево чистое"
         case .pl: "Drzewo robocze jest czyste"
@@ -363,9 +499,8 @@ public extension AppText {
         case .fr: "L’arbre de travail est propre"
         }
     }
-    /// files.noChangesTitle: No changes
-    var files_noChangesTitle: String {
-        switch languageCode {
+    @inline(never) var files_noChangesTitle: String {
+        switch self {
         case .en: "No changes"
         case .ru: "Нет изменений"
         case .pl: "Brak zmian"
@@ -381,9 +516,8 @@ public extension AppText {
         case .fr: "Aucune modification"
         }
     }
-    /// files.noFilesFound: No files found
-    var files_noFilesFound: String {
-        switch languageCode {
+    @inline(never) var files_noFilesFound: String {
+        switch self {
         case .en: "No files found"
         case .ru: "Файлы не найдены"
         case .pl: "Nie znaleziono plików"
@@ -399,9 +533,8 @@ public extension AppText {
         case .fr: "Aucun fichier trouvé"
         }
     }
-    /// files.noFilesInProject: No files in project
-    var files_noFilesInProject: String {
-        switch languageCode {
+    @inline(never) var files_noFilesInProject: String {
+        switch self {
         case .en: "No files in project"
         case .ru: "Файлов в проекте нет"
         case .pl: "Brak plików w projekcie"
@@ -417,9 +550,8 @@ public extension AppText {
         case .fr: "Aucun fichier dans le projet"
         }
     }
-    /// files.notRepo: Not a git repository
-    var files_notRepo: String {
-        switch languageCode {
+    @inline(never) var files_notRepo: String {
+        switch self {
         case .en: "Not a git repository"
         case .ru: "Не является git-репозиторием"
         case .pl: "To nie jest repozytorium git"
@@ -435,9 +567,8 @@ public extension AppText {
         case .fr: "Pas un dépôt git"
         }
     }
-    /// files.notUnderGit: This directory is not under git version control
-    var files_notUnderGit: String {
-        switch languageCode {
+    @inline(never) var files_notUnderGit: String {
+        switch self {
         case .en: "This directory is not under git version control"
         case .ru: "Эта папка не находится под управлением git"
         case .pl: "Ten katalog nie jest pod kontrolą wersji git"
@@ -453,9 +584,8 @@ public extension AppText {
         case .fr: "Ce répertoire n’est pas sous contrôle de version git"
         }
     }
-    /// files.overwrite: Overwrite
-    var files_overwrite: String {
-        switch languageCode {
+    @inline(never) var files_overwrite: String {
+        switch self {
         case .en: "Overwrite"
         case .ru: "Перезаписать"
         case .pl: "Nadpisz"
@@ -471,9 +601,8 @@ public extension AppText {
         case .fr: "Écraser"
         }
     }
-    /// files.projectRoot: Project root
-    var files_projectRoot: String {
-        switch languageCode {
+    @inline(never) var files_projectRoot: String {
+        switch self {
         case .en: "Project root"
         case .ru: "Корень проекта"
         case .pl: "Katalog główny projektu"
@@ -489,9 +618,8 @@ public extension AppText {
         case .fr: "Racine du projet"
         }
     }
-    /// files.reload: Reload
-    var files_reload: String {
-        switch languageCode {
+    @inline(never) var files_reload: String {
+        switch self {
         case .en: "Reload"
         case .ru: "Перезагрузить"
         case .pl: "Załaduj ponownie"
@@ -507,9 +635,8 @@ public extension AppText {
         case .fr: "Recharger"
         }
     }
-    /// files.saveFile: Save
-    var files_saveFile: String {
-        switch languageCode {
+    @inline(never) var files_saveFile: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -525,9 +652,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// files.searchPlaceholder: Search files...
-    var files_searchPlaceholder: String {
-        switch languageCode {
+    @inline(never) var files_searchPlaceholder: String {
+        switch self {
         case .en: "Search files..."
         case .ru: "Поиск файлов..."
         case .pl: "Wyszukaj pliki..."
@@ -543,9 +669,8 @@ public extension AppText {
         case .fr: "Rechercher des fichiers…"
         }
     }
-    /// files.searching: Searching files...
-    var files_searching: String {
-        switch languageCode {
+    @inline(never) var files_searching: String {
+        switch self {
         case .en: "Searching files..."
         case .ru: "Поиск файлов..."
         case .pl: "Wyszukiwanie plików..."
@@ -561,9 +686,8 @@ public extension AppText {
         case .fr: "Recherche de fichiers…"
         }
     }
-    /// files.tryDifferentTerm: Try a different search term
-    var files_tryDifferentTerm: String {
-        switch languageCode {
+    @inline(never) var files_tryDifferentTerm: String {
+        switch self {
         case .en: "Try a different search term"
         case .ru: "Попробуйте другой поисковый запрос"
         case .pl: "Spróbuj innego terminu wyszukiwania"
@@ -579,9 +703,8 @@ public extension AppText {
         case .fr: "Essayez un autre terme de recherche"
         }
     }
-    /// friends.accept: Accept
-    var friends_accept: String {
-        switch languageCode {
+    @inline(never) var friends_accept: String {
+        switch self {
         case .en: "Accept"
         case .ru: "Принять"
         case .pl: "Akceptuj"
@@ -597,9 +720,8 @@ public extension AppText {
         case .fr: "Accepter"
         }
     }
-    /// friends.acceptRequest: Accept Request
-    var friends_acceptRequest: String {
-        switch languageCode {
+    @inline(never) var friends_acceptRequest: String {
+        switch self {
         case .en: "Accept Request"
         case .ru: "Принять запрос"
         case .pl: "Zaakceptuj zaproszenie"
@@ -615,9 +737,8 @@ public extension AppText {
         case .fr: "Accepter la demande"
         }
     }
-    /// friends.addFriend: Add Friend
-    var friends_addFriend: String {
-        switch languageCode {
+    @inline(never) var friends_addFriend: String {
+        switch self {
         case .en: "Add Friend"
         case .ru: "Добавить в друзья"
         case .pl: "Dodaj do znajomych"
@@ -633,9 +754,8 @@ public extension AppText {
         case .fr: "Ajouter un contact"
         }
     }
-    /// friends.alreadyFriends: Already Friends
-    var friends_alreadyFriends: String {
-        switch languageCode {
+    @inline(never) var friends_alreadyFriends: String {
+        switch self {
         case .en: "Already Friends"
         case .ru: "Уже в друзьях"
         case .pl: "Już jesteście znajomymi"
@@ -651,9 +771,8 @@ public extension AppText {
         case .fr: "Déjà en contact"
         }
     }
-    /// friends.bothMustHaveGithub: Both users must have GitHub connected to become friends
-    var friends_bothMustHaveGithub: String {
-        switch languageCode {
+    @inline(never) var friends_bothMustHaveGithub: String {
+        switch self {
         case .en: "Both users must have GitHub connected to become friends"
         case .ru: "Чтобы стать друзьями, нужно подключить GitHub в обоих аккаунтах"
         case .pl: "Aby zostać przyjaciółmi, obie osoby muszą mieć połączone konto GitHub"
@@ -669,9 +788,8 @@ public extension AppText {
         case .fr: "Les deux comptes doivent être connectés à GitHub pour devenir contacts"
         }
     }
-    /// friends.cancelRequest: Cancel friendship request
-    var friends_cancelRequest: String {
-        switch languageCode {
+    @inline(never) var friends_cancelRequest: String {
+        switch self {
         case .en: "Cancel friendship request"
         case .ru: "Отменить запрос в друзья"
         case .pl: "Anuluj zaproszenie do znajomych"
@@ -687,9 +805,8 @@ public extension AppText {
         case .fr: "Annuler la demande de contact"
         }
     }
-    /// friends.cannotAddYourself: You cannot send a friend request to yourself
-    var friends_cannotAddYourself: String {
-        switch languageCode {
+    @inline(never) var friends_cannotAddYourself: String {
+        switch self {
         case .en: "You cannot send a friend request to yourself"
         case .ru: "Нельзя отправить запрос в друзья себе"
         case .pl: "Nie możesz wysłać zaproszenia do siebie"
@@ -705,9 +822,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas vous envoyer une demande de contact"
         }
     }
-    /// friends.checkUsername: Please check the username and try again
-    var friends_checkUsername: String {
-        switch languageCode {
+    @inline(never) var friends_checkUsername: String {
+        switch self {
         case .en: "Please check the username and try again"
         case .ru: "Пожалуйста, проверьте имя пользователя и попробуйте снова"
         case .pl: "Sprawdź nazwę użytkownika i spróbuj ponownie"
@@ -723,9 +839,8 @@ public extension AppText {
         case .fr: "Vérifiez le nom d’utilisateur et réessayez"
         }
     }
-    /// friends.confirmRemove: Remove Friend
-    var friends_confirmRemove: String {
-        switch languageCode {
+    @inline(never) var friends_confirmRemove: String {
+        switch self {
         case .en: "Remove Friend"
         case .ru: "Удалить из друзей"
         case .pl: "Usuń z przyjaciół"
@@ -741,9 +856,8 @@ public extension AppText {
         case .fr: "Retirer le contact"
         }
     }
-    /// friends.confirmRemoveMessage: Are you sure you want to remove this friend?
-    var friends_confirmRemoveMessage: String {
-        switch languageCode {
+    @inline(never) var friends_confirmRemoveMessage: String {
+        switch self {
         case .en: "Are you sure you want to remove this friend?"
         case .ru: "Вы уверены, что хотите удалить этого человека из друзей?"
         case .pl: "Czy na pewno chcesz usunąć tę osobę z przyjaciół?"
@@ -759,9 +873,8 @@ public extension AppText {
         case .fr: "Voulez-vous vraiment retirer ce contact ?"
         }
     }
-    /// friends.denyRequest: Deny friendship
-    var friends_denyRequest: String {
-        switch languageCode {
+    @inline(never) var friends_denyRequest: String {
+        switch self {
         case .en: "Deny friendship"
         case .ru: "Отклонить запрос"
         case .pl: "Odrzuć zaproszenie"
@@ -777,9 +890,8 @@ public extension AppText {
         case .fr: "Refuser la demande"
         }
     }
-    /// friends.findFriends: Find Friends
-    var friends_findFriends: String {
-        switch languageCode {
+    @inline(never) var friends_findFriends: String {
+        switch self {
         case .en: "Find Friends"
         case .ru: "Найти друзей"
         case .pl: "Znajdź przyjaciół"
@@ -795,9 +907,8 @@ public extension AppText {
         case .fr: "Trouver des contacts"
         }
     }
-    /// friends.findInstructions: Search for friends by their username. Both you and your friend need to have GitHub connected to send friend requests.
-    var friends_findInstructions: String {
-        switch languageCode {
+    @inline(never) var friends_findInstructions: String {
+        switch self {
         case .en: "Search for friends by their username. Both you and your friend need to have GitHub connected to send friend requests."
         case .ru: "Ищите друзей по имени пользователя. Чтобы отправлять запросы в друзья, GitHub должен быть подключён в обоих аккаунтах."
         case .pl: "Szukaj przyjaciół po nazwie użytkownika. Aby wysyłać zaproszenia do znajomych, obie strony muszą mieć połączone konto GitHub."
@@ -813,9 +924,8 @@ public extension AppText {
         case .fr: "Recherchez des contacts par leur nom d’utilisateur. Pour envoyer une demande de contact, les deux comptes doivent être connectés à GitHub."
         }
     }
-    /// friends.friendRemoved: Friend removed
-    var friends_friendRemoved: String {
-        switch languageCode {
+    @inline(never) var friends_friendRemoved: String {
+        switch self {
         case .en: "Friend removed"
         case .ru: "Удалено из друзей"
         case .pl: "Usunięto z przyjaciół"
@@ -831,9 +941,8 @@ public extension AppText {
         case .fr: "Contact retiré"
         }
     }
-    /// friends.howToFind: How to Find Friends
-    var friends_howToFind: String {
-        switch languageCode {
+    @inline(never) var friends_howToFind: String {
+        switch self {
         case .en: "How to Find Friends"
         case .ru: "Как найти друзей"
         case .pl: "Jak znaleźć przyjaciół"
@@ -849,9 +958,8 @@ public extension AppText {
         case .fr: "Comment trouver des contacts"
         }
     }
-    /// friends.manageFriends: Manage your friends and connections
-    var friends_manageFriends: String {
-        switch languageCode {
+    @inline(never) var friends_manageFriends: String {
+        switch self {
         case .en: "Manage your friends and connections"
         case .ru: "Управляйте своими друзьями и связями"
         case .pl: "Zarządzaj swoimi przyjaciółmi i połączeniami"
@@ -867,9 +975,8 @@ public extension AppText {
         case .fr: "Gérer vos contacts et relations"
         }
     }
-    /// friends.myFriends: My Friends
-    var friends_myFriends: String {
-        switch languageCode {
+    @inline(never) var friends_myFriends: String {
+        switch self {
         case .en: "My Friends"
         case .ru: "Мои друзья"
         case .pl: "Moi przyjaciele"
@@ -885,9 +992,8 @@ public extension AppText {
         case .fr: "Mes contacts"
         }
     }
-    /// friends.noFriendsYet: You don't have any friends yet
-    var friends_noFriendsYet: String {
-        switch languageCode {
+    @inline(never) var friends_noFriendsYet: String {
+        switch self {
         case .en: "You don't have any friends yet"
         case .ru: "У вас пока нет друзей"
         case .pl: "Nie masz jeszcze żadnych przyjaciół"
@@ -903,9 +1009,8 @@ public extension AppText {
         case .fr: "Vous n’avez encore aucun contact"
         }
     }
-    /// friends.noUserFound: No user found with that username
-    var friends_noUserFound: String {
-        switch languageCode {
+    @inline(never) var friends_noUserFound: String {
+        switch self {
         case .en: "No user found with that username"
         case .ru: "Пользователь с таким именем не найден"
         case .pl: "Nie znaleziono użytkownika o tej nazwie"
@@ -921,9 +1026,8 @@ public extension AppText {
         case .fr: "Aucun compte trouvé avec ce nom d’utilisateur"
         }
     }
-    /// friends.pendingRequest: Pending
-    var friends_pendingRequest: String {
-        switch languageCode {
+    @inline(never) var friends_pendingRequest: String {
+        switch self {
         case .en: "Pending"
         case .ru: "Ожидается"
         case .pl: "Oczekujące"
@@ -939,9 +1043,8 @@ public extension AppText {
         case .fr: "En attente"
         }
     }
-    /// friends.pendingRequests: Friend Requests
-    var friends_pendingRequests: String {
-        switch languageCode {
+    @inline(never) var friends_pendingRequests: String {
+        switch self {
         case .en: "Friend Requests"
         case .ru: "Запросы в друзья"
         case .pl: "Zaproszenia do znajomych"
@@ -957,9 +1060,8 @@ public extension AppText {
         case .fr: "Demandes de contact"
         }
     }
-    /// friends.reject: Reject
-    var friends_reject: String {
-        switch languageCode {
+    @inline(never) var friends_reject: String {
+        switch self {
         case .en: "Reject"
         case .ru: "Отклонить"
         case .pl: "Odrzuć"
@@ -975,9 +1077,8 @@ public extension AppText {
         case .fr: "Refuser"
         }
     }
-    /// friends.remove: Remove
-    var friends_remove: String {
-        switch languageCode {
+    @inline(never) var friends_remove: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -993,9 +1094,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// friends.removeFriend: Remove Friend
-    var friends_removeFriend: String {
-        switch languageCode {
+    @inline(never) var friends_removeFriend: String {
+        switch self {
         case .en: "Remove Friend"
         case .ru: "Удалить из друзей"
         case .pl: "Usuń z przyjaciół"
@@ -1011,9 +1111,8 @@ public extension AppText {
         case .fr: "Retirer le contact"
         }
     }
-    /// friends.requestAccepted: Friend request accepted!
-    var friends_requestAccepted: String {
-        switch languageCode {
+    @inline(never) var friends_requestAccepted: String {
+        switch self {
         case .en: "Friend request accepted!"
         case .ru: "Запрос в друзья принят!"
         case .pl: "Zaproszenie do znajomych zaakceptowane!"
@@ -1029,9 +1128,8 @@ public extension AppText {
         case .fr: "Demande de contact acceptée !"
         }
     }
-    /// friends.requestFriendship: Request friendship
-    var friends_requestFriendship: String {
-        switch languageCode {
+    @inline(never) var friends_requestFriendship: String {
+        switch self {
         case .en: "Request friendship"
         case .ru: "Отправить запрос в друзья"
         case .pl: "Wyślij zaproszenie do znajomych"
@@ -1047,9 +1145,8 @@ public extension AppText {
         case .fr: "Demander à être en contact"
         }
     }
-    /// friends.requestPending: Request Pending
-    var friends_requestPending: String {
-        switch languageCode {
+    @inline(never) var friends_requestPending: String {
+        switch self {
         case .en: "Request Pending"
         case .ru: "Запрос отправлен"
         case .pl: "Zaproszenie oczekuje"
@@ -1065,9 +1162,8 @@ public extension AppText {
         case .fr: "Demande en attente"
         }
     }
-    /// friends.requestRejected: Friend request rejected
-    var friends_requestRejected: String {
-        switch languageCode {
+    @inline(never) var friends_requestRejected: String {
+        switch self {
         case .en: "Friend request rejected"
         case .ru: "Запрос в друзья отклонён"
         case .pl: "Zaproszenie do znajomych odrzucone"
@@ -1083,9 +1179,8 @@ public extension AppText {
         case .fr: "Demande de contact refusée"
         }
     }
-    /// friends.requestSent: Friend request sent!
-    var friends_requestSent: String {
-        switch languageCode {
+    @inline(never) var friends_requestSent: String {
+        switch self {
         case .en: "Friend request sent!"
         case .ru: "Запрос в друзья отправлен!"
         case .pl: "Zaproszenie do znajomych wysłane!"
@@ -1101,9 +1196,8 @@ public extension AppText {
         case .fr: "Demande de contact envoyée !"
         }
     }
-    /// friends.searchInstructions: Enter a username to search for friends
-    var friends_searchInstructions: String {
-        switch languageCode {
+    @inline(never) var friends_searchInstructions: String {
+        switch self {
         case .en: "Enter a username to search for friends"
         case .ru: "Введите имя пользователя для поиска друзей"
         case .pl: "Wprowadź nazwę użytkownika, aby znaleźć przyjaciół"
@@ -1119,9 +1213,8 @@ public extension AppText {
         case .fr: "Saisissez un nom d’utilisateur pour rechercher des contacts"
         }
     }
-    /// friends.searchPlaceholder: Enter username...
-    var friends_searchPlaceholder: String {
-        switch languageCode {
+    @inline(never) var friends_searchPlaceholder: String {
+        switch self {
         case .en: "Enter username..."
         case .ru: "Введите имя пользователя..."
         case .pl: "Wprowadź nazwę użytkownika..."
@@ -1137,9 +1230,8 @@ public extension AppText {
         case .fr: "Nom d’utilisateur…"
         }
     }
-    /// friends.searchTitle: Find Friends
-    var friends_searchTitle: String {
-        switch languageCode {
+    @inline(never) var friends_searchTitle: String {
+        switch self {
         case .en: "Find Friends"
         case .ru: "Найти друзей"
         case .pl: "Znajdź przyjaciół"
@@ -1155,9 +1247,8 @@ public extension AppText {
         case .fr: "Trouver des contacts"
         }
     }
-    /// friends.searching: Searching...
-    var friends_searching: String {
-        switch languageCode {
+    @inline(never) var friends_searching: String {
+        switch self {
         case .en: "Searching..."
         case .ru: "Поиск..."
         case .pl: "Szukanie..."
@@ -1173,9 +1264,8 @@ public extension AppText {
         case .fr: "Recherche…"
         }
     }
-    /// friends.status.friend: Friends
-    var friends_status_friend: String {
-        switch languageCode {
+    @inline(never) var friends_status_friend: String {
+        switch self {
         case .en: "Friends"
         case .ru: "Друзья"
         case .pl: "Przyjaciele"
@@ -1191,9 +1281,8 @@ public extension AppText {
         case .fr: "En contact"
         }
     }
-    /// friends.status.none: Not connected
-    var friends_status_none: String {
-        switch languageCode {
+    @inline(never) var friends_status_none: String {
+        switch self {
         case .en: "Not connected"
         case .ru: "Не в друзьях"
         case .pl: "Nie połączono"
@@ -1209,9 +1298,8 @@ public extension AppText {
         case .fr: "Pas en contact"
         }
     }
-    /// friends.status.pending: Request pending
-    var friends_status_pending: String {
-        switch languageCode {
+    @inline(never) var friends_status_pending: String {
+        switch self {
         case .en: "Request pending"
         case .ru: "Запрос ожидается"
         case .pl: "Zaproszenie oczekuje"
@@ -1227,9 +1315,8 @@ public extension AppText {
         case .fr: "Demande en attente"
         }
     }
-    /// friends.status.rejected: Rejected
-    var friends_status_rejected: String {
-        switch languageCode {
+    @inline(never) var friends_status_rejected: String {
+        switch self {
         case .en: "Rejected"
         case .ru: "Отклонено"
         case .pl: "Odrzucone"
@@ -1245,9 +1332,8 @@ public extension AppText {
         case .fr: "Refusée"
         }
     }
-    /// friends.status.requested: Request sent
-    var friends_status_requested: String {
-        switch languageCode {
+    @inline(never) var friends_status_requested: String {
+        switch self {
         case .en: "Request sent"
         case .ru: "Запрос отправлен"
         case .pl: "Zaproszenie wysłane"
@@ -1263,9 +1349,8 @@ public extension AppText {
         case .fr: "Demande envoyée"
         }
     }
-    /// friends.title: Friends
-    var friends_title: String {
-        switch languageCode {
+    @inline(never) var friends_title: String {
+        switch self {
         case .en: "Friends"
         case .ru: "Друзья"
         case .pl: "Przyjaciele"
@@ -1281,9 +1366,8 @@ public extension AppText {
         case .fr: "Contacts"
         }
     }
-    /// friends.userNotFound: User not found
-    var friends_userNotFound: String {
-        switch languageCode {
+    @inline(never) var friends_userNotFound: String {
+        switch self {
         case .en: "User not found"
         case .ru: "Пользователь не найден"
         case .pl: "Nie znaleziono użytkownika"
@@ -1299,9 +1383,8 @@ public extension AppText {
         case .fr: "Compte introuvable"
         }
     }
-    /// native.feed.activity: Activity
-    var native_feed_activity: String {
-        switch languageCode {
+    @inline(never) var native_feed_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -1317,9 +1400,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.feed.following: Following
-    var native_feed_following: String {
-        switch languageCode {
+    @inline(never) var native_feed_following: String {
+        switch self {
         case .en: "Following"
         case .ru: "Подписки"
         case .pl: "Obserwowane"
@@ -1335,9 +1417,8 @@ public extension AppText {
         case .fr: "Suivis"
         }
     }
-    /// native.feed.teamView: Team
-    var native_feed_teamView: String {
-        switch languageCode {
+    @inline(never) var native_feed_teamView: String {
+        switch self {
         case .en: "Team"
         case .ru: "Команда"
         case .pl: "Zespół"
@@ -1353,9 +1434,8 @@ public extension AppText {
         case .fr: "Équipe"
         }
     }
-    /// native.feed.teamViewEmpty: Nothing from your teammates yet. Their tasks show up here.
-    var native_feed_teamViewEmpty: String {
-        switch languageCode {
+    @inline(never) var native_feed_teamViewEmpty: String {
+        switch self {
         case .en: "Nothing from your teammates yet. Their tasks show up here."
         case .ru: "От коллег пока ничего. Здесь появятся их задачи."
         case .pl: "Na razie nic od zespołu. Tu pojawią się jego zadania."
@@ -1371,9 +1451,8 @@ public extension AppText {
         case .fr: "Rien de la part de votre équipe pour le moment. Ses tâches s’afficheront ici."
         }
     }
-    /// native.feed.markAllRead: Mark All Read
-    var native_feed_markAllRead: String {
-        switch languageCode {
+    @inline(never) var native_feed_markAllRead: String {
+        switch self {
         case .en: "Mark All Read"
         case .ru: "Прочитать всё"
         case .pl: "Oznacz wszystko jako przeczytane"
@@ -1389,9 +1468,8 @@ public extension AppText {
         case .fr: "Tout marquer comme lu"
         }
     }
-    /// native.feed.open: Open
-    var native_feed_open: String {
-        switch languageCode {
+    @inline(never) var native_feed_open: String {
+        switch self {
         case .en: "Open"
         case .ru: "Открыть"
         case .pl: "Otwórz"
@@ -1407,9 +1485,8 @@ public extension AppText {
         case .fr: "Ouvrir"
         }
     }
-    /// native.feed.peek: Peek
-    var native_feed_peek: String {
-        switch languageCode {
+    @inline(never) var native_feed_peek: String {
+        switch self {
         case .en: "Peek"
         case .ru: "Заглянуть"
         case .pl: "Podejrzyj"
@@ -1425,9 +1502,8 @@ public extension AppText {
         case .fr: "Aperçu"
         }
     }
-    /// native.feed.empty: Nothing has happened yet. New tasks, bots, documents, todo lists and artifacts show up here, with every change to them.
-    var native_feed_empty: String {
-        switch languageCode {
+    @inline(never) var native_feed_empty: String {
+        switch self {
         case .en: "Nothing has happened yet. New tasks, bots, documents, todo lists and artifacts show up here, with every change to them."
         case .ru: "Пока ничего не произошло. Здесь появятся новые задачи, боты, документы, списки дел и артефакты — со всеми их изменениями."
         case .pl: "Na razie nic się nie wydarzyło. Tutaj pojawią się nowe zadania, boty, dokumenty, listy zadań i artefakty — z każdą ich zmianą."
@@ -1443,9 +1519,8 @@ public extension AppText {
         case .fr: "Rien ne s’est encore passé. Les nouvelles tâches, bots, documents, listes de to-do et artefacts s’afficheront ici, avec chacune de leurs modifications."
         }
     }
-    /// native.feed.loading: Loading activity…
-    var native_feed_loading: String {
-        switch languageCode {
+    @inline(never) var native_feed_loading: String {
+        switch self {
         case .en: "Loading activity…"
         case .ru: "Загрузка активности…"
         case .pl: "Wczytywanie aktywności…"
@@ -1461,9 +1536,8 @@ public extension AppText {
         case .fr: "Chargement de l’activité…"
         }
     }
-    /// native.feed.unavailable: Activity couldn’t be loaded. Check that your computer is on.
-    var native_feed_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_feed_unavailable: String {
+        switch self {
         case .en: "Activity couldn’t be loaded. Check that your computer is on."
         case .ru: "Не удалось загрузить активность. Проверьте, что компьютер включён."
         case .pl: "Nie udało się wczytać aktywności. Sprawdź, czy komputer jest włączony."
@@ -1479,9 +1553,8 @@ public extension AppText {
         case .fr: "Impossible de charger l’activité. Vérifiez que votre ordinateur est allumé."
         }
     }
-    /// native.feed.unsupported: This Happy Agent doesn’t track activity yet. Update it to see activity here.
-    var native_feed_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_feed_unsupported: String {
+        switch self {
         case .en: "This Happy Agent doesn’t track activity yet. Update it to see activity here."
         case .ru: "Этот Happy Agent пока не отслеживает активность. Обновите его, чтобы она появилась здесь."
         case .pl: "Ten Happy Agent nie śledzi jeszcze aktywności. Zaktualizuj go, aby ją tu zobaczyć."
@@ -1497,9 +1570,8 @@ public extension AppText {
         case .fr: "Ce Happy Agent ne suit pas encore l’activité. Mettez-le à jour pour la voir ici."
         }
     }
-    /// native.feed.everywhere: Everywhere
-    var native_feed_everywhere: String {
-        switch languageCode {
+    @inline(never) var native_feed_everywhere: String {
+        switch self {
         case .en: "Everywhere"
         case .ru: "Везде"
         case .pl: "Wszędzie"
@@ -1515,9 +1587,8 @@ public extension AppText {
         case .fr: "Partout"
         }
     }
-    /// native.feed.places: Places
-    var native_feed_places: String {
-        switch languageCode {
+    @inline(never) var native_feed_places: String {
+        switch self {
         case .en: "Places"
         case .ru: "Места"
         case .pl: "Miejsca"
@@ -1533,9 +1604,8 @@ public extension AppText {
         case .fr: "Lieux"
         }
     }
-    /// native.feed.noClusters: Nothing to follow yet. Tasks, bots, documents and todo lists show up here once something happens in them.
-    var native_feed_noClusters: String {
-        switch languageCode {
+    @inline(never) var native_feed_noClusters: String {
+        switch self {
         case .en: "Nothing to follow yet. Tasks, bots, documents and todo lists show up here once something happens in them."
         case .ru: "Пока не на что подписаться. Задачи, боты, документы и списки дел появятся здесь, когда в них что-нибудь произойдёт."
         case .pl: "Na razie nie ma czego obserwować. Zadania, boty, dokumenty i listy zadań pojawią się tutaj, gdy coś się w nich wydarzy."
@@ -1551,9 +1621,8 @@ public extension AppText {
         case .fr: "Rien à suivre pour le moment. Les tâches, bots, documents et listes de to-do s’afficheront ici dès qu’il s’y passera quelque chose."
         }
     }
-    /// native.feed.loadingClusters: Loading…
-    var native_feed_loadingClusters: String {
-        switch languageCode {
+    @inline(never) var native_feed_loadingClusters: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -1569,9 +1638,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.feed.clustersUnavailable: These couldn’t be loaded. Check that your computer is on.
-    var native_feed_clustersUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_feed_clustersUnavailable: String {
+        switch self {
         case .en: "These couldn’t be loaded. Check that your computer is on."
         case .ru: "Не удалось загрузить. Проверьте, что компьютер включён."
         case .pl: "Nie udało się ich wczytać. Sprawdź, czy komputer jest włączony."
@@ -1587,9 +1655,8 @@ public extension AppText {
         case .fr: "Impossible de les charger. Vérifiez que votre ordinateur est allumé."
         }
     }
-    /// native.feed.peekEmpty: Nothing has happened here in the last 30 days.
-    var native_feed_peekEmpty: String {
-        switch languageCode {
+    @inline(never) var native_feed_peekEmpty: String {
+        switch self {
         case .en: "Nothing has happened here in the last 30 days."
         case .ru: "За последние 30 дней здесь ничего не произошло."
         case .pl: "Przez ostatnie 30 dni nic się tu nie wydarzyło."
@@ -1605,9 +1672,8 @@ public extension AppText {
         case .fr: "Rien ne s’est passé ici au cours des 30 derniers jours."
         }
     }
-    /// native.feed.unreadMark: Unread
-    var native_feed_unreadMark: String {
-        switch languageCode {
+    @inline(never) var native_feed_unreadMark: String {
+        switch self {
         case .en: "Unread"
         case .ru: "Не прочитано"
         case .pl: "Nieprzeczytane"
@@ -1623,9 +1689,8 @@ public extension AppText {
         case .fr: "Non lu"
         }
     }
-    /// native.feed.you: You
-    var native_feed_you: String {
-        switch languageCode {
+    @inline(never) var native_feed_you: String {
+        switch self {
         case .en: "You"
         case .ru: "Вы"
         case .pl: "Ty"
@@ -1641,9 +1706,8 @@ public extension AppText {
         case .fr: "Vous"
         }
     }
-    /// native.feed.everything: Everything
-    var native_feed_everything: String {
-        switch languageCode {
+    @inline(never) var native_feed_everything: String {
+        switch self {
         case .en: "Everything"
         case .ru: "Всё"
         case .pl: "Wszystko"
@@ -1659,9 +1723,8 @@ public extension AppText {
         case .fr: "Tout"
         }
     }
-    /// native.feed.team: Server
-    var native_feed_team: String {
-        switch languageCode {
+    @inline(never) var native_feed_team: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -1677,9 +1740,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.feed.muted: Muted
-    var native_feed_muted: String {
-        switch languageCode {
+    @inline(never) var native_feed_muted: String {
+        switch self {
         case .en: "Muted"
         case .ru: "Заглушено"
         case .pl: "Wyciszone"
@@ -1695,9 +1757,8 @@ public extension AppText {
         case .fr: "En sourdine"
         }
     }
-    /// native.feed.filter: Filter
-    var native_feed_filter: String {
-        switch languageCode {
+    @inline(never) var native_feed_filter: String {
+        switch self {
         case .en: "Filter"
         case .ru: "Фильтр"
         case .pl: "Filtr"
@@ -1713,9 +1774,8 @@ public extension AppText {
         case .fr: "Filtrer"
         }
     }
-    /// native.feed.all: All
-    var native_feed_all: String {
-        switch languageCode {
+    @inline(never) var native_feed_all: String {
+        switch self {
         case .en: "All"
         case .ru: "Все"
         case .pl: "Wszystko"
@@ -1731,9 +1791,8 @@ public extension AppText {
         case .fr: "Tout"
         }
     }
-    /// native.feed.highlights: Highlights
-    var native_feed_highlights: String {
-        switch languageCode {
+    @inline(never) var native_feed_highlights: String {
+        switch self {
         case .en: "Highlights"
         case .ru: "Главное"
         case .pl: "Najważniejsze"
@@ -1749,9 +1808,8 @@ public extension AppText {
         case .fr: "À la une"
         }
     }
-    /// native.feed.noHighlightsTitle: No highlights yet
-    var native_feed_noHighlightsTitle: String {
-        switch languageCode {
+    @inline(never) var native_feed_noHighlightsTitle: String {
+        switch self {
         case .en: "No highlights yet"
         case .ru: "Пока ничего главного"
         case .pl: "Nie ma jeszcze nic ważnego"
@@ -1767,9 +1825,8 @@ public extension AppText {
         case .fr: "Aucun élément à la une"
         }
     }
-    /// native.feed.noHighlights: Highlights are artifacts with a picture or summary, from tasks you’re in. Switch to All to see everything on your team.
-    var native_feed_noHighlights: String {
-        switch languageCode {
+    @inline(never) var native_feed_noHighlights: String {
+        switch self {
         case .en: "Highlights are artifacts with a picture or summary, from tasks you’re in. Switch to All to see everything on your team."
         case .ru: "Главное — это артефакты с картинкой или кратким описанием из задач, в которых вы участвуете. Переключитесь на «Все», чтобы увидеть всё в команде."
         case .pl: "Najważniejsze to artefakty z obrazem lub podsumowaniem z zadań, w których uczestniczysz. Przełącz na Wszystko, aby zobaczyć wszystko w zespole."
@@ -1785,9 +1842,8 @@ public extension AppText {
         case .fr: "Les éléments à la une sont des artefacts avec une image ou un résumé, issus des tâches auxquelles vous participez. Passez sur Tout pour tout voir dans votre équipe."
         }
     }
-    /// native.feed.showMore: Show more
-    var native_feed_showMore: String {
-        switch languageCode {
+    @inline(never) var native_feed_showMore: String {
+        switch self {
         case .en: "Show more"
         case .ru: "Ещё"
         case .pl: "Pokaż więcej"
@@ -1803,9 +1859,8 @@ public extension AppText {
         case .fr: "Afficher plus"
         }
     }
-    /// native.feed.showLess: Show less
-    var native_feed_showLess: String {
-        switch languageCode {
+    @inline(never) var native_feed_showLess: String {
+        switch self {
         case .en: "Show less"
         case .ru: "Свернуть"
         case .pl: "Pokaż mniej"
@@ -1821,9 +1876,8 @@ public extension AppText {
         case .fr: "Afficher moins"
         }
     }
-    /// native.feed.created: Created
-    var native_feed_created: String {
-        switch languageCode {
+    @inline(never) var native_feed_created: String {
+        switch self {
         case .en: "Created"
         case .ru: "Создано"
         case .pl: "Utworzono"
@@ -1839,9 +1893,8 @@ public extension AppText {
         case .fr: "Créé"
         }
     }
-    /// native.feed.changed: Changed
-    var native_feed_changed: String {
-        switch languageCode {
+    @inline(never) var native_feed_changed: String {
+        switch self {
         case .en: "Changed"
         case .ru: "Изменено"
         case .pl: "Zmieniono"
@@ -1857,9 +1910,8 @@ public extension AppText {
         case .fr: "Modifié"
         }
     }
-    /// native.forms.previous: Previous request
-    var native_forms_previous: String {
-        switch languageCode {
+    @inline(never) var native_forms_previous: String {
+        switch self {
         case .en: "Previous request"
         case .ru: "Предыдущий запрос"
         case .pl: "Poprzednia prośba"
@@ -1875,9 +1927,8 @@ public extension AppText {
         case .fr: "Demande précédente"
         }
     }
-    /// native.forms.next: Next request
-    var native_forms_next: String {
-        switch languageCode {
+    @inline(never) var native_forms_next: String {
+        switch self {
         case .en: "Next request"
         case .ru: "Следующий запрос"
         case .pl: "Następna prośba"
@@ -1893,9 +1944,8 @@ public extension AppText {
         case .fr: "Demande suivante"
         }
     }
-    /// native.forms.showChanges: Show changes
-    var native_forms_showChanges: String {
-        switch languageCode {
+    @inline(never) var native_forms_showChanges: String {
+        switch self {
         case .en: "Show changes"
         case .ru: "Показать изменения"
         case .pl: "Pokaż zmiany"
@@ -1911,9 +1961,8 @@ public extension AppText {
         case .fr: "Afficher les modifications"
         }
     }
-    /// native.forms.hideChanges: Hide changes
-    var native_forms_hideChanges: String {
-        switch languageCode {
+    @inline(never) var native_forms_hideChanges: String {
+        switch self {
         case .en: "Hide changes"
         case .ru: "Скрыть изменения"
         case .pl: "Ukryj zmiany"
@@ -1929,9 +1978,8 @@ public extension AppText {
         case .fr: "Masquer les modifications"
         }
     }
-    /// native.forms.securityCheck: Security check
-    var native_forms_securityCheck: String {
-        switch languageCode {
+    @inline(never) var native_forms_securityCheck: String {
+        switch self {
         case .en: "Security check"
         case .ru: "Проверка безопасности"
         case .pl: "Kontrola bezpieczeństwa"
@@ -1947,9 +1995,8 @@ public extension AppText {
         case .fr: "Contrôle de sécurité"
         }
     }
-    /// native.forms.secretValue: Paste the secret value
-    var native_forms_secretValue: String {
-        switch languageCode {
+    @inline(never) var native_forms_secretValue: String {
+        switch self {
         case .en: "Paste the secret value"
         case .ru: "Вставьте значение секрета"
         case .pl: "Wklej wartość sekretu"
@@ -1965,9 +2012,8 @@ public extension AppText {
         case .fr: "Collez la valeur du secret"
         }
     }
-    /// native.forms.secretMissing: Paste the value first
-    var native_forms_secretMissing: String {
-        switch languageCode {
+    @inline(never) var native_forms_secretMissing: String {
+        switch self {
         case .en: "Paste the value first"
         case .ru: "Сначала вставьте значение"
         case .pl: "Najpierw wklej wartość"
@@ -1983,9 +2029,8 @@ public extension AppText {
         case .fr: "Collez d’abord la valeur"
         }
     }
-    /// native.forms.cannotAnswer: Waiting for someone who can answer this
-    var native_forms_cannotAnswer: String {
-        switch languageCode {
+    @inline(never) var native_forms_cannotAnswer: String {
+        switch self {
         case .en: "Waiting for someone who can answer this"
         case .ru: "Ждём того, кто может ответить"
         case .pl: "Czekamy na kogoś, kto może odpowiedzieć"
@@ -2001,9 +2046,8 @@ public extension AppText {
         case .fr: "En attente d’une personne pouvant répondre"
         }
     }
-    /// native.forms.failed: Couldn’t send. Try again.
-    var native_forms_failed: String {
-        switch languageCode {
+    @inline(never) var native_forms_failed: String {
+        switch self {
         case .en: "Couldn’t send. Try again."
         case .ru: "Не удалось отправить. Попробуйте ещё раз."
         case .pl: "Nie udało się wysłać. Spróbuj ponownie."
@@ -2019,9 +2063,8 @@ public extension AppText {
         case .fr: "Envoi impossible. Réessayez."
         }
     }
-    /// native.forms.refused: Couldn’t send this answer
-    var native_forms_refused: String {
-        switch languageCode {
+    @inline(never) var native_forms_refused: String {
+        switch self {
         case .en: "Couldn’t send this answer"
         case .ru: "Не удалось отправить этот ответ"
         case .pl: "Nie udało się wysłać tej odpowiedzi"
@@ -2037,9 +2080,8 @@ public extension AppText {
         case .fr: "Cette réponse n’a pas pu être envoyée"
         }
     }
-    /// native.feed.title: Activity
-    var native_feed_title: String {
-        switch languageCode {
+    @inline(never) var native_feed_title: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -2055,9 +2097,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.fileLinks.noAccessTitle: No access
-    var native_fileLinks_noAccessTitle: String {
-        switch languageCode {
+    @inline(never) var native_fileLinks_noAccessTitle: String {
+        switch self {
         case .en: "No access"
         case .ru: "Нет доступа"
         case .pl: "Brak dostępu"
@@ -2073,9 +2114,8 @@ public extension AppText {
         case .fr: "Accès refusé"
         }
     }
-    /// native.fileLinks.noAccess: You don’t have access to this file.
-    var native_fileLinks_noAccess: String {
-        switch languageCode {
+    @inline(never) var native_fileLinks_noAccess: String {
+        switch self {
         case .en: "You don’t have access to this file."
         case .ru: "У вас нет доступа к этому файлу."
         case .pl: "Nie masz dostępu do tego pliku."
@@ -2091,9 +2131,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas accès à ce fichier."
         }
     }
-    /// native.fileLinks.failedTitle: Couldn’t open the file
-    var native_fileLinks_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_fileLinks_failedTitle: String {
+        switch self {
         case .en: "Couldn’t open the file"
         case .ru: "Не удалось открыть файл"
         case .pl: "Nie udało się otworzyć pliku"
@@ -2109,9 +2148,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir le fichier"
         }
     }
-    /// native.fileLinks.noComputeTitle: No computer attached
-    var native_fileLinks_noComputeTitle: String {
-        switch languageCode {
+    @inline(never) var native_fileLinks_noComputeTitle: String {
+        switch self {
         case .en: "No computer attached"
         case .ru: "Компьютер не подключён"
         case .pl: "Brak przypisanego komputera"
@@ -2127,9 +2165,8 @@ public extension AppText {
         case .fr: "Aucun ordinateur associé"
         }
     }
-    /// native.fileLinks.noCompute: This conversation has no computer attached, so it has no files to open.
-    var native_fileLinks_noCompute: String {
-        switch languageCode {
+    @inline(never) var native_fileLinks_noCompute: String {
+        switch self {
         case .en: "This conversation has no computer attached, so it has no files to open."
         case .ru: "К этому чату не подключён компьютер, поэтому открывать нечего."
         case .pl: "Do tej rozmowy nie przypisano komputera, więc nie ma plików do otwarcia."
@@ -2145,9 +2182,8 @@ public extension AppText {
         case .fr: "Aucun ordinateur n’est associé à cette conversation, donc aucun fichier n’est à ouvrir."
         }
     }
-    /// native.filesDetail.failedToRead: Failed to read file
-    var native_filesDetail_failedToRead: String {
-        switch languageCode {
+    @inline(never) var native_filesDetail_failedToRead: String {
+        switch self {
         case .en: "Failed to read file"
         case .ru: "Не удалось прочитать файл"
         case .pl: "Nie udało się odczytać pliku"
@@ -2163,9 +2199,8 @@ public extension AppText {
         case .fr: "Impossible de lire le fichier"
         }
     }
-    /// native.filesDetail.failedToLoad: Failed to load file
-    var native_filesDetail_failedToLoad: String {
-        switch languageCode {
+    @inline(never) var native_filesDetail_failedToLoad: String {
+        switch self {
         case .en: "Failed to load file"
         case .ru: "Не удалось загрузить файл"
         case .pl: "Nie udało się wczytać pliku"
@@ -2181,9 +2216,8 @@ public extension AppText {
         case .fr: "Impossible de charger le fichier"
         }
     }
-    /// native.failure.somethingWentWrong: Something went wrong.
-    var native_failure_somethingWentWrong: String {
-        switch languageCode {
+    @inline(never) var native_failure_somethingWentWrong: String {
+        switch self {
         case .en: "Something went wrong."
         case .ru: "Что-то пошло не так."
         case .pl: "Coś poszło nie tak."
@@ -2199,9 +2233,8 @@ public extension AppText {
         case .fr: "Un problème est survenu."
         }
     }
-    /// native.formPresentation.actionBlockedJoinA: Action blocked: join a private computer
-    var native_formPresentation_actionBlockedJoinA: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_actionBlockedJoinA: String {
+        switch self {
         case .en: "Action blocked: join a private computer"
         case .ru: "Действие заблокировано: подключитесь к личному компьютеру"
         case .pl: "Działanie zablokowane: dołącz do prywatnego komputera"
@@ -2217,9 +2250,8 @@ public extension AppText {
         case .fr: "Action bloquée : rejoignez un ordinateur privé"
         }
     }
-    /// native.formPresentation.actionBlockedNeedsUnlock: Action blocked: needs unlock
-    var native_formPresentation_actionBlockedNeedsUnlock: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_actionBlockedNeedsUnlock: String {
+        switch self {
         case .en: "Action blocked: needs unlock"
         case .ru: "Действие заблокировано: нужна разблокировка"
         case .pl: "Działanie zablokowane: wymaga odblokowania"
@@ -2235,9 +2267,8 @@ public extension AppText {
         case .fr: "Action bloquée : déverrouillage requis"
         }
     }
-    /// native.formPresentation.actionBlockedTheAgent: Action blocked: the agent waits for the review
-    var native_formPresentation_actionBlockedTheAgent: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_actionBlockedTheAgent: String {
+        switch self {
         case .en: "Action blocked: the agent waits for the review"
         case .ru: "Действие заблокировано: агент ждёт проверки"
         case .pl: "Działanie zablokowane: agent czeka na przegląd"
@@ -2253,9 +2284,8 @@ public extension AppText {
         case .fr: "Action bloquée : l’agent attend la vérification"
         }
     }
-    /// native.formPresentation.actionBlockedTheAgent_2: Action blocked: the agent waits for the secret
-    var native_formPresentation_actionBlockedTheAgent_2: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_actionBlockedTheAgent_2: String {
+        switch self {
         case .en: "Action blocked: the agent waits for the secret"
         case .ru: "Действие заблокировано: агент ждёт секрет"
         case .pl: "Działanie zablokowane: agent czeka na sekret"
@@ -2271,9 +2301,8 @@ public extension AppText {
         case .fr: "Action bloquée : l’agent attend le secret"
         }
     }
-    /// native.formPresentation.theAgentIsWaiting: The agent is waiting for your answer
-    var native_formPresentation_theAgentIsWaiting: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_theAgentIsWaiting: String {
+        switch self {
         case .en: "The agent is waiting for your answer"
         case .ru: "Агент ждёт вашего ответа"
         case .pl: "Agent czeka na Twoją odpowiedź"
@@ -2289,9 +2318,8 @@ public extension AppText {
         case .fr: "L’agent attend votre réponse"
         }
     }
-    /// native.formPresentation.actionBlockedUntilYou: Action blocked until you answer
-    var native_formPresentation_actionBlockedUntilYou: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_actionBlockedUntilYou: String {
+        switch self {
         case .en: "Action blocked until you answer"
         case .ru: "Действие заблокировано, пока вы не ответите"
         case .pl: "Działanie zablokowane do czasu odpowiedzi"
@@ -2307,9 +2335,8 @@ public extension AppText {
         case .fr: "Action bloquée jusqu’à votre réponse"
         }
     }
-    /// native.formPresentation.expiring: Expiring…
-    var native_formPresentation_expiring: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_expiring: String {
+        switch self {
         case .en: "Expiring…"
         case .ru: "Срок истекает…"
         case .pl: "Wygasa…"
@@ -2325,9 +2352,8 @@ public extension AppText {
         case .fr: "Expiration…"
         }
     }
-    /// native.formPresentation.deniedWhenTimeRuns: Denied when time runs out
-    var native_formPresentation_deniedWhenTimeRuns: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_deniedWhenTimeRuns: String {
+        switch self {
         case .en: "Denied when time runs out"
         case .ru: "Будет отклонено по истечении времени"
         case .pl: "Odmowa po upływie czasu"
@@ -2343,9 +2369,8 @@ public extension AppText {
         case .fr: "Refusé à l’expiration du délai"
         }
     }
-    /// native.formPresentation.defaultAnswerWhenTime: Default answer when time runs out
-    var native_formPresentation_defaultAnswerWhenTime: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_defaultAnswerWhenTime: String {
+        switch self {
         case .en: "Default answer when time runs out"
         case .ru: "Ответ по умолчанию по истечении времени"
         case .pl: "Odpowiedź domyślna po upływie czasu"
@@ -2361,9 +2386,8 @@ public extension AppText {
         case .fr: "Réponse par défaut à l’expiration du délai"
         }
     }
-    /// native.formPresentation.canceledWhenTimeRuns: Canceled when time runs out
-    var native_formPresentation_canceledWhenTimeRuns: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_canceledWhenTimeRuns: String {
+        switch self {
         case .en: "Canceled when time runs out"
         case .ru: "Будет отменено по истечении времени"
         case .pl: "Anulowanie po upływie czasu"
@@ -2379,9 +2403,8 @@ public extension AppText {
         case .fr: "Annulé à l’expiration du délai"
         }
     }
-    /// native.formPresentation.expiredDeniedAutomatically: Expired — denied automatically
-    var native_formPresentation_expiredDeniedAutomatically: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_expiredDeniedAutomatically: String {
+        switch self {
         case .en: "Expired — denied automatically"
         case .ru: "Срок истёк — отклонено автоматически"
         case .pl: "Wygasło — automatycznie odrzucono"
@@ -2397,9 +2420,8 @@ public extension AppText {
         case .fr: "Expiré — refusé automatiquement"
         }
     }
-    /// native.formPresentation.expiredDefaultAnswerUsed: Expired — default answer used
-    var native_formPresentation_expiredDefaultAnswerUsed: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_expiredDefaultAnswerUsed: String {
+        switch self {
         case .en: "Expired — default answer used"
         case .ru: "Срок истёк — использован ответ по умолчанию"
         case .pl: "Wygasło — użyto odpowiedzi domyślnej"
@@ -2415,9 +2437,8 @@ public extension AppText {
         case .fr: "Expiré — réponse par défaut utilisée"
         }
     }
-    /// native.formPresentation.expired: Expired
-    var native_formPresentation_expired: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_expired: String {
+        switch self {
         case .en: "Expired"
         case .ru: "Срок истёк"
         case .pl: "Wygasło"
@@ -2433,9 +2454,8 @@ public extension AppText {
         case .fr: "Expiré"
         }
     }
-    /// native.formPresentation.canceled: Canceled
-    var native_formPresentation_canceled: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_canceled: String {
+        switch self {
         case .en: "Canceled"
         case .ru: "Отменено"
         case .pl: "Anulowano"
@@ -2451,9 +2471,8 @@ public extension AppText {
         case .fr: "Annulé"
         }
     }
-    /// native.formPresentation.replacedByANewer: Replaced by a newer request
-    var native_formPresentation_replacedByANewer: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_replacedByANewer: String {
+        switch self {
         case .en: "Replaced by a newer request"
         case .ru: "Заменено более новым запросом"
         case .pl: "Zastąpiono nowszą prośbą"
@@ -2469,9 +2488,8 @@ public extension AppText {
         case .fr: "Remplacé par une demande plus récente"
         }
     }
-    /// native.formPresentation.answered: Answered
-    var native_formPresentation_answered: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_answered: String {
+        switch self {
         case .en: "Answered"
         case .ru: "Отвечено"
         case .pl: "Odpowiedziano"
@@ -2487,9 +2505,8 @@ public extension AppText {
         case .fr: "Réponse envoyée"
         }
     }
-    /// native.formPresentation.approved: Approved
-    var native_formPresentation_approved: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_approved: String {
+        switch self {
         case .en: "Approved"
         case .ru: "Одобрено"
         case .pl: "Zatwierdzono"
@@ -2505,9 +2522,8 @@ public extension AppText {
         case .fr: "Approuvé"
         }
     }
-    /// native.formPresentation.denied: Denied
-    var native_formPresentation_denied: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_denied: String {
+        switch self {
         case .en: "Denied"
         case .ru: "Отклонено"
         case .pl: "Odrzucono"
@@ -2523,9 +2539,8 @@ public extension AppText {
         case .fr: "Refusé"
         }
     }
-    /// native.formPresentation.applied: Applied
-    var native_formPresentation_applied: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_applied: String {
+        switch self {
         case .en: "Applied"
         case .ru: "Применено"
         case .pl: "Zastosowano"
@@ -2541,9 +2556,8 @@ public extension AppText {
         case .fr: "Appliqué"
         }
     }
-    /// native.formPresentation.dismissed: Dismissed
-    var native_formPresentation_dismissed: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_dismissed: String {
+        switch self {
         case .en: "Dismissed"
         case .ru: "Закрыто"
         case .pl: "Odrzucono"
@@ -2559,9 +2573,8 @@ public extension AppText {
         case .fr: "Ignoré"
         }
     }
-    /// native.formPresentation.rejected: Rejected
-    var native_formPresentation_rejected: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_rejected: String {
+        switch self {
         case .en: "Rejected"
         case .ru: "Отклонено"
         case .pl: "Odrzucono"
@@ -2577,9 +2590,8 @@ public extension AppText {
         case .fr: "Rejeté"
         }
     }
-    /// native.formPresentation.saved: Saved
-    var native_formPresentation_saved: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_saved: String {
+        switch self {
         case .en: "Saved"
         case .ru: "Сохранено"
         case .pl: "Zapisano"
@@ -2595,9 +2607,8 @@ public extension AppText {
         case .fr: "Enregistré"
         }
     }
-    /// native.formPresentation.desktop: Desktop
-    var native_formPresentation_desktop: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_desktop: String {
+        switch self {
         case .en: "Desktop"
         case .ru: "Компьютер"
         case .pl: "Komputer"
@@ -2613,9 +2624,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.formPresentation.web: Web
-    var native_formPresentation_web: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_web: String {
+        switch self {
         case .en: "Web"
         case .ru: "Веб"
         case .pl: "Przeglądarka"
@@ -2631,9 +2641,8 @@ public extension AppText {
         case .fr: "Web"
         }
     }
-    /// native.formPresentation.anotherDevice: another device
-    var native_formPresentation_anotherDevice: String {
-        switch languageCode {
+    @inline(never) var native_formPresentation_anotherDevice: String {
+        switch self {
         case .en: "another device"
         case .ru: "другое устройство"
         case .pl: "inne urządzenie"
@@ -2649,10 +2658,8 @@ public extension AppText {
         case .fr: "un autre appareil"
         }
     }
-    /// native.files.title: Files
-    /// - Note: Page and sidebar item name: every vault of the team, with its folders and files.
-    var native_files_title: String {
-        switch languageCode {
+    @inline(never) var native_files_title: String {
+        switch self {
         case .en: "Files"
         case .ru: "Файлы"
         case .pl: "Pliki"
@@ -2668,10 +2675,8 @@ public extension AppText {
         case .fr: "Fichiers"
         }
     }
-    /// native.files.loading: Loading files…
-    /// - Note: Placeholder while the vaults load.
-    var native_files_loading: String {
-        switch languageCode {
+    @inline(never) var native_files_loading: String {
+        switch self {
         case .en: "Loading files…"
         case .ru: "Загрузка файлов…"
         case .pl: "Wczytywanie plików…"
@@ -2687,10 +2692,8 @@ public extension AppText {
         case .fr: "Chargement des fichiers…"
         }
     }
-    /// native.files.empty: No vaults yet
-    /// - Note: Title when the team has no vaults the reader can see.
-    var native_files_empty: String {
-        switch languageCode {
+    @inline(never) var native_files_empty: String {
+        switch self {
         case .en: "No vaults yet"
         case .ru: "Хранилищ пока нет"
         case .pl: "Brak skarbców"
@@ -2706,10 +2709,8 @@ public extension AppText {
         case .fr: "Aucun coffre pour l’instant"
         }
     }
-    /// native.files.emptyDetail: The vaults your team keeps files in show up here.
-    /// - Note: Under the empty Files page’s title.
-    var native_files_emptyDetail: String {
-        switch languageCode {
+    @inline(never) var native_files_emptyDetail: String {
+        switch self {
         case .en: "The vaults your team keeps files in show up here."
         case .ru: "Здесь появляются хранилища, где ваша команда держит файлы."
         case .pl: "Tutaj pojawiają się skarbce, w których zespół trzyma pliki."
@@ -2725,10 +2726,8 @@ public extension AppText {
         case .fr: "Les coffres où votre équipe conserve ses fichiers apparaissent ici."
         }
     }
-    /// native.files.readOnly: Read only
-    /// - Note: Under a vault’s name on the Files page: the reader may look but not change it.
-    var native_files_readOnly: String {
-        switch languageCode {
+    @inline(never) var native_files_readOnly: String {
+        switch self {
         case .en: "Read only"
         case .ru: "Только чтение"
         case .pl: "Tylko do odczytu"
@@ -2744,10 +2743,8 @@ public extension AppText {
         case .fr: "Lecture seule"
         }
     }
-    /// native.files.policy: Policies
-    /// - Note: Under the Policy vault’s name on the Files page: the vault holding the server’s policies.
-    var native_files_policy: String {
-        switch languageCode {
+    @inline(never) var native_files_policy: String {
+        switch self {
         case .en: "Policies"
         case .ru: "Политики"
         case .pl: "Zasady"

@@ -2,10 +2,99 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// onboarding.createAccount: Create account
-    var onboarding_createAccount: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var onboarding_createAccount: String { languageCode.onboarding_createAccount }
+    var onboarding_drawerEmpty: String { languageCode.onboarding_drawerEmpty }
+    var onboarding_getHelp: String { languageCode.onboarding_getHelp }
+    var onboarding_headline: String { languageCode.onboarding_headline }
+    var onboarding_helpBra1nDump: String { languageCode.onboarding_helpBra1nDump }
+    var onboarding_helpDiscord: String { languageCode.onboarding_helpDiscord }
+    var onboarding_helpEx3ndr: String { languageCode.onboarding_helpEx3ndr }
+    var onboarding_helpIssues: String { languageCode.onboarding_helpIssues }
+    var onboarding_helpMessage: String { languageCode.onboarding_helpMessage }
+    var onboarding_installBodyLink: String { languageCode.onboarding_installBodyLink }
+    var onboarding_installBodyPrefix: String { languageCode.onboarding_installBodyPrefix }
+    var onboarding_installBodySuffix: String { languageCode.onboarding_installBodySuffix }
+    var onboarding_installStep: String { languageCode.onboarding_installStep }
+    var onboarding_linkAnother: String { languageCode.onboarding_linkAnother }
+    var onboarding_linkFailed: String { languageCode.onboarding_linkFailed }
+    var onboarding_linkTitle: String { languageCode.onboarding_linkTitle }
+    var onboarding_linking: String { languageCode.onboarding_linking }
+    var onboarding_logoutConfirmBody: String { languageCode.onboarding_logoutConfirmBody }
+    var onboarding_logoutConfirmTitle: String { languageCode.onboarding_logoutConfirmTitle }
+    var onboarding_logoutFooter: String { languageCode.onboarding_logoutFooter }
+    var onboarding_logoutStartOver: String { languageCode.onboarding_logoutStartOver }
+    var onboarding_offlineOpenBody: String { languageCode.onboarding_offlineOpenBody }
+    var onboarding_offlineOpenStep: String { languageCode.onboarding_offlineOpenStep }
+    var onboarding_offlineTitleMany: String { languageCode.onboarding_offlineTitleMany }
+    var onboarding_offlineTroubleshoot: String { languageCode.onboarding_offlineTroubleshoot }
+    var onboarding_openBody: String { languageCode.onboarding_openBody }
+    var onboarding_openStep: String { languageCode.onboarding_openStep }
+    var onboarding_pasteLink: String { languageCode.onboarding_pasteLink }
+    var onboarding_pasteLinkConfirm: String { languageCode.onboarding_pasteLinkConfirm }
+    var onboarding_pasteLinkMessage: String { languageCode.onboarding_pasteLinkMessage }
+    var onboarding_pasteLinkTitle: String { languageCode.onboarding_pasteLinkTitle }
+    var onboarding_propEncrypted: String { languageCode.onboarding_propEncrypted }
+    var onboarding_propNoPassword: String { languageCode.onboarding_propNoPassword }
+    var onboarding_propOpenSource: String { languageCode.onboarding_propOpenSource }
+    var onboarding_restoreButton: String { languageCode.onboarding_restoreButton }
+    var onboarding_restoreExisting: String { languageCode.onboarding_restoreExisting }
+    var onboarding_restoreScan: String { languageCode.onboarding_restoreScan }
+    var onboarding_restoreScanPath: String { languageCode.onboarding_restoreScanPath }
+    var onboarding_restoreTitle: String { languageCode.onboarding_restoreTitle }
+    var onboarding_restoreUseKey: String { languageCode.onboarding_restoreUseKey }
+    var onboarding_scanButton: String { languageCode.onboarding_scanButton }
+    var onboarding_scanStep: String { languageCode.onboarding_scanStep }
+    var onboarding_secretKeyBody: String { languageCode.onboarding_secretKeyBody }
+    var onboarding_secretKeyTitle: String { languageCode.onboarding_secretKeyTitle }
+    var onboarding_settingsServer: String { languageCode.onboarding_settingsServer }
+    var onboarding_settingsServerDefault: String { languageCode.onboarding_settingsServerDefault }
+    var onboarding_settingsTitle: String { languageCode.onboarding_settingsTitle }
+    var onboarding_terminalComment: String { languageCode.onboarding_terminalComment }
+    var onboarding_terminalInstall: String { languageCode.onboarding_terminalInstall }
+    var onboarding_terminalRun: String { languageCode.onboarding_terminalRun }
+    var native_offer_restore: String { languageCode.native_offer_restore }
+    var native_offer_manage: String { languageCode.native_offer_manage }
+    var native_offer_subscribed: String { languageCode.native_offer_subscribed }
+    var native_offer_includedVoice: String { languageCode.native_offer_includedVoice }
+    var native_offer_unconfirmedNote: String { languageCode.native_offer_unconfirmedNote }
+    var native_offer_pendingTitle: String { languageCode.native_offer_pendingTitle }
+    var native_offer_pendingMessage: String { languageCode.native_offer_pendingMessage }
+    var native_offer_failedTitle: String { languageCode.native_offer_failedTitle }
+    var native_offer_failedMessage: String { languageCode.native_offer_failedMessage }
+    var native_offer_unconfirmedTitle: String { languageCode.native_offer_unconfirmedTitle }
+    var native_offer_unconfirmedMessage: String { languageCode.native_offer_unconfirmedMessage }
+    var native_offer_restoredTitle: String { languageCode.native_offer_restoredTitle }
+    var native_offer_nothingTitle: String { languageCode.native_offer_nothingTitle }
+    var native_offer_nothingMessage: String { languageCode.native_offer_nothingMessage }
+    var native_offer_restoreFailedTitle: String { languageCode.native_offer_restoreFailedTitle }
+    var native_offer_restoreFailedMessage: String { languageCode.native_offer_restoreFailedMessage }
+    var native_onboardingScanSwitch_confirm: String { languageCode.native_onboardingScanSwitch_confirm }
+    var native_onboardingScanSwitch_prompt_local: String { languageCode.native_onboardingScanSwitch_prompt_local }
+    var native_onboardingScanSwitch_prompt_local_2: String { languageCode.native_onboardingScanSwitch_prompt_local_2 }
+    var native_onboardingScanSwitch_prompt_cloud: String { languageCode.native_onboardingScanSwitch_prompt_cloud }
+    var native_onboardingScanSwitch_prompt_cloud_2: String { languageCode.native_onboardingScanSwitch_prompt_cloud_2 }
+    var native_onboardingScanSwitch_prompt_phone: String { languageCode.native_onboardingScanSwitch_prompt_phone }
+    var native_onboardingScanSwitch_prompt_phone_2: String { languageCode.native_onboardingScanSwitch_prompt_phone_2 }
+    var native_onboardingScanSwitch_prompt_computer: String { languageCode.native_onboardingScanSwitch_prompt_computer }
+    var native_onboardingScanSwitch_prompt_computer_2: String { languageCode.native_onboardingScanSwitch_prompt_computer_2 }
+    var native_onboardingScanSwitch_prompt_invite: String { languageCode.native_onboardingScanSwitch_prompt_invite }
+    var native_onboardingScanSwitch_prompt_invite_2: String { languageCode.native_onboardingScanSwitch_prompt_invite_2 }
+    var native_onboardingScanSwitch_prompt_team: String { languageCode.native_onboardingScanSwitch_prompt_team }
+    var native_onboardingScanSwitch_prompt_team_2: String { languageCode.native_onboardingScanSwitch_prompt_team_2 }
+    var native_onboardingScanSwitch_prompt_newCLI: String { languageCode.native_onboardingScanSwitch_prompt_newCLI }
+    var native_onboardingScanSwitch_prompt_newCLI_2: String { languageCode.native_onboardingScanSwitch_prompt_newCLI_2 }
+    var native_onboardingScanSwitch_prompt_connectCLI: String { languageCode.native_onboardingScanSwitch_prompt_connectCLI }
+    var native_onboardingScanSwitch_prompt_connectCLI_2: String { languageCode.native_onboardingScanSwitch_prompt_connectCLI_2 }
+    var native_onboardingScanSwitch_prompt_device: String { languageCode.native_onboardingScanSwitch_prompt_device }
+    var native_onboardingScanSwitch_prompt_device_2: String { languageCode.native_onboardingScanSwitch_prompt_device_2 }
+    var native_onboardingScanSwitch_prompt_sharedLink: String { languageCode.native_onboardingScanSwitch_prompt_sharedLink }
+    var native_onboardingScanSwitch_prompt_sharedLink_2: String { languageCode.native_onboardingScanSwitch_prompt_sharedLink_2 }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var onboarding_createAccount: String {
+        switch self {
         case .en: "Create account"
         case .ru: "Создать аккаунт"
         case .pl: "Utwórz konto"
@@ -21,9 +110,8 @@ public extension AppText {
         case .fr: "Créer un compte"
         }
     }
-    /// onboarding.drawerEmpty: Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding.
-    var onboarding_drawerEmpty: String {
-        switch languageCode {
+    @inline(never) var onboarding_drawerEmpty: String {
+        switch self {
         case .en: "Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding."
         case .ru: "Пока здесь ничего нет. Ваша активность, плагины и многое другое появятся здесь, когда вы завершите настройку."
         case .pl: "Na razie nic tu nie ma. Twoja aktywność, wtyczki i nie tylko pojawią się tutaj po zakończeniu wdrażania."
@@ -39,9 +127,8 @@ public extension AppText {
         case .fr: "Rien pour l’instant. Votre activité, vos plugins et plus encore apparaîtront ici une fois la prise en main terminée."
         }
     }
-    /// onboarding.getHelp: Get help
-    var onboarding_getHelp: String {
-        switch languageCode {
+    @inline(never) var onboarding_getHelp: String {
+        switch self {
         case .en: "Get help"
         case .ru: "Помощь"
         case .pl: "Uzyskaj pomoc"
@@ -57,9 +144,8 @@ public extension AppText {
         case .fr: "Obtenir de l’aide"
         }
     }
-    /// onboarding.headline: Claude, Codex, Grok in your pocket
-    var onboarding_headline: String {
-        switch languageCode {
+    @inline(never) var onboarding_headline: String {
+        switch self {
         case .en: "Claude, Codex, Grok\nin your pocket"
         case .ru: "Claude, Codex, Grok\nв вашем кармане"
         case .pl: "Claude, Codex, Grok\nw Twojej kieszeni"
@@ -75,9 +161,8 @@ public extension AppText {
         case .fr: "Claude, Codex, Grok\ndans votre poche"
         }
     }
-    /// onboarding.helpBra1nDump: DM @bra1n_dump on X
-    var onboarding_helpBra1nDump: String {
-        switch languageCode {
+    @inline(never) var onboarding_helpBra1nDump: String {
+        switch self {
         case .en: "DM @bra1n_dump on X"
         case .ru: "Написать @bra1n_dump в X"
         case .pl: "Napisz do @bra1n_dump na X"
@@ -93,9 +178,8 @@ public extension AppText {
         case .fr: "Écrire à @bra1n_dump sur X"
         }
     }
-    /// onboarding.helpDiscord: Ask on Discord
-    var onboarding_helpDiscord: String {
-        switch languageCode {
+    @inline(never) var onboarding_helpDiscord: String {
+        switch self {
         case .en: "Ask on Discord"
         case .ru: "Спросить в Discord"
         case .pl: "Zapytaj na Discordzie"
@@ -111,9 +195,8 @@ public extension AppText {
         case .fr: "Demander sur Discord"
         }
     }
-    /// onboarding.helpEx3ndr: DM @Ex3NDR on X
-    var onboarding_helpEx3ndr: String {
-        switch languageCode {
+    @inline(never) var onboarding_helpEx3ndr: String {
+        switch self {
         case .en: "DM @Ex3NDR on X"
         case .ru: "Написать @Ex3NDR в X"
         case .pl: "Napisz do @Ex3NDR na X"
@@ -129,9 +212,8 @@ public extension AppText {
         case .fr: "Écrire à @Ex3NDR sur X"
         }
     }
-    /// onboarding.helpIssues: Browse known issues
-    var onboarding_helpIssues: String {
-        switch languageCode {
+    @inline(never) var onboarding_helpIssues: String {
+        switch self {
         case .en: "Browse known issues"
         case .ru: "Известные проблемы"
         case .pl: "Przeglądaj znane problemy"
@@ -147,9 +229,8 @@ public extension AppText {
         case .fr: "Parcourir les problèmes connus"
         }
     }
-    /// onboarding.helpMessage: Stuck? Come ask us.
-    var onboarding_helpMessage: String {
-        switch languageCode {
+    @inline(never) var onboarding_helpMessage: String {
+        switch self {
         case .en: "Stuck? Come ask us."
         case .ru: "Что-то не получается? Спросите нас."
         case .pl: "Masz problem? Zapytaj nas."
@@ -165,9 +246,8 @@ public extension AppText {
         case .fr: "Un blocage ? Venez nous en parler."
         }
     }
-    /// onboarding.installBodyLink: happy.engineering
-    var onboarding_installBodyLink: String {
-        switch languageCode {
+    @inline(never) var onboarding_installBodyLink: String {
+        switch self {
         case .en: "happy.engineering"
         case .ru: "happy.engineering"
         case .pl: "happy.engineering"
@@ -183,9 +263,8 @@ public extension AppText {
         case .fr: "happy.engineering"
         }
     }
-    /// onboarding.installBodyPrefix: Download Happy from
-    var onboarding_installBodyPrefix: String {
-        switch languageCode {
+    @inline(never) var onboarding_installBodyPrefix: String {
+        switch self {
         case .en: "Download Happy from "
         case .ru: "Скачайте Happy с "
         case .pl: "Pobierz Happy ze strony "
@@ -201,9 +280,8 @@ public extension AppText {
         case .fr: "Téléchargez Happy sur "
         }
     }
-    /// onboarding.installBodySuffix: .
-    var onboarding_installBodySuffix: String {
-        switch languageCode {
+    @inline(never) var onboarding_installBodySuffix: String {
+        switch self {
         case .en: "."
         case .ru: "."
         case .pl: "."
@@ -219,9 +297,8 @@ public extension AppText {
         case .fr: "."
         }
     }
-    /// onboarding.installStep: Install Happy on your computer
-    var onboarding_installStep: String {
-        switch languageCode {
+    @inline(never) var onboarding_installStep: String {
+        switch self {
         case .en: "Install Happy on your computer"
         case .ru: "Установите Happy на компьютер"
         case .pl: "Zainstaluj Happy na komputerze"
@@ -237,9 +314,8 @@ public extension AppText {
         case .fr: "Installez Happy sur votre ordinateur"
         }
     }
-    /// onboarding.linkAnother: Link another computer
-    var onboarding_linkAnother: String {
-        switch languageCode {
+    @inline(never) var onboarding_linkAnother: String {
+        switch self {
         case .en: "Link another computer"
         case .ru: "Привязать другой компьютер"
         case .pl: "Połącz kolejny komputer"
@@ -255,9 +331,8 @@ public extension AppText {
         case .fr: "Associer un autre ordinateur"
         }
     }
-    /// onboarding.linkFailed: Couldn’t link. Scan the code again.
-    var onboarding_linkFailed: String {
-        switch languageCode {
+    @inline(never) var onboarding_linkFailed: String {
+        switch self {
         case .en: "Couldn’t link. Scan the code again."
         case .ru: "Не удалось привязать. Отсканируйте код ещё раз."
         case .pl: "Nie udało się połączyć. Zeskanuj kod ponownie."
@@ -273,9 +348,8 @@ public extension AppText {
         case .fr: "Association impossible. Scannez à nouveau le code."
         }
     }
-    /// onboarding.linkTitle: Link Your Computer
-    var onboarding_linkTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_linkTitle: String {
+        switch self {
         case .en: "Link Your Computer"
         case .ru: "Привяжите компьютер"
         case .pl: "Połącz komputer"
@@ -291,9 +365,8 @@ public extension AppText {
         case .fr: "Associer votre ordinateur"
         }
     }
-    /// onboarding.linking: Linking…
-    var onboarding_linking: String {
-        switch languageCode {
+    @inline(never) var onboarding_linking: String {
+        switch self {
         case .en: "Linking…"
         case .ru: "Привязываем…"
         case .pl: "Łączenie…"
@@ -309,9 +382,8 @@ public extension AppText {
         case .fr: "Association…"
         }
     }
-    /// onboarding.logoutConfirmBody: You will go back to Create account. Nothing on your computer changes.
-    var onboarding_logoutConfirmBody: String {
-        switch languageCode {
+    @inline(never) var onboarding_logoutConfirmBody: String {
+        switch self {
         case .en: "You will go back to Create account. Nothing on your computer changes."
         case .ru: "Вы вернётесь к созданию аккаунта. На компьютере ничего не изменится."
         case .pl: "Wrócisz do ekranu „Utwórz konto”. Na komputerze nic się nie zmieni."
@@ -327,9 +399,8 @@ public extension AppText {
         case .fr: "Vous reviendrez à l’écran Créer un compte. Rien ne change sur votre ordinateur."
         }
     }
-    /// onboarding.logoutConfirmTitle: Log out and start over?
-    var onboarding_logoutConfirmTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_logoutConfirmTitle: String {
+        switch self {
         case .en: "Log out and start over?"
         case .ru: "Выйти и начать заново?"
         case .pl: "Wylogować się i zacząć od nowa?"
@@ -345,9 +416,8 @@ public extension AppText {
         case .fr: "Se déconnecter et recommencer ?"
         }
     }
-    /// onboarding.logoutFooter: This account has nothing in it yet, so nothing is lost.
-    var onboarding_logoutFooter: String {
-        switch languageCode {
+    @inline(never) var onboarding_logoutFooter: String {
+        switch self {
         case .en: "This account has nothing in it yet, so nothing is lost."
         case .ru: "В этом аккаунте пока ничего нет, поэтому ничего не потеряется."
         case .pl: "To konto jest jeszcze puste, więc nic nie zostanie utracone."
@@ -363,9 +433,8 @@ public extension AppText {
         case .fr: "Ce compte est encore vide : rien ne sera perdu."
         }
     }
-    /// onboarding.logoutStartOver: Log out and start over
-    var onboarding_logoutStartOver: String {
-        switch languageCode {
+    @inline(never) var onboarding_logoutStartOver: String {
+        switch self {
         case .en: "Log out and start over"
         case .ru: "Выйти и начать заново"
         case .pl: "Wyloguj się i zacznij od nowa"
@@ -381,9 +450,8 @@ public extension AppText {
         case .fr: "Se déconnecter et recommencer"
         }
     }
-    /// onboarding.offlineOpenBody: Open Happy Desktop, or run happy in a terminal. This screen updates as soon as it connects.
-    var onboarding_offlineOpenBody: String {
-        switch languageCode {
+    @inline(never) var onboarding_offlineOpenBody: String {
+        switch self {
         case .en: "Open Happy Desktop, or run happy in a terminal. This screen updates as soon as it connects."
         case .ru: "Откройте Happy Desktop или выполните happy в терминале. Экран обновится, как только компьютер подключится."
         case .pl: "Otwórz Happy Desktop albo uruchom happy w terminalu. Ten ekran zaktualizuje się, gdy tylko komputer się połączy."
@@ -399,9 +467,8 @@ public extension AppText {
         case .fr: "Ouvrez Happy Desktop ou exécutez happy dans un terminal. Cet écran se met à jour dès la connexion."
         }
     }
-    /// onboarding.offlineOpenStep: Open Happy on your computer
-    var onboarding_offlineOpenStep: String {
-        switch languageCode {
+    @inline(never) var onboarding_offlineOpenStep: String {
+        switch self {
         case .en: "Open Happy on your computer"
         case .ru: "Откройте Happy на компьютере"
         case .pl: "Otwórz Happy na komputerze"
@@ -417,9 +484,8 @@ public extension AppText {
         case .fr: "Ouvrez Happy sur votre ordinateur"
         }
     }
-    /// onboarding.offlineTitleMany: Your computers are offline
-    var onboarding_offlineTitleMany: String {
-        switch languageCode {
+    @inline(never) var onboarding_offlineTitleMany: String {
+        switch self {
         case .en: "Your computers are offline"
         case .ru: "Ваши компьютеры не в сети"
         case .pl: "Twoje komputery są offline"
@@ -435,9 +501,8 @@ public extension AppText {
         case .fr: "Vos ordinateurs sont hors ligne"
         }
     }
-    /// onboarding.offlineTroubleshoot: Troubleshoot
-    var onboarding_offlineTroubleshoot: String {
-        switch languageCode {
+    @inline(never) var onboarding_offlineTroubleshoot: String {
+        switch self {
         case .en: "Troubleshoot"
         case .ru: "Устранение неполадок"
         case .pl: "Rozwiązywanie problemów"
@@ -453,9 +518,8 @@ public extension AppText {
         case .fr: "Dépannage"
         }
     }
-    /// onboarding.openBody: It’s the last step of setup on your computer. A QR code appears there.
-    var onboarding_openBody: String {
-        switch languageCode {
+    @inline(never) var onboarding_openBody: String {
+        switch self {
         case .en: "It’s the last step of setup on your computer. A QR code appears there."
         case .ru: "Это последний шаг настройки на компьютере. Там появится QR-код."
         case .pl: "To ostatni krok konfiguracji na komputerze. Pojawi się tam kod QR."
@@ -471,9 +535,8 @@ public extension AppText {
         case .fr: "C’est la dernière étape de la configuration sur votre ordinateur. Un code QR s’y affiche."
         }
     }
-    /// onboarding.openStep: Open Happy and choose Link Mobile App
-    var onboarding_openStep: String {
-        switch languageCode {
+    @inline(never) var onboarding_openStep: String {
+        switch self {
         case .en: "Open Happy and choose Link Mobile App"
         case .ru: "Откройте Happy и выберите Link Mobile App"
         case .pl: "Otwórz Happy i wybierz „Link Mobile App”"
@@ -489,9 +552,8 @@ public extension AppText {
         case .fr: "Ouvrez Happy et choisissez Link Mobile App"
         }
     }
-    /// onboarding.pasteLink: Can’t scan QR code? Paste link instead
-    var onboarding_pasteLink: String {
-        switch languageCode {
+    @inline(never) var onboarding_pasteLink: String {
+        switch self {
         case .en: "Can’t scan QR code? Paste link instead"
         case .ru: "Не получается отсканировать? Вставьте ссылку"
         case .pl: "Nie możesz zeskanować kodu QR? Wklej link"
@@ -507,9 +569,8 @@ public extension AppText {
         case .fr: "Impossible de scanner le code QR ? Collez plutôt le lien"
         }
     }
-    /// onboarding.pasteLinkConfirm: Link
-    var onboarding_pasteLinkConfirm: String {
-        switch languageCode {
+    @inline(never) var onboarding_pasteLinkConfirm: String {
+        switch self {
         case .en: "Link"
         case .ru: "Привязать"
         case .pl: "Połącz"
@@ -525,9 +586,8 @@ public extension AppText {
         case .fr: "Associer"
         }
     }
-    /// onboarding.pasteLinkMessage: On your computer, choose Copy auth link, then paste it here.
-    var onboarding_pasteLinkMessage: String {
-        switch languageCode {
+    @inline(never) var onboarding_pasteLinkMessage: String {
+        switch self {
         case .en: "On your computer, choose Copy auth link, then paste it here."
         case .ru: "На компьютере выберите Copy auth link и вставьте ссылку сюда."
         case .pl: "Na komputerze wybierz „Copy auth link”, a potem wklej link tutaj."
@@ -543,9 +603,8 @@ public extension AppText {
         case .fr: "Sur votre ordinateur, choisissez Copy auth link, puis collez-le ici."
         }
     }
-    /// onboarding.pasteLinkTitle: Paste link
-    var onboarding_pasteLinkTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_pasteLinkTitle: String {
+        switch self {
         case .en: "Paste link"
         case .ru: "Вставить ссылку"
         case .pl: "Wklej link"
@@ -561,9 +620,8 @@ public extension AppText {
         case .fr: "Coller le lien"
         }
     }
-    /// onboarding.propEncrypted: End-to-end encrypted
-    var onboarding_propEncrypted: String {
-        switch languageCode {
+    @inline(never) var onboarding_propEncrypted: String {
+        switch self {
         case .en: "End-to-end encrypted"
         case .ru: "Сквозное шифрование"
         case .pl: "Szyfrowanie end-to-end"
@@ -579,9 +637,8 @@ public extension AppText {
         case .fr: "Chiffré de bout en bout"
         }
     }
-    /// onboarding.propNoPassword: No email, no password
-    var onboarding_propNoPassword: String {
-        switch languageCode {
+    @inline(never) var onboarding_propNoPassword: String {
+        switch self {
         case .en: "No email, no password"
         case .ru: "Без почты и пароля"
         case .pl: "Bez e-maila i hasła"
@@ -597,9 +654,8 @@ public extension AppText {
         case .fr: "Ni e-mail, ni mot de passe"
         }
     }
-    /// onboarding.propOpenSource: Open source, MIT license
-    var onboarding_propOpenSource: String {
-        switch languageCode {
+    @inline(never) var onboarding_propOpenSource: String {
+        switch self {
         case .en: "Open source, MIT license"
         case .ru: "Открытый код, лицензия MIT"
         case .pl: "Open source, licencja MIT"
@@ -615,9 +671,8 @@ public extension AppText {
         case .fr: "Open source, licence MIT"
         }
     }
-    /// onboarding.restoreButton: Restore
-    var onboarding_restoreButton: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreButton: String {
+        switch self {
         case .en: "Restore"
         case .ru: "Восстановить"
         case .pl: "Przywróć"
@@ -633,9 +688,8 @@ public extension AppText {
         case .fr: "Restaurer"
         }
     }
-    /// onboarding.restoreExisting: Restore existing account
-    var onboarding_restoreExisting: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreExisting: String {
+        switch self {
         case .en: "Restore existing account"
         case .ru: "Восстановить аккаунт"
         case .pl: "Przywróć istniejące konto"
@@ -651,9 +705,8 @@ public extension AppText {
         case .fr: "Restaurer un compte existant"
         }
     }
-    /// onboarding.restoreScan: Scan this code with your other phone.
-    var onboarding_restoreScan: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreScan: String {
+        switch self {
         case .en: "Scan this code with your other phone."
         case .ru: "Отсканируйте этот код другим телефоном."
         case .pl: "Zeskanuj ten kod drugim telefonem."
@@ -669,9 +722,8 @@ public extension AppText {
         case .fr: "Scannez ce code avec votre autre téléphone."
         }
     }
-    /// onboarding.restoreScanPath: Happy › Settings › Account › Link New Device
-    var onboarding_restoreScanPath: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreScanPath: String {
+        switch self {
         case .en: "Happy › Settings › Account › Link New Device"
         case .ru: "Happy › Настройки › Аккаунт › Привязать новое устройство"
         case .pl: "Happy › Ustawienia › Konto › Połącz nowe urządzenie"
@@ -687,9 +739,8 @@ public extension AppText {
         case .fr: "Happy › Paramètres › Compte › Associer un appareil"
         }
     }
-    /// onboarding.restoreTitle: Restore Account
-    var onboarding_restoreTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreTitle: String {
+        switch self {
         case .en: "Restore Account"
         case .ru: "Восстановление аккаунта"
         case .pl: "Przywróć konto"
@@ -705,9 +756,8 @@ public extension AppText {
         case .fr: "Restaurer le compte"
         }
     }
-    /// onboarding.restoreUseKey: Use a secret key instead
-    var onboarding_restoreUseKey: String {
-        switch languageCode {
+    @inline(never) var onboarding_restoreUseKey: String {
+        switch self {
         case .en: "Use a secret key instead"
         case .ru: "Использовать секретный ключ"
         case .pl: "Użyj klucza tajnego"
@@ -723,9 +773,8 @@ public extension AppText {
         case .fr: "Utiliser plutôt une clé secrète"
         }
     }
-    /// onboarding.scanButton: Scan QR code
-    var onboarding_scanButton: String {
-        switch languageCode {
+    @inline(never) var onboarding_scanButton: String {
+        switch self {
         case .en: "Scan QR code"
         case .ru: "Сканировать QR-код"
         case .pl: "Skanuj kod QR"
@@ -741,9 +790,8 @@ public extension AppText {
         case .fr: "Scanner le code QR"
         }
     }
-    /// onboarding.scanStep: Scan the QR code
-    var onboarding_scanStep: String {
-        switch languageCode {
+    @inline(never) var onboarding_scanStep: String {
+        switch self {
         case .en: "Scan the QR code"
         case .ru: "Отсканируйте QR-код"
         case .pl: "Zeskanuj kod QR"
@@ -759,9 +807,8 @@ public extension AppText {
         case .fr: "Scannez le code QR"
         }
     }
-    /// onboarding.secretKeyBody: Paste your secret key. It is in Happy › Settings › Account on your other device.
-    var onboarding_secretKeyBody: String {
-        switch languageCode {
+    @inline(never) var onboarding_secretKeyBody: String {
+        switch self {
         case .en: "Paste your secret key. It is in Happy › Settings › Account on your other device."
         case .ru: "Вставьте секретный ключ. Он есть в Happy › Настройки › Аккаунт на другом устройстве."
         case .pl: "Wklej swój klucz tajny. Znajdziesz go w Happy › Ustawienia › Konto na drugim urządzeniu."
@@ -777,9 +824,8 @@ public extension AppText {
         case .fr: "Collez votre clé secrète. Elle se trouve dans Happy › Paramètres › Compte sur votre autre appareil."
         }
     }
-    /// onboarding.secretKeyTitle: Secret Key
-    var onboarding_secretKeyTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_secretKeyTitle: String {
+        switch self {
         case .en: "Secret Key"
         case .ru: "Секретный ключ"
         case .pl: "Klucz tajny"
@@ -795,9 +841,8 @@ public extension AppText {
         case .fr: "Clé secrète"
         }
     }
-    /// onboarding.settingsServer: Server
-    var onboarding_settingsServer: String {
-        switch languageCode {
+    @inline(never) var onboarding_settingsServer: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -813,9 +858,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// onboarding.settingsServerDefault: Default
-    var onboarding_settingsServerDefault: String {
-        switch languageCode {
+    @inline(never) var onboarding_settingsServerDefault: String {
+        switch self {
         case .en: "Default"
         case .ru: "По умолчанию"
         case .pl: "Domyślny"
@@ -831,9 +875,8 @@ public extension AppText {
         case .fr: "Par défaut"
         }
     }
-    /// onboarding.settingsTitle: Settings
-    var onboarding_settingsTitle: String {
-        switch languageCode {
+    @inline(never) var onboarding_settingsTitle: String {
+        switch self {
         case .en: "Settings"
         case .ru: "Настройки"
         case .pl: "Ustawienia"
@@ -849,9 +892,8 @@ public extension AppText {
         case .fr: "Paramètres"
         }
     }
-    /// onboarding.terminalComment: # Prefer the terminal?
-    var onboarding_terminalComment: String {
-        switch languageCode {
+    @inline(never) var onboarding_terminalComment: String {
+        switch self {
         case .en: "# Prefer the terminal?"
         case .ru: "# Предпочитаете терминал?"
         case .pl: "# Wolisz terminal?"
@@ -867,9 +909,8 @@ public extension AppText {
         case .fr: "# Vous préférez le terminal ?"
         }
     }
-    /// onboarding.terminalInstall: npm install -g happy
-    var onboarding_terminalInstall: String {
-        switch languageCode {
+    @inline(never) var onboarding_terminalInstall: String {
+        switch self {
         case .en: "npm install -g happy"
         case .ru: "npm install -g happy"
         case .pl: "npm install -g happy"
@@ -885,9 +926,8 @@ public extension AppText {
         case .fr: "npm install -g happy"
         }
     }
-    /// onboarding.terminalRun: happy
-    var onboarding_terminalRun: String {
-        switch languageCode {
+    @inline(never) var onboarding_terminalRun: String {
+        switch self {
         case .en: "happy"
         case .ru: "happy"
         case .pl: "happy"
@@ -903,10 +943,8 @@ public extension AppText {
         case .fr: "happy"
         }
     }
-    /// native.offer.restore: Restore Purchases
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
-    var native_offer_restore: String {
-        switch languageCode {
+    @inline(never) var native_offer_restore: String {
+        switch self {
         case .en: "Restore Purchases"
         case .ru: "Восстановить покупки"
         case .pl: "Przywróć zakupy"
@@ -922,10 +960,8 @@ public extension AppText {
         case .fr: "Restaurer les achats"
         }
     }
-    /// native.offer.manage: Manage Subscriptions
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
-    var native_offer_manage: String {
-        switch languageCode {
+    @inline(never) var native_offer_manage: String {
+        switch self {
         case .en: "Manage Subscriptions"
         case .ru: "Управление подписками"
         case .pl: "Zarządzaj subskrypcjami"
@@ -941,10 +977,8 @@ public extension AppText {
         case .fr: "Gérer les abonnements"
         }
     }
-    /// native.offer.subscribed: Subscribed
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
-    var native_offer_subscribed: String {
-        switch languageCode {
+    @inline(never) var native_offer_subscribed: String {
+        switch self {
         case .en: "Subscribed"
         case .ru: "Подписка оформлена"
         case .pl: "Subskrypcja aktywna"
@@ -960,10 +994,8 @@ public extension AppText {
         case .fr: "Abonnement actif"
         }
     }
-    /// native.offer.includedVoice: Voice included
-    /// - Note: The offer sheets' and Settings' Subscribe and Restore (`Offers`). New with the native apps: happy-app's are inside RevenueCat's hosted paywall, so nothing here
-    var native_offer_includedVoice: String {
-        switch languageCode {
+    @inline(never) var native_offer_includedVoice: String {
+        switch self {
         case .en: "Voice included"
         case .ru: "Голосовые звонки включены"
         case .pl: "Rozmowy głosowe w pakiecie"
@@ -979,10 +1011,8 @@ public extension AppText {
         case .fr: "Voix incluse"
         }
     }
-    /// native.offer.unconfirmedNote: Your purchase is being confirmed. Voice hours come once it is.
-    /// - Note: so nothing here is in en.ts.
-    var native_offer_unconfirmedNote: String {
-        switch languageCode {
+    @inline(never) var native_offer_unconfirmedNote: String {
+        switch self {
         case .en: "Your purchase is being confirmed. Voice hours come once it is."
         case .ru: "Покупка проходит проверку. После подтверждения вам станет доступно время для голосовых звонков."
         case .pl: "Trwa potwierdzanie zakupu. Po potwierdzeniu otrzymasz czas na rozmowy głosowe."
@@ -998,9 +1028,8 @@ public extension AppText {
         case .fr: "Votre achat est en cours de confirmation. Les heures de voix seront ajoutées dès qu’il le sera."
         }
     }
-    /// native.offer.pendingTitle: Purchase pending
-    var native_offer_pendingTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_pendingTitle: String {
+        switch self {
         case .en: "Purchase pending"
         case .ru: "Покупка ожидает одобрения"
         case .pl: "Zakup czeka na zatwierdzenie"
@@ -1016,9 +1045,8 @@ public extension AppText {
         case .fr: "Achat en attente"
         }
     }
-    /// native.offer.pendingMessage: It needs approval first. Once it’s approved, your subscription starts on its own.
-    var native_offer_pendingMessage: String {
-        switch languageCode {
+    @inline(never) var native_offer_pendingMessage: String {
+        switch self {
         case .en: "It needs approval first. Once it’s approved, your subscription starts on its own."
         case .ru: "После одобрения покупки подписка начнёт действовать автоматически."
         case .pl: "Gdy zakup zostanie zatwierdzony, subskrypcja rozpocznie się automatycznie."
@@ -1034,9 +1062,8 @@ public extension AppText {
         case .fr: "Il doit d’abord être approuvé. Une fois approuvé, votre abonnement démarre automatiquement."
         }
     }
-    /// native.offer.failedTitle: Purchase failed
-    var native_offer_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_failedTitle: String {
+        switch self {
         case .en: "Purchase failed"
         case .ru: "Покупка не удалась"
         case .pl: "Zakup nie powiódł się"
@@ -1052,9 +1079,8 @@ public extension AppText {
         case .fr: "Échec de l’achat"
         }
     }
-    /// native.offer.failedMessage: The App Store couldn’t complete it. Please try again.
-    var native_offer_failedMessage: String {
-        switch languageCode {
+    @inline(never) var native_offer_failedMessage: String {
+        switch self {
         case .en: "The App Store couldn’t complete it. Please try again."
         case .ru: "App Store не смог её завершить. Попробуйте ещё раз."
         case .pl: "App Store nie mógł go zrealizować. Spróbuj ponownie."
@@ -1070,9 +1096,8 @@ public extension AppText {
         case .fr: "L’App Store n’a pas pu le finaliser. Veuillez réessayer."
         }
     }
-    /// native.offer.unconfirmedTitle: Purchase received
-    var native_offer_unconfirmedTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_unconfirmedTitle: String {
+        switch self {
         case .en: "Purchase received"
         case .ru: "Покупка получена"
         case .pl: "Zakup otrzymano"
@@ -1088,9 +1113,8 @@ public extension AppText {
         case .fr: "Achat reçu"
         }
     }
-    /// native.offer.unconfirmedMessage: We couldn’t confirm your purchase yet. We’ll check again the next time you open Happy.
-    var native_offer_unconfirmedMessage: String {
-        switch languageCode {
+    @inline(never) var native_offer_unconfirmedMessage: String {
+        switch self {
         case .en: "We couldn’t confirm your purchase yet. We’ll check again the next time you open Happy."
         case .ru: "Мы получили сведения о покупке, но пока не смогли её подтвердить. Когда вы в следующий раз откроете Happy, мы снова проверим статус покупки."
         case .pl: "Otrzymaliśmy informację o zakupie, ale nie udało się go jeszcze potwierdzić. Sprawdzimy jego status ponownie, gdy następnym razem otworzysz Happy."
@@ -1106,9 +1130,8 @@ public extension AppText {
         case .fr: "Nous avons reçu votre achat, mais nous n’avons pas encore pu le confirmer. Nous le vérifierons à nouveau à la prochaine ouverture de Happy."
         }
     }
-    /// native.offer.restoredTitle: Purchases restored
-    var native_offer_restoredTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_restoredTitle: String {
+        switch self {
         case .en: "Purchases restored"
         case .ru: "Покупки восстановлены"
         case .pl: "Zakupy przywrócone"
@@ -1124,9 +1147,8 @@ public extension AppText {
         case .fr: "Achats restaurés"
         }
     }
-    /// native.offer.nothingTitle: Nothing to restore
-    var native_offer_nothingTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_nothingTitle: String {
+        switch self {
         case .en: "Nothing to restore"
         case .ru: "Нечего восстанавливать"
         case .pl: "Nic do przywrócenia"
@@ -1142,9 +1164,8 @@ public extension AppText {
         case .fr: "Rien à restaurer"
         }
     }
-    /// native.offer.nothingMessage: No subscription was found for this Apple Account.
-    var native_offer_nothingMessage: String {
-        switch languageCode {
+    @inline(never) var native_offer_nothingMessage: String {
+        switch self {
         case .en: "No subscription was found for this Apple Account."
         case .ru: "Для этой учётной записи Apple не найдено ни одной подписки."
         case .pl: "Nie znaleziono subskrypcji dla tego konta Apple."
@@ -1160,9 +1181,8 @@ public extension AppText {
         case .fr: "Aucun abonnement n’a été trouvé pour ce compte Apple."
         }
     }
-    /// native.offer.restoreFailedTitle: Couldn’t restore purchases
-    var native_offer_restoreFailedTitle: String {
-        switch languageCode {
+    @inline(never) var native_offer_restoreFailedTitle: String {
+        switch self {
         case .en: "Couldn’t restore purchases"
         case .ru: "Не удалось восстановить покупки"
         case .pl: "Nie udało się przywrócić zakupów"
@@ -1178,9 +1198,8 @@ public extension AppText {
         case .fr: "Impossible de restaurer les achats"
         }
     }
-    /// native.offer.restoreFailedMessage: Please try again later.
-    var native_offer_restoreFailedMessage: String {
-        switch languageCode {
+    @inline(never) var native_offer_restoreFailedMessage: String {
+        switch self {
         case .en: "Please try again later."
         case .ru: "Повторите попытку позже."
         case .pl: "Spróbuj ponownie później."
@@ -1196,9 +1215,8 @@ public extension AppText {
         case .fr: "Veuillez réessayer plus tard."
         }
     }
-    /// native.onboardingScanSwitch.confirm: Switch
-    var native_onboardingScanSwitch_confirm: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_confirm: String {
+        switch self {
         case .en: "Switch"
         case .ru: "Переключить"
         case .pl: "Przełącz"
@@ -1214,9 +1232,8 @@ public extension AppText {
         case .fr: "Changer"
         }
     }
-    /// native.onboardingScanSwitch.prompt.local: Switch to Self Hosted?
-    var native_onboardingScanSwitch_prompt_local: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_local: String {
+        switch self {
         case .en: "Switch to Self Hosted?"
         case .ru: "Переключиться на собственный сервер?"
         case .pl: "Przełączyć na własny hosting?"
@@ -1232,9 +1249,8 @@ public extension AppText {
         case .fr: "Passer à l’auto-hébergement ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.local_2: This code pairs your phone directly with your computer.
-    var native_onboardingScanSwitch_prompt_local_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_local_2: String {
+        switch self {
         case .en: "This code pairs your phone directly with your computer."
         case .ru: "Этот код напрямую связывает ваш телефон с вашим компьютером."
         case .pl: "Ten kod łączy telefon bezpośrednio z komputerem."
@@ -1250,9 +1266,8 @@ public extension AppText {
         case .fr: "Ce code associe votre téléphone directement à votre ordinateur."
         }
     }
-    /// native.onboardingScanSwitch.prompt.cloud: Switch to Happy Cloud?
-    var native_onboardingScanSwitch_prompt_cloud: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_cloud: String {
+        switch self {
         case .en: "Switch to Happy Cloud?"
         case .ru: "Переключиться на Happy Cloud?"
         case .pl: "Przełączyć na Happy Cloud?"
@@ -1268,9 +1283,8 @@ public extension AppText {
         case .fr: "Passer à Happy Cloud ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.cloud_2: This link opens your Happy Cloud servers.
-    var native_onboardingScanSwitch_prompt_cloud_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_cloud_2: String {
+        switch self {
         case .en: "This link opens your Happy Cloud servers."
         case .ru: "Эта ссылка открывает ваши серверы Happy Cloud."
         case .pl: "Ten link otwiera Twoje serwery Happy Cloud."
@@ -1286,9 +1300,8 @@ public extension AppText {
         case .fr: "Ce lien ouvre vos serveurs Happy Cloud."
         }
     }
-    /// native.onboardingScanSwitch.prompt.phone: Switch to Happy Cloud?
-    var native_onboardingScanSwitch_prompt_phone: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_phone: String {
+        switch self {
         case .en: "Switch to Happy Cloud?"
         case .ru: "Переключиться на Happy Cloud?"
         case .pl: "Przełączyć na Happy Cloud?"
@@ -1304,9 +1317,8 @@ public extension AppText {
         case .fr: "Passer à Happy Cloud ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.phone_2: This code signs this phone in to Happy Cloud. You’ll confirm on your computer.
-    var native_onboardingScanSwitch_prompt_phone_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_phone_2: String {
+        switch self {
         case .en: "This code signs this phone in to Happy Cloud. You’ll confirm on your computer."
         case .ru: "Этот код выполняет вход на этом телефоне в Happy Cloud. Подтвердить нужно будет на компьютере."
         case .pl: "Ten kod loguje ten telefon do Happy Cloud. Potwierdzisz na komputerze."
@@ -1322,9 +1334,8 @@ public extension AppText {
         case .fr: "Ce code connecte ce téléphone à Happy Cloud. Vous confirmerez sur votre ordinateur."
         }
     }
-    /// native.onboardingScanSwitch.prompt.computer: Switch to computer sign-in?
-    var native_onboardingScanSwitch_prompt_computer: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_computer: String {
+        switch self {
         case .en: "Switch to computer sign-in?"
         case .ru: "Переключиться на вход на компьютере?"
         case .pl: "Przełączyć na logowanie komputera?"
@@ -1340,9 +1351,8 @@ public extension AppText {
         case .fr: "Passer à la connexion de l’ordinateur ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.computer_2: This code asks you to sign your computer in to a Happy Cloud server open on this phone.
-    var native_onboardingScanSwitch_prompt_computer_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_computer_2: String {
+        switch self {
         case .en: "This code asks you to sign your computer in to a Happy Cloud server open on this phone."
         case .ru: "Этот код предлагает войти на компьютере на сервер Happy Cloud, открытый на этом телефоне."
         case .pl: "Ten kod prosi o zalogowanie Twojego komputera na serwerze Happy Cloud otwartym na tym telefonie."
@@ -1358,9 +1368,8 @@ public extension AppText {
         case .fr: "Ce code vous invite à connecter votre ordinateur à un serveur Happy Cloud ouvert sur ce téléphone."
         }
     }
-    /// native.onboardingScanSwitch.prompt.invite: Switch to a Happy Cloud invite?
-    var native_onboardingScanSwitch_prompt_invite: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_invite: String {
+        switch self {
         case .en: "Switch to a Happy Cloud invite?"
         case .ru: "Переключиться на приглашение Happy Cloud?"
         case .pl: "Przełączyć na zaproszenie do Happy Cloud?"
@@ -1376,9 +1385,8 @@ public extension AppText {
         case .fr: "Passer à une invitation Happy Cloud ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.invite_2: This code opens an invitation to join a Happy Cloud server.
-    var native_onboardingScanSwitch_prompt_invite_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_invite_2: String {
+        switch self {
         case .en: "This code opens an invitation to join a Happy Cloud server."
         case .ru: "Этот код открывает приглашение на сервер Happy Cloud."
         case .pl: "Ten kod otwiera zaproszenie do dołączenia do serwera Happy Cloud."
@@ -1394,9 +1402,8 @@ public extension AppText {
         case .fr: "Ce code ouvre une invitation à rejoindre un serveur Happy Cloud."
         }
     }
-    /// native.onboardingScanSwitch.prompt.team: Switch to a team server?
-    var native_onboardingScanSwitch_prompt_team: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_team: String {
+        switch self {
         case .en: "Switch to a team server?"
         case .ru: "Переключиться на командный сервер?"
         case .pl: "Przełączyć na serwer zespołu?"
@@ -1412,9 +1419,8 @@ public extension AppText {
         case .fr: "Passer à un serveur d’équipe ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.team_2: This code opens a team server or asks you to sign in to it.
-    var native_onboardingScanSwitch_prompt_team_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_team_2: String {
+        switch self {
         case .en: "This code opens a team server or asks you to sign in to it."
         case .ru: "Этот код открывает командный сервер или предлагает войти на него."
         case .pl: "Ten kod otwiera serwer zespołu albo prosi o zalogowanie się do niego."
@@ -1430,9 +1436,8 @@ public extension AppText {
         case .fr: "Ce code ouvre un serveur d’équipe ou vous invite à vous y connecter."
         }
     }
-    /// native.onboardingScanSwitch.prompt.newCLI: Switch to Happy CLI?
-    var native_onboardingScanSwitch_prompt_newCLI: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_newCLI: String {
+        switch self {
         case .en: "Switch to Happy CLI?"
         case .ru: "Переключиться на Happy CLI?"
         case .pl: "Przełączyć na Happy CLI?"
@@ -1448,9 +1453,8 @@ public extension AppText {
         case .fr: "Passer à Happy CLI ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.newCLI_2: This code creates a Happy CLI account and connects your computer to it.
-    var native_onboardingScanSwitch_prompt_newCLI_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_newCLI_2: String {
+        switch self {
         case .en: "This code creates a Happy CLI account and connects your computer to it."
         case .ru: "Этот код создаёт аккаунт Happy CLI и подключает к нему ваш компьютер."
         case .pl: "Ten kod tworzy konto Happy CLI i łączy z nim Twój komputer."
@@ -1466,9 +1470,8 @@ public extension AppText {
         case .fr: "Ce code crée un compte Happy CLI et y connecte votre ordinateur."
         }
     }
-    /// native.onboardingScanSwitch.prompt.connectCLI: Switch to Happy CLI?
-    var native_onboardingScanSwitch_prompt_connectCLI: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_connectCLI: String {
+        switch self {
         case .en: "Switch to Happy CLI?"
         case .ru: "Переключиться на Happy CLI?"
         case .pl: "Przełączyć na Happy CLI?"
@@ -1484,9 +1487,8 @@ public extension AppText {
         case .fr: "Passer à Happy CLI ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.connectCLI_2: This code connects your computer to your Happy CLI account.
-    var native_onboardingScanSwitch_prompt_connectCLI_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_connectCLI_2: String {
+        switch self {
         case .en: "This code connects your computer to your Happy CLI account."
         case .ru: "Этот код подключает ваш компьютер к вашему аккаунту Happy CLI."
         case .pl: "Ten kod łączy Twój komputer z kontem Happy CLI."
@@ -1502,9 +1504,8 @@ public extension AppText {
         case .fr: "Ce code connecte votre ordinateur à votre compte Happy CLI."
         }
     }
-    /// native.onboardingScanSwitch.prompt.device: Switch to linking a device?
-    var native_onboardingScanSwitch_prompt_device: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_device: String {
+        switch self {
         case .en: "Switch to linking a device?"
         case .ru: "Переключиться на привязку устройства?"
         case .pl: "Przełączyć na łączenie urządzenia?"
@@ -1520,9 +1521,8 @@ public extension AppText {
         case .fr: "Passer à l’association d’un appareil ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.device_2: This code gives another device access to your Happy CLI account.
-    var native_onboardingScanSwitch_prompt_device_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_device_2: String {
+        switch self {
         case .en: "This code gives another device access to your Happy CLI account."
         case .ru: "Этот код даёт другому устройству доступ к вашему аккаунту Happy CLI."
         case .pl: "Ten kod daje innemu urządzeniu dostęp do Twojego konta Happy CLI."
@@ -1538,9 +1538,8 @@ public extension AppText {
         case .fr: "Ce code donne à un autre appareil l’accès à votre compte Happy CLI."
         }
     }
-    /// native.onboardingScanSwitch.prompt.sharedLink: Switch to a Happy link?
-    var native_onboardingScanSwitch_prompt_sharedLink: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_sharedLink: String {
+        switch self {
         case .en: "Switch to a Happy link?"
         case .ru: "Переключиться на ссылку Happy?"
         case .pl: "Przełączyć na link Happy?"
@@ -1556,9 +1555,8 @@ public extension AppText {
         case .fr: "Passer à un lien Happy ?"
         }
     }
-    /// native.onboardingScanSwitch.prompt.sharedLink_2: This code opens shared content on a Happy server.
-    var native_onboardingScanSwitch_prompt_sharedLink_2: String {
-        switch languageCode {
+    @inline(never) var native_onboardingScanSwitch_prompt_sharedLink_2: String {
+        switch self {
         case .en: "This code opens shared content on a Happy server."
         case .ru: "Этот код открывает общий контент на сервере Happy."
         case .pl: "Ten kod otwiera udostępnioną zawartość na serwerze Happy."

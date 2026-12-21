@@ -2,10 +2,93 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// native.backupRestore.title: Backup & Restore
-    var native_backupRestore_title: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var native_backupRestore_title: String { languageCode.native_backupRestore_title }
+    var native_backupRestore_showKey: String { languageCode.native_backupRestore_showKey }
+    var native_backupRestore_hideKey: String { languageCode.native_backupRestore_hideKey }
+    var native_backupRestore_copyKey: String { languageCode.native_backupRestore_copyKey }
+    var native_backupRestore_linkFooter: String { languageCode.native_backupRestore_linkFooter }
+    var native_backupRestore_madeForComputer: String { languageCode.native_backupRestore_madeForComputer }
+    var native_backupRestore_copyID: String { languageCode.native_backupRestore_copyID }
+    var native_backupRestore_username: String { languageCode.native_backupRestore_username }
+    var native_backupRestore_server: String { languageCode.native_backupRestore_server }
+    var native_billing_loading: String { languageCode.native_billing_loading }
+    var native_billing_loadFailed: String { languageCode.native_billing_loadFailed }
+    var native_billing_stale: String { languageCode.native_billing_stale }
+    var native_billing_refused: String { languageCode.native_billing_refused }
+    var native_billing_credit: String { languageCode.native_billing_credit }
+    var native_billing_balance: String { languageCode.native_billing_balance }
+    var native_billing_noCredit: String { languageCode.native_billing_noCredit }
+    var native_billing_cap: String { languageCode.native_billing_cap }
+    var native_billing_capRow: String { languageCode.native_billing_capRow }
+    var native_billing_noCap: String { languageCode.native_billing_noCap }
+    var native_billing_activity: String { languageCode.native_billing_activity }
+    var native_billing_nothingYet: String { languageCode.native_billing_nothingYet }
+    var native_billing_showOlder: String { languageCode.native_billing_showOlder }
+    var native_billing_topUp: String { languageCode.native_billing_topUp }
+    var native_billing_charge: String { languageCode.native_billing_charge }
+    var native_billing_refund: String { languageCode.native_billing_refund }
+    var native_billing_adjustment: String { languageCode.native_billing_adjustment }
+    var native_billing_entry: String { languageCode.native_billing_entry }
+    var native_billing_operatorName: String { languageCode.native_billing_operatorName }
+    var native_billing_anAgent: String { languageCode.native_billing_anAgent }
+    var native_billing_aMember: String { languageCode.native_billing_aMember }
+    var native_billing_failed: String { languageCode.native_billing_failed }
+    var native_bots_editTitle: String { languageCode.native_bots_editTitle }
+    var native_bots_editRow: String { languageCode.native_bots_editRow }
+    var native_bots_name: String { languageCode.native_bots_name }
+    var native_bots_instructions: String { languageCode.native_bots_instructions }
+    var native_bots_instructionsPlaceholder: String { languageCode.native_bots_instructionsPlaceholder }
+    var native_bots_changePhoto: String { languageCode.native_bots_changePhoto }
+    var native_bots_choosePhoto: String { languageCode.native_bots_choosePhoto }
+    var native_bots_removePhoto: String { languageCode.native_bots_removePhoto }
+    var native_bots_renameAbout: String { languageCode.native_bots_renameAbout }
+    var native_bots_save: String { languageCode.native_bots_save }
+    var native_bots_tryAgain: String { languageCode.native_bots_tryAgain }
+    var native_bots_about: String { languageCode.native_bots_about }
+    var native_bots_loadFailed: String { languageCode.native_bots_loadFailed }
+    var native_bots_saveFailed: String { languageCode.native_bots_saveFailed }
+    var native_bots_notAllowed: String { languageCode.native_bots_notAllowed }
+    var native_bots_changedElsewhere: String { languageCode.native_bots_changedElsewhere }
+    var native_bots_problem_nameMissing: String { languageCode.native_bots_problem_nameMissing }
+    var native_bots_discardTitle: String { languageCode.native_bots_discardTitle }
+    var native_bots_discard: String { languageCode.native_bots_discard }
+    var native_bots_keepEditing: String { languageCode.native_bots_keepEditing }
+    var native_browser_back: String { languageCode.native_browser_back }
+    var native_browser_forward: String { languageCode.native_browser_forward }
+    var native_browser_reload: String { languageCode.native_browser_reload }
+    var native_browser_stop: String { languageCode.native_browser_stop }
+    var native_browser_share: String { languageCode.native_browser_share }
+    var native_browser_shareLink: String { languageCode.native_browser_shareLink }
+    var native_browser_copyLink: String { languageCode.native_browser_copyLink }
+    var native_browser_openInSafari: String { languageCode.native_browser_openInSafari }
+    var native_browser_tryAgain: String { languageCode.native_browser_tryAgain }
+    var native_browser_cantOpenLink: String { languageCode.native_browser_cantOpenLink }
+    var native_browser_site: String { languageCode.native_browser_site }
+    var native_browser_failure: String { languageCode.native_browser_failure }
+    var native_browser_failure_2: String { languageCode.native_browser_failure_2 }
+    var native_browser_failure_5: String { languageCode.native_browser_failure_5 }
+    var native_browser_failure_6: String { languageCode.native_browser_failure_6 }
+    var native_browser_failure_7: String { languageCode.native_browser_failure_7 }
+    var native_browser_failure_8: String { languageCode.native_browser_failure_8 }
+    var native_browser_failure_9: String { languageCode.native_browser_failure_9 }
+    var native_browser_failure_10: String { languageCode.native_browser_failure_10 }
+    var native_browser_failure_11: String { languageCode.native_browser_failure_11 }
+    var native_browser_failure_13: String { languageCode.native_browser_failure_13 }
+    var native_browser_failure_15: String { languageCode.native_browser_failure_15 }
+    var native_browser_failure_17: String { languageCode.native_browser_failure_17 }
+    var native_browser_failure_21: String { languageCode.native_browser_failure_21 }
+    var native_browser_failure_22: String { languageCode.native_browser_failure_22 }
+    var native_browser_failure_23: String { languageCode.native_browser_failure_23 }
+    var native_browser_failure_25: String { languageCode.native_browser_failure_25 }
+    var native_browser_failure_26: String { languageCode.native_browser_failure_26 }
+    var native_browser_failure_27: String { languageCode.native_browser_failure_27 }
+    var native_browser_failure_29: String { languageCode.native_browser_failure_29 }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var native_backupRestore_title: String {
+        switch self {
         case .en: "Backup & Restore"
         case .ru: "Копирование и восстановление"
         case .pl: "Kopia zapasowa i przywracanie"
@@ -21,9 +104,8 @@ public extension AppText {
         case .fr: "Sauvegarde et restauration"
         }
     }
-    /// native.backupRestore.showKey: Show Secret Key
-    var native_backupRestore_showKey: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_showKey: String {
+        switch self {
         case .en: "Show Secret Key"
         case .ru: "Показать секретный ключ"
         case .pl: "Pokaż klucz tajny"
@@ -39,9 +121,8 @@ public extension AppText {
         case .fr: "Afficher la clé secrète"
         }
     }
-    /// native.backupRestore.hideKey: Hide Secret Key
-    var native_backupRestore_hideKey: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_hideKey: String {
+        switch self {
         case .en: "Hide Secret Key"
         case .ru: "Скрыть секретный ключ"
         case .pl: "Ukryj klucz tajny"
@@ -57,9 +138,8 @@ public extension AppText {
         case .fr: "Masquer la clé secrète"
         }
     }
-    /// native.backupRestore.copyKey: Copy Secret Key
-    var native_backupRestore_copyKey: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_copyKey: String {
+        switch self {
         case .en: "Copy Secret Key"
         case .ru: "Скопировать секретный ключ"
         case .pl: "Kopiuj klucz tajny"
@@ -75,9 +155,8 @@ public extension AppText {
         case .fr: "Copier la clé secrète"
         }
     }
-    /// native.backupRestore.linkFooter: Scan the code another phone shows under Restore to sign it in to this account.
-    var native_backupRestore_linkFooter: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_linkFooter: String {
+        switch self {
         case .en: "Scan the code another phone shows under Restore to sign it in to this account."
         case .ru: "Отсканируйте код, который другой телефон показывает в разделе «Восстановление», чтобы войти в эту учётную запись."
         case .pl: "Zeskanuj kod, który inny telefon pokazuje w sekcji Przywracanie, aby zalogować go na to konto."
@@ -93,9 +172,8 @@ public extension AppText {
         case .fr: "Pour connecter l’autre téléphone à ce compte, scannez le code qui s’y affiche sous « Restaurer »."
         }
     }
-    /// native.backupRestore.madeForComputer: This account was made for a computer and lives there, so it has no key to back up here.
-    var native_backupRestore_madeForComputer: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_madeForComputer: String {
+        switch self {
         case .en: "This account was made for a computer and lives there, so it has no key to back up here."
         case .ru: "Эта учётная запись создана для компьютера и хранится на нём, поэтому ключа для резервной копии здесь нет."
         case .pl: "To konto utworzono dla komputera i istnieje tylko tam, więc nie ma tu klucza do kopii zapasowej."
@@ -111,9 +189,8 @@ public extension AppText {
         case .fr: "Ce compte a été créé pour un ordinateur et y réside : il n’a donc aucune clé à sauvegarder ici."
         }
     }
-    /// native.backupRestore.copyID: Tap an ID to copy it.
-    var native_backupRestore_copyID: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_copyID: String {
+        switch self {
         case .en: "Tap an ID to copy it."
         case .ru: "Нажмите на идентификатор, чтобы скопировать его."
         case .pl: "Stuknij identyfikator, aby go skopiować."
@@ -129,9 +206,8 @@ public extension AppText {
         case .fr: "Touchez un identifiant pour le copier."
         }
     }
-    /// native.backupRestore.username: Username
-    var native_backupRestore_username: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_username: String {
+        switch self {
         case .en: "Username"
         case .ru: "Пользователь"
         case .pl: "Użytkownik"
@@ -147,9 +223,8 @@ public extension AppText {
         case .fr: "Nom d’utilisateur"
         }
     }
-    /// native.backupRestore.server: Server
-    var native_backupRestore_server: String {
-        switch languageCode {
+    @inline(never) var native_backupRestore_server: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -165,9 +240,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.billing.loading: Reading billing…
-    var native_billing_loading: String {
-        switch languageCode {
+    @inline(never) var native_billing_loading: String {
+        switch self {
         case .en: "Reading billing…"
         case .ru: "Загрузка данных об оплате…"
         case .pl: "Wczytywanie rozliczeń…"
@@ -183,9 +257,8 @@ public extension AppText {
         case .fr: "Lecture de la facturation…"
         }
     }
-    /// native.billing.loadFailed: Couldn’t read billing. Tap to retry.
-    var native_billing_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_billing_loadFailed: String {
+        switch self {
         case .en: "Couldn’t read billing. Tap to retry."
         case .ru: "Не удалось загрузить данные об оплате. Нажмите, чтобы повторить."
         case .pl: "Nie udało się wczytać rozliczeń. Stuknij, aby ponowić."
@@ -201,9 +274,8 @@ public extension AppText {
         case .fr: "Impossible de lire la facturation. Touchez pour réessayer."
         }
     }
-    /// native.billing.stale: Billing may be out of date.
-    var native_billing_stale: String {
-        switch languageCode {
+    @inline(never) var native_billing_stale: String {
+        switch self {
         case .en: "Billing may be out of date."
         case .ru: "Данные об оплате могли устареть."
         case .pl: "Rozliczenia mogą być nieaktualne."
@@ -219,9 +291,8 @@ public extension AppText {
         case .fr: "La facturation est peut-être obsolète."
         }
     }
-    /// native.billing.refused: You can’t see billing on this server.
-    var native_billing_refused: String {
-        switch languageCode {
+    @inline(never) var native_billing_refused: String {
+        switch self {
         case .en: "You can’t see billing on this server."
         case .ru: "Вы не можете просматривать оплату на этом сервере."
         case .pl: "Nie możesz zobaczyć rozliczeń na tym serwerze."
@@ -237,9 +308,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas voir la facturation sur ce serveur."
         }
     }
-    /// native.billing.credit: Credit
-    var native_billing_credit: String {
-        switch languageCode {
+    @inline(never) var native_billing_credit: String {
+        switch self {
         case .en: "Credit"
         case .ru: "Средства"
         case .pl: "Środki"
@@ -255,9 +325,8 @@ public extension AppText {
         case .fr: "Crédits"
         }
     }
-    /// native.billing.balance: Balance
-    var native_billing_balance: String {
-        switch languageCode {
+    @inline(never) var native_billing_balance: String {
+        switch self {
         case .en: "Balance"
         case .ru: "Баланс"
         case .pl: "Saldo"
@@ -273,9 +342,8 @@ public extension AppText {
         case .fr: "Solde"
         }
     }
-    /// native.billing.noCredit: No credit yet
-    var native_billing_noCredit: String {
-        switch languageCode {
+    @inline(never) var native_billing_noCredit: String {
+        switch self {
         case .en: "No credit yet"
         case .ru: "На балансе пока нет средств"
         case .pl: "Brak środków"
@@ -291,9 +359,8 @@ public extension AppText {
         case .fr: "Aucun crédit pour le moment"
         }
     }
-    /// native.billing.cap: Monthly spending cap
-    var native_billing_cap: String {
-        switch languageCode {
+    @inline(never) var native_billing_cap: String {
+        switch self {
         case .en: "Monthly spending cap"
         case .ru: "Ежемесячный лимит расходов"
         case .pl: "Miesięczny limit wydatków"
@@ -309,9 +376,8 @@ public extension AppText {
         case .fr: "Plafond de dépenses mensuel"
         }
     }
-    /// native.billing.capRow: Cap
-    var native_billing_capRow: String {
-        switch languageCode {
+    @inline(never) var native_billing_capRow: String {
+        switch self {
         case .en: "Cap"
         case .ru: "Лимит"
         case .pl: "Limit"
@@ -327,9 +393,8 @@ public extension AppText {
         case .fr: "Plafond"
         }
     }
-    /// native.billing.noCap: No cap
-    var native_billing_noCap: String {
-        switch languageCode {
+    @inline(never) var native_billing_noCap: String {
+        switch self {
         case .en: "No cap"
         case .ru: "Без лимита"
         case .pl: "Bez limitu"
@@ -345,9 +410,8 @@ public extension AppText {
         case .fr: "Aucun plafond"
         }
     }
-    /// native.billing.activity: Activity
-    var native_billing_activity: String {
-        switch languageCode {
+    @inline(never) var native_billing_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -363,9 +427,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.billing.nothingYet: Nothing yet
-    var native_billing_nothingYet: String {
-        switch languageCode {
+    @inline(never) var native_billing_nothingYet: String {
+        switch self {
         case .en: "Nothing yet"
         case .ru: "Пока ничего"
         case .pl: "Na razie nic"
@@ -381,9 +444,8 @@ public extension AppText {
         case .fr: "Rien pour le moment"
         }
     }
-    /// native.billing.showOlder: Show older
-    var native_billing_showOlder: String {
-        switch languageCode {
+    @inline(never) var native_billing_showOlder: String {
+        switch self {
         case .en: "Show older"
         case .ru: "Показать более ранние"
         case .pl: "Pokaż starsze"
@@ -399,9 +461,8 @@ public extension AppText {
         case .fr: "Afficher les plus anciennes"
         }
     }
-    /// native.billing.topUp: Top-up
-    var native_billing_topUp: String {
-        switch languageCode {
+    @inline(never) var native_billing_topUp: String {
+        switch self {
         case .en: "Top-up"
         case .ru: "Пополнение"
         case .pl: "Doładowanie"
@@ -417,9 +478,8 @@ public extension AppText {
         case .fr: "Recharge"
         }
     }
-    /// native.billing.charge: Agent work
-    var native_billing_charge: String {
-        switch languageCode {
+    @inline(never) var native_billing_charge: String {
+        switch self {
         case .en: "Agent work"
         case .ru: "Работа агента"
         case .pl: "Praca agenta"
@@ -435,9 +495,8 @@ public extension AppText {
         case .fr: "Travail des agents"
         }
     }
-    /// native.billing.refund: Refund
-    var native_billing_refund: String {
-        switch languageCode {
+    @inline(never) var native_billing_refund: String {
+        switch self {
         case .en: "Refund"
         case .ru: "Возврат"
         case .pl: "Zwrot"
@@ -453,9 +512,8 @@ public extension AppText {
         case .fr: "Remboursement"
         }
     }
-    /// native.billing.adjustment: Adjustment
-    var native_billing_adjustment: String {
-        switch languageCode {
+    @inline(never) var native_billing_adjustment: String {
+        switch self {
         case .en: "Adjustment"
         case .ru: "Корректировка"
         case .pl: "Korekta"
@@ -471,9 +529,8 @@ public extension AppText {
         case .fr: "Ajustement"
         }
     }
-    /// native.billing.entry: Ledger entry
-    var native_billing_entry: String {
-        switch languageCode {
+    @inline(never) var native_billing_entry: String {
+        switch self {
         case .en: "Ledger entry"
         case .ru: "Запись в журнале"
         case .pl: "Wpis księgowy"
@@ -489,9 +546,8 @@ public extension AppText {
         case .fr: "Écriture du registre"
         }
     }
-    /// native.billing.operatorName: Operator
-    var native_billing_operatorName: String {
-        switch languageCode {
+    @inline(never) var native_billing_operatorName: String {
+        switch self {
         case .en: "Operator"
         case .ru: "Оператор"
         case .pl: "Operator"
@@ -507,9 +563,8 @@ public extension AppText {
         case .fr: "Opérateur"
         }
     }
-    /// native.billing.anAgent: An agent
-    var native_billing_anAgent: String {
-        switch languageCode {
+    @inline(never) var native_billing_anAgent: String {
+        switch self {
         case .en: "An agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -525,9 +580,8 @@ public extension AppText {
         case .fr: "Un agent"
         }
     }
-    /// native.billing.aMember: A member
-    var native_billing_aMember: String {
-        switch languageCode {
+    @inline(never) var native_billing_aMember: String {
+        switch self {
         case .en: "A member"
         case .ru: "Участник"
         case .pl: "Członek"
@@ -543,9 +597,8 @@ public extension AppText {
         case .fr: "Un membre"
         }
     }
-    /// native.billing.failed: That didn’t go through
-    var native_billing_failed: String {
-        switch languageCode {
+    @inline(never) var native_billing_failed: String {
+        switch self {
         case .en: "That didn’t go through"
         case .ru: "Не получилось"
         case .pl: "Nie udało się"
@@ -561,10 +614,8 @@ public extension AppText {
         case .fr: "L’action a échoué"
         }
     }
-    /// native.bots.editTitle: Bot Settings
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_editTitle: String {
-        switch languageCode {
+    @inline(never) var native_bots_editTitle: String {
+        switch self {
         case .en: "Bot Settings"
         case .ru: "Настройки бота"
         case .pl: "Ustawienia bota"
@@ -580,10 +631,8 @@ public extension AppText {
         case .fr: "Réglages du bot"
         }
     }
-    /// native.bots.editRow: Bot Settings
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_editRow: String {
-        switch languageCode {
+    @inline(never) var native_bots_editRow: String {
+        switch self {
         case .en: "Bot Settings"
         case .ru: "Настройки бота"
         case .pl: "Ustawienia bota"
@@ -599,10 +648,8 @@ public extension AppText {
         case .fr: "Réglages du bot"
         }
     }
-    /// native.bots.name: Name
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_name: String {
-        switch languageCode {
+    @inline(never) var native_bots_name: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -618,10 +665,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.bots.instructions: Instructions
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_instructions: String {
-        switch languageCode {
+    @inline(never) var native_bots_instructions: String {
+        switch self {
         case .en: "Instructions"
         case .ru: "Инструкции"
         case .pl: "Instrukcje"
@@ -637,10 +682,8 @@ public extension AppText {
         case .fr: "Instructions"
         }
     }
-    /// native.bots.instructionsPlaceholder: What this bot does, and how
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_instructionsPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_bots_instructionsPlaceholder: String {
+        switch self {
         case .en: "What this bot does, and how"
         case .ru: "Что делает этот бот и как"
         case .pl: "Co robi ten bot i jak"
@@ -656,10 +699,8 @@ public extension AppText {
         case .fr: "Ce que fait ce bot, et comment"
         }
     }
-    /// native.bots.changePhoto: Change Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_changePhoto: String {
-        switch languageCode {
+    @inline(never) var native_bots_changePhoto: String {
+        switch self {
         case .en: "Change Photo"
         case .ru: "Сменить фото"
         case .pl: "Zmień zdjęcie"
@@ -675,10 +716,8 @@ public extension AppText {
         case .fr: "Changer la photo"
         }
     }
-    /// native.bots.choosePhoto: Choose Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_choosePhoto: String {
-        switch languageCode {
+    @inline(never) var native_bots_choosePhoto: String {
+        switch self {
         case .en: "Choose Photo"
         case .ru: "Выбрать фото"
         case .pl: "Wybierz zdjęcie"
@@ -694,10 +733,8 @@ public extension AppText {
         case .fr: "Choisir une photo"
         }
     }
-    /// native.bots.removePhoto: Remove Photo
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`).
-    var native_bots_removePhoto: String {
-        switch languageCode {
+    @inline(never) var native_bots_removePhoto: String {
+        switch self {
         case .en: "Remove Photo"
         case .ru: "Удалить фото"
         case .pl: "Usuń zdjęcie"
@@ -713,10 +750,8 @@ public extension AppText {
         case .fr: "Supprimer la photo"
         }
     }
-    /// native.bots.renameAbout: Its name and picture change for everyone on the server.
-    /// - Note: A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`). A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_renameAbout: String {
-        switch languageCode {
+    @inline(never) var native_bots_renameAbout: String {
+        switch self {
         case .en: "Its name and picture change for everyone on the server."
         case .ru: "Название и картинка изменятся для всех на сервере."
         case .pl: "Jego nazwa i zdjęcie zmienią się dla wszystkich na serwerze."
@@ -732,10 +767,8 @@ public extension AppText {
         case .fr: "Son nom et son image changent pour l’ensemble du serveur."
         }
     }
-    /// native.bots.save: Save
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_save: String {
-        switch languageCode {
+    @inline(never) var native_bots_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -751,10 +784,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.bots.tryAgain: Try Again
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_bots_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -770,10 +801,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.bots.about: Saved changes reach everyone’s conversation with this bot at its next turn.
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_about: String {
-        switch languageCode {
+    @inline(never) var native_bots_about: String {
+        switch self {
         case .en: "Saved changes reach everyone’s conversation with this bot at its next turn."
         case .ru: "Сохранённые изменения дойдут до бесед всех участников с этим ботом при его следующем ходе."
         case .pl: "Zapisane zmiany trafią do rozmów wszystkich z tym botem przy jego następnej turze."
@@ -789,10 +818,8 @@ public extension AppText {
         case .fr: "Les modifications enregistrées s’appliquent à toutes les conversations avec ce bot dès son prochain tour."
         }
     }
-    /// native.bots.loadFailed: Couldn’t load this bot.
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_bots_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load this bot."
         case .ru: "Не удалось загрузить этого бота."
         case .pl: "Nie udało się wczytać tego bota."
@@ -808,10 +835,8 @@ public extension AppText {
         case .fr: "Impossible de charger ce bot."
         }
     }
-    /// native.bots.saveFailed: Couldn’t save. Try again.
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_bots_saveFailed: String {
+        switch self {
         case .en: "Couldn’t save. Try again."
         case .ru: "Не удалось сохранить. Повторите попытку."
         case .pl: "Nie udało się zapisać. Spróbuj ponownie."
@@ -827,10 +852,8 @@ public extension AppText {
         case .fr: "Enregistrement impossible. Réessayez."
         }
     }
-    /// native.bots.notAllowed: You can’t change this bot.
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_notAllowed: String {
-        switch languageCode {
+    @inline(never) var native_bots_notAllowed: String {
+        switch self {
         case .en: "You can’t change this bot."
         case .ru: "Вы не можете изменять этого бота."
         case .pl: "Nie możesz zmienić tego bota."
@@ -846,10 +869,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas modifier ce bot."
         }
     }
-    /// native.bots.changedElsewhere: Someone else changed this bot meanwhile. Check what’s here and save again.
-    /// - Note: A bot the person may only rename: its name and picture (not in en.ts).
-    var native_bots_changedElsewhere: String {
-        switch languageCode {
+    @inline(never) var native_bots_changedElsewhere: String {
+        switch self {
         case .en: "Someone else changed this bot meanwhile. Check what’s here and save again."
         case .ru: "Кто-то другой уже изменил этого бота. Проверьте актуальные данные и сохраните снова."
         case .pl: "Ktoś inny w międzyczasie zmienił tego bota. Sprawdź, co jest teraz, i zapisz ponownie."
@@ -865,9 +886,8 @@ public extension AppText {
         case .fr: "Quelqu’un d’autre a modifié ce bot entre-temps. Vérifiez le contenu actuel et enregistrez à nouveau."
         }
     }
-    /// native.bots.problem.nameMissing: A bot needs a name.
-    var native_bots_problem_nameMissing: String {
-        switch languageCode {
+    @inline(never) var native_bots_problem_nameMissing: String {
+        switch self {
         case .en: "A bot needs a name."
         case .ru: "Боту нужно название."
         case .pl: "Bot musi mieć nazwę."
@@ -883,9 +903,8 @@ public extension AppText {
         case .fr: "Un bot doit avoir un nom."
         }
     }
-    /// native.bots.discardTitle: Discard your changes?
-    var native_bots_discardTitle: String {
-        switch languageCode {
+    @inline(never) var native_bots_discardTitle: String {
+        switch self {
         case .en: "Discard your changes?"
         case .ru: "Отменить изменения?"
         case .pl: "Odrzucić zmiany?"
@@ -901,9 +920,8 @@ public extension AppText {
         case .fr: "Abandonner vos modifications ?"
         }
     }
-    /// native.bots.discard: Discard
-    var native_bots_discard: String {
-        switch languageCode {
+    @inline(never) var native_bots_discard: String {
+        switch self {
         case .en: "Discard"
         case .ru: "Отменить"
         case .pl: "Odrzuć"
@@ -919,9 +937,8 @@ public extension AppText {
         case .fr: "Abandonner"
         }
     }
-    /// native.bots.keepEditing: Keep Editing
-    var native_bots_keepEditing: String {
-        switch languageCode {
+    @inline(never) var native_bots_keepEditing: String {
+        switch self {
         case .en: "Keep Editing"
         case .ru: "Продолжить редактирование"
         case .pl: "Edytuj dalej"
@@ -937,9 +954,8 @@ public extension AppText {
         case .fr: "Continuer la modification"
         }
     }
-    /// native.browser.back: Back
-    var native_browser_back: String {
-        switch languageCode {
+    @inline(never) var native_browser_back: String {
+        switch self {
         case .en: "Back"
         case .ru: "Назад"
         case .pl: "Wstecz"
@@ -955,9 +971,8 @@ public extension AppText {
         case .fr: "Retour"
         }
     }
-    /// native.browser.forward: Forward
-    var native_browser_forward: String {
-        switch languageCode {
+    @inline(never) var native_browser_forward: String {
+        switch self {
         case .en: "Forward"
         case .ru: "Вперёд"
         case .pl: "Dalej"
@@ -973,9 +988,8 @@ public extension AppText {
         case .fr: "Suivant"
         }
     }
-    /// native.browser.reload: Reload
-    var native_browser_reload: String {
-        switch languageCode {
+    @inline(never) var native_browser_reload: String {
+        switch self {
         case .en: "Reload"
         case .ru: "Обновить"
         case .pl: "Odśwież"
@@ -991,9 +1005,8 @@ public extension AppText {
         case .fr: "Recharger"
         }
     }
-    /// native.browser.stop: Stop
-    var native_browser_stop: String {
-        switch languageCode {
+    @inline(never) var native_browser_stop: String {
+        switch self {
         case .en: "Stop"
         case .ru: "Остановить"
         case .pl: "Zatrzymaj"
@@ -1009,9 +1022,8 @@ public extension AppText {
         case .fr: "Arrêter"
         }
     }
-    /// native.browser.share: Share
-    var native_browser_share: String {
-        switch languageCode {
+    @inline(never) var native_browser_share: String {
+        switch self {
         case .en: "Share"
         case .ru: "Поделиться"
         case .pl: "Udostępnij"
@@ -1027,9 +1039,8 @@ public extension AppText {
         case .fr: "Partager"
         }
     }
-    /// native.browser.shareLink: Share…
-    var native_browser_shareLink: String {
-        switch languageCode {
+    @inline(never) var native_browser_shareLink: String {
+        switch self {
         case .en: "Share…"
         case .ru: "Поделиться…"
         case .pl: "Udostępnij…"
@@ -1045,9 +1056,8 @@ public extension AppText {
         case .fr: "Partager…"
         }
     }
-    /// native.browser.copyLink: Copy Link
-    var native_browser_copyLink: String {
-        switch languageCode {
+    @inline(never) var native_browser_copyLink: String {
+        switch self {
         case .en: "Copy Link"
         case .ru: "Скопировать ссылку"
         case .pl: "Kopiuj link"
@@ -1063,9 +1073,8 @@ public extension AppText {
         case .fr: "Copier le lien"
         }
     }
-    /// native.browser.openInSafari: Open in Safari (outside proxy)
-    var native_browser_openInSafari: String {
-        switch languageCode {
+    @inline(never) var native_browser_openInSafari: String {
+        switch self {
         case .en: "Open in Safari (outside proxy)"
         case .ru: "Открыть в Safari (вне прокси)"
         case .pl: "Otwórz w Safari (poza proxy)"
@@ -1081,9 +1090,8 @@ public extension AppText {
         case .fr: "Ouvrir dans Safari (hors proxy)"
         }
     }
-    /// native.browser.tryAgain: Try Again
-    var native_browser_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_browser_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -1099,9 +1107,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.browser.cantOpenLink: Can’t Open This Link
-    var native_browser_cantOpenLink: String {
-        switch languageCode {
+    @inline(never) var native_browser_cantOpenLink: String {
+        switch self {
         case .en: "Can’t Open This Link"
         case .ru: "Не удаётся открыть ссылку"
         case .pl: "Nie można otworzyć tego linku"
@@ -1117,10 +1124,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir ce lien"
         }
     }
-    /// native.browser.site: the server
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_site: String {
-        switch languageCode {
+    @inline(never) var native_browser_site: String {
+        switch self {
         case .en: "the server"
         case .ru: "сервер"
         case .pl: "serwer"
@@ -1136,10 +1141,8 @@ public extension AppText {
         case .fr: "le serveur"
         }
     }
-    /// native.browser.failure: You’re Offline
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure: String {
+        switch self {
         case .en: "You’re Offline"
         case .ru: "Вы не в сети"
         case .pl: "Jesteś offline"
@@ -1155,10 +1158,8 @@ public extension AppText {
         case .fr: "Vous êtes hors ligne"
         }
     }
-    /// native.browser.failure_2: This iPhone isn’t connected to the internet. Pages open once it is.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_2: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_2: String {
+        switch self {
         case .en: "This iPhone isn’t connected to the internet. Pages open once it is."
         case .ru: "Этот iPhone не подключён к интернету. Страницы откроются, когда подключение появится."
         case .pl: "Ten iPhone nie jest połączony z internetem. Strony otworzą się po połączeniu."
@@ -1174,10 +1175,8 @@ public extension AppText {
         case .fr: "Cet iPhone n’est pas connecté à Internet. Les pages s’ouvriront dès qu’il le sera."
         }
     }
-    /// native.browser.failure_5: Can’t Open This Page
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_5: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_5: String {
+        switch self {
         case .en: "Can’t Open This Page"
         case .ru: "Не удаётся открыть страницу"
         case .pl: "Nie można otworzyć tej strony"
@@ -1193,10 +1192,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir cette page"
         }
     }
-    /// native.browser.failure_6: Pages open through a computer running Happy Agent, and there’s no connection to open this one through.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_6: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_6: String {
+        switch self {
         case .en: "Pages open through a computer running Happy Agent, and there’s no connection to open this one through."
         case .ru: "Страницы открываются через компьютер с Happy Agent, но подключения для открытия этой страницы нет."
         case .pl: "Strony otwierają się przez komputer z działającym Happy Agent, a nie ma połączenia, przez które można otworzyć tę stronę."
@@ -1212,10 +1209,8 @@ public extension AppText {
         case .fr: "Les pages s’ouvrent via un ordinateur exécutant Happy Agent, et aucune connexion n’est disponible pour ouvrir celle-ci."
         }
     }
-    /// native.browser.failure_7: This Page’s Computer Isn’t Available
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_7: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_7: String {
+        switch self {
         case .en: "This Page’s Computer Isn’t Available"
         case .ru: "Компьютер этой страницы недоступен"
         case .pl: "Komputer tej strony jest niedostępny"
@@ -1231,10 +1226,8 @@ public extension AppText {
         case .fr: "L’ordinateur de cette page n’est pas disponible"
         }
     }
-    /// native.browser.failure_8: This page runs on the computer where the agent that shared it works. That computer isn’t available right now, or the page is no longer shared.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_8: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_8: String {
+        switch self {
         case .en: "This page runs on the computer where the agent that shared it works. That computer isn’t available right now, or the page is no longer shared."
         case .ru: "Эта страница работает на компьютере, где работает агент, который ею поделился. Сейчас этот компьютер недоступен, либо страница больше не опубликована."
         case .pl: "Ta strona działa na komputerze, na którym pracuje agent, który ją udostępnił. Ten komputer jest teraz niedostępny albo strona nie jest już udostępniana."
@@ -1250,10 +1243,8 @@ public extension AppText {
         case .fr: "Cette page s’exécute sur l’ordinateur où travaille l’agent qui l’a partagée. Cet ordinateur n’est pas disponible pour le moment, ou la page n’est plus partagée."
         }
     }
-    /// native.browser.failure_9: Compute Disconnected
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_9: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_9: String {
+        switch self {
         case .en: "Compute Disconnected"
         case .ru: "Компьютер отключён"
         case .pl: "Obliczenia odłączone"
@@ -1269,10 +1260,8 @@ public extension AppText {
         case .fr: "Calcul déconnecté"
         }
     }
-    /// native.browser.failure_10: The computer this agent works on was disconnected. The page opens again when it’s back.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_10: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_10: String {
+        switch self {
         case .en: "The computer this agent works on was disconnected. The page opens again when it’s back."
         case .ru: "Компьютер, на котором работает этот агент, отключён. Страница снова откроется, когда он вернётся."
         case .pl: "Komputer, na którym pracuje ten agent, został odłączony. Strona otworzy się ponownie po jego powrocie."
@@ -1288,10 +1277,8 @@ public extension AppText {
         case .fr: "L’ordinateur sur lequel travaille cet agent a été déconnecté. La page s’ouvrira de nouveau à son retour."
         }
     }
-    /// native.browser.failure_11: Can’t Find the Server
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_11: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_11: String {
+        switch self {
         case .en: "Can’t Find the Server"
         case .ru: "Не удаётся найти сервер"
         case .pl: "Nie znaleziono serwera"
@@ -1307,10 +1294,8 @@ public extension AppText {
         case .fr: "Serveur introuvable"
         }
     }
-    /// native.browser.failure_13: Server Isn’t Responding
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_13: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_13: String {
+        switch self {
         case .en: "Server Isn’t Responding"
         case .ru: "Сервер не отвечает"
         case .pl: "Serwer nie odpowiada"
@@ -1326,10 +1311,8 @@ public extension AppText {
         case .fr: "Le serveur ne répond pas"
         }
     }
-    /// native.browser.failure_15: Page Took Too Long
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_15: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_15: String {
+        switch self {
         case .en: "Page Took Too Long"
         case .ru: "Страница слишком долго загружается"
         case .pl: "Strona ładuje się zbyt długo"
@@ -1345,10 +1328,8 @@ public extension AppText {
         case .fr: "La page met trop de temps à répondre"
         }
     }
-    /// native.browser.failure_17: Can’t Open Securely
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_17: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_17: String {
+        switch self {
         case .en: "Can’t Open Securely"
         case .ru: "Не удаётся открыть безопасно"
         case .pl: "Nie można otworzyć bezpiecznie"
@@ -1364,10 +1345,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir de façon sécurisée"
         }
     }
-    /// native.browser.failure_21: This Page Stopped Working
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_21: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_21: String {
+        switch self {
         case .en: "This Page Stopped Working"
         case .ru: "Страница перестала работать"
         case .pl: "Ta strona przestała działać"
@@ -1383,10 +1362,8 @@ public extension AppText {
         case .fr: "Cette page ne fonctionne plus"
         }
     }
-    /// native.browser.failure_22: A problem kept happening while it loaded. Try opening it again.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_22: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_22: String {
+        switch self {
         case .en: "A problem kept happening while it loaded. Try opening it again."
         case .ru: "При загрузке снова и снова возникала проблема. Попробуйте открыть её ещё раз."
         case .pl: "Podczas wczytywania wciąż występował problem. Spróbuj otworzyć ją ponownie."
@@ -1402,10 +1379,8 @@ public extension AppText {
         case .fr: "Un problème s’est répété pendant le chargement. Essayez de la rouvrir."
         }
     }
-    /// native.browser.failure_23: No app on this iPhone opens this link.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_23: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_23: String {
+        switch self {
         case .en: "No app on this iPhone opens this link."
         case .ru: "На этом iPhone нет приложения, которое открывает эту ссылку."
         case .pl: "Żadna aplikacja na tym iPhonie nie otwiera tego linku."
@@ -1421,10 +1396,8 @@ public extension AppText {
         case .fr: "Aucune app sur cet iPhone n’ouvre ce lien."
         }
     }
-    /// native.browser.failure_25: Previews Aren’t Available
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_25: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_25: String {
+        switch self {
         case .en: "Previews Aren’t Available"
         case .ru: "Предпросмотр недоступен"
         case .pl: "Podglądy są niedostępne"
@@ -1440,10 +1413,8 @@ public extension AppText {
         case .fr: "Aperçus indisponibles"
         }
     }
-    /// native.browser.failure_26: This server’s network doesn’t allow previews. Ask your administrator to allow WebSocket connections to Happy.
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_26: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_26: String {
+        switch self {
         case .en: "This server’s network doesn’t allow previews. Ask your administrator to allow WebSocket connections to Happy."
         case .ru: "Сеть этого сервера не разрешает предпросмотр. Попросите администратора разрешить WebSocket-подключения к Happy."
         case .pl: "Sieć tego serwera nie zezwala na podglądy. Poproś administratora o zezwolenie na połączenia WebSocket z Happy."
@@ -1459,10 +1430,8 @@ public extension AppText {
         case .fr: "Le réseau de ce serveur n’autorise pas les aperçus. Demandez à la personne qui administre le réseau d’autoriser les connexions WebSocket vers Happy."
         }
     }
-    /// native.browser.failure_27: Sign In Again
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_27: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_27: String {
+        switch self {
         case .en: "Sign In Again"
         case .ru: "Войдите снова"
         case .pl: "Zaloguj się ponownie"
@@ -1478,10 +1447,8 @@ public extension AppText {
         case .fr: "Reconnectez-vous"
         }
     }
-    /// native.browser.failure_29: Can’t Open This Page
-    /// - Note: The error page's title and the sentence under it. `computer` is the agent connection's name; `host` the page's host.
-    var native_browser_failure_29: String {
-        switch languageCode {
+    @inline(never) var native_browser_failure_29: String {
+        switch self {
         case .en: "Can’t Open This Page"
         case .ru: "Не удаётся открыть страницу"
         case .pl: "Nie można otworzyć tej strony"

@@ -2,10 +2,138 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// voiceStatusBar.active: Voice assistant active
-    var voiceStatusBar_active: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var voiceStatusBar_active: String { languageCode.voiceStatusBar_active }
+    var voiceStatusBar_connecting: String { languageCode.voiceStatusBar_connecting }
+    var voiceStatusBar_error: String { languageCode.voiceStatusBar_error }
+    var voiceStatusBar_tapToEnd: String { languageCode.voiceStatusBar_tapToEnd }
+    var native_vaults_locked: String { languageCode.native_vaults_locked }
+    var native_vaults_title: String { languageCode.native_vaults_title }
+    var native_vaults_loading: String { languageCode.native_vaults_loading }
+    var native_vaults_empty: String { languageCode.native_vaults_empty }
+    var native_vaults_emptyInTrash: String { languageCode.native_vaults_emptyInTrash }
+    var native_vaults_emptyReadOnly: String { languageCode.native_vaults_emptyReadOnly }
+    var native_vaults_missing: String { languageCode.native_vaults_missing }
+    var native_vaults_inTrash: String { languageCode.native_vaults_inTrash }
+    var native_vaults_uploads: String { languageCode.native_vaults_uploads }
+    var native_vaults_add: String { languageCode.native_vaults_add }
+    var native_vaults_more: String { languageCode.native_vaults_more }
+    var native_vaults_newFolder: String { languageCode.native_vaults_newFolder }
+    var native_vaults_uploadFiles: String { languageCode.native_vaults_uploadFiles }
+    var native_vaults_uploadPhotos: String { languageCode.native_vaults_uploadPhotos }
+    var native_vaults_sortBy: String { languageCode.native_vaults_sortBy }
+    var native_vaults_sortName: String { languageCode.native_vaults_sortName }
+    var native_vaults_sortDate: String { languageCode.native_vaults_sortDate }
+    var native_vaults_sortSize: String { languageCode.native_vaults_sortSize }
+    var native_vaults_ascending: String { languageCode.native_vaults_ascending }
+    var native_vaults_descending: String { languageCode.native_vaults_descending }
+    var native_vaults_trash: String { languageCode.native_vaults_trash }
+    var native_vaults_settings: String { languageCode.native_vaults_settings }
+    var native_vaults_downloadFolder: String { languageCode.native_vaults_downloadFolder }
+    var native_vaults_downloadVault: String { languageCode.native_vaults_downloadVault }
+    var native_vaults_app: String { languageCode.native_vaults_app }
+    var native_vaults_folder: String { languageCode.native_vaults_folder }
+    var native_vaults_open: String { languageCode.native_vaults_open }
+    var native_vaults_rename: String { languageCode.native_vaults_rename }
+    var native_vaults_move: String { languageCode.native_vaults_move }
+    var native_vaults_share: String { languageCode.native_vaults_share }
+    var native_vaults_downloadZip: String { languageCode.native_vaults_downloadZip }
+    var native_vaults_history: String { languageCode.native_vaults_history }
+    var native_vaults_uploadNewVersion: String { languageCode.native_vaults_uploadNewVersion }
+    var native_vaults_delete: String { languageCode.native_vaults_delete }
+    var native_vaults_restore: String { languageCode.native_vaults_restore }
+    var native_vaults_restoreTo: String { languageCode.native_vaults_restoreTo }
+    var native_vaults_cancel: String { languageCode.native_vaults_cancel }
+    var native_vaults_create: String { languageCode.native_vaults_create }
+    var native_vaults_save: String { languageCode.native_vaults_save }
+    var native_vaults_retry: String { languageCode.native_vaults_retry }
+    var native_vaults_cancelUpload: String { languageCode.native_vaults_cancelUpload }
+    var native_vaults_namePlaceholder: String { languageCode.native_vaults_namePlaceholder }
+    var native_vaults_renameTitle: String { languageCode.native_vaults_renameTitle }
+    var native_vaults_newFolderTitle: String { languageCode.native_vaults_newFolderTitle }
+    var native_vaults_untitledFolder: String { languageCode.native_vaults_untitledFolder }
+    var native_vaults_failedTitle: String { languageCode.native_vaults_failedTitle }
+    var native_vaults_artifactSuffixRefused: String { languageCode.native_vaults_artifactSuffixRefused }
+    var native_vaults_invalidName: String { languageCode.native_vaults_invalidName }
+    var native_vaults_changedElsewhere: String { languageCode.native_vaults_changedElsewhere }
+    var native_vaults_gone: String { languageCode.native_vaults_gone }
+    var native_vaults_inTrashRefused: String { languageCode.native_vaults_inTrashRefused }
+    var native_vaults_tooLarge: String { languageCode.native_vaults_tooLarge }
+    var native_vaults_nameTakenShort: String { languageCode.native_vaults_nameTakenShort }
+    var native_vaults_invalidUpload: String { languageCode.native_vaults_invalidUpload }
+    var native_vaults_offline: String { languageCode.native_vaults_offline }
+    var native_vaults_replaceMessage: String { languageCode.native_vaults_replaceMessage }
+    var native_vaults_replace: String { languageCode.native_vaults_replace }
+    var native_vaults_keepBoth: String { languageCode.native_vaults_keepBoth }
+    var native_vaults_placing: String { languageCode.native_vaults_placing }
+    var native_vaults_downloading: String { languageCode.native_vaults_downloading }
+    var native_vaults_moveHere: String { languageCode.native_vaults_moveHere }
+    var native_vaults_restoreHere: String { languageCode.native_vaults_restoreHere }
+    var native_vaults_noFolders: String { languageCode.native_vaults_noFolders }
+    var native_vaults_cantMoveHere: String { languageCode.native_vaults_cantMoveHere }
+    var native_vaults_trashTitle: String { languageCode.native_vaults_trashTitle }
+    var native_vaults_trashEmpty: String { languageCode.native_vaults_trashEmpty }
+    var native_vaults_trashLoading: String { languageCode.native_vaults_trashLoading }
+    var native_vaults_trashKept: String { languageCode.native_vaults_trashKept }
+    var native_vaults_historyTitle: String { languageCode.native_vaults_historyTitle }
+    var native_vaults_historyLoading: String { languageCode.native_vaults_historyLoading }
+    var native_vaults_historyUnavailable: String { languageCode.native_vaults_historyUnavailable }
+    var native_vaults_versions: String { languageCode.native_vaults_versions }
+    var native_vaults_activity: String { languageCode.native_vaults_activity }
+    var native_vaults_current: String { languageCode.native_vaults_current }
+    var native_vaults_pinned: String { languageCode.native_vaults_pinned }
+    var native_vaults_pin: String { languageCode.native_vaults_pin }
+    var native_vaults_unpin: String { languageCode.native_vaults_unpin }
+    var native_vaults_preview: String { languageCode.native_vaults_preview }
+    var native_vaults_restoreVersion: String { languageCode.native_vaults_restoreVersion }
+    var native_vaults_pinnedNote: String { languageCode.native_vaults_pinnedNote }
+    var native_vaults_agent: String { languageCode.native_vaults_agent }
+    var native_vaults_someone: String { languageCode.native_vaults_someone }
+    var native_vaults_moved: String { languageCode.native_vaults_moved }
+    var native_vaults_deleted: String { languageCode.native_vaults_deleted }
+    var native_vaults_restored: String { languageCode.native_vaults_restored }
+    var native_vaults_changed: String { languageCode.native_vaults_changed }
+    var native_vaults_settingsTitle: String { languageCode.native_vaults_settingsTitle }
+    var native_vaults_keepVersions: String { languageCode.native_vaults_keepVersions }
+    var native_vaults_presetTimeMachine: String { languageCode.native_vaults_presetTimeMachine }
+    var native_vaults_presetDefault: String { languageCode.native_vaults_presetDefault }
+    var native_vaults_presetTimeMachineDetail: String { languageCode.native_vaults_presetTimeMachineDetail }
+    var native_vaults_presetKeepEverything: String { languageCode.native_vaults_presetKeepEverything }
+    var native_vaults_presetKeepEverythingDetail: String { languageCode.native_vaults_presetKeepEverythingDetail }
+    var native_vaults_presetLastTen: String { languageCode.native_vaults_presetLastTen }
+    var native_vaults_presetLastTenDetail: String { languageCode.native_vaults_presetLastTenDetail }
+    var native_vaults_presetCustom: String { languageCode.native_vaults_presetCustom }
+    var native_vaults_presetCustomDetail: String { languageCode.native_vaults_presetCustomDetail }
+    var native_vaults_rules: String { languageCode.native_vaults_rules }
+    var native_vaults_keepAllFor: String { languageCode.native_vaults_keepAllFor }
+    var native_vaults_thinAfter: String { languageCode.native_vaults_thinAfter }
+    var native_vaults_addTier: String { languageCode.native_vaults_addTier }
+    var native_vaults_removeTier: String { languageCode.native_vaults_removeTier }
+    var native_vaults_maxVersions: String { languageCode.native_vaults_maxVersions }
+    var native_vaults_maxAge: String { languageCode.native_vaults_maxAge }
+    var native_vaults_noLimit: String { languageCode.native_vaults_noLimit }
+    var native_vaults_trashDuration: String { languageCode.native_vaults_trashDuration }
+    var native_vaults_forever: String { languageCode.native_vaults_forever }
+    var native_vaults_days_0: String { languageCode.native_vaults_days_0 }
+    var native_vaults_days_1: String { languageCode.native_vaults_days_1 }
+    var native_vaults_days_7: String { languageCode.native_vaults_days_7 }
+    var native_vaults_days_365: String { languageCode.native_vaults_days_365 }
+    var native_vaults_afterDaysTitle: String { languageCode.native_vaults_afterDaysTitle }
+    var native_vaults_everyDaysTitle: String { languageCode.native_vaults_everyDaysTitle }
+    var native_vaults_numberPlaceholder: String { languageCode.native_vaults_numberPlaceholder }
+    var native_vaults_selected: String { languageCode.native_vaults_selected }
+    var native_vaults_settingsLoading: String { languageCode.native_vaults_settingsLoading }
+    var native_vaults_saveFailed: String { languageCode.native_vaults_saveFailed }
+    var native_viewers_title: String { languageCode.native_viewers_title }
+    var native_viewers_someone: String { languageCode.native_viewers_someone }
+    var native_viewers_editingNow: String { languageCode.native_viewers_editingNow }
+    var native_viewers_when_now: String { languageCode.native_viewers_when_now }
+    var native_viewers_summary: String { languageCode.native_viewers_summary }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var voiceStatusBar_active: String {
+        switch self {
         case .en: "Voice assistant active"
         case .ru: "Голосовой ассистент активен"
         case .pl: "Asystent głosowy aktywny"
@@ -21,9 +149,8 @@ public extension AppText {
         case .fr: "Assistant vocal actif"
         }
     }
-    /// voiceStatusBar.connecting: Connecting…
-    var voiceStatusBar_connecting: String {
-        switch languageCode {
+    @inline(never) var voiceStatusBar_connecting: String {
+        switch self {
         case .en: "Connecting…"
         case .ru: "Подключение…"
         case .pl: "Łączenie…"
@@ -39,9 +166,8 @@ public extension AppText {
         case .fr: "Connexion…"
         }
     }
-    /// voiceStatusBar.error: Connection error
-    var voiceStatusBar_error: String {
-        switch languageCode {
+    @inline(never) var voiceStatusBar_error: String {
+        switch self {
         case .en: "Connection error"
         case .ru: "Ошибка соединения"
         case .pl: "Błąd połączenia"
@@ -57,9 +183,8 @@ public extension AppText {
         case .fr: "Erreur de connexion"
         }
     }
-    /// voiceStatusBar.tapToEnd: tap to end
-    var voiceStatusBar_tapToEnd: String {
-        switch languageCode {
+    @inline(never) var voiceStatusBar_tapToEnd: String {
+        switch self {
         case .en: "tap to end"
         case .ru: "нажмите, чтобы завершить"
         case .pl: "dotknij, aby zakończyć"
@@ -75,10 +200,8 @@ public extension AppText {
         case .fr: "touchez pour terminer"
         }
     }
-    /// native.vaults.locked: You don’t have access to this vault.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_locked: String {
-        switch languageCode {
+    @inline(never) var native_vaults_locked: String {
+        switch self {
         case .en: "You don’t have access to this vault."
         case .ru: "У вас нет доступа к этому хранилищу."
         case .pl: "Nie masz dostępu do tego skarbca."
@@ -94,10 +217,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas accès à ce coffre."
         }
     }
-    /// native.vaults.title: Vault
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_title: String {
-        switch languageCode {
+    @inline(never) var native_vaults_title: String {
+        switch self {
         case .en: "Vault"
         case .ru: "Хранилище"
         case .pl: "Skarbiec"
@@ -113,10 +234,8 @@ public extension AppText {
         case .fr: "Coffre"
         }
     }
-    /// native.vaults.loading: Loading…
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_loading: String {
-        switch languageCode {
+    @inline(never) var native_vaults_loading: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -132,10 +251,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.vaults.empty: This folder is empty. Tap + to add files.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_empty: String {
-        switch languageCode {
+    @inline(never) var native_vaults_empty: String {
+        switch self {
         case .en: "This folder is empty. Tap + to add files."
         case .ru: "Эта папка пуста. Нажмите +, чтобы добавить файлы."
         case .pl: "Ten folder jest pusty. Stuknij +, aby dodać pliki."
@@ -151,10 +268,8 @@ public extension AppText {
         case .fr: "Ce dossier est vide. Touchez + pour ajouter des fichiers."
         }
     }
-    /// native.vaults.emptyInTrash: This folder is empty.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_emptyInTrash: String {
-        switch languageCode {
+    @inline(never) var native_vaults_emptyInTrash: String {
+        switch self {
         case .en: "This folder is empty."
         case .ru: "Эта папка пуста."
         case .pl: "Ten folder jest pusty."
@@ -170,10 +285,8 @@ public extension AppText {
         case .fr: "Ce dossier est vide."
         }
     }
-    /// native.vaults.emptyReadOnly: This folder is empty.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_emptyReadOnly: String {
-        switch languageCode {
+    @inline(never) var native_vaults_emptyReadOnly: String {
+        switch self {
         case .en: "This folder is empty."
         case .ru: "Эта папка пуста."
         case .pl: "Ten folder jest pusty."
@@ -189,10 +302,8 @@ public extension AppText {
         case .fr: "Ce dossier est vide."
         }
     }
-    /// native.vaults.missing: This folder isn’t here. It may have been removed, or belong to a Happy Agent this one can’t reach.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_missing: String {
-        switch languageCode {
+    @inline(never) var native_vaults_missing: String {
+        switch self {
         case .en: "This folder isn’t here. It may have been removed, or belong to a Happy Agent this one can’t reach."
         case .ru: "Этой папки здесь нет. Возможно, она удалена или принадлежит Happy Agent, до которого этот не может дотянуться."
         case .pl: "Tego folderu tu nie ma. Mógł zostać usunięty albo należy do Happy Agent, do którego ten nie ma dostępu."
@@ -208,10 +319,8 @@ public extension AppText {
         case .fr: "Ce dossier est introuvable. Il a peut-être été supprimé, ou appartient à un Happy Agent que celui-ci ne peut pas atteindre."
         }
     }
-    /// native.vaults.inTrash: This folder is in the Trash. Restore it to change what is inside.
-    /// - Note: A listed vault the person's role may not open.
-    var native_vaults_inTrash: String {
-        switch languageCode {
+    @inline(never) var native_vaults_inTrash: String {
+        switch self {
         case .en: "This folder is in the Trash. Restore it to change what is inside."
         case .ru: "Эта папка в корзине. Восстановите её, чтобы изменять содержимое."
         case .pl: "Ten folder jest w koszu. Przywróć go, aby zmieniać jego zawartość."
@@ -227,9 +336,8 @@ public extension AppText {
         case .fr: "Ce dossier est dans la corbeille. Restaurez-le pour modifier son contenu."
         }
     }
-    /// native.vaults.uploads: Uploading
-    var native_vaults_uploads: String {
-        switch languageCode {
+    @inline(never) var native_vaults_uploads: String {
+        switch self {
         case .en: "Uploading"
         case .ru: "Загрузка"
         case .pl: "Przesyłanie"
@@ -245,9 +353,8 @@ public extension AppText {
         case .fr: "Envoi en cours"
         }
     }
-    /// native.vaults.add: Add
-    var native_vaults_add: String {
-        switch languageCode {
+    @inline(never) var native_vaults_add: String {
+        switch self {
         case .en: "Add"
         case .ru: "Добавить"
         case .pl: "Dodaj"
@@ -263,9 +370,8 @@ public extension AppText {
         case .fr: "Ajouter"
         }
     }
-    /// native.vaults.more: More
-    var native_vaults_more: String {
-        switch languageCode {
+    @inline(never) var native_vaults_more: String {
+        switch self {
         case .en: "More"
         case .ru: "Ещё"
         case .pl: "Więcej"
@@ -281,9 +387,8 @@ public extension AppText {
         case .fr: "Plus"
         }
     }
-    /// native.vaults.newFolder: New Folder
-    var native_vaults_newFolder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_newFolder: String {
+        switch self {
         case .en: "New Folder"
         case .ru: "Новая папка"
         case .pl: "Nowy folder"
@@ -299,9 +404,8 @@ public extension AppText {
         case .fr: "Nouveau dossier"
         }
     }
-    /// native.vaults.uploadFiles: Upload Files
-    var native_vaults_uploadFiles: String {
-        switch languageCode {
+    @inline(never) var native_vaults_uploadFiles: String {
+        switch self {
         case .en: "Upload Files"
         case .ru: "Загрузить файлы"
         case .pl: "Prześlij pliki"
@@ -317,9 +421,8 @@ public extension AppText {
         case .fr: "Envoyer des fichiers"
         }
     }
-    /// native.vaults.uploadPhotos: Upload Photos and Videos
-    var native_vaults_uploadPhotos: String {
-        switch languageCode {
+    @inline(never) var native_vaults_uploadPhotos: String {
+        switch self {
         case .en: "Upload Photos and Videos"
         case .ru: "Загрузить фото и видео"
         case .pl: "Prześlij zdjęcia i filmy"
@@ -335,9 +438,8 @@ public extension AppText {
         case .fr: "Envoyer des photos et vidéos"
         }
     }
-    /// native.vaults.sortBy: Sort By
-    var native_vaults_sortBy: String {
-        switch languageCode {
+    @inline(never) var native_vaults_sortBy: String {
+        switch self {
         case .en: "Sort By"
         case .ru: "Сортировка"
         case .pl: "Sortuj wg"
@@ -353,9 +455,8 @@ public extension AppText {
         case .fr: "Trier par"
         }
     }
-    /// native.vaults.sortName: Name
-    var native_vaults_sortName: String {
-        switch languageCode {
+    @inline(never) var native_vaults_sortName: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -371,9 +472,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.vaults.sortDate: Date Modified
-    var native_vaults_sortDate: String {
-        switch languageCode {
+    @inline(never) var native_vaults_sortDate: String {
+        switch self {
         case .en: "Date Modified"
         case .ru: "Дата изменения"
         case .pl: "Data modyfikacji"
@@ -389,9 +489,8 @@ public extension AppText {
         case .fr: "Date de modification"
         }
     }
-    /// native.vaults.sortSize: Size
-    var native_vaults_sortSize: String {
-        switch languageCode {
+    @inline(never) var native_vaults_sortSize: String {
+        switch self {
         case .en: "Size"
         case .ru: "Размер"
         case .pl: "Rozmiar"
@@ -407,9 +506,8 @@ public extension AppText {
         case .fr: "Taille"
         }
     }
-    /// native.vaults.ascending: Ascending
-    var native_vaults_ascending: String {
-        switch languageCode {
+    @inline(never) var native_vaults_ascending: String {
+        switch self {
         case .en: "Ascending"
         case .ru: "По возрастанию"
         case .pl: "Rosnąco"
@@ -425,9 +523,8 @@ public extension AppText {
         case .fr: "Croissant"
         }
     }
-    /// native.vaults.descending: Descending
-    var native_vaults_descending: String {
-        switch languageCode {
+    @inline(never) var native_vaults_descending: String {
+        switch self {
         case .en: "Descending"
         case .ru: "По убыванию"
         case .pl: "Malejąco"
@@ -443,9 +540,8 @@ public extension AppText {
         case .fr: "Décroissant"
         }
     }
-    /// native.vaults.trash: Trash
-    var native_vaults_trash: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trash: String {
+        switch self {
         case .en: "Trash"
         case .ru: "Корзина"
         case .pl: "Kosz"
@@ -461,9 +557,8 @@ public extension AppText {
         case .fr: "Corbeille"
         }
     }
-    /// native.vaults.settings: Vault Settings
-    var native_vaults_settings: String {
-        switch languageCode {
+    @inline(never) var native_vaults_settings: String {
+        switch self {
         case .en: "Vault Settings"
         case .ru: "Настройки хранилища"
         case .pl: "Ustawienia skarbca"
@@ -479,9 +574,8 @@ public extension AppText {
         case .fr: "Réglages du coffre"
         }
     }
-    /// native.vaults.downloadFolder: Download Folder as Zip
-    var native_vaults_downloadFolder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_downloadFolder: String {
+        switch self {
         case .en: "Download Folder as Zip"
         case .ru: "Скачать папку в ZIP"
         case .pl: "Pobierz folder jako zip"
@@ -497,9 +591,8 @@ public extension AppText {
         case .fr: "Télécharger le dossier en zip"
         }
     }
-    /// native.vaults.downloadVault: Download Vault as Zip
-    var native_vaults_downloadVault: String {
-        switch languageCode {
+    @inline(never) var native_vaults_downloadVault: String {
+        switch self {
         case .en: "Download Vault as Zip"
         case .ru: "Скачать хранилище в ZIP"
         case .pl: "Pobierz skarbiec jako zip"
@@ -515,9 +608,8 @@ public extension AppText {
         case .fr: "Télécharger le coffre en zip"
         }
     }
-    /// native.vaults.app: App
-    var native_vaults_app: String {
-        switch languageCode {
+    @inline(never) var native_vaults_app: String {
+        switch self {
         case .en: "App"
         case .ru: "Приложение"
         case .pl: "Aplikacja"
@@ -533,9 +625,8 @@ public extension AppText {
         case .fr: "App"
         }
     }
-    /// native.vaults.folder: Folder
-    var native_vaults_folder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_folder: String {
+        switch self {
         case .en: "Folder"
         case .ru: "Папка"
         case .pl: "Folder"
@@ -551,9 +642,8 @@ public extension AppText {
         case .fr: "Dossier"
         }
     }
-    /// native.vaults.open: Open
-    var native_vaults_open: String {
-        switch languageCode {
+    @inline(never) var native_vaults_open: String {
+        switch self {
         case .en: "Open"
         case .ru: "Открыть"
         case .pl: "Otwórz"
@@ -569,9 +659,8 @@ public extension AppText {
         case .fr: "Ouvrir"
         }
     }
-    /// native.vaults.rename: Rename
-    var native_vaults_rename: String {
-        switch languageCode {
+    @inline(never) var native_vaults_rename: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -587,9 +676,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// native.vaults.move: Move
-    var native_vaults_move: String {
-        switch languageCode {
+    @inline(never) var native_vaults_move: String {
+        switch self {
         case .en: "Move"
         case .ru: "Переместить"
         case .pl: "Przenieś"
@@ -605,9 +693,8 @@ public extension AppText {
         case .fr: "Déplacer"
         }
     }
-    /// native.vaults.share: Share
-    var native_vaults_share: String {
-        switch languageCode {
+    @inline(never) var native_vaults_share: String {
+        switch self {
         case .en: "Share"
         case .ru: "Поделиться"
         case .pl: "Udostępnij"
@@ -623,9 +710,8 @@ public extension AppText {
         case .fr: "Partager"
         }
     }
-    /// native.vaults.downloadZip: Download as Zip
-    var native_vaults_downloadZip: String {
-        switch languageCode {
+    @inline(never) var native_vaults_downloadZip: String {
+        switch self {
         case .en: "Download as Zip"
         case .ru: "Скачать в ZIP"
         case .pl: "Pobierz jako zip"
@@ -641,9 +727,8 @@ public extension AppText {
         case .fr: "Télécharger en zip"
         }
     }
-    /// native.vaults.history: Version History
-    var native_vaults_history: String {
-        switch languageCode {
+    @inline(never) var native_vaults_history: String {
+        switch self {
         case .en: "Version History"
         case .ru: "История версий"
         case .pl: "Historia wersji"
@@ -659,9 +744,8 @@ public extension AppText {
         case .fr: "Historique des versions"
         }
     }
-    /// native.vaults.uploadNewVersion: Upload New Version
-    var native_vaults_uploadNewVersion: String {
-        switch languageCode {
+    @inline(never) var native_vaults_uploadNewVersion: String {
+        switch self {
         case .en: "Upload New Version"
         case .ru: "Загрузить новую версию"
         case .pl: "Prześlij nową wersję"
@@ -677,9 +761,8 @@ public extension AppText {
         case .fr: "Envoyer une nouvelle version"
         }
     }
-    /// native.vaults.delete: Move to Trash
-    var native_vaults_delete: String {
-        switch languageCode {
+    @inline(never) var native_vaults_delete: String {
+        switch self {
         case .en: "Move to Trash"
         case .ru: "Переместить в корзину"
         case .pl: "Przenieś do kosza"
@@ -695,9 +778,8 @@ public extension AppText {
         case .fr: "Mettre à la corbeille"
         }
     }
-    /// native.vaults.restore: Restore
-    var native_vaults_restore: String {
-        switch languageCode {
+    @inline(never) var native_vaults_restore: String {
+        switch self {
         case .en: "Restore"
         case .ru: "Восстановить"
         case .pl: "Przywróć"
@@ -713,9 +795,8 @@ public extension AppText {
         case .fr: "Restaurer"
         }
     }
-    /// native.vaults.restoreTo: Restore To…
-    var native_vaults_restoreTo: String {
-        switch languageCode {
+    @inline(never) var native_vaults_restoreTo: String {
+        switch self {
         case .en: "Restore To…"
         case .ru: "Восстановить в…"
         case .pl: "Przywróć do…"
@@ -731,9 +812,8 @@ public extension AppText {
         case .fr: "Restaurer vers…"
         }
     }
-    /// native.vaults.cancel: Cancel
-    var native_vaults_cancel: String {
-        switch languageCode {
+    @inline(never) var native_vaults_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -749,9 +829,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.vaults.create: Create
-    var native_vaults_create: String {
-        switch languageCode {
+    @inline(never) var native_vaults_create: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -767,9 +846,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.vaults.save: Save
-    var native_vaults_save: String {
-        switch languageCode {
+    @inline(never) var native_vaults_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -785,9 +863,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// native.vaults.retry: Try Again
-    var native_vaults_retry: String {
-        switch languageCode {
+    @inline(never) var native_vaults_retry: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -803,9 +880,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.vaults.cancelUpload: Cancel Upload
-    var native_vaults_cancelUpload: String {
-        switch languageCode {
+    @inline(never) var native_vaults_cancelUpload: String {
+        switch self {
         case .en: "Cancel Upload"
         case .ru: "Отменить загрузку"
         case .pl: "Anuluj przesyłanie"
@@ -821,9 +897,8 @@ public extension AppText {
         case .fr: "Annuler l’envoi"
         }
     }
-    /// native.vaults.namePlaceholder: Name
-    var native_vaults_namePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_namePlaceholder: String {
+        switch self {
         case .en: "Name"
         case .ru: "Имя"
         case .pl: "Nazwa"
@@ -839,9 +914,8 @@ public extension AppText {
         case .fr: "Nom"
         }
     }
-    /// native.vaults.renameTitle: Rename
-    var native_vaults_renameTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_renameTitle: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -857,9 +931,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// native.vaults.newFolderTitle: New Folder
-    var native_vaults_newFolderTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_newFolderTitle: String {
+        switch self {
         case .en: "New Folder"
         case .ru: "Новая папка"
         case .pl: "Nowy folder"
@@ -875,9 +948,8 @@ public extension AppText {
         case .fr: "Nouveau dossier"
         }
     }
-    /// native.vaults.untitledFolder: untitled folder
-    var native_vaults_untitledFolder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_untitledFolder: String {
+        switch self {
         case .en: "untitled folder"
         case .ru: "папка без названия"
         case .pl: "folder bez nazwy"
@@ -893,9 +965,8 @@ public extension AppText {
         case .fr: "dossier sans titre"
         }
     }
-    /// native.vaults.failedTitle: That didn’t work
-    var native_vaults_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_failedTitle: String {
+        switch self {
         case .en: "That didn’t work"
         case .ru: "Не получилось"
         case .pl: "To się nie udało"
@@ -911,9 +982,8 @@ public extension AppText {
         case .fr: "Échec de l’opération"
         }
     }
-    /// native.vaults.artifactSuffixRefused: Names ending in .artifact are kept for apps. Choose another name.
-    var native_vaults_artifactSuffixRefused: String {
-        switch languageCode {
+    @inline(never) var native_vaults_artifactSuffixRefused: String {
+        switch self {
         case .en: "Names ending in .artifact are kept for apps. Choose another name."
         case .ru: "Имена, оканчивающиеся на .artifact, зарезервированы для приложений. Выберите другое имя."
         case .pl: "Nazwy kończące się na .artifact są zarezerwowane dla aplikacji. Wybierz inną nazwę."
@@ -929,9 +999,8 @@ public extension AppText {
         case .fr: "Les noms se terminant par .artifact sont réservés aux apps. Choisissez un autre nom."
         }
     }
-    /// native.vaults.invalidName: A name can’t contain / or \, or be . or ..
-    var native_vaults_invalidName: String {
-        switch languageCode {
+    @inline(never) var native_vaults_invalidName: String {
+        switch self {
         case .en: "A name can’t contain / or \\, or be . or .."
         case .ru: "Имя не может содержать / или \\ и не может быть . или .."
         case .pl: "Nazwa nie może zawierać / ani \\ ani być . lub .."
@@ -947,9 +1016,8 @@ public extension AppText {
         case .fr: "Un nom ne peut pas contenir / ou \\, ni être . ou .."
         }
     }
-    /// native.vaults.changedElsewhere: Someone changed this at the same time. Try again.
-    var native_vaults_changedElsewhere: String {
-        switch languageCode {
+    @inline(never) var native_vaults_changedElsewhere: String {
+        switch self {
         case .en: "Someone changed this at the same time. Try again."
         case .ru: "Кто-то изменил это одновременно с вами. Попробуйте ещё раз."
         case .pl: "Ktoś zmienił to w tym samym czasie. Spróbuj ponownie."
@@ -965,9 +1033,8 @@ public extension AppText {
         case .fr: "Une modification a eu lieu en même temps. Réessayez."
         }
     }
-    /// native.vaults.gone: This item isn’t in the vault anymore.
-    var native_vaults_gone: String {
-        switch languageCode {
+    @inline(never) var native_vaults_gone: String {
+        switch self {
         case .en: "This item isn’t in the vault anymore."
         case .ru: "Этого элемента больше нет в хранилище."
         case .pl: "Tego elementu nie ma już w skarbcu."
@@ -983,9 +1050,8 @@ public extension AppText {
         case .fr: "Cet élément n’est plus dans le coffre."
         }
     }
-    /// native.vaults.inTrashRefused: Items in the Trash can’t be changed. Restore it first.
-    var native_vaults_inTrashRefused: String {
-        switch languageCode {
+    @inline(never) var native_vaults_inTrashRefused: String {
+        switch self {
         case .en: "Items in the Trash can’t be changed. Restore it first."
         case .ru: "Элементы в корзине нельзя изменять. Сначала восстановите его."
         case .pl: "Elementów w koszu nie można zmieniać. Najpierw je przywróć."
@@ -1001,9 +1067,8 @@ public extension AppText {
         case .fr: "Les éléments de la corbeille ne peuvent pas être modifiés. Restaurez d’abord l’élément."
         }
     }
-    /// native.vaults.tooLarge: It’s larger than the vault takes.
-    var native_vaults_tooLarge: String {
-        switch languageCode {
+    @inline(never) var native_vaults_tooLarge: String {
+        switch self {
         case .en: "It’s larger than the vault takes."
         case .ru: "Он больше, чем допускает хранилище."
         case .pl: "Jest większy, niż skarbiec przyjmuje."
@@ -1019,9 +1084,8 @@ public extension AppText {
         case .fr: "Il dépasse la taille acceptée par le coffre."
         }
     }
-    /// native.vaults.nameTakenShort: Something here already has that name.
-    var native_vaults_nameTakenShort: String {
-        switch languageCode {
+    @inline(never) var native_vaults_nameTakenShort: String {
+        switch self {
         case .en: "Something here already has that name."
         case .ru: "Здесь уже есть элемент с таким именем."
         case .pl: "Coś tu już ma taką nazwę."
@@ -1037,9 +1101,8 @@ public extension AppText {
         case .fr: "Un élément porte déjà ce nom ici."
         }
     }
-    /// native.vaults.invalidUpload: The computer couldn’t use this file.
-    var native_vaults_invalidUpload: String {
-        switch languageCode {
+    @inline(never) var native_vaults_invalidUpload: String {
+        switch self {
         case .en: "The computer couldn’t use this file."
         case .ru: "Компьютер не смог использовать этот файл."
         case .pl: "Komputer nie mógł użyć tego pliku."
@@ -1055,9 +1118,8 @@ public extension AppText {
         case .fr: "L’ordinateur n’a pas pu utiliser ce fichier."
         }
     }
-    /// native.vaults.offline: The computer can’t be reached. Try again when it’s back.
-    var native_vaults_offline: String {
-        switch languageCode {
+    @inline(never) var native_vaults_offline: String {
+        switch self {
         case .en: "The computer can’t be reached. Try again when it’s back."
         case .ru: "Компьютер недоступен. Повторите попытку, когда он снова будет в сети."
         case .pl: "Nie można połączyć się z komputerem. Spróbuj ponownie, gdy wróci."
@@ -1073,9 +1135,8 @@ public extension AppText {
         case .fr: "L’ordinateur est injoignable. Réessayez quand il sera de nouveau disponible."
         }
     }
-    /// native.vaults.replaceMessage: Replacing it keeps the current file as an earlier version, so you can go back to it.
-    var native_vaults_replaceMessage: String {
-        switch languageCode {
+    @inline(never) var native_vaults_replaceMessage: String {
+        switch self {
         case .en: "Replacing it keeps the current file as an earlier version, so you can go back to it."
         case .ru: "При замене текущий файл сохранится как предыдущая версия, и к нему можно будет вернуться."
         case .pl: "Zastąpienie zachowuje bieżący plik jako wcześniejszą wersję, więc możesz do niej wrócić."
@@ -1091,9 +1152,8 @@ public extension AppText {
         case .fr: "Le remplacement conserve le fichier actuel comme version antérieure, pour que vous puissiez y revenir."
         }
     }
-    /// native.vaults.replace: Replace
-    var native_vaults_replace: String {
-        switch languageCode {
+    @inline(never) var native_vaults_replace: String {
+        switch self {
         case .en: "Replace"
         case .ru: "Заменить"
         case .pl: "Zastąp"
@@ -1109,9 +1169,8 @@ public extension AppText {
         case .fr: "Remplacer"
         }
     }
-    /// native.vaults.keepBoth: Keep Both
-    var native_vaults_keepBoth: String {
-        switch languageCode {
+    @inline(never) var native_vaults_keepBoth: String {
+        switch self {
         case .en: "Keep Both"
         case .ru: "Оставить оба"
         case .pl: "Zachowaj oba"
@@ -1127,9 +1186,8 @@ public extension AppText {
         case .fr: "Garder les deux"
         }
     }
-    /// native.vaults.placing: Finishing…
-    var native_vaults_placing: String {
-        switch languageCode {
+    @inline(never) var native_vaults_placing: String {
+        switch self {
         case .en: "Finishing…"
         case .ru: "Завершаем…"
         case .pl: "Kończenie…"
@@ -1145,9 +1203,8 @@ public extension AppText {
         case .fr: "Finalisation…"
         }
     }
-    /// native.vaults.downloading: Downloading…
-    var native_vaults_downloading: String {
-        switch languageCode {
+    @inline(never) var native_vaults_downloading: String {
+        switch self {
         case .en: "Downloading…"
         case .ru: "Скачивание…"
         case .pl: "Pobieranie…"
@@ -1163,9 +1220,8 @@ public extension AppText {
         case .fr: "Téléchargement…"
         }
     }
-    /// native.vaults.moveHere: Move Here
-    var native_vaults_moveHere: String {
-        switch languageCode {
+    @inline(never) var native_vaults_moveHere: String {
+        switch self {
         case .en: "Move Here"
         case .ru: "Переместить сюда"
         case .pl: "Przenieś tutaj"
@@ -1181,9 +1237,8 @@ public extension AppText {
         case .fr: "Déplacer ici"
         }
     }
-    /// native.vaults.restoreHere: Restore Here
-    var native_vaults_restoreHere: String {
-        switch languageCode {
+    @inline(never) var native_vaults_restoreHere: String {
+        switch self {
         case .en: "Restore Here"
         case .ru: "Восстановить сюда"
         case .pl: "Przywróć tutaj"
@@ -1199,9 +1254,8 @@ public extension AppText {
         case .fr: "Restaurer ici"
         }
     }
-    /// native.vaults.noFolders: No folders here.
-    var native_vaults_noFolders: String {
-        switch languageCode {
+    @inline(never) var native_vaults_noFolders: String {
+        switch self {
         case .en: "No folders here."
         case .ru: "Здесь нет папок."
         case .pl: "Brak folderów."
@@ -1217,9 +1271,8 @@ public extension AppText {
         case .fr: "Aucun dossier ici."
         }
     }
-    /// native.vaults.cantMoveHere: A folder can’t go inside itself.
-    var native_vaults_cantMoveHere: String {
-        switch languageCode {
+    @inline(never) var native_vaults_cantMoveHere: String {
+        switch self {
         case .en: "A folder can’t go inside itself."
         case .ru: "Папку нельзя поместить внутрь неё самой."
         case .pl: "Folder nie może trafić do samego siebie."
@@ -1235,9 +1288,8 @@ public extension AppText {
         case .fr: "Un dossier ne peut pas être placé dans lui-même."
         }
     }
-    /// native.vaults.trashTitle: Trash
-    var native_vaults_trashTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trashTitle: String {
+        switch self {
         case .en: "Trash"
         case .ru: "Корзина"
         case .pl: "Kosz"
@@ -1253,9 +1305,8 @@ public extension AppText {
         case .fr: "Corbeille"
         }
     }
-    /// native.vaults.trashEmpty: The Trash is empty.
-    var native_vaults_trashEmpty: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trashEmpty: String {
+        switch self {
         case .en: "The Trash is empty."
         case .ru: "Корзина пуста."
         case .pl: "Kosz jest pusty."
@@ -1271,9 +1322,8 @@ public extension AppText {
         case .fr: "La corbeille est vide."
         }
     }
-    /// native.vaults.trashLoading: Reading the Trash…
-    var native_vaults_trashLoading: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trashLoading: String {
+        switch self {
         case .en: "Reading the Trash…"
         case .ru: "Читаем корзину…"
         case .pl: "Odczytywanie kosza…"
@@ -1289,9 +1339,8 @@ public extension AppText {
         case .fr: "Lecture de la corbeille…"
         }
     }
-    /// native.vaults.trashKept: Items stay in the Trash until they are restored.
-    var native_vaults_trashKept: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trashKept: String {
+        switch self {
         case .en: "Items stay in the Trash until they are restored."
         case .ru: "Элементы остаются в корзине, пока их не восстановят."
         case .pl: "Elementy pozostają w koszu, dopóki nie zostaną przywrócone."
@@ -1307,9 +1356,8 @@ public extension AppText {
         case .fr: "Les éléments restent dans la corbeille jusqu’à leur restauration."
         }
     }
-    /// native.vaults.historyTitle: Version History
-    var native_vaults_historyTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_historyTitle: String {
+        switch self {
         case .en: "Version History"
         case .ru: "История версий"
         case .pl: "Historia wersji"
@@ -1325,9 +1373,8 @@ public extension AppText {
         case .fr: "Historique des versions"
         }
     }
-    /// native.vaults.historyLoading: Reading the history…
-    var native_vaults_historyLoading: String {
-        switch languageCode {
+    @inline(never) var native_vaults_historyLoading: String {
+        switch self {
         case .en: "Reading the history…"
         case .ru: "Читаем историю…"
         case .pl: "Odczytywanie historii…"
@@ -1343,9 +1390,8 @@ public extension AppText {
         case .fr: "Lecture de l’historique…"
         }
     }
-    /// native.vaults.historyUnavailable: The history couldn’t be read.
-    var native_vaults_historyUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_vaults_historyUnavailable: String {
+        switch self {
         case .en: "The history couldn’t be read."
         case .ru: "Не удалось прочитать историю."
         case .pl: "Nie udało się odczytać historii."
@@ -1361,9 +1407,8 @@ public extension AppText {
         case .fr: "Impossible de lire l’historique."
         }
     }
-    /// native.vaults.versions: Versions
-    var native_vaults_versions: String {
-        switch languageCode {
+    @inline(never) var native_vaults_versions: String {
+        switch self {
         case .en: "Versions"
         case .ru: "Версии"
         case .pl: "Wersje"
@@ -1379,9 +1424,8 @@ public extension AppText {
         case .fr: "Versions"
         }
     }
-    /// native.vaults.activity: Activity
-    var native_vaults_activity: String {
-        switch languageCode {
+    @inline(never) var native_vaults_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -1397,9 +1441,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.vaults.current: Current
-    var native_vaults_current: String {
-        switch languageCode {
+    @inline(never) var native_vaults_current: String {
+        switch self {
         case .en: "Current"
         case .ru: "Текущая"
         case .pl: "Bieżąca"
@@ -1415,9 +1458,8 @@ public extension AppText {
         case .fr: "Actuelle"
         }
     }
-    /// native.vaults.pinned: Pinned
-    var native_vaults_pinned: String {
-        switch languageCode {
+    @inline(never) var native_vaults_pinned: String {
+        switch self {
         case .en: "Pinned"
         case .ru: "Закреплена"
         case .pl: "Przypięta"
@@ -1433,9 +1475,8 @@ public extension AppText {
         case .fr: "Épinglée"
         }
     }
-    /// native.vaults.pin: Pin
-    var native_vaults_pin: String {
-        switch languageCode {
+    @inline(never) var native_vaults_pin: String {
+        switch self {
         case .en: "Pin"
         case .ru: "Закрепить"
         case .pl: "Przypnij"
@@ -1451,9 +1492,8 @@ public extension AppText {
         case .fr: "Épingler"
         }
     }
-    /// native.vaults.unpin: Unpin
-    var native_vaults_unpin: String {
-        switch languageCode {
+    @inline(never) var native_vaults_unpin: String {
+        switch self {
         case .en: "Unpin"
         case .ru: "Открепить"
         case .pl: "Odepnij"
@@ -1469,9 +1509,8 @@ public extension AppText {
         case .fr: "Désépingler"
         }
     }
-    /// native.vaults.preview: Preview
-    var native_vaults_preview: String {
-        switch languageCode {
+    @inline(never) var native_vaults_preview: String {
+        switch self {
         case .en: "Preview"
         case .ru: "Предпросмотр"
         case .pl: "Podgląd"
@@ -1487,9 +1526,8 @@ public extension AppText {
         case .fr: "Aperçu"
         }
     }
-    /// native.vaults.restoreVersion: Restore This Version
-    var native_vaults_restoreVersion: String {
-        switch languageCode {
+    @inline(never) var native_vaults_restoreVersion: String {
+        switch self {
         case .en: "Restore This Version"
         case .ru: "Восстановить эту версию"
         case .pl: "Przywróć tę wersję"
@@ -1505,9 +1543,8 @@ public extension AppText {
         case .fr: "Restaurer cette version"
         }
     }
-    /// native.vaults.pinnedNote: Pinned versions are always kept.
-    var native_vaults_pinnedNote: String {
-        switch languageCode {
+    @inline(never) var native_vaults_pinnedNote: String {
+        switch self {
         case .en: "Pinned versions are always kept."
         case .ru: "Закреплённые версии хранятся всегда."
         case .pl: "Przypięte wersje są zawsze zachowywane."
@@ -1523,9 +1560,8 @@ public extension AppText {
         case .fr: "Les versions épinglées sont toujours conservées."
         }
     }
-    /// native.vaults.agent: An agent
-    var native_vaults_agent: String {
-        switch languageCode {
+    @inline(never) var native_vaults_agent: String {
+        switch self {
         case .en: "An agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -1541,9 +1577,8 @@ public extension AppText {
         case .fr: "Un agent"
         }
     }
-    /// native.vaults.someone: Someone
-    var native_vaults_someone: String {
-        switch languageCode {
+    @inline(never) var native_vaults_someone: String {
+        switch self {
         case .en: "Someone"
         case .ru: "Кто-то"
         case .pl: "Ktoś"
@@ -1559,9 +1594,8 @@ public extension AppText {
         case .fr: "Une personne"
         }
     }
-    /// native.vaults.moved: Moved
-    var native_vaults_moved: String {
-        switch languageCode {
+    @inline(never) var native_vaults_moved: String {
+        switch self {
         case .en: "Moved"
         case .ru: "Перемещено"
         case .pl: "Przeniesiono"
@@ -1577,9 +1611,8 @@ public extension AppText {
         case .fr: "Déplacé"
         }
     }
-    /// native.vaults.deleted: Moved to the Trash
-    var native_vaults_deleted: String {
-        switch languageCode {
+    @inline(never) var native_vaults_deleted: String {
+        switch self {
         case .en: "Moved to the Trash"
         case .ru: "Перемещено в корзину"
         case .pl: "Przeniesiono do kosza"
@@ -1595,9 +1628,8 @@ public extension AppText {
         case .fr: "Déplacé dans la corbeille"
         }
     }
-    /// native.vaults.restored: Restored from the Trash
-    var native_vaults_restored: String {
-        switch languageCode {
+    @inline(never) var native_vaults_restored: String {
+        switch self {
         case .en: "Restored from the Trash"
         case .ru: "Восстановлено из корзины"
         case .pl: "Przywrócono z kosza"
@@ -1613,9 +1645,8 @@ public extension AppText {
         case .fr: "Restauré depuis la corbeille"
         }
     }
-    /// native.vaults.changed: Changed
-    var native_vaults_changed: String {
-        switch languageCode {
+    @inline(never) var native_vaults_changed: String {
+        switch self {
         case .en: "Changed"
         case .ru: "Изменено"
         case .pl: "Zmieniono"
@@ -1631,9 +1662,8 @@ public extension AppText {
         case .fr: "Modifié"
         }
     }
-    /// native.vaults.settingsTitle: Vault Settings
-    var native_vaults_settingsTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_settingsTitle: String {
+        switch self {
         case .en: "Vault Settings"
         case .ru: "Настройки хранилища"
         case .pl: "Ustawienia skarbca"
@@ -1649,9 +1679,8 @@ public extension AppText {
         case .fr: "Réglages du coffre"
         }
     }
-    /// native.vaults.keepVersions: Keep Versions
-    var native_vaults_keepVersions: String {
-        switch languageCode {
+    @inline(never) var native_vaults_keepVersions: String {
+        switch self {
         case .en: "Keep Versions"
         case .ru: "Хранение версий"
         case .pl: "Zachowuj wersje"
@@ -1667,9 +1696,8 @@ public extension AppText {
         case .fr: "Conserver les versions"
         }
     }
-    /// native.vaults.presetTimeMachine: Time Machine
-    var native_vaults_presetTimeMachine: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetTimeMachine: String {
+        switch self {
         case .en: "Time Machine"
         case .ru: "Time Machine"
         case .pl: "Time Machine"
@@ -1685,9 +1713,8 @@ public extension AppText {
         case .fr: "Time Machine"
         }
     }
-    /// native.vaults.presetDefault: Default
-    var native_vaults_presetDefault: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetDefault: String {
+        switch self {
         case .en: "Default"
         case .ru: "По умолчанию"
         case .pl: "Domyślnie"
@@ -1703,9 +1730,8 @@ public extension AppText {
         case .fr: "Par défaut"
         }
     }
-    /// native.vaults.presetTimeMachineDetail: Every version for a day, then daily for a month, then weekly
-    var native_vaults_presetTimeMachineDetail: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetTimeMachineDetail: String {
+        switch self {
         case .en: "Every version for a day, then daily for a month, then weekly"
         case .ru: "Каждая версия в течение дня, затем по одной в день в течение месяца, затем по одной в неделю"
         case .pl: "Każda wersja przez dobę, potem codziennie przez miesiąc, a potem co tydzień"
@@ -1721,9 +1747,8 @@ public extension AppText {
         case .fr: "Chaque version pendant un jour, puis une par jour pendant un mois, puis une par semaine"
         }
     }
-    /// native.vaults.presetKeepEverything: Keep everything
-    var native_vaults_presetKeepEverything: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetKeepEverything: String {
+        switch self {
         case .en: "Keep everything"
         case .ru: "Хранить всё"
         case .pl: "Zachowaj wszystko"
@@ -1739,9 +1764,8 @@ public extension AppText {
         case .fr: "Tout conserver"
         }
     }
-    /// native.vaults.presetKeepEverythingDetail: Never remove old versions
-    var native_vaults_presetKeepEverythingDetail: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetKeepEverythingDetail: String {
+        switch self {
         case .en: "Never remove old versions"
         case .ru: "Старые версии не удаляются"
         case .pl: "Nigdy nie usuwaj starych wersji"
@@ -1757,9 +1781,8 @@ public extension AppText {
         case .fr: "Ne jamais supprimer les anciennes versions"
         }
     }
-    /// native.vaults.presetLastTen: Last 10 versions
-    var native_vaults_presetLastTen: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetLastTen: String {
+        switch self {
         case .en: "Last 10 versions"
         case .ru: "Последние 10 версий"
         case .pl: "Ostatnie 10 wersji"
@@ -1775,9 +1798,8 @@ public extension AppText {
         case .fr: "10 dernières versions"
         }
     }
-    /// native.vaults.presetLastTenDetail: Keep the 10 newest versions of each file
-    var native_vaults_presetLastTenDetail: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetLastTenDetail: String {
+        switch self {
         case .en: "Keep the 10 newest versions of each file"
         case .ru: "Хранить 10 новейших версий каждого файла"
         case .pl: "Zachowaj 10 najnowszych wersji każdego pliku"
@@ -1793,9 +1815,8 @@ public extension AppText {
         case .fr: "Conserver les 10 versions les plus récentes de chaque fichier"
         }
     }
-    /// native.vaults.presetCustom: Custom
-    var native_vaults_presetCustom: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetCustom: String {
+        switch self {
         case .en: "Custom"
         case .ru: "Свои правила"
         case .pl: "Własne"
@@ -1811,9 +1832,8 @@ public extension AppText {
         case .fr: "Personnalisé"
         }
     }
-    /// native.vaults.presetCustomDetail: Your own rules, below
-    var native_vaults_presetCustomDetail: String {
-        switch languageCode {
+    @inline(never) var native_vaults_presetCustomDetail: String {
+        switch self {
         case .en: "Your own rules, below"
         case .ru: "Ваши правила ниже"
         case .pl: "Własne reguły poniżej"
@@ -1829,9 +1849,8 @@ public extension AppText {
         case .fr: "Vos propres règles, ci-dessous"
         }
     }
-    /// native.vaults.rules: Custom Rules
-    var native_vaults_rules: String {
-        switch languageCode {
+    @inline(never) var native_vaults_rules: String {
+        switch self {
         case .en: "Custom Rules"
         case .ru: "Свои правила"
         case .pl: "Własne reguły"
@@ -1847,9 +1866,8 @@ public extension AppText {
         case .fr: "Règles personnalisées"
         }
     }
-    /// native.vaults.keepAllFor: Keep every version for
-    var native_vaults_keepAllFor: String {
-        switch languageCode {
+    @inline(never) var native_vaults_keepAllFor: String {
+        switch self {
         case .en: "Keep every version for"
         case .ru: "Хранить каждую версию"
         case .pl: "Zachowuj każdą wersję przez"
@@ -1865,9 +1883,8 @@ public extension AppText {
         case .fr: "Conserver chaque version pendant"
         }
     }
-    /// native.vaults.thinAfter: Then keep one version
-    var native_vaults_thinAfter: String {
-        switch languageCode {
+    @inline(never) var native_vaults_thinAfter: String {
+        switch self {
         case .en: "Then keep one version"
         case .ru: "Затем хранить одну версию"
         case .pl: "Następnie zachowuj jedną wersję"
@@ -1883,9 +1900,8 @@ public extension AppText {
         case .fr: "Puis conserver une version"
         }
     }
-    /// native.vaults.addTier: Add a Rule
-    var native_vaults_addTier: String {
-        switch languageCode {
+    @inline(never) var native_vaults_addTier: String {
+        switch self {
         case .en: "Add a Rule"
         case .ru: "Добавить правило"
         case .pl: "Dodaj regułę"
@@ -1901,9 +1917,8 @@ public extension AppText {
         case .fr: "Ajouter une règle"
         }
     }
-    /// native.vaults.removeTier: Remove
-    var native_vaults_removeTier: String {
-        switch languageCode {
+    @inline(never) var native_vaults_removeTier: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Убрать"
         case .pl: "Usuń"
@@ -1919,9 +1934,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// native.vaults.maxVersions: At most
-    var native_vaults_maxVersions: String {
-        switch languageCode {
+    @inline(never) var native_vaults_maxVersions: String {
+        switch self {
         case .en: "At most"
         case .ru: "Не более"
         case .pl: "Najwyżej"
@@ -1937,9 +1951,8 @@ public extension AppText {
         case .fr: "Au maximum"
         }
     }
-    /// native.vaults.maxAge: Remove versions older than
-    var native_vaults_maxAge: String {
-        switch languageCode {
+    @inline(never) var native_vaults_maxAge: String {
+        switch self {
         case .en: "Remove versions older than"
         case .ru: "Удалять версии старше"
         case .pl: "Usuń wersje starsze niż"
@@ -1955,9 +1968,8 @@ public extension AppText {
         case .fr: "Supprimer les versions plus anciennes que"
         }
     }
-    /// native.vaults.noLimit: No limit
-    var native_vaults_noLimit: String {
-        switch languageCode {
+    @inline(never) var native_vaults_noLimit: String {
+        switch self {
         case .en: "No limit"
         case .ru: "Без ограничений"
         case .pl: "Bez limitu"
@@ -1973,9 +1985,8 @@ public extension AppText {
         case .fr: "Sans limite"
         }
     }
-    /// native.vaults.trashDuration: Keep Items in the Trash
-    var native_vaults_trashDuration: String {
-        switch languageCode {
+    @inline(never) var native_vaults_trashDuration: String {
+        switch self {
         case .en: "Keep Items in the Trash"
         case .ru: "Хранить элементы в корзине"
         case .pl: "Zachowuj elementy w koszu"
@@ -1991,9 +2002,8 @@ public extension AppText {
         case .fr: "Conserver les éléments dans la corbeille"
         }
     }
-    /// native.vaults.forever: Until restored
-    var native_vaults_forever: String {
-        switch languageCode {
+    @inline(never) var native_vaults_forever: String {
+        switch self {
         case .en: "Until restored"
         case .ru: "Пока не восстановят"
         case .pl: "Do przywrócenia"
@@ -2009,9 +2019,8 @@ public extension AppText {
         case .fr: "Jusqu’à la restauration"
         }
     }
-    /// native.vaults.days.0: 0 days
-    var native_vaults_days_0: String {
-        switch languageCode {
+    @inline(never) var native_vaults_days_0: String {
+        switch self {
         case .en: "0 days"
         case .ru: "0 дней"
         case .pl: "0 dni"
@@ -2027,9 +2036,8 @@ public extension AppText {
         case .fr: "0 jour"
         }
     }
-    /// native.vaults.days.1: 1 day
-    var native_vaults_days_1: String {
-        switch languageCode {
+    @inline(never) var native_vaults_days_1: String {
+        switch self {
         case .en: "1 day"
         case .ru: "1 день"
         case .pl: "1 dzień"
@@ -2045,9 +2053,8 @@ public extension AppText {
         case .fr: "1 jour"
         }
     }
-    /// native.vaults.days.7: 1 week
-    var native_vaults_days_7: String {
-        switch languageCode {
+    @inline(never) var native_vaults_days_7: String {
+        switch self {
         case .en: "1 week"
         case .ru: "1 неделя"
         case .pl: "1 tydzień"
@@ -2063,9 +2070,8 @@ public extension AppText {
         case .fr: "1 semaine"
         }
     }
-    /// native.vaults.days.365: 1 year
-    var native_vaults_days_365: String {
-        switch languageCode {
+    @inline(never) var native_vaults_days_365: String {
+        switch self {
         case .en: "1 year"
         case .ru: "1 год"
         case .pl: "1 rok"
@@ -2081,9 +2087,8 @@ public extension AppText {
         case .fr: "1 an"
         }
     }
-    /// native.vaults.afterDaysTitle: After how many days?
-    var native_vaults_afterDaysTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_afterDaysTitle: String {
+        switch self {
         case .en: "After how many days?"
         case .ru: "Через сколько дней?"
         case .pl: "Po ilu dniach?"
@@ -2099,9 +2104,8 @@ public extension AppText {
         case .fr: "Après combien de jours ?"
         }
     }
-    /// native.vaults.everyDaysTitle: Keep one version every how many days?
-    var native_vaults_everyDaysTitle: String {
-        switch languageCode {
+    @inline(never) var native_vaults_everyDaysTitle: String {
+        switch self {
         case .en: "Keep one version every how many days?"
         case .ru: "Хранить одну версию каждые сколько дней?"
         case .pl: "Zachowywać jedną wersję co ile dni?"
@@ -2117,9 +2121,8 @@ public extension AppText {
         case .fr: "À quel intervalle (en jours) conserver une version ?"
         }
     }
-    /// native.vaults.numberPlaceholder: Number
-    var native_vaults_numberPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_vaults_numberPlaceholder: String {
+        switch self {
         case .en: "Number"
         case .ru: "Число"
         case .pl: "Liczba"
@@ -2135,9 +2138,8 @@ public extension AppText {
         case .fr: "Nombre"
         }
     }
-    /// native.vaults.selected: Selected
-    var native_vaults_selected: String {
-        switch languageCode {
+    @inline(never) var native_vaults_selected: String {
+        switch self {
         case .en: "Selected"
         case .ru: "Выбрано"
         case .pl: "Wybrano"
@@ -2153,9 +2155,8 @@ public extension AppText {
         case .fr: "Sélectionné"
         }
     }
-    /// native.vaults.settingsLoading: Reading the settings…
-    var native_vaults_settingsLoading: String {
-        switch languageCode {
+    @inline(never) var native_vaults_settingsLoading: String {
+        switch self {
         case .en: "Reading the settings…"
         case .ru: "Читаем настройки…"
         case .pl: "Odczytywanie ustawień…"
@@ -2171,9 +2172,8 @@ public extension AppText {
         case .fr: "Lecture des réglages…"
         }
     }
-    /// native.vaults.saveFailed: The settings couldn’t be saved.
-    var native_vaults_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_vaults_saveFailed: String {
+        switch self {
         case .en: "The settings couldn’t be saved."
         case .ru: "Не удалось сохранить настройки."
         case .pl: "Nie udało się zapisać ustawień."
@@ -2189,9 +2189,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer les réglages."
         }
     }
-    /// native.viewers.title: Viewers
-    var native_viewers_title: String {
-        switch languageCode {
+    @inline(never) var native_viewers_title: String {
+        switch self {
         case .en: "Viewers"
         case .ru: "Просматривают"
         case .pl: "Oglądający"
@@ -2207,9 +2206,8 @@ public extension AppText {
         case .fr: "Vu par"
         }
     }
-    /// native.viewers.someone: Someone
-    var native_viewers_someone: String {
-        switch languageCode {
+    @inline(never) var native_viewers_someone: String {
+        switch self {
         case .en: "Someone"
         case .ru: "Кто-то"
         case .pl: "Ktoś"
@@ -2225,10 +2223,8 @@ public extension AppText {
         case .fr: "Une personne"
         }
     }
-    /// native.viewers.editingNow: editing
-    /// - Note: "Kirill · here now", "Anna · 6 min ago", "Max · Nov 12". "Anna · editing": a row with its own ending. In a document, someone whose cursor is in it now.
-    var native_viewers_editingNow: String {
-        switch languageCode {
+    @inline(never) var native_viewers_editingNow: String {
+        switch self {
         case .en: "editing"
         case .ru: "редактирует"
         case .pl: "edytuje"
@@ -2244,10 +2240,8 @@ public extension AppText {
         case .fr: "modification en cours"
         }
     }
-    /// native.viewers.when.now: here now
-    /// - Note: In a document, someone whose cursor is in it now. "Anna is editing", "Anna and Max are editing".
-    var native_viewers_when_now: String {
-        switch languageCode {
+    @inline(never) var native_viewers_when_now: String {
+        switch self {
         case .en: "here now"
         case .ru: "сейчас здесь"
         case .pl: "tu teraz"
@@ -2263,10 +2257,8 @@ public extension AppText {
         case .fr: "ici en ce moment"
         }
     }
-    /// native.viewers.summary: No one else has looked here
-    /// - Note: The slot's spoken summary: "2 here now, 3 seen before".
-    var native_viewers_summary: String {
-        switch languageCode {
+    @inline(never) var native_viewers_summary: String {
+        switch self {
         case .en: "No one else has looked here"
         case .ru: "Больше никто сюда не заглядывал"
         case .pl: "Nikt inny tu nie zaglądał"

@@ -2,10 +2,13 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// zen.toggle: Zen mode
-    var zen_toggle: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var zen_toggle: String { languageCode.zen_toggle }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var zen_toggle: String {
+        switch self {
         case .en: "Zen mode"
         case .ru: "Дзен-режим"
         case .pl: "Tryb zen"

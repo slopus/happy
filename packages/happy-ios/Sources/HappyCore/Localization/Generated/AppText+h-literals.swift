@@ -2,10 +2,146 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// native.headerStatus.online: online
-    var native_headerStatus_online: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var native_headerStatus_online: String { languageCode.native_headerStatus_online }
+    var native_headerStatus_syncing: String { languageCode.native_headerStatus_syncing }
+    var native_headerStatus_connecting: String { languageCode.native_headerStatus_connecting }
+    var native_headerStatus_thinking: String { languageCode.native_headerStatus_thinking }
+    var native_headerStatus_working: String { languageCode.native_headerStatus_working }
+    var native_headerStatus_awaitingAnswer: String { languageCode.native_headerStatus_awaitingAnswer }
+    var native_headerStatus_waitingForNetwork: String { languageCode.native_headerStatus_waitingForNetwork }
+    var native_headerStatus_restarting: String { languageCode.native_headerStatus_restarting }
+    var native_headerStatus_captivePortal: String { languageCode.native_headerStatus_captivePortal }
+    var native_headerStatus_networkBlocked: String { languageCode.native_headerStatus_networkBlocked }
+    var native_homeCards_greeting: String { languageCode.native_homeCards_greeting }
+    var native_homeCards_ask: String { languageCode.native_homeCards_ask }
+    var native_homeCards_showAll: String { languageCode.native_homeCards_showAll }
+    var native_homeCards_close: String { languageCode.native_homeCards_close }
+    var native_homeCards_startFailed: String { languageCode.native_homeCards_startFailed }
+    var native_homeCards_noModel: String { languageCode.native_homeCards_noModel }
+    var native_happyCloud_bannedTitle: String { languageCode.native_happyCloud_bannedTitle }
+    var native_happyCloud_bannedBody: String { languageCode.native_happyCloud_bannedBody }
+    var native_happyCalls_startCall: String { languageCode.native_happyCalls_startCall }
+    var native_happyCalls_joinCall: String { languageCode.native_happyCalls_joinCall }
+    var native_happyCalls_join: String { languageCode.native_happyCalls_join }
+    var native_happyCalls_leaveCall: String { languageCode.native_happyCalls_leaveCall }
+    var native_happyCalls_cancelCall: String { languageCode.native_happyCalls_cancelCall }
+    var native_happyCalls_startQuestion: String { languageCode.native_happyCalls_startQuestion }
+    var native_happyCalls_joinQuestion: String { languageCode.native_happyCalls_joinQuestion }
+    var native_happyCalls_cancel: String { languageCode.native_happyCalls_cancel }
+    var native_happyCalls_recordedNotice: String { languageCode.native_happyCalls_recordedNotice }
+    var native_happyCalls_playbackNotice: String { languageCode.native_happyCalls_playbackNotice }
+    var native_happyCalls_endsCurrent: String { languageCode.native_happyCalls_endsCurrent }
+    var native_happyCalls_recording: String { languageCode.native_happyCalls_recording }
+    var native_happyCalls_joining: String { languageCode.native_happyCalls_joining }
+    var native_happyCalls_ringing: String { languageCode.native_happyCalls_ringing }
+    var native_happyCalls_connecting: String { languageCode.native_happyCalls_connecting }
+    var native_happyCalls_reconnecting: String { languageCode.native_happyCalls_reconnecting }
+    var native_happyCalls_mute: String { languageCode.native_happyCalls_mute }
+    var native_happyCalls_unmute: String { languageCode.native_happyCalls_unmute }
+    var native_happyCalls_microphoneRetry: String { languageCode.native_happyCalls_microphoneRetry }
+    var native_happyCalls_microphoneUnavailable: String { languageCode.native_happyCalls_microphoneUnavailable }
+    var native_happyCalls_stillHear: String { languageCode.native_happyCalls_stillHear }
+    var native_happyCalls_tryAgain: String { languageCode.native_happyCalls_tryAgain }
+    var native_happyCalls_openSettings: String { languageCode.native_happyCalls_openSettings }
+    var native_happyCalls_callingYou: String { languageCode.native_happyCalls_callingYou }
+    var native_happyCalls_answeringEnds: String { languageCode.native_happyCalls_answeringEnds }
+    var native_happyCalls_accept: String { languageCode.native_happyCalls_accept }
+    var native_happyCalls_decline: String { languageCode.native_happyCalls_decline }
+    var native_happyCalls_inProgress: String { languageCode.native_happyCalls_inProgress }
+    var native_happyCalls_joiningEnds: String { languageCode.native_happyCalls_joiningEnds }
+    var native_happyCalls_youreIn: String { languageCode.native_happyCalls_youreIn }
+    var native_happyCalls_calling: String { languageCode.native_happyCalls_calling }
+    var native_happyCalls_incoming: String { languageCode.native_happyCalls_incoming }
+    var native_happyCalls_missed: String { languageCode.native_happyCalls_missed }
+    var native_happyCalls_declined: String { languageCode.native_happyCalls_declined }
+    var native_happyCalls_notConnected: String { languageCode.native_happyCalls_notConnected }
+    var native_happyCalls_voiceCall: String { languageCode.native_happyCalls_voiceCall }
+    var native_happyCalls_saving: String { languageCode.native_happyCalls_saving }
+    var native_happyCalls_preparing: String { languageCode.native_happyCalls_preparing }
+    var native_happyCalls_recordingUnavailable: String { languageCode.native_happyCalls_recordingUnavailable }
+    var native_happyCalls_play: String { languageCode.native_happyCalls_play }
+    var native_happyCalls_pause: String { languageCode.native_happyCalls_pause }
+    var native_happyCalls_position: String { languageCode.native_happyCalls_position }
+    var native_happyCalls_you: String { languageCode.native_happyCalls_you }
+    var native_happyCalls_someone: String { languageCode.native_happyCalls_someone }
+    var native_happyCloud_aboutFooter: String { languageCode.native_happyCloud_aboutFooter }
+    var native_happyCloud_connectingBody: String { languageCode.native_happyCloud_connectingBody }
+    var native_happyCloud_tryAgain: String { languageCode.native_happyCloud_tryAgain }
+    var native_happyCloud_testLogin: String { languageCode.native_happyCloud_testLogin }
+    var native_happyCloud_testPassword: String { languageCode.native_happyCloud_testPassword }
+    var native_happyCloud_testSignIn: String { languageCode.native_happyCloud_testSignIn }
+    var native_happyCloud_testMissing: String { languageCode.native_happyCloud_testMissing }
+    var native_happyCloud_testWrong: String { languageCode.native_happyCloud_testWrong }
+    var native_happyCloud_failure_CloudAccountError: String { languageCode.native_happyCloud_failure_CloudAccountError }
+    var native_happyCloud_failure_CloudAccountError_2: String { languageCode.native_happyCloud_failure_CloudAccountError_2 }
+    var native_happyCloud_failure_CloudAccountError_3: String { languageCode.native_happyCloud_failure_CloudAccountError_3 }
+    var native_homeAnnouncements_letInBody: String { languageCode.native_homeAnnouncements_letInBody }
+    var native_home_noComputerTitle: String { languageCode.native_home_noComputerTitle }
+    var native_home_noComputerDescription: String { languageCode.native_home_noComputerDescription }
+    var native_home_offlineDescription: String { languageCode.native_home_offlineDescription }
+    var native_home_createWorkspace: String { languageCode.native_home_createWorkspace }
+    var native_home_rowActions: String { languageCode.native_home_rowActions }
+    var native_home_actionError: String { languageCode.native_home_actionError }
+    var native_home_actionUnknownError: String { languageCode.native_home_actionUnknownError }
+    var native_home_dockPlaceholder: String { languageCode.native_home_dockPlaceholder }
+    var native_home_selectMachine: String { languageCode.native_home_selectMachine }
+    var native_home_mainWorkspace: String { languageCode.native_home_mainWorkspace }
+    var native_home_noWorktree: String { languageCode.native_home_noWorktree }
+    var native_home_harnessHelp: String { languageCode.native_home_harnessHelp }
+    var native_home_harnessHelpLabel: String { languageCode.native_home_harnessHelpLabel }
+    var native_home_machineTitle: String { languageCode.native_home_machineTitle }
+    var native_home_projectTitle: String { languageCode.native_home_projectTitle }
+    var native_home_projectsSection: String { languageCode.native_home_projectsSection }
+    var native_home_worktreeTitle: String { languageCode.native_home_worktreeTitle }
+    var native_home_workspaceTitle: String { languageCode.native_home_workspaceTitle }
+    var native_home_harnessTitle: String { languageCode.native_home_harnessTitle }
+    var native_home_customPathPlaceholder: String { languageCode.native_home_customPathPlaceholder }
+    var native_home_interruptHint: String { languageCode.native_home_interruptHint }
+    var native_home_addImage: String { languageCode.native_home_addImage }
+    var native_home_createDirectoryTitle: String { languageCode.native_home_createDirectoryTitle }
+    var native_home_composerSession: String { languageCode.native_home_composerSession }
+    var native_home_composerBot: String { languageCode.native_home_composerBot }
+    var native_home_composerKindLabel: String { languageCode.native_home_composerKindLabel }
+    var native_home_sessionNote: String { languageCode.native_home_sessionNote }
+    var native_home_botLede: String { languageCode.native_home_botLede }
+    var native_home_createBot: String { languageCode.native_home_createBot }
+    var native_happyReferences_anUnavailableReference: String { languageCode.native_happyReferences_anUnavailableReference }
+    var native_happyReferences_settings: String { languageCode.native_happyReferences_settings }
+    var native_happyReferences_spacePreview: String { languageCode.native_happyReferences_spacePreview }
+    var native_happyReferences_space: String { languageCode.native_happyReferences_space }
+    var native_happyCallsStore_thisCallHasEnded: String { languageCode.native_happyCallsStore_thisCallHasEnded }
+    var native_happyCallsStore_youreNoLongerIn: String { languageCode.native_happyCallsStore_youreNoLongerIn }
+    var native_happyCallsStore_thisServerDoesntOffer: String { languageCode.native_happyCallsStore_thisServerDoesntOffer }
+    var native_happyCallsStore_thisChannelIsArchived: String { languageCode.native_happyCallsStore_thisChannelIsArchived }
+    var native_happyCallsStore_theCallCouldntBe: String { languageCode.native_happyCallsStore_theCallCouldntBe }
+    var native_happyCallsStore_voiceCallsAreTurned: String { languageCode.native_happyCallsStore_voiceCallsAreTurned }
+    var native_happyCallsStore_thisCallIsntHere: String { languageCode.native_happyCallsStore_thisCallIsntHere }
+    var native_happyAgentChanges_changeCountsAreApproximate: String { languageCode.native_happyAgentChanges_changeCountsAreApproximate }
+    var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { languageCode.native_happyAgentChanges_thisWorkspaceHasUnresolved }
+    var native_happyCalls_micOff: String { languageCode.native_happyCalls_micOff }
+    var native_happyCalls_micUnavailable: String { languageCode.native_happyCalls_micUnavailable }
+    var native_handbook_title: String { languageCode.native_handbook_title }
+    var native_handbook_search: String { languageCode.native_handbook_search }
+    var native_handbook_private: String { languageCode.native_handbook_private }
+    var native_handbook_alwaysInContext: String { languageCode.native_handbook_alwaysInContext }
+    var native_handbook_security: String { languageCode.native_handbook_security }
+    var native_handbook_unapplied: String { languageCode.native_handbook_unapplied }
+    var native_handbook_loading: String { languageCode.native_handbook_loading }
+    var native_handbook_empty: String { languageCode.native_handbook_empty }
+    var native_handbook_emptyDetail: String { languageCode.native_handbook_emptyDetail }
+    var native_handbook_noResults: String { languageCode.native_handbook_noResults }
+    var native_handbook_failed: String { languageCode.native_handbook_failed }
+    var native_handbook_unavailable: String { languageCode.native_handbook_unavailable }
+    var native_handbook_draft: String { languageCode.native_handbook_draft }
+    var native_handbook_pending: String { languageCode.native_handbook_pending }
+    var native_handbook_pageEmpty: String { languageCode.native_handbook_pageEmpty }
+    var native_handbook_pageFailed: String { languageCode.native_handbook_pageFailed }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var native_headerStatus_online: String {
+        switch self {
         case .en: "online"
         case .ru: "в сети"
         case .pl: "online"
@@ -21,9 +157,8 @@ public extension AppText {
         case .fr: "en ligne"
         }
     }
-    /// native.headerStatus.syncing: updating…
-    var native_headerStatus_syncing: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_syncing: String {
+        switch self {
         case .en: "updating…"
         case .ru: "синхронизация…"
         case .pl: "synchronizacja…"
@@ -39,9 +174,8 @@ public extension AppText {
         case .fr: "mise à jour…"
         }
     }
-    /// native.headerStatus.connecting: connecting…
-    var native_headerStatus_connecting: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_connecting: String {
+        switch self {
         case .en: "connecting…"
         case .ru: "подключение…"
         case .pl: "łączenie…"
@@ -57,9 +191,8 @@ public extension AppText {
         case .fr: "connexion…"
         }
     }
-    /// native.headerStatus.thinking: Thinking
-    var native_headerStatus_thinking: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_thinking: String {
+        switch self {
         case .en: "Thinking"
         case .ru: "Думает"
         case .pl: "Myśli"
@@ -75,9 +208,8 @@ public extension AppText {
         case .fr: "Réflexion"
         }
     }
-    /// native.headerStatus.working: Working
-    var native_headerStatus_working: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_working: String {
+        switch self {
         case .en: "Working"
         case .ru: "Работает"
         case .pl: "Pracuje"
@@ -93,9 +225,8 @@ public extension AppText {
         case .fr: "Travail en cours"
         }
     }
-    /// native.headerStatus.awaitingAnswer: Waiting for your answer
-    var native_headerStatus_awaitingAnswer: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_awaitingAnswer: String {
+        switch self {
         case .en: "Waiting for your answer"
         case .ru: "Ждёт вашего ответа"
         case .pl: "Czeka na Twoją odpowiedź"
@@ -111,9 +242,8 @@ public extension AppText {
         case .fr: "En attente de votre réponse"
         }
     }
-    /// native.headerStatus.waitingForNetwork: waiting for network…
-    var native_headerStatus_waitingForNetwork: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_waitingForNetwork: String {
+        switch self {
         case .en: "waiting for network…"
         case .ru: "ожидание сети…"
         case .pl: "oczekiwanie na sieć…"
@@ -129,9 +259,8 @@ public extension AppText {
         case .fr: "en attente du réseau…"
         }
     }
-    /// native.headerStatus.restarting: agent restarting…
-    var native_headerStatus_restarting: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_restarting: String {
+        switch self {
         case .en: "agent restarting…"
         case .ru: "агент перезапускается…"
         case .pl: "restart agenta…"
@@ -147,9 +276,8 @@ public extension AppText {
         case .fr: "redémarrage de l’agent…"
         }
     }
-    /// native.headerStatus.captivePortal: Wi-Fi needs sign-in
-    var native_headerStatus_captivePortal: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_captivePortal: String {
+        switch self {
         case .en: "Wi-Fi needs sign-in"
         case .ru: "Wi-Fi требует входа"
         case .pl: "Wi-Fi wymaga logowania"
@@ -165,9 +293,8 @@ public extension AppText {
         case .fr: "Connexion au Wi-Fi requise"
         }
     }
-    /// native.headerStatus.networkBlocked: network blocking Happy
-    var native_headerStatus_networkBlocked: String {
-        switch languageCode {
+    @inline(never) var native_headerStatus_networkBlocked: String {
+        switch self {
         case .en: "network blocking Happy"
         case .ru: "сеть блокирует Happy"
         case .pl: "sieć blokuje Happy"
@@ -183,10 +310,8 @@ public extension AppText {
         case .fr: "réseau bloquant Happy"
         }
     }
-    /// native.homeCards.greeting: Hello again 👋
-    /// - Note: `localDayTime`: today's time alone; any other day leads with its weekday.
-    var native_homeCards_greeting: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_greeting: String {
+        switch self {
         case .en: "Hello again 👋"
         case .ru: "С возвращением 👋"
         case .pl: "Znowu cześć 👋"
@@ -202,10 +327,8 @@ public extension AppText {
         case .fr: "Rebonjour 👋"
         }
     }
-    /// native.homeCards.ask: What can I help with?
-    /// - Note: `localDayTime`: today's time alone; any other day leads with its weekday.
-    var native_homeCards_ask: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_ask: String {
+        switch self {
         case .en: "What can I help with?"
         case .ru: "Чем могу помочь?"
         case .pl: "W czym mogę pomóc?"
@@ -221,10 +344,8 @@ public extension AppText {
         case .fr: "Comment puis-je vous aider ?"
         }
     }
-    /// native.homeCards.showAll: Show all suggestions
-    /// - Note: `localDayTime`: today's time alone; any other day leads with its weekday.
-    var native_homeCards_showAll: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_showAll: String {
+        switch self {
         case .en: "Show all suggestions"
         case .ru: "Показать все подсказки"
         case .pl: "Pokaż wszystkie sugestie"
@@ -240,9 +361,8 @@ public extension AppText {
         case .fr: "Afficher toutes les suggestions"
         }
     }
-    /// native.homeCards.close: Close suggestions
-    var native_homeCards_close: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_close: String {
+        switch self {
         case .en: "Close suggestions"
         case .ru: "Закрыть подсказки"
         case .pl: "Zamknij sugestie"
@@ -258,9 +378,8 @@ public extension AppText {
         case .fr: "Fermer les suggestions"
         }
     }
-    /// native.homeCards.startFailed: Couldn't start this
-    var native_homeCards_startFailed: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_startFailed: String {
+        switch self {
         case .en: "Couldn't start this"
         case .ru: "Не удалось начать"
         case .pl: "Nie udało się tego uruchomić"
@@ -276,10 +395,8 @@ public extension AppText {
         case .fr: "Impossible de démarrer"
         }
     }
-    /// native.homeCards.noModel: Pick a model in the composer first.
-    /// - Note: No model to start on yet: the composer's picker has none.
-    var native_homeCards_noModel: String {
-        switch languageCode {
+    @inline(never) var native_homeCards_noModel: String {
+        switch self {
         case .en: "Pick a model in the composer first."
         case .ru: "Сначала выберите модель в поле ввода."
         case .pl: "Najpierw wybierz model w polu wiadomości."
@@ -295,10 +412,8 @@ public extension AppText {
         case .fr: "Choisissez d’abord un modèle dans le champ de saisie."
         }
     }
-    /// native.happyCloud.bannedTitle: This server is unavailable
-    /// - Note: A server that banned the account (`CloudServerAccessViewController`), in the words Android and the cluster use.
-    var native_happyCloud_bannedTitle: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_bannedTitle: String {
+        switch self {
         case .en: "This server is unavailable"
         case .ru: "Этот сервер недоступен"
         case .pl: "Ten serwer jest niedostępny"
@@ -314,10 +429,8 @@ public extension AppText {
         case .fr: "Ce serveur est indisponible"
         }
     }
-    /// native.happyCloud.bannedBody: This Happy Cloud server has been suspended. Contact support if you think this is a mistake.
-    /// - Note: A server that banned the account (`CloudServerAccessViewController`), in the words Android and the cluster use.
-    var native_happyCloud_bannedBody: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_bannedBody: String {
+        switch self {
         case .en: "This Happy Cloud server has been suspended. Contact support if you think this is a mistake."
         case .ru: "Этот сервер Happy Cloud приостановлен. Если это ошибка, обратитесь в поддержку."
         case .pl: "Ten serwer Happy Cloud został zawieszony. Jeśli uważasz, że to pomyłka, skontaktuj się z pomocą techniczną."
@@ -333,9 +446,8 @@ public extension AppText {
         case .fr: "Ce serveur Happy Cloud a été suspendu. Contactez l’assistance si vous pensez qu’il s’agit d’une erreur."
         }
     }
-    /// native.happyCalls.startCall: Start call
-    var native_happyCalls_startCall: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_startCall: String {
+        switch self {
         case .en: "Start call"
         case .ru: "Начать звонок"
         case .pl: "Rozpocznij połączenie"
@@ -351,9 +463,8 @@ public extension AppText {
         case .fr: "Démarrer l’appel"
         }
     }
-    /// native.happyCalls.joinCall: Join call
-    var native_happyCalls_joinCall: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_joinCall: String {
+        switch self {
         case .en: "Join call"
         case .ru: "Присоединиться к звонку"
         case .pl: "Dołącz do połączenia"
@@ -369,9 +480,8 @@ public extension AppText {
         case .fr: "Rejoindre l’appel"
         }
     }
-    /// native.happyCalls.join: Join
-    var native_happyCalls_join: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_join: String {
+        switch self {
         case .en: "Join"
         case .ru: "Присоединиться"
         case .pl: "Dołącz"
@@ -387,9 +497,8 @@ public extension AppText {
         case .fr: "Rejoindre"
         }
     }
-    /// native.happyCalls.leaveCall: Leave call
-    var native_happyCalls_leaveCall: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_leaveCall: String {
+        switch self {
         case .en: "Leave call"
         case .ru: "Выйти из звонка"
         case .pl: "Opuść połączenie"
@@ -405,9 +514,8 @@ public extension AppText {
         case .fr: "Quitter l’appel"
         }
     }
-    /// native.happyCalls.cancelCall: Cancel call
-    var native_happyCalls_cancelCall: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_cancelCall: String {
+        switch self {
         case .en: "Cancel call"
         case .ru: "Отменить звонок"
         case .pl: "Anuluj połączenie"
@@ -423,9 +531,8 @@ public extension AppText {
         case .fr: "Annuler l’appel"
         }
     }
-    /// native.happyCalls.startQuestion: Start a call?
-    var native_happyCalls_startQuestion: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_startQuestion: String {
+        switch self {
         case .en: "Start a call?"
         case .ru: "Начать звонок?"
         case .pl: "Rozpocząć połączenie?"
@@ -441,9 +548,8 @@ public extension AppText {
         case .fr: "Démarrer un appel ?"
         }
     }
-    /// native.happyCalls.joinQuestion: Join the call?
-    var native_happyCalls_joinQuestion: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_joinQuestion: String {
+        switch self {
         case .en: "Join the call?"
         case .ru: "Присоединиться к звонку?"
         case .pl: "Dołączyć do połączenia?"
@@ -459,9 +565,8 @@ public extension AppText {
         case .fr: "Rejoindre l’appel ?"
         }
     }
-    /// native.happyCalls.cancel: Cancel
-    var native_happyCalls_cancel: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -477,10 +582,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.happyCalls.recordedNotice: Calls are recorded. Everyone in the call can play it back.
-    /// - Note: The line said before anyone joins a call.
-    var native_happyCalls_recordedNotice: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_recordedNotice: String {
+        switch self {
         case .en: "Calls are recorded. Everyone in the call can play it back."
         case .ru: "Звонки записываются. Каждый участник звонка может прослушать запись."
         case .pl: "Połączenia są nagrywane. Każdy uczestnik połączenia może je odtworzyć."
@@ -496,10 +599,8 @@ public extension AppText {
         case .fr: "Les appels sont enregistrés. Toutes les personnes présentes dans l’appel peuvent le réécouter."
         }
     }
-    /// native.happyCalls.playbackNotice: Everyone in the call can play it back.
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_playbackNotice: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_playbackNotice: String {
+        switch self {
         case .en: "Everyone in the call can play it back."
         case .ru: "Каждый участник звонка может прослушать запись."
         case .pl: "Każdy uczestnik połączenia może je odtworzyć."
@@ -515,10 +616,8 @@ public extension AppText {
         case .fr: "Toutes les personnes présentes dans l’appel peuvent le réécouter."
         }
     }
-    /// native.happyCalls.endsCurrent: This ends your current call.
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_endsCurrent: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_endsCurrent: String {
+        switch self {
         case .en: "This ends your current call. "
         case .ru: "Это завершит ваш текущий звонок. "
         case .pl: "To zakończy Twoje bieżące połączenie. "
@@ -534,10 +633,8 @@ public extension AppText {
         case .fr: "Cela met fin à votre appel en cours. "
         }
     }
-    /// native.happyCalls.recording: Recording
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_recording: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_recording: String {
+        switch self {
         case .en: "Recording"
         case .ru: "Запись"
         case .pl: "Nagrywanie"
@@ -553,10 +650,8 @@ public extension AppText {
         case .fr: "Enregistrement"
         }
     }
-    /// native.happyCalls.joining: Joining…
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_joining: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_joining: String {
+        switch self {
         case .en: "Joining…"
         case .ru: "Подключение…"
         case .pl: "Dołączanie…"
@@ -572,10 +667,8 @@ public extension AppText {
         case .fr: "Connexion à l’appel…"
         }
     }
-    /// native.happyCalls.ringing: Ringing…
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_ringing: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_ringing: String {
+        switch self {
         case .en: "Ringing…"
         case .ru: "Вызов…"
         case .pl: "Dzwonienie…"
@@ -591,10 +684,8 @@ public extension AppText {
         case .fr: "Sonnerie…"
         }
     }
-    /// native.happyCalls.connecting: Connecting…
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_connecting: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_connecting: String {
+        switch self {
         case .en: "Connecting…"
         case .ru: "Соединение…"
         case .pl: "Łączenie…"
@@ -610,10 +701,8 @@ public extension AppText {
         case .fr: "Connexion…"
         }
     }
-    /// native.happyCalls.reconnecting: Reconnecting…
-    /// - Note: The line said before anyone joins a call. That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_reconnecting: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_reconnecting: String {
+        switch self {
         case .en: "Reconnecting…"
         case .ru: "Переподключение…"
         case .pl: "Ponowne łączenie…"
@@ -629,10 +718,8 @@ public extension AppText {
         case .fr: "Reconnexion…"
         }
     }
-    /// native.happyCalls.mute: Mute microphone
-    /// - Note: That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_mute: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_mute: String {
+        switch self {
         case .en: "Mute microphone"
         case .ru: "Выключить микрофон"
         case .pl: "Wycisz mikrofon"
@@ -648,10 +735,8 @@ public extension AppText {
         case .fr: "Couper le micro"
         }
     }
-    /// native.happyCalls.unmute: Unmute microphone
-    /// - Note: That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_unmute: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_unmute: String {
+        switch self {
         case .en: "Unmute microphone"
         case .ru: "Включить микрофон"
         case .pl: "Włącz mikrofon"
@@ -667,10 +752,8 @@ public extension AppText {
         case .fr: "Réactiver le micro"
         }
     }
-    /// native.happyCalls.microphoneRetry: Microphone unavailable. Try again
-    /// - Note: That line's second half, said beside the Recording badge, which says the first.
-    var native_happyCalls_microphoneRetry: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_microphoneRetry: String {
+        switch self {
         case .en: "Microphone unavailable. Try again"
         case .ru: "Микрофон недоступен. Повторите попытку"
         case .pl: "Mikrofon niedostępny. Spróbuj ponownie"
@@ -686,9 +769,8 @@ public extension AppText {
         case .fr: "Micro indisponible. Réessayez"
         }
     }
-    /// native.happyCalls.microphoneUnavailable: Microphone unavailable
-    var native_happyCalls_microphoneUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_microphoneUnavailable: String {
+        switch self {
         case .en: "Microphone unavailable"
         case .ru: "Микрофон недоступен"
         case .pl: "Mikrofon niedostępny"
@@ -704,9 +786,8 @@ public extension AppText {
         case .fr: "Micro indisponible"
         }
     }
-    /// native.happyCalls.stillHear: You can still hear everyone.
-    var native_happyCalls_stillHear: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_stillHear: String {
+        switch self {
         case .en: "You can still hear everyone."
         case .ru: "Вы по-прежнему слышите всех."
         case .pl: "Nadal wszystkich słyszysz."
@@ -722,9 +803,8 @@ public extension AppText {
         case .fr: "Vous pouvez toujours entendre tout le monde."
         }
     }
-    /// native.happyCalls.tryAgain: Try again
-    var native_happyCalls_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_tryAgain: String {
+        switch self {
         case .en: "Try again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -740,9 +820,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.happyCalls.openSettings: Open Settings
-    var native_happyCalls_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_openSettings: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть настройки"
         case .pl: "Otwórz Ustawienia"
@@ -758,9 +837,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.happyCalls.callingYou: Calling you
-    var native_happyCalls_callingYou: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_callingYou: String {
+        switch self {
         case .en: "Calling you"
         case .ru: "Вам звонят"
         case .pl: "Dzwoni do Ciebie"
@@ -776,9 +854,8 @@ public extension AppText {
         case .fr: "Appel entrant"
         }
     }
-    /// native.happyCalls.answeringEnds: Answering ends your current call.
-    var native_happyCalls_answeringEnds: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_answeringEnds: String {
+        switch self {
         case .en: "Answering ends your current call."
         case .ru: "Если ответить, текущий звонок завершится."
         case .pl: "Odebranie zakończy Twoje bieżące połączenie."
@@ -794,9 +871,8 @@ public extension AppText {
         case .fr: "Répondre met fin à votre appel en cours."
         }
     }
-    /// native.happyCalls.accept: Accept
-    var native_happyCalls_accept: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_accept: String {
+        switch self {
         case .en: "Accept"
         case .ru: "Принять"
         case .pl: "Odbierz"
@@ -812,9 +888,8 @@ public extension AppText {
         case .fr: "Accepter"
         }
     }
-    /// native.happyCalls.decline: Decline
-    var native_happyCalls_decline: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_decline: String {
+        switch self {
         case .en: "Decline"
         case .ru: "Отклонить"
         case .pl: "Odrzuć"
@@ -830,9 +905,8 @@ public extension AppText {
         case .fr: "Refuser"
         }
     }
-    /// native.happyCalls.inProgress: Call in progress
-    var native_happyCalls_inProgress: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_inProgress: String {
+        switch self {
         case .en: "Call in progress"
         case .ru: "Идёт звонок"
         case .pl: "Połączenie w toku"
@@ -848,9 +922,8 @@ public extension AppText {
         case .fr: "Appel en cours"
         }
     }
-    /// native.happyCalls.joiningEnds: Joining ends your current call.
-    var native_happyCalls_joiningEnds: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_joiningEnds: String {
+        switch self {
         case .en: "Joining ends your current call."
         case .ru: "Если присоединиться, текущий звонок завершится."
         case .pl: "Dołączenie zakończy Twoje bieżące połączenie."
@@ -866,9 +939,8 @@ public extension AppText {
         case .fr: "Rejoindre met fin à votre appel en cours."
         }
     }
-    /// native.happyCalls.youreIn: You're in this call.
-    var native_happyCalls_youreIn: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_youreIn: String {
+        switch self {
         case .en: "You're in this call."
         case .ru: "Вы в этом звонке."
         case .pl: "Uczestniczysz w tym połączeniu."
@@ -884,9 +956,8 @@ public extension AppText {
         case .fr: "Vous participez à cet appel."
         }
     }
-    /// native.happyCalls.calling: Calling…
-    var native_happyCalls_calling: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_calling: String {
+        switch self {
         case .en: "Calling…"
         case .ru: "Вызов…"
         case .pl: "Dzwonienie…"
@@ -902,9 +973,8 @@ public extension AppText {
         case .fr: "Appel en cours…"
         }
     }
-    /// native.happyCalls.incoming: Incoming call
-    var native_happyCalls_incoming: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_incoming: String {
+        switch self {
         case .en: "Incoming call"
         case .ru: "Входящий звонок"
         case .pl: "Połączenie przychodzące"
@@ -920,9 +990,8 @@ public extension AppText {
         case .fr: "Appel entrant"
         }
     }
-    /// native.happyCalls.missed: Missed call
-    var native_happyCalls_missed: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_missed: String {
+        switch self {
         case .en: "Missed call"
         case .ru: "Пропущенный звонок"
         case .pl: "Nieodebrane połączenie"
@@ -938,9 +1007,8 @@ public extension AppText {
         case .fr: "Appel manqué"
         }
     }
-    /// native.happyCalls.declined: Call declined
-    var native_happyCalls_declined: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_declined: String {
+        switch self {
         case .en: "Call declined"
         case .ru: "Звонок отклонён"
         case .pl: "Połączenie odrzucone"
@@ -956,9 +1024,8 @@ public extension AppText {
         case .fr: "Appel refusé"
         }
     }
-    /// native.happyCalls.notConnected: Call didn't connect
-    var native_happyCalls_notConnected: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_notConnected: String {
+        switch self {
         case .en: "Call didn't connect"
         case .ru: "Звонок не состоялся"
         case .pl: "Nie udało się połączyć"
@@ -974,9 +1041,8 @@ public extension AppText {
         case .fr: "L’appel n’a pas abouti"
         }
     }
-    /// native.happyCalls.voiceCall: Voice call
-    var native_happyCalls_voiceCall: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_voiceCall: String {
+        switch self {
         case .en: "Voice call"
         case .ru: "Голосовой звонок"
         case .pl: "Połączenie głosowe"
@@ -992,9 +1058,8 @@ public extension AppText {
         case .fr: "Appel vocal"
         }
     }
-    /// native.happyCalls.saving: Saving recording…
-    var native_happyCalls_saving: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_saving: String {
+        switch self {
         case .en: "Saving recording…"
         case .ru: "Сохранение записи…"
         case .pl: "Zapisywanie nagrania…"
@@ -1010,9 +1075,8 @@ public extension AppText {
         case .fr: "Sauvegarde de l’enregistrement…"
         }
     }
-    /// native.happyCalls.preparing: Preparing recording…
-    var native_happyCalls_preparing: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_preparing: String {
+        switch self {
         case .en: "Preparing recording…"
         case .ru: "Подготовка записи…"
         case .pl: "Przygotowywanie nagrania…"
@@ -1028,9 +1092,8 @@ public extension AppText {
         case .fr: "Préparation de l’enregistrement…"
         }
     }
-    /// native.happyCalls.recordingUnavailable: Recording unavailable
-    var native_happyCalls_recordingUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_recordingUnavailable: String {
+        switch self {
         case .en: "Recording unavailable"
         case .ru: "Запись недоступна"
         case .pl: "Nagranie niedostępne"
@@ -1046,9 +1109,8 @@ public extension AppText {
         case .fr: "Enregistrement indisponible"
         }
     }
-    /// native.happyCalls.play: Play recording
-    var native_happyCalls_play: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_play: String {
+        switch self {
         case .en: "Play recording"
         case .ru: "Воспроизвести запись"
         case .pl: "Odtwórz nagranie"
@@ -1064,9 +1126,8 @@ public extension AppText {
         case .fr: "Lire l’enregistrement"
         }
     }
-    /// native.happyCalls.pause: Pause recording
-    var native_happyCalls_pause: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_pause: String {
+        switch self {
         case .en: "Pause recording"
         case .ru: "Приостановить запись"
         case .pl: "Wstrzymaj nagranie"
@@ -1082,9 +1143,8 @@ public extension AppText {
         case .fr: "Mettre l’enregistrement en pause"
         }
     }
-    /// native.happyCalls.position: Recording position
-    var native_happyCalls_position: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_position: String {
+        switch self {
         case .en: "Recording position"
         case .ru: "Позиция записи"
         case .pl: "Pozycja nagrania"
@@ -1100,9 +1160,8 @@ public extension AppText {
         case .fr: "Position dans l’enregistrement"
         }
     }
-    /// native.happyCalls.you: You
-    var native_happyCalls_you: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_you: String {
+        switch self {
         case .en: "You"
         case .ru: "Вы"
         case .pl: "Ty"
@@ -1118,10 +1177,8 @@ public extension AppText {
         case .fr: "Vous"
         }
     }
-    /// native.happyCalls.someone: Happy call
-    /// - Note: CallKit's caller where the push named nobody.
-    var native_happyCalls_someone: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_someone: String {
+        switch self {
         case .en: "Happy call"
         case .ru: "Звонок Happy"
         case .pl: "Połączenie Happy"
@@ -1137,10 +1194,8 @@ public extension AppText {
         case .fr: "Appel Happy"
         }
     }
-    /// native.happyCloud.aboutFooter: Happy Cloud runs your agents on your server in the cloud, where your conversations and files are kept. Not affiliated with Anthropic or OpenAI.
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_aboutFooter: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_aboutFooter: String {
+        switch self {
         case .en: "Happy Cloud runs your agents on your server in the cloud, where your conversations and files are kept. Not affiliated with Anthropic or OpenAI."
         case .ru: "Happy Cloud запускает ваших агентов на вашем сервере в облаке, где хранятся ваши разговоры и файлы. Не связан с Anthropic и OpenAI."
         case .pl: "Happy Cloud uruchamia Twoich agentów na Twoim serwerze w chmurze, gdzie przechowywane są Twoje rozmowy i pliki. Nie jest powiązany z Anthropic ani OpenAI."
@@ -1156,10 +1211,8 @@ public extension AppText {
         case .fr: "Happy Cloud exécute vos agents sur votre serveur dans le cloud, où vos conversations et fichiers sont conservés. Sans affiliation avec Anthropic ni OpenAI."
         }
     }
-    /// native.happyCloud.connectingBody: Signing you in…
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_connectingBody: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_connectingBody: String {
+        switch self {
         case .en: "Signing you in…"
         case .ru: "Выполняем вход…"
         case .pl: "Logowanie…"
@@ -1175,10 +1228,8 @@ public extension AppText {
         case .fr: "Connexion en cours…"
         }
     }
-    /// native.happyCloud.tryAgain: Try Again
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -1194,10 +1245,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.happyCloud.testLogin: Login
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_testLogin: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_testLogin: String {
+        switch self {
         case .en: "Login"
         case .ru: "Логин"
         case .pl: "Login"
@@ -1213,10 +1262,8 @@ public extension AppText {
         case .fr: "Identifiant"
         }
     }
-    /// native.happyCloud.testPassword: Password
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_testPassword: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_testPassword: String {
+        switch self {
         case .en: "Password"
         case .ru: "Пароль"
         case .pl: "Hasło"
@@ -1232,10 +1279,8 @@ public extension AppText {
         case .fr: "Mot de passe"
         }
     }
-    /// native.happyCloud.testSignIn: Sign In with a Test Account
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_testSignIn: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_testSignIn: String {
+        switch self {
         case .en: "Sign In with a Test Account"
         case .ru: "Войти с тестовым аккаунтом"
         case .pl: "Zaloguj się kontem testowym"
@@ -1251,10 +1296,8 @@ public extension AppText {
         case .fr: "Se connecter avec un compte de test"
         }
     }
-    /// native.happyCloud.testMissing: Enter the test account’s login and password.
-    /// - Note: Settings' About footer on a Happy Cloud server.
-    var native_happyCloud_testMissing: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_testMissing: String {
+        switch self {
         case .en: "Enter the test account’s login and password."
         case .ru: "Введите логин и пароль тестового аккаунта."
         case .pl: "Wpisz login i hasło konta testowego."
@@ -1270,9 +1313,8 @@ public extension AppText {
         case .fr: "Saisissez l’identifiant et le mot de passe du compte de test."
         }
     }
-    /// native.happyCloud.testWrong: That login or password is wrong.
-    var native_happyCloud_testWrong: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_testWrong: String {
+        switch self {
         case .en: "That login or password is wrong."
         case .ru: "Неверный логин или пароль."
         case .pl: "Login lub hasło jest nieprawidłowe."
@@ -1288,10 +1330,8 @@ public extension AppText {
         case .fr: "Cet identifiant ou ce mot de passe est incorrect."
         }
     }
-    /// native.happyCloud.failure.CloudAccountError: That name is taken.
-    /// - Note: Happy Cloud out of reach: the network's doing, as the last check found it. A name as typed, with the `@` people see in front of it dropped.
-    var native_happyCloud_failure_CloudAccountError: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_failure_CloudAccountError: String {
+        switch self {
         case .en: "That name is taken."
         case .ru: "Это имя уже занято."
         case .pl: "Ta nazwa jest zajęta."
@@ -1307,10 +1347,8 @@ public extension AppText {
         case .fr: "Ce nom est déjà pris."
         }
     }
-    /// native.happyCloud.failure.CloudAccountError_2: Your Happy Cloud sign-in has ended. Sign in again.
-    /// - Note: Happy Cloud out of reach: the network's doing, as the last check found it. A name as typed, with the `@` people see in front of it dropped.
-    var native_happyCloud_failure_CloudAccountError_2: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_failure_CloudAccountError_2: String {
+        switch self {
         case .en: "Your Happy Cloud sign-in has ended. Sign in again."
         case .ru: "Сеанс Happy Cloud завершён. Войдите снова."
         case .pl: "Logowanie do Happy Cloud wygasło. Zaloguj się ponownie."
@@ -1326,10 +1364,8 @@ public extension AppText {
         case .fr: "Votre connexion à Happy Cloud a pris fin. Reconnectez-vous."
         }
     }
-    /// native.happyCloud.failure.CloudAccountError_3: Happy Cloud answered something unexpected. Try again, or update Happy.
-    /// - Note: Happy Cloud out of reach: the network's doing, as the last check found it. A name as typed, with the `@` people see in front of it dropped.
-    var native_happyCloud_failure_CloudAccountError_3: String {
-        switch languageCode {
+    @inline(never) var native_happyCloud_failure_CloudAccountError_3: String {
+        switch self {
         case .en: "Happy Cloud answered something unexpected. Try again, or update Happy."
         case .ru: "Happy Cloud прислал неожиданный ответ. Повторите попытку или обновите Happy."
         case .pl: "Happy Cloud odpowiedział w nieoczekiwany sposób. Spróbuj ponownie lub zaktualizuj Happy."
@@ -1345,10 +1381,8 @@ public extension AppText {
         case .fr: "Happy Cloud a renvoyé une réponse inattendue. Réessayez ou mettez Happy à jour."
         }
     }
-    /// native.homeAnnouncements.letInBody: You’re off the waitlist. Tap to finish setting it up.
-    /// - Note: A waitlisted Happy Cloud server let in, `handle` with its `@`. What a tap does: its onboarding.
-    var native_homeAnnouncements_letInBody: String {
-        switch languageCode {
+    @inline(never) var native_homeAnnouncements_letInBody: String {
+        switch self {
         case .en: "You’re off the waitlist. Tap to finish setting it up."
         case .ru: "Вы больше не в списке ожидания. Нажмите, чтобы завершить настройку."
         case .pl: "Lista oczekujących już za Tobą. Stuknij, aby dokończyć konfigurację."
@@ -1364,9 +1398,8 @@ public extension AppText {
         case .fr: "Vous n’êtes plus sur la liste d’attente. Touchez pour terminer la configuration."
         }
     }
-    /// native.home.noComputerTitle: Connect a computer
-    var native_home_noComputerTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_noComputerTitle: String {
+        switch self {
         case .en: "Connect a computer"
         case .ru: "Подключите компьютер"
         case .pl: "Połącz komputer"
@@ -1382,9 +1415,8 @@ public extension AppText {
         case .fr: "Connectez un ordinateur"
         }
     }
-    /// native.home.noComputerDescription: Open Happy on your computer and scan the code it shows to connect it to this account.
-    var native_home_noComputerDescription: String {
-        switch languageCode {
+    @inline(never) var native_home_noComputerDescription: String {
+        switch self {
         case .en: "Open Happy on your computer and scan the code it shows to connect it to this account."
         case .ru: "Откройте Happy на компьютере и отсканируйте показанный код, чтобы подключить его к этому аккаунту."
         case .pl: "Otwórz Happy na komputerze i zeskanuj wyświetlany kod, aby połączyć go z tym kontem."
@@ -1400,9 +1432,8 @@ public extension AppText {
         case .fr: "Ouvrez Happy sur votre ordinateur et scannez le code qu’il affiche pour le connecter à ce compte."
         }
     }
-    /// native.home.offlineDescription: Happy on your computer isn't running, or your computer is offline.
-    var native_home_offlineDescription: String {
-        switch languageCode {
+    @inline(never) var native_home_offlineDescription: String {
+        switch self {
         case .en: "Happy on your computer isn't running, or your computer is offline."
         case .ru: "Happy на вашем компьютере не запущен, или компьютер не в сети."
         case .pl: "Happy na Twoim komputerze nie działa albo komputer jest offline."
@@ -1418,10 +1449,8 @@ public extension AppText {
         case .fr: "Happy n’est pas lancé sur votre ordinateur, ou celui-ci est hors ligne."
         }
     }
-    /// native.home.createWorkspace: Create workspace
-    /// - Note: `sidebar.showFewerWorkspaces`. `t('status.unknown')`, the word ProjectHomeList.tsx:128 passes as `unknownMachineText` for a chat with no computer; `ProjectHomeD
-    var native_home_createWorkspace: String {
-        switch languageCode {
+    @inline(never) var native_home_createWorkspace: String {
+        switch self {
         case .en: "Create workspace"
         case .ru: "Создать рабочее пространство"
         case .pl: "Utwórz obszar roboczy"
@@ -1437,10 +1466,8 @@ public extension AppText {
         case .fr: "Créer un espace de travail"
         }
     }
-    /// native.home.rowActions: Actions
-    /// - Note: computer; `ProjectHomeData` wraps it in `<…>`, as projectHomeList.ts:368 does. A row's VoiceOver action for what a long press opens; native only.
-    var native_home_rowActions: String {
-        switch languageCode {
+    @inline(never) var native_home_rowActions: String {
+        switch self {
         case .en: "Actions"
         case .ru: "Действия"
         case .pl: "Działania"
@@ -1456,10 +1483,8 @@ public extension AppText {
         case .fr: "Actions"
         }
     }
-    /// native.home.actionError: Error
-    /// - Note: `session.forkErrorMissingMetadata`. `session.forkErrorGeneric`.
-    var native_home_actionError: String {
-        switch languageCode {
+    @inline(never) var native_home_actionError: String {
+        switch self {
         case .en: "Error"
         case .ru: "Ошибка"
         case .pl: "Błąd"
@@ -1475,10 +1500,8 @@ public extension AppText {
         case .fr: "Erreur"
         }
     }
-    /// native.home.actionUnknownError: Unknown error
-    /// - Note: `session.forkErrorMissingMetadata`. `session.forkErrorGeneric`.
-    var native_home_actionUnknownError: String {
-        switch languageCode {
+    @inline(never) var native_home_actionUnknownError: String {
+        switch self {
         case .en: "Unknown error"
         case .ru: "Неизвестная ошибка"
         case .pl: "Nieznany błąd"
@@ -1494,10 +1517,8 @@ public extension AppText {
         case .fr: "Erreur inconnue"
         }
     }
-    /// native.home.dockPlaceholder: Plan, ask, build…
-    /// - Note: `updateBanner.tapToUpdateAppStore`. `updateBanner.whatsNew`. `updateBanner.seeLatest`.
-    var native_home_dockPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_home_dockPlaceholder: String {
+        switch self {
         case .en: "Plan, ask, build…"
         case .ru: "Планируйте, спрашивайте, создавайте…"
         case .pl: "Planuj, pytaj, buduj…"
@@ -1513,10 +1534,8 @@ public extension AppText {
         case .fr: "Planifier, demander, construire…"
         }
     }
-    /// native.home.selectMachine: Select machine
-    /// - Note: `updateBanner.whatsNew`. `updateBanner.seeLatest`.
-    var native_home_selectMachine: String {
-        switch languageCode {
+    @inline(never) var native_home_selectMachine: String {
+        switch self {
         case .en: "Select machine"
         case .ru: "Выбрать машину"
         case .pl: "Wybierz maszynę"
@@ -1532,10 +1551,8 @@ public extension AppText {
         case .fr: "Sélectionner un ordinateur"
         }
     }
-    /// native.home.mainWorkspace: Main
-    /// - Note: `updateBanner.seeLatest`.
-    var native_home_mainWorkspace: String {
-        switch languageCode {
+    @inline(never) var native_home_mainWorkspace: String {
+        switch self {
         case .en: "Main"
         case .ru: "Основное"
         case .pl: "Główny"
@@ -1551,10 +1568,8 @@ public extension AppText {
         case .fr: "Principal"
         }
     }
-    /// native.home.noWorktree: No worktree
-    /// - Note: `updateBanner.seeLatest`.
-    var native_home_noWorktree: String {
-        switch languageCode {
+    @inline(never) var native_home_noWorktree: String {
+        switch self {
         case .en: "No worktree"
         case .ru: "Без worktree"
         case .pl: "Bez worktree"
@@ -1570,9 +1585,8 @@ public extension AppText {
         case .fr: "Aucun worktree"
         }
     }
-    /// native.home.harnessHelp: Help
-    var native_home_harnessHelp: String {
-        switch languageCode {
+    @inline(never) var native_home_harnessHelp: String {
+        switch self {
         case .en: "Help"
         case .ru: "Справка"
         case .pl: "Pomoc"
@@ -1588,9 +1602,8 @@ public extension AppText {
         case .fr: "Aide"
         }
     }
-    /// native.home.harnessHelpLabel: Harness setup help
-    var native_home_harnessHelpLabel: String {
-        switch languageCode {
+    @inline(never) var native_home_harnessHelpLabel: String {
+        switch self {
         case .en: "Harness setup help"
         case .ru: "Справка по настройке Harness"
         case .pl: "Pomoc w konfiguracji harness"
@@ -1606,9 +1619,8 @@ public extension AppText {
         case .fr: "Aide à la configuration du harness"
         }
     }
-    /// native.home.machineTitle: Machine
-    var native_home_machineTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_machineTitle: String {
+        switch self {
         case .en: "Machine"
         case .ru: "Машина"
         case .pl: "Maszyna"
@@ -1624,9 +1636,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.home.projectTitle: Project
-    var native_home_projectTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_projectTitle: String {
+        switch self {
         case .en: "Project"
         case .ru: "Проект"
         case .pl: "Projekt"
@@ -1642,9 +1653,8 @@ public extension AppText {
         case .fr: "Projet"
         }
     }
-    /// native.home.projectsSection: Projects
-    var native_home_projectsSection: String {
-        switch languageCode {
+    @inline(never) var native_home_projectsSection: String {
+        switch self {
         case .en: "Projects"
         case .ru: "Проекты"
         case .pl: "Projekty"
@@ -1660,9 +1670,8 @@ public extension AppText {
         case .fr: "Projets"
         }
     }
-    /// native.home.worktreeTitle: Worktree
-    var native_home_worktreeTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_worktreeTitle: String {
+        switch self {
         case .en: "Worktree"
         case .ru: "Worktree"
         case .pl: "Worktree"
@@ -1678,9 +1687,8 @@ public extension AppText {
         case .fr: "Worktree"
         }
     }
-    /// native.home.workspaceTitle: Workspace
-    var native_home_workspaceTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_workspaceTitle: String {
+        switch self {
         case .en: "Workspace"
         case .ru: "Рабочее пространство"
         case .pl: "Obszar roboczy"
@@ -1696,9 +1704,8 @@ public extension AppText {
         case .fr: "Espace de travail"
         }
     }
-    /// native.home.harnessTitle: Harness
-    var native_home_harnessTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_harnessTitle: String {
+        switch self {
         case .en: "Harness"
         case .ru: "Harness"
         case .pl: "Harness"
@@ -1714,10 +1721,8 @@ public extension AppText {
         case .fr: "Harness"
         }
     }
-    /// native.home.customPathPlaceholder: ~/path/to/project
-    /// - Note: `machineLauncher.enterCustomPath`.
-    var native_home_customPathPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_home_customPathPlaceholder: String {
+        switch self {
         case .en: "~/path/to/project"
         case .ru: "~/path/to/project"
         case .pl: "~/path/to/project"
@@ -1733,10 +1738,8 @@ public extension AppText {
         case .fr: "~/path/to/project"
         }
     }
-    /// native.home.interruptHint: To interrupt press stop
-    /// - Note: `machineLauncher.enterCustomPath`.
-    var native_home_interruptHint: String {
-        switch languageCode {
+    @inline(never) var native_home_interruptHint: String {
+        switch self {
         case .en: "To interrupt press stop"
         case .ru: "Чтобы прервать, нажмите «Стоп»"
         case .pl: "Aby przerwać, naciśnij stop"
@@ -1752,10 +1755,8 @@ public extension AppText {
         case .fr: "Pour interrompre, appuyez sur Arrêter"
         }
     }
-    /// native.home.addImage: Add image
-    /// - Note: `machineLauncher.enterCustomPath`.
-    var native_home_addImage: String {
-        switch languageCode {
+    @inline(never) var native_home_addImage: String {
+        switch self {
         case .en: "Add image"
         case .ru: "Добавить изображение"
         case .pl: "Dodaj obraz"
@@ -1771,10 +1772,8 @@ public extension AppText {
         case .fr: "Ajouter une image"
         }
     }
-    /// native.home.createDirectoryTitle: Create Directory?
-    /// - Note: `machineLauncher.enterCustomPath`.
-    var native_home_createDirectoryTitle: String {
-        switch languageCode {
+    @inline(never) var native_home_createDirectoryTitle: String {
+        switch self {
         case .en: "Create Directory?"
         case .ru: "Создать папку?"
         case .pl: "Utworzyć katalog?"
@@ -1790,10 +1789,8 @@ public extension AppText {
         case .fr: "Créer le dossier ?"
         }
     }
-    /// native.home.composerSession: Session
-    /// - Note: `common.create`.
-    var native_home_composerSession: String {
-        switch languageCode {
+    @inline(never) var native_home_composerSession: String {
+        switch self {
         case .en: "Session"
         case .ru: "Сессия"
         case .pl: "Sesja"
@@ -1809,10 +1806,8 @@ public extension AppText {
         case .fr: "Session"
         }
     }
-    /// native.home.composerBot: Bot
-    /// - Note: `common.create`.
-    var native_home_composerBot: String {
-        switch languageCode {
+    @inline(never) var native_home_composerBot: String {
+        switch self {
         case .en: "Bot"
         case .ru: "Бот"
         case .pl: "Bot"
@@ -1828,10 +1823,8 @@ public extension AppText {
         case .fr: "Bot"
         }
     }
-    /// native.home.composerKindLabel: What to create
-    /// - Note: `common.create`.
-    var native_home_composerKindLabel: String {
-        switch languageCode {
+    @inline(never) var native_home_composerKindLabel: String {
+        switch self {
         case .en: "What to create"
         case .ru: "Что создать"
         case .pl: "Co utworzyć"
@@ -1847,10 +1840,8 @@ public extension AppText {
         case .fr: "Élément à créer"
         }
     }
-    /// native.home.sessionNote: A session is an agent working in one folder on your computer, as if you had started it in a terminal.
-    /// - Note: `common.create`. What a session is, under a compose chat's rows, as Happy Agent's new work says what a bot and a task are (`newWorkBotNote`).
-    var native_home_sessionNote: String {
-        switch languageCode {
+    @inline(never) var native_home_sessionNote: String {
+        switch self {
         case .en: "A session is an agent working in one folder on your computer, as if you had started it in a terminal."
         case .ru: "Сессия — это агент, работающий в одной папке на вашем компьютере, как если бы вы запустили его в терминале."
         case .pl: "Sesja to agent pracujący w jednym folderze na Twoim komputerze, tak jakby został uruchomiony w terminalu."
@@ -1866,10 +1857,8 @@ public extension AppText {
         case .fr: "Une session est un agent qui travaille dans un dossier de votre ordinateur, comme si vous l’aviez lancé dans un terminal."
         }
     }
-    /// native.home.botLede: Bots are virtual colleagues great for recurring work like releases, competitor analysis, or to own a large feature across several projects and worktrees
-    /// - Note: What a session is, under a compose chat's rows, as Happy Agent's new work says what a bot and a task are (`newWorkBotNote`).
-    var native_home_botLede: String {
-        switch languageCode {
+    @inline(never) var native_home_botLede: String {
+        switch self {
         case .en: "Bots are virtual colleagues great for recurring work like releases, competitor analysis, or to own a large feature across several projects and worktrees"
         case .ru: "Боты — виртуальные коллеги для регулярных задач вроде релизов и анализа конкурентов, а также для ведения крупной функции сразу в нескольких проектах и worktree"
         case .pl: "Boty to wirtualni współpracownicy, świetni do powtarzalnych zadań, takich jak wydania czy analiza konkurencji, albo do prowadzenia dużej funkcji w kilku projektach i worktree."
@@ -1885,10 +1874,8 @@ public extension AppText {
         case .fr: "Les bots sont des collègues virtuels, idéaux pour le travail récurrent comme les releases, l’analyse de la concurrence, ou pour piloter une grosse fonctionnalité sur plusieurs projets et worktrees"
         }
     }
-    /// native.home.createBot: Create bot
-    /// - Note: What a session is, under a compose chat's rows, as Happy Agent's new work says what a bot and a task are (`newWorkBotNote`).
-    var native_home_createBot: String {
-        switch languageCode {
+    @inline(never) var native_home_createBot: String {
+        switch self {
         case .en: "Create bot"
         case .ru: "Создать бота"
         case .pl: "Utwórz bota"
@@ -1904,9 +1891,8 @@ public extension AppText {
         case .fr: "Créer un bot"
         }
     }
-    /// native.happyReferences.anUnavailableReference: an unavailable reference
-    var native_happyReferences_anUnavailableReference: String {
-        switch languageCode {
+    @inline(never) var native_happyReferences_anUnavailableReference: String {
+        switch self {
         case .en: "an unavailable reference"
         case .ru: "недоступная ссылка"
         case .pl: "niedostępne odwołanie"
@@ -1922,9 +1908,8 @@ public extension AppText {
         case .fr: "une référence indisponible"
         }
     }
-    /// native.happyReferences.settings: Settings
-    var native_happyReferences_settings: String {
-        switch languageCode {
+    @inline(never) var native_happyReferences_settings: String {
+        switch self {
         case .en: "Settings"
         case .ru: "Настройки"
         case .pl: "Ustawienia"
@@ -1940,9 +1925,8 @@ public extension AppText {
         case .fr: "Réglages"
         }
     }
-    /// native.happyReferences.spacePreview: Space preview
-    var native_happyReferences_spacePreview: String {
-        switch languageCode {
+    @inline(never) var native_happyReferences_spacePreview: String {
+        switch self {
         case .en: "Space preview"
         case .ru: "Предпросмотр пространства"
         case .pl: "Podgląd Space"
@@ -1958,9 +1942,8 @@ public extension AppText {
         case .fr: "Aperçu du Space"
         }
     }
-    /// native.happyReferences.space: Space
-    var native_happyReferences_space: String {
-        switch languageCode {
+    @inline(never) var native_happyReferences_space: String {
+        switch self {
         case .en: "Space"
         case .ru: "Пространство"
         case .pl: "Space"
@@ -1976,9 +1959,8 @@ public extension AppText {
         case .fr: "Space"
         }
     }
-    /// native.happyCallsStore.thisCallHasEnded: This call has ended.
-    var native_happyCallsStore_thisCallHasEnded: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_thisCallHasEnded: String {
+        switch self {
         case .en: "This call has ended."
         case .ru: "Этот звонок завершён."
         case .pl: "To połączenie zostało zakończone."
@@ -1994,9 +1976,8 @@ public extension AppText {
         case .fr: "Cet appel est terminé."
         }
     }
-    /// native.happyCallsStore.youreNoLongerIn: You're no longer in this call.
-    var native_happyCallsStore_youreNoLongerIn: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_youreNoLongerIn: String {
+        switch self {
         case .en: "You're no longer in this call."
         case .ru: "Вы больше не участвуете в этом звонке."
         case .pl: "Nie uczestniczysz już w tym połączeniu."
@@ -2012,9 +1993,8 @@ public extension AppText {
         case .fr: "Vous ne participez plus à cet appel."
         }
     }
-    /// native.happyCallsStore.thisServerDoesntOffer: This server doesn't offer calls.
-    var native_happyCallsStore_thisServerDoesntOffer: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_thisServerDoesntOffer: String {
+        switch self {
         case .en: "This server doesn't offer calls."
         case .ru: "На этом сервере нет звонков."
         case .pl: "Ten serwer nie oferuje połączeń."
@@ -2030,9 +2010,8 @@ public extension AppText {
         case .fr: "Ce serveur ne propose pas d’appels."
         }
     }
-    /// native.happyCallsStore.thisChannelIsArchived: This channel is archived, so it can't have calls.
-    var native_happyCallsStore_thisChannelIsArchived: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_thisChannelIsArchived: String {
+        switch self {
         case .en: "This channel is archived, so it can't have calls."
         case .ru: "Этот канал в архиве, поэтому звонки в нём недоступны."
         case .pl: "Ten kanał jest zarchiwizowany, więc nie można w nim prowadzić połączeń."
@@ -2048,9 +2027,8 @@ public extension AppText {
         case .fr: "Ce canal est archivé ; il ne peut donc pas avoir d’appels."
         }
     }
-    /// native.happyCallsStore.theCallCouldntBe: The call couldn't be connected. Try again.
-    var native_happyCallsStore_theCallCouldntBe: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_theCallCouldntBe: String {
+        switch self {
         case .en: "The call couldn't be connected. Try again."
         case .ru: "Не удалось соединить звонок. Повторите попытку."
         case .pl: "Nie udało się nawiązać połączenia. Spróbuj ponownie."
@@ -2066,9 +2044,8 @@ public extension AppText {
         case .fr: "Impossible de connecter l’appel. Réessayez."
         }
     }
-    /// native.happyCallsStore.voiceCallsAreTurned: Voice calls are turned off on this server.
-    var native_happyCallsStore_voiceCallsAreTurned: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_voiceCallsAreTurned: String {
+        switch self {
         case .en: "Voice calls are turned off on this server."
         case .ru: "Голосовые звонки на этом сервере отключены."
         case .pl: "Połączenia głosowe są wyłączone na tym serwerze."
@@ -2084,9 +2061,8 @@ public extension AppText {
         case .fr: "Les appels vocaux sont désactivés sur ce serveur."
         }
     }
-    /// native.happyCallsStore.thisCallIsntHere: This call isn't here any more.
-    var native_happyCallsStore_thisCallIsntHere: String {
-        switch languageCode {
+    @inline(never) var native_happyCallsStore_thisCallIsntHere: String {
+        switch self {
         case .en: "This call isn't here any more."
         case .ru: "Этого звонка больше нет."
         case .pl: "Tego połączenia już tu nie ma."
@@ -2102,9 +2078,8 @@ public extension AppText {
         case .fr: "Cet appel n’existe plus."
         }
     }
-    /// native.happyAgentChanges.changeCountsAreApproximate: Change counts are approximate for this workspace.
-    var native_happyAgentChanges_changeCountsAreApproximate: String {
-        switch languageCode {
+    @inline(never) var native_happyAgentChanges_changeCountsAreApproximate: String {
+        switch self {
         case .en: "Change counts are approximate for this workspace."
         case .ru: "Число изменений для этого рабочего пространства приблизительное."
         case .pl: "Liczby zmian w tym obszarze roboczym są przybliżone."
@@ -2120,9 +2095,8 @@ public extension AppText {
         case .fr: "Les nombres de modifications sont approximatifs pour cet espace de travail."
         }
     }
-    /// native.happyAgentChanges.thisWorkspaceHasUnresolved: This workspace has unresolved merge conflicts.
-    var native_happyAgentChanges_thisWorkspaceHasUnresolved: String {
-        switch languageCode {
+    @inline(never) var native_happyAgentChanges_thisWorkspaceHasUnresolved: String {
+        switch self {
         case .en: "This workspace has unresolved merge conflicts."
         case .ru: "В этом рабочем пространстве есть неразрешённые конфликты слияния."
         case .pl: "Ten obszar roboczy ma nierozwiązane konflikty scalania."
@@ -2138,9 +2112,8 @@ public extension AppText {
         case .fr: "Cet espace de travail comporte des conflits de fusion non résolus."
         }
     }
-    /// native.happyCalls.micOff: Microphone access is off. Turn it on in Settings.
-    var native_happyCalls_micOff: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_micOff: String {
+        switch self {
         case .en: "Microphone access is off. Turn it on in Settings."
         case .ru: "Доступ к микрофону выключен. Включите его в настройках."
         case .pl: "Dostęp do mikrofonu jest wyłączony. Włącz go w Ustawieniach."
@@ -2156,9 +2129,8 @@ public extension AppText {
         case .fr: "L’accès au microphone est désactivé. Activez-le dans Réglages."
         }
     }
-    /// native.happyCalls.micUnavailable: Microphone unavailable. Try again.
-    var native_happyCalls_micUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_happyCalls_micUnavailable: String {
+        switch self {
         case .en: "Microphone unavailable. Try again."
         case .ru: "Микрофон недоступен. Повторите попытку."
         case .pl: "Mikrofon niedostępny. Spróbuj ponownie."
@@ -2174,10 +2146,8 @@ public extension AppText {
         case .fr: "Microphone indisponible. Réessayez."
         }
     }
-    /// native.handbook.title: Handbook
-    /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
-    var native_handbook_title: String {
-        switch languageCode {
+    @inline(never) var native_handbook_title: String {
+        switch self {
         case .en: "Handbook"
         case .ru: "Справочник"
         case .pl: "Podręcznik"
@@ -2193,10 +2163,8 @@ public extension AppText {
         case .fr: "Manuel"
         }
     }
-    /// native.handbook.search: Search the handbook
-    /// - Note: Placeholder of the search field on the Handbook page.
-    var native_handbook_search: String {
-        switch languageCode {
+    @inline(never) var native_handbook_search: String {
+        switch self {
         case .en: "Search the handbook"
         case .ru: "Поиск по справочнику"
         case .pl: "Szukaj w podręczniku"
@@ -2212,10 +2180,8 @@ public extension AppText {
         case .fr: "Rechercher dans le manuel"
         }
     }
-    /// native.handbook.private: Private
-    /// - Note: Section title: the reader's own handbook pages, which only they see.
-    var native_handbook_private: String {
-        switch languageCode {
+    @inline(never) var native_handbook_private: String {
+        switch self {
         case .en: "Private"
         case .ru: "Личное"
         case .pl: "Prywatne"
@@ -2231,10 +2197,8 @@ public extension AppText {
         case .fr: "Privé"
         }
     }
-    /// native.handbook.alwaysInContext: Always in context
-    /// - Note: Small badge on a handbook page every agent always reads.
-    var native_handbook_alwaysInContext: String {
-        switch languageCode {
+    @inline(never) var native_handbook_alwaysInContext: String {
+        switch self {
         case .en: "Always in context"
         case .ru: "Всегда в контексте"
         case .pl: "Zawsze w kontekście"
@@ -2250,10 +2214,8 @@ public extension AppText {
         case .fr: "Toujours en contexte"
         }
     }
-    /// native.handbook.security: Security document
-    /// - Note: Small badge on a handbook page that is a security document, which the permission reviewer follows.
-    var native_handbook_security: String {
-        switch languageCode {
+    @inline(never) var native_handbook_security: String {
+        switch self {
         case .en: "Security document"
         case .ru: "Документ безопасности"
         case .pl: "Dokument bezpieczeństwa"
@@ -2269,10 +2231,8 @@ public extension AppText {
         case .fr: "Document de sécurité"
         }
     }
-    /// native.handbook.unapplied: Unapplied changes
-    /// - Note: Read by VoiceOver for the orange dot on a page whose changes are not applied yet.
-    var native_handbook_unapplied: String {
-        switch languageCode {
+    @inline(never) var native_handbook_unapplied: String {
+        switch self {
         case .en: "Unapplied changes"
         case .ru: "Неприменённые изменения"
         case .pl: "Niezastosowane zmiany"
@@ -2288,10 +2248,8 @@ public extension AppText {
         case .fr: "Modifications non appliquées"
         }
     }
-    /// native.handbook.loading: Loading the handbook…
-    /// - Note: Placeholder while the handbook loads.
-    var native_handbook_loading: String {
-        switch languageCode {
+    @inline(never) var native_handbook_loading: String {
+        switch self {
         case .en: "Loading the handbook…"
         case .ru: "Загрузка справочника…"
         case .pl: "Wczytywanie podręcznika…"
@@ -2307,10 +2265,8 @@ public extension AppText {
         case .fr: "Chargement du manuel…"
         }
     }
-    /// native.handbook.empty: The handbook is empty
-    /// - Note: Title when the handbook has no pages.
-    var native_handbook_empty: String {
-        switch languageCode {
+    @inline(never) var native_handbook_empty: String {
+        switch self {
         case .en: "The handbook is empty"
         case .ru: "Справочник пуст"
         case .pl: "Podręcznik jest pusty"
@@ -2326,10 +2282,8 @@ public extension AppText {
         case .fr: "Le manuel est vide"
         }
     }
-    /// native.handbook.emptyDetail: Pages your team writes about how work is done here show up here.
-    /// - Note: Under the empty handbook’s title.
-    var native_handbook_emptyDetail: String {
-        switch languageCode {
+    @inline(never) var native_handbook_emptyDetail: String {
+        switch self {
         case .en: "Pages your team writes about how work is done here show up here."
         case .ru: "Здесь появляются страницы, где ваша команда описывает, как здесь работают."
         case .pl: "Tutaj pojawiają się strony, które zespół pisze o tym, jak tu pracujecie."
@@ -2345,10 +2299,8 @@ public extension AppText {
         case .fr: "Les pages que votre équipe écrit sur la façon de travailler apparaissent ici."
         }
     }
-    /// native.handbook.noResults: No pages match
-    /// - Note: When a search of the handbook finds no page.
-    var native_handbook_noResults: String {
-        switch languageCode {
+    @inline(never) var native_handbook_noResults: String {
+        switch self {
         case .en: "No pages match"
         case .ru: "Нет подходящих страниц"
         case .pl: "Brak pasujących stron"
@@ -2364,10 +2316,8 @@ public extension AppText {
         case .fr: "Aucune page ne correspond"
         }
     }
-    /// native.handbook.failed: Couldn’t load the handbook
-    /// - Note: When the handbook could not be read.
-    var native_handbook_failed: String {
-        switch languageCode {
+    @inline(never) var native_handbook_failed: String {
+        switch self {
         case .en: "Couldn’t load the handbook"
         case .ru: "Не удалось загрузить справочник"
         case .pl: "Nie udało się wczytać podręcznika"
@@ -2383,10 +2333,8 @@ public extension AppText {
         case .fr: "Impossible de charger le manuel"
         }
     }
-    /// native.handbook.unavailable: This server has no handbook
-    /// - Note: When the server keeps no handbook.
-    var native_handbook_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_handbook_unavailable: String {
+        switch self {
         case .en: "This server has no handbook"
         case .ru: "На этом сервере нет справочника"
         case .pl: "Ten serwer nie ma podręcznika"
@@ -2402,10 +2350,8 @@ public extension AppText {
         case .fr: "Ce serveur n’a pas de manuel"
         }
     }
-    /// native.handbook.draft: Not applied yet. This is its draft.
-    /// - Note: Over a handbook page that was never applied: what shows is its draft.
-    var native_handbook_draft: String {
-        switch languageCode {
+    @inline(never) var native_handbook_draft: String {
+        switch self {
         case .en: "Not applied yet. This is its draft."
         case .ru: "Ещё не применена. Это черновик."
         case .pl: "Jeszcze niezastosowana. To jej wersja robocza."
@@ -2421,10 +2367,8 @@ public extension AppText {
         case .fr: "Pas encore appliquée. Voici son brouillon."
         }
     }
-    /// native.handbook.pending: Changes to this page aren’t applied yet.
-    /// - Note: Over a handbook page whose draft has changes not applied yet; what shows is what was applied.
-    var native_handbook_pending: String {
-        switch languageCode {
+    @inline(never) var native_handbook_pending: String {
+        switch self {
         case .en: "Changes to this page aren’t applied yet."
         case .ru: "Изменения на этой странице ещё не применены."
         case .pl: "Zmiany na tej stronie nie są jeszcze zastosowane."
@@ -2440,10 +2384,8 @@ public extension AppText {
         case .fr: "Les modifications de cette page ne sont pas encore appliquées."
         }
     }
-    /// native.handbook.pageEmpty: Nothing is written on this page yet.
-    /// - Note: A handbook page with nothing written on it.
-    var native_handbook_pageEmpty: String {
-        switch languageCode {
+    @inline(never) var native_handbook_pageEmpty: String {
+        switch self {
         case .en: "Nothing is written on this page yet."
         case .ru: "На этой странице пока ничего нет."
         case .pl: "Na tej stronie nic jeszcze nie ma."
@@ -2459,10 +2401,8 @@ public extension AppText {
         case .fr: "Rien n’est encore écrit sur cette page."
         }
     }
-    /// native.handbook.pageFailed: Couldn’t load this page
-    /// - Note: When a handbook page could not be read.
-    var native_handbook_pageFailed: String {
-        switch languageCode {
+    @inline(never) var native_handbook_pageFailed: String {
+        switch self {
         case .en: "Couldn’t load this page"
         case .ru: "Не удалось загрузить страницу"
         case .pl: "Nie udało się wczytać tej strony"

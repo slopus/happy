@@ -2,10 +2,75 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// imageUpload.attachTitle: Add Image
-    var imageUpload_attachTitle: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var imageUpload_attachTitle: String { languageCode.imageUpload_attachTitle }
+    var imageUpload_chooseFromLibrary: String { languageCode.imageUpload_chooseFromLibrary }
+    var imageUpload_fileTooLargeTitle: String { languageCode.imageUpload_fileTooLargeTitle }
+    var imageUpload_limitTitle: String { languageCode.imageUpload_limitTitle }
+    var imageUpload_notSupportedMessage: String { languageCode.imageUpload_notSupportedMessage }
+    var imageUpload_notSupportedTitle: String { languageCode.imageUpload_notSupportedTitle }
+    var imageUpload_nothingToPasteMessage: String { languageCode.imageUpload_nothingToPasteMessage }
+    var imageUpload_nothingToPasteTitle: String { languageCode.imageUpload_nothingToPasteTitle }
+    var imageUpload_pasteFromClipboard: String { languageCode.imageUpload_pasteFromClipboard }
+    var imageUpload_permissionMessage: String { languageCode.imageUpload_permissionMessage }
+    var imageUpload_permissionTitle: String { languageCode.imageUpload_permissionTitle }
+    var imageUpload_uploadFailedTitle: String { languageCode.imageUpload_uploadFailedTitle }
+    var inbox_emptyDescription: String { languageCode.inbox_emptyDescription }
+    var inbox_emptyTitle: String { languageCode.inbox_emptyTitle }
+    var inbox_updates: String { languageCode.inbox_updates }
+    var native_inbox_title: String { languageCode.native_inbox_title }
+    var native_inbox_new: String { languageCode.native_inbox_new }
+    var native_inbox_earlier: String { languageCode.native_inbox_earlier }
+    var native_inbox_loading: String { languageCode.native_inbox_loading }
+    var native_inbox_failed: String { languageCode.native_inbox_failed }
+    var native_inbox_empty: String { languageCode.native_inbox_empty }
+    var native_inbox_more: String { languageCode.native_inbox_more }
+    var native_inbox_markAllRead: String { languageCode.native_inbox_markAllRead }
+    var native_inbox_unread: String { languageCode.native_inbox_unread }
+    var native_inbox_anAgent: String { languageCode.native_inbox_anAgent }
+    var native_instanceLinks_unknownTitle: String { languageCode.native_instanceLinks_unknownTitle }
+    var native_instanceLinks_unknown: String { languageCode.native_instanceLinks_unknown }
+    var native_instanceLinks_signIn: String { languageCode.native_instanceLinks_signIn }
+    var native_instanceLinks_notOpenedTitle: String { languageCode.native_instanceLinks_notOpenedTitle }
+    var native_instanceLinks_notOpened: String { languageCode.native_instanceLinks_notOpened }
+    var native_instanceLinks_copyLink: String { languageCode.native_instanceLinks_copyLink }
+    var native_instanceLinks_copied: String { languageCode.native_instanceLinks_copied }
+    var native_instanceLinks_copyMessageLink: String { languageCode.native_instanceLinks_copyMessageLink }
+    var native_invites_title: String { languageCode.native_invites_title }
+    var native_invites_byEmail: String { languageCode.native_invites_byEmail }
+    var native_invites_emailLabel: String { languageCode.native_invites_emailLabel }
+    var native_invites_send: String { languageCode.native_invites_send }
+    var native_invites_link: String { languageCode.native_invites_link }
+    var native_invites_joinsAs: String { languageCode.native_invites_joinsAs }
+    var native_invites_idle: String { languageCode.native_invites_idle }
+    var native_invites_ownerOnly: String { languageCode.native_invites_ownerOnly }
+    var native_invites_noPending: String { languageCode.native_invites_noPending }
+    var native_invites_emailFailedNote: String { languageCode.native_invites_emailFailedNote }
+    var native_invites_emailFailed: String { languageCode.native_invites_emailFailed }
+    var native_invites_pending: String { languageCode.native_invites_pending }
+    var native_invites_past: String { languageCode.native_invites_past }
+    var native_invites_none: String { languageCode.native_invites_none }
+    var native_invites_loading: String { languageCode.native_invites_loading }
+    var native_invites_failed: String { languageCode.native_invites_failed }
+    var native_invites_notAllowed: String { languageCode.native_invites_notAllowed }
+    var native_invites_inviteLink: String { languageCode.native_invites_inviteLink }
+    var native_invites_resend: String { languageCode.native_invites_resend }
+    var native_invites_revoke: String { languageCode.native_invites_revoke }
+    var native_invites_notSent: String { languageCode.native_invites_notSent }
+    var native_invites_notRevoked: String { languageCode.native_invites_notRevoked }
+    var native_invites_noEmail: String { languageCode.native_invites_noEmail }
+    var native_invites_shareLink: String { languageCode.native_invites_shareLink }
+    var native_invites_linkNote: String { languageCode.native_invites_linkNote }
+    var native_invites_status_pending: String { languageCode.native_invites_status_pending }
+    var native_invites_status_accepted: String { languageCode.native_invites_status_accepted }
+    var native_invites_status_expired: String { languageCode.native_invites_status_expired }
+    var native_invites_status_revoked: String { languageCode.native_invites_status_revoked }
+    var native_invites_status_exhausted: String { languageCode.native_invites_status_exhausted }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var imageUpload_attachTitle: String {
+        switch self {
         case .en: "Add Image"
         case .ru: "Добавить изображение"
         case .pl: "Dodaj obraz"
@@ -21,9 +86,8 @@ public extension AppText {
         case .fr: "Ajouter une image"
         }
     }
-    /// imageUpload.chooseFromLibrary: Photo Library
-    var imageUpload_chooseFromLibrary: String {
-        switch languageCode {
+    @inline(never) var imageUpload_chooseFromLibrary: String {
+        switch self {
         case .en: "Photo Library"
         case .ru: "Библиотека фото"
         case .pl: "Biblioteka zdjęć"
@@ -39,9 +103,8 @@ public extension AppText {
         case .fr: "Photothèque"
         }
     }
-    /// imageUpload.fileTooLargeTitle: File Too Large
-    var imageUpload_fileTooLargeTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_fileTooLargeTitle: String {
+        switch self {
         case .en: "File Too Large"
         case .ru: "Файл слишком большой"
         case .pl: "Plik zbyt duży"
@@ -57,9 +120,8 @@ public extension AppText {
         case .fr: "Fichier trop volumineux"
         }
     }
-    /// imageUpload.limitTitle: Image Limit Reached
-    var imageUpload_limitTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_limitTitle: String {
+        switch self {
         case .en: "Image Limit Reached"
         case .ru: "Достигнут лимит изображений"
         case .pl: "Osiągnięto limit obrazów"
@@ -75,9 +137,8 @@ public extension AppText {
         case .fr: "Limite d’images atteinte"
         }
     }
-    /// imageUpload.notSupportedMessage: This agent does not support image attachments. Images were not sent.
-    var imageUpload_notSupportedMessage: String {
-        switch languageCode {
+    @inline(never) var imageUpload_notSupportedMessage: String {
+        switch self {
         case .en: "This agent does not support image attachments. Images were not sent."
         case .ru: "Этот агент не поддерживает вложения изображений. Изображения не были отправлены."
         case .pl: "Ten agent nie obsługuje załączników obrazów. Obrazy nie zostały wysłane."
@@ -93,9 +154,8 @@ public extension AppText {
         case .fr: "Cet agent ne prend pas en charge les images jointes. Les images n’ont pas été envoyées."
         }
     }
-    /// imageUpload.notSupportedTitle: Images Not Supported
-    var imageUpload_notSupportedTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_notSupportedTitle: String {
+        switch self {
         case .en: "Images Not Supported"
         case .ru: "Изображения не поддерживаются"
         case .pl: "Obrazy nieobsługiwane"
@@ -111,9 +171,8 @@ public extension AppText {
         case .fr: "Images non prises en charge"
         }
     }
-    /// imageUpload.nothingToPasteMessage: Copy an image first, then try again.
-    var imageUpload_nothingToPasteMessage: String {
-        switch languageCode {
+    @inline(never) var imageUpload_nothingToPasteMessage: String {
+        switch self {
         case .en: "Copy an image first, then try again."
         case .ru: "Сначала скопируйте изображение, затем попробуйте снова."
         case .pl: "Najpierw skopiuj obraz, a potem spróbuj ponownie."
@@ -129,9 +188,8 @@ public extension AppText {
         case .fr: "Copiez d’abord une image, puis réessayez."
         }
     }
-    /// imageUpload.nothingToPasteTitle: Nothing to Paste
-    var imageUpload_nothingToPasteTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_nothingToPasteTitle: String {
+        switch self {
         case .en: "Nothing to Paste"
         case .ru: "Нечего вставить"
         case .pl: "Nie ma czego wkleić"
@@ -147,9 +205,8 @@ public extension AppText {
         case .fr: "Rien à coller"
         }
     }
-    /// imageUpload.pasteFromClipboard: Paste from Clipboard
-    var imageUpload_pasteFromClipboard: String {
-        switch languageCode {
+    @inline(never) var imageUpload_pasteFromClipboard: String {
+        switch self {
         case .en: "Paste from Clipboard"
         case .ru: "Вставить из буфера обмена"
         case .pl: "Wklej ze schowka"
@@ -165,9 +222,8 @@ public extension AppText {
         case .fr: "Coller depuis le presse-papiers"
         }
     }
-    /// imageUpload.permissionMessage: Allow access to your photo library to attach images to messages.
-    var imageUpload_permissionMessage: String {
-        switch languageCode {
+    @inline(never) var imageUpload_permissionMessage: String {
+        switch self {
         case .en: "Allow access to your photo library to attach images to messages."
         case .ru: "Разрешите доступ к вашей библиотеке фото, чтобы прикреплять изображения к сообщениям."
         case .pl: "Zezwól na dostęp do biblioteki zdjęć, aby załączać obrazy do wiadomości."
@@ -183,9 +239,8 @@ public extension AppText {
         case .fr: "Autorisez l’accès à votre photothèque pour joindre des images aux messages."
         }
     }
-    /// imageUpload.permissionTitle: Photo Library Access
-    var imageUpload_permissionTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_permissionTitle: String {
+        switch self {
         case .en: "Photo Library Access"
         case .ru: "Доступ к библиотеке фото"
         case .pl: "Dostęp do biblioteki zdjęć"
@@ -201,9 +256,8 @@ public extension AppText {
         case .fr: "Accès à la photothèque"
         }
     }
-    /// imageUpload.uploadFailedTitle: Upload Failed
-    var imageUpload_uploadFailedTitle: String {
-        switch languageCode {
+    @inline(never) var imageUpload_uploadFailedTitle: String {
+        switch self {
         case .en: "Upload Failed"
         case .ru: "Ошибка загрузки"
         case .pl: "Przesyłanie nieudane"
@@ -219,9 +273,8 @@ public extension AppText {
         case .fr: "Échec de l’envoi"
         }
     }
-    /// inbox.emptyDescription: Connect with friends to start sharing sessions
-    var inbox_emptyDescription: String {
-        switch languageCode {
+    @inline(never) var inbox_emptyDescription: String {
+        switch self {
         case .en: "Connect with friends to start sharing sessions"
         case .ru: "Подключитесь к друзьям, чтобы начать делиться сессиями"
         case .pl: "Połącz się z przyjaciółmi, aby zacząć udostępniać sesje"
@@ -237,9 +290,8 @@ public extension AppText {
         case .fr: "Ajoutez des contacts pour commencer à partager des sessions"
         }
     }
-    /// inbox.emptyTitle: Empty Inbox
-    var inbox_emptyTitle: String {
-        switch languageCode {
+    @inline(never) var inbox_emptyTitle: String {
+        switch self {
         case .en: "Empty Inbox"
         case .ru: "Входящие пусты"
         case .pl: "Pusta skrzynka"
@@ -255,9 +307,8 @@ public extension AppText {
         case .fr: "Boîte de réception vide"
         }
     }
-    /// inbox.updates: Updates
-    var inbox_updates: String {
-        switch languageCode {
+    @inline(never) var inbox_updates: String {
+        switch self {
         case .en: "Updates"
         case .ru: "Обновления"
         case .pl: "Aktualizacje"
@@ -273,9 +324,8 @@ public extension AppText {
         case .fr: "Nouveautés"
         }
     }
-    /// native.inbox.title: Inbox
-    var native_inbox_title: String {
-        switch languageCode {
+    @inline(never) var native_inbox_title: String {
+        switch self {
         case .en: "Inbox"
         case .ru: "Входящие"
         case .pl: "Skrzynka"
@@ -291,9 +341,8 @@ public extension AppText {
         case .fr: "Boîte de réception"
         }
     }
-    /// native.inbox.new: New
-    var native_inbox_new: String {
-        switch languageCode {
+    @inline(never) var native_inbox_new: String {
+        switch self {
         case .en: "New"
         case .ru: "Новые"
         case .pl: "Nowe"
@@ -309,9 +358,8 @@ public extension AppText {
         case .fr: "Nouveau"
         }
     }
-    /// native.inbox.earlier: Earlier
-    var native_inbox_earlier: String {
-        switch languageCode {
+    @inline(never) var native_inbox_earlier: String {
+        switch self {
         case .en: "Earlier"
         case .ru: "Ранее"
         case .pl: "Wcześniejsze"
@@ -327,9 +375,8 @@ public extension AppText {
         case .fr: "Plus tôt"
         }
     }
-    /// native.inbox.loading: Loading…
-    var native_inbox_loading: String {
-        switch languageCode {
+    @inline(never) var native_inbox_loading: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -345,9 +392,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.inbox.failed: Couldn’t load your inbox
-    var native_inbox_failed: String {
-        switch languageCode {
+    @inline(never) var native_inbox_failed: String {
+        switch self {
         case .en: "Couldn’t load your inbox"
         case .ru: "Не удалось загрузить входящие"
         case .pl: "Nie udało się wczytać skrzynki"
@@ -363,9 +409,8 @@ public extension AppText {
         case .fr: "Impossible de charger votre boîte de réception"
         }
     }
-    /// native.inbox.empty: Mentions of you, and reactions to and pins of your messages, show here.
-    var native_inbox_empty: String {
-        switch languageCode {
+    @inline(never) var native_inbox_empty: String {
+        switch self {
         case .en: "Mentions of you, and reactions to and pins of your messages, show here."
         case .ru: "Здесь появляются упоминания вас, а также реакции на ваши сообщения и их закрепления."
         case .pl: "Tu pojawią się wzmianki o Tobie oraz reakcje na Twoje wiadomości i ich przypięcia."
@@ -381,9 +426,8 @@ public extension AppText {
         case .fr: "Les mentions vous concernant, ainsi que les réactions à vos messages et leurs épinglages, s’affichent ici."
         }
     }
-    /// native.inbox.more: Show older
-    var native_inbox_more: String {
-        switch languageCode {
+    @inline(never) var native_inbox_more: String {
+        switch self {
         case .en: "Show older"
         case .ru: "Показать более старые"
         case .pl: "Pokaż starsze"
@@ -399,9 +443,8 @@ public extension AppText {
         case .fr: "Afficher les plus anciens"
         }
     }
-    /// native.inbox.markAllRead: Mark all as read
-    var native_inbox_markAllRead: String {
-        switch languageCode {
+    @inline(never) var native_inbox_markAllRead: String {
+        switch self {
         case .en: "Mark all as read"
         case .ru: "Прочитать всё"
         case .pl: "Oznacz wszystko jako przeczytane"
@@ -417,9 +460,8 @@ public extension AppText {
         case .fr: "Tout marquer comme lu"
         }
     }
-    /// native.inbox.unread: Unread
-    var native_inbox_unread: String {
-        switch languageCode {
+    @inline(never) var native_inbox_unread: String {
+        switch self {
         case .en: "Unread"
         case .ru: "Не прочитано"
         case .pl: "Nieprzeczytane"
@@ -435,9 +477,8 @@ public extension AppText {
         case .fr: "Non lus"
         }
     }
-    /// native.inbox.anAgent: An agent
-    var native_inbox_anAgent: String {
-        switch languageCode {
+    @inline(never) var native_inbox_anAgent: String {
+        switch self {
         case .en: "An agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -453,9 +494,8 @@ public extension AppText {
         case .fr: "Un agent"
         }
     }
-    /// native.instanceLinks.unknownTitle: Can’t Open Link
-    var native_instanceLinks_unknownTitle: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_unknownTitle: String {
+        switch self {
         case .en: "Can’t Open Link"
         case .ru: "Не удаётся открыть ссылку"
         case .pl: "Nie można otworzyć linku"
@@ -471,9 +511,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir le lien"
         }
     }
-    /// native.instanceLinks.unknown: This link belongs to a Happy server you’re not connected to.
-    var native_instanceLinks_unknown: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_unknown: String {
+        switch self {
         case .en: "This link belongs to a Happy server you’re not connected to."
         case .ru: "Эта ссылка относится к серверу Happy, к которому вы не подключены."
         case .pl: "Ten link należy do serwera Happy, z którym nie jesteś połączony."
@@ -489,10 +528,8 @@ public extension AppText {
         case .fr: "Ce lien appartient à un serveur Happy auquel aucune connexion n’est établie."
         }
     }
-    /// native.instanceLinks.signIn: Sign In
-    /// - Note: A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
-    var native_instanceLinks_signIn: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_signIn: String {
+        switch self {
         case .en: "Sign In"
         case .ru: "Войти"
         case .pl: "Zaloguj się"
@@ -508,10 +545,8 @@ public extension AppText {
         case .fr: "Se connecter"
         }
     }
-    /// native.instanceLinks.notOpenedTitle: Can’t Open Link
-    /// - Note: A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
-    var native_instanceLinks_notOpenedTitle: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_notOpenedTitle: String {
+        switch self {
         case .en: "Can’t Open Link"
         case .ru: "Не удаётся открыть ссылку"
         case .pl: "Nie można otworzyć linku"
@@ -527,10 +562,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir le lien"
         }
     }
-    /// native.instanceLinks.notOpened: This link doesn’t say which Happy server it belongs to, so it can’t be opened from outside Happy.
-    /// - Note: A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
-    var native_instanceLinks_notOpened: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_notOpened: String {
+        switch self {
         case .en: "This link doesn’t say which Happy server it belongs to, so it can’t be opened from outside Happy."
         case .ru: "В этой ссылке не указан сервер Happy, к которому она относится, поэтому открыть её вне Happy нельзя."
         case .pl: "Ten link nie wskazuje, do którego serwera Happy należy, więc nie można go otworzyć spoza Happy."
@@ -546,10 +579,8 @@ public extension AppText {
         case .fr: "Ce lien n’indique pas à quel serveur Happy il appartient, il ne peut donc pas être ouvert depuis l’extérieur de Happy."
         }
     }
-    /// native.instanceLinks.copyLink: Copy Link
-    /// - Note: A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
-    var native_instanceLinks_copyLink: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_copyLink: String {
+        switch self {
         case .en: "Copy Link"
         case .ru: "Скопировать ссылку"
         case .pl: "Kopiuj link"
@@ -565,10 +596,8 @@ public extension AppText {
         case .fr: "Copier le lien"
         }
     }
-    /// native.instanceLinks.copied: Link copied
-    /// - Note: Desktop's words: "Copy link to task", "… to artifact".
-    var native_instanceLinks_copied: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_copied: String {
+        switch self {
         case .en: "Link copied"
         case .ru: "Ссылка скопирована"
         case .pl: "Skopiowano link"
@@ -584,10 +613,8 @@ public extension AppText {
         case .fr: "Lien copié"
         }
     }
-    /// native.instanceLinks.copyMessageLink: Copy link
-    /// - Note: Desktop's words: "Copy link to task", "… to artifact". A held message's, desktop's words.
-    var native_instanceLinks_copyMessageLink: String {
-        switch languageCode {
+    @inline(never) var native_instanceLinks_copyMessageLink: String {
+        switch self {
         case .en: "Copy link"
         case .ru: "Скопировать ссылку"
         case .pl: "Kopiuj link"
@@ -603,10 +630,8 @@ public extension AppText {
         case .fr: "Copier le lien"
         }
     }
-    /// native.invites.title: Invites
-    /// - Note: Who is in it, by kind.
-    var native_invites_title: String {
-        switch languageCode {
+    @inline(never) var native_invites_title: String {
+        switch self {
         case .en: "Invites"
         case .ru: "Приглашения"
         case .pl: "Zaproszenia"
@@ -622,10 +647,8 @@ public extension AppText {
         case .fr: "Invitations"
         }
     }
-    /// native.invites.byEmail: Invite by Email
-    /// - Note: Who is in it, by kind.
-    var native_invites_byEmail: String {
-        switch languageCode {
+    @inline(never) var native_invites_byEmail: String {
+        switch self {
         case .en: "Invite by Email"
         case .ru: "Пригласить по почте"
         case .pl: "Zaproś e-mailem"
@@ -641,10 +664,8 @@ public extension AppText {
         case .fr: "Inviter par e-mail"
         }
     }
-    /// native.invites.emailLabel: Email address
-    /// - Note: Who is in it, by kind.
-    var native_invites_emailLabel: String {
-        switch languageCode {
+    @inline(never) var native_invites_emailLabel: String {
+        switch self {
         case .en: "Email address"
         case .ru: "Адрес почты"
         case .pl: "Adres e-mail"
@@ -660,9 +681,8 @@ public extension AppText {
         case .fr: "Adresse e-mail"
         }
     }
-    /// native.invites.send: Send Invite
-    var native_invites_send: String {
-        switch languageCode {
+    @inline(never) var native_invites_send: String {
+        switch self {
         case .en: "Send Invite"
         case .ru: "Отправить приглашение"
         case .pl: "Wyślij zaproszenie"
@@ -678,9 +698,8 @@ public extension AppText {
         case .fr: "Envoyer l’invitation"
         }
     }
-    /// native.invites.link: Create Link
-    var native_invites_link: String {
-        switch languageCode {
+    @inline(never) var native_invites_link: String {
+        switch self {
         case .en: "Create Link"
         case .ru: "Создать ссылку"
         case .pl: "Utwórz link"
@@ -696,9 +715,8 @@ public extension AppText {
         case .fr: "Créer un lien"
         }
     }
-    /// native.invites.joinsAs: Joins As
-    var native_invites_joinsAs: String {
-        switch languageCode {
+    @inline(never) var native_invites_joinsAs: String {
+        switch self {
         case .en: "Joins As"
         case .ru: "Войдёт как"
         case .pl: "Dołącza jako"
@@ -714,9 +732,8 @@ public extension AppText {
         case .fr: "Rejoint en tant que"
         }
     }
-    /// native.invites.idle: Anyone holding a link can join with it. A link is shown once, so copy it before you close it.
-    var native_invites_idle: String {
-        switch languageCode {
+    @inline(never) var native_invites_idle: String {
+        switch self {
         case .en: "Anyone holding a link can join with it. A link is shown once, so copy it before you close it."
         case .ru: "Любой, у кого есть ссылка, может по ней присоединиться. Ссылка показывается один раз, поэтому скопируйте её, прежде чем закрыть."
         case .pl: "Każdy, kto ma link, może z nim dołączyć. Link jest pokazywany jeden raz, więc skopiuj go przed zamknięciem."
@@ -732,9 +749,8 @@ public extension AppText {
         case .fr: "Toute personne disposant d’un lien peut l’utiliser pour rejoindre le serveur. Un lien n’est affiché qu’une fois : copiez-le avant de le fermer."
         }
     }
-    /// native.invites.ownerOnly: Only an owner invites an owner.
-    var native_invites_ownerOnly: String {
-        switch languageCode {
+    @inline(never) var native_invites_ownerOnly: String {
+        switch self {
         case .en: "Only an owner invites an owner."
         case .ru: "Владельца приглашает только владелец."
         case .pl: "Tylko właściciel może zaprosić właściciela."
@@ -750,9 +766,8 @@ public extension AppText {
         case .fr: "Inviter en tant que propriétaire est réservé aux propriétaires."
         }
     }
-    /// native.invites.noPending: No pending invites.
-    var native_invites_noPending: String {
-        switch languageCode {
+    @inline(never) var native_invites_noPending: String {
+        switch self {
         case .en: "No pending invites."
         case .ru: "Нет ожидающих приглашений."
         case .pl: "Brak oczekujących zaproszeń."
@@ -768,9 +783,8 @@ public extension AppText {
         case .fr: "Aucune invitation en attente."
         }
     }
-    /// native.invites.emailFailedNote: Share its link instead, or send the email again from Pending.
-    var native_invites_emailFailedNote: String {
-        switch languageCode {
+    @inline(never) var native_invites_emailFailedNote: String {
+        switch self {
         case .en: "Share its link instead, or send the email again from Pending."
         case .ru: "Поделитесь ссылкой или отправьте письмо снова из раздела «Ожидают»."
         case .pl: "Udostępnij zamiast tego jego link albo wyślij e-mail ponownie z sekcji Oczekujące."
@@ -786,9 +800,8 @@ public extension AppText {
         case .fr: "Partagez plutôt son lien, ou renvoyez l’e-mail depuis En attente."
         }
     }
-    /// native.invites.emailFailed: Email failed
-    var native_invites_emailFailed: String {
-        switch languageCode {
+    @inline(never) var native_invites_emailFailed: String {
+        switch self {
         case .en: "Email failed"
         case .ru: "Письмо не отправлено"
         case .pl: "Nie wysłano e-maila"
@@ -804,9 +817,8 @@ public extension AppText {
         case .fr: "Échec de l’e-mail"
         }
     }
-    /// native.invites.pending: Pending
-    var native_invites_pending: String {
-        switch languageCode {
+    @inline(never) var native_invites_pending: String {
+        switch self {
         case .en: "Pending"
         case .ru: "Ожидают"
         case .pl: "Oczekujące"
@@ -822,9 +834,8 @@ public extension AppText {
         case .fr: "En attente"
         }
     }
-    /// native.invites.past: Past
-    var native_invites_past: String {
-        switch languageCode {
+    @inline(never) var native_invites_past: String {
+        switch self {
         case .en: "Past"
         case .ru: "Прошлые"
         case .pl: "Minione"
@@ -840,9 +851,8 @@ public extension AppText {
         case .fr: "Passées"
         }
     }
-    /// native.invites.none: No invites yet
-    var native_invites_none: String {
-        switch languageCode {
+    @inline(never) var native_invites_none: String {
+        switch self {
         case .en: "No invites yet"
         case .ru: "Приглашений пока нет"
         case .pl: "Nie ma jeszcze zaproszeń"
@@ -858,9 +868,8 @@ public extension AppText {
         case .fr: "Aucune invitation pour l’instant"
         }
     }
-    /// native.invites.loading: Reading the invites…
-    var native_invites_loading: String {
-        switch languageCode {
+    @inline(never) var native_invites_loading: String {
+        switch self {
         case .en: "Reading the invites…"
         case .ru: "Читаем приглашения…"
         case .pl: "Odczytywanie zaproszeń…"
@@ -876,9 +885,8 @@ public extension AppText {
         case .fr: "Lecture des invitations…"
         }
     }
-    /// native.invites.failed: Couldn’t read the invites
-    var native_invites_failed: String {
-        switch languageCode {
+    @inline(never) var native_invites_failed: String {
+        switch self {
         case .en: "Couldn’t read the invites"
         case .ru: "Не удалось прочитать приглашения"
         case .pl: "Nie udało się odczytać zaproszeń"
@@ -894,9 +902,8 @@ public extension AppText {
         case .fr: "Impossible de lire les invitations"
         }
     }
-    /// native.invites.notAllowed: You can’t invite people here
-    var native_invites_notAllowed: String {
-        switch languageCode {
+    @inline(never) var native_invites_notAllowed: String {
+        switch self {
         case .en: "You can’t invite people here"
         case .ru: "Вы не можете приглашать людей здесь"
         case .pl: "Nie możesz tu zapraszać osób"
@@ -912,9 +919,8 @@ public extension AppText {
         case .fr: "Vous ne pouvez pas inviter de personnes ici"
         }
     }
-    /// native.invites.inviteLink: Invite link
-    var native_invites_inviteLink: String {
-        switch languageCode {
+    @inline(never) var native_invites_inviteLink: String {
+        switch self {
         case .en: "Invite link"
         case .ru: "Ссылка-приглашение"
         case .pl: "Link zaproszenia"
@@ -930,9 +936,8 @@ public extension AppText {
         case .fr: "Lien d’invitation"
         }
     }
-    /// native.invites.resend: Resend Email
-    var native_invites_resend: String {
-        switch languageCode {
+    @inline(never) var native_invites_resend: String {
+        switch self {
         case .en: "Resend Email"
         case .ru: "Отправить письмо снова"
         case .pl: "Wyślij e-mail ponownie"
@@ -948,9 +953,8 @@ public extension AppText {
         case .fr: "Renvoyer l’e-mail"
         }
     }
-    /// native.invites.revoke: Revoke Invite
-    var native_invites_revoke: String {
-        switch languageCode {
+    @inline(never) var native_invites_revoke: String {
+        switch self {
         case .en: "Revoke Invite"
         case .ru: "Отозвать приглашение"
         case .pl: "Unieważnij zaproszenie"
@@ -966,9 +970,8 @@ public extension AppText {
         case .fr: "Révoquer l’invitation"
         }
     }
-    /// native.invites.notSent: Not sent
-    var native_invites_notSent: String {
-        switch languageCode {
+    @inline(never) var native_invites_notSent: String {
+        switch self {
         case .en: "Not sent"
         case .ru: "Не отправлено"
         case .pl: "Nie wysłano"
@@ -984,9 +987,8 @@ public extension AppText {
         case .fr: "Non envoyée"
         }
     }
-    /// native.invites.notRevoked: Not revoked
-    var native_invites_notRevoked: String {
-        switch languageCode {
+    @inline(never) var native_invites_notRevoked: String {
+        switch self {
         case .en: "Not revoked"
         case .ru: "Не отозвано"
         case .pl: "Nie unieważniono"
@@ -1002,9 +1004,8 @@ public extension AppText {
         case .fr: "Non révoquée"
         }
     }
-    /// native.invites.noEmail: This server can’t send email yet. Share an invite link instead.
-    var native_invites_noEmail: String {
-        switch languageCode {
+    @inline(never) var native_invites_noEmail: String {
+        switch self {
         case .en: "This server can’t send email yet. Share an invite link instead."
         case .ru: "Этот сервер пока не может отправлять почту. Поделитесь ссылкой-приглашением."
         case .pl: "Ten serwer nie może jeszcze wysyłać e-maili. Udostępnij zamiast tego link zaproszenia."
@@ -1020,9 +1021,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas encore envoyer d’e-mails. Partagez plutôt un lien d’invitation."
         }
     }
-    /// native.invites.shareLink: Share Link
-    var native_invites_shareLink: String {
-        switch languageCode {
+    @inline(never) var native_invites_shareLink: String {
+        switch self {
         case .en: "Share Link"
         case .ru: "Поделиться ссылкой"
         case .pl: "Udostępnij link"
@@ -1038,9 +1038,8 @@ public extension AppText {
         case .fr: "Partager le lien"
         }
     }
-    /// native.invites.linkNote: Anyone with the link can join. It’s shown only now: share it before closing.
-    var native_invites_linkNote: String {
-        switch languageCode {
+    @inline(never) var native_invites_linkNote: String {
+        switch self {
         case .en: "Anyone with the link can join. It’s shown only now: share it before closing."
         case .ru: "Любой, у кого есть ссылка, может присоединиться. Она показывается только сейчас: поделитесь ею, прежде чем закрыть."
         case .pl: "Każdy, kto ma link, może dołączyć. Jest pokazywany tylko teraz: udostępnij go przed zamknięciem."
@@ -1056,9 +1055,8 @@ public extension AppText {
         case .fr: "Toute personne disposant du lien peut rejoindre le serveur. Il n’est affiché que maintenant : partagez-le avant de fermer."
         }
     }
-    /// native.invites.status.pending: Pending
-    var native_invites_status_pending: String {
-        switch languageCode {
+    @inline(never) var native_invites_status_pending: String {
+        switch self {
         case .en: "Pending"
         case .ru: "Ожидает"
         case .pl: "Oczekuje"
@@ -1074,9 +1072,8 @@ public extension AppText {
         case .fr: "En attente"
         }
     }
-    /// native.invites.status.accepted: Accepted
-    var native_invites_status_accepted: String {
-        switch languageCode {
+    @inline(never) var native_invites_status_accepted: String {
+        switch self {
         case .en: "Accepted"
         case .ru: "Принято"
         case .pl: "Przyjęte"
@@ -1092,9 +1089,8 @@ public extension AppText {
         case .fr: "Acceptée"
         }
     }
-    /// native.invites.status.expired: Expired
-    var native_invites_status_expired: String {
-        switch languageCode {
+    @inline(never) var native_invites_status_expired: String {
+        switch self {
         case .en: "Expired"
         case .ru: "Срок истёк"
         case .pl: "Wygasłe"
@@ -1110,9 +1106,8 @@ public extension AppText {
         case .fr: "Expirée"
         }
     }
-    /// native.invites.status.revoked: Revoked
-    var native_invites_status_revoked: String {
-        switch languageCode {
+    @inline(never) var native_invites_status_revoked: String {
+        switch self {
         case .en: "Revoked"
         case .ru: "Отозвано"
         case .pl: "Unieważnione"
@@ -1128,9 +1123,8 @@ public extension AppText {
         case .fr: "Révoquée"
         }
     }
-    /// native.invites.status.exhausted: Used up
-    var native_invites_status_exhausted: String {
-        switch languageCode {
+    @inline(never) var native_invites_status_exhausted: String {
+        switch self {
         case .en: "Used up"
         case .ru: "Использовано"
         case .pl: "Wykorzystane"

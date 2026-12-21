@@ -2,10 +2,38 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// native.lowPowerShimmer.title: Shimmer in Low Power Mode
-    var native_lowPowerShimmer_title: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var native_lowPowerShimmer_title: String { languageCode.native_lowPowerShimmer_title }
+    var native_lowPowerShimmer_description: String { languageCode.native_lowPowerShimmer_description }
+    var native_library_recents: String { languageCode.native_library_recents }
+    var native_library_cancel: String { languageCode.native_library_cancel }
+    var native_library_limited: String { languageCode.native_library_limited }
+    var native_library_manage: String { languageCode.native_library_manage }
+    var native_library_selectMore: String { languageCode.native_library_selectMore }
+    var native_library_changeSettings: String { languageCode.native_library_changeSettings }
+    var native_library_denied: String { languageCode.native_library_denied }
+    var native_library_openSettings: String { languageCode.native_library_openSettings }
+    var native_library_empty: String { languageCode.native_library_empty }
+    var native_library_couldntRead: String { languageCode.native_library_couldntRead }
+    var native_library_done: String { languageCode.native_library_done }
+    var native_library_send: String { languageCode.native_library_send }
+    var native_library_back: String { languageCode.native_library_back }
+    var native_library_photo_2: String { languageCode.native_library_photo_2 }
+    var native_liveAvatars_title: String { languageCode.native_liveAvatars_title }
+    var native_liveAvatars_description: String { languageCode.native_liveAvatars_description }
+    var native_legacyChanges_noSessionPath: String { languageCode.native_legacyChanges_noSessionPath }
+    var native_legacyChanges_fileIsOutsideThe: String { languageCode.native_legacyChanges_fileIsOutsideThe }
+    var native_legacyChanges_failedToReadFile: String { languageCode.native_legacyChanges_failedToReadFile }
+    var native_legacyChanges_failedToDecodeFile: String { languageCode.native_legacyChanges_failedToDecodeFile }
+    var native_legacyChanges_failedToFetchDiff: String { languageCode.native_legacyChanges_failedToFetchDiff }
+    var native_library_add: String { languageCode.native_library_add }
+    var native_language_system: String { languageCode.native_language_system }
+    var native_language_description: String { languageCode.native_language_description }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var native_lowPowerShimmer_title: String {
+        switch self {
         case .en: "Shimmer in Low Power Mode"
         case .ru: "Блики в режиме энергосбережения"
         case .pl: "Połysk w trybie niskiego zużycia energii"
@@ -21,9 +49,8 @@ public extension AppText {
         case .fr: "Scintillement en mode économie d’énergie"
         }
     }
-    /// native.lowPowerShimmer.description: Running work keeps its shimmer while Low Power Mode is on. Uses more battery.
-    var native_lowPowerShimmer_description: String {
-        switch languageCode {
+    @inline(never) var native_lowPowerShimmer_description: String {
+        switch self {
         case .en: "Running work keeps its shimmer while Low Power Mode is on. Uses more battery."
         case .ru: "Блики на идущей работе остаются в режиме энергосбережения. Расходует больше заряда."
         case .pl: "Trwająca praca zachowuje połysk w trybie niskiego zużycia energii. Zużywa więcej baterii."
@@ -39,9 +66,8 @@ public extension AppText {
         case .fr: "Les tâches en cours gardent leur scintillement lorsque le mode économie d’énergie est activé. Consomme plus de batterie."
         }
     }
-    /// native.library.recents: Recents
-    var native_library_recents: String {
-        switch languageCode {
+    @inline(never) var native_library_recents: String {
+        switch self {
         case .en: "Recents"
         case .ru: "Недавние"
         case .pl: "Ostatnie"
@@ -57,9 +83,8 @@ public extension AppText {
         case .fr: "Récents"
         }
     }
-    /// native.library.cancel: Cancel
-    var native_library_cancel: String {
-        switch languageCode {
+    @inline(never) var native_library_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -75,9 +100,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.library.limited: You have limited Happy from accessing all of your photos.
-    var native_library_limited: String {
-        switch languageCode {
+    @inline(never) var native_library_limited: String {
+        switch self {
         case .en: "You have limited Happy from accessing all of your photos."
         case .ru: "Вы ограничили Happy доступ к части фотографий."
         case .pl: "Ograniczono Happy dostęp do części Twoich zdjęć."
@@ -93,9 +117,8 @@ public extension AppText {
         case .fr: "Vous avez limité l’accès de Happy à vos photos."
         }
     }
-    /// native.library.manage: Manage
-    var native_library_manage: String {
-        switch languageCode {
+    @inline(never) var native_library_manage: String {
+        switch self {
         case .en: "Manage"
         case .ru: "Управлять"
         case .pl: "Zarządzaj"
@@ -111,9 +134,8 @@ public extension AppText {
         case .fr: "Gérer"
         }
     }
-    /// native.library.selectMore: Select More Photos
-    var native_library_selectMore: String {
-        switch languageCode {
+    @inline(never) var native_library_selectMore: String {
+        switch self {
         case .en: "Select More Photos"
         case .ru: "Выбрать ещё фото"
         case .pl: "Wybierz więcej zdjęć"
@@ -129,9 +151,8 @@ public extension AppText {
         case .fr: "Sélectionner davantage de photos"
         }
     }
-    /// native.library.changeSettings: Change Settings
-    var native_library_changeSettings: String {
-        switch languageCode {
+    @inline(never) var native_library_changeSettings: String {
+        switch self {
         case .en: "Change Settings"
         case .ru: "Изменить настройки"
         case .pl: "Zmień ustawienia"
@@ -147,9 +168,8 @@ public extension AppText {
         case .fr: "Modifier les réglages"
         }
     }
-    /// native.library.denied: Allow Happy to access your photos to share them.
-    var native_library_denied: String {
-        switch languageCode {
+    @inline(never) var native_library_denied: String {
+        switch self {
         case .en: "Allow Happy to access your photos to share them."
         case .ru: "Разрешите Happy доступ к фотографиям, чтобы ими делиться."
         case .pl: "Zezwól Happy na dostęp do zdjęć, aby je udostępniać."
@@ -165,9 +185,8 @@ public extension AppText {
         case .fr: "Autorisez Happy à accéder à vos photos pour les partager."
         }
     }
-    /// native.library.openSettings: Go to Settings
-    var native_library_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_library_openSettings: String {
+        switch self {
         case .en: "Go to Settings"
         case .ru: "Перейти в Настройки"
         case .pl: "Przejdź do Ustawień"
@@ -183,9 +202,8 @@ public extension AppText {
         case .fr: "Aller dans Réglages"
         }
     }
-    /// native.library.empty: No photos or videos yet
-    var native_library_empty: String {
-        switch languageCode {
+    @inline(never) var native_library_empty: String {
+        switch self {
         case .en: "No photos or videos yet"
         case .ru: "Фото и видео пока нет"
         case .pl: "Brak zdjęć i filmów"
@@ -201,9 +219,8 @@ public extension AppText {
         case .fr: "Aucune photo ni vidéo pour l’instant"
         }
     }
-    /// native.library.couldntRead: Couldn't read that photo or video
-    var native_library_couldntRead: String {
-        switch languageCode {
+    @inline(never) var native_library_couldntRead: String {
+        switch self {
         case .en: "Couldn't read that photo or video"
         case .ru: "Не удалось прочитать это фото или видео"
         case .pl: "Nie udało się odczytać tego zdjęcia lub filmu"
@@ -219,9 +236,8 @@ public extension AppText {
         case .fr: "Impossible de lire cette photo ou cette vidéo"
         }
     }
-    /// native.library.done: Done
-    var native_library_done: String {
-        switch languageCode {
+    @inline(never) var native_library_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -237,9 +253,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.library.send: Send
-    var native_library_send: String {
-        switch languageCode {
+    @inline(never) var native_library_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -255,9 +270,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.library.back: Back
-    var native_library_back: String {
-        switch languageCode {
+    @inline(never) var native_library_back: String {
+        switch self {
         case .en: "Back"
         case .ru: "Назад"
         case .pl: "Wstecz"
@@ -273,10 +287,8 @@ public extension AppText {
         case .fr: "Retour"
         }
     }
-    /// native.library.photo_2: Photo
-    /// - Note: The picks' count, and the title while the grid shows only them.
-    var native_library_photo_2: String {
-        switch languageCode {
+    @inline(never) var native_library_photo_2: String {
+        switch self {
         case .en: "Photo"
         case .ru: "Фото"
         case .pl: "Zdjęcie"
@@ -292,10 +304,8 @@ public extension AppText {
         case .fr: "Photo"
         }
     }
-    /// native.liveAvatars.title: Animated Avatars
-    /// - Note: Animated Avatars (`LiveAvatars`); there is no equivalent in the RN client.
-    var native_liveAvatars_title: String {
-        switch languageCode {
+    @inline(never) var native_liveAvatars_title: String {
+        switch self {
         case .en: "Animated Avatars"
         case .ru: "Анимированные аватары"
         case .pl: "Animowane awatary"
@@ -311,10 +321,8 @@ public extension AppText {
         case .fr: "Avatars animés"
         }
     }
-    /// native.liveAvatars.description: Avatars without a picture move. Uses more battery.
-    /// - Note: Animated Avatars (`LiveAvatars`); there is no equivalent in the RN client.
-    var native_liveAvatars_description: String {
-        switch languageCode {
+    @inline(never) var native_liveAvatars_description: String {
+        switch self {
         case .en: "Avatars without a picture move. Uses more battery."
         case .ru: "Аватары без изображения двигаются. Расходует больше заряда."
         case .pl: "Awatary bez zdjęcia się poruszają. Zużywa więcej baterii."
@@ -330,9 +338,8 @@ public extension AppText {
         case .fr: "Les avatars sans image bougent. Consomme plus de batterie."
         }
     }
-    /// native.legacyChanges.noSessionPath: No session path
-    var native_legacyChanges_noSessionPath: String {
-        switch languageCode {
+    @inline(never) var native_legacyChanges_noSessionPath: String {
+        switch self {
         case .en: "No session path"
         case .ru: "Нет пути сессии"
         case .pl: "Brak ścieżki sesji"
@@ -348,9 +355,8 @@ public extension AppText {
         case .fr: "Aucun chemin de session"
         }
     }
-    /// native.legacyChanges.fileIsOutsideThe: File is outside the session root.
-    var native_legacyChanges_fileIsOutsideThe: String {
-        switch languageCode {
+    @inline(never) var native_legacyChanges_fileIsOutsideThe: String {
+        switch self {
         case .en: "File is outside the session root."
         case .ru: "Файл находится вне корня сессии."
         case .pl: "Plik znajduje się poza katalogiem głównym sesji."
@@ -366,9 +372,8 @@ public extension AppText {
         case .fr: "Le fichier est en dehors de la racine de la session."
         }
     }
-    /// native.legacyChanges.failedToReadFile: Failed to read file
-    var native_legacyChanges_failedToReadFile: String {
-        switch languageCode {
+    @inline(never) var native_legacyChanges_failedToReadFile: String {
+        switch self {
         case .en: "Failed to read file"
         case .ru: "Не удалось прочитать файл"
         case .pl: "Nie udało się odczytać pliku"
@@ -384,9 +389,8 @@ public extension AppText {
         case .fr: "Échec de la lecture du fichier"
         }
     }
-    /// native.legacyChanges.failedToDecodeFile: Failed to decode file
-    var native_legacyChanges_failedToDecodeFile: String {
-        switch languageCode {
+    @inline(never) var native_legacyChanges_failedToDecodeFile: String {
+        switch self {
         case .en: "Failed to decode file"
         case .ru: "Не удалось декодировать файл"
         case .pl: "Nie udało się zdekodować pliku"
@@ -402,9 +406,8 @@ public extension AppText {
         case .fr: "Échec du décodage du fichier"
         }
     }
-    /// native.legacyChanges.failedToFetchDiff: Failed to fetch diff
-    var native_legacyChanges_failedToFetchDiff: String {
-        switch languageCode {
+    @inline(never) var native_legacyChanges_failedToFetchDiff: String {
+        switch self {
         case .en: "Failed to fetch diff"
         case .ru: "Не удалось получить diff"
         case .pl: "Nie udało się pobrać różnic"
@@ -420,10 +423,8 @@ public extension AppText {
         case .fr: "Échec de la récupération du diff"
         }
     }
-    /// native.library.add: Add
-    /// - Note: Photo picker button, followed by a count: 'Add 2'
-    var native_library_add: String {
-        switch languageCode {
+    @inline(never) var native_library_add: String {
+        switch self {
         case .en: "Add"
         case .ru: "Добавить"
         case .pl: "Dodaj"
@@ -439,10 +440,8 @@ public extension AppText {
         case .fr: "Ajouter"
         }
     }
-    /// native.language.system: System
-    /// - Note: Settings › Language: follow the device's language
-    var native_language_system: String {
-        switch languageCode {
+    @inline(never) var native_language_system: String {
+        switch self {
         case .en: "System"
         case .ru: "Системный"
         case .pl: "Systemowy"
@@ -458,9 +457,8 @@ public extension AppText {
         case .fr: "Système"
         }
     }
-    /// native.language.description: Choose the language Happy uses on this phone. Your choice is also saved to your account, so Happy on your other devices can follow it.
-    var native_language_description: String {
-        switch languageCode {
+    @inline(never) var native_language_description: String {
+        switch self {
         case .en: "Choose the language Happy uses on this phone. Your choice is also saved to your account, so Happy on your other devices can follow it."
         case .ru: "Выберите язык, который Happy использует на этом телефоне. Выбор также сохраняется в вашем аккаунте, поэтому Happy на других ваших устройствах может ему следовать."
         case .pl: "Wybierz język używany przez Happy na tym telefonie. Wybór jest też zapisywany na Twoim koncie, więc Happy na innych urządzeniach może go zastosować."

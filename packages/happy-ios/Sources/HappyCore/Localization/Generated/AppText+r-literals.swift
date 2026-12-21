@@ -2,10 +2,63 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// review.enjoyingApp: Enjoying the app?
-    var review_enjoyingApp: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var review_enjoyingApp: String { languageCode.review_enjoyingApp }
+    var review_feedbackPrompt: String { languageCode.review_feedbackPrompt }
+    var review_notReally: String { languageCode.review_notReally }
+    var review_yesILoveIt: String { languageCode.review_yesILoveIt }
+    var native_rating_title: String { languageCode.native_rating_title }
+    var native_rating_yes: String { languageCode.native_rating_yes }
+    var native_rating_no: String { languageCode.native_rating_no }
+    var native_rating_replay: String { languageCode.native_rating_replay }
+    var native_receipts_info: String { languageCode.native_receipts_info }
+    var native_receipts_title: String { languageCode.native_receipts_title }
+    var native_receipts_notRead: String { languageCode.native_receipts_notRead }
+    var native_receipts_off: String { languageCode.native_receipts_off }
+    var native_receipts_failed: String { languageCode.native_receipts_failed }
+    var native_receipts_agentRead_2: String { languageCode.native_receipts_agentRead_2 }
+    var native_receipts_label_sent: String { languageCode.native_receipts_label_sent }
+    var native_receipts_label_agent: String { languageCode.native_receipts_label_agent }
+    var native_receipts_label_people: String { languageCode.native_receipts_label_people }
+    var native_receipts_conversation: String { languageCode.native_receipts_conversation }
+    var native_receipts_conversationFooter: String { languageCode.native_receipts_conversationFooter }
+    var native_receipts_send: String { languageCode.native_receipts_send }
+    var native_receipts_sendFooter: String { languageCode.native_receipts_sendFooter }
+    var native_receipts_changeFailed: String { languageCode.native_receipts_changeFailed }
+    var native_record_dictate: String { languageCode.native_record_dictate }
+    var native_record_dictateHint: String { languageCode.native_record_dictateHint }
+    var native_record_slideToCancel: String { languageCode.native_record_slideToCancel }
+    var native_record_cancel: String { languageCode.native_record_cancel }
+    var native_record_send: String { languageCode.native_record_send }
+    var native_record_stop: String { languageCode.native_record_stop }
+    var native_record_opensTask: String { languageCode.native_record_opensTask }
+    var native_record_opensTaskFooter: String { languageCode.native_record_opensTaskFooter }
+    var native_record_multilingual: String { languageCode.native_record_multilingual }
+    var native_record_multilingualFooter: String { languageCode.native_record_multilingualFooter }
+    var native_record_lock: String { languageCode.native_record_lock }
+    var native_record_microphoneTitle: String { languageCode.native_record_microphoneTitle }
+    var native_record_microphoneMessage: String { languageCode.native_record_microphoneMessage }
+    var native_record_speechTitle: String { languageCode.native_record_speechTitle }
+    var native_record_speechMessage: String { languageCode.native_record_speechMessage }
+    var native_record_unavailableTitle: String { languageCode.native_record_unavailableTitle }
+    var native_record_unavailableMessage: String { languageCode.native_record_unavailableMessage }
+    var native_record_nothingHeard: String { languageCode.native_record_nothingHeard }
+    var native_record_openSettings: String { languageCode.native_record_openSettings }
+    var native_references_anAgentYouDont: String { languageCode.native_references_anAgentYouDont }
+    var native_references_untitledArtifact: String { languageCode.native_references_untitledArtifact }
+    var native_references_subagent: String { languageCode.native_references_subagent }
+    var native_rigSessionCreation_thisMachineIsNot: String { languageCode.native_rigSessionCreation_thisMachineIsNot }
+    var native_rigSessionCreation_aRigSessionDirectory: String { languageCode.native_rigSessionCreation_aRigSessionDirectory }
+    var native_rigSessionCreation_aRigClientRequest: String { languageCode.native_rigSessionCreation_aRigClientRequest }
+    var native_rigSessionCreation_theSelectedRigModel: String { languageCode.native_rigSessionCreation_theSelectedRigModel }
+    var native_rigSessionCreation_theSelectedRigPermission: String { languageCode.native_rigSessionCreation_theSelectedRigPermission }
+    var native_rigSessionCreation_theSelectedRigReasoning: String { languageCode.native_rigSessionCreation_theSelectedRigReasoning }
+    var native_rigSessionCreation_theSelectedHappyAgent: String { languageCode.native_rigSessionCreation_theSelectedHappyAgent }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var review_enjoyingApp: String {
+        switch self {
         case .en: "Enjoying the app?"
         case .ru: "Нравится приложение?"
         case .pl: "Podoba Ci się aplikacja?"
@@ -21,9 +74,8 @@ public extension AppText {
         case .fr: "L’app vous plaît ?"
         }
     }
-    /// review.feedbackPrompt: We'd love to hear your feedback!
-    var review_feedbackPrompt: String {
-        switch languageCode {
+    @inline(never) var review_feedbackPrompt: String {
+        switch self {
         case .en: "We'd love to hear your feedback!"
         case .ru: "Мы будем рады вашему отзыву!"
         case .pl: "Twoja opinia jest dla nas ważna!"
@@ -39,9 +91,8 @@ public extension AppText {
         case .fr: "Votre avis nous intéresse !"
         }
     }
-    /// review.notReally: Not really
-    var review_notReally: String {
-        switch languageCode {
+    @inline(never) var review_notReally: String {
+        switch self {
         case .en: "Not really"
         case .ru: "Не совсем"
         case .pl: "Nie bardzo"
@@ -57,9 +108,8 @@ public extension AppText {
         case .fr: "Pas vraiment"
         }
     }
-    /// review.yesILoveIt: Yes, I love it!
-    var review_yesILoveIt: String {
-        switch languageCode {
+    @inline(never) var review_yesILoveIt: String {
+        switch self {
         case .en: "Yes, I love it!"
         case .ru: "Да, мне нравится!"
         case .pl: "Tak, uwielbiam ją!"
@@ -75,9 +125,8 @@ public extension AppText {
         case .fr: "Oui, j’adore !"
         }
     }
-    /// native.rating.title: Enjoying Happy so far?
-    var native_rating_title: String {
-        switch languageCode {
+    @inline(never) var native_rating_title: String {
+        switch self {
         case .en: "Enjoying Happy so far?"
         case .ru: "Вам нравится Happy?"
         case .pl: "Podoba Ci się Happy?"
@@ -93,9 +142,8 @@ public extension AppText {
         case .fr: "Happy vous plaît jusqu’ici ?"
         }
     }
-    /// native.rating.yes: Yeah!
-    var native_rating_yes: String {
-        switch languageCode {
+    @inline(never) var native_rating_yes: String {
+        switch self {
         case .en: "Yeah!"
         case .ru: "Да!"
         case .pl: "Tak!"
@@ -111,9 +159,8 @@ public extension AppText {
         case .fr: "Oui !"
         }
     }
-    /// native.rating.no: Not really
-    var native_rating_no: String {
-        switch languageCode {
+    @inline(never) var native_rating_no: String {
+        switch self {
         case .en: "Not really"
         case .ru: "Не очень"
         case .pl: "Nie bardzo"
@@ -129,9 +176,8 @@ public extension AppText {
         case .fr: "Pas vraiment"
         }
     }
-    /// native.rating.replay: Play the boba again
-    var native_rating_replay: String {
-        switch languageCode {
+    @inline(never) var native_rating_replay: String {
+        switch self {
         case .en: "Play the boba again"
         case .ru: "Повторить анимацию бабл-ти"
         case .pl: "Odtwórz animację herbaty bąbelkowej ponownie"
@@ -147,10 +193,8 @@ public extension AppText {
         case .fr: "Rejouer l’animation du bubble tea"
         }
     }
-    /// native.receipts.info: Info
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_info: String {
-        switch languageCode {
+    @inline(never) var native_receipts_info: String {
+        switch self {
         case .en: "Info"
         case .ru: "Инфо"
         case .pl: "Informacje"
@@ -166,10 +210,8 @@ public extension AppText {
         case .fr: "Infos"
         }
     }
-    /// native.receipts.title: Read by
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_title: String {
-        switch languageCode {
+    @inline(never) var native_receipts_title: String {
+        switch self {
         case .en: "Read by"
         case .ru: "Прочитали"
         case .pl: "Przeczytali"
@@ -185,10 +227,8 @@ public extension AppText {
         case .fr: "Lu par"
         }
     }
-    /// native.receipts.notRead: Not read yet
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_notRead: String {
-        switch languageCode {
+    @inline(never) var native_receipts_notRead: String {
+        switch self {
         case .en: "Not read yet"
         case .ru: "Ещё не прочитано"
         case .pl: "Jeszcze nieprzeczytana"
@@ -204,10 +244,8 @@ public extension AppText {
         case .fr: "Pas encore lu"
         }
     }
-    /// native.receipts.off: Read receipts are off here
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_off: String {
-        switch languageCode {
+    @inline(never) var native_receipts_off: String {
+        switch self {
         case .en: "Read receipts are off here"
         case .ru: "Отметки о прочтении здесь выключены"
         case .pl: "Potwierdzenia odczytu są tu wyłączone"
@@ -223,10 +261,8 @@ public extension AppText {
         case .fr: "Les accusés de lecture sont désactivés ici"
         }
     }
-    /// native.receipts.failed: Couldn’t load who read it
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_failed: String {
-        switch languageCode {
+    @inline(never) var native_receipts_failed: String {
+        switch self {
         case .en: "Couldn’t load who read it"
         case .ru: "Не удалось загрузить, кто прочитал"
         case .pl: "Nie udało się wczytać, kto przeczytał"
@@ -242,10 +278,8 @@ public extension AppText {
         case .fr: "Impossible de charger les accusés de lecture"
         }
     }
-    /// native.receipts.agentRead_2: Read by agent
-    /// - Note: The lift menu's item, and the sheet's title.
-    var native_receipts_agentRead_2: String {
-        switch languageCode {
+    @inline(never) var native_receipts_agentRead_2: String {
+        switch self {
         case .en: "Read by agent"
         case .ru: "Прочтение: агент"
         case .pl: "Agent przeczytał"
@@ -261,10 +295,8 @@ public extension AppText {
         case .fr: "Lu par l’agent"
         }
     }
-    /// native.receipts.label.sent: Delivered
-    /// - Note: What VoiceOver reads after the reader's own message.
-    var native_receipts_label_sent: String {
-        switch languageCode {
+    @inline(never) var native_receipts_label_sent: String {
+        switch self {
         case .en: "Delivered"
         case .ru: "Доставлено"
         case .pl: "Dostarczono"
@@ -280,10 +312,8 @@ public extension AppText {
         case .fr: "Distribué"
         }
     }
-    /// native.receipts.label.agent: Read by agent
-    /// - Note: What VoiceOver reads after the reader's own message.
-    var native_receipts_label_agent: String {
-        switch languageCode {
+    @inline(never) var native_receipts_label_agent: String {
+        switch self {
         case .en: "Read by agent"
         case .ru: "Прочитано агентом"
         case .pl: "Agent przeczytał"
@@ -299,10 +329,8 @@ public extension AppText {
         case .fr: "Lu par l’agent"
         }
     }
-    /// native.receipts.label.people: Read
-    /// - Note: What VoiceOver reads after the reader's own message.
-    var native_receipts_label_people: String {
-        switch languageCode {
+    @inline(never) var native_receipts_label_people: String {
+        switch self {
         case .en: "Read"
         case .ru: "Прочитано"
         case .pl: "Przeczytano"
@@ -318,10 +346,8 @@ public extension AppText {
         case .fr: "Lu"
         }
     }
-    /// native.receipts.conversation: Read receipts
-    /// - Note: What VoiceOver reads after the reader's own message. The conversation's switch, in its settings.
-    var native_receipts_conversation: String {
-        switch languageCode {
+    @inline(never) var native_receipts_conversation: String {
+        switch self {
         case .en: "Read receipts"
         case .ru: "Отметки о прочтении"
         case .pl: "Potwierdzenia odczytu"
@@ -337,10 +363,8 @@ public extension AppText {
         case .fr: "Accusés de lecture"
         }
     }
-    /// native.receipts.conversationFooter: Show who read each message here. When it’s off, nobody sees read ticks or readers in this conversation.
-    /// - Note: What VoiceOver reads after the reader's own message. The conversation's switch, in its settings.
-    var native_receipts_conversationFooter: String {
-        switch languageCode {
+    @inline(never) var native_receipts_conversationFooter: String {
+        switch self {
         case .en: "Show who read each message here. When it’s off, nobody sees read ticks or readers in this conversation."
         case .ru: "Показывать, кто прочитал каждое сообщение. Если выключено, в этом разговоре никто не видит отметок о прочтении и читателей."
         case .pl: "Pokazuj, kto przeczytał każdą wiadomość. Gdy opcja jest wyłączona, nikt w tej rozmowie nie widzi znaczników odczytu ani czytelników."
@@ -356,10 +380,8 @@ public extension AppText {
         case .fr: "Affiche ici qui a lu chaque message. Lorsque l’option est désactivée, personne ne voit les coches de lecture ni qui a lu les messages dans cette conversation."
         }
     }
-    /// native.receipts.send: Send read receipts
-    /// - Note: The conversation's switch, in its settings. The person's own switch, in Settings.
-    var native_receipts_send: String {
-        switch languageCode {
+    @inline(never) var native_receipts_send: String {
+        switch self {
         case .en: "Send read receipts"
         case .ru: "Отправлять отметки о прочтении"
         case .pl: "Wysyłaj potwierdzenia odczytu"
@@ -375,10 +397,8 @@ public extension AppText {
         case .fr: "Envoyer des accusés de lecture"
         }
     }
-    /// native.receipts.sendFooter: When it’s off, nobody sees whether you read their messages. You still see who read yours.
-    /// - Note: The conversation's switch, in its settings. The person's own switch, in Settings.
-    var native_receipts_sendFooter: String {
-        switch languageCode {
+    @inline(never) var native_receipts_sendFooter: String {
+        switch self {
         case .en: "When it’s off, nobody sees whether you read their messages. You still see who read yours."
         case .ru: "Если выключено, никто не увидит, прочитали ли вы их сообщения. Вы по-прежнему видите, кто прочитал ваши."
         case .pl: "Gdy opcja jest wyłączona, nikt nie widzi, czy czytasz jego wiadomości. Nadal widzisz, kto czyta Twoje."
@@ -394,10 +414,8 @@ public extension AppText {
         case .fr: "Lorsque l’option est désactivée, personne ne voit si vous avez lu ses messages. Vous voyez toujours qui a lu les vôtres."
         }
     }
-    /// native.receipts.changeFailed: Couldn’t change read receipts
-    /// - Note: The conversation's switch, in its settings. The person's own switch, in Settings.
-    var native_receipts_changeFailed: String {
-        switch languageCode {
+    @inline(never) var native_receipts_changeFailed: String {
+        switch self {
         case .en: "Couldn’t change read receipts"
         case .ru: "Не удалось изменить отметки о прочтении"
         case .pl: "Nie udało się zmienić potwierdzeń odczytu"
@@ -413,10 +431,8 @@ public extension AppText {
         case .fr: "Impossible de modifier les accusés de lecture"
         }
     }
-    /// native.record.dictate: Dictate
-    /// - Note: with the native apps: happy-app has no such button, so nothing here is in en.ts. The words are Telegram's. VoiceOver for the button.
-    var native_record_dictate: String {
-        switch languageCode {
+    @inline(never) var native_record_dictate: String {
+        switch self {
         case .en: "Dictate"
         case .ru: "Диктовка"
         case .pl: "Dyktuj"
@@ -432,10 +448,8 @@ public extension AppText {
         case .fr: "Dicter"
         }
     }
-    /// native.record.dictateHint: Hold to talk, let go to send. Slide left to cancel, up to keep talking hands-free.
-    /// - Note: with the native apps: happy-app has no such button, so nothing here is in en.ts. The words are Telegram's. VoiceOver for the button.
-    var native_record_dictateHint: String {
-        switch languageCode {
+    @inline(never) var native_record_dictateHint: String {
+        switch self {
         case .en: "Hold to talk, let go to send. Slide left to cancel, up to keep talking hands-free."
         case .ru: "Удерживайте, чтобы говорить, отпустите, чтобы отправить. Проведите влево, чтобы отменить, вверх — чтобы продолжить без рук."
         case .pl: "Przytrzymaj, aby mówić, puść, aby wysłać. Przesuń w lewo, aby anulować, w górę, aby mówić bez trzymania."
@@ -451,10 +465,8 @@ public extension AppText {
         case .fr: "Maintenez pour parler, relâchez pour envoyer. Glissez vers la gauche pour annuler, vers le haut pour continuer à parler mains libres."
         }
     }
-    /// native.record.slideToCancel: Slide to cancel
-    /// - Note: with the native apps: happy-app has no such button, so nothing here is in en.ts. The words are Telegram's. VoiceOver for the button.
-    var native_record_slideToCancel: String {
-        switch languageCode {
+    @inline(never) var native_record_slideToCancel: String {
+        switch self {
         case .en: "Slide to cancel"
         case .ru: "Проведите, чтобы отменить"
         case .pl: "Przesuń, aby anulować"
@@ -470,10 +482,8 @@ public extension AppText {
         case .fr: "Glisser pour annuler"
         }
     }
-    /// native.record.cancel: Cancel
-    /// - Note: with the native apps: happy-app has no such button, so nothing here is in en.ts. The words are Telegram's. VoiceOver for the button.
-    var native_record_cancel: String {
-        switch languageCode {
+    @inline(never) var native_record_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -489,10 +499,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.record.send: Send
-    /// - Note: with the native apps: happy-app has no such button, so nothing here is in en.ts. The words are Telegram's. VoiceOver for the button.
-    var native_record_send: String {
-        switch languageCode {
+    @inline(never) var native_record_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -508,10 +516,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.record.stop: Stop and edit
-    /// - Note: en.ts. The words are Telegram's. VoiceOver for the button. The locked pill: stop, and have the words as a draft.
-    var native_record_stop: String {
-        switch languageCode {
+    @inline(never) var native_record_stop: String {
+        switch self {
         case .en: "Stop and edit"
         case .ru: "Остановить и изменить"
         case .pl: "Zatrzymaj i edytuj"
@@ -527,10 +533,8 @@ public extension AppText {
         case .fr: "Arrêter et modifier"
         }
     }
-    /// native.record.opensTask: Open task after dictating
-    /// - Note: The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens.
-    var native_record_opensTask: String {
-        switch languageCode {
+    @inline(never) var native_record_opensTask: String {
+        switch self {
         case .en: "Open task after dictating"
         case .ru: "Открывать задачу после диктовки"
         case .pl: "Otwieraj zadanie po dyktowaniu"
@@ -546,10 +550,8 @@ public extension AppText {
         case .fr: "Ouvrir la tâche après la dictée"
         }
     }
-    /// native.record.opensTaskFooter: Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background.
-    /// - Note: The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens.
-    var native_record_opensTaskFooter: String {
-        switch languageCode {
+    @inline(never) var native_record_opensTaskFooter: String {
+        switch self {
         case .en: "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background."
         case .ru: "Удерживайте микрофон на главном экране и отпустите, чтобы начать задачу с тем, что вы сказали. Если выключено, вы остаётесь на главном экране, а задача запускается в фоне."
         case .pl: "Przytrzymaj mikrofon na ekranie głównym i puść, aby rozpocząć zadanie na podstawie tego, co powiedziano. Gdy opcja jest wyłączona, zostajesz na ekranie głównym, a zadanie startuje w tle."
@@ -565,10 +567,8 @@ public extension AppText {
         case .fr: "Maintenez le micro sur l’accueil et relâchez pour lancer une tâche avec ce que vous avez dit. Lorsque l’option est désactivée, vous restez sur l’accueil et la tâche démarre en arrière-plan."
         }
     }
-    /// native.record.multilingual: Multilingual dictation
-    /// - Note: Settings › Agents: whether a task started from home's microphone opens. Settings › Agents: whether a recording listens in two languages.
-    var native_record_multilingual: String {
-        switch languageCode {
+    @inline(never) var native_record_multilingual: String {
+        switch self {
         case .en: "Multilingual dictation"
         case .ru: "Диктовка на нескольких языках"
         case .pl: "Dyktowanie wielojęzyczne"
@@ -584,10 +584,8 @@ public extension AppText {
         case .fr: "Dictée multilingue"
         }
     }
-    /// native.record.multilingualFooter: Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language.
-    /// - Note: Settings › Agents: whether a task started from home's microphone opens. Settings › Agents: whether a recording listens in two languages.
-    var native_record_multilingualFooter: String {
-        switch languageCode {
+    @inline(never) var native_record_multilingualFooter: String {
+        switch self {
         case .en: "Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language."
         case .ru: "Определять, на каком из двух ваших языков вы говорите. Если выключено, диктовка использует наиболее вероятный язык."
         case .pl: "Wykrywaj, w którym z dwóch języków mówisz. Gdy opcja jest wyłączona, dyktowanie używa najbardziej prawdopodobnego języka."
@@ -603,10 +601,8 @@ public extension AppText {
         case .fr: "Détecte laquelle de vos deux langues vous parlez. Lorsque l’option est désactivée, la dictée utilise la langue la plus probable."
         }
     }
-    /// native.record.lock: Slide up to lock
-    /// - Note: microphone opens. Settings › Agents: whether a recording listens in two languages.
-    var native_record_lock: String {
-        switch languageCode {
+    @inline(never) var native_record_lock: String {
+        switch self {
         case .en: "Slide up to lock"
         case .ru: "Проведите вверх, чтобы зафиксировать"
         case .pl: "Przesuń w górę, aby zablokować"
@@ -622,10 +618,8 @@ public extension AppText {
         case .fr: "Glisser vers le haut pour verrouiller"
         }
     }
-    /// native.record.microphoneTitle: Microphone access is off
-    /// - Note: Settings › Agents: whether a recording listens in two languages.
-    var native_record_microphoneTitle: String {
-        switch languageCode {
+    @inline(never) var native_record_microphoneTitle: String {
+        switch self {
         case .en: "Microphone access is off"
         case .ru: "Доступ к микрофону выключен"
         case .pl: "Dostęp do mikrofonu jest wyłączony"
@@ -641,10 +635,8 @@ public extension AppText {
         case .fr: "L’accès au micro est désactivé"
         }
     }
-    /// native.record.microphoneMessage: Allow Happy to use the microphone in Settings to dictate.
-    /// - Note: Settings › Agents: whether a recording listens in two languages.
-    var native_record_microphoneMessage: String {
-        switch languageCode {
+    @inline(never) var native_record_microphoneMessage: String {
+        switch self {
         case .en: "Allow Happy to use the microphone in Settings to dictate."
         case .ru: "Разрешите Happy использовать микрофон в Настройках, чтобы диктовать."
         case .pl: "Zezwól Happy na używanie mikrofonu w Ustawieniach, aby dyktować."
@@ -660,10 +652,8 @@ public extension AppText {
         case .fr: "Autorisez Happy à utiliser le micro dans Réglages pour dicter."
         }
     }
-    /// native.record.speechTitle: Speech recognition is off
-    /// - Note: Settings › Agents: whether a recording listens in two languages.
-    var native_record_speechTitle: String {
-        switch languageCode {
+    @inline(never) var native_record_speechTitle: String {
+        switch self {
         case .en: "Speech recognition is off"
         case .ru: "Распознавание речи выключено"
         case .pl: "Rozpoznawanie mowy jest wyłączone"
@@ -679,9 +669,8 @@ public extension AppText {
         case .fr: "La reconnaissance vocale est désactivée"
         }
     }
-    /// native.record.speechMessage: Allow Happy to recognize speech in Settings to dictate.
-    var native_record_speechMessage: String {
-        switch languageCode {
+    @inline(never) var native_record_speechMessage: String {
+        switch self {
         case .en: "Allow Happy to recognize speech in Settings to dictate."
         case .ru: "Разрешите Happy распознавать речь в Настройках, чтобы диктовать."
         case .pl: "Zezwól Happy na rozpoznawanie mowy w Ustawieniach, aby dyktować."
@@ -697,9 +686,8 @@ public extension AppText {
         case .fr: "Autorisez Happy à reconnaître la parole dans Réglages pour dicter."
         }
     }
-    /// native.record.unavailableTitle: Dictation isn’t available
-    var native_record_unavailableTitle: String {
-        switch languageCode {
+    @inline(never) var native_record_unavailableTitle: String {
+        switch self {
         case .en: "Dictation isn’t available"
         case .ru: "Диктовка недоступна"
         case .pl: "Dyktowanie jest niedostępne"
@@ -715,9 +703,8 @@ public extension AppText {
         case .fr: "La dictée n’est pas disponible"
         }
     }
-    /// native.record.unavailableMessage: This iPhone can’t recognize speech in your language on the device.
-    var native_record_unavailableMessage: String {
-        switch languageCode {
+    @inline(never) var native_record_unavailableMessage: String {
+        switch self {
         case .en: "This iPhone can’t recognize speech in your language on the device."
         case .ru: "Этот iPhone не может распознавать речь на вашем языке на устройстве."
         case .pl: "Ten iPhone nie rozpoznaje mowy w Twoim języku na urządzeniu."
@@ -733,9 +720,8 @@ public extension AppText {
         case .fr: "Cet iPhone ne peut pas reconnaître la parole dans votre langue sur l’appareil."
         }
     }
-    /// native.record.nothingHeard: Nothing was heard
-    var native_record_nothingHeard: String {
-        switch languageCode {
+    @inline(never) var native_record_nothingHeard: String {
+        switch self {
         case .en: "Nothing was heard"
         case .ru: "Ничего не слышно"
         case .pl: "Nic nie usłyszano"
@@ -751,9 +737,8 @@ public extension AppText {
         case .fr: "Rien n’a été entendu"
         }
     }
-    /// native.record.openSettings: Open Settings
-    var native_record_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_record_openSettings: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть Настройки"
         case .pl: "Otwórz Ustawienia"
@@ -769,9 +754,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.references.anAgentYouDont: an agent you don't have access to
-    var native_references_anAgentYouDont: String {
-        switch languageCode {
+    @inline(never) var native_references_anAgentYouDont: String {
+        switch self {
         case .en: "an agent you don't have access to"
         case .ru: "агент, к которому у вас нет доступа"
         case .pl: "agent, do którego nie masz dostępu"
@@ -787,9 +771,8 @@ public extension AppText {
         case .fr: "un agent auquel vous n’avez pas accès"
         }
     }
-    /// native.references.untitledArtifact: Untitled artifact
-    var native_references_untitledArtifact: String {
-        switch languageCode {
+    @inline(never) var native_references_untitledArtifact: String {
+        switch self {
         case .en: "Untitled artifact"
         case .ru: "Артефакт без названия"
         case .pl: "Artefakt bez tytułu"
@@ -805,9 +788,8 @@ public extension AppText {
         case .fr: "Artefact sans titre"
         }
     }
-    /// native.references.subagent: Subagent
-    var native_references_subagent: String {
-        switch languageCode {
+    @inline(never) var native_references_subagent: String {
+        switch self {
         case .en: "Subagent"
         case .ru: "Субагент"
         case .pl: "Subagent"
@@ -823,9 +805,8 @@ public extension AppText {
         case .fr: "Sous-agent"
         }
     }
-    /// native.rigSessionCreation.thisMachineIsNot: This machine is not available for Rig session creation.
-    var native_rigSessionCreation_thisMachineIsNot: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_thisMachineIsNot: String {
+        switch self {
         case .en: "This machine is not available for Rig session creation."
         case .ru: "Эта машина недоступна для создания сессий Rig."
         case .pl: "Ta maszyna nie jest dostępna do tworzenia sesji Rig."
@@ -841,9 +822,8 @@ public extension AppText {
         case .fr: "Cet ordinateur n’est pas disponible pour la création de sessions Rig."
         }
     }
-    /// native.rigSessionCreation.aRigSessionDirectory: A Rig session directory is required.
-    var native_rigSessionCreation_aRigSessionDirectory: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_aRigSessionDirectory: String {
+        switch self {
         case .en: "A Rig session directory is required."
         case .ru: "Нужна директория сессии Rig."
         case .pl: "Wymagany jest katalog sesji Rig."
@@ -859,9 +839,8 @@ public extension AppText {
         case .fr: "Un répertoire de session Rig est requis."
         }
     }
-    /// native.rigSessionCreation.aRigClientRequest: A Rig client request ID is required.
-    var native_rigSessionCreation_aRigClientRequest: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_aRigClientRequest: String {
+        switch self {
         case .en: "A Rig client request ID is required."
         case .ru: "Нужен ID клиентского запроса Rig."
         case .pl: "Wymagany jest identyfikator żądania klienta Rig."
@@ -877,9 +856,8 @@ public extension AppText {
         case .fr: "Un ID de requête client Rig est requis."
         }
     }
-    /// native.rigSessionCreation.theSelectedRigModel: The selected Rig model is unavailable.
-    var native_rigSessionCreation_theSelectedRigModel: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_theSelectedRigModel: String {
+        switch self {
         case .en: "The selected Rig model is unavailable."
         case .ru: "Выбранная модель Rig недоступна."
         case .pl: "Wybrany model Rig jest niedostępny."
@@ -895,9 +873,8 @@ public extension AppText {
         case .fr: "Le modèle Rig sélectionné est indisponible."
         }
     }
-    /// native.rigSessionCreation.theSelectedRigPermission: The selected Rig permission mode is unavailable.
-    var native_rigSessionCreation_theSelectedRigPermission: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_theSelectedRigPermission: String {
+        switch self {
         case .en: "The selected Rig permission mode is unavailable."
         case .ru: "Выбранный режим разрешений Rig недоступен."
         case .pl: "Wybrany tryb uprawnień Rig jest niedostępny."
@@ -913,9 +890,8 @@ public extension AppText {
         case .fr: "Le mode d’autorisation Rig sélectionné est indisponible."
         }
     }
-    /// native.rigSessionCreation.theSelectedRigReasoning: The selected Rig reasoning level is unavailable for this model.
-    var native_rigSessionCreation_theSelectedRigReasoning: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_theSelectedRigReasoning: String {
+        switch self {
         case .en: "The selected Rig reasoning level is unavailable for this model."
         case .ru: "Выбранный уровень рассуждения Rig недоступен для этой модели."
         case .pl: "Wybrany poziom rozumowania Rig jest niedostępny dla tego modelu."
@@ -931,9 +907,8 @@ public extension AppText {
         case .fr: "Le niveau de raisonnement Rig sélectionné n’est pas disponible pour ce modèle."
         }
     }
-    /// native.rigSessionCreation.theSelectedHappyAgent: The selected Happy Agent workspace is no longer available.
-    var native_rigSessionCreation_theSelectedHappyAgent: String {
-        switch languageCode {
+    @inline(never) var native_rigSessionCreation_theSelectedHappyAgent: String {
+        switch self {
         case .en: "The selected Happy Agent workspace is no longer available."
         case .ru: "Выбранное рабочее пространство Happy Agent больше недоступно."
         case .pl: "Wybrany obszar roboczy Happy Agent nie jest już dostępny."

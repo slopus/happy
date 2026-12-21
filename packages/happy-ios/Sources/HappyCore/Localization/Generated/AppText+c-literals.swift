@@ -2,10 +2,708 @@
 // packages/happy-i18n/translations and packages/happy-ios/Localization.
 // Do not edit: edit the JSON and run the script again.
 
-public extension AppText {
-    /// changelog.noEntriesAvailable: No changelog entries available.
-    var changelog_noEntriesAvailable: String {
-        switch languageCode {
+public extension GeneratedAppText {
+    var changelog_noEntriesAvailable: String { languageCode.changelog_noEntriesAvailable }
+    var claude_permissions_noTellClaude: String { languageCode.claude_permissions_noTellClaude }
+    var claude_permissions_yesAllowAllEdits: String { languageCode.claude_permissions_yesAllowAllEdits }
+    var claude_permissions_yesAllowEverything: String { languageCode.claude_permissions_yesAllowEverything }
+    var claude_permissions_yesForTool: String { languageCode.claude_permissions_yesForTool }
+    var cloudInvites_revoke: String { languageCode.cloudInvites_revoke }
+    var cloudInvites_revokeLinkMessage: String { languageCode.cloudInvites_revokeLinkMessage }
+    var cloudInvites_revokeTitle: String { languageCode.cloudInvites_revokeTitle }
+    var cloudSettings_loadFailed: String { languageCode.cloudSettings_loadFailed }
+    var cloudSettings_noSecrets: String { languageCode.cloudSettings_noSecrets }
+    var cloudSettings_ownerAgent: String { languageCode.cloudSettings_ownerAgent }
+    var cloudSettings_ownerMine: String { languageCode.cloudSettings_ownerMine }
+    var cloudSettings_ownerTeam: String { languageCode.cloudSettings_ownerTeam }
+    var cloudSettings_secrets: String { languageCode.cloudSettings_secrets }
+    var codex_permissions_stopAndExplain: String { languageCode.codex_permissions_stopAndExplain }
+    var codex_permissions_yesForSession: String { languageCode.codex_permissions_yesForSession }
+    var commandPalette_placeholder: String { languageCode.commandPalette_placeholder }
+    var common_authenticate: String { languageCode.common_authenticate }
+    var common_back: String { languageCode.common_back }
+    var common_cancel: String { languageCode.common_cancel }
+    var common_continue: String { languageCode.common_continue }
+    var common_copied: String { languageCode.common_copied }
+    var common_copy: String { languageCode.common_copy }
+    var common_create: String { languageCode.common_create }
+    var common_delete: String { languageCode.common_delete }
+    var common_discard: String { languageCode.common_discard }
+    var common_error: String { languageCode.common_error }
+    var common_fileViewer: String { languageCode.common_fileViewer }
+    var common_files: String { languageCode.common_files }
+    var common_home: String { languageCode.common_home }
+    var common_loadMore: String { languageCode.common_loadMore }
+    var common_loading: String { languageCode.common_loading }
+    var common_logout: String { languageCode.common_logout }
+    var common_message: String { languageCode.common_message }
+    var common_no: String { languageCode.common_no }
+    var common_ok: String { languageCode.common_ok }
+    var common_optional: String { languageCode.common_optional }
+    var common_rename: String { languageCode.common_rename }
+    var common_reset: String { languageCode.common_reset }
+    var common_retry: String { languageCode.common_retry }
+    var common_save: String { languageCode.common_save }
+    var common_saveAs: String { languageCode.common_saveAs }
+    var common_scanning: String { languageCode.common_scanning }
+    var common_success: String { languageCode.common_success }
+    var common_urlPlaceholder: String { languageCode.common_urlPlaceholder }
+    var common_version: String { languageCode.common_version }
+    var common_yes: String { languageCode.common_yes }
+    var components_agentGoalBar_clearGoal: String { languageCode.components_agentGoalBar_clearGoal }
+    var components_agentGoalBar_currentGoal: String { languageCode.components_agentGoalBar_currentGoal }
+    var components_agentGoalBar_editGoal: String { languageCode.components_agentGoalBar_editGoal }
+    var components_agentGoalBar_stopGoal: String { languageCode.components_agentGoalBar_stopGoal }
+    var components_emptyMainScreen_connectComputer: String { languageCode.components_emptyMainScreen_connectComputer }
+    var components_emptyMainScreen_desktopSetupInstructions: String { languageCode.components_emptyMainScreen_desktopSetupInstructions }
+    var components_emptyMainScreen_getDesktop: String { languageCode.components_emptyMainScreen_getDesktop }
+    var components_emptyMainScreen_harnessDescription: String { languageCode.components_emptyMainScreen_harnessDescription }
+    var components_emptyMainScreen_installCli: String { languageCode.components_emptyMainScreen_installCli }
+    var components_emptyMainScreen_openCamera: String { languageCode.components_emptyMainScreen_openCamera }
+    var components_emptyMainScreen_readyToCode: String { languageCode.components_emptyMainScreen_readyToCode }
+    var components_emptyMainScreen_runIt: String { languageCode.components_emptyMainScreen_runIt }
+    var components_emptyMainScreen_scanQrCode: String { languageCode.components_emptyMainScreen_scanQrCode }
+    var components_emptyMainScreen_terminalAlternative: String { languageCode.components_emptyMainScreen_terminalAlternative }
+    var computerStep_desktopButton: String { languageCode.computerStep_desktopButton }
+    var connect_enterSecretKey: String { languageCode.connect_enterSecretKey }
+    var connect_enterUrlManually: String { languageCode.connect_enterUrlManually }
+    var connect_invalidSecretKey: String { languageCode.connect_invalidSecretKey }
+    var connect_restoreAccount: String { languageCode.connect_restoreAccount }
+    var connectButton_authenticate: String { languageCode.connectButton_authenticate }
+    var connectButton_authenticateWithUrlPaste: String { languageCode.connectButton_authenticateWithUrlPaste }
+    var connectButton_pasteAuthUrl: String { languageCode.connectButton_pasteAuthUrl }
+    var native_compute_title: String { languageCode.native_compute_title }
+    var native_compute_loading: String { languageCode.native_compute_loading }
+    var native_compute_unknown: String { languageCode.native_compute_unknown }
+    var native_compute_denied: String { languageCode.native_compute_denied }
+    var native_compute_missing: String { languageCode.native_compute_missing }
+    var native_compute_failed: String { languageCode.native_compute_failed }
+    var native_compute_stale: String { languageCode.native_compute_stale }
+    var native_compute_computers: String { languageCode.native_compute_computers }
+    var native_compute_noComputers: String { languageCode.native_compute_noComputers }
+    var native_compute_computersNoteManage: String { languageCode.native_compute_computersNoteManage }
+    var native_compute_computersNoteUse: String { languageCode.native_compute_computersNoteUse }
+    var native_compute_computersNoteNone: String { languageCode.native_compute_computersNoteNone }
+    var native_compute_addComputer: String { languageCode.native_compute_addComputer }
+    var native_compute_remove: String { languageCode.native_compute_remove }
+    var native_compute_removeMessage: String { languageCode.native_compute_removeMessage }
+    var native_compute_actionFailed: String { languageCode.native_compute_actionFailed }
+    var native_compute_joinRequests: String { languageCode.native_compute_joinRequests }
+    var native_compute_joinRequestsNote: String { languageCode.native_compute_joinRequestsNote }
+    var native_compute_approve: String { languageCode.native_compute_approve }
+    var native_compute_deny: String { languageCode.native_compute_deny }
+    var native_compute_anAgent: String { languageCode.native_compute_anAgent }
+    var native_compute_shared: String { languageCode.native_compute_shared }
+    var native_compute_private: String { languageCode.native_compute_private }
+    var native_compute_sharedDescription: String { languageCode.native_compute_sharedDescription }
+    var native_compute_privateDescription: String { languageCode.native_compute_privateDescription }
+    var native_compute_yours: String { languageCode.native_compute_yours }
+    var native_compute_ownerUnknown: String { languageCode.native_compute_ownerUnknown }
+    var native_compute_fullAccessOnly: String { languageCode.native_compute_fullAccessOnly }
+    var native_compute_status_online: String { languageCode.native_compute_status_online }
+    var native_compute_status_full: String { languageCode.native_compute_status_full }
+    var native_compute_status_offline: String { languageCode.native_compute_status_offline }
+    var native_compute_status_draining: String { languageCode.native_compute_status_draining }
+    var native_compute_status_joining: String { languageCode.native_compute_status_joining }
+    var native_compute_status_removed: String { languageCode.native_compute_status_removed }
+    var native_compute_create: String { languageCode.native_compute_create }
+    var native_compute_accessNeedsAdmin: String { languageCode.native_compute_accessNeedsAdmin }
+    var native_compute_accessLockedHint: String { languageCode.native_compute_accessLockedHint }
+    var native_compute_noInstall: String { languageCode.native_compute_noInstall }
+    var native_compute_installTitle: String { languageCode.native_compute_installTitle }
+    var native_compute_installShared: String { languageCode.native_compute_installShared }
+    var native_compute_installPrivate: String { languageCode.native_compute_installPrivate }
+    var native_compute_commandNote: String { languageCode.native_compute_commandNote }
+    var native_compute_expired: String { languageCode.native_compute_expired }
+    var native_compute_macOSAndLinux: String { languageCode.native_compute_macOSAndLinux }
+    var native_compute_server: String { languageCode.native_compute_server }
+    var native_compute_joinToken: String { languageCode.native_compute_joinToken }
+    var native_compute_copy: String { languageCode.native_compute_copy }
+    var native_compute_copied: String { languageCode.native_compute_copied }
+    var native_compute_invalidInstall: String { languageCode.native_compute_invalidInstall }
+    var native_compute_concurrency: String { languageCode.native_compute_concurrency }
+    var native_compute_concurrencyPrompt: String { languageCode.native_compute_concurrencyPrompt }
+    var native_compute_concurrencyDefaults: String { languageCode.native_compute_concurrencyDefaults }
+    var native_compute_invalidConcurrency: String { languageCode.native_compute_invalidConcurrency }
+    var native_compute_noAgents: String { languageCode.native_compute_noAgents }
+    var native_compute_boundaryMissing: String { languageCode.native_compute_boundaryMissing }
+    var native_compute_boundaryNote: String { languageCode.native_compute_boundaryNote }
+    var native_compute_cpu: String { languageCode.native_compute_cpu }
+    var native_compute_memory: String { languageCode.native_compute_memory }
+    var native_compute_disk: String { languageCode.native_compute_disk }
+    var native_compute_lastSeen: String { languageCode.native_compute_lastSeen }
+    var native_compute_version: String { languageCode.native_compute_version }
+    var native_compute_operatingSystem: String { languageCode.native_compute_operatingSystem }
+    var native_compute_shell: String { languageCode.native_compute_shell }
+    var native_compute_backend: String { languageCode.native_compute_backend }
+    var native_compute_hostNote: String { languageCode.native_compute_hostNote }
+    var native_connectivity_offline: String { languageCode.native_connectivity_offline }
+    var native_connectivity_captivePortal: String { languageCode.native_connectivity_captivePortal }
+    var native_connectivity_blocked: String { languageCode.native_connectivity_blocked }
+    var native_connectivity_unknown: String { languageCode.native_connectivity_unknown }
+    var native_connectivity_openPortal: String { languageCode.native_connectivity_openPortal }
+    var native_chat_loadFailed: String { languageCode.native_chat_loadFailed }
+    var native_chatActions_permissionMode: String { languageCode.native_chatActions_permissionMode }
+    var native_chatActions_branch: String { languageCode.native_chatActions_branch }
+    var native_call_start: String { languageCode.native_call_start }
+    var native_call_connecting: String { languageCode.native_call_connecting }
+    var native_call_muted: String { languageCode.native_call_muted }
+    var native_call_mute: String { languageCode.native_call_mute }
+    var native_call_unmute: String { languageCode.native_call_unmute }
+    var native_call_end: String { languageCode.native_call_end }
+    var native_call_close: String { languageCode.native_call_close }
+    var native_call_listening: String { languageCode.native_call_listening }
+    var native_call_userSpeaking: String { languageCode.native_call_userSpeaking }
+    var native_call_agentSpeaking: String { languageCode.native_call_agentSpeaking }
+    var native_call_openSettings: String { languageCode.native_call_openSettings }
+    var native_call_notSetUp: String { languageCode.native_call_notSetUp }
+    var native_call_microphone: String { languageCode.native_call_microphone }
+    var native_call_subscription: String { languageCode.native_call_subscription }
+    var native_call_limit: String { languageCode.native_call_limit }
+    var native_call_authentication: String { languageCode.native_call_authentication }
+    var native_call_connection: String { languageCode.native_call_connection }
+    var native_call_welcomeTitle: String { languageCode.native_call_welcomeTitle }
+    var native_call_micReplay: String { languageCode.native_call_micReplay }
+    var native_call_welcomeAsk: String { languageCode.native_call_welcomeAsk }
+    var native_call_welcomeAct: String { languageCode.native_call_welcomeAct }
+    var native_call_welcomeFree: String { languageCode.native_call_welcomeFree }
+    var native_call_startSession: String { languageCode.native_call_startSession }
+    var native_call_usedNoteLater: String { languageCode.native_call_usedNoteLater }
+    var native_call_subscribeSupport: String { languageCode.native_call_subscribeSupport }
+    var native_call_subscribe: String { languageCode.native_call_subscribe }
+    var native_call_upgradePreviewNote: String { languageCode.native_call_upgradePreviewNote }
+    var native_call_upgradePreviewTitle: String { languageCode.native_call_upgradePreviewTitle }
+    var native_call_upgradePreviewMessage: String { languageCode.native_call_upgradePreviewMessage }
+    var native_call_done: String { languageCode.native_call_done }
+    var native_call_accessibility: String { languageCode.native_call_accessibility }
+    var native_camera_inUse: String { languageCode.native_camera_inUse }
+    var native_camera_multitasking: String { languageCode.native_camera_multitasking }
+    var native_camera_systemPressure: String { languageCode.native_camera_systemPressure }
+    var native_camera_audio: String { languageCode.native_camera_audio }
+    var native_camera_restricted: String { languageCode.native_camera_restricted }
+    var native_camera_denied: String { languageCode.native_camera_denied }
+    var native_camera_noCamera: String { languageCode.native_camera_noCamera }
+    var native_camera_openSettings: String { languageCode.native_camera_openSettings }
+    var native_camera_close: String { languageCode.native_camera_close }
+    var native_camera_shutter: String { languageCode.native_camera_shutter }
+    var native_camera_flip: String { languageCode.native_camera_flip }
+    var native_camera_flash: String { languageCode.native_camera_flash }
+    var native_camera_flashAuto: String { languageCode.native_camera_flashAuto }
+    var native_camera_timer: String { languageCode.native_camera_timer }
+    var native_camera_aspect: String { languageCode.native_camera_aspect }
+    var native_camera_grid: String { languageCode.native_camera_grid }
+    var native_camera_on: String { languageCode.native_camera_on }
+    var native_camera_off: String { languageCode.native_camera_off }
+    var native_camera_preview: String { languageCode.native_camera_preview }
+    var native_camera_previewHint: String { languageCode.native_camera_previewHint }
+    var native_camera_locked: String { languageCode.native_camera_locked }
+    var native_camera_retake: String { languageCode.native_camera_retake }
+    var native_camera_usePhoto: String { languageCode.native_camera_usePhoto }
+    var native_camera_photo: String { languageCode.native_camera_photo }
+    var native_chatGPTSignIn_button: String { languageCode.native_chatGPTSignIn_button }
+    var native_chatGPTSignIn_noPort: String { languageCode.native_chatGPTSignIn_noPort }
+    var native_chatGPTSignIn_failed: String { languageCode.native_chatGPTSignIn_failed }
+    var native_chatGPTSignIn_expired: String { languageCode.native_chatGPTSignIn_expired }
+    var native_chatGPTSignIn_notMatched: String { languageCode.native_chatGPTSignIn_notMatched }
+    var native_chatPages_setting: String { languageCode.native_chatPages_setting }
+    var native_chatPages_settingFooter: String { languageCode.native_chatPages_settingFooter }
+    var native_chatPages_contextRing: String { languageCode.native_chatPages_contextRing }
+    var native_chatPages_contextRingFooter: String { languageCode.native_chatPages_contextRingFooter }
+    var native_chatPages_subtleSend: String { languageCode.native_chatPages_subtleSend }
+    var native_chatPages_subtleSendFooter: String { languageCode.native_chatPages_subtleSendFooter }
+    var native_chatPages_chat: String { languageCode.native_chatPages_chat }
+    var native_chatPages_activity: String { languageCode.native_chatPages_activity }
+    var native_chatPages_browser: String { languageCode.native_chatPages_browser }
+    var native_chatPages_now: String { languageCode.native_chatPages_now }
+    var native_chatPages_subtasks: String { languageCode.native_chatPages_subtasks }
+    var native_chatPages_steps: String { languageCode.native_chatPages_steps }
+    var native_chatPages_nothingYet: String { languageCode.native_chatPages_nothingYet }
+    var native_chatPages_activityHint: String { languageCode.native_chatPages_activityHint }
+    var native_chatPages_noPage: String { languageCode.native_chatPages_noPage }
+    var native_chatPages_browserHint: String { languageCode.native_chatPages_browserHint }
+    var native_chatPages_backToChat: String { languageCode.native_chatPages_backToChat }
+    var native_chat_firstMessageFailed: String { languageCode.native_chat_firstMessageFailed }
+    var native_chat_controlledByTerminal: String { languageCode.native_chat_controlledByTerminal }
+    var native_chat_noMessages: String { languageCode.native_chat_noMessages }
+    var native_chat_messageUnavailable: String { languageCode.native_chat_messageUnavailable }
+    var native_chat_conversationNoAccess: String { languageCode.native_chat_conversationNoAccess }
+    var native_chat_reactionFailed: String { languageCode.native_chat_reactionFailed }
+    var native_chat_pinnedMessage: String { languageCode.native_chat_pinnedMessage }
+    var native_chat_allPinnedMessages: String { languageCode.native_chat_allPinnedMessages }
+    var native_chat_pinnedAttachment: String { languageCode.native_chat_pinnedAttachment }
+    var native_chat_pinFailed: String { languageCode.native_chat_pinFailed }
+    var native_chat_unpinFailed: String { languageCode.native_chat_unpinFailed }
+    var native_chat_tooManyPins: String { languageCode.native_chat_tooManyPins }
+    var native_chat_tooManyReactions: String { languageCode.native_chat_tooManyReactions }
+    var native_chat_label_subagents: String { languageCode.native_chat_label_subagents }
+    var native_chat_label_workflows: String { languageCode.native_chat_label_workflows }
+    var native_chat_label_processes: String { languageCode.native_chat_label_processes }
+    var native_chat_label_tasks: String { languageCode.native_chat_label_tasks }
+    var native_cloudConnect_appleFailed: String { languageCode.native_cloudConnect_appleFailed }
+    var native_cloudConnect_text: String { languageCode.native_cloudConnect_text }
+    var native_cloudConnect_text_2: String { languageCode.native_cloudConnect_text_2 }
+    var native_cloudConnect_text_3: String { languageCode.native_cloudConnect_text_3 }
+    var native_cloudConnect_text_4: String { languageCode.native_cloudConnect_text_4 }
+    var native_cloudConnect_text_5: String { languageCode.native_cloudConnect_text_5 }
+    var native_cloudConnect_text_6: String { languageCode.native_cloudConnect_text_6 }
+    var native_cloudConnect_text_7: String { languageCode.native_cloudConnect_text_7 }
+    var native_cloudConnect_text_8: String { languageCode.native_cloudConnect_text_8 }
+    var native_cloudConnect_text_9: String { languageCode.native_cloudConnect_text_9 }
+    var native_cloudConnect_text_10: String { languageCode.native_cloudConnect_text_10 }
+    var native_cloudConnect_text_11: String { languageCode.native_cloudConnect_text_11 }
+    var native_cloudConnect_continueAction: String { languageCode.native_cloudConnect_continueAction }
+    var native_cloudConnect_expired: String { languageCode.native_cloudConnect_expired }
+    var native_cloudConnect_apple: String { languageCode.native_cloudConnect_apple }
+    var native_cloudConnect_google: String { languageCode.native_cloudConnect_google }
+    var native_cloudConnect_github: String { languageCode.native_cloudConnect_github }
+    var native_cloudConnect_signInTitle: String { languageCode.native_cloudConnect_signInTitle }
+    var native_cloudConnect_lastUsed: String { languageCode.native_cloudConnect_lastUsed }
+    var native_cloudConnect_serversTitle: String { languageCode.native_cloudConnect_serversTitle }
+    var native_cloudConnect_serversMessage: String { languageCode.native_cloudConnect_serversMessage }
+    var native_cloudConnect_pasteLinkMessage: String { languageCode.native_cloudConnect_pasteLinkMessage }
+    var native_cloudConnect_signedIn: String { languageCode.native_cloudConnect_signedIn }
+    var native_cloudConnect_privateServerTitle: String { languageCode.native_cloudConnect_privateServerTitle }
+    var native_cloudConnect_privateServerSubtitle: String { languageCode.native_cloudConnect_privateServerSubtitle }
+    var native_cloudConnect_useAnotherAccount: String { languageCode.native_cloudConnect_useAnotherAccount }
+    var native_cloudConnect_join: String { languageCode.native_cloudConnect_join }
+    var native_cloudConnect_joined: String { languageCode.native_cloudConnect_joined }
+    var native_cloudConnect_createServer: String { languageCode.native_cloudConnect_createServer }
+    var native_cloudConnect_createTitle: String { languageCode.native_cloudConnect_createTitle }
+    var native_cloudConnect_createAction: String { languageCode.native_cloudConnect_createAction }
+    var native_cloudConnect_setServerPicture: String { languageCode.native_cloudConnect_setServerPicture }
+    var native_cloudConnect_changeServerPicture: String { languageCode.native_cloudConnect_changeServerPicture }
+    var native_cloudConnect_serverName: String { languageCode.native_cloudConnect_serverName }
+    var native_cloudConnect_namePlaceholder: String { languageCode.native_cloudConnect_namePlaceholder }
+    var native_cloudConnect_checking: String { languageCode.native_cloudConnect_checking }
+    var native_cloudConnect_invalidName: String { languageCode.native_cloudConnect_invalidName }
+    var native_cloudConnect_failedTitle: String { languageCode.native_cloudConnect_failedTitle }
+    var native_cloudConnect_backToServers: String { languageCode.native_cloudConnect_backToServers }
+    var native_cloudConnect_inviteLoadingTitle: String { languageCode.native_cloudConnect_inviteLoadingTitle }
+    var native_cloudConnect_inviteLoading: String { languageCode.native_cloudConnect_inviteLoading }
+    var native_cloudConnect_inviteRefused_invalid: String { languageCode.native_cloudConnect_inviteRefused_invalid }
+    var native_cloudConnect_inviteRefused_expired: String { languageCode.native_cloudConnect_inviteRefused_expired }
+    var native_cloudConnect_inviteRefused_revoked: String { languageCode.native_cloudConnect_inviteRefused_revoked }
+    var native_cloudConnect_inviteRefused_exhausted: String { languageCode.native_cloudConnect_inviteRefused_exhausted }
+    var native_cloudConnect_inviteRefused_accepted: String { languageCode.native_cloudConnect_inviteRefused_accepted }
+    var native_cloudConnect_inviteOtherEmail: String { languageCode.native_cloudConnect_inviteOtherEmail }
+    var native_cloudConnect_inviteNotNow: String { languageCode.native_cloudConnect_inviteNotNow }
+    var native_cloudConnect_inviteJoin: String { languageCode.native_cloudConnect_inviteJoin }
+    var native_cloudConnect_inviteSignIn: String { languageCode.native_cloudConnect_inviteSignIn }
+    var native_cloudConnect_inviteShowServers: String { languageCode.native_cloudConnect_inviteShowServers }
+    var native_cloudConnect_inviteClose: String { languageCode.native_cloudConnect_inviteClose }
+    var native_cloudConnect_inviteOtherAccount: String { languageCode.native_cloudConnect_inviteOtherAccount }
+    var native_cloudConnect_inviteInvalid: String { languageCode.native_cloudConnect_inviteInvalid }
+    var native_cloudConnect_inviteExpired: String { languageCode.native_cloudConnect_inviteExpired }
+    var native_cloudConnect_inviteRevoked: String { languageCode.native_cloudConnect_inviteRevoked }
+    var native_cloudConnect_inviteExhausted: String { languageCode.native_cloudConnect_inviteExhausted }
+    var native_cloudConnect_inviteAccepted: String { languageCode.native_cloudConnect_inviteAccepted }
+    var native_cloudConnect_profileTitle: String { languageCode.native_cloudConnect_profileTitle }
+    var native_cloudConnect_addPhoto: String { languageCode.native_cloudConnect_addPhoto }
+    var native_cloudConnect_changePhoto: String { languageCode.native_cloudConnect_changePhoto }
+    var native_cloudConnect_profileNamePlaceholder: String { languageCode.native_cloudConnect_profileNamePlaceholder }
+    var native_cloudConnect_nameFailed: String { languageCode.native_cloudConnect_nameFailed }
+    var native_cloudConnect_photoFailed: String { languageCode.native_cloudConnect_photoFailed }
+    var native_cloudEmail_action: String { languageCode.native_cloudEmail_action }
+    var native_cloudEmail_emailTitle: String { languageCode.native_cloudEmail_emailTitle }
+    var native_cloudEmail_emailMessage: String { languageCode.native_cloudEmail_emailMessage }
+    var native_cloudEmail_send: String { languageCode.native_cloudEmail_send }
+    var native_cloudEmail_emailMissing: String { languageCode.native_cloudEmail_emailMissing }
+    var native_cloudEmail_codeTitle: String { languageCode.native_cloudEmail_codeTitle }
+    var native_cloudEmail_codePlaceholder: String { languageCode.native_cloudEmail_codePlaceholder }
+    var native_cloudEmail_verify: String { languageCode.native_cloudEmail_verify }
+    var native_cloudEmail_resend: String { languageCode.native_cloudEmail_resend }
+    var native_cloudEmail_resent: String { languageCode.native_cloudEmail_resent }
+    var native_cloudEmail_changeEmail: String { languageCode.native_cloudEmail_changeEmail }
+    var native_cloudEmail_invalidEmail: String { languageCode.native_cloudEmail_invalidEmail }
+    var native_cloudEmail_invalidCode: String { languageCode.native_cloudEmail_invalidCode }
+    var native_cloudEmail_unsupported: String { languageCode.native_cloudEmail_unsupported }
+    var native_cloudEmail_unavailable: String { languageCode.native_cloudEmail_unavailable }
+    var native_cloudEmail_rateLimited: String { languageCode.native_cloudEmail_rateLimited }
+    var native_cloudOnboardingChat_typing: String { languageCode.native_cloudOnboardingChat_typing }
+    var native_cloudOnboardingChat_placeholder: String { languageCode.native_cloudOnboardingChat_placeholder }
+    var native_cloudOnboardingChat_send: String { languageCode.native_cloudOnboardingChat_send }
+    var native_cloudOnboardingChat_complete: String { languageCode.native_cloudOnboardingChat_complete }
+    var native_cloudOnboardingChat_continueAction: String { languageCode.native_cloudOnboardingChat_continueAction }
+    var native_cloudOnboardingChat_tryAgain: String { languageCode.native_cloudOnboardingChat_tryAgain }
+    var native_cloudOnboardingChat_listedTitle: String { languageCode.native_cloudOnboardingChat_listedTitle }
+    var native_cloudOnboardingChat_listedSubtitle: String { languageCode.native_cloudOnboardingChat_listedSubtitle }
+    var native_cloudOnboardingChat_reconnecting: String { languageCode.native_cloudOnboardingChat_reconnecting }
+    var native_cloudOnboardingChat_notJoined: String { languageCode.native_cloudOnboardingChat_notJoined }
+    var native_cloudOnboardingChat_stalled: String { languageCode.native_cloudOnboardingChat_stalled }
+    var native_cloudOnboardingChat_reason_read: String { languageCode.native_cloudOnboardingChat_reason_read }
+    var native_cloudOnboardingChat_reason_send: String { languageCode.native_cloudOnboardingChat_reason_send }
+    var native_cloudOnboardingChat_reason_complete: String { languageCode.native_cloudOnboardingChat_reason_complete }
+    var native_cloudOnboardingChat_problem_tooLong: String { languageCode.native_cloudOnboardingChat_problem_tooLong }
+    var native_cloudOnboardingChat_problem_tooMany: String { languageCode.native_cloudOnboardingChat_problem_tooMany }
+    var native_cloudOnboardingChat_problem_notCompletable: String { languageCode.native_cloudOnboardingChat_problem_notCompletable }
+    var native_cloudOnboarding_skip: String { languageCode.native_cloudOnboarding_skip }
+    var native_cloudOnboarding_skipAction: String { languageCode.native_cloudOnboarding_skipAction }
+    var native_cloudOnboarding_setUpLater: String { languageCode.native_cloudOnboarding_setUpLater }
+    var native_cloudOnboarding_continueAction: String { languageCode.native_cloudOnboarding_continueAction }
+    var native_cloudOnboarding_checkAgain: String { languageCode.native_cloudOnboarding_checkAgain }
+    var native_cloudOnboarding_couldntSkip: String { languageCode.native_cloudOnboarding_couldntSkip }
+    var native_cloudOnboarding_yourServer: String { languageCode.native_cloudOnboarding_yourServer }
+    var native_cloudOnboarding_chiefOfStaff: String { languageCode.native_cloudOnboarding_chiefOfStaff }
+    var native_cloudOnboarding_changeLater: String { languageCode.native_cloudOnboarding_changeLater }
+    var native_cloudOnboarding_inferenceTitle: String { languageCode.native_cloudOnboarding_inferenceTitle }
+    var native_cloudOnboarding_inferenceBody: String { languageCode.native_cloudOnboarding_inferenceBody }
+    var native_cloudOnboarding_connectProvider: String { languageCode.native_cloudOnboarding_connectProvider }
+    var native_cloudOnboarding_provider_name_xai: String { languageCode.native_cloudOnboarding_provider_name_xai }
+    var native_cloudOnboarding_provider_name_bedrock: String { languageCode.native_cloudOnboarding_provider_name_bedrock }
+    var native_cloudOnboarding_provider_name_custom: String { languageCode.native_cloudOnboarding_provider_name_custom }
+    var native_cloudOnboarding_provider_offer_chatGPT: String { languageCode.native_cloudOnboarding_provider_offer_chatGPT }
+    var native_cloudOnboarding_provider_offer_claude: String { languageCode.native_cloudOnboarding_provider_offer_claude }
+    var native_cloudOnboarding_provider_offer_xai: String { languageCode.native_cloudOnboarding_provider_offer_xai }
+    var native_cloudOnboarding_provider_offer_bedrock: String { languageCode.native_cloudOnboarding_provider_offer_bedrock }
+    var native_cloudOnboarding_provider_offer_custom: String { languageCode.native_cloudOnboarding_provider_offer_custom }
+    var native_cloudOnboarding_provider_addAnother: String { languageCode.native_cloudOnboarding_provider_addAnother }
+    var native_cloudOnboarding_provider_close: String { languageCode.native_cloudOnboarding_provider_close }
+    var native_cloudOnboarding_provider_done: String { languageCode.native_cloudOnboarding_provider_done }
+    var native_cloudOnboarding_provider_connectWith: String { languageCode.native_cloudOnboarding_provider_connectWith }
+    var native_cloudOnboarding_provider_keyVendor_xai: String { languageCode.native_cloudOnboarding_provider_keyVendor_xai }
+    var native_cloudOnboarding_provider_keyVendor_custom: String { languageCode.native_cloudOnboarding_provider_keyVendor_custom }
+    var native_cloudOnboarding_provider_wayLabel: String { languageCode.native_cloudOnboarding_provider_wayLabel }
+    var native_cloudOnboarding_provider_wayLabel_3: String { languageCode.native_cloudOnboarding_provider_wayLabel_3 }
+    var native_cloudOnboarding_provider_wayLabel_4: String { languageCode.native_cloudOnboarding_provider_wayLabel_4 }
+    var native_cloudOnboarding_provider_wayLabel_5: String { languageCode.native_cloudOnboarding_provider_wayLabel_5 }
+    var native_cloudOnboarding_provider_wayLabel_6: String { languageCode.native_cloudOnboarding_provider_wayLabel_6 }
+    var native_cloudOnboarding_provider_wayLabel_7: String { languageCode.native_cloudOnboarding_provider_wayLabel_7 }
+    var native_cloudOnboarding_provider_wayNote_token: String { languageCode.native_cloudOnboarding_provider_wayNote_token }
+    var native_cloudOnboarding_provider_keyPlaceholder_chatGPT: String { languageCode.native_cloudOnboarding_provider_keyPlaceholder_chatGPT }
+    var native_cloudOnboarding_provider_keyPlaceholder_claude: String { languageCode.native_cloudOnboarding_provider_keyPlaceholder_claude }
+    var native_cloudOnboarding_provider_keyPlaceholder_xai: String { languageCode.native_cloudOnboarding_provider_keyPlaceholder_xai }
+    var native_cloudOnboarding_provider_keyPlaceholder_bedrock: String { languageCode.native_cloudOnboarding_provider_keyPlaceholder_bedrock }
+    var native_cloudOnboarding_provider_copy: String { languageCode.native_cloudOnboarding_provider_copy }
+    var native_cloudOnboarding_provider_runCommand: String { languageCode.native_cloudOnboarding_provider_runCommand }
+    var native_cloudOnboarding_provider_command: String { languageCode.native_cloudOnboarding_provider_command }
+    var native_cloudOnboarding_provider_pasteToken: String { languageCode.native_cloudOnboarding_provider_pasteToken }
+    var native_cloudOnboarding_provider_tokenPlaceholder: String { languageCode.native_cloudOnboarding_provider_tokenPlaceholder }
+    var native_cloudOnboarding_provider_tokenHint: String { languageCode.native_cloudOnboarding_provider_tokenHint }
+    var native_cloudOnboarding_provider_connect: String { languageCode.native_cloudOnboarding_provider_connect }
+    var native_cloudOnboarding_provider_noKey: String { languageCode.native_cloudOnboarding_provider_noKey }
+    var native_cloudOnboarding_provider_addKey: String { languageCode.native_cloudOnboarding_provider_addKey }
+    var native_cloudOnboarding_provider_signWith: String { languageCode.native_cloudOnboarding_provider_signWith }
+    var native_cloudOnboarding_provider_bedrockKey: String { languageCode.native_cloudOnboarding_provider_bedrockKey }
+    var native_cloudOnboarding_provider_awsKeys: String { languageCode.native_cloudOnboarding_provider_awsKeys }
+    var native_cloudOnboarding_provider_region: String { languageCode.native_cloudOnboarding_provider_region }
+    var native_cloudOnboarding_provider_regionHint: String { languageCode.native_cloudOnboarding_provider_regionHint }
+    var native_cloudOnboarding_provider_accessKeyId: String { languageCode.native_cloudOnboarding_provider_accessKeyId }
+    var native_cloudOnboarding_provider_accessKeyPlaceholder: String { languageCode.native_cloudOnboarding_provider_accessKeyPlaceholder }
+    var native_cloudOnboarding_provider_secretAccessKey: String { languageCode.native_cloudOnboarding_provider_secretAccessKey }
+    var native_cloudOnboarding_provider_awsHint: String { languageCode.native_cloudOnboarding_provider_awsHint }
+    var native_cloudOnboarding_provider_addKeys: String { languageCode.native_cloudOnboarding_provider_addKeys }
+    var native_cloudOnboarding_provider_addEndpoint: String { languageCode.native_cloudOnboarding_provider_addEndpoint }
+    var native_cloudOnboarding_provider_connectedDetail_2: String { languageCode.native_cloudOnboarding_provider_connectedDetail_2 }
+    var native_cloudOnboarding_pluginsTitle: String { languageCode.native_cloudOnboarding_pluginsTitle }
+    var native_cloudOnboarding_connect: String { languageCode.native_cloudOnboarding_connect }
+    var native_cloudOnboarding_githubPitch: String { languageCode.native_cloudOnboarding_githubPitch }
+    var native_cloudOnboarding_githubPoints: String { languageCode.native_cloudOnboarding_githubPoints }
+    var native_cloudOnboarding_githubPoints_2: String { languageCode.native_cloudOnboarding_githubPoints_2 }
+    var native_cloudOnboarding_githubPoints_3: String { languageCode.native_cloudOnboarding_githubPoints_3 }
+    var native_cloudOnboarding_toolPitch_ship: String { languageCode.native_cloudOnboarding_toolPitch_ship }
+    var native_cloudOnboarding_toolPitch_apps: String { languageCode.native_cloudOnboarding_toolPitch_apps }
+    var native_cloudOnboarding_toolPitch_more_2: String { languageCode.native_cloudOnboarding_toolPitch_more_2 }
+    var native_cloudOnboarding_toolNote_ship: String { languageCode.native_cloudOnboarding_toolNote_ship }
+    var native_cloudOnboarding_toolNote_apps: String { languageCode.native_cloudOnboarding_toolNote_apps }
+    var native_cloudOnboarding_toolNote_more: String { languageCode.native_cloudOnboarding_toolNote_more }
+    var native_cloudOnboarding_setUp: String { languageCode.native_cloudOnboarding_setUp }
+    var native_cloudOnboarding_connected: String { languageCode.native_cloudOnboarding_connected }
+    var native_cloudOnboarding_neededPlugin: String { languageCode.native_cloudOnboarding_neededPlugin }
+    var native_cloudOnboarding_pluginsFailed: String { languageCode.native_cloudOnboarding_pluginsFailed }
+    var native_cloudOnboarding_tryAgain: String { languageCode.native_cloudOnboarding_tryAgain }
+    var native_cloudOnboarding_teammatesTitle: String { languageCode.native_cloudOnboarding_teammatesTitle }
+    var native_cloudOnboarding_emailLabel: String { languageCode.native_cloudOnboarding_emailLabel }
+    var native_cloudOnboarding_sendInvite: String { languageCode.native_cloudOnboarding_sendInvite }
+    var native_cloudOnboarding_sent: String { languageCode.native_cloudOnboarding_sent }
+    var native_cloudOnboarding_emailFailed: String { languageCode.native_cloudOnboarding_emailFailed }
+    var native_cloudOnboarding_shareLink: String { languageCode.native_cloudOnboarding_shareLink }
+    var native_cloudOnboarding_inviteLink: String { languageCode.native_cloudOnboarding_inviteLink }
+    var native_cloudOnboarding_inviteLinkNote: String { languageCode.native_cloudOnboarding_inviteLinkNote }
+    var native_cloudOnboarding_shareInviteLink: String { languageCode.native_cloudOnboarding_shareInviteLink }
+    var native_cloudOnboarding_noEmail: String { languageCode.native_cloudOnboarding_noEmail }
+    var native_cloudOnboarding_invitesOnWeb: String { languageCode.native_cloudOnboarding_invitesOnWeb }
+    var native_cloudOnboarding_inviteFailed: String { languageCode.native_cloudOnboarding_inviteFailed }
+    var native_cloudOnboarding_openWeb: String { languageCode.native_cloudOnboarding_openWeb }
+    var native_cloudOnboarding_notificationsTitle: String { languageCode.native_cloudOnboarding_notificationsTitle }
+    var native_cloudOnboarding_notificationsBody: String { languageCode.native_cloudOnboarding_notificationsBody }
+    var native_cloudOnboarding_turnOnNotifications: String { languageCode.native_cloudOnboarding_turnOnNotifications }
+    var native_cloudOnboarding_notificationsOff: String { languageCode.native_cloudOnboarding_notificationsOff }
+    var native_cloudOnboarding_openSettings: String { languageCode.native_cloudOnboarding_openSettings }
+    var native_cloudOnboarding_notificationsUnsupported: String { languageCode.native_cloudOnboarding_notificationsUnsupported }
+    var native_cloudOnboarding_notificationsFailed: String { languageCode.native_cloudOnboarding_notificationsFailed }
+    var native_cloudOnboarding_chiefBody: String { languageCode.native_cloudOnboarding_chiefBody }
+    var native_cloudOnboarding_chiefPoints: String { languageCode.native_cloudOnboarding_chiefPoints }
+    var native_cloudOnboarding_chiefPoints_2: String { languageCode.native_cloudOnboarding_chiefPoints_2 }
+    var native_cloudOnboarding_chiefPoints_3: String { languageCode.native_cloudOnboarding_chiefPoints_3 }
+    var native_cloudOnboarding_chiefStart: String { languageCode.native_cloudOnboarding_chiefStart }
+    var native_cloudOnboarding_cardTitle: String { languageCode.native_cloudOnboarding_cardTitle }
+    var native_cloudOnboarding_cardBody: String { languageCode.native_cloudOnboarding_cardBody }
+    var native_cloudOnboarding_text: String { languageCode.native_cloudOnboarding_text }
+    var native_cloudOnboarding_text_2: String { languageCode.native_cloudOnboarding_text_2 }
+    var native_cloudOnboarding_text_3: String { languageCode.native_cloudOnboarding_text_3 }
+    var native_cloudOnboarding_text_4: String { languageCode.native_cloudOnboarding_text_4 }
+    var native_cloudOnboarding_text_5: String { languageCode.native_cloudOnboarding_text_5 }
+    var native_cloudOnboarding_text_6: String { languageCode.native_cloudOnboarding_text_6 }
+    var native_cloudOnboarding_text_7: String { languageCode.native_cloudOnboarding_text_7 }
+    var native_cloudOnboarding_text_8: String { languageCode.native_cloudOnboarding_text_8 }
+    var native_cloudOnboarding_text_9: String { languageCode.native_cloudOnboarding_text_9 }
+    var native_cloudOnboarding_text_10: String { languageCode.native_cloudOnboarding_text_10 }
+    var native_cloudOnboarding_text_11: String { languageCode.native_cloudOnboarding_text_11 }
+    var native_cloudOnboarding_text_12: String { languageCode.native_cloudOnboarding_text_12 }
+    var native_cloudOnboarding_addCard: String { languageCode.native_cloudOnboarding_addCard }
+    var native_cloudOnboarding_cardWaiting: String { languageCode.native_cloudOnboarding_cardWaiting }
+    var native_cloudOnboarding_cardFailed: String { languageCode.native_cloudOnboarding_cardFailed }
+    var native_cloudOnboarding_cardUnavailable: String { languageCode.native_cloudOnboarding_cardUnavailable }
+    var native_cloudOnboarding_cardUnavailable_2: String { languageCode.native_cloudOnboarding_cardUnavailable_2 }
+    var native_cloudOnboarding_cardUnavailable_3: String { languageCode.native_cloudOnboarding_cardUnavailable_3 }
+    var native_cloudOnboarding_creditTitle: String { languageCode.native_cloudOnboarding_creditTitle }
+    var native_cloudOnboarding_creditBody: String { languageCode.native_cloudOnboarding_creditBody }
+    var native_cloudOnboarding_creditBody_2: String { languageCode.native_cloudOnboarding_creditBody_2 }
+    var native_cloudOnboarding_addCredit: String { languageCode.native_cloudOnboarding_addCredit }
+    var native_cloudOnboarding_creditWaiting: String { languageCode.native_cloudOnboarding_creditWaiting }
+    var native_cloudOnboarding_creditFailed: String { languageCode.native_cloudOnboarding_creditFailed }
+    var native_cloudOnboarding_creditUnavailable: String { languageCode.native_cloudOnboarding_creditUnavailable }
+    var native_cloudOnboarding_creditUnavailable_2: String { languageCode.native_cloudOnboarding_creditUnavailable_2 }
+    var native_cloudOnboarding_creditUnavailable_3: String { languageCode.native_cloudOnboarding_creditUnavailable_3 }
+    var native_cloudOnboarding_updateTitle: String { languageCode.native_cloudOnboarding_updateTitle }
+    var native_cloudOnboarding_updateBody: String { languageCode.native_cloudOnboarding_updateBody }
+    var native_cloudOnboarding_updateAction: String { languageCode.native_cloudOnboarding_updateAction }
+    var native_cloudOnboarding_waitingTitle: String { languageCode.native_cloudOnboarding_waitingTitle }
+    var native_cloudOnboarding_who_0: String { languageCode.native_cloudOnboarding_who_0 }
+    var native_cloudOnboarding_who: String { languageCode.native_cloudOnboarding_who }
+    var native_cloudOnboarding_notReadyTitle: String { languageCode.native_cloudOnboarding_notReadyTitle }
+    var native_cloudOnboarding_step_profile: String { languageCode.native_cloudOnboarding_step_profile }
+    var native_cloudOnboarding_step_plugins: String { languageCode.native_cloudOnboarding_step_plugins }
+    var native_cloudOnboarding_step_computer: String { languageCode.native_cloudOnboarding_step_computer }
+    var native_cloudOnboarding_step_teammates: String { languageCode.native_cloudOnboarding_step_teammates }
+    var native_cloudOnboarding_step_mobileApp: String { languageCode.native_cloudOnboarding_step_mobileApp }
+    var native_cloudOnboarding_step_notifications: String { languageCode.native_cloudOnboarding_step_notifications }
+    var native_cloudOnboarding_step_paymentMethod: String { languageCode.native_cloudOnboarding_step_paymentMethod }
+    var native_cloudOnboarding_step_payment: String { languageCode.native_cloudOnboarding_step_payment }
+    var native_cloudOnboarding_step_setup: String { languageCode.native_cloudOnboarding_step_setup }
+    var native_cloudOnboarding_step_computerSignIn: String { languageCode.native_cloudOnboarding_step_computerSignIn }
+    var native_cloudOnboarding_step_unknown: String { languageCode.native_cloudOnboarding_step_unknown }
+    var native_cloudPush_title: String { languageCode.native_cloudPush_title }
+    var native_cloudPush_server: String { languageCode.native_cloudPush_server }
+    var native_cloudPush_footer: String { languageCode.native_cloudPush_footer }
+    var native_cloudPush_permission: String { languageCode.native_cloudPush_permission }
+    var native_cloudPush_device: String { languageCode.native_cloudPush_device }
+    var native_cloudPush_loading: String { languageCode.native_cloudPush_loading }
+    var native_cloudPush_loadFailed: String { languageCode.native_cloudPush_loadFailed }
+    var native_cloudPush_tryAgain: String { languageCode.native_cloudPush_tryAgain }
+    var native_cloudPush_saveFailed: String { languageCode.native_cloudPush_saveFailed }
+    var native_cloudPush_messageSound: String { languageCode.native_cloudPush_messageSound }
+    var native_cloudPush_messageSoundFooter: String { languageCode.native_cloudPush_messageSoundFooter }
+    var native_cloudWaitlist_title: String { languageCode.native_cloudWaitlist_title }
+    var native_cloudWaitlist_body: String { languageCode.native_cloudWaitlist_body }
+    var native_cloudWaitlist_signature: String { languageCode.native_cloudWaitlist_signature }
+    var native_cloudWaitlist_join: String { languageCode.native_cloudWaitlist_join }
+    var native_cloudWaitlist_joinedTitle: String { languageCode.native_cloudWaitlist_joinedTitle }
+    var native_cloudWaitlist_secured: String { languageCode.native_cloudWaitlist_secured }
+    var native_cloudWaitlist_offer: String { languageCode.native_cloudWaitlist_offer }
+    var native_cloudWaitlist_email: String { languageCode.native_cloudWaitlist_email }
+    var native_cloudWaitlist_pair: String { languageCode.native_cloudWaitlist_pair }
+    var native_cloudWaitlist_rules: String { languageCode.native_cloudWaitlist_rules }
+    var native_cloudWaitlist_xLabel: String { languageCode.native_cloudWaitlist_xLabel }
+    var native_cloudWaitlist_discordLabel: String { languageCode.native_cloudWaitlist_discordLabel }
+    var native_composer_expandEditor: String { languageCode.native_composer_expandEditor }
+    var native_composer_collapseEditor: String { languageCode.native_composer_collapseEditor }
+    var native_composer_options: String { languageCode.native_composer_options }
+    var native_composer_oneRow: String { languageCode.native_composer_oneRow }
+    var native_composer_fullComposer: String { languageCode.native_composer_fullComposer }
+    var native_composer_addPhoto: String { languageCode.native_composer_addPhoto }
+    var native_composer_stop: String { languageCode.native_composer_stop }
+    var native_composer_send: String { languageCode.native_composer_send }
+    var native_composeTarget_label_happyAgent: String { languageCode.native_composeTarget_label_happyAgent }
+    var native_composeTarget_label_happyCLI: String { languageCode.native_composeTarget_label_happyCLI }
+    var native_composeTarget_compact_justNow: String { languageCode.native_composeTarget_compact_justNow }
+    var native_composeTarget_loading: String { languageCode.native_composeTarget_loading }
+    var native_composeTarget_stillLoading: String { languageCode.native_composeTarget_stillLoading }
+    var native_composeTarget_offline_computer: String { languageCode.native_composeTarget_offline_computer }
+    var native_composeTarget_offline_happyAgent: String { languageCode.native_composeTarget_offline_happyAgent }
+    var native_composeTarget_offline_happyCLI: String { languageCode.native_composeTarget_offline_happyCLI }
+    var native_composeTarget_machinesTitle_bot: String { languageCode.native_composeTarget_machinesTitle_bot }
+    var native_composeTarget_machinesTitle_task: String { languageCode.native_composeTarget_machinesTitle_task }
+    var native_computerSignIn_title: String { languageCode.native_computerSignIn_title }
+    var native_computerSignIn_body: String { languageCode.native_computerSignIn_body }
+    var native_computerSignIn_match: String { languageCode.native_computerSignIn_match }
+    var native_computerSignIn_noMatch: String { languageCode.native_computerSignIn_noMatch }
+    var native_computerSignIn_cancel: String { languageCode.native_computerSignIn_cancel }
+    var native_computerSignIn_close: String { languageCode.native_computerSignIn_close }
+    var native_computerSignIn_done: String { languageCode.native_computerSignIn_done }
+    var native_computerSignIn_emojiLabel: String { languageCode.native_computerSignIn_emojiLabel }
+    var native_computerSignIn_approving: String { languageCode.native_computerSignIn_approving }
+    var native_computerSignIn_doneTitle: String { languageCode.native_computerSignIn_doneTitle }
+    var native_computerSignIn_rejectedTitle: String { languageCode.native_computerSignIn_rejectedTitle }
+    var native_computerSignIn_rejected: String { languageCode.native_computerSignIn_rejected }
+    var native_computerSignIn_failedTitle: String { languageCode.native_computerSignIn_failedTitle }
+    var native_computerSignIn_noServer: String { languageCode.native_computerSignIn_noServer }
+    var native_computerSignIn_failed_claimed: String { languageCode.native_computerSignIn_failed_claimed }
+    var native_computerSignIn_failed_expired: String { languageCode.native_computerSignIn_failed_expired }
+    var native_computerSignIn_failed_cancelled: String { languageCode.native_computerSignIn_failed_cancelled }
+    var native_computerSignIn_failed_notFound: String { languageCode.native_computerSignIn_failed_notFound }
+    var native_computerSignIn_failed_invalid: String { languageCode.native_computerSignIn_failed_invalid }
+    var native_computerSignIn_failed_unverified: String { languageCode.native_computerSignIn_failed_unverified }
+    var native_computerSignIn_failed_busy: String { languageCode.native_computerSignIn_failed_busy }
+    var native_computerSignIn_failed_offline: String { languageCode.native_computerSignIn_failed_offline }
+    var native_computerSignIn_failed_alreadyApproved: String { languageCode.native_computerSignIn_failed_alreadyApproved }
+    var native_computerSignIn_failed_ineligible: String { languageCode.native_computerSignIn_failed_ineligible }
+    var native_computerSignIn_stepTitle: String { languageCode.native_computerSignIn_stepTitle }
+    var native_computerSignIn_stepTitleOptional: String { languageCode.native_computerSignIn_stepTitleOptional }
+    var native_computerSignIn_text: String { languageCode.native_computerSignIn_text }
+    var native_computerSignIn_notASignInCode: String { languageCode.native_computerSignIn_notASignInCode }
+    var native_compute_platforms: String { languageCode.native_compute_platforms }
+    var native_connection_title: String { languageCode.native_connection_title }
+    var native_connection_status: String { languageCode.native_connection_status }
+    var native_connection_lastTenMinutes: String { languageCode.native_connection_lastTenMinutes }
+    var native_connection_tailcat: String { languageCode.native_connection_tailcat }
+    var native_connection_type: String { languageCode.native_connection_type }
+    var native_connection_state: String { languageCode.native_connection_state }
+    var native_connection_computer: String { languageCode.native_connection_computer }
+    var native_connection_node: String { languageCode.native_connection_node }
+    var native_connection_port: String { languageCode.native_connection_port }
+    var native_connection_relay: String { languageCode.native_connection_relay }
+    var native_connection_relayServer: String { languageCode.native_connection_relayServer }
+    var native_connection_endpoint: String { languageCode.native_connection_endpoint }
+    var native_connection_protocolTitle: String { languageCode.native_connection_protocolTitle }
+    var native_connection_engine: String { languageCode.native_connection_engine }
+    var native_connection_path: String { languageCode.native_connection_path }
+    var native_connection_server: String { languageCode.native_connection_server }
+    var native_connection_realtime: String { languageCode.native_connection_realtime }
+    var native_connection_connectedFor: String { languageCode.native_connection_connectedFor }
+    var native_connection_network: String { languageCode.native_connection_network }
+    var native_connection_sent: String { languageCode.native_connection_sent }
+    var native_connection_received: String { languageCode.native_connection_received }
+    var native_connection_requests: String { languageCode.native_connection_requests }
+    var native_connection_failed: String { languageCode.native_connection_failed }
+    var native_connection_connectionsOpened: String { languageCode.native_connection_connectionsOpened }
+    var native_connection_connectionsClosed: String { languageCode.native_connection_connectionsClosed }
+    var native_connection_webSocketsOpened: String { languageCode.native_connection_webSocketsOpened }
+    var native_connection_webSocketsClosed: String { languageCode.native_connection_webSocketsClosed }
+    var native_connection_eventStreamsOpened: String { languageCode.native_connection_eventStreamsOpened }
+    var native_connection_eventStreamsClosed: String { languageCode.native_connection_eventStreamsClosed }
+    var native_connection_reconnects: String { languageCode.native_connection_reconnects }
+    var native_connection_latencyP50: String { languageCode.native_connection_latencyP50 }
+    var native_connection_latencyP95: String { languageCode.native_connection_latencyP95 }
+    var native_connection_bytesPerMinute: String { languageCode.native_connection_bytesPerMinute }
+    var native_connection_liveFlows: String { languageCode.native_connection_liveFlows }
+    var native_connection_closingFlows: String { languageCode.native_connection_closingFlows }
+    var native_connection_tunnels: String { languageCode.native_connection_tunnels }
+    var native_connection_lastError: String { languageCode.native_connection_lastError }
+    var native_connection_errorAge: String { languageCode.native_connection_errorAge }
+    var native_connection_none: String { languageCode.native_connection_none }
+    var native_connection_notConnected: String { languageCode.native_connection_notConnected }
+    var native_connection_copy: String { languageCode.native_connection_copy }
+    var native_connection_copied: String { languageCode.native_connection_copied }
+    var native_connection_copyFooter: String { languageCode.native_connection_copyFooter }
+    var native_connection_tailcatFooter: String { languageCode.native_connection_tailcatFooter }
+    var native_connection_httpConnectionsFooter: String { languageCode.native_connection_httpConnectionsFooter }
+    var native_connection_tailcatUp: String { languageCode.native_connection_tailcatUp }
+    var native_connection_happyServer: String { languageCode.native_connection_happyServer }
+    var native_connection_httpsSocketIO: String { languageCode.native_connection_httpsSocketIO }
+    var native_connection_httpSocketIO: String { languageCode.native_connection_httpSocketIO }
+    var native_connection_relayed: String { languageCode.native_connection_relayed }
+    var native_connection_direct: String { languageCode.native_connection_direct }
+    var native_connection_connecting: String { languageCode.native_connection_connecting }
+    var native_contextMeter_advice_critical: String { languageCode.native_contextMeter_advice_critical }
+    var native_contextMeter_advice_compact: String { languageCode.native_contextMeter_advice_compact }
+    var native_contextMeter_signedOut: String { languageCode.native_contextMeter_signedOut }
+    var native_changesDetail_updateHappyAgent: String { languageCode.native_changesDetail_updateHappyAgent }
+    var native_changesDetail_comparisonUnavailable: String { languageCode.native_changesDetail_comparisonUnavailable }
+    var native_changesDetail_noFileDetails: String { languageCode.native_changesDetail_noFileDetails }
+    var native_changesDetail_contentsMatch: String { languageCode.native_changesDetail_contentsMatch }
+    var native_changesDetail_loadFailed: String { languageCode.native_changesDetail_loadFailed }
+    var native_changesDetail_fileLoadFailed: String { languageCode.native_changesDetail_fileLoadFailed }
+    var native_cloudAccounts_team: String { languageCode.native_cloudAccounts_team }
+    var native_cloudAccounts_personal: String { languageCode.native_cloudAccounts_personal }
+    var native_cloudAccounts_unlabeled: String { languageCode.native_cloudAccounts_unlabeled }
+    var native_cloudAccounts_emptyTeam: String { languageCode.native_cloudAccounts_emptyTeam }
+    var native_cloudAccounts_emptyPersonal: String { languageCode.native_cloudAccounts_emptyPersonal }
+    var native_cloudAccounts_hidden: String { languageCode.native_cloudAccounts_hidden }
+    var native_cloudAccounts_whose: String { languageCode.native_cloudAccounts_whose }
+    var native_cloudAccounts_whose_2: String { languageCode.native_cloudAccounts_whose_2 }
+    var native_cloudAccounts_auth_setupToken: String { languageCode.native_cloudAccounts_auth_setupToken }
+    var native_cloudAccounts_auth_signIn: String { languageCode.native_cloudAccounts_auth_signIn }
+    var native_cloudAccounts_auth_apiKey: String { languageCode.native_cloudAccounts_auth_apiKey }
+    var native_cloudAccounts_auth_awsKeys: String { languageCode.native_cloudAccounts_auth_awsKeys }
+    var native_cloudAccounts_auth_imported: String { languageCode.native_cloudAccounts_auth_imported }
+    var native_cloudAccounts_note_signedOut: String { languageCode.native_cloudAccounts_note_signedOut }
+    var native_cloudAccounts_note_paused: String { languageCode.native_cloudAccounts_note_paused }
+    var native_cloudAccounts_note_billedPerUse: String { languageCode.native_cloudAccounts_note_billedPerUse }
+    var native_cloudAccounts_note_noUsage: String { languageCode.native_cloudAccounts_note_noUsage }
+    var native_cloudAccounts_window_fiveHour: String { languageCode.native_cloudAccounts_window_fiveHour }
+    var native_cloudAccounts_window_weekly: String { languageCode.native_cloudAccounts_window_weekly }
+    var native_cloudAccounts_window_monthly: String { languageCode.native_cloudAccounts_window_monthly }
+    var native_cloudAccounts_window_fableWeekly: String { languageCode.native_cloudAccounts_window_fableWeekly }
+    var native_cloudAccounts_resets_2: String { languageCode.native_cloudAccounts_resets_2 }
+    var native_cloudAccounts_resets_3: String { languageCode.native_cloudAccounts_resets_3 }
+    var native_contextMeter_weeklyLimit: String { languageCode.native_contextMeter_weeklyLimit }
+    var native_contextMeter_sessionLimit: String { languageCode.native_contextMeter_sessionLimit }
+    var native_cloudConnect_inviteEmailMismatchUnknown: String { languageCode.native_cloudConnect_inviteEmailMismatchUnknown }
+    var native_chatPrefill_changeYourNameTo: String { languageCode.native_chatPrefill_changeYourNameTo }
+    var native_chatPrefill_changeYourAvatarTo: String { languageCode.native_chatPrefill_changeYourAvatarTo }
+    var native_chatPrefill_createABotThat: String { languageCode.native_chatPrefill_createABotThat }
+    var native_chatPrefill_createAnAutomationThat: String { languageCode.native_chatPrefill_createAnAutomationThat }
+    var native_configurationChanges_accountChanged: String { languageCode.native_configurationChanges_accountChanged }
+    var native_configurationChanges_none: String { languageCode.native_configurationChanges_none }
+    var native_configurationChanges_minimal: String { languageCode.native_configurationChanges_minimal }
+    var native_configurationChanges_low: String { languageCode.native_configurationChanges_low }
+    var native_configurationChanges_medium: String { languageCode.native_configurationChanges_medium }
+    var native_configurationChanges_high: String { languageCode.native_configurationChanges_high }
+    var native_configurationChanges_extraHigh: String { languageCode.native_configurationChanges_extraHigh }
+    var native_configurationChanges_maximum: String { languageCode.native_configurationChanges_maximum }
+    var native_configurationChanges_ultra: String { languageCode.native_configurationChanges_ultra }
+    var native_configurationChanges_persistent: String { languageCode.native_configurationChanges_persistent }
+    var native_configurationChanges_fullAccess: String { languageCode.native_configurationChanges_fullAccess }
+    var native_configurationChanges_auto: String { languageCode.native_configurationChanges_auto }
+    var native_configurationChanges_default: String { languageCode.native_configurationChanges_default }
+    var native_configurationChanges_fast: String { languageCode.native_configurationChanges_fast }
+    var native_cloudProviders_openaiApiKey: String { languageCode.native_cloudProviders_openaiApiKey }
+    var native_cloudProviders_anthropicApiKey: String { languageCode.native_cloudProviders_anthropicApiKey }
+    var native_cloudProviders_credential: String { languageCode.native_cloudProviders_credential }
+    var native_cloudProviders_theSignInCode: String { languageCode.native_cloudProviders_theSignInCode }
+    var native_cloudProviders_theSignInWas: String { languageCode.native_cloudProviders_theSignInWas }
+    var native_cloudProviders_youNoLongerHave: String { languageCode.native_cloudProviders_youNoLongerHave }
+    var native_cloudProviders_theServerRestartedDuring: String { languageCode.native_cloudProviders_theServerRestartedDuring }
+    var native_cloudProviders_theSignInIs: String { languageCode.native_cloudProviders_theSignInIs }
+    var native_conversation_newerMessages: String { languageCode.native_conversation_newerMessages }
+    var native_conversation_couldNotOpenThis: String { languageCode.native_conversation_couldNotOpenThis }
+    var native_conversation_couldNotSaveThis: String { languageCode.native_conversation_couldNotSaveThis }
+    var native_conversation_couldNotSaveThis_2: String { languageCode.native_conversation_couldNotSaveThis_2 }
+    var native_conversation_couldNotSaveThis_3: String { languageCode.native_conversation_couldNotSaveThis_3 }
+    var native_composerAutocomplete_compactTheConversationHistory: String { languageCode.native_composerAutocomplete_compactTheConversationHistory }
+    var native_composerAutocomplete_clearTheConversation: String { languageCode.native_composerAutocomplete_clearTheConversation }
+    var native_composerAutocomplete_setASessionGoal: String { languageCode.native_composerAutocomplete_setASessionGoal }
+    var native_composerAutocomplete_showConnectedMcpServers: String { languageCode.native_composerAutocomplete_showConnectedMcpServers }
+    var native_composerAutocomplete_showAvailableSkills: String { languageCode.native_composerAutocomplete_showAvailableSkills }
+    var native_composerAutocomplete_showAvailableCommands: String { languageCode.native_composerAutocomplete_showAvailableCommands }
+    var native_composerAutocomplete_resetTheSession: String { languageCode.native_composerAutocomplete_resetTheSession }
+    var native_composerAutocomplete_exportConversation: String { languageCode.native_composerAutocomplete_exportConversation }
+    var native_composerAutocomplete_showDebugInformation: String { languageCode.native_composerAutocomplete_showDebugInformation }
+    var native_composerAutocomplete_showConnectionStatus: String { languageCode.native_composerAutocomplete_showConnectionStatus }
+    var native_composerAutocomplete_stopCurrentOperation: String { languageCode.native_composerAutocomplete_stopCurrentOperation }
+    var native_composerAutocomplete_abortCurrentOperation: String { languageCode.native_composerAutocomplete_abortCurrentOperation }
+    var native_composerAutocomplete_cancelCurrentOperation: String { languageCode.native_composerAutocomplete_cancelCurrentOperation }
+    var native_chatHistory_couldNotLoadMessages: String { languageCode.native_chatHistory_couldNotLoadMessages }
+    var native_conversationPresentation_you: String { languageCode.native_conversationPresentation_you }
+    var native_conversationPresentation_thinking: String { languageCode.native_conversationPresentation_thinking }
+    var native_conversationPresentation_agent: String { languageCode.native_conversationPresentation_agent }
+    var native_conversationPresentation_usageLimitReached: String { languageCode.native_conversationPresentation_usageLimitReached }
+    var native_conversationPresentation_unsupportedMessage: String { languageCode.native_conversationPresentation_unsupportedMessage }
+    var native_chat_saveFailed: String { languageCode.native_chat_saveFailed }
+    var native_chat_scrollToBottom: String { languageCode.native_chat_scrollToBottom }
+    var native_chat_imageLabel: String { languageCode.native_chat_imageLabel }
+    var native_computerHandoff_cardTitle: String { languageCode.native_computerHandoff_cardTitle }
+    var native_computerHandoff_cardBody: String { languageCode.native_computerHandoff_cardBody }
+    var native_computerHandoff_continue: String { languageCode.native_computerHandoff_continue }
+    var native_computerHandoff_screenTitle: String { languageCode.native_computerHandoff_screenTitle }
+    var native_computerHandoff_waitingTitle: String { languageCode.native_computerHandoff_waitingTitle }
+    var native_computerHandoff_waitingBody: String { languageCode.native_computerHandoff_waitingBody }
+}
+
+private extension AppLanguage.Code {
+    @inline(never) var changelog_noEntriesAvailable: String {
+        switch self {
         case .en: "No changelog entries available."
         case .ru: "Записи журнала изменений недоступны."
         case .pl: "Brak dostępnych wpisów dziennika zmian."
@@ -21,9 +719,8 @@ public extension AppText {
         case .fr: "Aucune entrée de journal des modifications disponible."
         }
     }
-    /// claude.permissions.noTellClaude: No, and provide feedback
-    var claude_permissions_noTellClaude: String {
-        switch languageCode {
+    @inline(never) var claude_permissions_noTellClaude: String {
+        switch self {
         case .en: "No, and provide feedback"
         case .ru: "Нет, дать обратную связь"
         case .pl: "Nie, przekaż opinię"
@@ -39,9 +736,8 @@ public extension AppText {
         case .fr: "Non, et donner un retour"
         }
     }
-    /// claude.permissions.yesAllowAllEdits: Yes, allow all edits during this session
-    var claude_permissions_yesAllowAllEdits: String {
-        switch languageCode {
+    @inline(never) var claude_permissions_yesAllowAllEdits: String {
+        switch self {
         case .en: "Yes, allow all edits during this session"
         case .ru: "Да, разрешить все правки в этой сессии"
         case .pl: "Tak, zezwól na wszystkie edycje podczas tej sesji"
@@ -57,9 +753,8 @@ public extension AppText {
         case .fr: "Oui, autoriser toutes les modifications pendant cette session"
         }
     }
-    /// claude.permissions.yesAllowEverything: Yes, allow everything during this session
-    var claude_permissions_yesAllowEverything: String {
-        switch languageCode {
+    @inline(never) var claude_permissions_yesAllowEverything: String {
+        switch self {
         case .en: "Yes, allow everything during this session"
         case .ru: "Да, разрешить всё в этой сессии"
         case .pl: "Tak, zezwól na wszystko podczas tej sesji"
@@ -75,9 +770,8 @@ public extension AppText {
         case .fr: "Oui, tout autoriser pendant cette session"
         }
     }
-    /// claude.permissions.yesForTool: Yes, don't ask again for this tool
-    var claude_permissions_yesForTool: String {
-        switch languageCode {
+    @inline(never) var claude_permissions_yesForTool: String {
+        switch self {
         case .en: "Yes, don't ask again for this tool"
         case .ru: "Да, больше не запрашивать разрешение для этого инструмента"
         case .pl: "Tak, nie pytaj więcej o zgodę na użycie tego narzędzia"
@@ -93,9 +787,8 @@ public extension AppText {
         case .fr: "Oui, ne plus demander pour cet outil"
         }
     }
-    /// cloudInvites.revoke: Revoke
-    var cloudInvites_revoke: String {
-        switch languageCode {
+    @inline(never) var cloudInvites_revoke: String {
+        switch self {
         case .en: "Revoke"
         case .ru: "Отозвать"
         case .pl: "Unieważnij"
@@ -111,9 +804,8 @@ public extension AppText {
         case .fr: "Révoquer"
         }
     }
-    /// cloudInvites.revokeLinkMessage: This invitation link will no longer work. You can create a new link later.
-    var cloudInvites_revokeLinkMessage: String {
-        switch languageCode {
+    @inline(never) var cloudInvites_revokeLinkMessage: String {
+        switch self {
         case .en: "This invitation link will no longer work. You can create a new link later."
         case .ru: "Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку."
         case .pl: "Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link."
@@ -129,9 +821,8 @@ public extension AppText {
         case .fr: "Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard."
         }
     }
-    /// cloudInvites.revokeTitle: Revoke this invite?
-    var cloudInvites_revokeTitle: String {
-        switch languageCode {
+    @inline(never) var cloudInvites_revokeTitle: String {
+        switch self {
         case .en: "Revoke this invite?"
         case .ru: "Отозвать это приглашение?"
         case .pl: "Unieważnić to zaproszenie?"
@@ -147,9 +838,8 @@ public extension AppText {
         case .fr: "Révoquer cette invitation ?"
         }
     }
-    /// cloudSettings.loadFailed: Couldn’t load this list
-    var cloudSettings_loadFailed: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load this list"
         case .ru: "Не удалось загрузить список"
         case .pl: "Nie udało się wczytać listy"
@@ -165,9 +855,8 @@ public extension AppText {
         case .fr: "Impossible de charger cette liste"
         }
     }
-    /// cloudSettings.noSecrets: No secrets to show
-    var cloudSettings_noSecrets: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_noSecrets: String {
+        switch self {
         case .en: "No secrets to show"
         case .ru: "Нет секретов для отображения"
         case .pl: "Brak sekretów do wyświetlenia"
@@ -183,9 +872,8 @@ public extension AppText {
         case .fr: "Aucun secret à afficher"
         }
     }
-    /// cloudSettings.ownerAgent: Agent
-    var cloudSettings_ownerAgent: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_ownerAgent: String {
+        switch self {
         case .en: "Agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -201,9 +889,8 @@ public extension AppText {
         case .fr: "Agent"
         }
     }
-    /// cloudSettings.ownerMine: Mine
-    var cloudSettings_ownerMine: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_ownerMine: String {
+        switch self {
         case .en: "Mine"
         case .ru: "Мои секреты"
         case .pl: "Moje sekrety"
@@ -219,9 +906,8 @@ public extension AppText {
         case .fr: "Les miens"
         }
     }
-    /// cloudSettings.ownerTeam: Server
-    var cloudSettings_ownerTeam: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_ownerTeam: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -237,9 +923,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// cloudSettings.secrets: Secrets
-    var cloudSettings_secrets: String {
-        switch languageCode {
+    @inline(never) var cloudSettings_secrets: String {
+        switch self {
         case .en: "Secrets"
         case .ru: "Секреты"
         case .pl: "Sekrety"
@@ -255,9 +940,8 @@ public extension AppText {
         case .fr: "Secrets"
         }
     }
-    /// codex.permissions.stopAndExplain: Stop, and explain what to do
-    var codex_permissions_stopAndExplain: String {
-        switch languageCode {
+    @inline(never) var codex_permissions_stopAndExplain: String {
+        switch self {
         case .en: "Stop, and explain what to do"
         case .ru: "Остановить и объяснить, что делать"
         case .pl: "Zatrzymaj i wyjaśnij, co zrobić"
@@ -273,9 +957,8 @@ public extension AppText {
         case .fr: "Arrêter et expliquer quoi faire"
         }
     }
-    /// codex.permissions.yesForSession: Yes, and don't ask for a session
-    var codex_permissions_yesForSession: String {
-        switch languageCode {
+    @inline(never) var codex_permissions_yesForSession: String {
+        switch self {
         case .en: "Yes, and don't ask for a session"
         case .ru: "Да, больше не спрашивать в этой сессии"
         case .pl: "Tak, nie pytaj ponownie w tej sesji"
@@ -291,9 +974,8 @@ public extension AppText {
         case .fr: "Oui, ne plus demander pendant cette session"
         }
     }
-    /// commandPalette.placeholder: Type a command or search...
-    var commandPalette_placeholder: String {
-        switch languageCode {
+    @inline(never) var commandPalette_placeholder: String {
+        switch self {
         case .en: "Type a command or search..."
         case .ru: "Введите команду или поиск..."
         case .pl: "Wpisz polecenie lub wyszukaj..."
@@ -309,9 +991,8 @@ public extension AppText {
         case .fr: "Tapez une commande ou recherchez…"
         }
     }
-    /// common.authenticate: Authenticate
-    var common_authenticate: String {
-        switch languageCode {
+    @inline(never) var common_authenticate: String {
+        switch self {
         case .en: "Authenticate"
         case .ru: "Авторизация"
         case .pl: "Uwierzytelnij"
@@ -327,9 +1008,8 @@ public extension AppText {
         case .fr: "S’authentifier"
         }
     }
-    /// common.back: Back
-    var common_back: String {
-        switch languageCode {
+    @inline(never) var common_back: String {
+        switch self {
         case .en: "Back"
         case .ru: "Назад"
         case .pl: "Wstecz"
@@ -345,9 +1025,8 @@ public extension AppText {
         case .fr: "Retour"
         }
     }
-    /// common.cancel: Cancel
-    var common_cancel: String {
-        switch languageCode {
+    @inline(never) var common_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -363,9 +1042,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// common.continue: Continue
-    var common_continue: String {
-        switch languageCode {
+    @inline(never) var common_continue: String {
+        switch self {
         case .en: "Continue"
         case .ru: "Продолжить"
         case .pl: "Kontynuuj"
@@ -381,9 +1059,8 @@ public extension AppText {
         case .fr: "Continuer"
         }
     }
-    /// common.copied: Copied
-    var common_copied: String {
-        switch languageCode {
+    @inline(never) var common_copied: String {
+        switch self {
         case .en: "Copied"
         case .ru: "Скопировано"
         case .pl: "Skopiowano"
@@ -399,9 +1076,8 @@ public extension AppText {
         case .fr: "Copié"
         }
     }
-    /// common.copy: Copy
-    var common_copy: String {
-        switch languageCode {
+    @inline(never) var common_copy: String {
+        switch self {
         case .en: "Copy"
         case .ru: "Копировать"
         case .pl: "Kopiuj"
@@ -417,9 +1093,8 @@ public extension AppText {
         case .fr: "Copier"
         }
     }
-    /// common.create: Create
-    var common_create: String {
-        switch languageCode {
+    @inline(never) var common_create: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -435,9 +1110,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// common.delete: Delete
-    var common_delete: String {
-        switch languageCode {
+    @inline(never) var common_delete: String {
+        switch self {
         case .en: "Delete"
         case .ru: "Удалить"
         case .pl: "Usuń"
@@ -453,9 +1127,8 @@ public extension AppText {
         case .fr: "Supprimer"
         }
     }
-    /// common.discard: Discard
-    var common_discard: String {
-        switch languageCode {
+    @inline(never) var common_discard: String {
+        switch self {
         case .en: "Discard"
         case .ru: "Отменить"
         case .pl: "Odrzuć"
@@ -471,9 +1144,8 @@ public extension AppText {
         case .fr: "Ignorer"
         }
     }
-    /// common.error: Error
-    var common_error: String {
-        switch languageCode {
+    @inline(never) var common_error: String {
+        switch self {
         case .en: "Error"
         case .ru: "Ошибка"
         case .pl: "Błąd"
@@ -489,9 +1161,8 @@ public extension AppText {
         case .fr: "Erreur"
         }
     }
-    /// common.fileViewer: File Viewer
-    var common_fileViewer: String {
-        switch languageCode {
+    @inline(never) var common_fileViewer: String {
+        switch self {
         case .en: "File Viewer"
         case .ru: "Просмотр файла"
         case .pl: "Przeglądarka plików"
@@ -507,9 +1178,8 @@ public extension AppText {
         case .fr: "Visionneuse de fichiers"
         }
     }
-    /// common.files: Files
-    var common_files: String {
-        switch languageCode {
+    @inline(never) var common_files: String {
+        switch self {
         case .en: "Files"
         case .ru: "Файлы"
         case .pl: "Pliki"
@@ -525,9 +1195,8 @@ public extension AppText {
         case .fr: "Fichiers"
         }
     }
-    /// common.home: Home
-    var common_home: String {
-        switch languageCode {
+    @inline(never) var common_home: String {
+        switch self {
         case .en: "Home"
         case .ru: "Главная"
         case .pl: "Główna"
@@ -543,9 +1212,8 @@ public extension AppText {
         case .fr: "Accueil"
         }
     }
-    /// common.loadMore: Load more
-    var common_loadMore: String {
-        switch languageCode {
+    @inline(never) var common_loadMore: String {
+        switch self {
         case .en: "Load more"
         case .ru: "Загрузить ещё"
         case .pl: "Załaduj więcej"
@@ -561,9 +1229,8 @@ public extension AppText {
         case .fr: "Charger plus"
         }
     }
-    /// common.loading: Loading...
-    var common_loading: String {
-        switch languageCode {
+    @inline(never) var common_loading: String {
+        switch self {
         case .en: "Loading..."
         case .ru: "Загрузка..."
         case .pl: "Ładowanie..."
@@ -579,9 +1246,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// common.logout: Logout
-    var common_logout: String {
-        switch languageCode {
+    @inline(never) var common_logout: String {
+        switch self {
         case .en: "Logout"
         case .ru: "Выйти"
         case .pl: "Wyloguj"
@@ -597,9 +1263,8 @@ public extension AppText {
         case .fr: "Se déconnecter"
         }
     }
-    /// common.message: Message
-    var common_message: String {
-        switch languageCode {
+    @inline(never) var common_message: String {
+        switch self {
         case .en: "Message"
         case .ru: "Сообщение"
         case .pl: "Wiadomość"
@@ -615,9 +1280,8 @@ public extension AppText {
         case .fr: "Message"
         }
     }
-    /// common.no: No
-    var common_no: String {
-        switch languageCode {
+    @inline(never) var common_no: String {
+        switch self {
         case .en: "No"
         case .ru: "Нет"
         case .pl: "Nie"
@@ -633,9 +1297,8 @@ public extension AppText {
         case .fr: "Non"
         }
     }
-    /// common.ok: OK
-    var common_ok: String {
-        switch languageCode {
+    @inline(never) var common_ok: String {
+        switch self {
         case .en: "OK"
         case .ru: "ОК"
         case .pl: "OK"
@@ -651,9 +1314,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// common.optional: optional
-    var common_optional: String {
-        switch languageCode {
+    @inline(never) var common_optional: String {
+        switch self {
         case .en: "optional"
         case .ru: "необязательно"
         case .pl: "opcjonalnie"
@@ -669,9 +1331,8 @@ public extension AppText {
         case .fr: "facultatif"
         }
     }
-    /// common.rename: Rename
-    var common_rename: String {
-        switch languageCode {
+    @inline(never) var common_rename: String {
+        switch self {
         case .en: "Rename"
         case .ru: "Переименовать"
         case .pl: "Zmień nazwę"
@@ -687,9 +1348,8 @@ public extension AppText {
         case .fr: "Renommer"
         }
     }
-    /// common.reset: Reset
-    var common_reset: String {
-        switch languageCode {
+    @inline(never) var common_reset: String {
+        switch self {
         case .en: "Reset"
         case .ru: "Сбросить"
         case .pl: "Resetuj"
@@ -705,9 +1365,8 @@ public extension AppText {
         case .fr: "Réinitialiser"
         }
     }
-    /// common.retry: Retry
-    var common_retry: String {
-        switch languageCode {
+    @inline(never) var common_retry: String {
+        switch self {
         case .en: "Retry"
         case .ru: "Повторить"
         case .pl: "Ponów"
@@ -723,9 +1382,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// common.save: Save
-    var common_save: String {
-        switch languageCode {
+    @inline(never) var common_save: String {
+        switch self {
         case .en: "Save"
         case .ru: "Сохранить"
         case .pl: "Zapisz"
@@ -741,9 +1399,8 @@ public extension AppText {
         case .fr: "Enregistrer"
         }
     }
-    /// common.saveAs: Save As
-    var common_saveAs: String {
-        switch languageCode {
+    @inline(never) var common_saveAs: String {
+        switch self {
         case .en: "Save As"
         case .ru: "Сохранить как"
         case .pl: "Zapisz jako"
@@ -759,9 +1416,8 @@ public extension AppText {
         case .fr: "Enregistrer sous"
         }
     }
-    /// common.scanning: Scanning...
-    var common_scanning: String {
-        switch languageCode {
+    @inline(never) var common_scanning: String {
+        switch self {
         case .en: "Scanning..."
         case .ru: "Сканирование..."
         case .pl: "Skanowanie..."
@@ -777,9 +1433,8 @@ public extension AppText {
         case .fr: "Analyse…"
         }
     }
-    /// common.success: Success
-    var common_success: String {
-        switch languageCode {
+    @inline(never) var common_success: String {
+        switch self {
         case .en: "Success"
         case .ru: "Успешно"
         case .pl: "Sukces"
@@ -795,9 +1450,8 @@ public extension AppText {
         case .fr: "Succès"
         }
     }
-    /// common.urlPlaceholder: https://example.com
-    var common_urlPlaceholder: String {
-        switch languageCode {
+    @inline(never) var common_urlPlaceholder: String {
+        switch self {
         case .en: "https://example.com"
         case .ru: "https://example.com"
         case .pl: "https://example.com"
@@ -813,9 +1467,8 @@ public extension AppText {
         case .fr: "https://example.com"
         }
     }
-    /// common.version: Version
-    var common_version: String {
-        switch languageCode {
+    @inline(never) var common_version: String {
+        switch self {
         case .en: "Version"
         case .ru: "Версия"
         case .pl: "Wersja"
@@ -831,9 +1484,8 @@ public extension AppText {
         case .fr: "Version"
         }
     }
-    /// common.yes: Yes
-    var common_yes: String {
-        switch languageCode {
+    @inline(never) var common_yes: String {
+        switch self {
         case .en: "Yes"
         case .ru: "Да"
         case .pl: "Tak"
@@ -849,9 +1501,8 @@ public extension AppText {
         case .fr: "Oui"
         }
     }
-    /// components.agentGoalBar.clearGoal: Clear goal
-    var components_agentGoalBar_clearGoal: String {
-        switch languageCode {
+    @inline(never) var components_agentGoalBar_clearGoal: String {
+        switch self {
         case .en: "Clear goal"
         case .ru: "Очистить цель"
         case .pl: "Wyczyść cel"
@@ -867,9 +1518,8 @@ public extension AppText {
         case .fr: "Effacer l’objectif"
         }
     }
-    /// components.agentGoalBar.currentGoal: Current goal
-    var components_agentGoalBar_currentGoal: String {
-        switch languageCode {
+    @inline(never) var components_agentGoalBar_currentGoal: String {
+        switch self {
         case .en: "Current goal"
         case .ru: "Текущая цель"
         case .pl: "Bieżący cel"
@@ -885,9 +1535,8 @@ public extension AppText {
         case .fr: "Objectif actuel"
         }
     }
-    /// components.agentGoalBar.editGoal: Edit goal
-    var components_agentGoalBar_editGoal: String {
-        switch languageCode {
+    @inline(never) var components_agentGoalBar_editGoal: String {
+        switch self {
         case .en: "Edit goal"
         case .ru: "Изменить цель"
         case .pl: "Edytuj cel"
@@ -903,9 +1552,8 @@ public extension AppText {
         case .fr: "Modifier l’objectif"
         }
     }
-    /// components.agentGoalBar.stopGoal: Stop goal
-    var components_agentGoalBar_stopGoal: String {
-        switch languageCode {
+    @inline(never) var components_agentGoalBar_stopGoal: String {
+        switch self {
         case .en: "Stop goal"
         case .ru: "Остановить цель"
         case .pl: "Zatrzymaj cel"
@@ -921,9 +1569,8 @@ public extension AppText {
         case .fr: "Arrêter l’objectif"
         }
     }
-    /// components.emptyMainScreen.connectComputer: Connect your computer
-    var components_emptyMainScreen_connectComputer: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_connectComputer: String {
+        switch self {
         case .en: "Connect your computer"
         case .ru: "Подключите компьютер"
         case .pl: "Połącz swój komputer"
@@ -939,9 +1586,8 @@ public extension AppText {
         case .fr: "Connectez votre ordinateur"
         }
     }
-    /// components.emptyMainScreen.desktopSetupInstructions: Install Happy Desktop from happy.engineering. In desktop setup, choose “I have the app open,” then scan the device-linking QR code here.
-    var components_emptyMainScreen_desktopSetupInstructions: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_desktopSetupInstructions: String {
+        switch self {
         case .en: "Install Happy Desktop from happy.engineering. In desktop setup, choose “I have the app open,” then scan the device-linking QR code here."
         case .ru: "Установите Happy Desktop с happy.engineering. При настройке Happy Desktop выберите «I have the app open», затем отсканируйте здесь QR-код привязки устройства."
         case .pl: "Zainstaluj Happy Desktop ze strony happy.engineering. W konfiguracji aplikacji wybierz „I have the app open”, a potem zeskanuj tutaj kod QR do łączenia urządzeń."
@@ -957,9 +1603,8 @@ public extension AppText {
         case .fr: "Installez Happy Desktop depuis happy.engineering. Dans la configuration de l’app, choisissez « I have the app open », puis scannez ici le code QR d’association."
         }
     }
-    /// components.emptyMainScreen.getDesktop: Get Happy Desktop
-    var components_emptyMainScreen_getDesktop: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_getDesktop: String {
+        switch self {
         case .en: "Get Happy Desktop"
         case .ru: "Скачать Happy Desktop"
         case .pl: "Pobierz Happy Desktop"
@@ -975,9 +1620,8 @@ public extension AppText {
         case .fr: "Obtenir Happy Desktop"
         }
     }
-    /// components.emptyMainScreen.harnessDescription: Use Claude Code or Codex, or try Happy Harness. Your account stays linked across your computer and phone.
-    var components_emptyMainScreen_harnessDescription: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_harnessDescription: String {
+        switch self {
         case .en: "Use Claude Code or Codex, or try Happy Harness. Your account stays linked across your computer and phone."
         case .ru: "Используйте Claude Code или Codex либо попробуйте Happy Harness. Аккаунт остаётся общим для компьютера и телефона."
         case .pl: "Używaj Claude Code lub Codex albo wypróbuj Happy Harness. Twoje konto pozostaje połączone na komputerze i telefonie."
@@ -993,9 +1637,8 @@ public extension AppText {
         case .fr: "Utilisez Claude Code ou Codex, ou essayez Happy Harness. Votre compte reste lié entre votre ordinateur et votre téléphone."
         }
     }
-    /// components.emptyMainScreen.installCli: Install the Happy CLI
-    var components_emptyMainScreen_installCli: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_installCli: String {
+        switch self {
         case .en: "Install the Happy CLI"
         case .ru: "Установите Happy CLI"
         case .pl: "Zainstaluj Happy CLI"
@@ -1011,9 +1654,8 @@ public extension AppText {
         case .fr: "Installez Happy CLI"
         }
     }
-    /// components.emptyMainScreen.openCamera: Open Camera
-    var components_emptyMainScreen_openCamera: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_openCamera: String {
+        switch self {
         case .en: "Open Camera"
         case .ru: "Открыть камеру"
         case .pl: "Otwórz kamerę"
@@ -1029,9 +1671,8 @@ public extension AppText {
         case .fr: "Ouvrir l’appareil photo"
         }
     }
-    /// components.emptyMainScreen.readyToCode: Ready to code?
-    var components_emptyMainScreen_readyToCode: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_readyToCode: String {
+        switch self {
         case .en: "Ready to code?"
         case .ru: "Готовы к программированию?"
         case .pl: "Czas na kodowanie?"
@@ -1047,9 +1688,8 @@ public extension AppText {
         case .fr: "Envie de coder ?"
         }
     }
-    /// components.emptyMainScreen.runIt: Run it
-    var components_emptyMainScreen_runIt: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_runIt: String {
+        switch self {
         case .en: "Run it"
         case .ru: "Запустите его"
         case .pl: "Uruchom je"
@@ -1065,9 +1705,8 @@ public extension AppText {
         case .fr: "Lancez-la"
         }
     }
-    /// components.emptyMainScreen.scanQrCode: Scan the QR code
-    var components_emptyMainScreen_scanQrCode: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_scanQrCode: String {
+        switch self {
         case .en: "Scan the QR code"
         case .ru: "Отсканируйте QR-код"
         case .pl: "Zeskanuj kod QR"
@@ -1083,9 +1722,8 @@ public extension AppText {
         case .fr: "Scannez le code QR"
         }
     }
-    /// components.emptyMainScreen.terminalAlternative: Prefer the terminal? Set up Happy CLI
-    var components_emptyMainScreen_terminalAlternative: String {
-        switch languageCode {
+    @inline(never) var components_emptyMainScreen_terminalAlternative: String {
+        switch self {
         case .en: "Prefer the terminal? Set up Happy CLI"
         case .ru: "Предпочитаете терминал? Установите Happy CLI"
         case .pl: "Wolisz terminal? Skonfiguruj Happy CLI"
@@ -1101,9 +1739,8 @@ public extension AppText {
         case .fr: "Vous préférez le terminal ? Installez Happy CLI"
         }
     }
-    /// computerStep.desktopButton: Continue mobile onboarding
-    var computerStep_desktopButton: String {
-        switch languageCode {
+    @inline(never) var computerStep_desktopButton: String {
+        switch self {
         case .en: "Continue mobile onboarding"
         case .ru: "Продолжить настройку на телефоне"
         case .pl: "Kontynuuj konfigurację na telefonie"
@@ -1119,9 +1756,8 @@ public extension AppText {
         case .fr: "Continuer la prise en main sur mobile"
         }
     }
-    /// connect.enterSecretKey: Please enter a secret key
-    var connect_enterSecretKey: String {
-        switch languageCode {
+    @inline(never) var connect_enterSecretKey: String {
+        switch self {
         case .en: "Please enter a secret key"
         case .ru: "Пожалуйста, введите секретный ключ"
         case .pl: "Proszę wprowadzić klucz tajny"
@@ -1137,9 +1773,8 @@ public extension AppText {
         case .fr: "Saisissez une clé secrète"
         }
     }
-    /// connect.enterUrlManually: Enter URL manually
-    var connect_enterUrlManually: String {
-        switch languageCode {
+    @inline(never) var connect_enterUrlManually: String {
+        switch self {
         case .en: "Enter URL manually"
         case .ru: "Ввести URL вручную"
         case .pl: "Wprowadź URL ręcznie"
@@ -1155,9 +1790,8 @@ public extension AppText {
         case .fr: "Saisir l’URL manuellement"
         }
     }
-    /// connect.invalidSecretKey: Invalid secret key. Please check and try again.
-    var connect_invalidSecretKey: String {
-        switch languageCode {
+    @inline(never) var connect_invalidSecretKey: String {
+        switch self {
         case .en: "Invalid secret key. Please check and try again."
         case .ru: "Неверный секретный ключ. Проверьте и попробуйте снова."
         case .pl: "Nieprawidłowy klucz tajny. Sprawdź i spróbuj ponownie."
@@ -1173,9 +1807,8 @@ public extension AppText {
         case .fr: "Clé secrète non valide. Vérifiez-la et réessayez."
         }
     }
-    /// connect.restoreAccount: Restore Account
-    var connect_restoreAccount: String {
-        switch languageCode {
+    @inline(never) var connect_restoreAccount: String {
+        switch self {
         case .en: "Restore Account"
         case .ru: "Восстановить аккаунт"
         case .pl: "Przywróć konto"
@@ -1191,9 +1824,8 @@ public extension AppText {
         case .fr: "Restaurer le compte"
         }
     }
-    /// connectButton.authenticate: Authenticate Terminal
-    var connectButton_authenticate: String {
-        switch languageCode {
+    @inline(never) var connectButton_authenticate: String {
+        switch self {
         case .en: "Authenticate Terminal"
         case .ru: "Авторизация терминала"
         case .pl: "Uwierzytelnij terminal"
@@ -1209,9 +1841,8 @@ public extension AppText {
         case .fr: "Authentifier le terminal"
         }
     }
-    /// connectButton.authenticateWithUrlPaste: Authenticate Terminal with URL paste
-    var connectButton_authenticateWithUrlPaste: String {
-        switch languageCode {
+    @inline(never) var connectButton_authenticateWithUrlPaste: String {
+        switch self {
         case .en: "Authenticate Terminal with URL paste"
         case .ru: "Авторизация терминала через URL"
         case .pl: "Uwierzytelnij terminal poprzez wklejenie URL"
@@ -1227,9 +1858,8 @@ public extension AppText {
         case .fr: "Authentifier le terminal en collant l’URL"
         }
     }
-    /// connectButton.pasteAuthUrl: Paste the auth URL from your terminal
-    var connectButton_pasteAuthUrl: String {
-        switch languageCode {
+    @inline(never) var connectButton_pasteAuthUrl: String {
+        switch self {
         case .en: "Paste the auth URL from your terminal"
         case .ru: "Вставьте авторизационный URL из терминала"
         case .pl: "Wklej URL uwierzytelnienia z terminala"
@@ -1245,9 +1875,8 @@ public extension AppText {
         case .fr: "Collez l’URL d’authentification de votre terminal"
         }
     }
-    /// native.compute.title: Compute
-    var native_compute_title: String {
-        switch languageCode {
+    @inline(never) var native_compute_title: String {
+        switch self {
         case .en: "Compute"
         case .ru: "Вычисления"
         case .pl: "Obliczenia"
@@ -1263,9 +1892,8 @@ public extension AppText {
         case .fr: "Calcul"
         }
     }
-    /// native.compute.loading: Loading…
-    var native_compute_loading: String {
-        switch languageCode {
+    @inline(never) var native_compute_loading: String {
+        switch self {
         case .en: "Loading…"
         case .ru: "Загрузка…"
         case .pl: "Wczytywanie…"
@@ -1281,9 +1909,8 @@ public extension AppText {
         case .fr: "Chargement…"
         }
     }
-    /// native.compute.unknown: Unknown
-    var native_compute_unknown: String {
-        switch languageCode {
+    @inline(never) var native_compute_unknown: String {
+        switch self {
         case .en: "Unknown"
         case .ru: "Неизвестно"
         case .pl: "Nieznane"
@@ -1299,9 +1926,8 @@ public extension AppText {
         case .fr: "Inconnu"
         }
     }
-    /// native.compute.denied: You can’t use compute on this server.
-    var native_compute_denied: String {
-        switch languageCode {
+    @inline(never) var native_compute_denied: String {
+        switch self {
         case .en: "You can’t use compute on this server."
         case .ru: "Вы не можете пользоваться вычислениями на этом сервере."
         case .pl: "Nie możesz korzystać z obliczeń na tym serwerze."
@@ -1317,9 +1943,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas accès au calcul sur ce serveur."
         }
     }
-    /// native.compute.missing: This computer is no longer listed.
-    var native_compute_missing: String {
-        switch languageCode {
+    @inline(never) var native_compute_missing: String {
+        switch self {
         case .en: "This computer is no longer listed."
         case .ru: "Этого компьютера больше нет в списке."
         case .pl: "Tego komputera nie ma już na liście."
@@ -1335,9 +1960,8 @@ public extension AppText {
         case .fr: "Cet ordinateur ne figure plus dans la liste."
         }
     }
-    /// native.compute.failed: Couldn’t refresh. Tap to retry.
-    var native_compute_failed: String {
-        switch languageCode {
+    @inline(never) var native_compute_failed: String {
+        switch self {
         case .en: "Couldn’t refresh. Tap to retry."
         case .ru: "Не удалось обновить. Нажмите, чтобы повторить."
         case .pl: "Nie udało się odświeżyć. Stuknij, aby ponowić."
@@ -1353,9 +1977,8 @@ public extension AppText {
         case .fr: "Actualisation impossible. Touchez pour réessayer."
         }
     }
-    /// native.compute.stale: Showing the last reading.
-    var native_compute_stale: String {
-        switch languageCode {
+    @inline(never) var native_compute_stale: String {
+        switch self {
         case .en: "Showing the last reading."
         case .ru: "Показаны последние данные."
         case .pl: "Pokazano ostatni odczyt."
@@ -1371,9 +1994,8 @@ public extension AppText {
         case .fr: "Dernière mesure affichée."
         }
     }
-    /// native.compute.computers: Computers
-    var native_compute_computers: String {
-        switch languageCode {
+    @inline(never) var native_compute_computers: String {
+        switch self {
         case .en: "Computers"
         case .ru: "Компьютеры"
         case .pl: "Komputery"
@@ -1389,9 +2011,8 @@ public extension AppText {
         case .fr: "Ordinateurs"
         }
     }
-    /// native.compute.noComputers: No computer has joined yet.
-    var native_compute_noComputers: String {
-        switch languageCode {
+    @inline(never) var native_compute_noComputers: String {
+        switch self {
         case .en: "No computer has joined yet."
         case .ru: "Пока ни один компьютер не подключён."
         case .pl: "Żaden komputer jeszcze nie dołączył."
@@ -1407,9 +2028,8 @@ public extension AppText {
         case .fr: "Aucun ordinateur n’a encore rejoint le serveur."
         }
     }
-    /// native.compute.computersNoteManage: Agents choose a computer and join it. Any member’s agents can use a shared computer; only its owner’s can use a private one.
-    var native_compute_computersNoteManage: String {
-        switch languageCode {
+    @inline(never) var native_compute_computersNoteManage: String {
+        switch self {
         case .en: "Agents choose a computer and join it. Any member’s agents can use a shared computer; only its owner’s can use a private one."
         case .ru: "Агенты сами выбирают компьютер и подключаются к нему. Общим компьютером могут пользоваться агенты любого участника, личным — только агенты владельца."
         case .pl: "Agenci wybierają komputer i do niego dołączają. Ze współdzielonego komputera mogą korzystać agenci każdego członka, z prywatnego tylko agenci właściciela."
@@ -1425,9 +2045,8 @@ public extension AppText {
         case .fr: "Les agents choisissent un ordinateur et le rejoignent. Les agents de n’importe quel membre peuvent utiliser un ordinateur partagé ; un ordinateur privé est réservé aux agents de la personne propriétaire."
         }
     }
-    /// native.compute.computersNoteUse: Agents choose a computer and join it. You can add a private computer of your own.
-    var native_compute_computersNoteUse: String {
-        switch languageCode {
+    @inline(never) var native_compute_computersNoteUse: String {
+        switch self {
         case .en: "Agents choose a computer and join it. You can add a private computer of your own."
         case .ru: "Агенты сами выбирают компьютер и подключаются к нему. Вы можете добавить свой личный компьютер."
         case .pl: "Agenci wybierają komputer i do niego dołączają. Możesz dodać własny prywatny komputer."
@@ -1443,9 +2062,8 @@ public extension AppText {
         case .fr: "Les agents choisissent un ordinateur et le rejoignent. Vous pouvez ajouter votre propre ordinateur privé."
         }
     }
-    /// native.compute.computersNoteNone: Agents choose a computer and join it. You can see them but not add one.
-    var native_compute_computersNoteNone: String {
-        switch languageCode {
+    @inline(never) var native_compute_computersNoteNone: String {
+        switch self {
         case .en: "Agents choose a computer and join it. You can see them but not add one."
         case .ru: "Агенты сами выбирают компьютер и подключаются к нему. Вы можете их видеть, но не добавлять."
         case .pl: "Agenci wybierają komputer i do niego dołączają. Możesz je widzieć, ale nie możesz ich dodawać."
@@ -1461,9 +2079,8 @@ public extension AppText {
         case .fr: "Les agents choisissent un ordinateur et le rejoignent. Vous pouvez les consulter, mais pas en ajouter."
         }
     }
-    /// native.compute.addComputer: Add Computer
-    var native_compute_addComputer: String {
-        switch languageCode {
+    @inline(never) var native_compute_addComputer: String {
+        switch self {
         case .en: "Add Computer"
         case .ru: "Добавить компьютер"
         case .pl: "Dodaj komputer"
@@ -1479,9 +2096,8 @@ public extension AppText {
         case .fr: "Ajouter un ordinateur"
         }
     }
-    /// native.compute.remove: Remove
-    var native_compute_remove: String {
-        switch languageCode {
+    @inline(never) var native_compute_remove: String {
+        switch self {
         case .en: "Remove"
         case .ru: "Убрать"
         case .pl: "Usuń"
@@ -1497,9 +2113,8 @@ public extension AppText {
         case .fr: "Retirer"
         }
     }
-    /// native.compute.removeMessage: The agent stops working on this computer, and its place is freed.
-    var native_compute_removeMessage: String {
-        switch languageCode {
+    @inline(never) var native_compute_removeMessage: String {
+        switch self {
         case .en: "The agent stops working on this computer, and its place is freed."
         case .ru: "Агент перестанет работать на этом компьютере, и его место освободится."
         case .pl: "Agent przestanie pracować na tym komputerze, a jego miejsce się zwolni."
@@ -1515,9 +2130,8 @@ public extension AppText {
         case .fr: "L’agent cesse de travailler sur cet ordinateur et sa place est libérée."
         }
     }
-    /// native.compute.actionFailed: That didn’t go through
-    var native_compute_actionFailed: String {
-        switch languageCode {
+    @inline(never) var native_compute_actionFailed: String {
+        switch self {
         case .en: "That didn’t go through"
         case .ru: "Не получилось"
         case .pl: "Nie udało się"
@@ -1533,9 +2147,8 @@ public extension AppText {
         case .fr: "L’action a échoué"
         }
     }
-    /// native.compute.joinRequests: Join requests
-    var native_compute_joinRequests: String {
-        switch languageCode {
+    @inline(never) var native_compute_joinRequests: String {
+        switch self {
         case .en: "Join requests"
         case .ru: "Запросы на подключение"
         case .pl: "Prośby o dołączenie"
@@ -1551,9 +2164,8 @@ public extension AppText {
         case .fr: "Demandes d’accès"
         }
     }
-    /// native.compute.joinRequestsNote: Your agents are asking to join your private computers. An approved agent can use the computer until it leaves.
-    var native_compute_joinRequestsNote: String {
-        switch languageCode {
+    @inline(never) var native_compute_joinRequestsNote: String {
+        switch self {
         case .en: "Your agents are asking to join your private computers. An approved agent can use the computer until it leaves."
         case .ru: "Ваши агенты просят подключиться к вашим личным компьютерам. Одобренный агент может пользоваться компьютером, пока не отключится."
         case .pl: "Twoi agenci proszą o dołączenie do Twoich prywatnych komputerów. Zatwierdzony agent może używać komputera, dopóki go nie opuści."
@@ -1569,9 +2181,8 @@ public extension AppText {
         case .fr: "Vos agents demandent à rejoindre vos ordinateurs privés. Un agent approuvé peut utiliser l’ordinateur jusqu’à son départ."
         }
     }
-    /// native.compute.approve: Approve
-    var native_compute_approve: String {
-        switch languageCode {
+    @inline(never) var native_compute_approve: String {
+        switch self {
         case .en: "Approve"
         case .ru: "Одобрить"
         case .pl: "Zatwierdź"
@@ -1587,9 +2198,8 @@ public extension AppText {
         case .fr: "Approuver"
         }
     }
-    /// native.compute.deny: Deny
-    var native_compute_deny: String {
-        switch languageCode {
+    @inline(never) var native_compute_deny: String {
+        switch self {
         case .en: "Deny"
         case .ru: "Отклонить"
         case .pl: "Odrzuć"
@@ -1605,9 +2215,8 @@ public extension AppText {
         case .fr: "Refuser"
         }
     }
-    /// native.compute.anAgent: An agent
-    var native_compute_anAgent: String {
-        switch languageCode {
+    @inline(never) var native_compute_anAgent: String {
+        switch self {
         case .en: "An agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -1623,9 +2232,8 @@ public extension AppText {
         case .fr: "Un agent"
         }
     }
-    /// native.compute.shared: Shared
-    var native_compute_shared: String {
-        switch languageCode {
+    @inline(never) var native_compute_shared: String {
+        switch self {
         case .en: "Shared"
         case .ru: "Общий"
         case .pl: "Współdzielony"
@@ -1641,9 +2249,8 @@ public extension AppText {
         case .fr: "Partagé"
         }
     }
-    /// native.compute.private: Private
-    var native_compute_private: String {
-        switch languageCode {
+    @inline(never) var native_compute_private: String {
+        switch self {
         case .en: "Private"
         case .ru: "Личный"
         case .pl: "Prywatny"
@@ -1659,9 +2266,8 @@ public extension AppText {
         case .fr: "Privé"
         }
     }
-    /// native.compute.sharedDescription: For the whole server. Any member’s agents can work on it.
-    var native_compute_sharedDescription: String {
-        switch languageCode {
+    @inline(never) var native_compute_sharedDescription: String {
+        switch self {
         case .en: "For the whole server. Any member’s agents can work on it."
         case .ru: "Для всего сервера. На нём могут работать агенты любого участника."
         case .pl: "Dla całego serwera. Mogą na nim pracować agenci każdego członka."
@@ -1677,9 +2283,8 @@ public extension AppText {
         case .fr: "Pour tout le serveur. Les agents de n’importe quel membre peuvent y travailler."
         }
     }
-    /// native.compute.privateDescription: Just for you. Only your agents can join, and you approve each one.
-    var native_compute_privateDescription: String {
-        switch languageCode {
+    @inline(never) var native_compute_privateDescription: String {
+        switch self {
         case .en: "Just for you. Only your agents can join, and you approve each one."
         case .ru: "Только для вас. Подключаются только ваши агенты, и каждого вы одобряете сами."
         case .pl: "Tylko dla Ciebie. Dołączać mogą tylko Twoi agenci, a każdego zatwierdzasz."
@@ -1695,9 +2300,8 @@ public extension AppText {
         case .fr: "Rien que pour vous. Seuls vos agents peuvent le rejoindre, et vous approuvez chacun d’eux."
         }
     }
-    /// native.compute.yours: Yours
-    var native_compute_yours: String {
-        switch languageCode {
+    @inline(never) var native_compute_yours: String {
+        switch self {
         case .en: "Yours"
         case .ru: "Ваш"
         case .pl: "Twój"
@@ -1713,9 +2317,8 @@ public extension AppText {
         case .fr: "Le vôtre"
         }
     }
-    /// native.compute.ownerUnknown: A member’s
-    var native_compute_ownerUnknown: String {
-        switch languageCode {
+    @inline(never) var native_compute_ownerUnknown: String {
+        switch self {
         case .en: "A member’s"
         case .ru: "Другого участника"
         case .pl: "Innego członka"
@@ -1731,9 +2334,8 @@ public extension AppText {
         case .fr: "D’un membre"
         }
     }
-    /// native.compute.fullAccessOnly: Full access only
-    var native_compute_fullAccessOnly: String {
-        switch languageCode {
+    @inline(never) var native_compute_fullAccessOnly: String {
+        switch self {
         case .en: "Full access only"
         case .ru: "Только полный доступ"
         case .pl: "Tylko pełny dostęp"
@@ -1749,9 +2351,8 @@ public extension AppText {
         case .fr: "Accès complet uniquement"
         }
     }
-    /// native.compute.status.online: Online
-    var native_compute_status_online: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_online: String {
+        switch self {
         case .en: "Online"
         case .ru: "В сети"
         case .pl: "Online"
@@ -1767,9 +2368,8 @@ public extension AppText {
         case .fr: "En ligne"
         }
     }
-    /// native.compute.status.full: Full
-    var native_compute_status_full: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_full: String {
+        switch self {
         case .en: "Full"
         case .ru: "Заполнен"
         case .pl: "Pełny"
@@ -1785,9 +2385,8 @@ public extension AppText {
         case .fr: "Complet"
         }
     }
-    /// native.compute.status.offline: Offline
-    var native_compute_status_offline: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_offline: String {
+        switch self {
         case .en: "Offline"
         case .ru: "Не в сети"
         case .pl: "Offline"
@@ -1803,9 +2402,8 @@ public extension AppText {
         case .fr: "Hors ligne"
         }
     }
-    /// native.compute.status.draining: Draining
-    var native_compute_status_draining: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_draining: String {
+        switch self {
         case .en: "Draining"
         case .ru: "Завершает работу"
         case .pl: "Kończy pracę"
@@ -1821,9 +2419,8 @@ public extension AppText {
         case .fr: "Arrêt progressif"
         }
     }
-    /// native.compute.status.joining: Joining
-    var native_compute_status_joining: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_joining: String {
+        switch self {
         case .en: "Joining"
         case .ru: "Подключается"
         case .pl: "Dołącza"
@@ -1839,9 +2436,8 @@ public extension AppText {
         case .fr: "Connexion en cours"
         }
     }
-    /// native.compute.status.removed: Removed
-    var native_compute_status_removed: String {
-        switch languageCode {
+    @inline(never) var native_compute_status_removed: String {
+        switch self {
         case .en: "Removed"
         case .ru: "Удалён"
         case .pl: "Usunięty"
@@ -1857,9 +2453,8 @@ public extension AppText {
         case .fr: "Retiré"
         }
     }
-    /// native.compute.create: Create
-    var native_compute_create: String {
-        switch languageCode {
+    @inline(never) var native_compute_create: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -1875,9 +2470,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.compute.accessNeedsAdmin: Admin only
-    var native_compute_accessNeedsAdmin: String {
-        switch languageCode {
+    @inline(never) var native_compute_accessNeedsAdmin: String {
+        switch self {
         case .en: "Admin only"
         case .ru: "Только админ"
         case .pl: "Tylko administrator"
@@ -1893,9 +2487,8 @@ public extension AppText {
         case .fr: "Réservé aux admins"
         }
     }
-    /// native.compute.accessLockedHint: Adding a shared computer needs permission to manage computers.
-    var native_compute_accessLockedHint: String {
-        switch languageCode {
+    @inline(never) var native_compute_accessLockedHint: String {
+        switch self {
         case .en: "Adding a shared computer needs permission to manage computers."
         case .ru: "Чтобы добавить общий компьютер, нужно право управлять компьютерами."
         case .pl: "Dodanie współdzielonego komputera wymaga uprawnienia do zarządzania komputerami."
@@ -1911,9 +2504,8 @@ public extension AppText {
         case .fr: "Pour ajouter un ordinateur partagé, il faut l’autorisation de gérer les ordinateurs."
         }
     }
-    /// native.compute.noInstall: No install command
-    var native_compute_noInstall: String {
-        switch languageCode {
+    @inline(never) var native_compute_noInstall: String {
+        switch self {
         case .en: "No install command"
         case .ru: "Нет команды установки"
         case .pl: "Brak polecenia instalacji"
@@ -1929,9 +2521,8 @@ public extension AppText {
         case .fr: "Aucune commande d’installation"
         }
     }
-    /// native.compute.installTitle: Install
-    var native_compute_installTitle: String {
-        switch languageCode {
+    @inline(never) var native_compute_installTitle: String {
+        switch self {
         case .en: "Install"
         case .ru: "Установка"
         case .pl: "Instalacja"
@@ -1947,9 +2538,8 @@ public extension AppText {
         case .fr: "Installation"
         }
     }
-    /// native.compute.installShared: Run this on the computer the server’s agents will use. It installs the Happy supervisor and joins the computer as a shared one.
-    var native_compute_installShared: String {
-        switch languageCode {
+    @inline(never) var native_compute_installShared: String {
+        switch self {
         case .en: "Run this on the computer the server’s agents will use. It installs the Happy supervisor and joins the computer as a shared one."
         case .ru: "Запустите это на компьютере, которым будут пользоваться агенты сервера. Команда установит Happy supervisor и подключит компьютер как общий."
         case .pl: "Uruchom to na komputerze, z którego będą korzystać agenci serwera. Instaluje Happy supervisor i dołącza komputer jako współdzielony."
@@ -1965,9 +2555,8 @@ public extension AppText {
         case .fr: "Exécutez ceci sur l’ordinateur que les agents du serveur utiliseront. La commande installe le superviseur Happy et ajoute l’ordinateur en tant qu’ordinateur partagé."
         }
     }
-    /// native.compute.installPrivate: Run this on your own computer, signed in as yourself. It installs the Happy supervisor and joins the computer as yours.
-    var native_compute_installPrivate: String {
-        switch languageCode {
+    @inline(never) var native_compute_installPrivate: String {
+        switch self {
         case .en: "Run this on your own computer, signed in as yourself. It installs the Happy supervisor and joins the computer as yours."
         case .ru: "Запустите это на своём компьютере под своей учётной записью. Команда установит Happy supervisor и подключит компьютер как ваш."
         case .pl: "Zaloguj się na swoje konto na własnym komputerze i uruchom to polecenie. Zainstaluje ono Happy supervisor i doda komputer jako Twój."
@@ -1983,9 +2572,8 @@ public extension AppText {
         case .fr: "Exécutez ceci sur votre propre ordinateur, sous votre propre compte. La commande installe le superviseur Happy et ajoute l’ordinateur en tant qu’ordinateur personnel."
         }
     }
-    /// native.compute.commandNote: The command works once and holds a secret, so keep it private.
-    var native_compute_commandNote: String {
-        switch languageCode {
+    @inline(never) var native_compute_commandNote: String {
+        switch self {
         case .en: "The command works once and holds a secret, so keep it private."
         case .ru: "Команда срабатывает один раз и содержит секрет, поэтому никому её не показывайте."
         case .pl: "Polecenie działa raz i zawiera sekret, więc nikomu go nie pokazuj."
@@ -2001,9 +2589,8 @@ public extension AppText {
         case .fr: "La commande ne fonctionne qu’une fois et contient un secret : gardez-la confidentielle."
         }
     }
-    /// native.compute.expired: It has expired.
-    var native_compute_expired: String {
-        switch languageCode {
+    @inline(never) var native_compute_expired: String {
+        switch self {
         case .en: "It has expired."
         case .ru: "Срок действия истёк."
         case .pl: "Już wygasło."
@@ -2019,9 +2606,8 @@ public extension AppText {
         case .fr: "Elle a expiré."
         }
     }
-    /// native.compute.macOSAndLinux: macOS and Linux
-    var native_compute_macOSAndLinux: String {
-        switch languageCode {
+    @inline(never) var native_compute_macOSAndLinux: String {
+        switch self {
         case .en: "macOS and Linux"
         case .ru: "macOS и Linux"
         case .pl: "macOS i Linux"
@@ -2037,9 +2623,8 @@ public extension AppText {
         case .fr: "macOS et Linux"
         }
     }
-    /// native.compute.server: Server
-    var native_compute_server: String {
-        switch languageCode {
+    @inline(never) var native_compute_server: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -2055,9 +2640,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.compute.joinToken: Join token
-    var native_compute_joinToken: String {
-        switch languageCode {
+    @inline(never) var native_compute_joinToken: String {
+        switch self {
         case .en: "Join token"
         case .ru: "Токен подключения"
         case .pl: "Token dołączenia"
@@ -2073,9 +2657,8 @@ public extension AppText {
         case .fr: "Jeton d’accès"
         }
     }
-    /// native.compute.copy: Copy
-    var native_compute_copy: String {
-        switch languageCode {
+    @inline(never) var native_compute_copy: String {
+        switch self {
         case .en: "Copy"
         case .ru: "Скопировать"
         case .pl: "Kopiuj"
@@ -2091,9 +2674,8 @@ public extension AppText {
         case .fr: "Copier"
         }
     }
-    /// native.compute.copied: Copied
-    var native_compute_copied: String {
-        switch languageCode {
+    @inline(never) var native_compute_copied: String {
+        switch self {
         case .en: "Copied"
         case .ru: "Скопировано"
         case .pl: "Skopiowano"
@@ -2109,9 +2691,8 @@ public extension AppText {
         case .fr: "Copié"
         }
     }
-    /// native.compute.invalidInstall: Happy Cloud didn’t send an install command.
-    var native_compute_invalidInstall: String {
-        switch languageCode {
+    @inline(never) var native_compute_invalidInstall: String {
+        switch self {
         case .en: "Happy Cloud didn’t send an install command."
         case .ru: "Happy Cloud не прислал команду установки."
         case .pl: "Happy Cloud nie wysłał polecenia instalacji."
@@ -2127,9 +2708,8 @@ public extension AppText {
         case .fr: "Happy Cloud n’a pas envoyé de commande d’installation."
         }
     }
-    /// native.compute.concurrency: Agents at once
-    var native_compute_concurrency: String {
-        switch languageCode {
+    @inline(never) var native_compute_concurrency: String {
+        switch self {
         case .en: "Agents at once"
         case .ru: "Агентов одновременно"
         case .pl: "Agentów naraz"
@@ -2145,9 +2725,8 @@ public extension AppText {
         case .fr: "Agents simultanés"
         }
     }
-    /// native.compute.concurrencyPrompt: How many agents can work on it at once?
-    var native_compute_concurrencyPrompt: String {
-        switch languageCode {
+    @inline(never) var native_compute_concurrencyPrompt: String {
+        switch self {
         case .en: "How many agents can work on it at once?"
         case .ru: "Сколько агентов могут работать на нём одновременно?"
         case .pl: "Ilu agentów może na nim pracować naraz?"
@@ -2163,9 +2742,8 @@ public extension AppText {
         case .fr: "Combien d’agents peuvent y travailler en même temps ?"
         }
     }
-    /// native.compute.concurrencyDefaults: A shared computer runs 8 unless you choose, a private one 1.
-    var native_compute_concurrencyDefaults: String {
-        switch languageCode {
+    @inline(never) var native_compute_concurrencyDefaults: String {
+        switch self {
         case .en: "A shared computer runs 8 unless you choose, a private one 1."
         case .ru: "Если не выбрать, общий компьютер запускает 8 агентов, личный — 1."
         case .pl: "Jeśli nie wybierzesz, współdzielony komputer uruchamia 8 agentów, prywatny 1."
@@ -2181,9 +2759,8 @@ public extension AppText {
         case .fr: "Un ordinateur partagé en exécute 8 par défaut, un ordinateur privé 1."
         }
     }
-    /// native.compute.invalidConcurrency: That isn’t a number it can run
-    var native_compute_invalidConcurrency: String {
-        switch languageCode {
+    @inline(never) var native_compute_invalidConcurrency: String {
+        switch self {
         case .en: "That isn’t a number it can run"
         case .ru: "Такое число здесь не подходит"
         case .pl: "Ta liczba tu nie pasuje"
@@ -2199,9 +2776,8 @@ public extension AppText {
         case .fr: "Ce nombre n’est pas pris en charge"
         }
     }
-    /// native.compute.noAgents: No agents are working here.
-    var native_compute_noAgents: String {
-        switch languageCode {
+    @inline(never) var native_compute_noAgents: String {
+        switch self {
         case .en: "No agents are working here."
         case .ru: "Здесь сейчас не работает ни один агент."
         case .pl: "Żaden agent tu teraz nie pracuje."
@@ -2217,9 +2793,8 @@ public extension AppText {
         case .fr: "Aucun agent ne travaille ici."
         }
     }
-    /// native.compute.boundaryMissing: Restricted commands can’t run here
-    var native_compute_boundaryMissing: String {
-        switch languageCode {
+    @inline(never) var native_compute_boundaryMissing: String {
+        switch self {
         case .en: "Restricted commands can’t run here"
         case .ru: "Ограниченные команды недоступны"
         case .pl: "Polecenia ograniczone niedostępne"
@@ -2235,9 +2810,8 @@ public extension AppText {
         case .fr: "Les commandes restreintes ne peuvent pas s’exécuter ici"
         }
     }
-    /// native.compute.boundaryNote: Only full-access commands run on this computer.
-    var native_compute_boundaryNote: String {
-        switch languageCode {
+    @inline(never) var native_compute_boundaryNote: String {
+        switch self {
         case .en: "Only full-access commands run on this computer."
         case .ru: "На этом компьютере запускаются только команды с полным доступом."
         case .pl: "Na tym komputerze działają tylko polecenia z pełnym dostępem."
@@ -2253,9 +2827,8 @@ public extension AppText {
         case .fr: "Seules les commandes à accès complet s’exécutent sur cet ordinateur."
         }
     }
-    /// native.compute.cpu: Logical CPU cores
-    var native_compute_cpu: String {
-        switch languageCode {
+    @inline(never) var native_compute_cpu: String {
+        switch self {
         case .en: "Logical CPU cores"
         case .ru: "Логические ядра CPU"
         case .pl: "Logiczne rdzenie CPU"
@@ -2271,9 +2844,8 @@ public extension AppText {
         case .fr: "Cœurs de processeur logiques"
         }
     }
-    /// native.compute.memory: Physical RAM
-    var native_compute_memory: String {
-        switch languageCode {
+    @inline(never) var native_compute_memory: String {
+        switch self {
         case .en: "Physical RAM"
         case .ru: "Оперативная память"
         case .pl: "Pamięć RAM"
@@ -2289,9 +2861,8 @@ public extension AppText {
         case .fr: "Mémoire vive physique"
         }
     }
-    /// native.compute.disk: Workspace volume
-    var native_compute_disk: String {
-        switch languageCode {
+    @inline(never) var native_compute_disk: String {
+        switch self {
         case .en: "Workspace volume"
         case .ru: "Рабочий том"
         case .pl: "Wolumin roboczy"
@@ -2307,9 +2878,8 @@ public extension AppText {
         case .fr: "Volume de l’espace de travail"
         }
     }
-    /// native.compute.lastSeen: Last seen
-    var native_compute_lastSeen: String {
-        switch languageCode {
+    @inline(never) var native_compute_lastSeen: String {
+        switch self {
         case .en: "Last seen"
         case .ru: "Был в сети"
         case .pl: "Ostatnio widziany"
@@ -2325,9 +2895,8 @@ public extension AppText {
         case .fr: "Dernière activité"
         }
     }
-    /// native.compute.version: Supervisor version
-    var native_compute_version: String {
-        switch languageCode {
+    @inline(never) var native_compute_version: String {
+        switch self {
         case .en: "Supervisor version"
         case .ru: "Версия supervisor"
         case .pl: "Wersja supervisora"
@@ -2343,9 +2912,8 @@ public extension AppText {
         case .fr: "Version du superviseur"
         }
     }
-    /// native.compute.operatingSystem: Operating system
-    var native_compute_operatingSystem: String {
-        switch languageCode {
+    @inline(never) var native_compute_operatingSystem: String {
+        switch self {
         case .en: "Operating system"
         case .ru: "Операционная система"
         case .pl: "System operacyjny"
@@ -2361,9 +2929,8 @@ public extension AppText {
         case .fr: "Système d’exploitation"
         }
     }
-    /// native.compute.shell: Shell
-    var native_compute_shell: String {
-        switch languageCode {
+    @inline(never) var native_compute_shell: String {
+        switch self {
         case .en: "Shell"
         case .ru: "Оболочка"
         case .pl: "Powłoka"
@@ -2379,9 +2946,8 @@ public extension AppText {
         case .fr: "Shell"
         }
     }
-    /// native.compute.backend: Backend
-    var native_compute_backend: String {
-        switch languageCode {
+    @inline(never) var native_compute_backend: String {
+        switch self {
         case .en: "Backend"
         case .ru: "Бэкенд"
         case .pl: "Backend"
@@ -2397,9 +2963,8 @@ public extension AppText {
         case .fr: "Backend"
         }
     }
-    /// native.compute.hostNote: Startup host totals, not current usage. Disk is the total workspace volume size.
-    var native_compute_hostNote: String {
-        switch languageCode {
+    @inline(never) var native_compute_hostNote: String {
+        switch self {
         case .en: "Startup host totals, not current usage. Disk is the total workspace volume size."
         case .ru: "Данные хоста на момент запуска, а не текущая нагрузка. Диск — полный размер рабочего тома."
         case .pl: "Dane hosta z chwili uruchomienia, a nie bieżące użycie. Dysk to pełny rozmiar woluminu roboczego."
@@ -2415,9 +2980,8 @@ public extension AppText {
         case .fr: "Totaux de l’hôte au démarrage, et non l’utilisation actuelle. Le disque correspond à la taille totale du volume de l’espace de travail."
         }
     }
-    /// native.connectivity.offline: You’re offline. Happy will reconnect when you’re back online.
-    var native_connectivity_offline: String {
-        switch languageCode {
+    @inline(never) var native_connectivity_offline: String {
+        switch self {
         case .en: "You’re offline. Happy will reconnect when you’re back online."
         case .ru: "Нет подключения к интернету. Happy переподключится, когда сеть вернётся."
         case .pl: "Jesteś offline. Happy połączy się ponownie, gdy wrócisz do sieci."
@@ -2433,9 +2997,8 @@ public extension AppText {
         case .fr: "Vous êtes hors ligne. Happy se reconnectera dès le retour de la connexion."
         }
     }
-    /// native.connectivity.captivePortal: This Wi-Fi needs you to sign in before Happy can connect.
-    var native_connectivity_captivePortal: String {
-        switch languageCode {
+    @inline(never) var native_connectivity_captivePortal: String {
+        switch self {
         case .en: "This Wi-Fi needs you to sign in before Happy can connect."
         case .ru: "Эта сеть Wi-Fi требует входа, прежде чем Happy сможет подключиться."
         case .pl: "Ta sieć Wi-Fi wymaga zalogowania, zanim Happy będzie mogło się połączyć."
@@ -2451,9 +3014,8 @@ public extension AppText {
         case .fr: "Ce réseau Wi-Fi exige une connexion avant que Happy puisse se connecter."
         }
     }
-    /// native.connectivity.blocked: Your network is blocking Happy. Try cellular or another Wi-Fi, or turn off your VPN.
-    var native_connectivity_blocked: String {
-        switch languageCode {
+    @inline(never) var native_connectivity_blocked: String {
+        switch self {
         case .en: "Your network is blocking Happy. Try cellular or another Wi-Fi, or turn off your VPN."
         case .ru: "Ваша сеть блокирует Happy. Попробуйте мобильную сеть или другой Wi-Fi либо отключите VPN."
         case .pl: "Twoja sieć blokuje Happy. Spróbuj sieci komórkowej lub innej sieci Wi-Fi albo wyłącz VPN."
@@ -2469,9 +3031,8 @@ public extension AppText {
         case .fr: "Votre réseau bloque Happy. Essayez le réseau cellulaire ou un autre Wi-Fi, ou désactivez votre VPN."
         }
     }
-    /// native.connectivity.unknown: Happy couldn’t connect. Check your internet connection and try again.
-    var native_connectivity_unknown: String {
-        switch languageCode {
+    @inline(never) var native_connectivity_unknown: String {
+        switch self {
         case .en: "Happy couldn’t connect. Check your internet connection and try again."
         case .ru: "Happy не удалось подключиться. Проверьте подключение к интернету и попробуйте ещё раз."
         case .pl: "Happy nie mogło się połączyć. Sprawdź połączenie z internetem i spróbuj ponownie."
@@ -2487,9 +3048,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu se connecter. Vérifiez votre connexion Internet et réessayez."
         }
     }
-    /// native.connectivity.openPortal: Sign In to Wi-Fi
-    var native_connectivity_openPortal: String {
-        switch languageCode {
+    @inline(never) var native_connectivity_openPortal: String {
+        switch self {
         case .en: "Sign In to Wi-Fi"
         case .ru: "Войти в Wi-Fi"
         case .pl: "Zaloguj się do Wi-Fi"
@@ -2505,9 +3065,8 @@ public extension AppText {
         case .fr: "Se connecter au Wi-Fi"
         }
     }
-    /// native.chat.loadFailed: Couldn’t load this conversation
-    var native_chat_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_loadFailed: String {
+        switch self {
         case .en: "Couldn’t load this conversation"
         case .ru: "Не удалось загрузить этот разговор"
         case .pl: "Nie udało się wczytać tej rozmowy"
@@ -2523,9 +3082,8 @@ public extension AppText {
         case .fr: "Impossible de charger cette conversation"
         }
     }
-    /// native.chatActions.permissionMode: Permission mode
-    var native_chatActions_permissionMode: String {
-        switch languageCode {
+    @inline(never) var native_chatActions_permissionMode: String {
+        switch self {
         case .en: "Permission mode"
         case .ru: "Режим разрешений"
         case .pl: "Tryb uprawnień"
@@ -2541,9 +3099,8 @@ public extension AppText {
         case .fr: "Mode d’autorisation"
         }
     }
-    /// native.chatActions.branch: Branch
-    var native_chatActions_branch: String {
-        switch languageCode {
+    @inline(never) var native_chatActions_branch: String {
+        switch self {
         case .en: "Branch"
         case .ru: "Ветка"
         case .pl: "Gałąź"
@@ -2559,10 +3116,8 @@ public extension AppText {
         case .fr: "Branche"
         }
     }
-    /// native.call.start: Start voice call
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_start: String {
-        switch languageCode {
+    @inline(never) var native_call_start: String {
+        switch self {
         case .en: "Start voice call"
         case .ru: "Начать голосовой звонок"
         case .pl: "Rozpocznij rozmowę głosową"
@@ -2578,10 +3133,8 @@ public extension AppText {
         case .fr: "Démarrer un appel vocal"
         }
     }
-    /// native.call.connecting: Connecting…
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_connecting: String {
-        switch languageCode {
+    @inline(never) var native_call_connecting: String {
+        switch self {
         case .en: "Connecting…"
         case .ru: "Подключение…"
         case .pl: "Łączenie…"
@@ -2597,10 +3150,8 @@ public extension AppText {
         case .fr: "Connexion…"
         }
     }
-    /// native.call.muted: Muted
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_muted: String {
-        switch languageCode {
+    @inline(never) var native_call_muted: String {
+        switch self {
         case .en: "Muted"
         case .ru: "Заглушено"
         case .pl: "Wyciszono"
@@ -2616,10 +3167,8 @@ public extension AppText {
         case .fr: "Micro coupé"
         }
     }
-    /// native.call.mute: Mute microphone
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_mute: String {
-        switch languageCode {
+    @inline(never) var native_call_mute: String {
+        switch self {
         case .en: "Mute microphone"
         case .ru: "Выключить микрофон"
         case .pl: "Wycisz mikrofon"
@@ -2635,10 +3184,8 @@ public extension AppText {
         case .fr: "Couper le micro"
         }
     }
-    /// native.call.unmute: Unmute microphone
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_unmute: String {
-        switch languageCode {
+    @inline(never) var native_call_unmute: String {
+        switch self {
         case .en: "Unmute microphone"
         case .ru: "Включить микрофон"
         case .pl: "Włącz mikrofon"
@@ -2654,10 +3201,8 @@ public extension AppText {
         case .fr: "Réactiver le micro"
         }
     }
-    /// native.call.end: End call
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_end: String {
-        switch languageCode {
+    @inline(never) var native_call_end: String {
+        switch self {
         case .en: "End call"
         case .ru: "Завершить звонок"
         case .pl: "Zakończ rozmowę"
@@ -2673,10 +3218,8 @@ public extension AppText {
         case .fr: "Terminer l’appel"
         }
     }
-    /// native.call.close: Close
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_close: String {
-        switch languageCode {
+    @inline(never) var native_call_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -2692,10 +3235,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.call.listening: Listening
-    /// - Note: The agent connection's voice call (`CallBarView`). New with the native apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_listening: String {
-        switch languageCode {
+    @inline(never) var native_call_listening: String {
+        switch self {
         case .en: "Listening"
         case .ru: "Слушает"
         case .pl: "Słucham"
@@ -2711,10 +3252,8 @@ public extension AppText {
         case .fr: "À l’écoute"
         }
     }
-    /// native.call.userSpeaking: You’re speaking
-    /// - Note: apps: happy-app has no such bar, so nothing here is in en.ts.
-    var native_call_userSpeaking: String {
-        switch languageCode {
+    @inline(never) var native_call_userSpeaking: String {
+        switch self {
         case .en: "You’re speaking"
         case .ru: "Вы говорите"
         case .pl: "Mówisz"
@@ -2730,9 +3269,8 @@ public extension AppText {
         case .fr: "Vous parlez"
         }
     }
-    /// native.call.agentSpeaking: Happy is speaking
-    var native_call_agentSpeaking: String {
-        switch languageCode {
+    @inline(never) var native_call_agentSpeaking: String {
+        switch self {
         case .en: "Happy is speaking"
         case .ru: "Happy говорит"
         case .pl: "Happy mówi"
@@ -2748,9 +3286,8 @@ public extension AppText {
         case .fr: "Happy parle"
         }
     }
-    /// native.call.openSettings: Open Settings
-    var native_call_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_call_openSettings: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть настройки"
         case .pl: "Otwórz Ustawienia"
@@ -2766,9 +3303,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.call.notSetUp: Voice isn’t set up for this connection yet
-    var native_call_notSetUp: String {
-        switch languageCode {
+    @inline(never) var native_call_notSetUp: String {
+        switch self {
         case .en: "Voice isn’t set up for this connection yet"
         case .ru: "Голос для этого подключения пока не настроен"
         case .pl: "Głos nie jest jeszcze skonfigurowany dla tego połączenia"
@@ -2784,9 +3320,8 @@ public extension AppText {
         case .fr: "La voix n’est pas encore configurée pour cette connexion"
         }
     }
-    /// native.call.microphone: Microphone access is off
-    var native_call_microphone: String {
-        switch languageCode {
+    @inline(never) var native_call_microphone: String {
+        switch self {
         case .en: "Microphone access is off"
         case .ru: "Доступ к микрофону выключен"
         case .pl: "Dostęp do mikrofonu jest wyłączony"
@@ -2802,9 +3337,8 @@ public extension AppText {
         case .fr: "L’accès au micro est désactivé"
         }
     }
-    /// native.call.subscription: Voice needs a subscription
-    var native_call_subscription: String {
-        switch languageCode {
+    @inline(never) var native_call_subscription: String {
+        switch self {
         case .en: "Voice needs a subscription"
         case .ru: "Для голосовых звонков нужна подписка"
         case .pl: "Rozmowy głosowe wymagają subskrypcji"
@@ -2820,9 +3354,8 @@ public extension AppText {
         case .fr: "La voix nécessite un abonnement"
         }
     }
-    /// native.call.limit: Free voice time used: 20 min per 30 days
-    var native_call_limit: String {
-        switch languageCode {
+    @inline(never) var native_call_limit: String {
+        switch self {
         case .en: "Free voice time used: 20 min per 30 days"
         case .ru: "Лимит бесплатных звонков исчерпан (20 минут за 30 дней)"
         case .pl: "Wykorzystano limit bezpłatnych rozmów (20 min na 30 dni)"
@@ -2838,9 +3371,8 @@ public extension AppText {
         case .fr: "Temps vocal gratuit épuisé : 20 min par période de 30 jours"
         }
     }
-    /// native.call.authentication: Sign in again to use voice
-    var native_call_authentication: String {
-        switch languageCode {
+    @inline(never) var native_call_authentication: String {
+        switch self {
         case .en: "Sign in again to use voice"
         case .ru: "Войдите снова, чтобы использовать голос"
         case .pl: "Zaloguj się ponownie, aby używać głosu"
@@ -2856,9 +3388,8 @@ public extension AppText {
         case .fr: "Reconnectez-vous pour utiliser la voix"
         }
     }
-    /// native.call.connection: Call ended: connection lost
-    var native_call_connection: String {
-        switch languageCode {
+    @inline(never) var native_call_connection: String {
+        switch self {
         case .en: "Call ended: connection lost"
         case .ru: "Звонок завершён: соединение потеряно"
         case .pl: "Rozmowa zakończona: utracono połączenie"
@@ -2874,9 +3405,8 @@ public extension AppText {
         case .fr: "Appel terminé : connexion perdue"
         }
     }
-    /// native.call.welcomeTitle: Talk to your agents
-    var native_call_welcomeTitle: String {
-        switch languageCode {
+    @inline(never) var native_call_welcomeTitle: String {
+        switch self {
         case .en: "Talk to your agents"
         case .ru: "Поговорите со своими агентами"
         case .pl: "Rozmawiaj ze swoimi agentami"
@@ -2892,9 +3422,8 @@ public extension AppText {
         case .fr: "Parlez à vos agents"
         }
     }
-    /// native.call.micReplay: Play the microphone again
-    var native_call_micReplay: String {
-        switch languageCode {
+    @inline(never) var native_call_micReplay: String {
+        switch self {
         case .en: "Play the microphone again"
         case .ru: "Повторить анимацию микрофона"
         case .pl: "Odtwórz animację mikrofonu ponownie"
@@ -2910,9 +3439,8 @@ public extension AppText {
         case .fr: "Rejouer l’animation du micro"
         }
     }
-    /// native.call.welcomeAsk: Ask how your work is going
-    var native_call_welcomeAsk: String {
-        switch languageCode {
+    @inline(never) var native_call_welcomeAsk: String {
+        switch self {
         case .en: "Ask how your work is going"
         case .ru: "Спросите, как идут дела"
         case .pl: "Zapytaj, jak idzie praca"
@@ -2928,9 +3456,8 @@ public extension AppText {
         case .fr: "Demandez où en est votre travail"
         }
     }
-    /// native.call.welcomeAct: Open and send by voice
-    var native_call_welcomeAct: String {
-        switch languageCode {
+    @inline(never) var native_call_welcomeAct: String {
+        switch self {
         case .en: "Open and send by voice"
         case .ru: "Открывайте и отправляйте голосом"
         case .pl: "Otwieraj i wysyłaj głosem"
@@ -2946,9 +3473,8 @@ public extension AppText {
         case .fr: "Ouvrez et envoyez à la voix"
         }
     }
-    /// native.call.welcomeFree: 20 free minutes
-    var native_call_welcomeFree: String {
-        switch languageCode {
+    @inline(never) var native_call_welcomeFree: String {
+        switch self {
         case .en: "20 free minutes"
         case .ru: "20 бесплатных минут"
         case .pl: "20 bezpłatnych minut"
@@ -2964,9 +3490,8 @@ public extension AppText {
         case .fr: "20 minutes gratuites"
         }
     }
-    /// native.call.startSession: Start Voice Session
-    var native_call_startSession: String {
-        switch languageCode {
+    @inline(never) var native_call_startSession: String {
+        switch self {
         case .en: "Start Voice Session"
         case .ru: "Начать голосовой сеанс"
         case .pl: "Rozpocznij sesję głosową"
@@ -2982,9 +3507,8 @@ public extension AppText {
         case .fr: "Démarrer une session vocale"
         }
     }
-    /// native.call.usedNoteLater: Your free voice time is used. It comes back as older calls pass 30 days.
-    var native_call_usedNoteLater: String {
-        switch languageCode {
+    @inline(never) var native_call_usedNoteLater: String {
+        switch self {
         case .en: "Your free voice time is used. It comes back as older calls pass 30 days."
         case .ru: "Бесплатные минуты для звонков закончились. Минуты, потраченные на каждый звонок, снова станут доступны через 30 дней после него."
         case .pl: "Bezpłatne minuty na rozmowy zostały wykorzystane. Minuty wykorzystane na daną rozmowę wracają do puli po 30 dniach."
@@ -3000,9 +3524,8 @@ public extension AppText {
         case .fr: "Votre temps vocal gratuit est épuisé. Il revient au fur et à mesure que les appels passés dépassent 30 jours."
         }
     }
-    /// native.call.subscribeSupport: Happy is open source. Subscribing to voice pays for its development.
-    var native_call_subscribeSupport: String {
-        switch languageCode {
+    @inline(never) var native_call_subscribeSupport: String {
+        switch self {
         case .en: "Happy is open source. Subscribing to voice pays for its development."
         case .ru: "Happy — проект с открытым кодом. Подписка на голос оплачивает его разработку."
         case .pl: "Happy jest open source. Subskrypcja głosu finansuje jego rozwój."
@@ -3018,9 +3541,8 @@ public extension AppText {
         case .fr: "Happy est open source. S’abonner à la voix finance son développement."
         }
     }
-    /// native.call.subscribe: Subscribe
-    var native_call_subscribe: String {
-        switch languageCode {
+    @inline(never) var native_call_subscribe: String {
+        switch self {
         case .en: "Subscribe"
         case .ru: "Подписаться"
         case .pl: "Subskrybuj"
@@ -3036,9 +3558,8 @@ public extension AppText {
         case .fr: "S’abonner"
         }
     }
-    /// native.call.upgradePreviewNote: Test preview. Nothing is charged.
-    var native_call_upgradePreviewNote: String {
-        switch languageCode {
+    @inline(never) var native_call_upgradePreviewNote: String {
+        switch self {
         case .en: "Test preview. Nothing is charged."
         case .ru: "Тестовый просмотр. Ничего не списывается."
         case .pl: "Podgląd testowy. Nic nie jest pobierane."
@@ -3054,9 +3575,8 @@ public extension AppText {
         case .fr: "Aperçu de test. Rien n’est facturé."
         }
     }
-    /// native.call.upgradePreviewTitle: Preview only
-    var native_call_upgradePreviewTitle: String {
-        switch languageCode {
+    @inline(never) var native_call_upgradePreviewTitle: String {
+        switch self {
         case .en: "Preview only"
         case .ru: "Только просмотр"
         case .pl: "Tylko podgląd"
@@ -3072,9 +3592,8 @@ public extension AppText {
         case .fr: "Aperçu uniquement"
         }
     }
-    /// native.call.upgradePreviewMessage: Voice subscriptions aren’t on sale yet. Nothing was bought or charged, and your voice time hasn’t changed.
-    var native_call_upgradePreviewMessage: String {
-        switch languageCode {
+    @inline(never) var native_call_upgradePreviewMessage: String {
+        switch self {
         case .en: "Voice subscriptions aren’t on sale yet. Nothing was bought or charged, and your voice time hasn’t changed."
         case .ru: "Голосовые подписки пока не в продаже. Ничего не куплено и не списано, ваше голосовое время не изменилось."
         case .pl: "Subskrypcje głosu nie są jeszcze dostępne. Nic nie zostało kupione ani pobrane, a Twój czas głosu się nie zmienił."
@@ -3090,9 +3609,8 @@ public extension AppText {
         case .fr: "Les abonnements vocaux ne sont pas encore en vente. Rien n’a été acheté ni facturé, et votre temps vocal n’a pas changé."
         }
     }
-    /// native.call.done: Done
-    var native_call_done: String {
-        switch languageCode {
+    @inline(never) var native_call_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -3108,9 +3626,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.call.accessibility: Voice call
-    var native_call_accessibility: String {
-        switch languageCode {
+    @inline(never) var native_call_accessibility: String {
+        switch self {
         case .en: "Voice call"
         case .ru: "Голосовой звонок"
         case .pl: "Rozmowa głosowa"
@@ -3126,10 +3643,8 @@ public extension AppText {
         case .fr: "Appel vocal"
         }
     }
-    /// native.camera.inUse: The camera is in use by another app.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_inUse: String {
-        switch languageCode {
+    @inline(never) var native_camera_inUse: String {
+        switch self {
         case .en: "The camera is in use by another app."
         case .ru: "Камеру использует другое приложение."
         case .pl: "Aparat jest używany przez inną aplikację."
@@ -3145,10 +3660,8 @@ public extension AppText {
         case .fr: "L’appareil photo est utilisé par une autre app."
         }
     }
-    /// native.camera.multitasking: The camera isn't available while other apps are on screen.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_multitasking: String {
-        switch languageCode {
+    @inline(never) var native_camera_multitasking: String {
+        switch self {
         case .en: "The camera isn't available while other apps are on screen."
         case .ru: "Камера недоступна, пока на экране другие приложения."
         case .pl: "Aparat jest niedostępny, gdy na ekranie są inne aplikacje."
@@ -3164,10 +3677,8 @@ public extension AppText {
         case .fr: "L’appareil photo n’est pas disponible tant que d’autres apps sont à l’écran."
         }
     }
-    /// native.camera.systemPressure: The camera is paused while the device cools down.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_systemPressure: String {
-        switch languageCode {
+    @inline(never) var native_camera_systemPressure: String {
+        switch self {
         case .en: "The camera is paused while the device cools down."
         case .ru: "Камера приостановлена, пока устройство остывает."
         case .pl: "Aparat jest wstrzymany, dopóki urządzenie nie ostygnie."
@@ -3183,10 +3694,8 @@ public extension AppText {
         case .fr: "L’appareil photo est en pause le temps que l’appareil refroidisse."
         }
     }
-    /// native.camera.audio: The camera is paused during the call.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_audio: String {
-        switch languageCode {
+    @inline(never) var native_camera_audio: String {
+        switch self {
         case .en: "The camera is paused during the call."
         case .ru: "Камера приостановлена на время звонка."
         case .pl: "Aparat jest wstrzymany na czas rozmowy."
@@ -3202,10 +3711,8 @@ public extension AppText {
         case .fr: "L’appareil photo est en pause pendant l’appel."
         }
     }
-    /// native.camera.restricted: The camera is restricted on this device.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_restricted: String {
-        switch languageCode {
+    @inline(never) var native_camera_restricted: String {
+        switch self {
         case .en: "The camera is restricted on this device."
         case .ru: "Камера на этом устройстве ограничена."
         case .pl: "Aparat jest ograniczony na tym urządzeniu."
@@ -3221,10 +3728,8 @@ public extension AppText {
         case .fr: "L’appareil photo est restreint sur cet appareil."
         }
     }
-    /// native.camera.denied: Allow Happy to use the camera in Settings to take photos and videos.
-    /// - Note: Why the picture stopped (`AVCaptureSession.InterruptionReason`).
-    var native_camera_denied: String {
-        switch languageCode {
+    @inline(never) var native_camera_denied: String {
+        switch self {
         case .en: "Allow Happy to use the camera in Settings to take photos and videos."
         case .ru: "Разрешите Happy использовать камеру в настройках, чтобы снимать фото и видео."
         case .pl: "Zezwól Happy na używanie aparatu w Ustawieniach, aby robić zdjęcia i nagrywać wideo."
@@ -3240,9 +3745,8 @@ public extension AppText {
         case .fr: "Autorisez Happy à utiliser l’appareil photo dans Réglages pour prendre des photos et des vidéos."
         }
     }
-    /// native.camera.noCamera: This device has no camera.
-    var native_camera_noCamera: String {
-        switch languageCode {
+    @inline(never) var native_camera_noCamera: String {
+        switch self {
         case .en: "This device has no camera."
         case .ru: "На этом устройстве нет камеры."
         case .pl: "To urządzenie nie ma aparatu."
@@ -3258,9 +3762,8 @@ public extension AppText {
         case .fr: "Cet appareil n’a pas d’appareil photo."
         }
     }
-    /// native.camera.openSettings: Open Settings
-    var native_camera_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_camera_openSettings: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть настройки"
         case .pl: "Otwórz Ustawienia"
@@ -3276,9 +3779,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.camera.close: Close
-    var native_camera_close: String {
-        switch languageCode {
+    @inline(never) var native_camera_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -3294,9 +3796,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.camera.shutter: Take Photo
-    var native_camera_shutter: String {
-        switch languageCode {
+    @inline(never) var native_camera_shutter: String {
+        switch self {
         case .en: "Take Photo"
         case .ru: "Сделать фото"
         case .pl: "Zrób zdjęcie"
@@ -3312,9 +3813,8 @@ public extension AppText {
         case .fr: "Prendre une photo"
         }
     }
-    /// native.camera.flip: Switch Camera
-    var native_camera_flip: String {
-        switch languageCode {
+    @inline(never) var native_camera_flip: String {
+        switch self {
         case .en: "Switch Camera"
         case .ru: "Переключить камеру"
         case .pl: "Przełącz aparat"
@@ -3330,9 +3830,8 @@ public extension AppText {
         case .fr: "Changer de caméra"
         }
     }
-    /// native.camera.flash: Flash
-    var native_camera_flash: String {
-        switch languageCode {
+    @inline(never) var native_camera_flash: String {
+        switch self {
         case .en: "Flash"
         case .ru: "Вспышка"
         case .pl: "Lampa błyskowa"
@@ -3348,9 +3847,8 @@ public extension AppText {
         case .fr: "Flash"
         }
     }
-    /// native.camera.flashAuto: Auto
-    var native_camera_flashAuto: String {
-        switch languageCode {
+    @inline(never) var native_camera_flashAuto: String {
+        switch self {
         case .en: "Auto"
         case .ru: "Авто"
         case .pl: "Auto"
@@ -3366,9 +3864,8 @@ public extension AppText {
         case .fr: "Auto"
         }
     }
-    /// native.camera.timer: Timer
-    var native_camera_timer: String {
-        switch languageCode {
+    @inline(never) var native_camera_timer: String {
+        switch self {
         case .en: "Timer"
         case .ru: "Таймер"
         case .pl: "Samowyzwalacz"
@@ -3384,9 +3881,8 @@ public extension AppText {
         case .fr: "Minuteur"
         }
     }
-    /// native.camera.aspect: Aspect Ratio
-    var native_camera_aspect: String {
-        switch languageCode {
+    @inline(never) var native_camera_aspect: String {
+        switch self {
         case .en: "Aspect Ratio"
         case .ru: "Соотношение сторон"
         case .pl: "Proporcje obrazu"
@@ -3402,9 +3898,8 @@ public extension AppText {
         case .fr: "Format"
         }
     }
-    /// native.camera.grid: Grid
-    var native_camera_grid: String {
-        switch languageCode {
+    @inline(never) var native_camera_grid: String {
+        switch self {
         case .en: "Grid"
         case .ru: "Сетка"
         case .pl: "Siatka"
@@ -3420,9 +3915,8 @@ public extension AppText {
         case .fr: "Grille"
         }
     }
-    /// native.camera.on: On
-    var native_camera_on: String {
-        switch languageCode {
+    @inline(never) var native_camera_on: String {
+        switch self {
         case .en: "On"
         case .ru: "Вкл."
         case .pl: "Wł."
@@ -3438,9 +3932,8 @@ public extension AppText {
         case .fr: "Activé"
         }
     }
-    /// native.camera.off: Off
-    var native_camera_off: String {
-        switch languageCode {
+    @inline(never) var native_camera_off: String {
+        switch self {
         case .en: "Off"
         case .ru: "Выкл."
         case .pl: "Wył."
@@ -3456,9 +3949,8 @@ public extension AppText {
         case .fr: "Désactivé"
         }
     }
-    /// native.camera.preview: Viewfinder
-    var native_camera_preview: String {
-        switch languageCode {
+    @inline(never) var native_camera_preview: String {
+        switch self {
         case .en: "Viewfinder"
         case .ru: "Видоискатель"
         case .pl: "Wizjer"
@@ -3474,9 +3966,8 @@ public extension AppText {
         case .fr: "Viseur"
         }
     }
-    /// native.camera.previewHint: Tap to focus. Touch and hold to lock focus and exposure.
-    var native_camera_previewHint: String {
-        switch languageCode {
+    @inline(never) var native_camera_previewHint: String {
+        switch self {
         case .en: "Tap to focus. Touch and hold to lock focus and exposure."
         case .ru: "Коснитесь, чтобы сфокусироваться. Нажмите и удерживайте, чтобы зафиксировать фокус и экспозицию."
         case .pl: "Stuknij, aby ustawić ostrość. Dotknij i przytrzymaj, aby zablokować ostrość i ekspozycję."
@@ -3492,10 +3983,8 @@ public extension AppText {
         case .fr: "Touchez pour faire la mise au point. Maintenez le doigt appuyé pour verrouiller la mise au point et l’exposition."
         }
     }
-    /// native.camera.locked: AE/AF Lock
-    /// - Note: The long press's hold.
-    var native_camera_locked: String {
-        switch languageCode {
+    @inline(never) var native_camera_locked: String {
+        switch self {
         case .en: "AE/AF Lock"
         case .ru: "Блокировка AE/AF"
         case .pl: "Blokada AE/AF"
@@ -3511,10 +4000,8 @@ public extension AppText {
         case .fr: "Verrouillage AE/AF"
         }
     }
-    /// native.camera.retake: Retake
-    /// - Note: The long press's hold.
-    var native_camera_retake: String {
-        switch languageCode {
+    @inline(never) var native_camera_retake: String {
+        switch self {
         case .en: "Retake"
         case .ru: "Переснять"
         case .pl: "Zrób ponownie"
@@ -3530,10 +4017,8 @@ public extension AppText {
         case .fr: "Reprendre"
         }
     }
-    /// native.camera.usePhoto: Use Photo
-    /// - Note: The long press's hold.
-    var native_camera_usePhoto: String {
-        switch languageCode {
+    @inline(never) var native_camera_usePhoto: String {
+        switch self {
         case .en: "Use Photo"
         case .ru: "Использовать фото"
         case .pl: "Użyj zdjęcia"
@@ -3549,10 +4034,8 @@ public extension AppText {
         case .fr: "Utiliser la photo"
         }
     }
-    /// native.camera.photo: Photo
-    /// - Note: The long press's hold.
-    var native_camera_photo: String {
-        switch languageCode {
+    @inline(never) var native_camera_photo: String {
+        switch self {
         case .en: "Photo"
         case .ru: "Фото"
         case .pl: "Zdjęcie"
@@ -3568,9 +4051,8 @@ public extension AppText {
         case .fr: "Photo"
         }
     }
-    /// native.chatGPTSignIn.button: Sign in with ChatGPT
-    var native_chatGPTSignIn_button: String {
-        switch languageCode {
+    @inline(never) var native_chatGPTSignIn_button: String {
+        switch self {
         case .en: "Sign in with ChatGPT"
         case .ru: "Войти через ChatGPT"
         case .pl: "Zaloguj się przez ChatGPT"
@@ -3586,9 +4068,8 @@ public extension AppText {
         case .fr: "Se connecter avec ChatGPT"
         }
     }
-    /// native.chatGPTSignIn.noPort: Couldn’t start the sign-in on this phone. Try again.
-    var native_chatGPTSignIn_noPort: String {
-        switch languageCode {
+    @inline(never) var native_chatGPTSignIn_noPort: String {
+        switch self {
         case .en: "Couldn’t start the sign-in on this phone. Try again."
         case .ru: "Не удалось начать вход на этом телефоне. Повторите попытку."
         case .pl: "Nie udało się rozpocząć logowania na tym telefonie. Spróbuj ponownie."
@@ -3604,9 +4085,8 @@ public extension AppText {
         case .fr: "Impossible de lancer la connexion sur ce téléphone. Réessayez."
         }
     }
-    /// native.chatGPTSignIn.failed: Couldn’t sign in to ChatGPT
-    var native_chatGPTSignIn_failed: String {
-        switch languageCode {
+    @inline(never) var native_chatGPTSignIn_failed: String {
+        switch self {
         case .en: "Couldn’t sign in to ChatGPT"
         case .ru: "Не удалось войти в ChatGPT"
         case .pl: "Nie udało się zalogować do ChatGPT"
@@ -3622,9 +4102,8 @@ public extension AppText {
         case .fr: "Impossible de se connecter à ChatGPT"
         }
     }
-    /// native.chatGPTSignIn.expired: The sign-in expired. Try again.
-    var native_chatGPTSignIn_expired: String {
-        switch languageCode {
+    @inline(never) var native_chatGPTSignIn_expired: String {
+        switch self {
         case .en: "The sign-in expired. Try again."
         case .ru: "Срок действия входа истёк. Повторите попытку."
         case .pl: "Logowanie wygasło. Spróbuj ponownie."
@@ -3640,9 +4119,8 @@ public extension AppText {
         case .fr: "La connexion a expiré. Réessayez."
         }
     }
-    /// native.chatGPTSignIn.notMatched: ChatGPT’s answer didn’t match this sign-in. Try again.
-    var native_chatGPTSignIn_notMatched: String {
-        switch languageCode {
+    @inline(never) var native_chatGPTSignIn_notMatched: String {
+        switch self {
         case .en: "ChatGPT’s answer didn’t match this sign-in. Try again."
         case .ru: "Ответ ChatGPT не соответствует этому входу. Повторите попытку."
         case .pl: "Odpowiedź ChatGPT nie pasuje do tego logowania. Spróbuj ponownie."
@@ -3658,9 +4136,8 @@ public extension AppText {
         case .fr: "La réponse de ChatGPT ne correspondait pas à cette connexion. Réessayez."
         }
     }
-    /// native.chatPages.setting: Chat pages (preview)
-    var native_chatPages_setting: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_setting: String {
+        switch self {
         case .en: "Chat pages (preview)"
         case .ru: "Страницы чата (предпросмотр)"
         case .pl: "Strony czatu (podgląd)"
@@ -3676,9 +4153,8 @@ public extension AppText {
         case .fr: "Pages de discussion (aperçu)"
         }
     }
-    /// native.chatPages.settingFooter: Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next.
-    var native_chatPages_settingFooter: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_settingFooter: String {
+        switch self {
         case .en: "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next."
         case .ru: "Проводите от чата к его активности, изменениям и браузеру — маленькие вкладки под полем сообщения. Действует для чатов, которые вы откроете дальше."
         case .pl: "Przesuń z czatu do jego aktywności, zmian i przeglądarki, korzystając z małych kart pod polem wiadomości. Dotyczy czatów otwieranych od teraz."
@@ -3694,9 +4170,8 @@ public extension AppText {
         case .fr: "Balayez depuis une discussion pour accéder à son activité, ses modifications et son navigateur, avec de petits onglets sous le champ de message. S’applique aux discussions que vous ouvrirez ensuite."
         }
     }
-    /// native.chatPages.contextRing: Context ring
-    var native_chatPages_contextRing: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_contextRing: String {
+        switch self {
         case .en: "Context ring"
         case .ru: "Кольцо контекста"
         case .pl: "Pierścień kontekstu"
@@ -3712,9 +4187,8 @@ public extension AppText {
         case .fr: "Anneau de contexte"
         }
     }
-    /// native.chatPages.contextRingFooter: With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field.
-    var native_chatPages_contextRingFooter: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_contextRingFooter: String {
+        switch self {
         case .en: "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field."
         case .ru: "На страницах чата заполненность контекста показывается маленьким кольцом после модели или полоской под полем сообщения."
         case .pl: "W stronach czatu stopień wypełnienia kontekstu pokazuje mały pierścień za modelem albo linia pod polem wiadomości."
@@ -3730,9 +4204,8 @@ public extension AppText {
         case .fr: "Avec les pages de discussion, le remplissage du contexte s’affiche sous forme de petit anneau après le modèle, ou de ligne sous le champ de message."
         }
     }
-    /// native.chatPages.subtleSend: Subtle send button
-    var native_chatPages_subtleSend: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_subtleSend: String {
+        switch self {
         case .en: "Subtle send button"
         case .ru: "Неброская кнопка отправки"
         case .pl: "Delikatny przycisk wysyłania"
@@ -3748,9 +4221,8 @@ public extension AppText {
         case .fr: "Bouton d’envoi discret"
         }
     }
-    /// native.chatPages.subtleSendFooter: With chat pages, the send and microphone button is a shade off the message field, or white.
-    var native_chatPages_subtleSendFooter: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_subtleSendFooter: String {
+        switch self {
         case .en: "With chat pages, the send and microphone button is a shade off the message field, or white."
         case .ru: "На страницах чата кнопка отправки и микрофона чуть отличается по оттенку от поля сообщения или белая."
         case .pl: "W stronach czatu przycisk wysyłania i mikrofonu ma odcień nieco inny niż pole wiadomości albo jest biały."
@@ -3766,9 +4238,8 @@ public extension AppText {
         case .fr: "Avec les pages de discussion, le bouton d’envoi et du micro est d’une nuance différente du champ de message, ou blanc."
         }
     }
-    /// native.chatPages.chat: Chat
-    var native_chatPages_chat: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_chat: String {
+        switch self {
         case .en: "Chat"
         case .ru: "Чат"
         case .pl: "Czat"
@@ -3784,9 +4255,8 @@ public extension AppText {
         case .fr: "Discussion"
         }
     }
-    /// native.chatPages.activity: Activity
-    var native_chatPages_activity: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_activity: String {
+        switch self {
         case .en: "Activity"
         case .ru: "Активность"
         case .pl: "Aktywność"
@@ -3802,9 +4272,8 @@ public extension AppText {
         case .fr: "Activité"
         }
     }
-    /// native.chatPages.browser: Browser
-    var native_chatPages_browser: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_browser: String {
+        switch self {
         case .en: "Browser"
         case .ru: "Браузер"
         case .pl: "Przeglądarka"
@@ -3820,9 +4289,8 @@ public extension AppText {
         case .fr: "Navigateur"
         }
     }
-    /// native.chatPages.now: Now
-    var native_chatPages_now: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_now: String {
+        switch self {
         case .en: "Now"
         case .ru: "Сейчас"
         case .pl: "Teraz"
@@ -3838,9 +4306,8 @@ public extension AppText {
         case .fr: "En ce moment"
         }
     }
-    /// native.chatPages.subtasks: Subtasks
-    var native_chatPages_subtasks: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_subtasks: String {
+        switch self {
         case .en: "Subtasks"
         case .ru: "Подзадачи"
         case .pl: "Podzadania"
@@ -3856,9 +4323,8 @@ public extension AppText {
         case .fr: "Sous-tâches"
         }
     }
-    /// native.chatPages.steps: Steps
-    var native_chatPages_steps: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_steps: String {
+        switch self {
         case .en: "Steps"
         case .ru: "Шаги"
         case .pl: "Kroki"
@@ -3874,9 +4340,8 @@ public extension AppText {
         case .fr: "Étapes"
         }
     }
-    /// native.chatPages.nothingYet: Nothing yet
-    var native_chatPages_nothingYet: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_nothingYet: String {
+        switch self {
         case .en: "Nothing yet"
         case .ru: "Пока ничего"
         case .pl: "Na razie nic"
@@ -3892,9 +4357,8 @@ public extension AppText {
         case .fr: "Rien pour l’instant"
         }
     }
-    /// native.chatPages.activityHint: What the agent does shows here as it works.
-    var native_chatPages_activityHint: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_activityHint: String {
+        switch self {
         case .en: "What the agent does shows here as it works."
         case .ru: "Здесь будет видно, что делает агент по ходу работы."
         case .pl: "Tu pojawi się to, co agent robi w trakcie pracy."
@@ -3910,9 +4374,8 @@ public extension AppText {
         case .fr: "Ce que fait l’agent s’affiche ici pendant son travail."
         }
     }
-    /// native.chatPages.noPage: No page open
-    var native_chatPages_noPage: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_noPage: String {
+        switch self {
         case .en: "No page open"
         case .ru: "Нет открытой страницы"
         case .pl: "Brak otwartej strony"
@@ -3928,9 +4391,8 @@ public extension AppText {
         case .fr: "Aucune page ouverte"
         }
     }
-    /// native.chatPages.browserHint: Pages the agent opens on its computer, like a dev server, show here.
-    var native_chatPages_browserHint: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_browserHint: String {
+        switch self {
         case .en: "Pages the agent opens on its computer, like a dev server, show here."
         case .ru: "Страницы, которые агент открывает на своём компьютере, например dev-сервер, показываются здесь."
         case .pl: "Strony, które agent otwiera na swoim komputerze, na przykład serwer deweloperski, pojawią się tutaj."
@@ -3946,9 +4408,8 @@ public extension AppText {
         case .fr: "Les pages que l’agent ouvre sur son ordinateur, comme un serveur de développement, s’affichent ici."
         }
     }
-    /// native.chatPages.backToChat: Back to the chat
-    var native_chatPages_backToChat: String {
-        switch languageCode {
+    @inline(never) var native_chatPages_backToChat: String {
+        switch self {
         case .en: "Back to the chat"
         case .ru: "Назад к чату"
         case .pl: "Wróć do czatu"
@@ -3964,10 +4425,8 @@ public extension AppText {
         case .fr: "Retour à la discussion"
         }
     }
-    /// native.chat.firstMessageFailed: Failed to send the first message
-    /// - Note: common.loadMore (ChatList.tsx OlderEnd, EmptyMessages.tsx) pendingChatHandover.ts' fallback when the first message's error has no words of its own (not in en.ts
-    var native_chat_firstMessageFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_firstMessageFailed: String {
+        switch self {
         case .en: "Failed to send the first message"
         case .ru: "Не удалось отправить первое сообщение"
         case .pl: "Nie udało się wysłać pierwszej wiadomości"
@@ -3983,10 +4442,8 @@ public extension AppText {
         case .fr: "Échec de l’envoi du premier message"
         }
     }
-    /// native.chat.controlledByTerminal: Permissions shown in terminal only. Reset or send a message to control from app.
-    /// - Note: The placeholder for a record this build can't show (not in happy-app, which drops such records). ChatFooter.tsx (not in en.ts)
-    var native_chat_controlledByTerminal: String {
-        switch languageCode {
+    @inline(never) var native_chat_controlledByTerminal: String {
+        switch self {
         case .en: "Permissions shown in terminal only. Reset or send a message to control from app."
         case .ru: "Разрешения показаны только в терминале. Сбросьте или отправьте сообщение, чтобы управлять из приложения."
         case .pl: "Uprawnienia są pokazywane tylko w terminalu. Zresetuj lub wyślij wiadomość, aby sterować z aplikacji."
@@ -4002,10 +4459,8 @@ public extension AppText {
         case .fr: "Autorisations affichées dans le terminal uniquement. Réinitialisez ou envoyez un message pour contrôler depuis l’app."
         }
     }
-    /// native.chat.noMessages: No messages yet
-    /// - Note: session.resumeFromTerminal (SessionView.tsx) session.startingChat (PendingChatPlaceholder.tsx) EmptyMessages.tsx (not in en.ts)
-    var native_chat_noMessages: String {
-        switch languageCode {
+    @inline(never) var native_chat_noMessages: String {
+        switch self {
         case .en: "No messages yet"
         case .ru: "Сообщений пока нет"
         case .pl: "Brak wiadomości"
@@ -4021,10 +4476,8 @@ public extension AppText {
         case .fr: "Aucun message pour l’instant"
         }
     }
-    /// native.chat.messageUnavailable: This message isn’t available
-    /// - Note: EmptyMessages.tsx (not in en.ts) A link to a message that is deleted, or isn't this person's to read: desktop's banner (not in en.ts).
-    var native_chat_messageUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_chat_messageUnavailable: String {
+        switch self {
         case .en: "This message isn’t available"
         case .ru: "Это сообщение недоступно"
         case .pl: "Ta wiadomość jest niedostępna"
@@ -4040,10 +4493,8 @@ public extension AppText {
         case .fr: "Ce message n’est pas disponible"
         }
     }
-    /// native.chat.conversationNoAccess: You don’t have access to this conversation.
-    /// - Note: read: desktop's banner (not in en.ts). A link to a conversation that is there but private to the reader, tapped (not in en.ts).
-    var native_chat_conversationNoAccess: String {
-        switch languageCode {
+    @inline(never) var native_chat_conversationNoAccess: String {
+        switch self {
         case .en: "You don’t have access to this conversation."
         case .ru: "У вас нет доступа к этой беседе."
         case .pl: "Nie masz dostępu do tej rozmowy."
@@ -4059,10 +4510,8 @@ public extension AppText {
         case .fr: "Vous n’avez pas accès à cette conversation."
         }
     }
-    /// native.chat.reactionFailed: Couldn’t react
-    /// - Note: reader, tapped (not in en.ts). A message's reactions, as VoiceOver reads them after it (not in en.ts). The lift menu's quick reactions, and a chip's action (not
-    var native_chat_reactionFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_reactionFailed: String {
+        switch self {
         case .en: "Couldn’t react"
         case .ru: "Не удалось отреагировать"
         case .pl: "Nie udało się zareagować"
@@ -4078,10 +4527,8 @@ public extension AppText {
         case .fr: "Impossible de réagir"
         }
     }
-    /// native.chat.pinnedMessage: Pinned message
-    /// - Note: Who else is typing, in the header (not in en.ts): nil for nobody. The pinned-message bar and its list (not in en.ts).
-    var native_chat_pinnedMessage: String {
-        switch languageCode {
+    @inline(never) var native_chat_pinnedMessage: String {
+        switch self {
         case .en: "Pinned message"
         case .ru: "Закреплённое сообщение"
         case .pl: "Przypięta wiadomość"
@@ -4097,10 +4544,8 @@ public extension AppText {
         case .fr: "Message épinglé"
         }
     }
-    /// native.chat.allPinnedMessages: All pinned messages
-    /// - Note: The pinned-message bar and its list (not in en.ts).
-    var native_chat_allPinnedMessages: String {
-        switch languageCode {
+    @inline(never) var native_chat_allPinnedMessages: String {
+        switch self {
         case .en: "All pinned messages"
         case .ru: "Все закреплённые сообщения"
         case .pl: "Wszystkie przypięte wiadomości"
@@ -4116,10 +4561,8 @@ public extension AppText {
         case .fr: "Tous les messages épinglés"
         }
     }
-    /// native.chat.pinnedAttachment: Attachment
-    /// - Note: The pinned-message bar and its list (not in en.ts).
-    var native_chat_pinnedAttachment: String {
-        switch languageCode {
+    @inline(never) var native_chat_pinnedAttachment: String {
+        switch self {
         case .en: "Attachment"
         case .ru: "Вложение"
         case .pl: "Załącznik"
@@ -4135,10 +4578,8 @@ public extension AppText {
         case .fr: "Pièce jointe"
         }
     }
-    /// native.chat.pinFailed: Couldn’t pin
-    /// - Note: The pinned-message bar and its list (not in en.ts).
-    var native_chat_pinFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_pinFailed: String {
+        switch self {
         case .en: "Couldn’t pin"
         case .ru: "Не удалось закрепить"
         case .pl: "Nie udało się przypiąć"
@@ -4154,10 +4595,8 @@ public extension AppText {
         case .fr: "Impossible d’épingler"
         }
     }
-    /// native.chat.unpinFailed: Couldn’t unpin
-    /// - Note: The pinned-message bar and its list (not in en.ts).
-    var native_chat_unpinFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_unpinFailed: String {
+        switch self {
         case .en: "Couldn’t unpin"
         case .ru: "Не удалось открепить"
         case .pl: "Nie udało się odpiąć"
@@ -4173,10 +4612,8 @@ public extension AppText {
         case .fr: "Impossible de désépingler"
         }
     }
-    /// native.chat.tooManyPins: This conversation has 50 pinned messages, the most it can have. Unpin one first.
-    /// - Note: The pinned-message bar and its list (not in en.ts).
-    var native_chat_tooManyPins: String {
-        switch languageCode {
+    @inline(never) var native_chat_tooManyPins: String {
+        switch self {
         case .en: "This conversation has 50 pinned messages, the most it can have. Unpin one first."
         case .ru: "В этой беседе 50 закреплённых сообщений — это максимум. Сначала открепите одно."
         case .pl: "W tej rozmowie jest 50 przypiętych wiadomości, czyli maksimum. Najpierw odepnij jedną."
@@ -4192,9 +4629,8 @@ public extension AppText {
         case .fr: "Cette conversation compte 50 messages épinglés, le maximum possible. Désépinglez-en un d’abord."
         }
     }
-    /// native.chat.tooManyReactions: That message has as many reactions as it can take.
-    var native_chat_tooManyReactions: String {
-        switch languageCode {
+    @inline(never) var native_chat_tooManyReactions: String {
+        switch self {
         case .en: "That message has as many reactions as it can take."
         case .ru: "У этого сообщения уже максимум реакций."
         case .pl: "Ta wiadomość ma już maksymalną liczbę reakcji."
@@ -4210,10 +4646,8 @@ public extension AppText {
         case .fr: "Ce message a atteint le nombre maximal de réactions."
         }
     }
-    /// native.chat.label.subagents: agents
-    /// - Note: EmptyMessages.tsx (not in en.ts) RigActivityBar.tsx (not in en.ts): "2 agents", "1 +3 queued tasks".
-    var native_chat_label_subagents: String {
-        switch languageCode {
+    @inline(never) var native_chat_label_subagents: String {
+        switch self {
         case .en: "agents"
         case .ru: "агентов"
         case .pl: "agentów"
@@ -4229,10 +4663,8 @@ public extension AppText {
         case .fr: "agents"
         }
     }
-    /// native.chat.label.workflows: workflows
-    /// - Note: EmptyMessages.tsx (not in en.ts) RigActivityBar.tsx (not in en.ts): "2 agents", "1 +3 queued tasks".
-    var native_chat_label_workflows: String {
-        switch languageCode {
+    @inline(never) var native_chat_label_workflows: String {
+        switch self {
         case .en: "workflows"
         case .ru: "рабочих процессов"
         case .pl: "workflowów"
@@ -4248,10 +4680,8 @@ public extension AppText {
         case .fr: "workflows"
         }
     }
-    /// native.chat.label.processes: processes
-    /// - Note: EmptyMessages.tsx (not in en.ts) RigActivityBar.tsx (not in en.ts): "2 agents", "1 +3 queued tasks".
-    var native_chat_label_processes: String {
-        switch languageCode {
+    @inline(never) var native_chat_label_processes: String {
+        switch self {
         case .en: "processes"
         case .ru: "процессов"
         case .pl: "procesów"
@@ -4267,10 +4697,8 @@ public extension AppText {
         case .fr: "processus"
         }
     }
-    /// native.chat.label.tasks: tasks
-    /// - Note: EmptyMessages.tsx (not in en.ts) RigActivityBar.tsx (not in en.ts): "2 agents", "1 +3 queued tasks".
-    var native_chat_label_tasks: String {
-        switch languageCode {
+    @inline(never) var native_chat_label_tasks: String {
+        switch self {
         case .en: "tasks"
         case .ru: "задач"
         case .pl: "zadań"
@@ -4286,9 +4714,8 @@ public extension AppText {
         case .fr: "tâches"
         }
     }
-    /// native.cloudConnect.appleFailed: Couldn’t sign in with Apple. Try again or choose another sign-in method.
-    var native_cloudConnect_appleFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_appleFailed: String {
+        switch self {
         case .en: "Couldn’t sign in with Apple. Try again or choose another sign-in method."
         case .ru: "Не удалось войти через Apple. Повторите попытку или выберите другой способ входа."
         case .pl: "Nie udało się zalogować przez Apple. Spróbuj ponownie lub wybierz inną metodę logowania."
@@ -4304,10 +4731,8 @@ public extension AppText {
         case .fr: "Impossible de se connecter avec Apple. Réessayez ou choisissez une autre méthode de connexion."
         }
     }
-    /// native.cloudConnect.text: A hardened, high-performance control plane for your agents, hosted by Happy.
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text: String {
+        switch self {
         case .en: "A hardened, high-performance control plane for your agents, hosted by Happy."
         case .ru: "Защищённая высокопроизводительная панель управления вашими агентами, размещённая в Happy."
         case .pl: "Zabezpieczona, wydajna płaszczyzna sterowania dla Twoich agentów, hostowana przez Happy."
@@ -4323,10 +4748,8 @@ public extension AppText {
         case .fr: "Un plan de contrôle renforcé et très performant pour vos agents, hébergé par Happy."
         }
     }
-    /// native.cloudConnect.text_2: Built for teams
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_2: String {
+        switch self {
         case .en: "Built for teams"
         case .ru: "Для команд"
         case .pl: "Stworzony dla zespołów"
@@ -4342,10 +4765,8 @@ public extension AppText {
         case .fr: "Conçu pour les équipes"
         }
     }
-    /// native.cloudConnect.text_3: Collaborate with your team on tasks and documents, and share a feed.
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_3: String {
+        switch self {
         case .en: "Collaborate with your team on tasks and documents, and share a feed."
         case .ru: "Работайте с командой над задачами и документами и делитесь общей лентой."
         case .pl: "Współpracuj z zespołem nad zadaniami i dokumentami oraz udostępniaj wspólny kanał."
@@ -4361,10 +4782,8 @@ public extension AppText {
         case .fr: "Collaborez avec votre équipe sur des tâches et des documents, et partagez un fil d’actualité."
         }
     }
-    /// native.cloudConnect.text_4: Built for lots of agents
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_4: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_4: String {
+        switch self {
         case .en: "Built for lots of agents"
         case .ru: "Для множества агентов"
         case .pl: "Stworzony dla wielu agentów"
@@ -4380,10 +4799,8 @@ public extension AppText {
         case .fr: "Conçu pour de nombreux agents"
         }
     }
-    /// native.cloudConnect.text_5: Run any number of agents, unattended. They keep working even with your laptop closed.
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_5: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_5: String {
+        switch self {
         case .en: "Run any number of agents, unattended. They keep working even with your laptop closed."
         case .ru: "Запускайте любое число агентов без присмотра. Они продолжают работать, даже когда ноутбук закрыт."
         case .pl: "Uruchamiaj dowolną liczbę agentów bez nadzoru. Pracują dalej, nawet gdy laptop jest zamknięty."
@@ -4399,10 +4816,8 @@ public extension AppText {
         case .fr: "Lancez autant d’agents que vous voulez, sans surveillance. Ils continuent de travailler même ordinateur portable fermé."
         }
     }
-    /// native.cloudConnect.text_6: Programmable permissions
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_6: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_6: String {
+        switch self {
         case .en: "Programmable permissions"
         case .ru: "Программируемые права"
         case .pl: "Programowalne uprawnienia"
@@ -4418,10 +4833,8 @@ public extension AppText {
         case .fr: "Autorisations programmables"
         }
     }
-    /// native.cloudConnect.text_7: Decide what every agent can see and do, and keep each one isolated.
-    /// - Note: Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan promises.
-    var native_cloudConnect_text_7: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_7: String {
+        switch self {
         case .en: "Decide what every agent can see and do, and keep each one isolated."
         case .ru: "Решайте, что может видеть и делать каждый агент, и держите их изолированными."
         case .pl: "Decyduj, co każdy agent może widzieć i robić, i trzymaj każdego w izolacji."
@@ -4437,10 +4850,8 @@ public extension AppText {
         case .fr: "Décidez de ce que chaque agent peut voir et faire, et gardez-les isolés les uns des autres."
         }
     }
-    /// native.cloudConnect.text_8: No lock-in
-    /// - Note: promises.
-    var native_cloudConnect_text_8: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_8: String {
+        switch self {
         case .en: "No lock-in"
         case .ru: "Без привязки"
         case .pl: "Bez uzależnienia od dostawcy"
@@ -4456,10 +4867,8 @@ public extension AppText {
         case .fr: "Aucune dépendance"
         }
     }
-    /// native.cloudConnect.text_9: Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere.
-    /// - Note: promises.
-    var native_cloudConnect_text_9: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_9: String {
+        switch self {
         case .en: "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere."
         case .ru: "Никакой привязки к чужим вычислениям. Используйте наши или свои, а токены и память берите откуда угодно."
         case .pl: "Bez zamykania w cudzej infrastrukturze. Korzystaj z naszej lub swojej, a tokeny i pamięć RAM pozyskuj skądkolwiek."
@@ -4475,9 +4884,8 @@ public extension AppText {
         case .fr: "Aucune dépendance à la puissance de calcul d’un tiers. Utilisez la nôtre ou la vôtre, et procurez-vous tokens et RAM où vous voulez."
         }
     }
-    /// native.cloudConnect.text_10: Private open source
-    var native_cloudConnect_text_10: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_10: String {
+        switch self {
         case .en: "Private open source"
         case .ru: "Открытый код для избранных"
         case .pl: "Prywatny open source"
@@ -4493,9 +4901,8 @@ public extension AppText {
         case .fr: "Open source privé"
         }
     }
-    /// native.cloudConnect.text_11: We share every line of Happy Cloud with select customers and security companies to review.
-    var native_cloudConnect_text_11: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_text_11: String {
+        switch self {
         case .en: "We share every line of Happy Cloud with select customers and security companies to review."
         case .ru: "Мы показываем весь код Happy Cloud избранным клиентам и компаниям по безопасности для проверки."
         case .pl: "Udostępniamy każdy wiersz kodu Happy Cloud wybranym klientom i firmom z branży bezpieczeństwa do przeglądu."
@@ -4511,9 +4918,8 @@ public extension AppText {
         case .fr: "Nous partageons chaque ligne de Happy Cloud avec des clients choisis et des sociétés de sécurité pour examen."
         }
     }
-    /// native.cloudConnect.continueAction: Continue
-    var native_cloudConnect_continueAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_continueAction: String {
+        switch self {
         case .en: "Continue"
         case .ru: "Продолжить"
         case .pl: "Kontynuuj"
@@ -4529,10 +4935,8 @@ public extension AppText {
         case .fr: "Continuer"
         }
     }
-    /// native.cloudConnect.expired: Your Happy Cloud sign-in has ended. Sign in again.
-    /// - Note: Over the sign-in buttons when the account's hour-long sign-in has ended.
-    var native_cloudConnect_expired: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_expired: String {
+        switch self {
         case .en: "Your Happy Cloud sign-in has ended. Sign in again."
         case .ru: "Вход в Happy Cloud завершён. Войдите снова."
         case .pl: "Logowanie do Happy Cloud wygasło. Zaloguj się ponownie."
@@ -4548,10 +4952,8 @@ public extension AppText {
         case .fr: "Votre connexion à Happy Cloud a pris fin. Reconnectez-vous."
         }
     }
-    /// native.cloudConnect.apple: Sign in with Apple
-    /// - Note: has ended. The welcome's first way in, in the words Apple's guidelines give its button.
-    var native_cloudConnect_apple: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_apple: String {
+        switch self {
         case .en: "Sign in with Apple"
         case .ru: "Войти с Apple"
         case .pl: "Zaloguj się przez Apple"
@@ -4567,10 +4969,8 @@ public extension AppText {
         case .fr: "Se connecter avec Apple"
         }
     }
-    /// native.cloudConnect.google: Continue with Google
-    /// - Note: its button. The second, under Apple's, in the words Google's branding guidelines give it.
-    var native_cloudConnect_google: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_google: String {
+        switch self {
         case .en: "Continue with Google"
         case .ru: "Продолжить с Google"
         case .pl: "Kontynuuj z Google"
@@ -4586,10 +4986,8 @@ public extension AppText {
         case .fr: "Continuer avec Google"
         }
     }
-    /// native.cloudConnect.github: Sign in with GitHub
-    /// - Note: The second, under Apple's, in the words Google's branding guidelines give it. The third, under Google's.
-    var native_cloudConnect_github: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_github: String {
+        switch self {
         case .en: "Sign in with GitHub"
         case .ru: "Войти через GitHub"
         case .pl: "Zaloguj się przez GitHub"
@@ -4605,10 +5003,8 @@ public extension AppText {
         case .fr: "Se connecter avec GitHub"
         }
     }
-    /// native.cloudConnect.signInTitle: Sign in
-    /// - Note: guidelines give it. The third, under Google's. A test account's sign-in.
-    var native_cloudConnect_signInTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_signInTitle: String {
+        switch self {
         case .en: "Sign in"
         case .ru: "Вход"
         case .pl: "Zaloguj się"
@@ -4624,10 +5020,8 @@ public extension AppText {
         case .fr: "Se connecter"
         }
     }
-    /// native.cloudConnect.lastUsed: Last used
-    /// - Note: The third, under Google's. A test account's sign-in. The way the last sign-in on this phone was made.
-    var native_cloudConnect_lastUsed: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_lastUsed: String {
+        switch self {
         case .en: "Last used"
         case .ru: "Использовано в прошлый раз"
         case .pl: "Ostatnio używane"
@@ -4643,10 +5037,8 @@ public extension AppText {
         case .fr: "Dernière utilisation"
         }
     }
-    /// native.cloudConnect.serversTitle: Your servers
-    /// - Note: A test account's sign-in. The way the last sign-in on this phone was made. Your servers, desktop's: one list, the ones in the app first.
-    var native_cloudConnect_serversTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_serversTitle: String {
+        switch self {
         case .en: "Your servers"
         case .ru: "Ваши серверы"
         case .pl: "Twoje serwery"
@@ -4662,10 +5054,8 @@ public extension AppText {
         case .fr: "Vos serveurs"
         }
     }
-    /// native.cloudConnect.serversMessage: Open any server your account is on.
-    /// - Note: A test account's sign-in. The way the last sign-in on this phone was made. Your servers, desktop's: one list, the ones in the app first.
-    var native_cloudConnect_serversMessage: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_serversMessage: String {
+        switch self {
         case .en: "Open any server your account is on."
         case .ru: "Откройте любой сервер, к которому привязана ваша учётная запись."
         case .pl: "Otwórz dowolny serwer, na którym jest Twoje konto."
@@ -4681,10 +5071,8 @@ public extension AppText {
         case .fr: "Ouvrez n’importe quel serveur auquel votre compte a accès."
         }
     }
-    /// native.cloudConnect.pasteLinkMessage: Paste an invite link, or the link Happy Desktop shows.
-    /// - Note: Your servers, desktop's: one list, the ones in the app first. The list's way to an invite on the phone: its code scanned, or its link pasted.
-    var native_cloudConnect_pasteLinkMessage: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_pasteLinkMessage: String {
+        switch self {
         case .en: "Paste an invite link, or the link Happy Desktop shows."
         case .ru: "Вставьте ссылку-приглашение или ссылку, которую показывает Happy Desktop."
         case .pl: "Wklej link z zaproszeniem lub link pokazany przez Happy Desktop."
@@ -4700,10 +5088,8 @@ public extension AppText {
         case .fr: "Collez un lien d’invitation, ou le lien affiché par Happy Desktop."
         }
     }
-    /// native.cloudConnect.signedIn: Signed in to Happy Cloud
-    /// - Note: The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account.
-    var native_cloudConnect_signedIn: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_signedIn: String {
+        switch self {
         case .en: "Signed in to Happy Cloud"
         case .ru: "Вход в Happy Cloud выполнен"
         case .pl: "Zalogowano do Happy Cloud"
@@ -4719,10 +5105,8 @@ public extension AppText {
         case .fr: "Connexion à Happy Cloud établie"
         }
     }
-    /// native.cloudConnect.privateServerTitle: Personal
-    /// - Note: Your servers: the account's private server, its alone, when it has no name of its own.
-    var native_cloudConnect_privateServerTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_privateServerTitle: String {
+        switch self {
         case .en: "Personal"
         case .ru: "Личный"
         case .pl: "Osobisty"
@@ -4738,10 +5122,8 @@ public extension AppText {
         case .fr: "Personnel"
         }
     }
-    /// native.cloudConnect.privateServerSubtitle: Private · only you
-    /// - Note: Your servers: under the account's private server's name, in place of its generated @handle.
-    var native_cloudConnect_privateServerSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_privateServerSubtitle: String {
+        switch self {
         case .en: "Private · only you"
         case .ru: "Приватный · только вы"
         case .pl: "Prywatny · tylko ty"
@@ -4757,10 +5139,8 @@ public extension AppText {
         case .fr: "Privé · vous seul"
         }
     }
-    /// native.cloudConnect.useAnotherAccount: Use another account
-    /// - Note: The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account.
-    var native_cloudConnect_useAnotherAccount: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_useAnotherAccount: String {
+        switch self {
         case .en: "Use another account"
         case .ru: "Использовать другую учётную запись"
         case .pl: "Użyj innego konta"
@@ -4776,10 +5156,8 @@ public extension AppText {
         case .fr: "Utiliser un autre compte"
         }
     }
-    /// native.cloudConnect.join: Join
-    /// - Note: The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account.
-    var native_cloudConnect_join: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_join: String {
+        switch self {
         case .en: "Join"
         case .ru: "Присоединиться"
         case .pl: "Dołącz"
@@ -4795,10 +5173,8 @@ public extension AppText {
         case .fr: "Rejoindre"
         }
     }
-    /// native.cloudConnect.joined: Joined
-    /// - Note: The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account.
-    var native_cloudConnect_joined: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_joined: String {
+        switch self {
         case .en: "Joined"
         case .ru: "Присоединено"
         case .pl: "Dołączono"
@@ -4814,10 +5190,8 @@ public extension AppText {
         case .fr: "Rejoint"
         }
     }
-    /// native.cloudConnect.createServer: Create server
-    /// - Note: its link pasted. The ⋯ menu's title over Use another account. The bar's +, to VoiceOver.
-    var native_cloudConnect_createServer: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_createServer: String {
+        switch self {
         case .en: "Create server"
         case .ru: "Создать сервер"
         case .pl: "Utwórz serwer"
@@ -4833,10 +5207,8 @@ public extension AppText {
         case .fr: "Créer un serveur"
         }
     }
-    /// native.cloudConnect.createTitle: Create your server
-    /// - Note: The ⋯ menu's title over Use another account. The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_createTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_createTitle: String {
+        switch self {
         case .en: "Create your server"
         case .ru: "Создайте свой сервер"
         case .pl: "Utwórz swój serwer"
@@ -4852,10 +5224,8 @@ public extension AppText {
         case .fr: "Créez votre serveur"
         }
     }
-    /// native.cloudConnect.createAction: Create
-    /// - Note: The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_createAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_createAction: String {
+        switch self {
         case .en: "Create"
         case .ru: "Создать"
         case .pl: "Utwórz"
@@ -4871,10 +5241,8 @@ public extension AppText {
         case .fr: "Créer"
         }
     }
-    /// native.cloudConnect.setServerPicture: Set server avatar
-    /// - Note: The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_setServerPicture: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_setServerPicture: String {
+        switch self {
         case .en: "Set server avatar"
         case .ru: "Задать аватар сервера"
         case .pl: "Ustaw awatar serwera"
@@ -4890,10 +5258,8 @@ public extension AppText {
         case .fr: "Définir l’avatar du serveur"
         }
     }
-    /// native.cloudConnect.changeServerPicture: Change server avatar
-    /// - Note: The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_changeServerPicture: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_changeServerPicture: String {
+        switch self {
         case .en: "Change server avatar"
         case .ru: "Сменить аватар сервера"
         case .pl: "Zmień awatar serwera"
@@ -4909,10 +5275,8 @@ public extension AppText {
         case .fr: "Modifier l’avatar du serveur"
         }
     }
-    /// native.cloudConnect.serverName: Server name
-    /// - Note: The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_serverName: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_serverName: String {
+        switch self {
         case .en: "Server name"
         case .ru: "Название сервера"
         case .pl: "Nazwa serwera"
@@ -4928,10 +5292,8 @@ public extension AppText {
         case .fr: "Nom du serveur"
         }
     }
-    /// native.cloudConnect.namePlaceholder: acme
-    /// - Note: The bar's +, to VoiceOver. Creating a server, desktop's step 0.
-    var native_cloudConnect_namePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_namePlaceholder: String {
+        switch self {
         case .en: "acme"
         case .ru: "acme"
         case .pl: "acme"
@@ -4947,10 +5309,8 @@ public extension AppText {
         case .fr: "acme"
         }
     }
-    /// native.cloudConnect.checking: Checking…
-    /// - Note: Creating a server, desktop's step 0.
-    var native_cloudConnect_checking: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_checking: String {
+        switch self {
         case .en: "Checking…"
         case .ru: "Проверка…"
         case .pl: "Sprawdzanie…"
@@ -4966,10 +5326,8 @@ public extension AppText {
         case .fr: "Vérification…"
         }
     }
-    /// native.cloudConnect.invalidName: 3–32 lowercase letters, digits or dashes, not starting or ending with a dash.
-    /// - Note: Creating a server, desktop's step 0.
-    var native_cloudConnect_invalidName: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_invalidName: String {
+        switch self {
         case .en: "3–32 lowercase letters, digits or dashes, not starting or ending with a dash."
         case .ru: "От 3 до 32 строчных букв, цифр или дефисов; дефис не может стоять в начале или в конце."
         case .pl: "3–32 małych liter, cyfr lub myślników; nie może zaczynać się ani kończyć myślnikiem."
@@ -4985,9 +5343,8 @@ public extension AppText {
         case .fr: "3 à 32 lettres minuscules, chiffres ou tirets, sans tiret au début ni à la fin."
         }
     }
-    /// native.cloudConnect.failedTitle: Couldn’t connect
-    var native_cloudConnect_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_failedTitle: String {
+        switch self {
         case .en: "Couldn’t connect"
         case .ru: "Не удалось подключиться"
         case .pl: "Nie udało się połączyć"
@@ -5003,10 +5360,8 @@ public extension AppText {
         case .fr: "Connexion impossible"
         }
     }
-    /// native.cloudConnect.backToServers: Back to Your servers
-    /// - Note: A server's sign-in that went on past `CloudScreens.connectLimit`.
-    var native_cloudConnect_backToServers: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_backToServers: String {
+        switch self {
         case .en: "Back to Your servers"
         case .ru: "Назад к серверам"
         case .pl: "Wróć do Twoich serwerów"
@@ -5022,10 +5377,8 @@ public extension AppText {
         case .fr: "Retour à Vos serveurs"
         }
     }
-    /// native.cloudConnect.inviteLoadingTitle: Opening your invitation
-    /// - Note: A server's sign-in that went on past `CloudScreens.connectLimit`. An invite link opened in the app, in desktop's words (CloudInviteScreen.tsx): while it is aske
-    var native_cloudConnect_inviteLoadingTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteLoadingTitle: String {
+        switch self {
         case .en: "Opening your invitation"
         case .ru: "Открываем приглашение"
         case .pl: "Otwieranie zaproszenia"
@@ -5041,10 +5394,8 @@ public extension AppText {
         case .fr: "Ouverture de votre invitation"
         }
     }
-    /// native.cloudConnect.inviteLoading: Asking Happy Cloud…
-    /// - Note: A server's sign-in that went on past `CloudScreens.connectLimit`. An invite link opened in the app, in desktop's words (CloudInviteScreen.tsx): while it is aske
-    var native_cloudConnect_inviteLoading: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteLoading: String {
+        switch self {
         case .en: "Asking Happy Cloud…"
         case .ru: "Запрос к Happy Cloud…"
         case .pl: "Pytanie Happy Cloud…"
@@ -5060,10 +5411,8 @@ public extension AppText {
         case .fr: "Interrogation de Happy Cloud…"
         }
     }
-    /// native.cloudConnect.inviteRefused.invalid: Invalid invitation
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteRefused_invalid: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRefused_invalid: String {
+        switch self {
         case .en: "Invalid invitation"
         case .ru: "Недействительное приглашение"
         case .pl: "Nieprawidłowe zaproszenie"
@@ -5079,10 +5428,8 @@ public extension AppText {
         case .fr: "Invitation non valide"
         }
     }
-    /// native.cloudConnect.inviteRefused.expired: Invitation expired
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteRefused_expired: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRefused_expired: String {
+        switch self {
         case .en: "Invitation expired"
         case .ru: "Срок приглашения истёк"
         case .pl: "Zaproszenie wygasło"
@@ -5098,10 +5445,8 @@ public extension AppText {
         case .fr: "Invitation expirée"
         }
     }
-    /// native.cloudConnect.inviteRefused.revoked: Invitation revoked
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteRefused_revoked: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRefused_revoked: String {
+        switch self {
         case .en: "Invitation revoked"
         case .ru: "Приглашение отозвано"
         case .pl: "Zaproszenie odwołane"
@@ -5117,10 +5462,8 @@ public extension AppText {
         case .fr: "Invitation révoquée"
         }
     }
-    /// native.cloudConnect.inviteRefused.exhausted: Invitation used up
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteRefused_exhausted: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRefused_exhausted: String {
+        switch self {
         case .en: "Invitation used up"
         case .ru: "Приглашение исчерпано"
         case .pl: "Zaproszenie wykorzystane"
@@ -5136,10 +5479,8 @@ public extension AppText {
         case .fr: "Invitation épuisée"
         }
     }
-    /// native.cloudConnect.inviteRefused.accepted: Invitation already accepted
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteRefused_accepted: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRefused_accepted: String {
+        switch self {
         case .en: "Invitation already accepted"
         case .ru: "Приглашение уже принято"
         case .pl: "Zaproszenie już przyjęte"
@@ -5155,10 +5496,8 @@ public extension AppText {
         case .fr: "Invitation déjà acceptée"
         }
     }
-    /// native.cloudConnect.inviteOtherEmail: Use your invited email
-    /// - Note: An invite that can't be taken, by why, in the words every Happy client and the web's join page use; and one for another email.
-    var native_cloudConnect_inviteOtherEmail: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteOtherEmail: String {
+        switch self {
         case .en: "Use your invited email"
         case .ru: "Используйте адрес почты, на который пришло приглашение"
         case .pl: "Użyj zaproszonego adresu e-mail"
@@ -5174,10 +5513,8 @@ public extension AppText {
         case .fr: "Utilisez l’adresse e-mail qui a reçu l’invitation"
         }
     }
-    /// native.cloudConnect.inviteNotNow: Not now
-    /// - Note: When it says when it ends. Leaves the invite as it is, as desktop's does.
-    var native_cloudConnect_inviteNotNow: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteNotNow: String {
+        switch self {
         case .en: "Not now"
         case .ru: "Не сейчас"
         case .pl: "Nie teraz"
@@ -5193,10 +5530,8 @@ public extension AppText {
         case .fr: "Pas maintenant"
         }
     }
-    /// native.cloudConnect.inviteJoin: Join
-    /// - Note: When it says when it ends. Leaves the invite as it is, as desktop's does.
-    var native_cloudConnect_inviteJoin: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteJoin: String {
+        switch self {
         case .en: "Join"
         case .ru: "Присоединиться"
         case .pl: "Dołącz"
@@ -5212,10 +5547,8 @@ public extension AppText {
         case .fr: "Rejoindre"
         }
     }
-    /// native.cloudConnect.inviteSignIn: Sign in to join
-    /// - Note: Leaves the invite as it is, as desktop's does. Join's words while the account is signed out: the tap signs in and then joins, without a second one.
-    var native_cloudConnect_inviteSignIn: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteSignIn: String {
+        switch self {
         case .en: "Sign in to join"
         case .ru: "Войти, чтобы присоединиться"
         case .pl: "Zaloguj się, aby dołączyć"
@@ -5231,10 +5564,8 @@ public extension AppText {
         case .fr: "Se connecter pour rejoindre"
         }
     }
-    /// native.cloudConnect.inviteShowServers: Show My Servers
-    /// - Note: Leaves the invite as it is, as desktop's does. Join's words while the account is signed out: the tap signs in and then joins, without a second one.
-    var native_cloudConnect_inviteShowServers: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteShowServers: String {
+        switch self {
         case .en: "Show My Servers"
         case .ru: "Показать мои серверы"
         case .pl: "Pokaż moje serwery"
@@ -5250,10 +5581,8 @@ public extension AppText {
         case .fr: "Afficher mes serveurs"
         }
     }
-    /// native.cloudConnect.inviteClose: Close
-    /// - Note: Join's words while the account is signed out: the tap signs in and then joins, without a second one. A refused invite's one way out while the account is signed
-    var native_cloudConnect_inviteClose: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteClose: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -5269,10 +5598,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.cloudConnect.inviteOtherAccount: Sign in with another email
-    /// - Note: and then joins, without a second one. A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteOtherAccount: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteOtherAccount: String {
+        switch self {
         case .en: "Sign in with another email"
         case .ru: "Войти с другим адресом почты"
         case .pl: "Zaloguj się innym adresem e-mail"
@@ -5288,10 +5615,8 @@ public extension AppText {
         case .fr: "Se connecter avec une autre adresse e-mail"
         }
     }
-    /// native.cloudConnect.inviteInvalid: This invite link doesn’t work. Ask for a new one.
-    /// - Note: and then joins, without a second one. A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteInvalid: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteInvalid: String {
+        switch self {
         case .en: "This invite link doesn’t work. Ask for a new one."
         case .ru: "Эта ссылка-приглашение не работает. Запросите новую."
         case .pl: "Ten link z zaproszeniem nie działa. Poproś o nowy."
@@ -5307,10 +5632,8 @@ public extension AppText {
         case .fr: "Ce lien d’invitation ne fonctionne pas. Demandez-en un nouveau."
         }
     }
-    /// native.cloudConnect.inviteExpired: This invite has expired. Ask for a new link.
-    /// - Note: and then joins, without a second one. A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteExpired: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteExpired: String {
+        switch self {
         case .en: "This invite has expired. Ask for a new link."
         case .ru: "Срок приглашения истёк. Запросите новую ссылку."
         case .pl: "To zaproszenie wygasło. Poproś o nowy link."
@@ -5326,10 +5649,8 @@ public extension AppText {
         case .fr: "Cette invitation a expiré. Demandez un nouveau lien."
         }
     }
-    /// native.cloudConnect.inviteRevoked: This invite was withdrawn. Ask for a new link.
-    /// - Note: and then joins, without a second one. A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteRevoked: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteRevoked: String {
+        switch self {
         case .en: "This invite was withdrawn. Ask for a new link."
         case .ru: "Это приглашение отозвано. Запросите новую ссылку."
         case .pl: "To zaproszenie zostało wycofane. Poproś o nowy link."
@@ -5345,10 +5666,8 @@ public extension AppText {
         case .fr: "Cette invitation a été retirée. Demandez un nouveau lien."
         }
     }
-    /// native.cloudConnect.inviteExhausted: This invite has been used up. Ask for a new link.
-    /// - Note: A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteExhausted: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteExhausted: String {
+        switch self {
         case .en: "This invite has been used up. Ask for a new link."
         case .ru: "Это приглашение исчерпано. Запросите новую ссылку."
         case .pl: "To zaproszenie zostało wykorzystane. Poproś o nowy link."
@@ -5364,10 +5683,8 @@ public extension AppText {
         case .fr: "Cette invitation a été entièrement utilisée. Demandez un nouveau lien."
         }
     }
-    /// native.cloudConnect.inviteAccepted: This invite has already been accepted. If it was you, the server is in your list.
-    /// - Note: A refused invite's one way out while the account is signed out. As the web's join page says it.
-    var native_cloudConnect_inviteAccepted: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteAccepted: String {
+        switch self {
         case .en: "This invite has already been accepted. If it was you, the server is in your list."
         case .ru: "Это приглашение уже принято. Если это были вы, сервер есть в вашем списке."
         case .pl: "To zaproszenie zostało już przyjęte. Jeśli to Ty je przyjmujesz, serwer jest na Twojej liście."
@@ -5383,10 +5700,8 @@ public extension AppText {
         case .fr: "Cette invitation a déjà été acceptée. Si vous l’avez acceptée, le serveur figure dans votre liste."
         }
     }
-    /// native.cloudConnect.profileTitle: Create your profile
-    /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens.
-    var native_cloudConnect_profileTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_profileTitle: String {
+        switch self {
         case .en: "Create your profile"
         case .ru: "Создайте профиль"
         case .pl: "Utwórz swój profil"
@@ -5402,10 +5717,8 @@ public extension AppText {
         case .fr: "Créez votre profil"
         }
     }
-    /// native.cloudConnect.addPhoto: Add photo
-    /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens.
-    var native_cloudConnect_addPhoto: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_addPhoto: String {
+        switch self {
         case .en: "Add photo"
         case .ru: "Добавить фото"
         case .pl: "Dodaj zdjęcie"
@@ -5421,10 +5734,8 @@ public extension AppText {
         case .fr: "Ajouter une photo"
         }
     }
-    /// native.cloudConnect.changePhoto: Change photo
-    /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens.
-    var native_cloudConnect_changePhoto: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_changePhoto: String {
+        switch self {
         case .en: "Change photo"
         case .ru: "Сменить фото"
         case .pl: "Zmień zdjęcie"
@@ -5440,10 +5751,8 @@ public extension AppText {
         case .fr: "Changer de photo"
         }
     }
-    /// native.cloudConnect.profileNamePlaceholder: Your name
-    /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens.
-    var native_cloudConnect_profileNamePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_profileNamePlaceholder: String {
+        switch self {
         case .en: "Your name"
         case .ru: "Ваше имя"
         case .pl: "Twoje imię"
@@ -5459,10 +5768,8 @@ public extension AppText {
         case .fr: "Votre nom"
         }
     }
-    /// native.cloudConnect.nameFailed: Couldn’t save your name. Check your connection and try again.
-    /// - Note: Create your profile, as agreed with desktop: a member's name and picture before their first server opens. Every way saving the name can fail; never the server's
-    var native_cloudConnect_nameFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_nameFailed: String {
+        switch self {
         case .en: "Couldn’t save your name. Check your connection and try again."
         case .ru: "Не удалось сохранить ваше имя. Проверьте подключение и повторите попытку."
         case .pl: "Nie udało się zapisać imienia. Sprawdź połączenie i spróbuj ponownie."
@@ -5478,10 +5785,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer votre nom. Vérifiez votre connexion et réessayez."
         }
     }
-    /// native.cloudConnect.photoFailed: Your photo didn’t upload. You can add it later in Settings › Profile.
-    /// - Note: picture before their first server opens. Every way saving the name can fail; never the server's words. Said once the person has landed: the picture never holds
-    var native_cloudConnect_photoFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_photoFailed: String {
+        switch self {
         case .en: "Your photo didn’t upload. You can add it later in Settings › Profile."
         case .ru: "Ваше фото не загрузилось. Добавить его можно позже в разделе «Настройки» › «Профиль»."
         case .pl: "Nie udało się przesłać zdjęcia. Możesz je dodać później w Ustawienia › Profil."
@@ -5497,10 +5802,8 @@ public extension AppText {
         case .fr: "Votre photo n’a pas pu être envoyée. Vous pourrez l’ajouter plus tard dans Réglages › Profil."
         }
     }
-    /// native.cloudEmail.action: Continue with email
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_action: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_action: String {
+        switch self {
         case .en: "Continue with email"
         case .ru: "Продолжить с почтой"
         case .pl: "Kontynuuj z e-mailem"
@@ -5516,10 +5819,8 @@ public extension AppText {
         case .fr: "Continuer avec une adresse e-mail"
         }
     }
-    /// native.cloudEmail.emailTitle: Sign in with email
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_emailTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_emailTitle: String {
+        switch self {
         case .en: "Sign in with email"
         case .ru: "Вход по почте"
         case .pl: "Zaloguj się e-mailem"
@@ -5535,10 +5836,8 @@ public extension AppText {
         case .fr: "Se connecter avec une adresse e-mail"
         }
     }
-    /// native.cloudEmail.emailMessage: We’ll email you a code to sign in or create your Happy Cloud account.
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_emailMessage: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_emailMessage: String {
+        switch self {
         case .en: "We’ll email you a code to sign in or create your Happy Cloud account."
         case .ru: "Мы отправим вам код для входа или создания учётной записи Happy Cloud."
         case .pl: "Wyślemy Ci e-mailem kod, aby zalogować się lub utworzyć konto Happy Cloud."
@@ -5554,10 +5853,8 @@ public extension AppText {
         case .fr: "Nous vous enverrons un code par e-mail pour vous connecter ou créer votre compte Happy Cloud."
         }
     }
-    /// native.cloudEmail.send: Send code
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_send: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_send: String {
+        switch self {
         case .en: "Send code"
         case .ru: "Отправить код"
         case .pl: "Wyślij kod"
@@ -5573,10 +5870,8 @@ public extension AppText {
         case .fr: "Envoyer le code"
         }
     }
-    /// native.cloudEmail.emailMissing: Enter your email address.
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_emailMissing: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_emailMissing: String {
+        switch self {
         case .en: "Enter your email address."
         case .ru: "Введите адрес электронной почты."
         case .pl: "Wpisz swój adres e-mail."
@@ -5592,10 +5887,8 @@ public extension AppText {
         case .fr: "Saisissez votre adresse e-mail."
         }
     }
-    /// native.cloudEmail.codeTitle: Check your email
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_codeTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_codeTitle: String {
+        switch self {
         case .en: "Check your email"
         case .ru: "Проверьте почту"
         case .pl: "Sprawdź pocztę"
@@ -5611,10 +5904,8 @@ public extension AppText {
         case .fr: "Consultez vos e-mails"
         }
     }
-    /// native.cloudEmail.codePlaceholder: 6-digit code
-    /// - Note: The welcome's third way in, under GitHub's.
-    var native_cloudEmail_codePlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_codePlaceholder: String {
+        switch self {
         case .en: "6-digit code"
         case .ru: "6-значный код"
         case .pl: "6-cyfrowy kod"
@@ -5630,9 +5921,8 @@ public extension AppText {
         case .fr: "Code à 6 chiffres"
         }
     }
-    /// native.cloudEmail.verify: Verify
-    var native_cloudEmail_verify: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_verify: String {
+        switch self {
         case .en: "Verify"
         case .ru: "Подтвердить"
         case .pl: "Zweryfikuj"
@@ -5648,9 +5938,8 @@ public extension AppText {
         case .fr: "Vérifier"
         }
     }
-    /// native.cloudEmail.resend: Resend code
-    var native_cloudEmail_resend: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_resend: String {
+        switch self {
         case .en: "Resend code"
         case .ru: "Отправить код ещё раз"
         case .pl: "Wyślij kod ponownie"
@@ -5666,10 +5955,8 @@ public extension AppText {
         case .fr: "Renvoyer le code"
         }
     }
-    /// native.cloudEmail.resent: We sent a new code.
-    /// - Note: Told to VoiceOver; on screen Resend code's countdown starting again says it.
-    var native_cloudEmail_resent: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_resent: String {
+        switch self {
         case .en: "We sent a new code."
         case .ru: "Мы отправили новый код."
         case .pl: "Wysłaliśmy nowy kod."
@@ -5685,10 +5972,8 @@ public extension AppText {
         case .fr: "Nous avons envoyé un nouveau code."
         }
     }
-    /// native.cloudEmail.changeEmail: Change email
-    /// - Note: Told to VoiceOver; on screen Resend code's countdown starting again says it.
-    var native_cloudEmail_changeEmail: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_changeEmail: String {
+        switch self {
         case .en: "Change email"
         case .ru: "Изменить адрес"
         case .pl: "Zmień adres e-mail"
@@ -5704,10 +5989,8 @@ public extension AppText {
         case .fr: "Changer d’adresse e-mail"
         }
     }
-    /// native.cloudEmail.invalidEmail: Enter a valid email address.
-    /// - Note: Told to VoiceOver; on screen Resend code's countdown starting again says it.
-    var native_cloudEmail_invalidEmail: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_invalidEmail: String {
+        switch self {
         case .en: "Enter a valid email address."
         case .ru: "Введите действительный адрес электронной почты."
         case .pl: "Wpisz prawidłowy adres e-mail."
@@ -5723,10 +6006,8 @@ public extension AppText {
         case .fr: "Saisissez une adresse e-mail valide."
         }
     }
-    /// native.cloudEmail.invalidCode: That code didn’t work.
-    /// - Note: Told to VoiceOver; on screen Resend code's countdown starting again says it.
-    var native_cloudEmail_invalidCode: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_invalidCode: String {
+        switch self {
         case .en: "That code didn’t work."
         case .ru: "Этот код не подошёл."
         case .pl: "Ten kod nie zadziałał."
@@ -5742,9 +6023,8 @@ public extension AppText {
         case .fr: "Ce code n’a pas fonctionné."
         }
     }
-    /// native.cloudEmail.unsupported: Email sign-in isn’t available yet. Sign in with Apple or GitHub.
-    var native_cloudEmail_unsupported: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_unsupported: String {
+        switch self {
         case .en: "Email sign-in isn’t available yet. Sign in with Apple or GitHub."
         case .ru: "Вход по почте пока недоступен. Войдите через Apple или GitHub."
         case .pl: "Logowanie e-mailem nie jest jeszcze dostępne. Zaloguj się przez Apple lub GitHub."
@@ -5760,9 +6040,8 @@ public extension AppText {
         case .fr: "La connexion par e-mail n’est pas encore disponible. Connectez-vous avec Apple ou GitHub."
         }
     }
-    /// native.cloudEmail.unavailable: Couldn’t send or check codes just now. Try again in a moment.
-    var native_cloudEmail_unavailable: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_unavailable: String {
+        switch self {
         case .en: "Couldn’t send or check codes just now. Try again in a moment."
         case .ru: "Не удалось отправить или проверить коды. Повторите попытку через минуту."
         case .pl: "Nie udało się teraz wysłać ani sprawdzić kodów. Spróbuj ponownie za chwilę."
@@ -5778,9 +6057,8 @@ public extension AppText {
         case .fr: "Impossible d’envoyer ou de vérifier les codes pour le moment. Réessayez dans un instant."
         }
     }
-    /// native.cloudEmail.rateLimited: Too many tries. Wait a moment and try again.
-    var native_cloudEmail_rateLimited: String {
-        switch languageCode {
+    @inline(never) var native_cloudEmail_rateLimited: String {
+        switch self {
         case .en: "Too many tries. Wait a moment and try again."
         case .ru: "Слишком много попыток. Подождите немного и повторите."
         case .pl: "Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie."
@@ -5796,10 +6074,8 @@ public extension AppText {
         case .fr: "Trop de tentatives. Patientez un instant et réessayez."
         }
     }
-    /// native.cloudOnboardingChat.typing: Happy is writing
-    /// - Note: The typing indicator, to VoiceOver.
-    var native_cloudOnboardingChat_typing: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_typing: String {
+        switch self {
         case .en: "Happy is writing"
         case .ru: "Happy пишет"
         case .pl: "Happy pisze"
@@ -5815,10 +6091,8 @@ public extension AppText {
         case .fr: "Happy est en train d’écrire"
         }
     }
-    /// native.cloudOnboardingChat.placeholder: Message
-    /// - Note: The typing indicator, to VoiceOver.
-    var native_cloudOnboardingChat_placeholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_placeholder: String {
+        switch self {
         case .en: "Message"
         case .ru: "Сообщение"
         case .pl: "Wiadomość"
@@ -5834,10 +6108,8 @@ public extension AppText {
         case .fr: "Message"
         }
     }
-    /// native.cloudOnboardingChat.send: Send
-    /// - Note: The typing indicator, to VoiceOver.
-    var native_cloudOnboardingChat_send: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -5853,10 +6125,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.cloudOnboardingChat.complete: Complete
-    /// - Note: The typing indicator, to VoiceOver.
-    var native_cloudOnboardingChat_complete: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_complete: String {
+        switch self {
         case .en: "Complete"
         case .ru: "Завершить"
         case .pl: "Gotowe"
@@ -5872,10 +6142,8 @@ public extension AppText {
         case .fr: "Terminer"
         }
     }
-    /// native.cloudOnboardingChat.continueAction: Continue
-    /// - Note: Under options that are ticked several at a time: sends those ticked.
-    var native_cloudOnboardingChat_continueAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_continueAction: String {
+        switch self {
         case .en: "Continue"
         case .ru: "Продолжить"
         case .pl: "Dalej"
@@ -5891,10 +6159,8 @@ public extension AppText {
         case .fr: "Continuer"
         }
     }
-    /// native.cloudOnboardingChat.tryAgain: Try again
-    /// - Note: The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried.
-    var native_cloudOnboardingChat_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_tryAgain: String {
+        switch self {
         case .en: "Try again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -5910,10 +6176,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.cloudOnboardingChat.listedTitle: New server
-    /// - Note: The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open.
-    var native_cloudOnboardingChat_listedTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_listedTitle: String {
+        switch self {
         case .en: "New server"
         case .ru: "Новый сервер"
         case .pl: "Nowy serwer"
@@ -5929,10 +6193,8 @@ public extension AppText {
         case .fr: "Nouveau serveur"
         }
     }
-    /// native.cloudOnboardingChat.listedSubtitle: Needs onboarding
-    /// - Note: The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open.
-    var native_cloudOnboardingChat_listedSubtitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_listedSubtitle: String {
+        switch self {
         case .en: "Needs onboarding"
         case .ru: "Нужна настройка"
         case .pl: "Wymaga konfiguracji"
@@ -5948,10 +6210,8 @@ public extension AppText {
         case .fr: "Configuration requise"
         }
     }
-    /// native.cloudOnboardingChat.reconnecting: Reconnecting…
-    /// - Note: The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open. Under an answer that hasn't reached the server after a few tr
-    var native_cloudOnboardingChat_reconnecting: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_reconnecting: String {
+        switch self {
         case .en: "Reconnecting…"
         case .ru: "Повторное подключение…"
         case .pl: "Ponowne łączenie…"
@@ -5967,10 +6227,8 @@ public extension AppText {
         case .fr: "Reconnexion…"
         }
     }
-    /// native.cloudOnboardingChat.notJoined: Couldn’t connect to your server for this step. Trying again…
-    /// - Note: A server in Your servers whose chat is still open. Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a
-    var native_cloudOnboardingChat_notJoined: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_notJoined: String {
+        switch self {
         case .en: "Couldn’t connect to your server for this step. Trying again…"
         case .ru: "Не удалось подключиться к вашему серверу для этого шага. Пробуем снова…"
         case .pl: "Nie udało się połączyć z serwerem w tym kroku. Próbuję ponownie…"
@@ -5986,10 +6244,8 @@ public extension AppText {
         case .fr: "Connexion à votre serveur impossible pour cette étape. Nouvelle tentative…"
         }
     }
-    /// native.cloudOnboardingChat.stalled: This is taking longer than it should.
-    /// - Note: Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent h
-    var native_cloudOnboardingChat_stalled: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_stalled: String {
+        switch self {
         case .en: "This is taking longer than it should."
         case .ru: "Это занимает дольше, чем должно."
         case .pl: "To trwa dłużej, niż powinno."
@@ -6005,10 +6261,8 @@ public extension AppText {
         case .fr: "Cela prend plus de temps que prévu."
         }
     }
-    /// native.cloudOnboardingChat.reason.read: The chat couldn’t be loaded.
-    /// - Note: The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent hasn't moved on for much longer than it takes.
-    var native_cloudOnboardingChat_reason_read: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_reason_read: String {
+        switch self {
         case .en: "The chat couldn’t be loaded."
         case .ru: "Не удалось загрузить чат."
         case .pl: "Nie udało się wczytać czatu."
@@ -6024,10 +6278,8 @@ public extension AppText {
         case .fr: "La discussion n’a pas pu être chargée."
         }
     }
-    /// native.cloudOnboardingChat.reason.send: Your answer wasn’t taken.
-    /// - Note: The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent hasn't moved on for much longer than it takes.
-    var native_cloudOnboardingChat_reason_send: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_reason_send: String {
+        switch self {
         case .en: "Your answer wasn’t taken."
         case .ru: "Ваш ответ не принят."
         case .pl: "Odpowiedź nie została przyjęta."
@@ -6043,10 +6295,8 @@ public extension AppText {
         case .fr: "Votre réponse n’a pas été prise en compte."
         }
     }
-    /// native.cloudOnboardingChat.reason.complete: Your server couldn’t be set up.
-    /// - Note: The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent hasn't moved on for much longer than it takes.
-    var native_cloudOnboardingChat_reason_complete: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_reason_complete: String {
+        switch self {
         case .en: "Your server couldn’t be set up."
         case .ru: "Не удалось настроить ваш сервер."
         case .pl: "Nie udało się skonfigurować serwera."
@@ -6062,10 +6312,8 @@ public extension AppText {
         case .fr: "Votre serveur n’a pas pu être configuré."
         }
     }
-    /// native.cloudOnboardingChat.problem.tooLong: That’s too long for one message. Try something shorter.
-    /// - Note: Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent h
-    var native_cloudOnboardingChat_problem_tooLong: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_problem_tooLong: String {
+        switch self {
         case .en: "That’s too long for one message. Try something shorter."
         case .ru: "Слишком длинно для одного сообщения. Попробуйте короче."
         case .pl: "To za długie jak na jedną wiadomość. Spróbuj krócej."
@@ -6081,10 +6329,8 @@ public extension AppText {
         case .fr: "C’est trop long pour un seul message. Essayez plus court."
         }
     }
-    /// native.cloudOnboardingChat.problem.tooMany: This chat has taken all the messages it can.
-    /// - Note: Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent h
-    var native_cloudOnboardingChat_problem_tooMany: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_problem_tooMany: String {
+        switch self {
         case .en: "This chat has taken all the messages it can."
         case .ru: "В этом чате исчерпан лимит сообщений."
         case .pl: "Ten czat przyjął już maksymalną liczbę wiadomości."
@@ -6100,10 +6346,8 @@ public extension AppText {
         case .fr: "Cette discussion a atteint le nombre maximal de messages."
         }
     }
-    /// native.cloudOnboardingChat.problem.notCompletable: The chat isn’t finished yet.
-    /// - Note: Under an answer that hasn't reached the server after a few tries. The phone couldn't sign in to the server a setup step is done on; it keeps trying. The agent h
-    var native_cloudOnboardingChat_problem_notCompletable: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboardingChat_problem_notCompletable: String {
+        switch self {
         case .en: "The chat isn’t finished yet."
         case .ru: "Чат ещё не завершён."
         case .pl: "Czat nie jest jeszcze zakończony."
@@ -6119,10 +6363,8 @@ public extension AppText {
         case .fr: "La discussion n’est pas encore terminée."
         }
     }
-    /// native.cloudOnboarding.skip: Skip for now
-    /// - Note: Desktop's words for each step (happy-desktop CloudOnboardingScreen.tsx and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose a
-    var native_cloudOnboarding_skip: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_skip: String {
+        switch self {
         case .en: "Skip for now"
         case .ru: "Пропустить пока"
         case .pl: "Pomiń na razie"
@@ -6138,10 +6380,8 @@ public extension AppText {
         case .fr: "Passer pour l’instant"
         }
     }
-    /// native.cloudOnboarding.skipAction: Skip
-    /// - Note: and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose app is already here. Connect your AI's action while nothing is connected
-    var native_cloudOnboarding_skipAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_skipAction: String {
+        switch self {
         case .en: "Skip"
         case .ru: "Пропустить"
         case .pl: "Pomiń"
@@ -6157,10 +6397,8 @@ public extension AppText {
         case .fr: "Passer"
         }
     }
-    /// native.cloudOnboarding.setUpLater: Set up later
-    /// - Note: and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose app is already here. Connect your AI's action while nothing is connected
-    var native_cloudOnboarding_setUpLater: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_setUpLater: String {
+        switch self {
         case .en: "Set up later"
         case .ru: "Настроить позже"
         case .pl: "Skonfiguruj później"
@@ -6176,10 +6414,8 @@ public extension AppText {
         case .fr: "Configurer plus tard"
         }
     }
-    /// native.cloudOnboarding.continueAction: Continue
-    /// - Note: and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose app is already here. Connect your AI's action while nothing is connected
-    var native_cloudOnboarding_continueAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_continueAction: String {
+        switch self {
         case .en: "Continue"
         case .ru: "Продолжить"
         case .pl: "Kontynuuj"
@@ -6195,10 +6431,8 @@ public extension AppText {
         case .fr: "Continuer"
         }
     }
-    /// native.cloudOnboarding.checkAgain: Check Again
-    /// - Note: and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose app is already here. Connect your AI's action while nothing is connected
-    var native_cloudOnboarding_checkAgain: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_checkAgain: String {
+        switch self {
         case .en: "Check Again"
         case .ru: "Проверить снова"
         case .pl: "Sprawdź ponownie"
@@ -6214,10 +6448,8 @@ public extension AppText {
         case .fr: "Vérifier à nouveau"
         }
     }
-    /// native.cloudOnboarding.couldntSkip: Couldn’t skip this step. Try again.
-    /// - Note: and AppCloudOnboarding.tsx), but for the phone's own step, Turn on notifications, whose app is already here. Connect your AI's action while nothing is connected
-    var native_cloudOnboarding_couldntSkip: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_couldntSkip: String {
+        switch self {
         case .en: "Couldn’t skip this step. Try again."
         case .ru: "Не удалось пропустить этот шаг. Повторите попытку."
         case .pl: "Nie udało się pominąć tego kroku. Spróbuj ponownie."
@@ -6233,10 +6465,8 @@ public extension AppText {
         case .fr: "Impossible de passer cette étape. Réessayez."
         }
     }
-    /// native.cloudOnboarding.yourServer: your server
-    /// - Note: notifications, whose app is already here. Connect your AI's action while nothing is connected. The server, where its name isn't known yet.
-    var native_cloudOnboarding_yourServer: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_yourServer: String {
+        switch self {
         case .en: "your server"
         case .ru: "ваш сервер"
         case .pl: "Twój serwer"
@@ -6252,10 +6482,8 @@ public extension AppText {
         case .fr: "votre serveur"
         }
     }
-    /// native.cloudOnboarding.chiefOfStaff: Chief of Staff
-    /// - Note: Connect your AI's action while nothing is connected. The server, where its name isn't known yet. Each person's own Chief of Staff, where its row isn't read yet.
-    var native_cloudOnboarding_chiefOfStaff: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefOfStaff: String {
+        switch self {
         case .en: "Chief of Staff"
         case .ru: "Chief of Staff"
         case .pl: "Chief of Staff"
@@ -6271,10 +6499,8 @@ public extension AppText {
         case .fr: "Chief of Staff"
         }
     }
-    /// native.cloudOnboarding.changeLater: You can always change this later.
-    /// - Note: Each person's own Chief of Staff, where its row isn't read yet. Said on the steps that name the server and the person: nothing chosen there is final.
-    var native_cloudOnboarding_changeLater: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_changeLater: String {
+        switch self {
         case .en: "You can always change this later."
         case .ru: "Это всегда можно изменить позже."
         case .pl: "Zawsze możesz to później zmienić."
@@ -6290,10 +6516,8 @@ public extension AppText {
         case .fr: "Vous pourrez toujours modifier cela plus tard."
         }
     }
-    /// native.cloudOnboarding.inferenceTitle: Connect your AI
-    /// - Note: Said on the steps that name the server and the person: nothing chosen there is final. The server's name is drawn bold; `changeLater` follows in the same paragra
-    var native_cloudOnboarding_inferenceTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_inferenceTitle: String {
+        switch self {
         case .en: "Connect your AI"
         case .ru: "Подключите свой ИИ"
         case .pl: "Połącz swoją AI"
@@ -6309,10 +6533,8 @@ public extension AppText {
         case .fr: "Connectez votre IA"
         }
     }
-    /// native.cloudOnboarding.inferenceBody: Use a plan you already pay for, or an API key.
-    /// - Note: Said on the steps that name the server and the person: nothing chosen there is final. The server's name is drawn bold; `changeLater` follows in the same paragra
-    var native_cloudOnboarding_inferenceBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_inferenceBody: String {
+        switch self {
         case .en: "Use a plan you already pay for, or an API key."
         case .ru: "Используйте уже оплаченный тариф или API-ключ."
         case .pl: "Użyj planu, za który już płacisz, lub klucza API."
@@ -6328,10 +6550,8 @@ public extension AppText {
         case .fr: "Utilisez un abonnement que vous payez déjà, ou une clé d’API."
         }
     }
-    /// native.cloudOnboarding.connectProvider: Connect a Provider
-    /// - Note: Said on the steps that name the server and the person: nothing chosen there is final. The server's name is drawn bold; `changeLater` follows in the same paragra
-    var native_cloudOnboarding_connectProvider: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_connectProvider: String {
+        switch self {
         case .en: "Connect a Provider"
         case .ru: "Подключить провайдера"
         case .pl: "Połącz dostawcę"
@@ -6347,10 +6567,8 @@ public extension AppText {
         case .fr: "Connecter un fournisseur"
         }
     }
-    /// native.cloudOnboarding.provider.name.xai: xAI
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_name_xai: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_name_xai: String {
+        switch self {
         case .en: "xAI"
         case .ru: "xAI"
         case .pl: "xAI"
@@ -6366,10 +6584,8 @@ public extension AppText {
         case .fr: "xAI"
         }
     }
-    /// native.cloudOnboarding.provider.name.bedrock: Amazon Bedrock
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_name_bedrock: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_name_bedrock: String {
+        switch self {
         case .en: "Amazon Bedrock"
         case .ru: "Amazon Bedrock"
         case .pl: "Amazon Bedrock"
@@ -6385,10 +6601,8 @@ public extension AppText {
         case .fr: "Amazon Bedrock"
         }
     }
-    /// native.cloudOnboarding.provider.name.custom: Custom endpoint
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_name_custom: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_name_custom: String {
+        switch self {
         case .en: "Custom endpoint"
         case .ru: "Своя конечная точка"
         case .pl: "Własny punkt końcowy"
@@ -6404,10 +6618,8 @@ public extension AppText {
         case .fr: "Point de terminaison personnalisé"
         }
     }
-    /// native.cloudOnboarding.provider.offer.chatGPT: Your ChatGPT plan, or an OpenAI API key
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_offer_chatGPT: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_offer_chatGPT: String {
+        switch self {
         case .en: "Your ChatGPT plan, or an OpenAI API key"
         case .ru: "Ваш тариф ChatGPT или API-ключ OpenAI"
         case .pl: "Twój plan ChatGPT lub klucz API OpenAI"
@@ -6423,10 +6635,8 @@ public extension AppText {
         case .fr: "Votre abonnement ChatGPT, ou une clé d’API OpenAI"
         }
     }
-    /// native.cloudOnboarding.provider.offer.claude: Your Claude plan, or an Anthropic API key
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_offer_claude: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_offer_claude: String {
+        switch self {
         case .en: "Your Claude plan, or an Anthropic API key"
         case .ru: "Ваш тариф Claude или API-ключ Anthropic"
         case .pl: "Twój plan Claude lub klucz API Anthropic"
@@ -6442,10 +6652,8 @@ public extension AppText {
         case .fr: "Votre abonnement Claude, ou une clé d’API Anthropic"
         }
     }
-    /// native.cloudOnboarding.provider.offer.xai: An xAI API key, for Grok
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_offer_xai: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_offer_xai: String {
+        switch self {
         case .en: "An xAI API key, for Grok"
         case .ru: "API-ключ xAI для Grok"
         case .pl: "Klucz API xAI dla Grok"
@@ -6461,10 +6669,8 @@ public extension AppText {
         case .fr: "Une clé d’API xAI, pour Grok"
         }
     }
-    /// native.cloudOnboarding.provider.offer.bedrock: AWS keys, billed to your AWS account
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_offer_bedrock: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_offer_bedrock: String {
+        switch self {
         case .en: "AWS keys, billed to your AWS account"
         case .ru: "Ключи AWS, счёт выставляется на вашу учётную запись AWS"
         case .pl: "Klucze AWS, rozliczane na Twoje konto AWS"
@@ -6480,10 +6686,8 @@ public extension AppText {
         case .fr: "Clés AWS, facturées sur votre compte AWS"
         }
     }
-    /// native.cloudOnboarding.provider.offer.custom: Any server that speaks OpenAI’s API
-    /// - Note: The AI step's rows and each provider's sheet, in desktop's words (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
-    var native_cloudOnboarding_provider_offer_custom: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_offer_custom: String {
+        switch self {
         case .en: "Any server that speaks OpenAI’s API"
         case .ru: "Любой сервер с API, совместимым с OpenAI"
         case .pl: "Dowolny serwer obsługujący API OpenAI"
@@ -6499,9 +6703,8 @@ public extension AppText {
         case .fr: "Tout serveur compatible avec l’API d’OpenAI"
         }
     }
-    /// native.cloudOnboarding.provider.addAnother: Add another
-    var native_cloudOnboarding_provider_addAnother: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_addAnother: String {
+        switch self {
         case .en: "Add another"
         case .ru: "Добавить ещё"
         case .pl: "Dodaj kolejne"
@@ -6517,9 +6720,8 @@ public extension AppText {
         case .fr: "Ajouter un autre"
         }
     }
-    /// native.cloudOnboarding.provider.close: Close
-    var native_cloudOnboarding_provider_close: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -6535,9 +6737,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.cloudOnboarding.provider.done: Done
-    var native_cloudOnboarding_provider_done: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -6553,9 +6754,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.cloudOnboarding.provider.connectWith: Connect with
-    var native_cloudOnboarding_provider_connectWith: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_connectWith: String {
+        switch self {
         case .en: "Connect with"
         case .ru: "Подключить через"
         case .pl: "Połącz przez"
@@ -6571,10 +6771,8 @@ public extension AppText {
         case .fr: "Se connecter avec"
         }
     }
-    /// native.cloudOnboarding.provider.keyVendor.xai: xAI
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_keyVendor_xai: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyVendor_xai: String {
+        switch self {
         case .en: "xAI"
         case .ru: "xAI"
         case .pl: "xAI"
@@ -6590,10 +6788,8 @@ public extension AppText {
         case .fr: "xAI"
         }
     }
-    /// native.cloudOnboarding.provider.keyVendor.custom: your server
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_keyVendor_custom: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyVendor_custom: String {
+        switch self {
         case .en: "your server"
         case .ru: "ваш сервер"
         case .pl: "Twój serwer"
@@ -6609,10 +6805,8 @@ public extension AppText {
         case .fr: "votre serveur"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel: ChatGPT plan
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel: String {
+        switch self {
         case .en: "ChatGPT plan"
         case .ru: "Тариф ChatGPT"
         case .pl: "Plan ChatGPT"
@@ -6628,10 +6822,8 @@ public extension AppText {
         case .fr: "Abonnement ChatGPT"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel_3: Setup token
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel_3: String {
+        switch self {
         case .en: "Setup token"
         case .ru: "Токен настройки"
         case .pl: "Token konfiguracji"
@@ -6647,10 +6839,8 @@ public extension AppText {
         case .fr: "Jeton de configuration"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel_4: AWS keys
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel_4: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel_4: String {
+        switch self {
         case .en: "AWS keys"
         case .ru: "Ключи AWS"
         case .pl: "Klucze AWS"
@@ -6666,10 +6856,8 @@ public extension AppText {
         case .fr: "Clés AWS"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel_5: OpenAI API key
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel_5: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel_5: String {
+        switch self {
         case .en: "OpenAI API key"
         case .ru: "API-ключ OpenAI"
         case .pl: "Klucz API OpenAI"
@@ -6685,10 +6873,8 @@ public extension AppText {
         case .fr: "Clé d’API OpenAI"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel_6: Anthropic API key
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel_6: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel_6: String {
+        switch self {
         case .en: "Anthropic API key"
         case .ru: "API-ключ Anthropic"
         case .pl: "Klucz API Anthropic"
@@ -6704,10 +6890,8 @@ public extension AppText {
         case .fr: "Clé d’API Anthropic"
         }
     }
-    /// native.cloudOnboarding.provider.wayLabel_7: xAI API key
-    /// - Note: Who bills a key, and where to make one.
-    var native_cloudOnboarding_provider_wayLabel_7: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayLabel_7: String {
+        switch self {
         case .en: "xAI API key"
         case .ru: "API-ключ xAI"
         case .pl: "Klucz API xAI"
@@ -6723,9 +6907,8 @@ public extension AppText {
         case .fr: "Clé d’API xAI"
         }
     }
-    /// native.cloudOnboarding.provider.wayNote.token: Uses your Claude plan, through a token made by Claude Code.
-    var native_cloudOnboarding_provider_wayNote_token: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_wayNote_token: String {
+        switch self {
         case .en: "Uses your Claude plan, through a token made by Claude Code."
         case .ru: "Используется ваш тариф Claude через токен, созданный в Claude Code."
         case .pl: "Korzysta z Twojego planu Claude przez token utworzony przez Claude Code."
@@ -6741,9 +6924,8 @@ public extension AppText {
         case .fr: "Utilise votre abonnement Claude, via un jeton créé par Claude Code."
         }
     }
-    /// native.cloudOnboarding.provider.keyPlaceholder.chatGPT: sk-…
-    var native_cloudOnboarding_provider_keyPlaceholder_chatGPT: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyPlaceholder_chatGPT: String {
+        switch self {
         case .en: "sk-…"
         case .ru: "sk-…"
         case .pl: "sk-…"
@@ -6759,9 +6941,8 @@ public extension AppText {
         case .fr: "sk-…"
         }
     }
-    /// native.cloudOnboarding.provider.keyPlaceholder.claude: sk-ant-…
-    var native_cloudOnboarding_provider_keyPlaceholder_claude: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyPlaceholder_claude: String {
+        switch self {
         case .en: "sk-ant-…"
         case .ru: "sk-ant-…"
         case .pl: "sk-ant-…"
@@ -6777,9 +6958,8 @@ public extension AppText {
         case .fr: "sk-ant-…"
         }
     }
-    /// native.cloudOnboarding.provider.keyPlaceholder.xai: xai-…
-    var native_cloudOnboarding_provider_keyPlaceholder_xai: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyPlaceholder_xai: String {
+        switch self {
         case .en: "xai-…"
         case .ru: "xai-…"
         case .pl: "xai-…"
@@ -6795,9 +6975,8 @@ public extension AppText {
         case .fr: "xai-…"
         }
     }
-    /// native.cloudOnboarding.provider.keyPlaceholder.bedrock: ABSK…
-    var native_cloudOnboarding_provider_keyPlaceholder_bedrock: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_keyPlaceholder_bedrock: String {
+        switch self {
         case .en: "ABSK…"
         case .ru: "ABSK…"
         case .pl: "ABSK…"
@@ -6813,9 +6992,8 @@ public extension AppText {
         case .fr: "ABSK…"
         }
     }
-    /// native.cloudOnboarding.provider.copy: Copy
-    var native_cloudOnboarding_provider_copy: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_copy: String {
+        switch self {
         case .en: "Copy"
         case .ru: "Скопировать"
         case .pl: "Kopiuj"
@@ -6831,9 +7009,8 @@ public extension AppText {
         case .fr: "Copier"
         }
     }
-    /// native.cloudOnboarding.provider.runCommand: Run this where Claude Code is signed in
-    var native_cloudOnboarding_provider_runCommand: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_runCommand: String {
+        switch self {
         case .en: "Run this where Claude Code is signed in"
         case .ru: "Выполните это там, где выполнен вход в Claude Code"
         case .pl: "Uruchom tam, gdzie zalogowano Claude Code"
@@ -6849,9 +7026,8 @@ public extension AppText {
         case .fr: "Exécutez ceci là où Claude Code est connecté"
         }
     }
-    /// native.cloudOnboarding.provider.command: claude setup-token
-    var native_cloudOnboarding_provider_command: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_command: String {
+        switch self {
         case .en: "claude setup-token"
         case .ru: "claude setup-token"
         case .pl: "claude setup-token"
@@ -6867,9 +7043,8 @@ public extension AppText {
         case .fr: "claude setup-token"
         }
     }
-    /// native.cloudOnboarding.provider.pasteToken: Paste the token it prints
-    var native_cloudOnboarding_provider_pasteToken: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_pasteToken: String {
+        switch self {
         case .en: "Paste the token it prints"
         case .ru: "Вставьте выведенный токен"
         case .pl: "Wklej wypisany token"
@@ -6885,9 +7060,8 @@ public extension AppText {
         case .fr: "Collez le jeton affiché"
         }
     }
-    /// native.cloudOnboarding.provider.tokenPlaceholder: sk-ant-oat01-…
-    var native_cloudOnboarding_provider_tokenPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_tokenPlaceholder: String {
+        switch self {
         case .en: "sk-ant-oat01-…"
         case .ru: "sk-ant-oat01-…"
         case .pl: "sk-ant-oat01-…"
@@ -6903,9 +7077,8 @@ public extension AppText {
         case .fr: "sk-ant-oat01-…"
         }
     }
-    /// native.cloudOnboarding.provider.tokenHint: It starts with sk-ant-oat01.
-    var native_cloudOnboarding_provider_tokenHint: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_tokenHint: String {
+        switch self {
         case .en: "It starts with sk-ant-oat01."
         case .ru: "Он начинается с sk-ant-oat01."
         case .pl: "Zaczyna się od sk-ant-oat01."
@@ -6921,9 +7094,8 @@ public extension AppText {
         case .fr: "Il commence par sk-ant-oat01."
         }
     }
-    /// native.cloudOnboarding.provider.connect: Connect
-    var native_cloudOnboarding_provider_connect: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_connect: String {
+        switch self {
         case .en: "Connect"
         case .ru: "Подключить"
         case .pl: "Połącz"
@@ -6939,9 +7111,8 @@ public extension AppText {
         case .fr: "Connecter"
         }
     }
-    /// native.cloudOnboarding.provider.noKey: No key yet?
-    var native_cloudOnboarding_provider_noKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_noKey: String {
+        switch self {
         case .en: "No key yet?"
         case .ru: "Нет ключа?"
         case .pl: "Nie masz jeszcze klucza?"
@@ -6957,9 +7128,8 @@ public extension AppText {
         case .fr: "Pas encore de clé ?"
         }
     }
-    /// native.cloudOnboarding.provider.addKey: Add key
-    var native_cloudOnboarding_provider_addKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_addKey: String {
+        switch self {
         case .en: "Add key"
         case .ru: "Добавить ключ"
         case .pl: "Dodaj klucz"
@@ -6975,9 +7145,8 @@ public extension AppText {
         case .fr: "Ajouter la clé"
         }
     }
-    /// native.cloudOnboarding.provider.signWith: Sign with
-    var native_cloudOnboarding_provider_signWith: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_signWith: String {
+        switch self {
         case .en: "Sign with"
         case .ru: "Подписывать через"
         case .pl: "Podpisz za pomocą"
@@ -6993,9 +7162,8 @@ public extension AppText {
         case .fr: "Signer avec"
         }
     }
-    /// native.cloudOnboarding.provider.bedrockKey: Bedrock API key
-    var native_cloudOnboarding_provider_bedrockKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_bedrockKey: String {
+        switch self {
         case .en: "Bedrock API key"
         case .ru: "API-ключ Bedrock"
         case .pl: "Klucz API Bedrock"
@@ -7011,9 +7179,8 @@ public extension AppText {
         case .fr: "Clé d’API Bedrock"
         }
     }
-    /// native.cloudOnboarding.provider.awsKeys: AWS access keys
-    var native_cloudOnboarding_provider_awsKeys: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_awsKeys: String {
+        switch self {
         case .en: "AWS access keys"
         case .ru: "Ключи доступа AWS"
         case .pl: "Klucze dostępu AWS"
@@ -7029,9 +7196,8 @@ public extension AppText {
         case .fr: "Clés d’accès AWS"
         }
     }
-    /// native.cloudOnboarding.provider.region: Region
-    var native_cloudOnboarding_provider_region: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_region: String {
+        switch self {
         case .en: "Region"
         case .ru: "Регион"
         case .pl: "Region"
@@ -7047,9 +7213,8 @@ public extension AppText {
         case .fr: "Région"
         }
     }
-    /// native.cloudOnboarding.provider.regionHint: Every team Bedrock key routes to the region beside it.
-    var native_cloudOnboarding_provider_regionHint: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_regionHint: String {
+        switch self {
         case .en: "Every team Bedrock key routes to the region beside it."
         case .ru: "Каждый командный ключ Bedrock направляется в регион рядом с ним."
         case .pl: "Każdy zespołowy klucz Bedrock kieruje do regionu obok."
@@ -7065,9 +7230,8 @@ public extension AppText {
         case .fr: "Chaque clé Bedrock de l’équipe est acheminée vers la région indiquée à côté."
         }
     }
-    /// native.cloudOnboarding.provider.accessKeyId: Access key ID
-    var native_cloudOnboarding_provider_accessKeyId: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_accessKeyId: String {
+        switch self {
         case .en: "Access key ID"
         case .ru: "ID ключа доступа"
         case .pl: "ID klucza dostępu"
@@ -7083,9 +7247,8 @@ public extension AppText {
         case .fr: "ID de clé d’accès"
         }
     }
-    /// native.cloudOnboarding.provider.accessKeyPlaceholder: AKIA…
-    var native_cloudOnboarding_provider_accessKeyPlaceholder: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_accessKeyPlaceholder: String {
+        switch self {
         case .en: "AKIA…"
         case .ru: "AKIA…"
         case .pl: "AKIA…"
@@ -7101,9 +7264,8 @@ public extension AppText {
         case .fr: "AKIA…"
         }
     }
-    /// native.cloudOnboarding.provider.secretAccessKey: Secret access key
-    var native_cloudOnboarding_provider_secretAccessKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_secretAccessKey: String {
+        switch self {
         case .en: "Secret access key"
         case .ru: "Секретный ключ доступа"
         case .pl: "Tajny klucz dostępu"
@@ -7119,9 +7281,8 @@ public extension AppText {
         case .fr: "Clé d’accès secrète"
         }
     }
-    /// native.cloudOnboarding.provider.awsHint: These keys call Bedrock in the region above.
-    var native_cloudOnboarding_provider_awsHint: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_awsHint: String {
+        switch self {
         case .en: "These keys call Bedrock in the region above."
         case .ru: "Эти ключи обращаются к Bedrock в регионе выше."
         case .pl: "Te klucze wywołują Bedrock w regionie powyżej."
@@ -7137,9 +7298,8 @@ public extension AppText {
         case .fr: "Ces clés appellent Bedrock dans la région ci-dessus."
         }
     }
-    /// native.cloudOnboarding.provider.addKeys: Add keys
-    var native_cloudOnboarding_provider_addKeys: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_addKeys: String {
+        switch self {
         case .en: "Add keys"
         case .ru: "Добавить ключи"
         case .pl: "Dodaj klucze"
@@ -7155,9 +7315,8 @@ public extension AppText {
         case .fr: "Ajouter les clés"
         }
     }
-    /// native.cloudOnboarding.provider.addEndpoint: Add endpoint
-    var native_cloudOnboarding_provider_addEndpoint: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_addEndpoint: String {
+        switch self {
         case .en: "Add endpoint"
         case .ru: "Добавить конечную точку"
         case .pl: "Dodaj punkt końcowy"
@@ -7173,9 +7332,8 @@ public extension AppText {
         case .fr: "Ajouter le point de terminaison"
         }
     }
-    /// native.cloudOnboarding.provider.connectedDetail_2: Only you can use it.
-    var native_cloudOnboarding_provider_connectedDetail_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_provider_connectedDetail_2: String {
+        switch self {
         case .en: "Only you can use it."
         case .ru: "Это доступно только вам."
         case .pl: "Tylko Ty możesz z tego korzystać."
@@ -7191,9 +7349,8 @@ public extension AppText {
         case .fr: "Personne d’autre que vous ne peut l’utiliser."
         }
     }
-    /// native.cloudOnboarding.pluginsTitle: Connect your tools
-    var native_cloudOnboarding_pluginsTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_pluginsTitle: String {
+        switch self {
         case .en: "Connect your tools"
         case .ru: "Подключите свои инструменты"
         case .pl: "Połącz swoje narzędzia"
@@ -7209,10 +7366,8 @@ public extension AppText {
         case .fr: "Connectez vos outils"
         }
     }
-    /// native.cloudOnboarding.connect: Connect
-    /// - Note: GitHub's card: its button, the button's spoken name, and what agents can do once it is connected (desktop's three points, CloudOnboardingTools.tsx).
-    var native_cloudOnboarding_connect: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_connect: String {
+        switch self {
         case .en: "Connect"
         case .ru: "Подключить"
         case .pl: "Połącz"
@@ -7228,10 +7383,8 @@ public extension AppText {
         case .fr: "Connecter"
         }
     }
-    /// native.cloudOnboarding.githubPitch: Let your agents ship
-    /// - Note: agents can do once it is connected (desktop's three points, CloudOnboardingTools.tsx). Under GitHub's name on its card: why.
-    var native_cloudOnboarding_githubPitch: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_githubPitch: String {
+        switch self {
         case .en: "Let your agents ship"
         case .ru: "Пусть ваши агенты доставляют код"
         case .pl: "Pozwól agentom wdrażać"
@@ -7247,10 +7400,8 @@ public extension AppText {
         case .fr: "Laissez vos agents livrer"
         }
     }
-    /// native.cloudOnboarding.githubPoints: Read and push code
-    /// - Note: agents can do once it is connected (desktop's three points, CloudOnboardingTools.tsx). Under GitHub's name on its card: why.
-    var native_cloudOnboarding_githubPoints: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_githubPoints: String {
+        switch self {
         case .en: "Read and push code"
         case .ru: "Читать и отправлять код"
         case .pl: "Odczyt i wypychanie kodu"
@@ -7266,10 +7417,8 @@ public extension AppText {
         case .fr: "Lire et pousser du code"
         }
     }
-    /// native.cloudOnboarding.githubPoints_2: Open and merge pull requests
-    /// - Note: agents can do once it is connected (desktop's three points, CloudOnboardingTools.tsx). Under GitHub's name on its card: why.
-    var native_cloudOnboarding_githubPoints_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_githubPoints_2: String {
+        switch self {
         case .en: "Open and merge pull requests"
         case .ru: "Открывать и сливать pull request’ы"
         case .pl: "Otwieranie i scalanie pull requestów"
@@ -7285,10 +7434,8 @@ public extension AppText {
         case .fr: "Ouvrir et fusionner des pull requests"
         }
     }
-    /// native.cloudOnboarding.githubPoints_3: Follow CI and re-run checks
-    /// - Note: agents can do once it is connected (desktop's three points, CloudOnboardingTools.tsx). Under GitHub's name on its card: why.
-    var native_cloudOnboarding_githubPoints_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_githubPoints_3: String {
+        switch self {
         case .en: "Follow CI and re-run checks"
         case .ru: "Следить за CI и перезапускать проверки"
         case .pl: "Śledzenie CI i ponawianie sprawdzeń"
@@ -7304,10 +7451,8 @@ public extension AppText {
         case .fr: "Suivre la CI et relancer les vérifications"
         }
     }
-    /// native.cloudOnboarding.toolPitch.ship: Manage your deployments
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolPitch_ship: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolPitch_ship: String {
+        switch self {
         case .en: "Manage your\ndeployments"
         case .ru: "Управляйте\nразвёртываниями"
         case .pl: "Zarządzaj swoimi\nwdrożeniami"
@@ -7323,10 +7468,8 @@ public extension AppText {
         case .fr: "Gérez vos\ndéploiements"
         }
     }
-    /// native.cloudOnboarding.toolPitch.apps: Send apps for review and view analytics
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolPitch_apps: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolPitch_apps: String {
+        switch self {
         case .en: "Send apps for review\nand view analytics"
         case .ru: "Отправляйте приложения на проверку\nи смотрите аналитику"
         case .pl: "Wysyłaj aplikacje do recenzji\ni przeglądaj analitykę"
@@ -7342,10 +7485,8 @@ public extension AppText {
         case .fr: "Envoyez des apps en validation\net consultez les statistiques"
         }
     }
-    /// native.cloudOnboarding.toolPitch.more_2: And more with our library of plugins
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolPitch_more_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolPitch_more_2: String {
+        switch self {
         case .en: "And more with our\nlibrary of plugins"
         case .ru: "И не только: в нашей\nбиблиотеке плагинов"
         case .pl: "A to jeszcze nie wszystko: nasza\nbiblioteka wtyczek"
@@ -7361,10 +7502,8 @@ public extension AppText {
         case .fr: "Et bien plus avec notre\nbibliothèque de plug-ins"
         }
     }
-    /// native.cloudOnboarding.toolNote.ship: Deploy, roll back and monitor from anywhere
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolNote_ship: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolNote_ship: String {
+        switch self {
         case .en: "Deploy, roll back and monitor from anywhere"
         case .ru: "Разворачивайте, откатывайте и отслеживайте откуда угодно"
         case .pl: "Wdrażaj, wycofuj i monitoruj z dowolnego miejsca"
@@ -7380,10 +7519,8 @@ public extension AppText {
         case .fr: "Déployez, revenez en arrière et surveillez depuis n’importe où"
         }
     }
-    /// native.cloudOnboarding.toolNote.apps: Ship builds, answer reviews and track revenue
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolNote_apps: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolNote_apps: String {
+        switch self {
         case .en: "Ship builds, answer reviews and track revenue"
         case .ru: "Выпускайте сборки, отвечайте на отзывы и следите за выручкой"
         case .pl: "Wysyłaj buildy, odpowiadaj na recenzje i śledź przychody"
@@ -7399,10 +7536,8 @@ public extension AppText {
         case .fr: "Publiez des builds, répondez aux avis et suivez les revenus"
         }
     }
-    /// native.cloudOnboarding.toolNote.more: You can also create your own with just a prompt
-    /// - Note: lines (the words say where the line turns), and a line under it. `library`: how many plugins the last card counts, nil where it names no number.
-    var native_cloudOnboarding_toolNote_more: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_toolNote_more: String {
+        switch self {
         case .en: "You can also create your own with just a prompt"
         case .ru: "Можно также создать свой — достаточно запроса"
         case .pl: "Możesz też utworzyć własne samym promptem"
@@ -7418,9 +7553,8 @@ public extension AppText {
         case .fr: "Vous pouvez aussi créer les vôtres avec un simple prompt"
         }
     }
-    /// native.cloudOnboarding.setUp: Set Up
-    var native_cloudOnboarding_setUp: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_setUp: String {
+        switch self {
         case .en: "Set Up"
         case .ru: "Настроить"
         case .pl: "Skonfiguruj"
@@ -7436,9 +7570,8 @@ public extension AppText {
         case .fr: "Configurer"
         }
     }
-    /// native.cloudOnboarding.connected: Connected
-    var native_cloudOnboarding_connected: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_connected: String {
+        switch self {
         case .en: "Connected"
         case .ru: "Подключено"
         case .pl: "Połączono"
@@ -7454,9 +7587,8 @@ public extension AppText {
         case .fr: "Connecté"
         }
     }
-    /// native.cloudOnboarding.neededPlugin: Required
-    var native_cloudOnboarding_neededPlugin: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_neededPlugin: String {
+        switch self {
         case .en: "Required"
         case .ru: "Обязательное поле"
         case .pl: "Wymagane"
@@ -7472,9 +7604,8 @@ public extension AppText {
         case .fr: "Requis"
         }
     }
-    /// native.cloudOnboarding.pluginsFailed: Couldn’t read the plugins.
-    var native_cloudOnboarding_pluginsFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_pluginsFailed: String {
+        switch self {
         case .en: "Couldn’t read the plugins."
         case .ru: "Не удалось загрузить плагины."
         case .pl: "Nie udało się odczytać wtyczek."
@@ -7490,9 +7621,8 @@ public extension AppText {
         case .fr: "Impossible de lire les plug-ins."
         }
     }
-    /// native.cloudOnboarding.tryAgain: Try Again
-    var native_cloudOnboarding_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_tryAgain: String {
+        switch self {
         case .en: "Try Again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -7508,9 +7638,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.cloudOnboarding.teammatesTitle: Invite your team
-    var native_cloudOnboarding_teammatesTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_teammatesTitle: String {
+        switch self {
         case .en: "Invite your team"
         case .ru: "Пригласите свою команду"
         case .pl: "Zaproś swój zespół"
@@ -7526,9 +7655,8 @@ public extension AppText {
         case .fr: "Invitez votre équipe"
         }
     }
-    /// native.cloudOnboarding.emailLabel: Email address
-    var native_cloudOnboarding_emailLabel: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_emailLabel: String {
+        switch self {
         case .en: "Email address"
         case .ru: "Адрес электронной почты"
         case .pl: "Adres e-mail"
@@ -7544,9 +7672,8 @@ public extension AppText {
         case .fr: "Adresse e-mail"
         }
     }
-    /// native.cloudOnboarding.sendInvite: Invite
-    var native_cloudOnboarding_sendInvite: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_sendInvite: String {
+        switch self {
         case .en: "Invite"
         case .ru: "Пригласить"
         case .pl: "Zaproś"
@@ -7562,9 +7689,8 @@ public extension AppText {
         case .fr: "Inviter"
         }
     }
-    /// native.cloudOnboarding.sent: Invited
-    var native_cloudOnboarding_sent: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_sent: String {
+        switch self {
         case .en: "Invited"
         case .ru: "Приглашение отправлено"
         case .pl: "Zaproszono"
@@ -7580,9 +7706,8 @@ public extension AppText {
         case .fr: "Invitation envoyée"
         }
     }
-    /// native.cloudOnboarding.emailFailed: Not sent
-    var native_cloudOnboarding_emailFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_emailFailed: String {
+        switch self {
         case .en: "Not sent"
         case .ru: "Не отправлено"
         case .pl: "Nie wysłano"
@@ -7598,9 +7723,8 @@ public extension AppText {
         case .fr: "Non envoyée"
         }
     }
-    /// native.cloudOnboarding.shareLink: Share
-    var native_cloudOnboarding_shareLink: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_shareLink: String {
+        switch self {
         case .en: "Share"
         case .ru: "Поделиться"
         case .pl: "Udostępnij"
@@ -7616,9 +7740,8 @@ public extension AppText {
         case .fr: "Partager"
         }
     }
-    /// native.cloudOnboarding.inviteLink: Invite link
-    var native_cloudOnboarding_inviteLink: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_inviteLink: String {
+        switch self {
         case .en: "Invite link"
         case .ru: "Ссылка-приглашение"
         case .pl: "Link z zaproszeniem"
@@ -7634,9 +7757,8 @@ public extension AppText {
         case .fr: "Lien d’invitation"
         }
     }
-    /// native.cloudOnboarding.inviteLinkNote: Anyone with the link can join.
-    var native_cloudOnboarding_inviteLinkNote: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_inviteLinkNote: String {
+        switch self {
         case .en: "Anyone with the link can join."
         case .ru: "Присоединиться может любой, у кого есть ссылка."
         case .pl: "Każdy, kto ma link, może dołączyć."
@@ -7652,9 +7774,8 @@ public extension AppText {
         case .fr: "Toute personne disposant du lien peut rejoindre le serveur."
         }
     }
-    /// native.cloudOnboarding.shareInviteLink: Share Invite Link
-    var native_cloudOnboarding_shareInviteLink: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_shareInviteLink: String {
+        switch self {
         case .en: "Share Invite Link"
         case .ru: "Поделиться ссылкой-приглашением"
         case .pl: "Udostępnij link z zaproszeniem"
@@ -7670,9 +7791,8 @@ public extension AppText {
         case .fr: "Partager le lien d’invitation"
         }
     }
-    /// native.cloudOnboarding.noEmail: This server can’t send email yet. Share an invite link instead.
-    var native_cloudOnboarding_noEmail: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_noEmail: String {
+        switch self {
         case .en: "This server can’t send email yet. Share an invite link instead."
         case .ru: "Этот сервер пока не может отправлять почту. Поделитесь ссылкой-приглашением."
         case .pl: "Ten serwer nie może jeszcze wysyłać e-maili. Udostępnij zamiast tego link z zaproszeniem."
@@ -7688,9 +7808,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas encore envoyer d’e-mails. Partagez plutôt un lien d’invitation."
         }
     }
-    /// native.cloudOnboarding.invitesOnWeb: This server takes invites in Happy on your computer or on the web.
-    var native_cloudOnboarding_invitesOnWeb: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_invitesOnWeb: String {
+        switch self {
         case .en: "This server takes invites in Happy on your computer or on the web."
         case .ru: "Приглашения на этом сервере принимаются в Happy на компьютере или в вебе."
         case .pl: "Ten serwer przyjmuje zaproszenia w Happy na komputerze lub w internecie."
@@ -7706,9 +7825,8 @@ public extension AppText {
         case .fr: "Ce serveur accepte les invitations dans Happy sur votre ordinateur ou sur le web."
         }
     }
-    /// native.cloudOnboarding.inviteFailed: Couldn’t send the invite. Try again.
-    var native_cloudOnboarding_inviteFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_inviteFailed: String {
+        switch self {
         case .en: "Couldn’t send the invite. Try again."
         case .ru: "Не удалось отправить приглашение. Повторите попытку."
         case .pl: "Nie udało się wysłać zaproszenia. Spróbuj ponownie."
@@ -7724,9 +7842,8 @@ public extension AppText {
         case .fr: "Impossible d’envoyer l’invitation. Réessayez."
         }
     }
-    /// native.cloudOnboarding.openWeb: Open on the Web
-    var native_cloudOnboarding_openWeb: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_openWeb: String {
+        switch self {
         case .en: "Open on the Web"
         case .ru: "Открыть в вебе"
         case .pl: "Otwórz w internecie"
@@ -7742,10 +7859,8 @@ public extension AppText {
         case .fr: "Ouvrir sur le web"
         }
     }
-    /// native.cloudOnboarding.notificationsTitle: Turn on notifications
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_notificationsTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notificationsTitle: String {
+        switch self {
         case .en: "Turn on notifications"
         case .ru: "Включите уведомления"
         case .pl: "Włącz powiadomienia"
@@ -7761,10 +7876,8 @@ public extension AppText {
         case .fr: "Activez les notifications"
         }
     }
-    /// native.cloudOnboarding.notificationsBody: Know when an agent finishes, needs an answer, or someone mentions you, wherever you are.
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_notificationsBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notificationsBody: String {
+        switch self {
         case .en: "Know when an agent finishes, needs an answer, or someone mentions you, wherever you are."
         case .ru: "Узнавайте, когда агент закончил работу, ждёт ответа или вас упомянули, где бы вы ни были."
         case .pl: "Dowiaduj się, gdy agent skończy, potrzebuje odpowiedzi lub ktoś Cię wspomni, gdziekolwiek jesteś."
@@ -7780,10 +7893,8 @@ public extension AppText {
         case .fr: "Sachez quand un agent a terminé, attend une réponse ou quand quelqu’un vous mentionne, où que vous soyez."
         }
     }
-    /// native.cloudOnboarding.turnOnNotifications: Turn On Notifications
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_turnOnNotifications: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_turnOnNotifications: String {
+        switch self {
         case .en: "Turn On Notifications"
         case .ru: "Включить уведомления"
         case .pl: "Włącz powiadomienia"
@@ -7799,10 +7910,8 @@ public extension AppText {
         case .fr: "Activer les notifications"
         }
     }
-    /// native.cloudOnboarding.notificationsOff: Notifications are off for Happy. Turn them on in Settings, then come back.
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_notificationsOff: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notificationsOff: String {
+        switch self {
         case .en: "Notifications are off for Happy. Turn them on in Settings, then come back."
         case .ru: "Уведомления для Happy выключены. Включите их в настройках и вернитесь."
         case .pl: "Powiadomienia są wyłączone dla Happy. Włącz je w Ustawieniach i wróć."
@@ -7818,10 +7927,8 @@ public extension AppText {
         case .fr: "Les notifications sont désactivées pour Happy. Activez-les dans Réglages, puis revenez."
         }
     }
-    /// native.cloudOnboarding.openSettings: Open Settings
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_openSettings: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_openSettings: String {
+        switch self {
         case .en: "Open Settings"
         case .ru: "Открыть настройки"
         case .pl: "Otwórz Ustawienia"
@@ -7837,10 +7944,8 @@ public extension AppText {
         case .fr: "Ouvrir Réglages"
         }
     }
-    /// native.cloudOnboarding.notificationsUnsupported: This build of Happy can’t get this server’s notifications. Get Happy from the App Store.
-    /// - Note: The phone's own step: the app is here already.
-    var native_cloudOnboarding_notificationsUnsupported: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notificationsUnsupported: String {
+        switch self {
         case .en: "This build of Happy can’t get this server’s notifications. Get Happy from the App Store."
         case .ru: "Эта сборка Happy не может получать уведомления этого сервера. Установите Happy из App Store."
         case .pl: "Ta wersja Happy nie może odbierać powiadomień z tego serwera. Pobierz Happy z App Store."
@@ -7856,9 +7961,8 @@ public extension AppText {
         case .fr: "Cette version de Happy ne peut pas recevoir les notifications de ce serveur. Téléchargez Happy depuis l’App Store."
         }
     }
-    /// native.cloudOnboarding.notificationsFailed: Couldn’t turn on notifications. Try again.
-    var native_cloudOnboarding_notificationsFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notificationsFailed: String {
+        switch self {
         case .en: "Couldn’t turn on notifications. Try again."
         case .ru: "Не удалось включить уведомления. Повторите попытку."
         case .pl: "Nie udało się włączyć powiadomień. Spróbuj ponownie."
@@ -7874,10 +7978,8 @@ public extension AppText {
         case .fr: "Impossible d’activer les notifications. Réessayez."
         }
     }
-    /// native.cloudOnboarding.chiefBody: Your personal agent.
-    /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of St
-    var native_cloudOnboarding_chiefBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefBody: String {
+        switch self {
         case .en: "Your personal agent."
         case .ru: "Ваш личный агент."
         case .pl: "Twój osobisty agent."
@@ -7893,10 +7995,8 @@ public extension AppText {
         case .fr: "Votre agent personnel."
         }
     }
-    /// native.cloudOnboarding.chiefPoints: Gets to know you and how you work
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
-    var native_cloudOnboarding_chiefPoints: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefPoints: String {
+        switch self {
         case .en: "Gets to know you and how you work"
         case .ru: "Узнаёт вас и то, как вы работаете"
         case .pl: "Poznaje Ciebie i Twój sposób pracy"
@@ -7912,10 +8012,8 @@ public extension AppText {
         case .fr: "Apprend à vous connaître et à connaître votre façon de travailler"
         }
     }
-    /// native.cloudOnboarding.chiefPoints_2: Sets up repos, computers and tools
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
-    var native_cloudOnboarding_chiefPoints_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefPoints_2: String {
+        switch self {
         case .en: "Sets up repos, computers and tools"
         case .ru: "Настраивает репозитории, компьютеры и инструменты"
         case .pl: "Konfiguruje repozytoria, komputery i narzędzia"
@@ -7931,10 +8029,8 @@ public extension AppText {
         case .fr: "Configure dépôts, ordinateurs et outils"
         }
     }
-    /// native.cloudOnboarding.chiefPoints_3: Hands bigger jobs to other agents
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
-    var native_cloudOnboarding_chiefPoints_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefPoints_3: String {
+        switch self {
         case .en: "Hands bigger jobs to other agents"
         case .ru: "Передаёт большие задачи другим агентам"
         case .pl: "Przekazuje większe zadania innym agentom"
@@ -7950,10 +8046,8 @@ public extension AppText {
         case .fr: "Confie les tâches plus importantes à d’autres agents"
         }
     }
-    /// native.cloudOnboarding.chiefStart: Start
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each,
-    var native_cloudOnboarding_chiefStart: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_chiefStart: String {
+        switch self {
         case .en: "Start"
         case .ru: "Начать"
         case .pl: "Start"
@@ -7969,10 +8063,8 @@ public extension AppText {
         case .fr: "Démarrer"
         }
     }
-    /// native.cloudOnboarding.cardTitle: Add a card
-    /// - Note: Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`):
-    var native_cloudOnboarding_cardTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardTitle: String {
+        switch self {
         case .en: "Add a card"
         case .ru: "Добавьте карту"
         case .pl: "Dodaj kartę"
@@ -7988,10 +8080,8 @@ public extension AppText {
         case .fr: "Ajoutez une carte"
         }
     }
-    /// native.cloudOnboarding.cardBody: With a card on file, adding credit later takes one step. You won’t be charged now.
-    /// - Note: What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`): Stripe's page in the browser.
-    var native_cloudOnboarding_cardBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardBody: String {
+        switch self {
         case .en: "With a card on file, adding credit later takes one step. You won’t be charged now."
         case .ru: "Если карта сохранена, пополнить баланс позже можно в один шаг. Сейчас деньги не списываются."
         case .pl: "Przy zapisanej karcie późniejsze doładowanie to jeden krok. Teraz nic nie zostanie pobrane."
@@ -8007,10 +8097,8 @@ public extension AppText {
         case .fr: "Avec une carte enregistrée, ajouter des crédits plus tard se fait en une étape. Aucun prélèvement ne sera effectué maintenant."
         }
     }
-    /// native.cloudOnboarding.text: AI for your agents
-    /// - Note: Add a card (`paymentMethod`): Stripe's page in the browser. What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount pr
-    var native_cloudOnboarding_text: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text: String {
+        switch self {
         case .en: "AI for your agents"
         case .ru: "ИИ для ваших агентов"
         case .pl: "AI dla Twoich agentów"
@@ -8026,10 +8114,8 @@ public extension AppText {
         case .fr: "L’IA pour vos agents"
         }
     }
-    /// native.cloudOnboarding.text_2: Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed
-    /// - Note: Add a card (`paymentMethod`): Stripe's page in the browser. What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount pr
-    var native_cloudOnboarding_text_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_2: String {
+        switch self {
         case .en: "Happy Inference: GPT, Gemini, Grok, DeepSeek and Kimi, no API key needed"
         case .ru: "Happy Inference: GPT, Gemini, Grok, DeepSeek и Kimi, ключ API не нужен"
         case .pl: "Happy Inference: GPT, Gemini, Grok, DeepSeek i Kimi, bez klucza API"
@@ -8045,10 +8131,8 @@ public extension AppText {
         case .fr: "Happy Inference : GPT, Gemini, Grok, DeepSeek et Kimi, sans clé d’API"
         }
     }
-    /// native.cloudOnboarding.text_3: Image generation
-    /// - Note: Add a card (`paymentMethod`): Stripe's page in the browser. What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount pr
-    var native_cloudOnboarding_text_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_3: String {
+        switch self {
         case .en: "Image generation"
         case .ru: "Генерация изображений"
         case .pl: "Generowanie obrazów"
@@ -8064,10 +8148,8 @@ public extension AppText {
         case .fr: "Génération d’images"
         }
     }
-    /// native.cloudOnboarding.text_4: Nano Banana Pro, Seedream and more
-    /// - Note: Add a card (`paymentMethod`): Stripe's page in the browser. What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount pr
-    var native_cloudOnboarding_text_4: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_4: String {
+        switch self {
         case .en: "Nano Banana Pro, Seedream and more"
         case .ru: "Nano Banana Pro, Seedream и другие"
         case .pl: "Nano Banana Pro, Seedream i więcej"
@@ -8083,10 +8165,8 @@ public extension AppText {
         case .fr: "Nano Banana Pro, Seedream et plus encore"
         }
     }
-    /// native.cloudOnboarding.text_5: Video models
-    /// - Note: What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount promised (Kirill, 2026-12-16).
-    var native_cloudOnboarding_text_5: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_5: String {
+        switch self {
         case .en: "Video models"
         case .ru: "Видеомодели"
         case .pl: "Modele wideo"
@@ -8102,10 +8182,8 @@ public extension AppText {
         case .fr: "Modèles vidéo"
         }
     }
-    /// native.cloudOnboarding.text_6: Veo, Kling and Seedance, from a prompt or a picture
-    /// - Note: What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount promised (Kirill, 2026-12-16).
-    var native_cloudOnboarding_text_6: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_6: String {
+        switch self {
         case .en: "Veo, Kling and Seedance, from a prompt or a picture"
         case .ru: "Veo, Kling и Seedance — по запросу или по картинке"
         case .pl: "Veo, Kling i Seedance, z promptu lub zdjęcia"
@@ -8121,10 +8199,8 @@ public extension AppText {
         case .fr: "Veo, Kling et Seedance, à partir d’un prompt ou d’une image"
         }
     }
-    /// native.cloudOnboarding.text_7: External browsers
-    /// - Note: What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount promised (Kirill, 2026-12-16).
-    var native_cloudOnboarding_text_7: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_7: String {
+        switch self {
         case .en: "External browsers"
         case .ru: "Внешние браузеры"
         case .pl: "Zewnętrzne przeglądarki"
@@ -8140,10 +8216,8 @@ public extension AppText {
         case .fr: "Navigateurs externes"
         }
     }
-    /// native.cloudOnboarding.text_8: Agents browse, sign in and fill in forms for you
-    /// - Note: What credit buys, on Add a card and Add credit: the app's own, never a promotion's, and no amount promised (Kirill, 2026-12-16).
-    var native_cloudOnboarding_text_8: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_8: String {
+        switch self {
         case .en: "Agents browse, sign in and fill in forms for you"
         case .ru: "Агенты просматривают сайты, входят в аккаунты и заполняют формы за вас"
         case .pl: "Agenci przeglądają strony, logują się i wypełniają formularze za Ciebie"
@@ -8159,9 +8233,8 @@ public extension AppText {
         case .fr: "Les agents naviguent, se connectent et remplissent des formulaires pour vous"
         }
     }
-    /// native.cloudOnboarding.text_9: Sandboxes
-    var native_cloudOnboarding_text_9: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_9: String {
+        switch self {
         case .en: "Sandboxes"
         case .ru: "Песочницы"
         case .pl: "Piaskownice"
@@ -8177,9 +8250,8 @@ public extension AppText {
         case .fr: "Sandboxes"
         }
     }
-    /// native.cloudOnboarding.text_10: Run code safely in a computer of its own
-    var native_cloudOnboarding_text_10: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_10: String {
+        switch self {
         case .en: "Run code safely in a computer of its own"
         case .ru: "Безопасно запускайте код на отдельном компьютере"
         case .pl: "Bezpiecznie uruchamiaj kod na osobnym komputerze"
@@ -8195,9 +8267,8 @@ public extension AppText {
         case .fr: "Exécutez du code en toute sécurité sur un ordinateur dédié"
         }
     }
-    /// native.cloudOnboarding.text_11: Voice and audio
-    var native_cloudOnboarding_text_11: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_11: String {
+        switch self {
         case .en: "Voice and audio"
         case .ru: "Голос и аудио"
         case .pl: "Głos i dźwięk"
@@ -8213,9 +8284,8 @@ public extension AppText {
         case .fr: "Voix et audio"
         }
     }
-    /// native.cloudOnboarding.text_12: Speech, music and transcripts with speakers
-    var native_cloudOnboarding_text_12: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_text_12: String {
+        switch self {
         case .en: "Speech, music and transcripts with speakers"
         case .ru: "Речь, музыка и расшифровки с разбивкой по говорящим"
         case .pl: "Mowa, muzyka i transkrypcje z podziałem na mówców"
@@ -8231,9 +8301,8 @@ public extension AppText {
         case .fr: "Synthèse vocale, musique et transcriptions avec identification des intervenants"
         }
     }
-    /// native.cloudOnboarding.addCard: Add card
-    var native_cloudOnboarding_addCard: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_addCard: String {
+        switch self {
         case .en: "Add card"
         case .ru: "Добавить карту"
         case .pl: "Dodaj kartę"
@@ -8249,9 +8318,8 @@ public extension AppText {
         case .fr: "Ajouter une carte"
         }
     }
-    /// native.cloudOnboarding.cardWaiting: Finish in your browser. This page moves on by itself.
-    var native_cloudOnboarding_cardWaiting: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardWaiting: String {
+        switch self {
         case .en: "Finish in your browser. This page moves on by itself."
         case .ru: "Завершите в браузере. Эта страница перейдёт дальше сама."
         case .pl: "Dokończ w przeglądarce. Ta strona przejdzie dalej sama."
@@ -8267,9 +8335,8 @@ public extension AppText {
         case .fr: "Terminez dans votre navigateur. Cette page avance toute seule."
         }
     }
-    /// native.cloudOnboarding.cardFailed: Couldn’t open the card page. Try again.
-    var native_cloudOnboarding_cardFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardFailed: String {
+        switch self {
         case .en: "Couldn’t open the card page. Try again."
         case .ru: "Не удалось открыть страницу карты. Повторите попытку."
         case .pl: "Nie udało się otworzyć strony karty. Spróbuj ponownie."
@@ -8285,9 +8352,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir la page de la carte. Réessayez."
         }
     }
-    /// native.cloudOnboarding.cardUnavailable: This server can’t take a card right now.
-    var native_cloudOnboarding_cardUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardUnavailable: String {
+        switch self {
         case .en: "This server can’t take a card right now."
         case .ru: "Этот сервер сейчас не может принять карту."
         case .pl: "Ten serwer nie może teraz przyjąć karty."
@@ -8303,9 +8369,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas accepter de carte pour le moment."
         }
     }
-    /// native.cloudOnboarding.cardUnavailable_2:  Skip for now and add one later.
-    var native_cloudOnboarding_cardUnavailable_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardUnavailable_2: String {
+        switch self {
         case .en: " Skip for now and add one later."
         case .ru: " Пропустите и добавьте позже."
         case .pl: " Pomiń na razie i dodaj później."
@@ -8321,9 +8386,8 @@ public extension AppText {
         case .fr: " Passez pour l’instant et ajoutez-en une plus tard."
         }
     }
-    /// native.cloudOnboarding.cardUnavailable_3:  Try again later.
-    var native_cloudOnboarding_cardUnavailable_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_cardUnavailable_3: String {
+        switch self {
         case .en: " Try again later."
         case .ru: " Повторите позже."
         case .pl: " Spróbuj ponownie później."
@@ -8339,10 +8403,8 @@ public extension AppText {
         case .fr: " Réessayez plus tard."
         }
     }
-    /// native.cloudOnboarding.creditTitle: Add credit
-    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit.
-    var native_cloudOnboarding_creditTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditTitle: String {
+        switch self {
         case .en: "Add credit"
         case .ru: "Пополнение баланса"
         case .pl: "Doładuj środki"
@@ -8358,10 +8420,8 @@ public extension AppText {
         case .fr: "Ajoutez des crédits"
         }
     }
-    /// native.cloudOnboarding.creditBody: Your agents run on Happy Inference, which needs credit to start. Pay once through Stripe. Nothing renews.
-    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit.
-    var native_cloudOnboarding_creditBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditBody: String {
+        switch self {
         case .en: "Your agents run on Happy Inference, which needs credit to start. Pay once through Stripe. Nothing renews."
         case .ru: "Ваши агенты используют Happy Inference. Для начала работы нужны средства на балансе. Платёж через Stripe разовый, без автопродления."
         case .pl: "Twoi agenci działają na Happy Inference, które wymaga środków do startu. Zapłać raz przez Stripe. Nic się nie odnawia."
@@ -8377,10 +8437,8 @@ public extension AppText {
         case .fr: "Vos agents fonctionnent avec Happy Inference, qui nécessite des crédits pour démarrer. Payez une seule fois via Stripe. Rien ne se renouvelle."
         }
     }
-    /// native.cloudOnboarding.creditBody_2: Credit pays for Happy Inference, the AI your agents use. Pay once through Stripe. Nothing renews.
-    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit.
-    var native_cloudOnboarding_creditBody_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditBody_2: String {
+        switch self {
         case .en: "Credit pays for Happy Inference, the AI your agents use. Pay once through Stripe. Nothing renews."
         case .ru: "Средства с баланса идут на оплату Happy Inference — ИИ, который используют ваши агенты. Платёж через Stripe разовый, без автопродления."
         case .pl: "Ze środków na koncie opłacasz Happy Inference, czyli sztuczną inteligencję, z której korzystają Twoi agenci. To jednorazowa płatność przez Stripe, bez automatycznego odnawiania."
@@ -8396,10 +8454,8 @@ public extension AppText {
         case .fr: "Les crédits paient Happy Inference, l’IA qu’utilisent vos agents. Payez une seule fois via Stripe. Rien ne se renouvelle."
         }
     }
-    /// native.cloudOnboarding.addCredit: Add
-    /// - Note: Add credit (`payment`): a top-up on Stripe's page in the browser. `required`: the team runs on Happy Inference and has no credit. "Add $10": the amount chosen,
-    var native_cloudOnboarding_addCredit: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_addCredit: String {
+        switch self {
         case .en: "Add "
         case .ru: "Пополнить на "
         case .pl: "Dodaj "
@@ -8415,10 +8471,8 @@ public extension AppText {
         case .fr: "Ajouter "
         }
     }
-    /// native.cloudOnboarding.creditWaiting: Finish paying in your browser. This page moves on by itself.
-    /// - Note: "Add $10": the amount chosen, whole where it is. "$10", or "$12.50" where it isn't whole.
-    var native_cloudOnboarding_creditWaiting: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditWaiting: String {
+        switch self {
         case .en: "Finish paying in your browser. This page moves on by itself."
         case .ru: "Завершите оплату в браузере. Эта страница перейдёт дальше сама."
         case .pl: "Dokończ płatność w przeglądarce. Ta strona przejdzie dalej sama."
@@ -8434,10 +8488,8 @@ public extension AppText {
         case .fr: "Terminez le paiement dans votre navigateur. Cette page avance toute seule."
         }
     }
-    /// native.cloudOnboarding.creditFailed: Couldn’t open the payment page. Try again.
-    /// - Note: "$10", or "$12.50" where it isn't whole.
-    var native_cloudOnboarding_creditFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditFailed: String {
+        switch self {
         case .en: "Couldn’t open the payment page. Try again."
         case .ru: "Не удалось открыть страницу оплаты. Повторите попытку."
         case .pl: "Nie udało się otworzyć strony płatności. Spróbuj ponownie."
@@ -8453,10 +8505,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir la page de paiement. Réessayez."
         }
     }
-    /// native.cloudOnboarding.creditUnavailable: This server can’t take payments right now.
-    /// - Note: "$10", or "$12.50" where it isn't whole.
-    var native_cloudOnboarding_creditUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditUnavailable: String {
+        switch self {
         case .en: "This server can’t take payments right now."
         case .ru: "Этот сервер сейчас не может принимать платежи."
         case .pl: "Ten serwer nie może teraz przyjmować płatności."
@@ -8472,10 +8522,8 @@ public extension AppText {
         case .fr: "Ce serveur ne peut pas accepter de paiements pour le moment."
         }
     }
-    /// native.cloudOnboarding.creditUnavailable_2:  Skip for now and add credit later.
-    /// - Note: "$10", or "$12.50" where it isn't whole.
-    var native_cloudOnboarding_creditUnavailable_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditUnavailable_2: String {
+        switch self {
         case .en: " Skip for now and add credit later."
         case .ru: " Пропустите и пополните баланс позже."
         case .pl: " Pomiń na razie i doładuj później."
@@ -8491,10 +8539,8 @@ public extension AppText {
         case .fr: " Passez pour l’instant et ajoutez des crédits plus tard."
         }
     }
-    /// native.cloudOnboarding.creditUnavailable_3:  Try again later.
-    /// - Note: "$10", or "$12.50" where it isn't whole.
-    var native_cloudOnboarding_creditUnavailable_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_creditUnavailable_3: String {
+        switch self {
         case .en: " Try again later."
         case .ru: " Повторите позже."
         case .pl: " Spróbuj ponownie później."
@@ -8510,9 +8556,8 @@ public extension AppText {
         case .fr: " Réessayez plus tard."
         }
     }
-    /// native.cloudOnboarding.updateTitle: Update Happy to continue
-    var native_cloudOnboarding_updateTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_updateTitle: String {
+        switch self {
         case .en: "Update Happy to continue"
         case .ru: "Обновите Happy, чтобы продолжить"
         case .pl: "Zaktualizuj Happy, aby kontynuować"
@@ -8528,9 +8573,8 @@ public extension AppText {
         case .fr: "Mettez à jour Happy pour continuer"
         }
     }
-    /// native.cloudOnboarding.updateBody: This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here.
-    var native_cloudOnboarding_updateBody: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_updateBody: String {
+        switch self {
         case .en: "This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here."
         case .ru: "Этот сервер запрашивает шаг, который эта версия Happy не может показать. Установите последнюю версию Happy и войдите снова. Вы продолжите с этого же места."
         case .pl: "Ten serwer wymaga kroku, którego ta wersja Happy nie potrafi pokazać. Zainstaluj najnowsze Happy i zaloguj się ponownie. Wrócisz dokładnie tutaj."
@@ -8546,9 +8590,8 @@ public extension AppText {
         case .fr: "Ce serveur demande une étape que cette version de Happy ne peut pas afficher. Installez la dernière version de Happy, puis reconnectez-vous. Vous reprendrez ici."
         }
     }
-    /// native.cloudOnboarding.updateAction: Open the App Store
-    var native_cloudOnboarding_updateAction: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_updateAction: String {
+        switch self {
         case .en: "Open the App Store"
         case .ru: "Открыть App Store"
         case .pl: "Otwórz App Store"
@@ -8564,9 +8607,8 @@ public extension AppText {
         case .fr: "Ouvrir l’App Store"
         }
     }
-    /// native.cloudOnboarding.waitingTitle: Waiting for your admin
-    var native_cloudOnboarding_waitingTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_waitingTitle: String {
+        switch self {
         case .en: "Waiting for your admin"
         case .ru: "Ожидание администратора"
         case .pl: "Oczekiwanie na administratora"
@@ -8582,10 +8624,8 @@ public extension AppText {
         case .fr: "En attente de votre admin"
         }
     }
-    /// native.cloudOnboarding.who.0: An owner of this server
-    /// - Note: "Olga", "Olga or Sam", "Olga, Sam or Ana": who the person waits on.
-    var native_cloudOnboarding_who_0: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_who_0: String {
+        switch self {
         case .en: "An owner of this server"
         case .ru: "Владелец этого сервера"
         case .pl: "Właściciel tego serwera"
@@ -8601,10 +8641,8 @@ public extension AppText {
         case .fr: "Une personne propriétaire de ce serveur"
         }
     }
-    /// native.cloudOnboarding.who:  or
-    /// - Note: "Olga", "Olga or Sam", "Olga, Sam or Ana": who the person waits on.
-    var native_cloudOnboarding_who: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_who: String {
+        switch self {
         case .en: " or "
         case .ru: " или "
         case .pl: " lub "
@@ -8620,9 +8658,8 @@ public extension AppText {
         case .fr: " ou "
         }
     }
-    /// native.cloudOnboarding.notReadyTitle: Almost ready
-    var native_cloudOnboarding_notReadyTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_notReadyTitle: String {
+        switch self {
         case .en: "Almost ready"
         case .ru: "Почти готово"
         case .pl: "Prawie gotowe"
@@ -8638,10 +8675,8 @@ public extension AppText {
         case .fr: "C’est presque prêt"
         }
     }
-    /// native.cloudOnboarding.step.profile: Profile
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_profile: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_profile: String {
+        switch self {
         case .en: "Profile"
         case .ru: "Профиль"
         case .pl: "Profil"
@@ -8657,10 +8692,8 @@ public extension AppText {
         case .fr: "Profil"
         }
     }
-    /// native.cloudOnboarding.step.plugins: Tools
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_plugins: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_plugins: String {
+        switch self {
         case .en: "Tools"
         case .ru: "Инструменты"
         case .pl: "Narzędzia"
@@ -8676,10 +8709,8 @@ public extension AppText {
         case .fr: "Outils"
         }
     }
-    /// native.cloudOnboarding.step.computer: Computer
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_computer: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_computer: String {
+        switch self {
         case .en: "Computer"
         case .ru: "Компьютер"
         case .pl: "Komputer"
@@ -8695,10 +8726,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.cloudOnboarding.step.teammates: Team
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_teammates: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_teammates: String {
+        switch self {
         case .en: "Team"
         case .ru: "Команда"
         case .pl: "Zespół"
@@ -8714,10 +8743,8 @@ public extension AppText {
         case .fr: "Équipe"
         }
     }
-    /// native.cloudOnboarding.step.mobileApp: Phone
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_mobileApp: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_mobileApp: String {
+        switch self {
         case .en: "Phone"
         case .ru: "Телефон"
         case .pl: "Telefon"
@@ -8733,10 +8760,8 @@ public extension AppText {
         case .fr: "Téléphone"
         }
     }
-    /// native.cloudOnboarding.step.notifications: Notifications
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_notifications: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_notifications: String {
+        switch self {
         case .en: "Notifications"
         case .ru: "Уведомления"
         case .pl: "Powiadomienia"
@@ -8752,10 +8777,8 @@ public extension AppText {
         case .fr: "Notifications"
         }
     }
-    /// native.cloudOnboarding.step.paymentMethod: Payment
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_paymentMethod: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_paymentMethod: String {
+        switch self {
         case .en: "Payment"
         case .ru: "Оплата"
         case .pl: "Płatność"
@@ -8771,10 +8794,8 @@ public extension AppText {
         case .fr: "Paiement"
         }
     }
-    /// native.cloudOnboarding.step.payment: Credit
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_payment: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_payment: String {
+        switch self {
         case .en: "Credit"
         case .ru: "Баланс"
         case .pl: "Środki"
@@ -8790,10 +8811,8 @@ public extension AppText {
         case .fr: "Crédits"
         }
     }
-    /// native.cloudOnboarding.step.setup: Setup
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_setup: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_setup: String {
+        switch self {
         case .en: "Setup"
         case .ru: "Настройка"
         case .pl: "Konfiguracja"
@@ -8809,10 +8828,8 @@ public extension AppText {
         case .fr: "Configuration"
         }
     }
-    /// native.cloudOnboarding.step.computerSignIn: Computer
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_computerSignIn: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_computerSignIn: String {
+        switch self {
         case .en: "Computer"
         case .ru: "Компьютер"
         case .pl: "Komputer"
@@ -8828,10 +8845,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.cloudOnboarding.step.unknown: More
-    /// - Note: A gate, as desktop's step bar names it.
-    var native_cloudOnboarding_step_unknown: String {
-        switch languageCode {
+    @inline(never) var native_cloudOnboarding_step_unknown: String {
+        switch self {
         case .en: "More"
         case .ru: "Ещё"
         case .pl: "Więcej"
@@ -8847,9 +8862,8 @@ public extension AppText {
         case .fr: "Autre"
         }
     }
-    /// native.cloudPush.title: Notifications
-    var native_cloudPush_title: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_title: String {
+        switch self {
         case .en: "Notifications"
         case .ru: "Уведомления"
         case .pl: "Powiadomienia"
@@ -8865,9 +8879,8 @@ public extension AppText {
         case .fr: "Notifications"
         }
     }
-    /// native.cloudPush.server: Notifications from this server
-    var native_cloudPush_server: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_server: String {
+        switch self {
         case .en: "Notifications from this server"
         case .ru: "Уведомления от этого сервера"
         case .pl: "Powiadomienia z tego serwera"
@@ -8883,9 +8896,8 @@ public extension AppText {
         case .fr: "Notifications de ce serveur"
         }
     }
-    /// native.cloudPush.footer: Applies to your account on this server. Agents choose notification titles and messages.
-    var native_cloudPush_footer: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_footer: String {
+        switch self {
         case .en: "Applies to your account on this server. Agents choose notification titles and messages."
         case .ru: "Относится к вашей учётной записи на этом сервере. Заголовки и тексты уведомлений выбирают агенты."
         case .pl: "Dotyczy Twojego konta na tym serwerze. Tytuły i treść powiadomień wybierają agenci."
@@ -8901,9 +8913,8 @@ public extension AppText {
         case .fr: "S’applique à votre compte sur ce serveur. Les agents choisissent les titres et les messages des notifications."
         }
     }
-    /// native.cloudPush.permission: Device permission
-    var native_cloudPush_permission: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_permission: String {
+        switch self {
         case .en: "Device permission"
         case .ru: "Разрешение устройства"
         case .pl: "Uprawnienie urządzenia"
@@ -8919,9 +8930,8 @@ public extension AppText {
         case .fr: "Autorisation de l’appareil"
         }
     }
-    /// native.cloudPush.device: Enable on this device
-    var native_cloudPush_device: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_device: String {
+        switch self {
         case .en: "Enable on this device"
         case .ru: "Включить на этом устройстве"
         case .pl: "Włącz na tym urządzeniu"
@@ -8937,9 +8947,8 @@ public extension AppText {
         case .fr: "Activer sur cet appareil"
         }
     }
-    /// native.cloudPush.loading: Loading
-    var native_cloudPush_loading: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_loading: String {
+        switch self {
         case .en: "Loading"
         case .ru: "Загрузка"
         case .pl: "Wczytywanie"
@@ -8955,9 +8964,8 @@ public extension AppText {
         case .fr: "Chargement"
         }
     }
-    /// native.cloudPush.loadFailed: Failed to load push notification settings.
-    var native_cloudPush_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_loadFailed: String {
+        switch self {
         case .en: "Failed to load push notification settings."
         case .ru: "Не удалось загрузить настройки push-уведомлений."
         case .pl: "Nie udało się wczytać ustawień powiadomień push."
@@ -8973,9 +8981,8 @@ public extension AppText {
         case .fr: "Échec du chargement des réglages des notifications push."
         }
     }
-    /// native.cloudPush.tryAgain: Try again
-    var native_cloudPush_tryAgain: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_tryAgain: String {
+        switch self {
         case .en: "Try again"
         case .ru: "Повторить"
         case .pl: "Spróbuj ponownie"
@@ -8991,9 +8998,8 @@ public extension AppText {
         case .fr: "Réessayer"
         }
     }
-    /// native.cloudPush.saveFailed: Failed to save push notification settings.
-    var native_cloudPush_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_saveFailed: String {
+        switch self {
         case .en: "Failed to save push notification settings."
         case .ru: "Не удалось сохранить настройки push-уведомлений."
         case .pl: "Nie udało się zapisać ustawień powiadomień push."
@@ -9009,9 +9015,8 @@ public extension AppText {
         case .fr: "Échec de l’enregistrement des réglages des notifications push."
         }
     }
-    /// native.cloudPush.messageSound: Message sound
-    var native_cloudPush_messageSound: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_messageSound: String {
+        switch self {
         case .en: "Message sound"
         case .ru: "Звук сообщения"
         case .pl: "Dźwięk wiadomości"
@@ -9027,9 +9032,8 @@ public extension AppText {
         case .fr: "Son des messages"
         }
     }
-    /// native.cloudPush.messageSoundFooter: Plays when someone messages you in a channel or DM that notifies you. Follows the silent switch.
-    var native_cloudPush_messageSoundFooter: String {
-        switch languageCode {
+    @inline(never) var native_cloudPush_messageSoundFooter: String {
+        switch self {
         case .en: "Plays when someone messages you in a channel or DM that notifies you. Follows the silent switch."
         case .ru: "Воспроизводится, когда вам пишут в канале или личном чате с уведомлениями. Учитывает переключатель беззвучного режима."
         case .pl: "Odtwarzany, gdy ktoś napisze do Ciebie na kanale lub w DM z powiadomieniem. Uwzględnia przełącznik wyciszenia."
@@ -9045,9 +9049,8 @@ public extension AppText {
         case .fr: "Retentit quand quelqu’un vous écrit dans un canal ou un message direct qui vous notifie. Respecte le commutateur silencieux."
         }
     }
-    /// native.cloudWaitlist.title: Reserve server handle
-    var native_cloudWaitlist_title: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_title: String {
+        switch self {
         case .en: "Reserve server handle"
         case .ru: "Зарезервировать имя сервера"
         case .pl: "Zarezerwuj nazwę serwera"
@@ -9063,10 +9066,8 @@ public extension AppText {
         case .fr: "Réserver l’identifiant du serveur"
         }
     }
-    /// native.cloudWaitlist.body: Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll hold it until it’s your turn.
-    /// - Note: His note, one paragraph, where the address isn't known.
-    var native_cloudWaitlist_body: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_body: String {
+        switch self {
         case .en: "Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll hold it until it’s your turn."
         case .ru: "Happy Cloud в бета-версии, и я подключаю команды по одной. Зарезервируйте имя, и я придержу его до вашей очереди."
         case .pl: "Happy Cloud jest w wersji beta, a ja wprowadzam zespoły po kolei. Zarezerwuj swoją nazwę, a zatrzymam ją do czasu, aż przyjdzie Twoja kolej."
@@ -9082,10 +9083,8 @@ public extension AppText {
         case .fr: "Happy Cloud est en bêta et j’accueille les équipes une par une. Réservez votre identifiant et je le garderai jusqu’à votre tour."
         }
     }
-    /// native.cloudWaitlist.signature: Kirill, Happy co-founder
-    /// - Note: His note, one paragraph, where the address isn't known. His note with the address in bold; never the person's name. Right under his note, beside the picture: wh
-    var native_cloudWaitlist_signature: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_signature: String {
+        switch self {
         case .en: "Kirill, Happy co-founder"
         case .ru: "Кирилл, среди основателей Happy"
         case .pl: "Kirill, współzałożyciel Happy"
@@ -9101,10 +9100,8 @@ public extension AppText {
         case .fr: "Kirill, de l’équipe fondatrice de Happy"
         }
     }
-    /// native.cloudWaitlist.join: Reserve and join waitlist
-    /// - Note: His note with the address in bold; never the person's name. Right under his note, beside the picture: who is speaking.
-    var native_cloudWaitlist_join: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_join: String {
+        switch self {
         case .en: "Reserve and join waitlist"
         case .ru: "Зарезервировать и встать в очередь"
         case .pl: "Zarezerwuj i dołącz do listy oczekujących"
@@ -9120,10 +9117,8 @@ public extension AppText {
         case .fr: "Réserver et rejoindre la liste d’attente"
         }
     }
-    /// native.cloudWaitlist.joinedTitle: You’re on the waitlist!
-    /// - Note: His note with the address in bold; never the person's name. Right under his note, beside the picture: who is speaking. Joined: the handle held.
-    var native_cloudWaitlist_joinedTitle: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_joinedTitle: String {
+        switch self {
         case .en: "You’re on the waitlist!"
         case .ru: "Вы в списке ожидания!"
         case .pl: "Jesteś na liście oczekujących!"
@@ -9139,10 +9134,8 @@ public extension AppText {
         case .fr: "Vous êtes sur la liste d’attente !"
         }
     }
-    /// native.cloudWaitlist.secured: Secured
-    /// - Note: Right under his note, beside the picture: who is speaking. Joined: the handle held. At the locked field's end once joined, before the green check.
-    var native_cloudWaitlist_secured: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_secured: String {
+        switch self {
         case .en: "Secured"
         case .ru: "Закреплено"
         case .pl: "Zabezpieczone"
@@ -9158,10 +9151,8 @@ public extension AppText {
         case .fr: "Réservé"
         }
     }
-    /// native.cloudWaitlist.offer: Don’t want to wait your turn? Just message me :D
-    /// - Note: Joined: the handle held. At the locked field's end once joined, before the green check. Joined, under the field, over Email me, X and Discord.
-    var native_cloudWaitlist_offer: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_offer: String {
+        switch self {
         case .en: "Don’t want to wait your turn? Just message me :D"
         case .ru: "Не хотите ждать своей очереди? Просто напишите мне :D"
         case .pl: "Nie chcesz czekać na swoją kolej? Napisz do mnie :D"
@@ -9177,10 +9168,8 @@ public extension AppText {
         case .fr: "Pas envie d’attendre votre tour ? Écrivez-moi :D"
         }
     }
-    /// native.cloudWaitlist.email: Email me
-    /// - Note: Joined: the handle held. At the locked field's end once joined, before the green check. Joined, under the field, over Email me, X and Discord.
-    var native_cloudWaitlist_email: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_email: String {
+        switch self {
         case .en: "Email me"
         case .ru: "Написать мне"
         case .pl: "Napisz do mnie"
@@ -9196,10 +9185,8 @@ public extension AppText {
         case .fr: "M’écrire un e-mail"
         }
     }
-    /// native.cloudWaitlist.pair: Set up Happy on my machine
-    /// - Note: Email me's `mailto:`, prefilled, percent-encoded (a space as %20, never +). The joined action, which opens Start's Pair my computer.
-    var native_cloudWaitlist_pair: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_pair: String {
+        switch self {
         case .en: "Set up Happy on my machine"
         case .ru: "Настроить Happy на моём компьютере"
         case .pl: "Skonfiguruj Happy na moim komputerze"
@@ -9215,10 +9202,8 @@ public extension AppText {
         case .fr: "Configurer Happy sur mon ordinateur"
         }
     }
-    /// native.cloudWaitlist.rules: Use 3–32 lowercase letters, digits or hyphens.
-    /// - Note: The joined action, which opens Start's Pair my computer.
-    var native_cloudWaitlist_rules: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_rules: String {
+        switch self {
         case .en: "Use 3–32 lowercase letters, digits or hyphens."
         case .ru: "От 3 до 32 строчных букв, цифр или дефисов."
         case .pl: "Użyj 3–32 małych liter, cyfr lub myślników."
@@ -9234,9 +9219,8 @@ public extension AppText {
         case .fr: "Utilisez 3 à 32 lettres minuscules, chiffres ou traits d’union."
         }
     }
-    /// native.cloudWaitlist.xLabel: Kirill on X
-    var native_cloudWaitlist_xLabel: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_xLabel: String {
+        switch self {
         case .en: "Kirill on X"
         case .ru: "Кирилл в X"
         case .pl: "Kirill na X"
@@ -9252,9 +9236,8 @@ public extension AppText {
         case .fr: "Kirill sur X"
         }
     }
-    /// native.cloudWaitlist.discordLabel: Happy on Discord
-    var native_cloudWaitlist_discordLabel: String {
-        switch languageCode {
+    @inline(never) var native_cloudWaitlist_discordLabel: String {
+        switch self {
         case .en: "Happy on Discord"
         case .ru: "Happy в Discord"
         case .pl: "Happy na Discordzie"
@@ -9270,10 +9253,8 @@ public extension AppText {
         case .fr: "Happy sur Discord"
         }
     }
-    /// native.composer.expandEditor: Expand
-    /// - Note: The full-screen editor (iOS only, as Telegram's input expands): the button at the text's top right once it is past the lines the card shows, and the one that pu
-    var native_composer_expandEditor: String {
-        switch languageCode {
+    @inline(never) var native_composer_expandEditor: String {
+        switch self {
         case .en: "Expand"
         case .ru: "Развернуть"
         case .pl: "Rozwiń"
@@ -9289,10 +9270,8 @@ public extension AppText {
         case .fr: "Agrandir"
         }
     }
-    /// native.composer.collapseEditor: Collapse
-    /// - Note: The full-screen editor (iOS only, as Telegram's input expands): the button at the text's top right once it is past the lines the card shows, and the one that pu
-    var native_composer_collapseEditor: String {
-        switch languageCode {
+    @inline(never) var native_composer_collapseEditor: String {
+        switch self {
         case .en: "Collapse"
         case .ru: "Свернуть"
         case .pl: "Zwiń"
@@ -9308,10 +9287,8 @@ public extension AppText {
         case .fr: "Réduire"
         }
     }
-    /// native.composer.options: Options
-    /// - Note: card shows, and the one that puts the text back in the card. The compact card's button for the chips (iOS only, for a phone held sideways with the keyboard up).
-    var native_composer_options: String {
-        switch languageCode {
+    @inline(never) var native_composer_options: String {
+        switch self {
         case .en: "Options"
         case .ru: "Параметры"
         case .pl: "Opcje"
@@ -9327,10 +9304,8 @@ public extension AppText {
         case .fr: "Options"
         }
     }
-    /// native.composer.oneRow: One row
-    /// - Note: The switch between the full card and the one-row card, where the person picks (iOS only, an iPad or an iPhone Duo): the full card's button, and the options menu
-    var native_composer_oneRow: String {
-        switch languageCode {
+    @inline(never) var native_composer_oneRow: String {
+        switch self {
         case .en: "One row"
         case .ru: "В одну строку"
         case .pl: "Jeden wiersz"
@@ -9346,10 +9321,8 @@ public extension AppText {
         case .fr: "Une ligne"
         }
     }
-    /// native.composer.fullComposer: Show all controls
-    /// - Note: The switch between the full card and the one-row card, where the person picks (iOS only, an iPad or an iPhone Duo): the full card's button, and the options menu
-    var native_composer_fullComposer: String {
-        switch languageCode {
+    @inline(never) var native_composer_fullComposer: String {
+        switch self {
         case .en: "Show all controls"
         case .ru: "Показать все элементы"
         case .pl: "Pokaż wszystkie elementy sterujące"
@@ -9365,10 +9338,8 @@ public extension AppText {
         case .fr: "Afficher toutes les commandes"
         }
     }
-    /// native.composer.addPhoto: Add photo
-    /// - Note: AgentInput.tsx `accessibilityLabel={t('settings.title')}`: the wide composer's gear. AgentInput.tsx `accessibilityLabel="Add photo"`, a literal.
-    var native_composer_addPhoto: String {
-        switch languageCode {
+    @inline(never) var native_composer_addPhoto: String {
+        switch self {
         case .en: "Add photo"
         case .ru: "Добавить фото"
         case .pl: "Dodaj zdjęcie"
@@ -9384,10 +9355,8 @@ public extension AppText {
         case .fr: "Ajouter une photo"
         }
     }
-    /// native.composer.stop: Stop
-    /// - Note: wide composer's gear. AgentInput.tsx `accessibilityLabel="Add photo"`, a literal. AgentInput.tsx `accessibilityLabel={shouldShowStopButton ? 'Stop' … : 'Send'}`
-    var native_composer_stop: String {
-        switch languageCode {
+    @inline(never) var native_composer_stop: String {
+        switch self {
         case .en: "Stop"
         case .ru: "Остановить"
         case .pl: "Zatrzymaj"
@@ -9403,10 +9372,8 @@ public extension AppText {
         case .fr: "Arrêter"
         }
     }
-    /// native.composer.send: Send
-    /// - Note: wide composer's gear. AgentInput.tsx `accessibilityLabel="Add photo"`, a literal. AgentInput.tsx `accessibilityLabel={shouldShowStopButton ? 'Stop' … : 'Send'}`
-    var native_composer_send: String {
-        switch languageCode {
+    @inline(never) var native_composer_send: String {
+        switch self {
         case .en: "Send"
         case .ru: "Отправить"
         case .pl: "Wyślij"
@@ -9422,10 +9389,8 @@ public extension AppText {
         case .fr: "Envoyer"
         }
     }
-    /// native.composeTarget.label.happyAgent: ● Happy Agent offline
-    /// - Note: named as the product, in English, and fits in every language, where its translated "offline" would not. `label` with the words given, for the widest of every la
-    var native_composeTarget_label_happyAgent: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_label_happyAgent: String {
+        switch self {
         case .en: "● Happy Agent offline"
         case .ru: "● Happy Agent не в сети"
         case .pl: "● Happy Agent offline"
@@ -9441,10 +9406,8 @@ public extension AppText {
         case .fr: "● Happy Agent hors ligne"
         }
     }
-    /// native.composeTarget.label.happyCLI: ● Happy CLI offline
-    /// - Note: named as the product, in English, and fits in every language, where its translated "offline" would not. `label` with the words given, for the widest of every la
-    var native_composeTarget_label_happyCLI: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_label_happyCLI: String {
+        switch self {
         case .en: "● Happy CLI offline"
         case .ru: "● Happy CLI не в сети"
         case .pl: "● Happy CLI offline"
@@ -9460,10 +9423,8 @@ public extension AppText {
         case .fr: "● Happy CLI hors ligne"
         }
     }
-    /// native.composeTarget.compact.justNow: now
-    /// - Note: "now", "5m", "2h", "3d", "2w", "4mo", "1y": never a date, which the chip has no room for.
-    var native_composeTarget_compact_justNow: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_compact_justNow: String {
+        switch self {
         case .en: "now"
         case .ru: "сейчас"
         case .pl: "teraz"
@@ -9479,10 +9440,8 @@ public extension AppText {
         case .fr: "à l’instant"
         }
     }
-    /// native.composeTarget.loading: Loading computers…
-    /// - Note: The computer row while the account's computers are still arriving, and its chip.
-    var native_composeTarget_loading: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_loading: String {
+        switch self {
         case .en: "Loading computers…"
         case .ru: "Загрузка компьютеров…"
         case .pl: "Wczytywanie komputerów…"
@@ -9498,10 +9457,8 @@ public extension AppText {
         case .fr: "Chargement des ordinateurs…"
         }
     }
-    /// native.composeTarget.stillLoading: Your computers are still loading. Try again in a moment.
-    /// - Note: The computer row while the account's computers are still arriving, and its chip. Send pressed before they are in.
-    var native_composeTarget_stillLoading: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_stillLoading: String {
+        switch self {
         case .en: "Your computers are still loading. Try again in a moment."
         case .ru: "Ваши компьютеры ещё загружаются. Повторите через мгновение."
         case .pl: "Twoje komputery wciąż się wczytują. Spróbuj ponownie za chwilę."
@@ -9517,10 +9474,8 @@ public extension AppText {
         case .fr: "Vos ordinateurs sont encore en cours de chargement. Réessayez dans un instant."
         }
     }
-    /// native.composeTarget.offline.computer: This computer is offline. Start Happy on it or pick another.
-    /// - Note: Send pressed before they are in. The whole of it, at the head of the computer menu and when Send is pressed.
-    var native_composeTarget_offline_computer: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_offline_computer: String {
+        switch self {
         case .en: "This computer is offline. Start Happy on it or pick another."
         case .ru: "Этот компьютер не в сети. Запустите на нём Happy или выберите другой."
         case .pl: "Ten komputer jest offline. Uruchom na nim Happy lub wybierz inny."
@@ -9536,10 +9491,8 @@ public extension AppText {
         case .fr: "Cet ordinateur est hors ligne. Lancez Happy dessus ou choisissez-en un autre."
         }
     }
-    /// native.composeTarget.offline.happyAgent: . Start it or pick another computer.
-    /// - Note: Send pressed before they are in. The whole of it, at the head of the computer menu and when Send is pressed.
-    var native_composeTarget_offline_happyAgent: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_offline_happyAgent: String {
+        switch self {
         case .en: ". Start it or pick another computer."
         case .ru: ". Запустите его или выберите другой компьютер."
         case .pl: ". Uruchom go lub wybierz inny komputer."
@@ -9555,10 +9508,8 @@ public extension AppText {
         case .fr: ". Démarrez-le ou choisissez un autre ordinateur."
         }
     }
-    /// native.composeTarget.offline.happyCLI: Happy CLI on this computer is offline. Run `happy daemon start` there or pick another computer.
-    /// - Note: Send pressed before they are in. The whole of it, at the head of the computer menu and when Send is pressed.
-    var native_composeTarget_offline_happyCLI: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_offline_happyCLI: String {
+        switch self {
         case .en: "Happy CLI on this computer is offline. Run `happy daemon start` there or pick another computer."
         case .ru: "Happy CLI на этом компьютере не в сети. Выполните там `happy daemon start` или выберите другой компьютер."
         case .pl: "Happy CLI na tym komputerze jest offline. Uruchom tam `happy daemon start` lub wybierz inny komputer."
@@ -9574,10 +9525,8 @@ public extension AppText {
         case .fr: "Happy CLI sur cet ordinateur est hors ligne. Exécutez `happy daemon start` dessus ou choisissez un autre ordinateur."
         }
     }
-    /// native.composeTarget.machinesTitle.bot: Computers whose Happy Agent makes bots
-    /// - Note: The computer menu's heading while a bot or a task is made: only computers whose Happy Agent makes it are listed.
-    var native_composeTarget_machinesTitle_bot: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_machinesTitle_bot: String {
+        switch self {
         case .en: "Computers whose Happy Agent makes bots"
         case .ru: "Компьютеры, где Happy Agent создаёт ботов"
         case .pl: "Komputery, na których Happy Agent tworzy boty"
@@ -9593,10 +9542,8 @@ public extension AppText {
         case .fr: "Ordinateurs dont le Happy Agent crée des bots"
         }
     }
-    /// native.composeTarget.machinesTitle.task: Computers whose Happy Agent makes tasks
-    /// - Note: The computer menu's heading while a bot or a task is made: only computers whose Happy Agent makes it are listed.
-    var native_composeTarget_machinesTitle_task: String {
-        switch languageCode {
+    @inline(never) var native_composeTarget_machinesTitle_task: String {
+        switch self {
         case .en: "Computers whose Happy Agent makes tasks"
         case .ru: "Компьютеры, где Happy Agent создаёт задачи"
         case .pl: "Komputery, na których Happy Agent tworzy zadania"
@@ -9612,10 +9559,8 @@ public extension AppText {
         case .fr: "Ordinateurs dont le Happy Agent crée des tâches"
         }
     }
-    /// native.computerSignIn.title: Sign in your computer
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_title: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_title: String {
+        switch self {
         case .en: "Sign in your computer"
         case .ru: "Подтвердите вход на компьютере"
         case .pl: "Potwierdź logowanie komputera"
@@ -9631,10 +9576,8 @@ public extension AppText {
         case .fr: "Connecter votre ordinateur"
         }
     }
-    /// native.computerSignIn.body: Check that your computer shows the same four emoji.
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_body: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_body: String {
+        switch self {
         case .en: "Check that your computer shows the same four emoji."
         case .ru: "Проверьте, что на компьютере показаны те же четыре эмодзи."
         case .pl: "Sprawdź, czy na komputerze widać te same cztery emoji."
@@ -9650,10 +9593,8 @@ public extension AppText {
         case .fr: "Vérifiez que votre ordinateur affiche les quatre mêmes emoji."
         }
     }
-    /// native.computerSignIn.match: They match
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_match: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_match: String {
+        switch self {
         case .en: "They match"
         case .ru: "Совпадают"
         case .pl: "Zgadzają się"
@@ -9669,10 +9610,8 @@ public extension AppText {
         case .fr: "Ils correspondent"
         }
     }
-    /// native.computerSignIn.noMatch: They don’t match
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_noMatch: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_noMatch: String {
+        switch self {
         case .en: "They don’t match"
         case .ru: "Не совпадают"
         case .pl: "Nie zgadzają się"
@@ -9688,10 +9627,8 @@ public extension AppText {
         case .fr: "Ils ne correspondent pas"
         }
     }
-    /// native.computerSignIn.cancel: Cancel
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_cancel: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_cancel: String {
+        switch self {
         case .en: "Cancel"
         case .ru: "Отмена"
         case .pl: "Anuluj"
@@ -9707,10 +9644,8 @@ public extension AppText {
         case .fr: "Annuler"
         }
     }
-    /// native.computerSignIn.close: Close
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_close: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_close: String {
+        switch self {
         case .en: "Close"
         case .ru: "Закрыть"
         case .pl: "Zamknij"
@@ -9726,10 +9661,8 @@ public extension AppText {
         case .fr: "Fermer"
         }
     }
-    /// native.computerSignIn.done: Done
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_done: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_done: String {
+        switch self {
         case .en: "Done"
         case .ru: "Готово"
         case .pl: "Gotowe"
@@ -9745,10 +9678,8 @@ public extension AppText {
         case .fr: "OK"
         }
     }
-    /// native.computerSignIn.emojiLabel: Verification emoji:
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_emojiLabel: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_emojiLabel: String {
+        switch self {
         case .en: "Verification emoji: "
         case .ru: "Проверочные эмодзи: "
         case .pl: "Emoji weryfikacyjne: "
@@ -9764,10 +9695,8 @@ public extension AppText {
         case .fr: "Emoji de vérification : "
         }
     }
-    /// native.computerSignIn.approving: Signing in your computer…
-    /// - Note: and onboarding's Continue on your computer (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_approving: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_approving: String {
+        switch self {
         case .en: "Signing in your computer…"
         case .ru: "Подтверждаем вход на компьютере…"
         case .pl: "Logowanie Twojego komputera…"
@@ -9783,10 +9712,8 @@ public extension AppText {
         case .fr: "Connexion de votre ordinateur…"
         }
     }
-    /// native.computerSignIn.doneTitle: Finish on your computer
-    /// - Note: (`OnboardingComputerViewController`). English only, as the first screen's are.
-    var native_computerSignIn_doneTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_doneTitle: String {
+        switch self {
         case .en: "Finish on your computer"
         case .ru: "Завершите на компьютере"
         case .pl: "Dokończ na komputerze"
@@ -9802,9 +9729,8 @@ public extension AppText {
         case .fr: "Terminez sur votre ordinateur"
         }
     }
-    /// native.computerSignIn.rejectedTitle: Nothing was signed in
-    var native_computerSignIn_rejectedTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_rejectedTitle: String {
+        switch self {
         case .en: "Nothing was signed in"
         case .ru: "Вход не выполнен"
         case .pl: "Nie zalogowano żadnego urządzenia"
@@ -9820,9 +9746,8 @@ public extension AppText {
         case .fr: "Aucune connexion effectuée"
         }
     }
-    /// native.computerSignIn.rejected: The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it.
-    var native_computerSignIn_rejected: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_rejected: String {
+        switch self {
         case .en: "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it."
         case .ru: "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать."
         case .pl: "Logowanie na komputerze zostało anulowane. Jeśli to nie Twoja próba logowania, możesz zignorować ten komunikat."
@@ -9838,9 +9763,8 @@ public extension AppText {
         case .fr: "La connexion a été annulée sur votre ordinateur. Si vous ne l’avez pas lancée, vous pouvez l’ignorer."
         }
     }
-    /// native.computerSignIn.failedTitle: Couldn’t sign in your computer
-    var native_computerSignIn_failedTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failedTitle: String {
+        switch self {
         case .en: "Couldn’t sign in your computer"
         case .ru: "Не удалось подтвердить вход на компьютере"
         case .pl: "Nie udało się zalogować komputera"
@@ -9856,9 +9780,8 @@ public extension AppText {
         case .fr: "Impossible de connecter votre ordinateur"
         }
     }
-    /// native.computerSignIn.noServer: Open the Happy Cloud server your computer should join on this phone, then scan its code again.
-    var native_computerSignIn_noServer: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_noServer: String {
+        switch self {
         case .en: "Open the Happy Cloud server your computer should join on this phone, then scan its code again."
         case .ru: "Откройте на этом телефоне сервер Happy Cloud, к которому должен подключиться компьютер, и снова отсканируйте код."
         case .pl: "Otwórz na tym telefonie serwer Happy Cloud, do którego ma dołączyć komputer, a potem zeskanuj kod ponownie."
@@ -9874,10 +9797,8 @@ public extension AppText {
         case .fr: "Sur ce téléphone, ouvrez le serveur Happy Cloud que votre ordinateur doit rejoindre, puis scannez à nouveau son code."
         }
     }
-    /// native.computerSignIn.failed.claimed: Another device scanned this code first. Show a new QR code on your computer and scan it.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_claimed: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_claimed: String {
+        switch self {
         case .en: "Another device scanned this code first. Show a new QR code on your computer and scan it."
         case .ru: "Этот код уже отсканировало другое устройство. Покажите на компьютере новый QR-код и отсканируйте его."
         case .pl: "Inne urządzenie zeskanowało ten kod wcześniej. Wyświetl nowy kod QR na komputerze i zeskanuj go."
@@ -9893,10 +9814,8 @@ public extension AppText {
         case .fr: "Un autre appareil a scanné ce code en premier. Affichez un nouveau code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.computerSignIn.failed.expired: The code expired. Show a new QR code on your computer and scan it.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_expired: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_expired: String {
+        switch self {
         case .en: "The code expired. Show a new QR code on your computer and scan it."
         case .ru: "Срок действия кода истёк. Покажите на компьютере новый QR-код и отсканируйте его."
         case .pl: "Kod wygasł. Wyświetl nowy kod QR na komputerze i zeskanuj go."
@@ -9912,10 +9831,8 @@ public extension AppText {
         case .fr: "Le code a expiré. Affichez un nouveau code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.computerSignIn.failed.cancelled: It was cancelled on your computer. Show a new QR code there to try again.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_cancelled: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_cancelled: String {
+        switch self {
         case .en: "It was cancelled on your computer. Show a new QR code there to try again."
         case .ru: "Вход отменён на компьютере. Покажите там новый QR-код, чтобы повторить."
         case .pl: "Anulowano na komputerze. Wyświetl tam nowy kod QR, aby spróbować ponownie."
@@ -9931,10 +9848,8 @@ public extension AppText {
         case .fr: "La connexion a été annulée sur votre ordinateur. Affichez-y un nouveau code QR pour réessayer."
         }
     }
-    /// native.computerSignIn.failed.notFound: This code can’t be used anymore. Show a new QR code on your computer and scan it.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_notFound: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_notFound: String {
+        switch self {
         case .en: "This code can’t be used anymore. Show a new QR code on your computer and scan it."
         case .ru: "Этот код больше нельзя использовать. Покажите на компьютере новый QR-код и отсканируйте его."
         case .pl: "Tego kodu nie można już użyć. Wyświetl nowy kod QR na komputerze i zeskanuj go."
@@ -9950,10 +9865,8 @@ public extension AppText {
         case .fr: "Ce code ne peut plus être utilisé. Affichez un nouveau code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.computerSignIn.failed.invalid: Happy couldn’t sign in your computer. Show a new QR code on your computer and try again.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_invalid: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_invalid: String {
+        switch self {
         case .en: "Happy couldn’t sign in your computer. Show a new QR code on your computer and try again."
         case .ru: "Happy не удалось выполнить вход на компьютере. Покажите на компьютере новый QR-код и повторите."
         case .pl: "Happy nie mogło zalogować komputera. Wyświetl nowy kod QR na komputerze i spróbuj ponownie."
@@ -9969,10 +9882,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu connecter votre ordinateur. Affichez un nouveau code QR sur votre ordinateur et réessayez."
         }
     }
-    /// native.computerSignIn.failed.unverified: This code didn’t check out, so nothing was signed in. Show a new QR code on your computer and scan it.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_unverified: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_unverified: String {
+        switch self {
         case .en: "This code didn’t check out, so nothing was signed in. Show a new QR code on your computer and scan it."
         case .ru: "Этот код не прошёл проверку, поэтому вход не выполнен. Покажите на компьютере новый QR-код и отсканируйте его."
         case .pl: "Nie udało się zweryfikować kodu. Nie zalogowano żadnego urządzenia. Wyświetl nowy kod QR na komputerze i go zeskanuj."
@@ -9988,10 +9899,8 @@ public extension AppText {
         case .fr: "Ce code n’a pas pu être vérifié, donc aucune connexion n’a eu lieu. Affichez un nouveau code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.computerSignIn.failed.busy: Happy couldn’t sign in your computer just now. Wait a moment, then show a new QR code on your computer and scan it.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_busy: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_busy: String {
+        switch self {
         case .en: "Happy couldn’t sign in your computer just now. Wait a moment, then show a new QR code on your computer and scan it."
         case .ru: "Happy не удалось выполнить вход на компьютере. Подождите немного, затем покажите на компьютере новый QR-код и отсканируйте его."
         case .pl: "Happy nie mogło teraz zalogować komputera. Odczekaj chwilę, wyświetl nowy kod QR na komputerze i zeskanuj go."
@@ -10007,10 +9916,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu connecter votre ordinateur à l’instant. Patientez un moment, puis affichez un nouveau code QR sur votre ordinateur et scannez-le."
         }
     }
-    /// native.computerSignIn.failed.offline: Happy couldn’t connect. Check your internet connection, then scan the code again.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_offline: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_offline: String {
+        switch self {
         case .en: "Happy couldn’t connect. Check your internet connection, then scan the code again."
         case .ru: "Happy не удалось подключиться. Проверьте подключение к интернету и снова отсканируйте код."
         case .pl: "Happy nie mogło się połączyć. Sprawdź połączenie z internetem i zeskanuj kod ponownie."
@@ -10026,10 +9933,8 @@ public extension AppText {
         case .fr: "Happy n’a pas pu se connecter. Vérifiez votre connexion Internet, puis scannez à nouveau le code."
         }
     }
-    /// native.computerSignIn.failed.alreadyApproved: This computer was already signed in by another device.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_alreadyApproved: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_alreadyApproved: String {
+        switch self {
         case .en: "This computer was already signed in by another device."
         case .ru: "Вход на этом компьютере уже выполнен с другого устройства."
         case .pl: "Ten komputer został już zalogowany przez inne urządzenie."
@@ -10045,10 +9950,8 @@ public extension AppText {
         case .fr: "Cet ordinateur a déjà été connecté par un autre appareil."
         }
     }
-    /// native.computerSignIn.failed.ineligible: This phone’s sign-in came from another device, so it can’t sign in other devices. Sign in on your computer directly.
-    /// - Note: The computer and what it runs, as its request names them.
-    var native_computerSignIn_failed_ineligible: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_failed_ineligible: String {
+        switch self {
         case .en: "This phone’s sign-in came from another device, so it can’t sign in other devices. Sign in on your computer directly."
         case .ru: "Вход на этом телефоне подтверждён с другого устройства, поэтому с него нельзя подтверждать вход на других устройствах. Войдите прямо на компьютере."
         case .pl: "Logowanie na tym telefonie zatwierdzono z innego urządzenia, więc nie możesz użyć tego telefonu do zatwierdzania kolejnych logowań. Zaloguj się bezpośrednio na komputerze."
@@ -10064,9 +9967,8 @@ public extension AppText {
         case .fr: "La connexion de ce téléphone provient d’un autre appareil, il ne peut donc pas connecter d’autres appareils. Connectez-vous directement sur votre ordinateur."
         }
     }
-    /// native.computerSignIn.stepTitle: Continue on your computer
-    var native_computerSignIn_stepTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_stepTitle: String {
+        switch self {
         case .en: "Continue on your computer"
         case .ru: "Продолжите на компьютере"
         case .pl: "Kontynuuj na komputerze"
@@ -10082,10 +9984,8 @@ public extension AppText {
         case .fr: "Continuez sur votre ordinateur"
         }
     }
-    /// native.computerSignIn.stepTitleOptional: Set up your computer
-    /// - Note: With AI already linked the step is optional (Steve, 2026-12-14).
-    var native_computerSignIn_stepTitleOptional: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_stepTitleOptional: String {
+        switch self {
         case .en: "Set up your computer"
         case .ru: "Настройте компьютер"
         case .pl: "Skonfiguruj swój komputer"
@@ -10101,10 +10001,8 @@ public extension AppText {
         case .fr: "Configurez votre ordinateur"
         }
     }
-    /// native.computerSignIn.text: Download Happy from happy.engineering on your computer and open it.
-    /// - Note: labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn
-    var native_computerSignIn_text: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_text: String {
+        switch self {
         case .en: "Download Happy from happy.engineering on your computer and open it."
         case .ru: "Скачайте Happy с happy.engineering на компьютер и откройте его."
         case .pl: "Pobierz Happy ze strony happy.engineering na komputerze i otwórz aplikację."
@@ -10120,10 +10018,8 @@ public extension AppText {
         case .fr: "Téléchargez Happy depuis happy.engineering sur votre ordinateur et ouvrez-le."
         }
     }
-    /// native.computerSignIn.notASignInCode: That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer.
-    /// - Note: code; each of `stepControls` is drawn bold where it appears.
-    var native_computerSignIn_notASignInCode: String {
-        switch languageCode {
+    @inline(never) var native_computerSignIn_notASignInCode: String {
+        switch self {
         case .en: "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer."
         case .ru: "Это не код входа вашего компьютера. Отсканируйте QR-код, который Happy показывает на компьютере."
         case .pl: "To nie jest kod logowania Twojego komputera. Zeskanuj kod QR wyświetlany przez Happy na komputerze."
@@ -10139,10 +10035,8 @@ public extension AppText {
         case .fr: "Ce n’est pas le code de connexion de votre ordinateur. Scannez le code QR que Happy affiche sur votre ordinateur."
         }
     }
-    /// native.compute.platforms: Windows (PowerShell)
-    /// - Note: A command's systems: the shell one's are macOS, Linux or both.
-    var native_compute_platforms: String {
-        switch languageCode {
+    @inline(never) var native_compute_platforms: String {
+        switch self {
         case .en: "Windows (PowerShell)"
         case .ru: "Windows (PowerShell)"
         case .pl: "Windows (PowerShell)"
@@ -10158,10 +10052,8 @@ public extension AppText {
         case .fr: "Windows (PowerShell)"
         }
     }
-    /// native.connection.title: Connection
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_title: String {
-        switch languageCode {
+    @inline(never) var native_connection_title: String {
+        switch self {
         case .en: "Connection"
         case .ru: "Подключение"
         case .pl: "Połączenie"
@@ -10177,10 +10069,8 @@ public extension AppText {
         case .fr: "Connexion"
         }
     }
-    /// native.connection.status: Status
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_status: String {
-        switch languageCode {
+    @inline(never) var native_connection_status: String {
+        switch self {
         case .en: "Status"
         case .ru: "Статус"
         case .pl: "Status"
@@ -10196,10 +10086,8 @@ public extension AppText {
         case .fr: "Statut"
         }
     }
-    /// native.connection.lastTenMinutes: Last 10 Minutes
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_lastTenMinutes: String {
-        switch languageCode {
+    @inline(never) var native_connection_lastTenMinutes: String {
+        switch self {
         case .en: "Last 10 Minutes"
         case .ru: "Последние 10 минут"
         case .pl: "Ostatnie 10 minut"
@@ -10215,10 +10103,8 @@ public extension AppText {
         case .fr: "10 dernières minutes"
         }
     }
-    /// native.connection.tailcat: Tailcat
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_tailcat: String {
-        switch languageCode {
+    @inline(never) var native_connection_tailcat: String {
+        switch self {
         case .en: "Tailcat"
         case .ru: "Tailcat"
         case .pl: "Tailcat"
@@ -10234,10 +10120,8 @@ public extension AppText {
         case .fr: "Tailcat"
         }
     }
-    /// native.connection.type: Type
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_type: String {
-        switch languageCode {
+    @inline(never) var native_connection_type: String {
+        switch self {
         case .en: "Type"
         case .ru: "Тип"
         case .pl: "Typ"
@@ -10253,10 +10137,8 @@ public extension AppText {
         case .fr: "Type"
         }
     }
-    /// native.connection.state: State
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_state: String {
-        switch languageCode {
+    @inline(never) var native_connection_state: String {
+        switch self {
         case .en: "State"
         case .ru: "Состояние"
         case .pl: "Stan"
@@ -10272,10 +10154,8 @@ public extension AppText {
         case .fr: "État"
         }
     }
-    /// native.connection.computer: Computer
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_computer: String {
-        switch languageCode {
+    @inline(never) var native_connection_computer: String {
+        switch self {
         case .en: "Computer"
         case .ru: "Компьютер"
         case .pl: "Komputer"
@@ -10291,10 +10171,8 @@ public extension AppText {
         case .fr: "Ordinateur"
         }
     }
-    /// native.connection.node: Node
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_node: String {
-        switch languageCode {
+    @inline(never) var native_connection_node: String {
+        switch self {
         case .en: "Node"
         case .ru: "Узел"
         case .pl: "Węzeł"
@@ -10310,10 +10188,8 @@ public extension AppText {
         case .fr: "Node"
         }
     }
-    /// native.connection.port: Port
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_port: String {
-        switch languageCode {
+    @inline(never) var native_connection_port: String {
+        switch self {
         case .en: "Port"
         case .ru: "Порт"
         case .pl: "Port"
@@ -10329,10 +10205,8 @@ public extension AppText {
         case .fr: "Port"
         }
     }
-    /// native.connection.relay: Relay
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_relay: String {
-        switch languageCode {
+    @inline(never) var native_connection_relay: String {
+        switch self {
         case .en: "Relay"
         case .ru: "Ретранслятор"
         case .pl: "Przekaźnik"
@@ -10348,10 +10222,8 @@ public extension AppText {
         case .fr: "Relais"
         }
     }
-    /// native.connection.relayServer: Relay server
-    /// - Note: computer, and what went over it in the last ten minutes. A diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`Hea
-    var native_connection_relayServer: String {
-        switch languageCode {
+    @inline(never) var native_connection_relayServer: String {
+        switch self {
         case .en: "Relay server"
         case .ru: "Сервер-ретранслятор"
         case .pl: "Serwer przekaźnika"
@@ -10367,10 +10239,8 @@ public extension AppText {
         case .fr: "Serveur relais"
         }
     }
-    /// native.connection.endpoint: Peer address
-    /// - Note: diagnostics page, in English as Data and Storage is; the link's state is the headers' own words (`HeaderStatus`).
-    var native_connection_endpoint: String {
-        switch languageCode {
+    @inline(never) var native_connection_endpoint: String {
+        switch self {
         case .en: "Peer address"
         case .ru: "Адрес пира"
         case .pl: "Adres peera"
@@ -10386,10 +10256,8 @@ public extension AppText {
         case .fr: "Adresse du pair"
         }
     }
-    /// native.connection.protocolTitle: Protocol
-    /// - Note: state is the headers' own words (`HeaderStatus`).
-    var native_connection_protocolTitle: String {
-        switch languageCode {
+    @inline(never) var native_connection_protocolTitle: String {
+        switch self {
         case .en: "Protocol"
         case .ru: "Протокол"
         case .pl: "Protokół"
@@ -10405,10 +10273,8 @@ public extension AppText {
         case .fr: "Protocole"
         }
     }
-    /// native.connection.engine: Engine.IO
-    /// - Note: state is the headers' own words (`HeaderStatus`).
-    var native_connection_engine: String {
-        switch languageCode {
+    @inline(never) var native_connection_engine: String {
+        switch self {
         case .en: "Engine.IO"
         case .ru: "Engine.IO"
         case .pl: "Engine.IO"
@@ -10424,9 +10290,8 @@ public extension AppText {
         case .fr: "Engine.IO"
         }
     }
-    /// native.connection.path: Path
-    var native_connection_path: String {
-        switch languageCode {
+    @inline(never) var native_connection_path: String {
+        switch self {
         case .en: "Path"
         case .ru: "Путь"
         case .pl: "Ścieżka"
@@ -10442,9 +10307,8 @@ public extension AppText {
         case .fr: "Chemin"
         }
     }
-    /// native.connection.server: Server
-    var native_connection_server: String {
-        switch languageCode {
+    @inline(never) var native_connection_server: String {
+        switch self {
         case .en: "Server"
         case .ru: "Сервер"
         case .pl: "Serwer"
@@ -10460,9 +10324,8 @@ public extension AppText {
         case .fr: "Serveur"
         }
     }
-    /// native.connection.realtime: Realtime
-    var native_connection_realtime: String {
-        switch languageCode {
+    @inline(never) var native_connection_realtime: String {
+        switch self {
         case .en: "Realtime"
         case .ru: "Реальное время"
         case .pl: "Czas rzeczywisty"
@@ -10478,9 +10341,8 @@ public extension AppText {
         case .fr: "Temps réel"
         }
     }
-    /// native.connection.connectedFor: Connected
-    var native_connection_connectedFor: String {
-        switch languageCode {
+    @inline(never) var native_connection_connectedFor: String {
+        switch self {
         case .en: "Connected"
         case .ru: "Подключено"
         case .pl: "Połączono"
@@ -10496,9 +10358,8 @@ public extension AppText {
         case .fr: "Connecté"
         }
     }
-    /// native.connection.network: Network
-    var native_connection_network: String {
-        switch languageCode {
+    @inline(never) var native_connection_network: String {
+        switch self {
         case .en: "Network"
         case .ru: "Сеть"
         case .pl: "Sieć"
@@ -10514,9 +10375,8 @@ public extension AppText {
         case .fr: "Réseau"
         }
     }
-    /// native.connection.sent: Sent
-    var native_connection_sent: String {
-        switch languageCode {
+    @inline(never) var native_connection_sent: String {
+        switch self {
         case .en: "Sent"
         case .ru: "Отправлено"
         case .pl: "Wysłano"
@@ -10532,9 +10392,8 @@ public extension AppText {
         case .fr: "Envoyé"
         }
     }
-    /// native.connection.received: Received
-    var native_connection_received: String {
-        switch languageCode {
+    @inline(never) var native_connection_received: String {
+        switch self {
         case .en: "Received"
         case .ru: "Получено"
         case .pl: "Odebrano"
@@ -10550,9 +10409,8 @@ public extension AppText {
         case .fr: "Reçu"
         }
     }
-    /// native.connection.requests: Requests
-    var native_connection_requests: String {
-        switch languageCode {
+    @inline(never) var native_connection_requests: String {
+        switch self {
         case .en: "Requests"
         case .ru: "Запросы"
         case .pl: "Żądania"
@@ -10568,9 +10426,8 @@ public extension AppText {
         case .fr: "Requêtes"
         }
     }
-    /// native.connection.failed: Failed requests
-    var native_connection_failed: String {
-        switch languageCode {
+    @inline(never) var native_connection_failed: String {
+        switch self {
         case .en: "Failed requests"
         case .ru: "Неудачные запросы"
         case .pl: "Nieudane żądania"
@@ -10586,9 +10443,8 @@ public extension AppText {
         case .fr: "Requêtes échouées"
         }
     }
-    /// native.connection.connectionsOpened: Connections opened
-    var native_connection_connectionsOpened: String {
-        switch languageCode {
+    @inline(never) var native_connection_connectionsOpened: String {
+        switch self {
         case .en: "Connections opened"
         case .ru: "Открыто соединений"
         case .pl: "Otwarte połączenia"
@@ -10604,9 +10460,8 @@ public extension AppText {
         case .fr: "Connexions ouvertes"
         }
     }
-    /// native.connection.connectionsClosed: Connections closed
-    var native_connection_connectionsClosed: String {
-        switch languageCode {
+    @inline(never) var native_connection_connectionsClosed: String {
+        switch self {
         case .en: "Connections closed"
         case .ru: "Закрыто соединений"
         case .pl: "Zamknięte połączenia"
@@ -10622,9 +10477,8 @@ public extension AppText {
         case .fr: "Connexions fermées"
         }
     }
-    /// native.connection.webSocketsOpened: WebSockets opened
-    var native_connection_webSocketsOpened: String {
-        switch languageCode {
+    @inline(never) var native_connection_webSocketsOpened: String {
+        switch self {
         case .en: "WebSockets opened"
         case .ru: "Открыто WebSocket"
         case .pl: "Otwarte WebSockety"
@@ -10640,9 +10494,8 @@ public extension AppText {
         case .fr: "WebSockets ouverts"
         }
     }
-    /// native.connection.webSocketsClosed: WebSockets closed
-    var native_connection_webSocketsClosed: String {
-        switch languageCode {
+    @inline(never) var native_connection_webSocketsClosed: String {
+        switch self {
         case .en: "WebSockets closed"
         case .ru: "Закрыто WebSocket"
         case .pl: "Zamknięte WebSockety"
@@ -10658,9 +10511,8 @@ public extension AppText {
         case .fr: "WebSockets fermés"
         }
     }
-    /// native.connection.eventStreamsOpened: Event streams opened
-    var native_connection_eventStreamsOpened: String {
-        switch languageCode {
+    @inline(never) var native_connection_eventStreamsOpened: String {
+        switch self {
         case .en: "Event streams opened"
         case .ru: "Открыто потоков событий"
         case .pl: "Otwarte strumienie zdarzeń"
@@ -10676,9 +10528,8 @@ public extension AppText {
         case .fr: "Flux d’événements ouverts"
         }
     }
-    /// native.connection.eventStreamsClosed: Event streams closed
-    var native_connection_eventStreamsClosed: String {
-        switch languageCode {
+    @inline(never) var native_connection_eventStreamsClosed: String {
+        switch self {
         case .en: "Event streams closed"
         case .ru: "Закрыто потоков событий"
         case .pl: "Zamknięte strumienie zdarzeń"
@@ -10694,9 +10545,8 @@ public extension AppText {
         case .fr: "Flux d’événements fermés"
         }
     }
-    /// native.connection.reconnects: Reconnects
-    var native_connection_reconnects: String {
-        switch languageCode {
+    @inline(never) var native_connection_reconnects: String {
+        switch self {
         case .en: "Reconnects"
         case .ru: "Переподключения"
         case .pl: "Ponowne połączenia"
@@ -10712,9 +10562,8 @@ public extension AppText {
         case .fr: "Reconnexions"
         }
     }
-    /// native.connection.latencyP50: Request time p50
-    var native_connection_latencyP50: String {
-        switch languageCode {
+    @inline(never) var native_connection_latencyP50: String {
+        switch self {
         case .en: "Request time p50"
         case .ru: "Время запроса p50"
         case .pl: "Czas żądania p50"
@@ -10730,9 +10579,8 @@ public extension AppText {
         case .fr: "Temps de requête p50"
         }
     }
-    /// native.connection.latencyP95: Request time p95
-    var native_connection_latencyP95: String {
-        switch languageCode {
+    @inline(never) var native_connection_latencyP95: String {
+        switch self {
         case .en: "Request time p95"
         case .ru: "Время запроса p95"
         case .pl: "Czas żądania p95"
@@ -10748,9 +10596,8 @@ public extension AppText {
         case .fr: "Temps de requête p95"
         }
     }
-    /// native.connection.bytesPerMinute: Bytes per minute
-    var native_connection_bytesPerMinute: String {
-        switch languageCode {
+    @inline(never) var native_connection_bytesPerMinute: String {
+        switch self {
         case .en: "Bytes per minute"
         case .ru: "Байт в минуту"
         case .pl: "Bajty na minutę"
@@ -10766,9 +10613,8 @@ public extension AppText {
         case .fr: "Octets par minute"
         }
     }
-    /// native.connection.liveFlows: Open flows
-    var native_connection_liveFlows: String {
-        switch languageCode {
+    @inline(never) var native_connection_liveFlows: String {
+        switch self {
         case .en: "Open flows"
         case .ru: "Открытые потоки"
         case .pl: "Otwarte przepływy"
@@ -10784,9 +10630,8 @@ public extension AppText {
         case .fr: "Flux ouverts"
         }
     }
-    /// native.connection.closingFlows: Closing flows
-    var native_connection_closingFlows: String {
-        switch languageCode {
+    @inline(never) var native_connection_closingFlows: String {
+        switch self {
         case .en: "Closing flows"
         case .ru: "Закрывающиеся потоки"
         case .pl: "Zamykane przepływy"
@@ -10802,9 +10647,8 @@ public extension AppText {
         case .fr: "Flux en fermeture"
         }
     }
-    /// native.connection.tunnels: Tunnels open
-    var native_connection_tunnels: String {
-        switch languageCode {
+    @inline(never) var native_connection_tunnels: String {
+        switch self {
         case .en: "Tunnels open"
         case .ru: "Открыто туннелей"
         case .pl: "Otwarte tunele"
@@ -10820,9 +10664,8 @@ public extension AppText {
         case .fr: "Tunnels ouverts"
         }
     }
-    /// native.connection.lastError: Last error
-    var native_connection_lastError: String {
-        switch languageCode {
+    @inline(never) var native_connection_lastError: String {
+        switch self {
         case .en: "Last error"
         case .ru: "Последняя ошибка"
         case .pl: "Ostatni błąd"
@@ -10838,9 +10681,8 @@ public extension AppText {
         case .fr: "Dernière erreur"
         }
     }
-    /// native.connection.errorAge: When
-    var native_connection_errorAge: String {
-        switch languageCode {
+    @inline(never) var native_connection_errorAge: String {
+        switch self {
         case .en: "When"
         case .ru: "Когда"
         case .pl: "Kiedy"
@@ -10856,9 +10698,8 @@ public extension AppText {
         case .fr: "Quand"
         }
     }
-    /// native.connection.none: None
-    var native_connection_none: String {
-        switch languageCode {
+    @inline(never) var native_connection_none: String {
+        switch self {
         case .en: "None"
         case .ru: "Нет"
         case .pl: "Brak"
@@ -10874,9 +10715,8 @@ public extension AppText {
         case .fr: "Aucune"
         }
     }
-    /// native.connection.notConnected: Not connected
-    var native_connection_notConnected: String {
-        switch languageCode {
+    @inline(never) var native_connection_notConnected: String {
+        switch self {
         case .en: "Not connected"
         case .ru: "Нет подключения"
         case .pl: "Brak połączenia"
@@ -10892,9 +10732,8 @@ public extension AppText {
         case .fr: "Non connecté"
         }
     }
-    /// native.connection.copy: Copy Diagnostics
-    var native_connection_copy: String {
-        switch languageCode {
+    @inline(never) var native_connection_copy: String {
+        switch self {
         case .en: "Copy Diagnostics"
         case .ru: "Скопировать диагностику"
         case .pl: "Kopiuj diagnostykę"
@@ -10910,9 +10749,8 @@ public extension AppText {
         case .fr: "Copier les diagnostics"
         }
     }
-    /// native.connection.copied: Copied
-    var native_connection_copied: String {
-        switch languageCode {
+    @inline(never) var native_connection_copied: String {
+        switch self {
         case .en: "Copied"
         case .ru: "Скопировано"
         case .pl: "Skopiowano"
@@ -10928,9 +10766,8 @@ public extension AppText {
         case .fr: "Copié"
         }
     }
-    /// native.connection.copyFooter: A plain-text snapshot of this page, for a bug report. It holds no keys, tokens or addresses that would let anyone in.
-    var native_connection_copyFooter: String {
-        switch languageCode {
+    @inline(never) var native_connection_copyFooter: String {
+        switch self {
         case .en: "A plain-text snapshot of this page, for a bug report. It holds no keys, tokens or addresses that would let anyone in."
         case .ru: "Текстовый снимок этой страницы для отчёта об ошибке. В нём нет ключей, токенов и адресов, по которым кто-то мог бы получить доступ."
         case .pl: "Zwykły tekst z zawartością tej strony, do zgłoszenia błędu. Nie zawiera kluczy, tokenów ani adresów, które pozwoliłyby komuś się włamać."
@@ -10946,9 +10783,8 @@ public extension AppText {
         case .fr: "Un instantané en texte brut de cette page, pour un rapport de bug. Il ne contient aucune clé, aucun jeton ni aucune adresse permettant d’accéder à votre compte."
         }
     }
-    /// native.connection.tailcatFooter: Each request opens its own flow through the tunnel. This phone may have 1,024 open at once; the computer accepts 256 at once on its port from every phone togeth
-    var native_connection_tailcatFooter: String {
-        switch languageCode {
+    @inline(never) var native_connection_tailcatFooter: String {
+        switch self {
         case .en: "Each request opens its own flow through the tunnel. This phone may have 1,024 open at once; the computer accepts 256 at once on its port from every phone together. A closed flow lingers a moment to finish with the computer; past 1,024 of those, the oldest is dropped."
         case .ru: "Каждый запрос открывает собственный поток через туннель. На этом телефоне одновременно может быть открыто до 1024 потоков; компьютер принимает на своём порту 256 одновременно от всех телефонов вместе. Закрытый поток ненадолго задерживается, чтобы завершить обмен с компьютером; сверх 1024 таких потоков самый старый удаляется."
         case .pl: "Każde żądanie otwiera własny przepływ przez tunel. Ten telefon może mieć otwartych naraz 1024 przepływy; komputer przyjmuje na swoim porcie 256 naraz od wszystkich telefonów łącznie. Zamknięty przepływ jeszcze chwilę trwa, by zakończyć wymianę z komputerem; przy ponad 1024 takich przepływach najstarszy jest odrzucany."
@@ -10964,9 +10800,8 @@ public extension AppText {
         case .fr: "Chaque requête ouvre son propre flux dans le tunnel. Ce téléphone peut en avoir 1 024 ouverts à la fois ; l’ordinateur en accepte 256 à la fois sur son port, tous téléphones confondus. Un flux fermé persiste un instant pour se terminer avec l’ordinateur ; au-delà de 1 024 flux de ce type, le plus ancien est abandonné."
         }
     }
-    /// native.connection.httpConnectionsFooter: The system keeps HTTP connections open to reuse them and closes them without saying, so only the ones it opened are counted.
-    var native_connection_httpConnectionsFooter: String {
-        switch languageCode {
+    @inline(never) var native_connection_httpConnectionsFooter: String {
+        switch self {
         case .en: "The system keeps HTTP connections open to reuse them and closes them without saying, so only the ones it opened are counted."
         case .ru: "Система держит HTTP-соединения открытыми, чтобы использовать их повторно, и закрывает их без уведомления, поэтому учитываются только открытые ею соединения."
         case .pl: "System utrzymuje połączenia HTTP otwarte, aby je ponownie wykorzystać, i zamyka je bez powiadomienia, więc liczone są tylko te, które sam otworzył."
@@ -10982,9 +10817,8 @@ public extension AppText {
         case .fr: "Le système garde les connexions HTTP ouvertes pour les réutiliser et les ferme sans prévenir ; seules celles qu’il a ouvertes sont donc comptées."
         }
     }
-    /// native.connection.tailcatUp: Tailcat
-    var native_connection_tailcatUp: String {
-        switch languageCode {
+    @inline(never) var native_connection_tailcatUp: String {
+        switch self {
         case .en: "Tailcat"
         case .ru: "Tailcat"
         case .pl: "Tailcat"
@@ -11000,9 +10834,8 @@ public extension AppText {
         case .fr: "Tailcat"
         }
     }
-    /// native.connection.happyServer: Happy CLI server
-    var native_connection_happyServer: String {
-        switch languageCode {
+    @inline(never) var native_connection_happyServer: String {
+        switch self {
         case .en: "Happy CLI server"
         case .ru: "Сервер Happy CLI"
         case .pl: "Serwer Happy CLI"
@@ -11018,9 +10851,8 @@ public extension AppText {
         case .fr: "Serveur Happy CLI"
         }
     }
-    /// native.connection.httpsSocketIO: HTTPS + Socket.IO
-    var native_connection_httpsSocketIO: String {
-        switch languageCode {
+    @inline(never) var native_connection_httpsSocketIO: String {
+        switch self {
         case .en: "HTTPS + Socket.IO"
         case .ru: "HTTPS + Socket.IO"
         case .pl: "HTTPS + Socket.IO"
@@ -11036,9 +10868,8 @@ public extension AppText {
         case .fr: "HTTPS + Socket.IO"
         }
     }
-    /// native.connection.httpSocketIO: HTTP + Socket.IO
-    var native_connection_httpSocketIO: String {
-        switch languageCode {
+    @inline(never) var native_connection_httpSocketIO: String {
+        switch self {
         case .en: "HTTP + Socket.IO"
         case .ru: "HTTP + Socket.IO"
         case .pl: "HTTP + Socket.IO"
@@ -11054,9 +10885,8 @@ public extension AppText {
         case .fr: "HTTP + Socket.IO"
         }
     }
-    /// native.connection.relayed: Relayed (DERP)
-    var native_connection_relayed: String {
-        switch languageCode {
+    @inline(never) var native_connection_relayed: String {
+        switch self {
         case .en: "Relayed (DERP)"
         case .ru: "Через ретранслятор (DERP)"
         case .pl: "Przez przekaźnik (DERP)"
@@ -11072,9 +10902,8 @@ public extension AppText {
         case .fr: "Relayé (DERP)"
         }
     }
-    /// native.connection.direct: Direct (peer to peer)
-    var native_connection_direct: String {
-        switch languageCode {
+    @inline(never) var native_connection_direct: String {
+        switch self {
         case .en: "Direct (peer to peer)"
         case .ru: "Напрямую (peer to peer)"
         case .pl: "Bezpośrednio (peer to peer)"
@@ -11090,9 +10919,8 @@ public extension AppText {
         case .fr: "Direct (pair à pair)"
         }
     }
-    /// native.connection.connecting: Connecting
-    var native_connection_connecting: String {
-        switch languageCode {
+    @inline(never) var native_connection_connecting: String {
+        switch self {
         case .en: "Connecting"
         case .ru: "Подключение"
         case .pl: "Łączenie"
@@ -11108,10 +10936,8 @@ public extension AppText {
         case .fr: "Connexion en cours"
         }
     }
-    /// native.contextMeter.advice.critical:  — the next turn compacts the conversation
-    /// - Note: The `title`: the label, and what the colour asks for.
-    var native_contextMeter_advice_critical: String {
-        switch languageCode {
+    @inline(never) var native_contextMeter_advice_critical: String {
+        switch self {
         case .en: " — the next turn compacts the conversation"
         case .ru: " — со следующим ходом разговор будет сжат"
         case .pl: " — następna tura skompaktuje rozmowę"
@@ -11127,10 +10953,8 @@ public extension AppText {
         case .fr: " — le prochain tour compactera la conversation"
         }
     }
-    /// native.contextMeter.advice.compact:  — compaction is close; compact now to choose the moment
-    /// - Note: The `title`: the label, and what the colour asks for.
-    var native_contextMeter_advice_compact: String {
-        switch languageCode {
+    @inline(never) var native_contextMeter_advice_compact: String {
+        switch self {
         case .en: " — compaction is close; compact now to choose the moment"
         case .ru: " — сжатие скоро; сожмите сейчас, чтобы выбрать момент"
         case .pl: " — kompaktowanie jest blisko; skompaktuj teraz, by wybrać moment"
@@ -11146,10 +10970,8 @@ public extension AppText {
         case .fr: " — le compactage est proche ; compactez maintenant pour choisir le moment"
         }
     }
-    /// native.contextMeter.signedOut: Signed out
-    /// - Note: or "Session limit reached · resets 3:05 PM" for a window holding a spent account back. An account whose sign-in is missing or refused, at its row's end.
-    var native_contextMeter_signedOut: String {
-        switch languageCode {
+    @inline(never) var native_contextMeter_signedOut: String {
+        switch self {
         case .en: "Signed out"
         case .ru: "Выход выполнен"
         case .pl: "Wylogowano"
@@ -11165,10 +10987,8 @@ public extension AppText {
         case .fr: "Déconnecté"
         }
     }
-    /// native.changesDetail.updateHappyAgent: Update Happy Agent on your computer to view changes in this session.
-    /// - Note: never shows: iOS draws the back button minimal. changes.tsx's title (sessionInfo.viewChanges) and the copy HappyAgentDiffView.tsx and useHappyAgentGitFiles.ts h
-    var native_changesDetail_updateHappyAgent: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_updateHappyAgent: String {
+        switch self {
         case .en: "Update Happy Agent on your computer to view changes in this session."
         case .ru: "Обновите Happy Agent на компьютере, чтобы видеть изменения в этой сессии."
         case .pl: "Zaktualizuj Happy Agent na komputerze, aby zobaczyć zmiany w tej sesji."
@@ -11184,10 +11004,8 @@ public extension AppText {
         case .fr: "Mettez à jour Happy Agent sur votre ordinateur pour voir les modifications de cette session."
         }
     }
-    /// native.changesDetail.comparisonUnavailable: A comparison with origin/main is not available for this workspace.
-    /// - Note: changes.tsx's title (sessionInfo.viewChanges) and the copy HappyAgentDiffView.tsx and useHappyAgentGitFiles.ts hard-code.
-    var native_changesDetail_comparisonUnavailable: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_comparisonUnavailable: String {
+        switch self {
         case .en: "A comparison with origin/main is not available for this workspace."
         case .ru: "Сравнение с origin/main недоступно для этого рабочего пространства."
         case .pl: "Porównanie z origin/main jest niedostępne dla tego obszaru roboczego."
@@ -11203,10 +11021,8 @@ public extension AppText {
         case .fr: "Aucune comparaison avec origin/main n’est disponible pour cet espace de travail."
         }
     }
-    /// native.changesDetail.noFileDetails: No file details are available for this comparison.
-    /// - Note: changes.tsx's title (sessionInfo.viewChanges) and the copy HappyAgentDiffView.tsx and useHappyAgentGitFiles.ts hard-code.
-    var native_changesDetail_noFileDetails: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_noFileDetails: String {
+        switch self {
         case .en: "No file details are available for this comparison."
         case .ru: "Для этого сравнения нет сведений о файлах."
         case .pl: "Brak szczegółów plików dla tego porównania."
@@ -11222,10 +11038,8 @@ public extension AppText {
         case .fr: "Aucun détail de fichier n’est disponible pour cette comparaison."
         }
     }
-    /// native.changesDetail.contentsMatch: File contents match the comparison base.
-    /// - Note: HappyAgentDiffView.tsx and useHappyAgentGitFiles.ts hard-code.
-    var native_changesDetail_contentsMatch: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_contentsMatch: String {
+        switch self {
         case .en: "File contents match the comparison base."
         case .ru: "Содержимое файла совпадает с базой сравнения."
         case .pl: "Zawartość pliku zgadza się z bazą porównania."
@@ -11241,9 +11055,8 @@ public extension AppText {
         case .fr: "Le contenu du fichier correspond à la base de comparaison."
         }
     }
-    /// native.changesDetail.loadFailed: Could not load changes from Happy Agent.
-    var native_changesDetail_loadFailed: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_loadFailed: String {
+        switch self {
         case .en: "Could not load changes from Happy Agent."
         case .ru: "Не удалось загрузить изменения из Happy Agent."
         case .pl: "Nie udało się wczytać zmian z Happy Agent."
@@ -11259,9 +11072,8 @@ public extension AppText {
         case .fr: "Impossible de charger les modifications depuis Happy Agent."
         }
     }
-    /// native.changesDetail.fileLoadFailed: Could not load this file. Reload changes to try again.
-    var native_changesDetail_fileLoadFailed: String {
-        switch languageCode {
+    @inline(never) var native_changesDetail_fileLoadFailed: String {
+        switch self {
         case .en: "Could not load this file. Reload changes to try again."
         case .ru: "Не удалось загрузить этот файл. Перезагрузите изменения и попробуйте снова."
         case .pl: "Nie udało się wczytać tego pliku. Odśwież zmiany i spróbuj ponownie."
@@ -11277,9 +11089,8 @@ public extension AppText {
         case .fr: "Impossible de charger ce fichier. Rechargez les modifications pour réessayer."
         }
     }
-    /// native.cloudAccounts.team: Team
-    var native_cloudAccounts_team: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_team: String {
+        switch self {
         case .en: "Team"
         case .ru: "Команда"
         case .pl: "Zespół"
@@ -11295,9 +11106,8 @@ public extension AppText {
         case .fr: "Équipe"
         }
     }
-    /// native.cloudAccounts.personal: Personal
-    var native_cloudAccounts_personal: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_personal: String {
+        switch self {
         case .en: "Personal"
         case .ru: "Личные"
         case .pl: "Osobiste"
@@ -11313,9 +11123,8 @@ public extension AppText {
         case .fr: "Personnel"
         }
     }
-    /// native.cloudAccounts.unlabeled: Unlabeled
-    var native_cloudAccounts_unlabeled: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_unlabeled: String {
+        switch self {
         case .en: "Unlabeled"
         case .ru: "Без подписи"
         case .pl: "Bez etykiety"
@@ -11331,9 +11140,8 @@ public extension AppText {
         case .fr: "Sans libellé"
         }
     }
-    /// native.cloudAccounts.emptyTeam: No team accounts yet
-    var native_cloudAccounts_emptyTeam: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_emptyTeam: String {
+        switch self {
         case .en: "No team accounts yet"
         case .ru: "Аккаунтов команды пока нет"
         case .pl: "Brak kont zespołu"
@@ -11349,9 +11157,8 @@ public extension AppText {
         case .fr: "Aucun compte d’équipe pour le moment"
         }
     }
-    /// native.cloudAccounts.emptyPersonal: You don't have any personal-only accounts set up
-    var native_cloudAccounts_emptyPersonal: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_emptyPersonal: String {
+        switch self {
         case .en: "You don't have any personal-only accounts set up"
         case .ru: "У вас нет настроенных личных аккаунтов"
         case .pl: "Nie masz skonfigurowanych kont tylko osobistych"
@@ -11367,9 +11174,8 @@ public extension AppText {
         case .fr: "Aucun compte personnel configuré"
         }
     }
-    /// native.cloudAccounts.hidden: Only those who manage the server's providers see its tokens.
-    var native_cloudAccounts_hidden: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_hidden: String {
+        switch self {
         case .en: "Only those who manage the server's providers see its tokens."
         case .ru: "Токены сервера видят только те, кто управляет его провайдерами."
         case .pl: "Tokeny serwera widzą tylko osoby zarządzające jego dostawcami."
@@ -11385,10 +11191,8 @@ public extension AppText {
         case .fr: "Seules les personnes qui gèrent les fournisseurs du serveur voient ses jetons."
         }
     }
-    /// native.cloudAccounts.whose: Every agent on the team uses these
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_whose: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_whose: String {
+        switch self {
         case .en: "Every agent on the team uses these"
         case .ru: "Эти аккаунты используют все агенты команды"
         case .pl: "Wszyscy agenci zespołu korzystają z tych"
@@ -11404,10 +11208,8 @@ public extension AppText {
         case .fr: "Utilisés par tous les agents de l’équipe"
         }
     }
-    /// native.cloudAccounts.whose_2: Only your agents use these
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_whose_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_whose_2: String {
+        switch self {
         case .en: "Only your agents use these"
         case .ru: "Эти аккаунты используют только ваши агенты"
         case .pl: "Tylko Twoi agenci korzystają z tych"
@@ -11423,10 +11225,8 @@ public extension AppText {
         case .fr: "Utilisés uniquement par vos agents"
         }
     }
-    /// native.cloudAccounts.auth.setupToken: Setup token
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_auth_setupToken: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_auth_setupToken: String {
+        switch self {
         case .en: "Setup token"
         case .ru: "Setup-токен"
         case .pl: "Token konfiguracji"
@@ -11442,10 +11242,8 @@ public extension AppText {
         case .fr: "Jeton de configuration"
         }
     }
-    /// native.cloudAccounts.auth.signIn: Sign-in
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_auth_signIn: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_auth_signIn: String {
+        switch self {
         case .en: "Sign-in"
         case .ru: "Вход"
         case .pl: "Logowanie"
@@ -11461,10 +11259,8 @@ public extension AppText {
         case .fr: "Connexion"
         }
     }
-    /// native.cloudAccounts.auth.apiKey: API key
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_auth_apiKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_auth_apiKey: String {
+        switch self {
         case .en: "API key"
         case .ru: "Ключ API"
         case .pl: "Klucz API"
@@ -11480,10 +11276,8 @@ public extension AppText {
         case .fr: "Clé d’API"
         }
     }
-    /// native.cloudAccounts.auth.awsKeys: AWS keys
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_auth_awsKeys: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_auth_awsKeys: String {
+        switch self {
         case .en: "AWS keys"
         case .ru: "Ключи AWS"
         case .pl: "Klucze AWS"
@@ -11499,10 +11293,8 @@ public extension AppText {
         case .fr: "Clés AWS"
         }
     }
-    /// native.cloudAccounts.auth.imported: Imported sign-in
-    /// - Note: "Every agent on the team uses these · 3 accounts · 1 signed out".
-    var native_cloudAccounts_auth_imported: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_auth_imported: String {
+        switch self {
         case .en: "Imported sign-in"
         case .ru: "Импортированный вход"
         case .pl: "Zaimportowane logowanie"
@@ -11518,9 +11310,8 @@ public extension AppText {
         case .fr: "Connexion importée"
         }
     }
-    /// native.cloudAccounts.note.signedOut: Signed out
-    var native_cloudAccounts_note_signedOut: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_note_signedOut: String {
+        switch self {
         case .en: "Signed out"
         case .ru: "Вход не выполнен"
         case .pl: "Wylogowano"
@@ -11536,9 +11327,8 @@ public extension AppText {
         case .fr: "Déconnecté"
         }
     }
-    /// native.cloudAccounts.note.paused: Paused
-    var native_cloudAccounts_note_paused: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_note_paused: String {
+        switch self {
         case .en: "Paused"
         case .ru: "На паузе"
         case .pl: "Wstrzymano"
@@ -11554,9 +11344,8 @@ public extension AppText {
         case .fr: "En pause"
         }
     }
-    /// native.cloudAccounts.note.billedPerUse: No quota · billed per use
-    var native_cloudAccounts_note_billedPerUse: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_note_billedPerUse: String {
+        switch self {
         case .en: "No quota · billed per use"
         case .ru: "Без квоты · оплата по факту использования"
         case .pl: "Bez limitu · rozliczane wg użycia"
@@ -11572,9 +11361,8 @@ public extension AppText {
         case .fr: "Sans quota · facturé à l’usage"
         }
     }
-    /// native.cloudAccounts.note.noUsage: No usage yet
-    var native_cloudAccounts_note_noUsage: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_note_noUsage: String {
+        switch self {
         case .en: "No usage yet"
         case .ru: "Использования пока нет"
         case .pl: "Brak użycia"
@@ -11590,9 +11378,8 @@ public extension AppText {
         case .fr: "Aucune utilisation pour le moment"
         }
     }
-    /// native.cloudAccounts.window.fiveHour: Session
-    var native_cloudAccounts_window_fiveHour: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_window_fiveHour: String {
+        switch self {
         case .en: "Session"
         case .ru: "Сессия"
         case .pl: "Sesja"
@@ -11608,9 +11395,8 @@ public extension AppText {
         case .fr: "Session"
         }
     }
-    /// native.cloudAccounts.window.weekly: Weekly
-    var native_cloudAccounts_window_weekly: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_window_weekly: String {
+        switch self {
         case .en: "Weekly"
         case .ru: "Неделя"
         case .pl: "Tygodniowy"
@@ -11626,9 +11412,8 @@ public extension AppText {
         case .fr: "Hebdomadaire"
         }
     }
-    /// native.cloudAccounts.window.monthly: Monthly
-    var native_cloudAccounts_window_monthly: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_window_monthly: String {
+        switch self {
         case .en: "Monthly"
         case .ru: "Месяц"
         case .pl: "Miesięczny"
@@ -11644,9 +11429,8 @@ public extension AppText {
         case .fr: "Mensuel"
         }
     }
-    /// native.cloudAccounts.window.fableWeekly: Weekly Fable
-    var native_cloudAccounts_window_fableWeekly: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_window_fableWeekly: String {
+        switch self {
         case .en: "Weekly Fable"
         case .ru: "Fable за неделю"
         case .pl: "Tygodniowy Fable"
@@ -11662,10 +11446,8 @@ public extension AppText {
         case .fr: "Fable hebdomadaire"
         }
     }
-    /// native.cloudAccounts.resets_2: Resetting
-    /// - Note: "62% left". "Weekly 62% left · resets Fri 3:10 PM", or "Resetting" once its reset passed.
-    var native_cloudAccounts_resets_2: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_resets_2: String {
+        switch self {
         case .en: "Resetting"
         case .ru: "Сброс"
         case .pl: "Resetowanie"
@@ -11681,10 +11463,8 @@ public extension AppText {
         case .fr: "Réinitialisation en cours"
         }
     }
-    /// native.cloudAccounts.resets_3: Resetting
-    /// - Note: "62% left". "Weekly 62% left · resets Fri 3:10 PM", or "Resetting" once its reset passed.
-    var native_cloudAccounts_resets_3: String {
-        switch languageCode {
+    @inline(never) var native_cloudAccounts_resets_3: String {
+        switch self {
         case .en: "Resetting"
         case .ru: "Сброс"
         case .pl: "Resetowanie"
@@ -11700,9 +11480,8 @@ public extension AppText {
         case .fr: "Réinitialisation en cours"
         }
     }
-    /// native.contextMeter.weeklyLimit: Weekly limit
-    var native_contextMeter_weeklyLimit: String {
-        switch languageCode {
+    @inline(never) var native_contextMeter_weeklyLimit: String {
+        switch self {
         case .en: "Weekly limit"
         case .ru: "Недельный лимит"
         case .pl: "Limit tygodniowy"
@@ -11718,9 +11497,8 @@ public extension AppText {
         case .fr: "Limite hebdomadaire"
         }
     }
-    /// native.contextMeter.sessionLimit: Session limit
-    var native_contextMeter_sessionLimit: String {
-        switch languageCode {
+    @inline(never) var native_contextMeter_sessionLimit: String {
+        switch self {
         case .en: "Session limit"
         case .ru: "Лимит сессии"
         case .pl: "Limit sesji"
@@ -11736,9 +11514,8 @@ public extension AppText {
         case .fr: "Limite de session"
         }
     }
-    /// native.cloudConnect.inviteEmailMismatchUnknown: This invite was sent to another email address. Sign in with that email to join.
-    var native_cloudConnect_inviteEmailMismatchUnknown: String {
-        switch languageCode {
+    @inline(never) var native_cloudConnect_inviteEmailMismatchUnknown: String {
+        switch self {
         case .en: "This invite was sent to another email address. Sign in with that email to join."
         case .ru: "Это приглашение отправлено на другой адрес почты. Войдите с этим адресом, чтобы присоединиться."
         case .pl: "To zaproszenie wysłano na inny adres e-mail. Zaloguj się tym adresem, aby dołączyć."
@@ -11754,9 +11531,8 @@ public extension AppText {
         case .fr: "Cette invitation a été envoyée à une autre adresse e-mail. Connectez-vous avec cette adresse pour accepter l’invitation."
         }
     }
-    /// native.chatPrefill.changeYourNameTo: Change your name to
-    var native_chatPrefill_changeYourNameTo: String {
-        switch languageCode {
+    @inline(never) var native_chatPrefill_changeYourNameTo: String {
+        switch self {
         case .en: "Change your name to "
         case .ru: "Измени своё имя на "
         case .pl: "Zmień swoją nazwę na "
@@ -11772,9 +11548,8 @@ public extension AppText {
         case .fr: "Changez votre nom en "
         }
     }
-    /// native.chatPrefill.changeYourAvatarTo: Change your avatar to
-    var native_chatPrefill_changeYourAvatarTo: String {
-        switch languageCode {
+    @inline(never) var native_chatPrefill_changeYourAvatarTo: String {
+        switch self {
         case .en: "Change your avatar to "
         case .ru: "Измени свой аватар на "
         case .pl: "Zmień swój awatar na "
@@ -11790,9 +11565,8 @@ public extension AppText {
         case .fr: "Changez votre avatar en "
         }
     }
-    /// native.chatPrefill.createABotThat: Create a bot that
-    var native_chatPrefill_createABotThat: String {
-        switch languageCode {
+    @inline(never) var native_chatPrefill_createABotThat: String {
+        switch self {
         case .en: "Create a bot that "
         case .ru: "Создай бота, который "
         case .pl: "Utwórz bota, który "
@@ -11808,9 +11582,8 @@ public extension AppText {
         case .fr: "Créez un bot qui "
         }
     }
-    /// native.chatPrefill.createAnAutomationThat: Create an automation that
-    var native_chatPrefill_createAnAutomationThat: String {
-        switch languageCode {
+    @inline(never) var native_chatPrefill_createAnAutomationThat: String {
+        switch self {
         case .en: "Create an automation that "
         case .ru: "Создай автоматизацию, которая "
         case .pl: "Utwórz automatyzację, która "
@@ -11826,9 +11599,8 @@ public extension AppText {
         case .fr: "Créez une automatisation qui "
         }
     }
-    /// native.configurationChanges.accountChanged: Account changed
-    var native_configurationChanges_accountChanged: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_accountChanged: String {
+        switch self {
         case .en: "Account changed"
         case .ru: "Аккаунт изменён"
         case .pl: "Zmieniono konto"
@@ -11844,9 +11616,8 @@ public extension AppText {
         case .fr: "Compte modifié"
         }
     }
-    /// native.configurationChanges.none: None
-    var native_configurationChanges_none: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_none: String {
+        switch self {
         case .en: "None"
         case .ru: "Нет"
         case .pl: "Brak"
@@ -11862,9 +11633,8 @@ public extension AppText {
         case .fr: "Aucun"
         }
     }
-    /// native.configurationChanges.minimal: Minimal
-    var native_configurationChanges_minimal: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_minimal: String {
+        switch self {
         case .en: "Minimal"
         case .ru: "Минимальное"
         case .pl: "Minimalny"
@@ -11880,9 +11650,8 @@ public extension AppText {
         case .fr: "Minimal"
         }
     }
-    /// native.configurationChanges.low: Low
-    var native_configurationChanges_low: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_low: String {
+        switch self {
         case .en: "Low"
         case .ru: "Низкое"
         case .pl: "Niski"
@@ -11898,9 +11667,8 @@ public extension AppText {
         case .fr: "Faible"
         }
     }
-    /// native.configurationChanges.medium: Medium
-    var native_configurationChanges_medium: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_medium: String {
+        switch self {
         case .en: "Medium"
         case .ru: "Среднее"
         case .pl: "Średni"
@@ -11916,9 +11684,8 @@ public extension AppText {
         case .fr: "Moyen"
         }
     }
-    /// native.configurationChanges.high: High
-    var native_configurationChanges_high: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_high: String {
+        switch self {
         case .en: "High"
         case .ru: "Высокое"
         case .pl: "Wysoki"
@@ -11934,9 +11701,8 @@ public extension AppText {
         case .fr: "Élevé"
         }
     }
-    /// native.configurationChanges.extraHigh: Extra high
-    var native_configurationChanges_extraHigh: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_extraHigh: String {
+        switch self {
         case .en: "Extra high"
         case .ru: "Очень высокое"
         case .pl: "Bardzo wysoki"
@@ -11952,9 +11718,8 @@ public extension AppText {
         case .fr: "Très élevé"
         }
     }
-    /// native.configurationChanges.maximum: Maximum
-    var native_configurationChanges_maximum: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_maximum: String {
+        switch self {
         case .en: "Maximum"
         case .ru: "Максимальное"
         case .pl: "Maksymalny"
@@ -11970,9 +11735,8 @@ public extension AppText {
         case .fr: "Maximal"
         }
     }
-    /// native.configurationChanges.ultra: Ultra
-    var native_configurationChanges_ultra: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_ultra: String {
+        switch self {
         case .en: "Ultra"
         case .ru: "Ультра"
         case .pl: "Ultra"
@@ -11988,9 +11752,8 @@ public extension AppText {
         case .fr: "Ultra"
         }
     }
-    /// native.configurationChanges.persistent: Persistent
-    var native_configurationChanges_persistent: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_persistent: String {
+        switch self {
         case .en: "Persistent"
         case .ru: "Постоянный"
         case .pl: "Trwały"
@@ -12006,9 +11769,8 @@ public extension AppText {
         case .fr: "Persistant"
         }
     }
-    /// native.configurationChanges.fullAccess: Full access
-    var native_configurationChanges_fullAccess: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_fullAccess: String {
+        switch self {
         case .en: "Full access"
         case .ru: "Полный доступ"
         case .pl: "Pełny dostęp"
@@ -12024,9 +11786,8 @@ public extension AppText {
         case .fr: "Accès complet"
         }
     }
-    /// native.configurationChanges.auto: Auto
-    var native_configurationChanges_auto: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_auto: String {
+        switch self {
         case .en: "Auto"
         case .ru: "Авто"
         case .pl: "Auto"
@@ -12042,9 +11803,8 @@ public extension AppText {
         case .fr: "Auto"
         }
     }
-    /// native.configurationChanges.default: Default
-    var native_configurationChanges_default: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_default: String {
+        switch self {
         case .en: "Default"
         case .ru: "По умолчанию"
         case .pl: "Domyślny"
@@ -12060,9 +11820,8 @@ public extension AppText {
         case .fr: "Par défaut"
         }
     }
-    /// native.configurationChanges.fast: Fast
-    var native_configurationChanges_fast: String {
-        switch languageCode {
+    @inline(never) var native_configurationChanges_fast: String {
+        switch self {
         case .en: "Fast"
         case .ru: "Быстрый"
         case .pl: "Szybki"
@@ -12078,9 +11837,8 @@ public extension AppText {
         case .fr: "Rapide"
         }
     }
-    /// native.cloudProviders.openaiApiKey: OpenAI API key
-    var native_cloudProviders_openaiApiKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_openaiApiKey: String {
+        switch self {
         case .en: "OpenAI API key"
         case .ru: "Ключ API OpenAI"
         case .pl: "Klucz API OpenAI"
@@ -12096,9 +11854,8 @@ public extension AppText {
         case .fr: "Clé d’API OpenAI"
         }
     }
-    /// native.cloudProviders.anthropicApiKey: Anthropic API key
-    var native_cloudProviders_anthropicApiKey: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_anthropicApiKey: String {
+        switch self {
         case .en: "Anthropic API key"
         case .ru: "Ключ API Anthropic"
         case .pl: "Klucz API Anthropic"
@@ -12114,9 +11871,8 @@ public extension AppText {
         case .fr: "Clé d’API Anthropic"
         }
     }
-    /// native.cloudProviders.credential: Credential
-    var native_cloudProviders_credential: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_credential: String {
+        switch self {
         case .en: "Credential"
         case .ru: "Учётные данные"
         case .pl: "Dane uwierzytelniające"
@@ -12132,9 +11888,8 @@ public extension AppText {
         case .fr: "Identifiant"
         }
     }
-    /// native.cloudProviders.theSignInCode: The sign-in code expired. Start again.
-    var native_cloudProviders_theSignInCode: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_theSignInCode: String {
+        switch self {
         case .en: "The sign-in code expired. Start again."
         case .ru: "Срок действия кода входа истёк. Начните заново."
         case .pl: "Kod logowania wygasł. Zacznij od nowa."
@@ -12150,9 +11905,8 @@ public extension AppText {
         case .fr: "Le code de connexion a expiré. Recommencez."
         }
     }
-    /// native.cloudProviders.theSignInWas: The sign-in was declined on the vendor’s page.
-    var native_cloudProviders_theSignInWas: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_theSignInWas: String {
+        switch self {
         case .en: "The sign-in was declined on the vendor’s page."
         case .ru: "Вход отклонён на странице поставщика."
         case .pl: "Logowanie zostało odrzucone na stronie dostawcy."
@@ -12168,9 +11922,8 @@ public extension AppText {
         case .fr: "La connexion a été refusée sur la page du fournisseur."
         }
     }
-    /// native.cloudProviders.youNoLongerHave: You no longer have permission to add this provider.
-    var native_cloudProviders_youNoLongerHave: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_youNoLongerHave: String {
+        switch self {
         case .en: "You no longer have permission to add this provider."
         case .ru: "У вас больше нет права добавлять этого поставщика."
         case .pl: "Nie masz już uprawnień do dodania tego dostawcy."
@@ -12186,9 +11939,8 @@ public extension AppText {
         case .fr: "Vous n’avez plus l’autorisation d’ajouter ce fournisseur."
         }
     }
-    /// native.cloudProviders.theServerRestartedDuring: The server restarted during the sign-in. Start again.
-    var native_cloudProviders_theServerRestartedDuring: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_theServerRestartedDuring: String {
+        switch self {
         case .en: "The server restarted during the sign-in. Start again."
         case .ru: "Сервер перезапустился во время входа. Начните заново."
         case .pl: "Serwer został uruchomiony ponownie w trakcie logowania. Zacznij od nowa."
@@ -12204,9 +11956,8 @@ public extension AppText {
         case .fr: "Le serveur a redémarré pendant la connexion. Recommencez."
         }
     }
-    /// native.cloudProviders.theSignInIs: The sign-in is for a different connection. Finish or cancel it before choosing another connection.
-    var native_cloudProviders_theSignInIs: String {
-        switch languageCode {
+    @inline(never) var native_cloudProviders_theSignInIs: String {
+        switch self {
         case .en: "The sign-in is for a different connection. Finish or cancel it before choosing another connection."
         case .ru: "Вход относится к другому подключению. Завершите или отмените его, прежде чем выбирать другое подключение."
         case .pl: "To logowanie dotyczy innego połączenia. Zakończ je lub anuluj, zanim wybierzesz inne połączenie."
@@ -12222,9 +11973,8 @@ public extension AppText {
         case .fr: "Cette connexion concerne une autre destination. Terminez-la ou annulez-la avant d’en choisir une autre."
         }
     }
-    /// native.conversation.newerMessages: Newer messages
-    var native_conversation_newerMessages: String {
-        switch languageCode {
+    @inline(never) var native_conversation_newerMessages: String {
+        switch self {
         case .en: "Newer messages"
         case .ru: "Новые сообщения"
         case .pl: "Nowsze wiadomości"
@@ -12240,9 +11990,8 @@ public extension AppText {
         case .fr: "Messages plus récents"
         }
     }
-    /// native.conversation.couldNotOpenThis: Could not open this conversation on this device.
-    var native_conversation_couldNotOpenThis: String {
-        switch languageCode {
+    @inline(never) var native_conversation_couldNotOpenThis: String {
+        switch self {
         case .en: "Could not open this conversation on this device."
         case .ru: "Не удалось открыть эту беседу на этом устройстве."
         case .pl: "Nie udało się otworzyć tej rozmowy na tym urządzeniu."
@@ -12258,9 +12007,8 @@ public extension AppText {
         case .fr: "Impossible d’ouvrir cette conversation sur cet appareil."
         }
     }
-    /// native.conversation.couldNotSaveThis: Could not save this message on this device. Retry when storage is available.
-    var native_conversation_couldNotSaveThis: String {
-        switch languageCode {
+    @inline(never) var native_conversation_couldNotSaveThis: String {
+        switch self {
         case .en: "Could not save this message on this device. Retry when storage is available."
         case .ru: "Не удалось сохранить это сообщение на этом устройстве. Повторите, когда появится место в хранилище."
         case .pl: "Nie udało się zapisać tej wiadomości na tym urządzeniu. Spróbuj ponownie, gdy będzie dostępna pamięć."
@@ -12276,9 +12024,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer ce message sur cet appareil. Réessayez lorsque du stockage sera disponible."
         }
     }
-    /// native.conversation.couldNotSaveThis_2: Could not save this message on this device.
-    var native_conversation_couldNotSaveThis_2: String {
-        switch languageCode {
+    @inline(never) var native_conversation_couldNotSaveThis_2: String {
+        switch self {
         case .en: "Could not save this message on this device."
         case .ru: "Не удалось сохранить это сообщение на этом устройстве."
         case .pl: "Nie udało się zapisać tej wiadomości na tym urządzeniu."
@@ -12294,9 +12041,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer ce message sur cet appareil."
         }
     }
-    /// native.conversation.couldNotSaveThis_3: Could not save this conversation on this device.
-    var native_conversation_couldNotSaveThis_3: String {
-        switch languageCode {
+    @inline(never) var native_conversation_couldNotSaveThis_3: String {
+        switch self {
         case .en: "Could not save this conversation on this device."
         case .ru: "Не удалось сохранить эту беседу на этом устройстве."
         case .pl: "Nie udało się zapisać tej rozmowy na tym urządzeniu."
@@ -12312,9 +12058,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer cette conversation sur cet appareil."
         }
     }
-    /// native.composerAutocomplete.compactTheConversationHistory: Compact the conversation history
-    var native_composerAutocomplete_compactTheConversationHistory: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_compactTheConversationHistory: String {
+        switch self {
         case .en: "Compact the conversation history"
         case .ru: "Сжать историю беседы"
         case .pl: "Skompresuj historię rozmowy"
@@ -12330,9 +12075,8 @@ public extension AppText {
         case .fr: "Compacter l’historique de la conversation"
         }
     }
-    /// native.composerAutocomplete.clearTheConversation: Clear the conversation
-    var native_composerAutocomplete_clearTheConversation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_clearTheConversation: String {
+        switch self {
         case .en: "Clear the conversation"
         case .ru: "Очистить беседу"
         case .pl: "Wyczyść rozmowę"
@@ -12348,9 +12092,8 @@ public extension AppText {
         case .fr: "Effacer la conversation"
         }
     }
-    /// native.composerAutocomplete.setASessionGoal: Set a session goal
-    var native_composerAutocomplete_setASessionGoal: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_setASessionGoal: String {
+        switch self {
         case .en: "Set a session goal"
         case .ru: "Задать цель сессии"
         case .pl: "Ustaw cel sesji"
@@ -12366,9 +12109,8 @@ public extension AppText {
         case .fr: "Définir un objectif de session"
         }
     }
-    /// native.composerAutocomplete.showConnectedMcpServers: Show connected MCP servers
-    var native_composerAutocomplete_showConnectedMcpServers: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_showConnectedMcpServers: String {
+        switch self {
         case .en: "Show connected MCP servers"
         case .ru: "Показать подключённые серверы MCP"
         case .pl: "Pokaż połączone serwery MCP"
@@ -12384,9 +12126,8 @@ public extension AppText {
         case .fr: "Afficher les serveurs MCP connectés"
         }
     }
-    /// native.composerAutocomplete.showAvailableSkills: Show available skills
-    var native_composerAutocomplete_showAvailableSkills: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_showAvailableSkills: String {
+        switch self {
         case .en: "Show available skills"
         case .ru: "Показать доступные навыки"
         case .pl: "Pokaż dostępne umiejętności"
@@ -12402,9 +12143,8 @@ public extension AppText {
         case .fr: "Afficher les compétences disponibles"
         }
     }
-    /// native.composerAutocomplete.showAvailableCommands: Show available commands
-    var native_composerAutocomplete_showAvailableCommands: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_showAvailableCommands: String {
+        switch self {
         case .en: "Show available commands"
         case .ru: "Показать доступные команды"
         case .pl: "Pokaż dostępne polecenia"
@@ -12420,9 +12160,8 @@ public extension AppText {
         case .fr: "Afficher les commandes disponibles"
         }
     }
-    /// native.composerAutocomplete.resetTheSession: Reset the session
-    var native_composerAutocomplete_resetTheSession: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_resetTheSession: String {
+        switch self {
         case .en: "Reset the session"
         case .ru: "Сбросить сессию"
         case .pl: "Zresetuj sesję"
@@ -12438,9 +12177,8 @@ public extension AppText {
         case .fr: "Réinitialiser la session"
         }
     }
-    /// native.composerAutocomplete.exportConversation: Export conversation
-    var native_composerAutocomplete_exportConversation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_exportConversation: String {
+        switch self {
         case .en: "Export conversation"
         case .ru: "Экспортировать беседу"
         case .pl: "Eksportuj rozmowę"
@@ -12456,9 +12194,8 @@ public extension AppText {
         case .fr: "Exporter la conversation"
         }
     }
-    /// native.composerAutocomplete.showDebugInformation: Show debug information
-    var native_composerAutocomplete_showDebugInformation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_showDebugInformation: String {
+        switch self {
         case .en: "Show debug information"
         case .ru: "Показать отладочную информацию"
         case .pl: "Pokaż informacje debugowania"
@@ -12474,9 +12211,8 @@ public extension AppText {
         case .fr: "Afficher les informations de débogage"
         }
     }
-    /// native.composerAutocomplete.showConnectionStatus: Show connection status
-    var native_composerAutocomplete_showConnectionStatus: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_showConnectionStatus: String {
+        switch self {
         case .en: "Show connection status"
         case .ru: "Показать состояние подключения"
         case .pl: "Pokaż stan połączenia"
@@ -12492,9 +12228,8 @@ public extension AppText {
         case .fr: "Afficher l’état de la connexion"
         }
     }
-    /// native.composerAutocomplete.stopCurrentOperation: Stop current operation
-    var native_composerAutocomplete_stopCurrentOperation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_stopCurrentOperation: String {
+        switch self {
         case .en: "Stop current operation"
         case .ru: "Остановить текущую операцию"
         case .pl: "Zatrzymaj bieżącą operację"
@@ -12510,9 +12245,8 @@ public extension AppText {
         case .fr: "Arrêter l’opération en cours"
         }
     }
-    /// native.composerAutocomplete.abortCurrentOperation: Abort current operation
-    var native_composerAutocomplete_abortCurrentOperation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_abortCurrentOperation: String {
+        switch self {
         case .en: "Abort current operation"
         case .ru: "Прервать текущую операцию"
         case .pl: "Przerwij bieżącą operację"
@@ -12528,9 +12262,8 @@ public extension AppText {
         case .fr: "Abandonner l’opération en cours"
         }
     }
-    /// native.composerAutocomplete.cancelCurrentOperation: Cancel current operation
-    var native_composerAutocomplete_cancelCurrentOperation: String {
-        switch languageCode {
+    @inline(never) var native_composerAutocomplete_cancelCurrentOperation: String {
+        switch self {
         case .en: "Cancel current operation"
         case .ru: "Отменить текущую операцию"
         case .pl: "Anuluj bieżącą operację"
@@ -12546,9 +12279,8 @@ public extension AppText {
         case .fr: "Annuler l’opération en cours"
         }
     }
-    /// native.chatHistory.couldNotLoadMessages: Could not load messages. Try again.
-    var native_chatHistory_couldNotLoadMessages: String {
-        switch languageCode {
+    @inline(never) var native_chatHistory_couldNotLoadMessages: String {
+        switch self {
         case .en: "Could not load messages. Try again."
         case .ru: "Не удалось загрузить сообщения. Повторите попытку."
         case .pl: "Nie udało się wczytać wiadomości. Spróbuj ponownie."
@@ -12564,9 +12296,8 @@ public extension AppText {
         case .fr: "Impossible de charger les messages. Réessayez."
         }
     }
-    /// native.conversationPresentation.you: You
-    var native_conversationPresentation_you: String {
-        switch languageCode {
+    @inline(never) var native_conversationPresentation_you: String {
+        switch self {
         case .en: "You"
         case .ru: "Вы"
         case .pl: "Ty"
@@ -12582,9 +12313,8 @@ public extension AppText {
         case .fr: "Vous"
         }
     }
-    /// native.conversationPresentation.thinking: Thinking
-    var native_conversationPresentation_thinking: String {
-        switch languageCode {
+    @inline(never) var native_conversationPresentation_thinking: String {
+        switch self {
         case .en: "Thinking"
         case .ru: "Размышляет"
         case .pl: "Myśli"
@@ -12600,9 +12330,8 @@ public extension AppText {
         case .fr: "Raisonnement"
         }
     }
-    /// native.conversationPresentation.agent: Agent
-    var native_conversationPresentation_agent: String {
-        switch languageCode {
+    @inline(never) var native_conversationPresentation_agent: String {
+        switch self {
         case .en: "Agent"
         case .ru: "Агент"
         case .pl: "Agent"
@@ -12618,9 +12347,8 @@ public extension AppText {
         case .fr: "Agent"
         }
     }
-    /// native.conversationPresentation.usageLimitReached: Usage limit reached
-    var native_conversationPresentation_usageLimitReached: String {
-        switch languageCode {
+    @inline(never) var native_conversationPresentation_usageLimitReached: String {
+        switch self {
         case .en: "Usage limit reached"
         case .ru: "Лимит использования достигнут"
         case .pl: "Osiągnięto limit użycia"
@@ -12636,9 +12364,8 @@ public extension AppText {
         case .fr: "Limite d’utilisation atteinte"
         }
     }
-    /// native.conversationPresentation.unsupportedMessage: Unsupported message
-    var native_conversationPresentation_unsupportedMessage: String {
-        switch languageCode {
+    @inline(never) var native_conversationPresentation_unsupportedMessage: String {
+        switch self {
         case .en: "Unsupported message"
         case .ru: "Неподдерживаемое сообщение"
         case .pl: "Nieobsługiwana wiadomość"
@@ -12654,9 +12381,8 @@ public extension AppText {
         case .fr: "Message non pris en charge"
         }
     }
-    /// native.chat.saveFailed: The message could not be saved. Your text and attachments are still here.
-    var native_chat_saveFailed: String {
-        switch languageCode {
+    @inline(never) var native_chat_saveFailed: String {
+        switch self {
         case .en: "The message could not be saved. Your text and attachments are still here."
         case .ru: "Не удалось сохранить сообщение. Ваш текст и вложения остались на месте."
         case .pl: "Nie udało się zapisać wiadomości. Tekst i załączniki nadal tu są."
@@ -12672,9 +12398,8 @@ public extension AppText {
         case .fr: "Impossible d’enregistrer le message. Votre texte et vos pièces jointes sont toujours là."
         }
     }
-    /// native.chat.scrollToBottom: Scroll to bottom
-    var native_chat_scrollToBottom: String {
-        switch languageCode {
+    @inline(never) var native_chat_scrollToBottom: String {
+        switch self {
         case .en: "Scroll to bottom"
         case .ru: "Прокрутить вниз"
         case .pl: "Przewiń na dół"
@@ -12690,10 +12415,8 @@ public extension AppText {
         case .fr: "Défiler jusqu’en bas"
         }
     }
-    /// native.chat.imageLabel: Image
-    /// - Note: VoiceOver label of a picture in a message with no description
-    var native_chat_imageLabel: String {
-        switch languageCode {
+    @inline(never) var native_chat_imageLabel: String {
+        switch self {
         case .en: "Image"
         case .ru: "Изображение"
         case .pl: "Obraz"
@@ -12709,9 +12432,8 @@ public extension AppText {
         case .fr: "Image"
         }
     }
-    /// native.computerHandoff.cardTitle: Get Happy on your computer
-    var native_computerHandoff_cardTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_cardTitle: String {
+        switch self {
         case .en: "Get Happy on your computer"
         case .ru: "Happy на вашем компьютере"
         case .pl: "Happy na Twoim komputerze"
@@ -12727,9 +12449,8 @@ public extension AppText {
         case .fr: "Happy sur votre ordinateur"
         }
     }
-    /// native.computerHandoff.cardBody: Let agents work on your files and apps, right from your computer.
-    var native_computerHandoff_cardBody: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_cardBody: String {
+        switch self {
         case .en: "Let agents work on your files and apps, right from your computer."
         case .ru: "Пусть агенты работают с вашими файлами и приложениями прямо на компьютере."
         case .pl: "Pozwól agentom pracować na Twoich plikach i aplikacjach, prosto na komputerze."
@@ -12745,9 +12466,8 @@ public extension AppText {
         case .fr: "Laissez les agents travailler sur vos fichiers et vos apps, directement sur votre ordinateur."
         }
     }
-    /// native.computerHandoff.continue: Continue on desktop
-    var native_computerHandoff_continue: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_continue: String {
+        switch self {
         case .en: "Continue on desktop"
         case .ru: "Продолжить на компьютере"
         case .pl: "Kontynuuj na komputerze"
@@ -12763,9 +12483,8 @@ public extension AppText {
         case .fr: "Continuer sur l'ordinateur"
         }
     }
-    /// native.computerHandoff.screenTitle: Continue on your computer
-    var native_computerHandoff_screenTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_screenTitle: String {
+        switch self {
         case .en: "Continue on your computer"
         case .ru: "Продолжите на компьютере"
         case .pl: "Kontynuuj na komputerze"
@@ -12781,9 +12500,8 @@ public extension AppText {
         case .fr: "Continuez sur votre ordinateur"
         }
     }
-    /// native.computerHandoff.waitingTitle: Continuing on your computer
-    var native_computerHandoff_waitingTitle: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_waitingTitle: String {
+        switch self {
         case .en: "Continuing on your computer"
         case .ru: "Продолжение на компьютере"
         case .pl: "Kontynuujesz na komputerze"
@@ -12799,9 +12517,8 @@ public extension AppText {
         case .fr: "Suite sur votre ordinateur"
         }
     }
-    /// native.computerHandoff.waitingBody: Finish setup on your computer. This screen moves on by itself once it's done.
-    var native_computerHandoff_waitingBody: String {
-        switch languageCode {
+    @inline(never) var native_computerHandoff_waitingBody: String {
+        switch self {
         case .en: "Finish setup on your computer. This screen moves on by itself once it's done."
         case .ru: "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово."
         case .pl: "Dokończ konfigurację na komputerze. Ten ekran sam przejdzie dalej, gdy skończysz."
