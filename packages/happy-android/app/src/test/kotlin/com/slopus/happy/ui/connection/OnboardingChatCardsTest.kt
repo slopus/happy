@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
@@ -123,7 +126,7 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Other").performClick()
         card = SetupStepCard("a1", "teammates")
         rule.onNodeWithText("Share invite link").performClick()
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
         card = SetupStepCard("a1", "teammates", phase = SetupStepCard.Phase.Working)
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.More, SetupStepAction.Primary, SetupStepAction.Skip, SetupStepAction.Cancel), asked)
@@ -133,10 +136,10 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Share invite link").assertDoesNotExist()
         // Every card has Skip, required or not, from its first draw: nothing waits on the gates to show or hide it.
         card = SetupStepCard("a1", "plugins", "github", required = true)
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
         // The AI step: Skip beside Other.
         card = SetupStepCard("a1", "inference", required = true)
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
         assertEquals(listOf(SetupStepAction.Skip, SetupStepAction.Skip), asked.takeLast(2))
     }
 
@@ -271,7 +274,7 @@ class OnboardingChatCardsTest {
         rule.node(HANDOFF_TAG).assertExists()
         rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(listOf(SetupStepAction.Primary), asked)
-        rule.onNodeWithText("Skip").performClick()
+        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
         rule.node(HANDOFF_TAG).assertDoesNotExist()
         assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
