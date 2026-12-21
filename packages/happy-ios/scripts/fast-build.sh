@@ -30,15 +30,25 @@ here=$(cd "$(dirname "$0")/../../.." && pwd)
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 mkdir -p "$warm"
 # Xcode names /private/var paths /var, and prefix maps must match its spelling.
-real() { local p; p=$(cd "$1" && pwd -P); printf '%s' "${p#/private}"; }
+real() { local p; p=$(cd "$1" && pwd -P) || return 1; printf '%s' "${p#/private}"; }
 warm=$(real "$warm")
 
 usage() { sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
-# Scratch on disk, never /tmp.
+# SwiftPM keys manifest evaluations on the environment, including the scratch
+# path. Give each Debug build a fresh directory at the same path. If another
+# build still owns that name, leave it alone and take a private fallback.
 scratch() {
-    mkdir -p "$warm/tmp"
-    run=$(mktemp -d "$warm/tmp/run.XXXXXXXX")
+    local root
+    if [[ -n ${1:-} ]]; then
+        root=$(real "$1")/.context
+        mkdir -p "$root"
+        run=$root/fast-build-tmp
+        mkdir -m 700 "$run" 2>/dev/null || run=$(mktemp -d "$root/fast-build-tmp.XXXXXXXX")
+    else
+        mkdir -p "$warm/tmp"
+        run=$(mktemp -d "$warm/tmp/run.XXXXXXXX")
+    fi
     trap 'rm -rf -- "$run"' EXIT
     export TMPDIR="$run" TEMP="$run" TMP="$run"
 }
@@ -138,6 +148,14 @@ build() {
     dd=${HAPPY_IOS_DERIVED:-$(derived "$repo")}
     mkdir -p "$warm/derived"
     calls_core "$repo" "$([[ $kind == archive ]] && echo yes || echo no)"
+    if [[ $kind == debug ]]; then
+        # Package.swift probes the filesystem to decide whether to link calls.
+        # Include that otherwise invisible input in SwiftPM's environment key.
+        local -x HAPPY_IOS_CALLS_CORE_PRESENT=no
+        if [[ -e $repo/packages/happy-calls-core/dist/HappyCallsCoreFFI.xcframework ]]; then
+            HAPPY_IOS_CALLS_CORE_PRESENT=yes
+        fi
+    fi
     (cd "$ios" && xcodegen generate --quiet)
     mkdir -p "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
     cp "$ios/Package.resolved" "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/"
@@ -222,7 +240,8 @@ case "${1:-}" in
     # One refresh at a time; a scheduled run that finds one going skips its turn.
     refresh) exec /usr/bin/lockf -s -t 0 "$warm/refresh.lock" "$0" locked-refresh ;;
     locked-refresh) scratch; refresh ;;
-    debug|archive) scratch; build "$1" "${2:-$here}" "${@:3}" ;;
+    debug) scratch "${2:-$here}"; build "$1" "${2:-$here}" "${@:3}" ;;
+    archive) scratch; build "$1" "${2:-$here}" "${@:3}" ;;
     slot) [[ -n ${2:-} ]] || usage; slot "$2" "${3:-}" ;;
     clone) [[ -n ${2:-} ]] || usage; clone "$2" ;;
     *) usage ;;
