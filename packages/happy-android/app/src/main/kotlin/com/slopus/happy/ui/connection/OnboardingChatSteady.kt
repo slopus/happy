@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -83,6 +82,9 @@ import kotlinx.coroutines.flow.collectLatest
  * - Nothing jumps: the column is laid out from the top, so what comes in under a row never moves it; the scroll only
  *   ever glides, and only down the transcript (the words going up); the room under the transcript never shrinks, so
  *   nothing that leaves pulls what is above it down. A reader who scrolled is left where they are until the next batch.
+ * - A drag never brings the keyboard up: no [androidx.compose.foundation.layout.imeNestedScroll], which on a column laid
+ *   out from the top opened it on any drag up at the transcript's foot, field or none, and the column jumped with it
+ *   (Steve's recording, 2026-12-20). A drag down puts it away.
  * - The field sits on the floor with the keyboard, the transcript fading out over its top ([fadedEdges], the Cloud
  *   steps' own edge), never cut off under it. With the keyboard the transcript's foot stays where it was on screen.
  */
@@ -225,7 +227,6 @@ internal fun SteadyChatPage(
                         .fillMaxSize()
                         .padding(top = bar)
                         .fadedEdges(scroll, bottomInset = { if (fieldShown) room.field.toFloat() else 0f })
-                        .imeNestedScroll()
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST)

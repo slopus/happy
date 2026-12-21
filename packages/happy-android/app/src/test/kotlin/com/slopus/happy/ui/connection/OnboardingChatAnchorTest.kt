@@ -87,6 +87,8 @@ class OnboardingChatAnchorTest {
         assertTrue("dots at ${dots.top}, a third down is $share", dots.top > share - 24.dp && dots.top < share + 24.dp)
         // The first read: the dots grow into its words, where they stood.
         state = OnboardingChatState(items = listOf(asked), status = ChatStatus.Waiting, input = options, awaiting = "q", steady = true, avatar = ChatAvatar.Founder)
+        // Past the bubble's growth and the words' fade.
+        rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         // The words' bubble: their paragraph's own margin and the bubble's padding over them.
         val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds

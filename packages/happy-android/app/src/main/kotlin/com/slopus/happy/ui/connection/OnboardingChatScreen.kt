@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -248,9 +247,8 @@ internal fun OnboardingChatPage(
  *   moves it; the scroll only glides down to the next batch.
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
- * - A downward drag on the transcript takes the keyboard down under the
- *   finger where the transcript has nothing older to show ([imeNestedScroll]),
- *   else puts it away as the drag starts; a tap on it puts it away too.
+ * - A downward drag on the transcript puts the keyboard away as it starts,
+ *   and a tap on it does too; no drag brings the keyboard up.
  *
  * What a server with setup steps adds (docs/onboarding-chat.md):
  * - A face ([ChatAvatar]): a 28 disc beside the first bubble of each of the
