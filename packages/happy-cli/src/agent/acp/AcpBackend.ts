@@ -1036,8 +1036,14 @@ export class AcpBackend implements AgentBackend {
   // Promise resolver for waitForIdle - set when waiting for response to complete
   private idleResolver: (() => void) | null = null;
   private waitingForResponse = false;
+  private lastPromptResponse: unknown;
+
+  getLastPromptResponse(): unknown {
+    return this.lastPromptResponse;
+  }
 
   async sendPrompt(sessionId: SessionId, prompt: string): Promise<void> {
+    this.lastPromptResponse = undefined;
     // Check if prompt contains change_title instruction (via optional callback)
     const promptHasChangeTitle = this.options.hasChangeTitleInstruction?.(prompt) ?? false;
 
@@ -1074,7 +1080,7 @@ export class AcpBackend implements AgentBackend {
       };
 
       logger.debug(`[AcpBackend] Prompt request:`, JSON.stringify(promptRequest, null, 2));
-      await this.connection.prompt(promptRequest);
+      this.lastPromptResponse = await this.connection.prompt(promptRequest);
       logger.debug('[AcpBackend] Prompt request sent to ACP connection');
       
       // Don't emit 'idle' here - it will be emitted after all message chunks are received

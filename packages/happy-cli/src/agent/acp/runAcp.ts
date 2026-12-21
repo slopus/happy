@@ -4,6 +4,7 @@ import { ApiClient } from '@/api/api';
 import type { ApiSessionClient } from '@/api/apiSession';
 import type { AgentMessage } from '@/agent/core';
 import { AcpBackend, type AcpPermissionHandler } from './AcpBackend';
+import { throngTurnResult } from './throngTurnResult';
 import { DefaultTransport } from '@/agent/transport';
 import { AcpSessionManager } from './AcpSessionManager';
 import type { SessionEnvelope } from '@slopus/happy-wire';
@@ -934,7 +935,13 @@ export async function runAcp(opts: {
         }
         await backend.sendPrompt(acpSessionId, batch.message);
         await turnEnded;
-        sendEnvelopes(sessionManager.endTurn('completed'));
+        const result = opts.agentName === 'throng'
+          ? throngTurnResult(backend.getLastPromptResponse())
+          : { status: 'completed' as const };
+        if (result.message) {
+          session.sendSessionEvent({ type: 'message', message: result.message });
+        }
+        sendEnvelopes(sessionManager.endTurn(result.status));
         session.sendSessionEvent({ type: 'ready' });
         if (verbose) {
           logAcp('muted', `Outgoing prompt completion from ${opts.agentName}`);
