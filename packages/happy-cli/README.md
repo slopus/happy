@@ -28,6 +28,12 @@ This will:
 3. Allow real-time session control — all communication is end-to-end encrypted
 4. Start new sessions directly from your phone or web while your computer is online
 
+### Verify a checkout during a Claude session
+
+Run `happy --throng` from a trusted project to make local checks available when switching between your terminal and your phone. Ask Claude to use `throng_verify` on the checkout and report the checks that ran. The server stays scoped to this Happy session, with no edits to your Claude configuration.
+
+This flag requires [mise](https://mise.jdx.dev/) on PATH and a platform supported by [Throng](https://github.com/Mattbusel/throng/releases/tag/v0.5.20). On first launch, mise downloads and caches the pinned executable from GitHub. That install needs network access. The local server can read and change files and run project commands. Swarm tools can send code to a configured model provider and incur charges. Review requests before approving tools. Happy adds no Throng tools to its automatic approval list.
+
 ### More agents
 
 ```
