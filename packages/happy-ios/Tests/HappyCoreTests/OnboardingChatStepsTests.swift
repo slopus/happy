@@ -405,7 +405,7 @@ private final class Recorder: OnboardingChatAPI, @unchecked Sendable {
     var read: [(after: String?, wait: Int)] { lock.withLock { asked } }
     init(reads: [OnboardingChatRead]) { self.reads = reads }
 
-    func createOnboardingChat() async throws -> CloudServer { throw CloudAccountError.invalidResponse }
+    func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer { throw CloudAccountError.invalidResponse }
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead {
         lock.withLock { asked.append((cursor, wait)) }
         if let next = lock.withLock({ reads.isEmpty ? nil : reads.removeFirst() }) { return next }
