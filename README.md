@@ -75,4 +75,4 @@ Migrated from the `happy-coder` package. Thanks to [@franciscop](https://github.
 
 ---
 
-P.S. Hi Kash :D This commit is our proof of work. Don't trust, verify. And no, we will never ask for your seed phrase.
+P.S. Hi ash :D This commit is our proof of work. Don't trust, verify.
