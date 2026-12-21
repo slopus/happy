@@ -1480,11 +1480,179 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(sidebarTexts.join(' ')).not.toContain('暂无会话');
     });
 
+    it('keeps left sidebar mounted across feature switches, resizes via handle, unlocks create immediately, clears zombie favorites on trash/purge, and suppresses empty-task loading spinners', async () => {
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && (n.props?.testID === testID || n.props?.['data-testid'] === testID));
+        const findHost = (testID: string) => {
+            const matches = findHostAll(testID);
+            expect(matches.length, `expected host with testID=${testID}`).toBeGreaterThan(0);
+            return matches[0];
+        };
+
+        // Hold loadProjectTaskHistory & onRefresh unresolved to prove 0ms non-blocking UX
+        mock.sessions = {};
+        mock.taskHistoryByKey = {};
+        mock.loadProjectTaskHistory = vi.fn(() => new Promise(() => {}));
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', state: 'active', favorite: true, title: 'P1' },
+            { machineId: 'm1', kind: 'feature', projectPath: '/p1/features/sub', parentProjectPath: '/p1', state: 'active', favorite: true, title: 'Sub' },
+        ];
+        let resolveRefresh!: () => void;
+        const pendingRefresh = vi.fn(() => new Promise<void>(resolve => { resolveRefresh = resolve; }));
+        mock.createGoalItem = vi.fn().mockResolvedValue({
+            success: true,
+            kind: 'project',
+            path: '/p-new',
+            projectPath: '/p-new',
+            featurePath: '/p-new',
+            title: 'Fresh Project',
+        });
+
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: undefined,
+            onRefresh: pendingRefresh,
+        });
+        await act(async () => {});
+
+        // 1) Empty task t1 while loadProjectTaskHistory is still pending must NOT show phantom chevron or loading spinner text
+        expect(findHostAll('tree-task-toggle-t1')).toHaveLength(0);
+        const initialTexts = renderer.root
+            .findByProps({ testID: 'project-active-tree-sidebar' })
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''))
+            .join(' ');
+        expect(initialTexts).not.toContain('正在读取历史会话');
+
+        // 2) Left sidebar stays mounted (same instance) when switching activeFeature from /p1 to /p2
+        const sidebarBeforeSwitch = renderer.root.findByProps({ testID: 'project-active-tree-sidebar' });
+        renderWorkspace({
+            selectedProjectPath: '/p2',
+            selectedFeaturePath: '/p2',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            onRefresh: pendingRefresh,
+        });
+        await act(async () => {});
+        const sidebarAfterSwitch = renderer.root.findByProps({ testID: 'project-active-tree-sidebar' });
+        expect(sidebarAfterSwitch).toBe(sidebarBeforeSwitch);
+
+        // 3) Left sidebar resize handle updates width via keyboard and clamps within [240, 440]
+        const handle = findHost('project-left-sidebar-resize-handle');
+        expect(handle.props['aria-valuenow']).toBe(282);
+        act(() => {
+            handle.props.onKeyDown({ key: 'ArrowRight', preventDefault: vi.fn(), stopPropagation: vi.fn() });
+        });
+        expect(findHost('project-left-sidebar-resize-handle').props['aria-valuenow']).toBe(298);
+        act(() => {
+            findHost('project-left-sidebar-resize-handle').props.onKeyDown({ key: 'End', preventDefault: vi.fn(), stopPropagation: vi.fn() });
+        });
+        expect(findHost('project-left-sidebar-resize-handle').props['aria-valuenow']).toBe(440);
+        act(() => {
+            findHost('project-left-sidebar-resize-handle').props.onDoubleClick();
+        });
+        expect(findHost('project-left-sidebar-resize-handle').props['aria-valuenow']).toBe(282);
+
+        // 4) Create project inserts optimistically and unlocks `···` immediately even while onRefresh() is still pending
+        let lastNav: any = null;
+        const onNavigateCapture = vi.fn(patch => { lastNav = patch; });
+        renderWorkspace({
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: undefined,
+            onRefresh: pendingRefresh,
+            onNavigate: onNavigateCapture,
+        });
+        await act(async () => {});
+        act(() => findHost('tree-create-project').props.onPress());
+        act(() => findHost('goal-form-title-input').props.onChangeText('Fresh Project'));
+        await act(async () => {
+            await findHost('goal-form-submit').props.onPress();
+        });
+        expect(mock.updateLibraryItem).toHaveBeenCalledWith('m1', 'project', '/p-new', expect.objectContaining({ favorite: true }), expect.any(String));
+        expect(lastNav).toEqual(expect.objectContaining({ project: '/p-new', feature: '/p-new' }));
+        // Simulate router applying onNavigate while onRefresh() is STILL unresolved
+        renderWorkspace({
+            selectedProjectPath: lastNav.project,
+            selectedFeaturePath: lastNav.feature,
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            onRefresh: pendingRefresh,
+            onNavigate: onNavigateCapture,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-project-row-/p-new')).toHaveLength(1);
+        expect(findHost('tree-project-menu-/p-new').props.disabled).toBe(false);
+        expect(pendingRefresh).toHaveBeenCalledTimes(1);
+
+        // 4b) Create task inserts optimistically into /p-new and unlocks its `···` immediately while refreshFeature is still pending
+        let resolveNewBoard!: (val: ProjectBoardData) => void;
+        mock.loadProjectGoalBoard = vi.fn((_m: string, fp: string) =>
+            fp === '/p-new'
+                ? new Promise<ProjectBoardData>(resolve => { resolveNewBoard = resolve; })
+                : Promise.resolve(mock.boardsByFeature[fp] ?? board1),
+        );
+        mock.createGoalItem.mockResolvedValueOnce({
+            success: true,
+            kind: 'task',
+            path: '/p-new/tasks/01-opt',
+            projectPath: '/p-new',
+            featurePath: '/p-new',
+            taskId: 'task-opt-1',
+            title: 'Instant Optimistic Task',
+        });
+        act(() => findHost('tree-project-menu-/p-new').props.onPress({}));
+        act(() => findHost('menu-action-new-task').props.onPress());
+        act(() => findHost('goal-form-title-input').props.onChangeText('Instant Optimistic Task'));
+        await act(async () => {
+            await findHost('goal-form-submit').props.onPress();
+        });
+        expect(findHostAll('tree-task-task-opt-1')).toHaveLength(1);
+        expect(findHost('tree-task-menu-task-opt-1').props.disabled).toBe(false);
+        // Forced refresh after create must pass a salted readVersion so it bypasses pre-create dedup
+        expect(mock.loadProjectGoalBoard).toHaveBeenCalledWith('m1', '/p-new', expect.stringContaining(':force:'));
+        // Stale cached selectedBoard from parent must NOT wipe the optimistic task before forced refresh resolves
+        renderWorkspace({
+            selectedProjectPath: '/p-new',
+            selectedFeaturePath: '/p-new',
+            selectedTaskId: 'task-opt-1',
+            selectedConversationId: undefined,
+            selectedBoard: {
+                snapshot: { featurePath: '/p-new', title: 'Fresh Project', revision: 'r-stale', updatedAt: 500, warnings: [], tasks: [] },
+                sessions: {},
+            },
+            onRefresh: pendingRefresh,
+            onNavigate: onNavigateCapture,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-task-task-opt-1')).toHaveLength(1);
+        resolveNewBoard?.({
+            snapshot: { featurePath: '/p-new', title: 'Fresh Project', revision: 'r-new', updatedAt: 2000, warnings: [], tasks: [] },
+            sessions: {},
+        });
+        resolveRefresh();
+
+        // 5) Deleting favorited project /p1 clears favorites for both /p1 and its descendant feature /p1/features/sub
+        mock.updateLibraryItem.mockClear();
+        act(() => findHost('tree-project-menu-/p1').props.onPress({}));
+        act(() => findHost('menu-action-delete').props.onPress());
+        await act(async () => {
+            await findHost('goal-confirm-submit').props.onPress();
+        });
+        expect(mock.trashGoalItem).toHaveBeenCalledWith('m1', expect.objectContaining({ kind: 'project', targetPath: '/p1' }));
+        expect(mock.updateLibraryItem).toHaveBeenCalledWith('m1', 'project', '/p1', { favorite: false, state: 'active' }, expect.any(String));
+        expect(mock.updateLibraryItem).toHaveBeenCalledWith('m1', 'feature', '/p1/features/sub', { favorite: false, state: 'active' }, expect.any(String));
+    });
+
     it('contains zero hardcoded hex colors in the new tree workspace components (theme token contract)', () => {
         const dir = path.dirname(fileURLToPath(import.meta.url));
         const files = [
             'ProjectTreeWorkspace.web.tsx',
             'ProjectActiveTreeSidebar.web.tsx',
+            'ProjectLeftSidebarResizeHandle.web.tsx',
             'ProjectTreeManageDialogs.web.tsx',
             'ProjectStewardTemplateModal.tsx',
         ];

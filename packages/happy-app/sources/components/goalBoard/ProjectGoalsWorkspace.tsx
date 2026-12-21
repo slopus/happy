@@ -69,6 +69,7 @@ import { useProjectNavigation } from './useProjectNavigation';
 import { useTaskCardSelection } from './useTaskCardSelection';
 import { readTaskCardHistory } from './taskCardHistory';
 import { useRememberProjectLocation } from '@/hooks/useRememberProjectLocation';
+import { rememberedProjectMachineId } from '@/utils/projectReturnLocation';
 import { useProjectData } from './useProjectData';
 import { getDirectoryCache } from '@/components/fileWorkspace/directoryCache';
 import { ProjectDeliveryEditor } from './ProjectDeliveryEditor';
@@ -158,10 +159,12 @@ export function ProjectGoalsWorkspace() {
     } : desktopNavigation;
     const machines = useAllMachines({ includeOffline: true });
     const draftMachine = useNewSessionDraft(state => state.selectedMachineId);
-    const selectedMachine = selectProjectMachine(machines, params.machine, draftMachine, getProjectPreviewMachineId());
+    const savedProjectLocation = useLocalSetting('desktopProjectLocation');
+    const rememberedMachine = Platform.OS === 'web' ? rememberedProjectMachineId(savedProjectLocation) : undefined;
+    const selectedMachine = selectProjectMachine(machines, params.machine, draftMachine ?? rememberedMachine, getProjectPreviewMachineId());
     // Preserve an explicit owner while machine metadata reconnects, so its cached
     // archive remains readable offline and cannot fall back to another machine.
-    const machineId = selectedMachine?.id ?? getProjectPreviewMachineId() ?? params.machine ?? draftMachine ?? '';
+    const machineId = selectedMachine?.id ?? getProjectPreviewMachineId() ?? params.machine ?? draftMachine ?? rememberedMachine ?? '';
     useRememberProjectLocation({ ...params, machine: machineId || params.machine }, Platform.OS === 'web');
     // Account/machine switches remount the archive owner, so stale async work cannot navigate the new account.
     return <ProjectGoalsOwner key={JSON.stringify([accountKey(), machineId])} machineId={machineId} machines={machines} params={params}

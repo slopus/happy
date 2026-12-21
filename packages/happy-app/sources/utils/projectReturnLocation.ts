@@ -19,3 +19,14 @@ export function restoreProjectLocation(value: unknown): string {
         return projectLocationHref(Object.fromEntries(url.searchParams));
     } catch { return '/projects'; }
 }
+
+/** Extract the last remembered machine ID from `desktopProjectLocation` for instant cache hydration before machines finish syncing. */
+export function rememberedProjectMachineId(value: unknown): string | undefined {
+    if (typeof value !== 'string' || value.length > 65536) return undefined;
+    try {
+        const url = new URL(value, 'https://paws.invalid');
+        if (!value.startsWith('/projects') || url.origin !== 'https://paws.invalid' || url.pathname !== '/projects') return undefined;
+        const machine = url.searchParams.get('machine')?.trim();
+        return machine && machine.length <= 512 ? machine : undefined;
+    } catch { return undefined; }
+}

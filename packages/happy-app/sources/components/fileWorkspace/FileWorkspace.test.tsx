@@ -428,3 +428,34 @@ it('opens positioned references in code mode and forwards line/column to the edi
     expect(r.root.findAllByType('MarkdownView')).toHaveLength(0);
     act(() => r.unmount());
 });
+
+it('shows fileWorkspace.saving on the save button and footer while a save is in flight', async () => {
+    let finishSave!: (result: { hash: string }) => void;
+    controller = new FileWorkspaceController({
+        root: '/work',
+        read: async () => ({ content: '# Base', hash: 'base' }),
+        write: () => new Promise<{ hash: string }>(resolve => { finishSave = resolve; }),
+    });
+    await controller.open('a.md');
+    controller.edit('/work/a.md', '# Edited');
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    expect(renderer.root.findByProps({ testID: 'workspace-save' }).props.label).toBe('fileWorkspace.save');
+
+    let savePromise!: Promise<unknown>;
+    await act(async () => {
+        savePromise = controller.save('/work/a.md');
+    });
+    expect(renderer.root.findByProps({ testID: 'workspace-save' }).props.label).toBe('fileWorkspace.saving');
+    expect(renderer.root.findByProps({ testID: 'workspace-save' }).props.disabled).toBe(true);
+    const allTexts = renderer.root.findAllByType('Text').map((n: any) => [n.props.children].flat().join('')).join(' ');
+    expect(allTexts).toContain('fileWorkspace.saving');
+    expect(allTexts).not.toContain('common.loading');
+
+    await act(async () => {
+        finishSave({ hash: 'saved-2' });
+        await savePromise;
+    });
+    expect(renderer.root.findByProps({ testID: 'workspace-save' }).props.label).toBe('fileWorkspace.save');
+    act(() => renderer.unmount());
+});

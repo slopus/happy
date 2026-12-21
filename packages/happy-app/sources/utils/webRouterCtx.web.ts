@@ -35,6 +35,12 @@ const allKeys = Array.from(new Set([...coreKeys, ...deferredKeys]));
 
 let deferredCtxPromise: Promise<ExpoRouterRequireContext> | null = null;
 
+export function shouldPreloadDeferredRoutes(pathname: string | undefined): boolean {
+    if (!pathname) return false;
+    const normalized = pathname.replace(/\/+$/, '') || '/';
+    return normalized !== '/' && normalized !== '/new';
+}
+
 function loadDeferredRoutesCtx(): Promise<ExpoRouterRequireContext> {
     if (!deferredCtxPromise) {
         deferredCtxPromise = import('./webDeferredRoutes.web')
@@ -45,6 +51,10 @@ function loadDeferredRoutesCtx(): Promise<ExpoRouterRequireContext> {
             });
     }
     return deferredCtxPromise;
+}
+
+if (typeof window !== 'undefined' && shouldPreloadDeferredRoutes(window.location?.pathname)) {
+    void loadDeferredRoutesCtx().catch(() => undefined);
 }
 
 const EmptyDeferredRoute: React.ComponentType<any> = () => null;
@@ -58,7 +68,7 @@ function DeferredRouteFallback() {
                 flex: 1,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: theme?.colors?.surface ?? 'transparent',
+                backgroundColor: 'transparent',
             },
         },
         React.createElement(ActivityIndicator, {

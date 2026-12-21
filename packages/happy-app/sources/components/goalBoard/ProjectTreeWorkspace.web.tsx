@@ -95,6 +95,10 @@ import { useProjectConversation } from './useProjectConversation';
 import { projectPanelGap } from './projectWorkspaceLayout';
 import { ProjectActiveTreeSidebar } from './ProjectActiveTreeSidebar.web';
 import {
+    loadGoalLeftSidebarWidth,
+    ProjectLeftSidebarResizeHandle,
+} from './ProjectLeftSidebarResizeHandle.web';
+import {
     AnchoredActionMenu,
     GoalActionConfirmDialog,
     GoalCreateOrEditDialog,
@@ -323,7 +327,7 @@ function SelectableChip({
 export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const {
         machineId,
-        projects,
+        projects: rawProjects,
         selectedProjectPath,
         selectedFeaturePath,
         selectedTaskId,
@@ -345,6 +349,85 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     const deletionRevision = React.useSyncExternalStore(subscribeProjectSessionDeletions, getProjectSessionDeletionRevision, getProjectSessionDeletionRevision);
     const libraryRevision = React.useSyncExternalStore(subscribeProjectLibrary, getProjectLibraryRevision, getProjectLibraryRevision);
     const libraryOwner = projectLibraryOwner();
+
+    const [optimisticProjects, setOptimisticProjects] = React.useState<Array<{ project: GoalProject; seq: number }>>([]);
+    const [optimisticFeaturesByProject, setOptimisticFeaturesByProject] = React.useState<Record<string, Array<{ feature: { featurePath: string; title: string; summary?: string }; seq: number }>>>({});
+    const optimisticSeqRef = React.useRef(0);
+    const [reconciledRefreshSeq, setReconciledRefreshSeq] = React.useState(0);
+    const [leftSidebarWidth, setLeftSidebarWidth] = React.useState<number>(() => loadGoalLeftSidebarWidth());
+    const [fileMaximized, setFileMaximized] = React.useState(false);
+    const [revealTarget, setRevealTarget] = React.useState<{ testID: string; nonce: number } | null>(null);
+    const revealNonceRef = React.useRef(0);
+    const requestReveal = React.useCallback((testID: string) => {
+        revealNonceRef.current += 1;
+        setRevealTarget({ testID, nonce: revealNonceRef.current });
+    }, []);
+    const handleRevealHandled = React.useCallback((nonce: number) => {
+        setRevealTarget(prev => (prev && prev.nonce === nonce ? null : prev));
+    }, []);
+    const manageLockRef = React.useRef(false);
+
+    React.useEffect(() => {
+        setOptimisticProjects([]);
+        setOptimisticFeaturesByProject({});
+        setRevealTarget(null);
+    }, [machineId, libraryOwner]);
+
+    // Prune optimistic entries once authoritative catalog props catch up or a post-mutation refresh settles.
+    React.useEffect(() => {
+        setOptimisticProjects(prev => {
+            if (prev.length === 0) return prev;
+            const livePaths = new Set(rawProjects.map(p => normalizeArchivePath(p.projectPath)));
+            const next = prev.filter(entry => entry.seq > reconciledRefreshSeq && !livePaths.has(normalizeArchivePath(entry.project.projectPath)));
+            return next.length === prev.length ? prev : next;
+        });
+        setOptimisticFeaturesByProject(prev => {
+            const entries = Object.entries(prev);
+            if (entries.length === 0) return prev;
+            let changed = false;
+            const next: typeof prev = {};
+            for (const [projKey, list] of entries) {
+                const liveProj = rawProjects.find(p => normalizeArchivePath(p.projectPath) === projKey);
+                const liveFeatures = new Set(
+                    (liveProj?.features ?? []).map(f => normalizeArchivePath(f.featurePath)),
+                );
+                const remaining = list.filter(
+                    entry => entry.seq > reconciledRefreshSeq && !liveFeatures.has(normalizeArchivePath(entry.feature.featurePath)),
+                );
+                if (remaining.length !== list.length) changed = true;
+                if (remaining.length > 0) next[projKey] = remaining;
+            }
+            return changed ? next : prev;
+        });
+    }, [rawProjects, reconciledRefreshSeq]);
+
+    const projects = React.useMemo(() => {
+        if (optimisticProjects.length === 0 && Object.keys(optimisticFeaturesByProject).length === 0) {
+            return rawProjects;
+        }
+        const livePaths = new Set(rawProjects.map(p => normalizeArchivePath(p.projectPath)));
+        const mergedBase = [
+            ...rawProjects,
+            ...optimisticProjects
+                .map(entry => entry.project)
+                .filter(p => !livePaths.has(normalizeArchivePath(p.projectPath))),
+        ];
+        if (Object.keys(optimisticFeaturesByProject).length === 0) return mergedBase;
+        return mergedBase.map(proj => {
+            const projKey = normalizeArchivePath(proj.projectPath);
+            const extra = optimisticFeaturesByProject[projKey];
+            if (!extra || extra.length === 0) return proj;
+            const existingFeatures = new Set(proj.features.map(f => normalizeArchivePath(f.featurePath)));
+            const toAdd = extra
+                .map(entry => entry.feature)
+                .filter(f => !existingFeatures.has(normalizeArchivePath(f.featurePath)));
+            if (toAdd.length === 0) return proj;
+            return {
+                ...proj,
+                features: [...proj.features, ...toAdd],
+            };
+        });
+    }, [rawProjects, optimisticProjects, optimisticFeaturesByProject]);
 
     const libraryItems = React.useMemo(() => readLibraryItems(machineId), [machineId, libraryOwner, libraryRevision]);
     const { all: allFeatures, active: activeFeatures } = React.useMemo(
@@ -1658,8 +1741,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
     }, [allFeatures, projectGroups, libraryItems, machineId, libraryOwner]);
 
     const handleRestoreEntry = React.useCallback(async (source: 'archive' | 'trash', id: string) => {
-        if (manageBusy || offline || readOnly || !machineId) return;
+        if (manageLockRef.current || manageBusy || offline || readOnly || !machineId) return;
         const owner = accountKey();
+        manageLockRef.current = true;
         setManageBusy(true);
         setManageError(null);
         setActionError(null);
@@ -1673,12 +1757,15 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             if (res.featurePath) {
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
             }
-            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+            manageLockRef.current = false;
+            setManageBusy(false);
+            void Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
             }
         } finally {
+            manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
     }, [manageBusy, offline, readOnly, machineId, ensureProjectVisibleInWorkspace, props, activeBoards, refreshArchiveState]);
@@ -1792,6 +1879,39 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         });
     }, [archiveState.trashed, readOnly, offline, onLibraryOpenChange]);
 
+    const clearLibraryFavoritesForPaths = React.useCallback((rawPaths: Array<string | undefined>) => {
+        const targets = rawPaths
+            .filter((p): p is string => typeof p === 'string' && p.length > 0)
+            .map(normalizeArchivePath)
+            .filter(Boolean);
+        if (!targets.length || !machineId) return;
+        const currentItems = readLibraryItems(machineId);
+        for (const item of currentItems) {
+            if (!item.favorite) continue;
+            const normItem = normalizeArchivePath(item.projectPath);
+            const normParent = item.parentProjectPath ? normalizeArchivePath(item.parentProjectPath) : '';
+            const matches = targets.some(
+                target =>
+                    normItem === target
+                    || normItem.startsWith(`${target}/`)
+                    || (normParent && (normParent === target || normParent.startsWith(`${target}/`))),
+            );
+            if (matches) {
+                try {
+                    updateLibraryItem(
+                        machineId,
+                        item.kind,
+                        item.projectPath,
+                        { favorite: false, state: 'active' },
+                        libraryOwner,
+                    );
+                } catch {
+                    // Ignore if account switched concurrently.
+                }
+            }
+        }
+    }, [machineId, libraryOwner]);
+
     const handleSubmitCreate = React.useCallback(async (payload: {
         kind: GoalManagedKind;
         parentPath?: string;
@@ -1799,8 +1919,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         summary?: string;
         status?: 'pending' | 'running' | 'review' | 'done' | 'blocked';
     }) => {
-        if (manageBusy || offline || readOnly || !machineId) return;
+        if (manageLockRef.current || manageBusy || offline || readOnly || !machineId) return;
         const owner = accountKey();
+        manageLockRef.current = true;
         setManageBusy(true);
         setManageError(null);
         try {
@@ -1808,43 +1929,115 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             if (!aliveRef.current || accountKey() !== owner) return;
             setFormDialog(null);
             const hasExplicitPins = allFeatures.some(item => item.pinned && !item.archived);
+            const resolvedTitle = res.title || payload.title;
+            const createdSeq = ++optimisticSeqRef.current;
             if (payload.kind === 'project' && res.projectPath) {
-                ensureProjectVisibleInWorkspace(res.projectPath, payload.title);
-                setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                const isDirect = !res.featurePath || normalizeArchivePath(res.featurePath) === normalizeArchivePath(res.projectPath);
+                const optimisticProj: GoalProject = {
+                    projectPath: res.projectPath,
+                    title: resolvedTitle,
+                    ...(payload.summary ? { summary: payload.summary } : {}),
+                    features: [],
+                    ...(isDirect
+                        ? {
+                              direct: {
+                                  featurePath: res.projectPath,
+                                  title: resolvedTitle,
+                                  ...(payload.summary ? { summary: payload.summary } : {}),
+                              },
+                          }
+                        : {}),
+                };
+                setOptimisticProjects(prev => [
+                    ...prev.filter(entry => normalizeArchivePath(entry.project.projectPath) !== normalizeArchivePath(res.projectPath)),
+                    { project: optimisticProj, seq: createdSeq },
+                ]);
+                ensureProjectVisibleInWorkspace(res.projectPath, resolvedTitle);
+                setExpandedProjects(v => ({ ...v, [res.projectPath]: true }));
                 if (res.featurePath) setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+                requestReveal(`tree-project-row-${res.projectPath}`);
                 navigateSafe({ project: res.projectPath, feature: res.featurePath ?? res.projectPath, task: undefined, conversation: undefined });
             } else if (payload.kind === 'feature' && res.featurePath) {
-                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                if (res.projectPath) {
+                    const projKey = normalizeArchivePath(res.projectPath);
+                    setOptimisticFeaturesByProject(prev => {
+                        const existing = prev[projKey] ?? [];
+                        const normNew = normalizeArchivePath(res.featurePath!);
+                        const nextList = [
+                            ...existing.filter(entry => normalizeArchivePath(entry.feature.featurePath) !== normNew),
+                            {
+                                feature: { featurePath: res.featurePath!, title: resolvedTitle, ...(payload.summary ? { summary: payload.summary } : {}) },
+                                seq: createdSeq,
+                            },
+                        ];
+                        return { ...prev, [projKey]: nextList };
+                    });
+                    setExpandedProjects(v => ({ ...v, [res.projectPath]: true }));
+                }
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
                 if (hasExplicitPins && res.projectPath) {
                     const parentPinned = libraryItems.some(
-                        item => item.kind === 'project' && normalizeArchivePath(item.projectPath) === normalizeArchivePath(res.projectPath!) && item.favorite,
+                        item => item.kind === 'project' && normalizeArchivePath(item.projectPath) === normalizeArchivePath(res.projectPath) && item.favorite,
                     );
                     if (!parentPinned) {
                         updateLibraryItem(
                             machineId,
                             'feature',
                             res.featurePath,
-                            { favorite: true, title: payload.title, parentProjectPath: res.projectPath, state: 'active' },
+                            { favorite: true, title: resolvedTitle, parentProjectPath: res.projectPath, state: 'active' },
                             libraryOwner,
                         );
                     }
                 }
+                requestReveal(`tree-feature-${res.featurePath}`);
                 navigateSafe({ project: res.projectPath, feature: res.featurePath, task: undefined, conversation: undefined });
             } else if (payload.kind === 'task' && res.featurePath && res.taskId) {
-                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
+                const targetFeature = allFeatures.find(
+                    f => normalizeArchivePath(f.featurePath) === normalizeArchivePath(res.featurePath!),
+                );
+                const existingTasks = activeBoards.boards[res.featurePath]?.snapshot.tasks ?? [];
+                const nextCode = `TASK ${String(existingTasks.length + 1).padStart(2, '0')}`;
+                const taskIndexPath = res.path.endsWith('/index.md') ? res.path : `${res.path.replace(/\/+$/, '')}/index.md`;
+                const optimisticTask: GoalTask = {
+                    id: res.taskId,
+                    code: nextCode,
+                    title: resolvedTitle,
+                    status: payload.status ?? 'pending',
+                    goal: payload.summary ?? '',
+                    indexPath: taskIndexPath,
+                    dependencies: [],
+                    expectedDeliverables: [],
+                    artifacts: [],
+                    execution: { state: 'never' },
+                };
+                activeBoards.addLocalTask(res.featurePath, optimisticTask, targetFeature?.title);
+                if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath]: true }));
                 setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+                requestReveal(`tree-task-${res.taskId}`);
                 navigateSafe({ project: res.projectPath, feature: res.featurePath, task: res.taskId, conversation: undefined });
             }
-            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+            // Release busy lock immediately after mutation succeeds; reconcile catalog & targeted board in background
+            // so sidebar actions (`···`) are never locked out for 3–5s waiting on full workspace refresh.
+            manageLockRef.current = false;
+            setManageBusy(false);
+            const catalogRefresh = props.onRefresh().then(() => {
+                if (aliveRef.current && accountKey() === owner) {
+                    setReconciledRefreshSeq(prev => Math.max(prev, createdSeq));
+                }
+            });
+            const backgroundRefreshes: Promise<unknown>[] = [catalogRefresh];
+            if (res.featurePath) backgroundRefreshes.push(activeBoards.refreshFeature(res.featurePath));
+            if (payload.kind !== 'task') backgroundRefreshes.push(refreshArchiveState(true));
+            void Promise.all(backgroundRefreshes).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
             }
         } finally {
+            manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
-    }, [manageBusy, offline, readOnly, machineId, allFeatures, libraryItems, libraryOwner, ensureProjectVisibleInWorkspace, navigateSafe, props, activeBoards, refreshArchiveState]);
+    }, [manageBusy, offline, readOnly, machineId, allFeatures, libraryItems, libraryOwner, ensureProjectVisibleInWorkspace, requestReveal, navigateSafe, props, activeBoards, refreshArchiveState]);
 
     const handleSubmitRename = React.useCallback(async (payload: {
         kind: GoalManagedKind | 'session';
@@ -1855,8 +2048,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         summary?: string;
         status?: 'pending' | 'running' | 'review' | 'done' | 'blocked';
     }) => {
-        if (manageBusy || offline || readOnly || !machineId) return;
+        if (manageLockRef.current || manageBusy || offline || readOnly || !machineId) return;
         const owner = accountKey();
+        manageLockRef.current = true;
         setManageBusy(true);
         setManageError(null);
         try {
@@ -1875,7 +2069,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 }
                 if (!aliveRef.current || accountKey() !== owner) return;
                 setFormDialog(null);
-                await activeBoards.refreshAll();
+                manageLockRef.current = false;
+                setManageBusy(false);
+                void activeBoards.refreshAll().catch(() => undefined);
                 return;
             }
             if (payload.kind !== 'session') {
@@ -1889,13 +2085,16 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 });
                 if (!aliveRef.current || accountKey() !== owner) return;
                 setFormDialog(null);
-                await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
+                manageLockRef.current = false;
+                setManageBusy(false);
+                void Promise.all([props.onRefresh(), activeBoards.refreshAll()]).catch(() => undefined);
             }
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
             }
         } finally {
+            manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
     }, [manageBusy, offline, readOnly, machineId, resolveLiveSessionForAction, props, activeBoards]);
@@ -1906,31 +2105,91 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         taskId?: string;
         destinationParentPath: string;
     }) => {
-        if (manageBusy || offline || readOnly || !machineId) return;
+        if (manageLockRef.current || manageBusy || offline || readOnly || !machineId) return;
         const owner = accountKey();
+        manageLockRef.current = true;
         setManageBusy(true);
         setManageError(null);
         try {
             const res = await moveGoalItem(machineId, payload);
             if (!aliveRef.current || accountKey() !== owner) return;
             setFormDialog(null);
+            const movedSeq = ++optimisticSeqRef.current;
+            if (payload.kind === 'feature') {
+                const normOld = normalizeArchivePath(payload.targetPath);
+                const oldLibraryEntry = readLibraryItems(machineId).find(
+                    item => item.kind === 'feature' && item.favorite && normalizeArchivePath(item.projectPath) === normOld,
+                );
+                clearLibraryFavoritesForPaths([payload.targetPath]);
+                if (oldLibraryEntry && res.featurePath && res.projectPath) {
+                    try {
+                        updateLibraryItem(
+                            machineId,
+                            'feature',
+                            res.featurePath,
+                            { favorite: true, title: oldLibraryEntry.title, parentProjectPath: res.projectPath, state: 'active' },
+                            libraryOwner,
+                        );
+                    } catch {
+                        // Ignore if account switched concurrently.
+                    }
+                }
+                setOptimisticFeaturesByProject(prev => {
+                    let changed = false;
+                    const next: typeof prev = {};
+                    let movedFeature: { featurePath: string; title: string; summary?: string } | undefined;
+                    for (const [k, list] of Object.entries(prev)) {
+                        const filtered = list.filter(entry => {
+                            const match = normalizeArchivePath(entry.feature.featurePath) === normOld;
+                            if (match) movedFeature = entry.feature;
+                            return !match;
+                        });
+                        if (filtered.length !== list.length) changed = true;
+                        if (filtered.length > 0) next[k] = filtered;
+                    }
+                    if (movedFeature && res.projectPath && res.featurePath) {
+                        const destKey = normalizeArchivePath(res.projectPath);
+                        const existingDest = next[destKey] ?? [];
+                        const normDestFeature = normalizeArchivePath(res.featurePath);
+                        next[destKey] = [
+                            ...existingDest.filter(entry => normalizeArchivePath(entry.feature.featurePath) !== normDestFeature),
+                            { feature: { ...movedFeature, featurePath: res.featurePath }, seq: movedSeq },
+                        ];
+                        changed = true;
+                    }
+                    return changed ? next : prev;
+                });
+            }
             if (res.projectPath) setExpandedProjects(v => ({ ...v, [res.projectPath!]: true }));
             if (res.featurePath) setExpandedFeatures(v => ({ ...v, [res.featurePath!]: true }));
+            if (payload.kind === 'task' && (res.taskId ?? payload.taskId)) {
+                requestReveal(`tree-task-${res.taskId ?? payload.taskId}`);
+            } else if (res.featurePath) {
+                requestReveal(`tree-feature-${res.featurePath}`);
+            }
             navigateSafe({
                 project: res.projectPath,
                 feature: res.featurePath,
                 task: payload.kind === 'task' ? (res.taskId ?? payload.taskId) : undefined,
                 conversation: undefined,
             });
-            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+            manageLockRef.current = false;
+            setManageBusy(false);
+            const catalogRefresh = props.onRefresh().then(() => {
+                if (aliveRef.current && accountKey() === owner) {
+                    setReconciledRefreshSeq(prev => Math.max(prev, movedSeq));
+                }
+            });
+            void Promise.all([catalogRefresh, activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
             }
         } finally {
+            manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
-    }, [manageBusy, offline, readOnly, machineId, navigateSafe, props, activeBoards, refreshArchiveState]);
+    }, [manageBusy, offline, readOnly, machineId, libraryOwner, clearLibraryFavoritesForPaths, requestReveal, navigateSafe, props, activeBoards, refreshArchiveState]);
 
     const closeConfirmAndReturn = React.useCallback((returnTab?: WorkspaceLibraryTab) => {
         setConfirmDialog(null);
@@ -1943,8 +2202,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const handleConfirmAction = React.useCallback(async () => {
         const state = confirmDialog;
-        if (!state || manageBusy || offline || readOnly || !machineId) return;
+        if (!state || manageLockRef.current || manageBusy || offline || readOnly || !machineId) return;
         const owner = accountKey();
+        manageLockRef.current = true;
         setManageBusy(true);
         setManageError(null);
         try {
@@ -1968,9 +2228,57 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
             if (!aliveRef.current || accountKey() !== owner) return;
 
+            // Optimistically prune removed archive/trash entries so reopening the Library modal immediately reflects removal.
+            if (state.action === 'emptyTrash') {
+                clearLibraryFavoritesForPaths(
+                    archiveState.trashed
+                        .filter(entry => entry.kind === 'project' || entry.kind === 'feature')
+                        .map(entry => entry.originalPath),
+                );
+                setArchiveState(prev => ({ ...prev, trashed: [] }));
+            } else if (state.action === 'purge' && state.trashId) {
+                const purgedEntry = archiveState.trashed.find(entry => entry.id === state.trashId);
+                if (purgedEntry && (purgedEntry.kind === 'project' || purgedEntry.kind === 'feature')) {
+                    clearLibraryFavoritesForPaths([purgedEntry.originalPath]);
+                }
+                setArchiveState(prev => ({ ...prev, trashed: prev.trashed.filter(entry => entry.id !== state.trashId) }));
+            } else if (state.action === 'archive' && state.targetPath && (state.kind === 'project' || state.kind === 'feature')) {
+                clearLibraryFavoritesForPaths([state.targetPath]);
+            } else if (state.action === 'delete') {
+                if (state.targetPath && (state.kind === 'project' || state.kind === 'feature')) {
+                    clearLibraryFavoritesForPaths([state.targetPath]);
+                } else if (state.archiveId) {
+                    const archivedEntry = archiveState.archived.find(entry => entry.id === state.archiveId);
+                    if (archivedEntry && (archivedEntry.kind === 'project' || archivedEntry.kind === 'feature')) {
+                        clearLibraryFavoritesForPaths([archivedEntry.originalPath]);
+                    }
+                    setArchiveState(prev => ({ ...prev, archived: prev.archived.filter(entry => entry.id !== state.archiveId) }));
+                }
+            }
+
             // If the currently viewed project/feature/task was archived or moved to trash, navigate to a safe parent.
             if (state.action !== 'emptyTrash' && state.action !== 'purge' && state.targetPath) {
                 const normTarget = normalizeArchivePath(state.targetPath);
+                if (state.kind === 'project') {
+                    setOptimisticProjects(prev => prev.filter(entry => normalizeArchivePath(entry.project.projectPath) !== normTarget));
+                    setOptimisticFeaturesByProject(prev => {
+                        if (!prev[normTarget]) return prev;
+                        const next = { ...prev };
+                        delete next[normTarget];
+                        return next;
+                    });
+                } else if (state.kind === 'feature') {
+                    setOptimisticFeaturesByProject(prev => {
+                        let changed = false;
+                        const next: typeof prev = {};
+                        for (const [k, list] of Object.entries(prev)) {
+                            const filtered = list.filter(entry => normalizeArchivePath(entry.feature.featurePath) !== normTarget);
+                            if (filtered.length !== list.length) changed = true;
+                            if (filtered.length > 0) next[k] = filtered;
+                        }
+                        return changed ? next : prev;
+                    });
+                }
                 const normCurrentFeature = activeFeature ? normalizeArchivePath(activeFeature.featurePath) : '';
                 const normCurrentProject = activeFeature ? normalizeArchivePath(activeFeature.projectPath) : '';
                 const normTaskFeature = state.featurePath ? normalizeArchivePath(state.featurePath) : '';
@@ -1998,15 +2306,18 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
 
             closeConfirmAndReturn(state.returnToLibraryTab);
-            await Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]);
+            manageLockRef.current = false;
+            setManageBusy(false);
+            void Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
             }
         } finally {
+            manageLockRef.current = false;
             if (aliveRef.current && accountKey() === owner) setManageBusy(false);
         }
-    }, [confirmDialog, manageBusy, offline, readOnly, machineId, activeFeature, selectedTaskId, projects, navigateSafe, closeConfirmAndReturn, props, activeBoards, refreshArchiveState]);
+    }, [confirmDialog, manageBusy, offline, readOnly, machineId, archiveState, clearLibraryFavoritesForPaths, activeFeature, selectedTaskId, projects, navigateSafe, closeConfirmAndReturn, props, activeBoards, refreshArchiveState]);
 
     const currentFeatureFileBinding = React.useMemo(() => {
         if (!activeFeature || !machineId) return undefined;
@@ -2244,12 +2555,10 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             loadingFeatures={activeBoards.loadingFeatures}
             errorsByFeature={activeBoards.errorsByFeature}
             globalSessionsByFeature={activeBoards.globalSessions}
-            loadingGlobal={activeBoards.loadingGlobal}
             globalFailed={activeBoards.globalFailed}
             onRetryGlobal={activeBoards.refreshGlobal}
             lastGlobalByPath={lastGlobalByPath}
             taskHistories={activeBoards.taskHistories}
-            loadingTasks={activeBoards.loadingTasks}
             liveSessions={liveSessions}
             unreadSessions={unreadSessions}
             connected={connected}
@@ -2292,12 +2601,20 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onOpenWorkspaceSettings={hasWorkspaceSettings ? handleOpenWorkspaceSettings : undefined}
             workspaceSettingsOpen={activeMenu?.key === 'workspace-settings'}
             dataStatusLabel={props.dataStatusLabel}
+            revealTarget={revealTarget}
+            onRevealHandled={handleRevealHandled}
+            width={leftSidebarWidth}
             busy={actionBusy || manageBusy}
             offline={offline}
             readOnly={readOnly}
             surface={props.surface}
         />
     );
+
+    const showLeftSidebar = leftOpen && !(activeFeature && fileMaximized);
+    React.useEffect(() => {
+        if (!showLeftSidebar) setRevealTarget(null);
+    }, [showLeftSidebar]);
 
     return (
         <View style={styles.root} testID="project-tree-workspace">
@@ -2310,123 +2627,130 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 </View>
             )}
 
-            {activeFeature && currentFeatureFileBinding ? (
-                <SessionFileWorkspaceProvider
-                    key={JSON.stringify([accountKey(), machineId, activeFeature.featurePath])}
-                    sessionId={selectedSessionId ?? ''}
-                    binding={currentFeatureFileBinding}
-                >
-                    <ActiveFeatureStage
-                        machineId={machineId}
-                        feature={activeFeature}
-                        task={currentTask}
-                        selectedTaskId={selectedTaskId}
-                        boardLoaded={!!currentBoard}
-                        allTasks={currentTasks}
-                        conversationId={selectedConversationId}
-                        authorSessionId={authorSessionId}
-                        globalSessions={currentGlobalSessions}
-                        taskSessions={currentTaskSessions}
-                        offline={offline}
-                        readOnly={readOnly}
-                        busy={actionBusy}
-                        surface={props.surface}
-                        revision={revision}
-                        leftOpen={leftOpen}
-                        setLeftOpen={setLeftOpen}
-                        onManualLeftOpen={handleManualLeftOpen}
-                        leftBeforeSplitRef={leftBeforeSplitRef}
-                        autoFoldedBySplitRef={autoFoldedBySplitRef}
-                        rightOpen={rightOpen}
-                        setRightOpen={setRightOpen}
-                        rightTab={rightTab}
-                        setRightTab={setRightTab}
-                        fsScope={fsScope}
-                        setFsScope={setFsScope}
-                        splitPreference={splitPreference}
-                        setSplitPreference={setSplitPreference}
-                        activeCenterTab={activeCenterTab}
-                        setActiveCenterTab={setActiveCenterTab}
-                        sidebarNode={sidebarNode}
-                        onSelectTask={task => handleSelectTask(activeFeature, task)}
-                        onOpenStewardTemplates={handleOpenStewardTemplates}
-                        onNewConversation={() => {
-                            if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
-                            else void handleNewGlobalSession(activeFeature);
-                        }}
-                        onOpenConversation={() => {
-                            if (currentTask) {
-                                if (currentTaskSessions[0]?.sessionId) {
-                                    handleSelectSession(activeFeature, currentTask, currentTaskSessions[0].sessionId);
+            <View style={styles.workspaceRow}>
+                {showLeftSidebar && (
+                    <>
+                        <View style={styles.leftSlot}>{sidebarNode}</View>
+                        <ProjectLeftSidebarResizeHandle
+                            width={leftSidebarWidth}
+                            onWidthChange={setLeftSidebarWidth}
+                        />
+                    </>
+                )}
+
+                {activeFeature && currentFeatureFileBinding ? (
+                    <SessionFileWorkspaceProvider
+                        key={JSON.stringify([accountKey(), machineId, activeFeature.featurePath])}
+                        sessionId={selectedSessionId ?? ''}
+                        binding={currentFeatureFileBinding}
+                    >
+                        <ActiveFeatureStage
+                            machineId={machineId}
+                            feature={activeFeature}
+                            task={currentTask}
+                            selectedTaskId={selectedTaskId}
+                            boardLoaded={!!currentBoard}
+                            allTasks={currentTasks}
+                            conversationId={selectedConversationId}
+                            authorSessionId={authorSessionId}
+                            globalSessions={currentGlobalSessions}
+                            taskSessions={currentTaskSessions}
+                            offline={offline}
+                            readOnly={readOnly}
+                            busy={actionBusy}
+                            surface={props.surface}
+                            revision={revision}
+                            leftOpen={leftOpen}
+                            setLeftOpen={setLeftOpen}
+                            onManualLeftOpen={handleManualLeftOpen}
+                            onMaximizedChange={setFileMaximized}
+                            leftBeforeSplitRef={leftBeforeSplitRef}
+                            autoFoldedBySplitRef={autoFoldedBySplitRef}
+                            rightOpen={rightOpen}
+                            setRightOpen={setRightOpen}
+                            rightTab={rightTab}
+                            setRightTab={setRightTab}
+                            fsScope={fsScope}
+                            setFsScope={setFsScope}
+                            splitPreference={splitPreference}
+                            setSplitPreference={setSplitPreference}
+                            activeCenterTab={activeCenterTab}
+                            setActiveCenterTab={setActiveCenterTab}
+                            onSelectTask={task => handleSelectTask(activeFeature, task)}
+                            onOpenStewardTemplates={handleOpenStewardTemplates}
+                            onNewConversation={() => {
+                                if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'chat', true);
+                                else void handleNewGlobalSession(activeFeature);
+                            }}
+                            onOpenConversation={() => {
+                                if (currentTask) {
+                                    if (currentTaskSessions[0]?.sessionId) {
+                                        handleSelectSession(activeFeature, currentTask, currentTaskSessions[0].sessionId);
+                                    } else {
+                                        void handleStartTaskSession(activeFeature, currentTask, 'chat', false);
+                                    }
+                                } else if (currentGlobalSessions[0]?.sessionId) {
+                                    handleSelectGlobal(activeFeature, currentGlobalSessions[0].sessionId);
                                 } else {
-                                    void handleStartTaskSession(activeFeature, currentTask, 'chat', false);
+                                    void handleNewGlobalSession(activeFeature);
                                 }
-                            } else if (currentGlobalSessions[0]?.sessionId) {
-                                handleSelectGlobal(activeFeature, currentGlobalSessions[0].sessionId);
-                            } else {
-                                void handleNewGlobalSession(activeFeature);
-                            }
-                        }}
-                        onExecuteTask={() => {
-                            if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'execute', true);
-                        }}
-                        onEditDelivery={tasks => props.onEditDelivery(activeFeature.featurePath, tasks)}
-                        onOpenRetrospective={props.onOpenRetrospective}
-                        canvasAvailable={props.canvasAvailable}
-                        onOpenCanvas={props.onOpenCanvas}
-                        onClearConversation={() => navigateSafe({ conversation: undefined, author: undefined })}
-                        stewardPanelDirtyRef={stewardPanelDirtyRef}
-                        onRefresh={async () => {
-                            await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
-                        }}
-                    />
-                </SessionFileWorkspaceProvider>
-            ) : (
-                <View style={styles.workspaceRow}>
-                    {leftOpen && <View style={styles.leftSlot}>{sidebarNode}</View>}
-                    {authorSessionId ? (
-                        <View style={[styles.centerStage, { backgroundColor: props.surface }]} testID="project-tree-author-stage">
-                            <View style={styles.centerHeader}>
-                                <View style={styles.centerCrumb}>
-                                    {!leftOpen && (
-                                        <Button variant="toolbar" label={copy.expandLeftTree} onPress={() => handleManualLeftOpen(true)}>
-                                            <Ionicons name="menu-outline" size={18} color={theme.colors.textSecondary} />
-                                        </Button>
-                                    )}
-                                    <Text numberOfLines={1} style={styles.crumbTask}>{t('projectGoals.authoringHint')}</Text>
-                                </View>
-                                <Button variant="toolbar" label={t('common.cancel')} onPress={() => navigateSafe({ author: undefined })}>
-                                    <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
-                                </Button>
-                            </View>
-                            <View style={styles.flexOne}>
-                                <SessionView key={authorSessionId} id={authorSessionId} embedded fullWidth />
-                            </View>
-                        </View>
-                    ) : (
-                        <View style={[styles.emptyStage, { backgroundColor: props.surface }]}>
-                            {!leftOpen && (
-                                <Button variant="toolbar" label={copy.expandLeftTree} onPress={() => handleManualLeftOpen(true)}>
-                                    <Ionicons name="menu-outline" size={18} color={theme.colors.textSecondary} />
-                                    <Text style={styles.body}>{copy.expandLeftTree}</Text>
-                                </Button>
-                            )}
-                            {props.loading ? (
-                                <ActivityIndicator color={theme.colors.textSecondary} />
-                            ) : (
-                                <>
-                                    <Ionicons name="folder-open-outline" size={28} color={theme.colors.textSecondary} />
-                                    <Text style={styles.meta}>{copy.noFeatureSelected}</Text>
-                                    <Button variant="primary" label={copy.allLibrary} onPress={handleOpenLibrary}>
-                                        <Ionicons name="library-outline" size={16} color={theme.colors.textLink} />
-                                        <Text style={styles.link}>{copy.allLibrary}</Text>
+                            }}
+                            onExecuteTask={() => {
+                                if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'execute', true);
+                            }}
+                            onEditDelivery={tasks => props.onEditDelivery(activeFeature.featurePath, tasks)}
+                            onOpenRetrospective={props.onOpenRetrospective}
+                            canvasAvailable={props.canvasAvailable}
+                            onOpenCanvas={props.onOpenCanvas}
+                            onClearConversation={() => navigateSafe({ conversation: undefined, author: undefined })}
+                            stewardPanelDirtyRef={stewardPanelDirtyRef}
+                            onRefresh={async () => {
+                                await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
+                            }}
+                        />
+                    </SessionFileWorkspaceProvider>
+                ) : authorSessionId ? (
+                    <View style={[styles.centerStage, { backgroundColor: props.surface }]} testID="project-tree-author-stage">
+                        <View style={styles.centerHeader}>
+                            <View style={styles.centerCrumb}>
+                                {!leftOpen && (
+                                    <Button variant="toolbar" label={copy.expandLeftTree} onPress={() => handleManualLeftOpen(true)}>
+                                        <Ionicons name="menu-outline" size={18} color={theme.colors.textSecondary} />
                                     </Button>
-                                </>
-                            )}
+                                )}
+                                <Text numberOfLines={1} style={styles.crumbTask}>{t('projectGoals.authoringHint')}</Text>
+                            </View>
+                            <Button variant="toolbar" label={t('common.cancel')} onPress={() => navigateSafe({ author: undefined })}>
+                                <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
+                            </Button>
                         </View>
-                    )}
-                </View>
-            )}
+                        <View style={styles.flexOne}>
+                            <SessionView key={authorSessionId} id={authorSessionId} embedded fullWidth />
+                        </View>
+                    </View>
+                ) : (
+                    <View style={[styles.emptyStage, { backgroundColor: props.surface }]}>
+                        {!leftOpen && (
+                            <Button variant="toolbar" label={copy.expandLeftTree} onPress={() => handleManualLeftOpen(true)}>
+                                <Ionicons name="menu-outline" size={18} color={theme.colors.textSecondary} />
+                                <Text style={styles.body}>{copy.expandLeftTree}</Text>
+                            </Button>
+                        )}
+                        {props.loading ? (
+                            <ActivityIndicator color={theme.colors.textSecondary} />
+                        ) : (
+                            <>
+                                <Ionicons name="folder-open-outline" size={28} color={theme.colors.textSecondary} />
+                                <Text style={styles.meta}>{copy.noFeatureSelected}</Text>
+                                <Button variant="primary" label={copy.allLibrary} onPress={handleOpenLibrary}>
+                                    <Ionicons name="library-outline" size={16} color={theme.colors.textLink} />
+                                    <Text style={styles.link}>{copy.allLibrary}</Text>
+                                </Button>
+                            </>
+                        )}
+                    </View>
+                )}
+            </View>
 
             <ProjectWorkspaceLibraryModal
                 visible={props.libraryOpen}
@@ -2455,6 +2779,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                     const targetFeature = project.direct?.featurePath ?? project.features[0]?.featurePath;
                     setExpandedProjects(v => ({ ...v, [project.projectPath]: true }));
                     if (targetFeature) setExpandedFeatures(v => ({ ...v, [targetFeature]: true }));
+                    requestReveal(`tree-project-row-${project.projectPath}`);
                     navigateSafe({ project: project.projectPath, feature: targetFeature, task: undefined, conversation: undefined });
                 }}
                 onCreateProject={handleOpenCreateProjectDialog}
@@ -2537,6 +2862,7 @@ type ActiveFeatureStageProps = {
     leftOpen: boolean;
     setLeftOpen: React.Dispatch<React.SetStateAction<boolean>>;
     onManualLeftOpen: (next: boolean) => void;
+    onMaximizedChange: (maximized: boolean) => void;
     leftBeforeSplitRef: React.MutableRefObject<boolean>;
     autoFoldedBySplitRef: React.MutableRefObject<boolean>;
     rightOpen: boolean;
@@ -2549,7 +2875,6 @@ type ActiveFeatureStageProps = {
     setSplitPreference: React.Dispatch<React.SetStateAction<SplitPreference>>;
     activeCenterTab: 'chat' | 'file';
     setActiveCenterTab: React.Dispatch<React.SetStateAction<'chat' | 'file'>>;
-    sidebarNode: React.ReactNode;
     onSelectTask: (task: GoalTask) => void;
     onOpenStewardTemplates: (feature: ActiveWorkspaceFeature) => void;
     onNewConversation: () => void;
@@ -2591,6 +2916,10 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
     React.useEffect(() => {
         if (!fileOpen && workspace.maximized) workspace.setMaximized(false);
     }, [fileOpen, workspace.maximized, workspace.setMaximized]);
+    React.useEffect(() => {
+        props.onMaximizedChange(maximized);
+        return () => { props.onMaximizedChange(false); };
+    }, [maximized, props.onMaximizedChange]);
 
     const layout = resolveCenterSplitLayout({
         hasFileOpen: fileOpen,
@@ -3109,18 +3438,22 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                     </View>
                     <View style={styles.overviewSection}>
                         <Text style={styles.sectionLabel}>{t('goalBoard.allTasks')} · {allTasks.length}</Text>
-                        {allTasks.map((item, idx) => (
-                            <Button
-                                key={item.id}
-                                variant="row"
-                                label={item.title}
-                                onPress={() => props.onSelectTask(item)}
-                                testID={`overview-jump-task-${item.id}`}
-                            >
-                                <Text style={styles.taskCodeBadge}>{item.code || `TASK ${String(idx + 1).padStart(2, '0')}`}</Text>
-                                <Text numberOfLines={1} style={[styles.body, styles.flexOne]}>{item.title}</Text>
-                            </Button>
-                        ))}
+                        {allTasks.map((item, idx) => {
+                            const code = item.code || `TASK ${String(idx + 1).padStart(2, '0')}`;
+                            const cleanTitle = stripLeadingTaskCode(item.title, code.replace(/^TASK\s*/i, ''));
+                            return (
+                                <Button
+                                    key={item.id}
+                                    variant="row"
+                                    label={cleanTitle}
+                                    onPress={() => props.onSelectTask(item)}
+                                    testID={`overview-jump-task-${item.id}`}
+                                >
+                                    <Text style={styles.taskCodeBadge}>{code}</Text>
+                                    <Text numberOfLines={1} style={[styles.body, styles.flexOne]}>{cleanTitle}</Text>
+                                </Button>
+                            );
+                        })}
                     </View>
                     <Text style={styles.meta}>{copy.openFilesHint}</Text>
                 </ScrollView>
@@ -3130,8 +3463,6 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
 
     return (
         <View style={styles.workspaceRow}>
-            {layout.showLeftTree && <View style={styles.leftSlot}>{props.sidebarNode}</View>}
-
             <View
                 testID="project-tree-center-stage"
                 style={[styles.centerStage, { backgroundColor: surface }]}
@@ -3355,7 +3686,6 @@ const styles = StyleSheet.create(theme => ({
         flexDirection: 'row',
     },
     leftSlot: {
-        marginRight: projectPanelGap,
         alignSelf: 'stretch',
         minHeight: 0,
         flexShrink: 0,

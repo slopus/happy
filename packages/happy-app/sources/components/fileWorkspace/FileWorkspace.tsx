@@ -219,7 +219,7 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
             <Button label={t('fileWorkspace.refresh')} icon="refresh-outline" compact onPress={() => { void refresh(); }} disabled={document?.saving} />
             <Button label={t('fileWorkspace.mention')} icon="at-outline" compact disabled={document?.phase !== 'ready' || dirty || !document.hash} onPress={() => { if (document?.hash) workspace.setReference({ path, hash: document.hash, ...(quote ? { quote } : {}), ...(currentArtifact ? {artifact:{workspaceId:currentArtifact.artifact.workspaceId,artifactId:currentArtifact.artifact.id,expectedRevision:currentArtifact.workingRevision,...(currentArtifact.readRef.kind === 'version' ? {versionId:currentArtifact.readRef.versionId}: {})}} : {}) }); }} />
             <Button label={t('fileWorkspace.download')} icon="download-outline" compact onPress={download} disabled={(isDirectory || document?.phase !== 'ready') && !cachedDraft} />
-            <Button label={document?.saving ? t('common.loading') : t('fileWorkspace.save')} icon="save-outline" testID="workspace-save" onPress={() => { void controller.save(path); }} disabled={readOnly || !dirty || document?.saving || document?.conflict} />
+            <Button label={document?.saving ? t('fileWorkspace.saving') : t('fileWorkspace.save')} icon="save-outline" testID="workspace-save" onPress={() => { void controller.save(path); }} disabled={readOnly || !dirty || document?.saving || document?.conflict} />
         </View>}
         {!!sessionId && preview && /\.(md|markdown)$/i.test(path) && <FileAnnotationHint sessionId={sessionId} />}
         {workspace.draftCacheError && <Text accessibilityRole="alert" style={{ padding: 10, color: theme.colors.textDestructive }}>{t('fileWorkspace.draftCacheUnavailable')}</Text>}
@@ -253,7 +253,7 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
             {!!sessionId && /\.(md|markdown)$/i.test(path) && <FileAnnotationPanel sessionId={sessionId} compact={workspaceWidth < 900} showPreview={file => setModes(value => ({ ...value, [file]: true }))} />}
             </View>
             <Text style={{ fontSize: 11, padding: 7, color: theme.colors.textSecondary, borderTopWidth: 1, borderColor: theme.colors.divider }}>
-                {dirty ? t('fileWorkspace.dirty') : t('fileWorkspace.saved')}
+                {document.saving ? t('fileWorkspace.saving') : dirty ? t('fileWorkspace.dirty') : t('fileWorkspace.saved')}
                 {document.media?.transport === 'tailscale-direct' ? ` · ${t('machine.tailscaleDirectBadge')}` : ''}
             </Text>
         </> : null}

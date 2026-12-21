@@ -1126,6 +1126,7 @@ export const en = {
             "code": "Code",
             "edit": "Edit",
             "save": "Save file",
+            "saving": "Saving…",
             "saved": "Saved to machine",
             "dirty": "Unsaved changes",
             "discard": "Discard changes",

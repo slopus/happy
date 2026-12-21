@@ -51,6 +51,7 @@ function ProgressEditor({ machineId, featurePath, task, onClose, onSaved }: {
             if (!current()) return;
             setFile({ content, hash: result.hash }); setStatus(readGoalTaskStatus(content)); setReason('');
             await onSaved?.();
+            if (current()) onClose();
         } catch (err) { if (current()) setError(String(err)); }
         finally { lock.current = false; if (current()) setBusy(false); }
     };

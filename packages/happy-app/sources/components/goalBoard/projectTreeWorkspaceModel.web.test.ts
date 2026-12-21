@@ -401,6 +401,15 @@ describe('projectTreeWorkspaceModel', () => {
 
         expect(stripLeadingTaskCode('01 · 代领月度抵用金与素材采集', '01')).toBe('代领月度抵用金与素材采集');
         expect(stripLeadingTaskCode('TASK 02 - 部署限流API网关', '02')).toBe('部署限流API网关');
+        expect(stripLeadingTaskCode('09 · 页面结构与内容决策', '03')).toBe('页面结构与内容决策');
+        expect(stripLeadingTaskCode('TASK 12 - 风格库并入', '06')).toBe('风格库并入');
+        expect(stripLeadingTaskCode('02. 接入验证', '03')).toBe('接入验证');
+        expect(stripLeadingTaskCode('2.0 架构重构', '02')).toBe('2.0 架构重构');
+        expect(stripLeadingTaskCode('2.0 架构重构', '03')).toBe('2.0 架构重构');
+        expect(stripLeadingTaskCode('16:9 宣传片导出', '01')).toBe('16:9 宣传片导出');
+        expect(stripLeadingTaskCode('1-3 天灰度方案', '01')).toBe('1-3 天灰度方案');
+        expect(stripLeadingTaskCode('2026 Roadmap', '03')).toBe('2026 Roadmap');
+        expect(stripLeadingTaskCode('3 天完成上线', '01')).toBe('3 天完成上线');
         expect(stripLeadingTaskCode('终验任务 A：交付与原件确认', '01')).toBe('终验任务 A：交付与原件确认');
     });
 

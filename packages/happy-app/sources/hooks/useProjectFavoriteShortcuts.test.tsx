@@ -7,7 +7,7 @@ import type { GoalProject } from '@slopus/happy-wire';
 
 const mock = vi.hoisted(() => ({
     stores: {} as Record<string, string>, account: { key: 'a', generation: '1' }, online: true,
-    catalog: null as GoalProject[] | null, resource: vi.fn(),
+    catalog: null as GoalProject[] | null, fresh: false, loading: false, refresh: vi.fn(), resource: vi.fn(),
 }));
 vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => true, getRuntimeAccountSelection: () => mock.account }));
 vi.mock('@/sync/persistence', () => ({
@@ -23,7 +23,12 @@ vi.mock('./useNewSessionDraft', () => ({ useNewSessionDraft: (select: any) => se
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => mock.online }));
 vi.mock('@/sync/projectGoals', () => ({ getProjectPreviewMachineId: () => undefined, loadGoalProjects: vi.fn() }));
 vi.mock('@/sync/projectWorkspaceCache', () => ({ projectCacheKey: (_: string, machine: string) => machine, projectCatalogSchema: {} }));
-vi.mock('@/components/goalBoard/useProjectData', () => ({ useCachedProjectResource: (...args: unknown[]) => { mock.resource(...args); return { value: mock.catalog }; } }));
+vi.mock('@/components/goalBoard/useProjectData', () => ({
+    useCachedProjectResource: (...args: unknown[]) => {
+        mock.resource(...args);
+        return { value: mock.catalog, fresh: mock.fresh, loading: mock.loading, refresh: mock.refresh };
+    },
+}));
 import { updateLibraryItem, updateProjectLibrary } from '@/sync/projectLibrary';
 import { selectedProjectFavorite } from '@/utils/projectFavoriteShortcuts';
 import { useProjectFavoriteShortcuts } from './useProjectFavoriteShortcuts';
@@ -34,8 +39,9 @@ function Host({ machine }: { machine?: string }) { result = useProjectFavoriteSh
 function mount(machine?: string) { act(() => { renderer = TestRenderer.create(<Host machine={machine} />); }); }
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    mock.stores = {}; mock.account = { key: 'a', generation: '1' }; mock.online = true;
+    mock.stores = {}; mock.account = { key: 'a', generation: '1' }; mock.online = true; mock.fresh = false; mock.loading = false;
     mock.catalog = [project, { projectPath: '/direct', title: 'Direct tasks', features: [], direct: { featurePath: '/direct', title: 'Direct tasks' } }];
+    mock.refresh.mockReset();
     mock.resource.mockClear();
 });
 afterEach(() => { if (renderer) act(() => renderer.unmount()); renderer = null; });
@@ -88,4 +94,43 @@ it('keeps explicit missing machine ownership and isolates account changes', () =
     mock.account = { key: 'b', generation: '2' };
     act(() => renderer.update(<Host machine="m" />));
     expect(result.shortcuts).toEqual([]);
+});
+
+it('prunes zombie favorites absent from a fresh online catalog while preserving offline entries', () => {
+    updateProjectLibrary('m', '/p', { favorite: true });
+    updateProjectLibrary('m', '/deleted-ghost', { favorite: true });
+    updateLibraryItem('m', 'feature', '/p/features/deleted-sub', { favorite: true, title: 'Deleted sub', parentProjectPath: '/p' });
+    mock.fresh = true;
+    mount();
+    expect(result.shortcuts.map(shortcut => shortcut.path)).toEqual(['/p']);
+
+    // Offline / stale cache keeps saved entries so offline navigation remains intact
+    mock.fresh = false;
+    mock.online = false;
+    mock.catalog = null;
+    act(() => renderer.update(<Host />));
+    expect(result.shortcuts.map(shortcut => shortcut.path)).toEqual(['/p', '/deleted-ghost', '/p/features/deleted-sub']);
+});
+
+it('keeps a newly favorited project visible while triggering a catalog refresh instead of pruning it against pre-mutation catalog', async () => {
+    let finishRefresh!: () => void;
+    mock.refresh.mockImplementation(() => new Promise<void>(resolve => { finishRefresh = resolve; }));
+    updateProjectLibrary('m', '/p', { favorite: true });
+    mock.fresh = true;
+    mount();
+    expect(result.shortcuts.map(shortcut => shortcut.path)).toEqual(['/p']);
+
+    // Newly created project gets favorited before catalog.value includes it -> stays visible and triggers refresh
+    act(() => updateProjectLibrary('m', '/fresh-new', { favorite: true }));
+    expect(mock.refresh).toHaveBeenCalledTimes(1);
+    expect(result.shortcuts.map(shortcut => shortcut.path)).toEqual(['/p', '/fresh-new']);
+
+    // Once refreshed catalog returns including /fresh-new, pruning resumes and keeps /fresh-new
+    mock.catalog = [...(mock.catalog ?? []), { projectPath: '/fresh-new', title: 'Fresh New', features: [] }];
+    await act(async () => {
+        finishRefresh();
+        await Promise.resolve();
+    });
+    expect(result.shortcuts.map(shortcut => shortcut.path)).toEqual(['/p', '/fresh-new']);
+    expect(result.shortcuts[1].title).toBe('Fresh New');
 });

@@ -32,14 +32,17 @@ const button = (id: string) => renderer.root.findAllByType('Button').find((node:
 async function press(id: string) { await act(async () => { await button(id).props.onPress(); }); }
 async function mount(node: React.ReactNode) { await act(async () => { renderer = TestRenderer.create(node); }); }
 describe('manual progress and retrospective interaction', () => {
-    it('saves progress independently from recognition and undoes it without losing notes', async () => {
+    it('saves progress independently from recognition, closes the modal, and undoes it cleanly on reopen without losing notes', async () => {
         await mount(<ProjectTaskProgress machineId="m" featurePath="/feature" task={task} onSaved={async () => {}} />);
         await press('project-task-progress-GFT-abcdefgh'); await press('project-progress-option-done'); await press('project-progress-save');
         expect(source).toContain('status: done'); expect(source).toContain('Original note');
         expect(readGoalReview(source)?.recognitions).toEqual([]);
         expect(readGoalReview(source)?.statusChanges[0].actor).toBe('user');
+        expect(button('project-progress-save')).toBeUndefined();
+        await press('project-task-progress-GFT-abcdefgh');
         await press('project-progress-undo');
         expect(source).toContain('status: pending'); expect(readGoalReview(source)?.statusChanges[0].revertedAt).toBeTypeOf('number');
+        expect(button('project-progress-undo')).toBeUndefined();
     });
     it('shows a conflict instead of overwriting a newer file', async () => {
         await mount(<ProjectTaskProgress machineId="m" featurePath="/feature" task={task} />);

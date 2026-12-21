@@ -125,7 +125,18 @@ export function stripLeadingTaskCode(title: string, compactCode: string): string
     if (!code) return trimmed;
     const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const numeric = /^\d+$/.test(code) ? `0*${Number(code)}` : escaped;
-    const stripped = trimmed.replace(new RegExp(`^(?:TASK\\s*)?${numeric}(?:\\s*[·\\-—:：.、]\\s*|\\s+)`, 'i'), '');
+    let stripped = trimmed.replace(
+        new RegExp(`^(?:TASK\\s*)?${numeric}(?:\\s*[·—：、]\\s*|\\s*[:.\\-](?!\\d)\\s*|\\s+)`, 'i'),
+        '',
+    );
+    if (stripped === trimmed) {
+        // Also strip a mismatched explicit task-code prefix (e.g. "09 · Title" shown under sequential code "03")
+        // without corrupting version numbers ("2.0 ..."), aspect ratios ("16:9 ..."), or numeric ranges ("1-3 ...").
+        stripped = trimmed.replace(
+            /^(?:TASK\s*\d{1,3}\s*(?:[·—：、]|[:.\-](?!\d))\s*|\d{1,3}(?:\s*[·—：、]\s*|\s*[:.\-](?!\d)\s*))/i,
+            '',
+        );
+    }
     return stripped || trimmed;
 }
 
@@ -273,11 +284,11 @@ export function treeWorkspaceCopy() {
             impactPurgeDesc: (counts: string) => `将同时永久删除下方的 ${counts}。`,
             impactEmptyTrashDesc: (counts: string) => `其中包含下方的 ${counts}。`,
             impactActionDesc: (verb: string, counts: string) => `一并${verb}的内容包括 ${counts}。`,
-            taskStatusPending: '未开始',
-            taskStatusRunning: '执行中',
-            taskStatusReview: '待审核',
+            taskStatusPending: '待开始',
+            taskStatusRunning: '进行中',
+            taskStatusReview: '待验收',
             taskStatusDone: '已完成',
-            taskStatusBlocked: '已阻塞',
+            taskStatusBlocked: '受阻',
             workspaceBrand: '工作台',
             activeCountSuffix: (n: number) => `${n} 活跃`,
             activeSessionsTitle: '活跃与父子会话',

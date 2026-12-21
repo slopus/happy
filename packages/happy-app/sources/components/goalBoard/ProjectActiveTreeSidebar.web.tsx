@@ -49,8 +49,6 @@ type TreeSidebarProps = {
     errorsByFeature: Record<string, string>;
     globalSessionsByFeature: Record<string, GoalTaskSession[]>;
     taskHistories: Record<string, GoalTaskSession[]>;
-    loadingTasks: Record<string, boolean>;
-    loadingGlobal: Record<string, boolean>;
     globalFailed: Record<string, boolean>;
     onRetryGlobal: (path: string) => void;
     lastGlobalByPath: Record<string, string>;
@@ -96,6 +94,8 @@ type TreeSidebarProps = {
     onOpenWorkspaceSettings?: (anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
     workspaceSettingsOpen?: boolean;
     dataStatusLabel?: string;
+    revealTarget?: { testID: string; nonce: number } | null;
+    onRevealHandled?: (nonce: number) => void;
     busy: boolean;
     offline: boolean;
     readOnly: boolean;
@@ -260,6 +260,48 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const [trashFocused, setTrashFocused] = React.useState(false);
     const [expandedActiveParents, setExpandedActiveParents] = React.useState<Record<string, boolean>>({});
     const [expandedTreeParents, setExpandedTreeParents] = React.useState<Record<string, boolean>>({});
+    const sidebarRef = React.useRef<View>(null);
+    const lastRevealedNonceRef = React.useRef<number>(0);
+
+    React.useEffect(() => {
+        const target = props.revealTarget;
+        if (!target || target.nonce === lastRevealedNonceRef.current) return;
+        const rootEl = sidebarRef.current as unknown as HTMLElement | null;
+        if (!rootEl || typeof rootEl.querySelector !== 'function') {
+            lastRevealedNonceRef.current = target.nonce;
+            props.onRevealHandled?.(target.nonce);
+            return;
+        }
+        const escapeTestId = (value: string) =>
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                ? CSS.escape(value)
+                : value.replace(/["\\]/g, '\\$&');
+        const selector = `[data-testid="${escapeTestId(target.testID)}"]`;
+        const findAndReveal = () => {
+            const el = rootEl.querySelector(selector) as HTMLElement | null;
+            if (!el) return false;
+            lastRevealedNonceRef.current = target.nonce;
+            el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+            props.onRevealHandled?.(target.nonce);
+            return true;
+        };
+        if (findAndReveal()) return;
+        if (typeof requestAnimationFrame !== 'function') {
+            lastRevealedNonceRef.current = target.nonce;
+            props.onRevealHandled?.(target.nonce);
+            return;
+        }
+        const raf = requestAnimationFrame(() => {
+            if (!findAndReveal()) {
+                // Consume the one-shot reveal attempt even when filtered out so clearing filters later never hijacks scroll.
+                lastRevealedNonceRef.current = target.nonce;
+                props.onRevealHandled?.(target.nonce);
+            }
+        });
+        return () => {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+        };
+    }, [props.revealTarget, props.onRevealHandled]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -541,13 +583,14 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             : !!props.selectedFeaturePath && normalizeArchivePath(props.selectedFeaturePath) === normScope;
         const globalSelected = isCurrentScope && !props.selectedTaskId;
         const globalOpen = !!props.expandedGlobals[scope.featurePath] || ((!!q || filterActive) && filteredGlobalRows.length > 0);
-        const globalLoading = props.loadingGlobal[scope.featurePath];
         const preferredId = globalSelected && props.selectedConversationId
             ? props.selectedConversationId
             : props.lastGlobalByPath[scope.featurePath];
         const currentGlobal = filteredGlobalRows.find(row => row.sessionId === preferredId);
 
-        const globalHasContent = filteredGlobalRows.length > 0 || globalLoading || (props.globalFailed[scope.featurePath] && !props.offline);
+        // Surface in-memory & cached global sessions at 0ms without flashing a loading spinner row;
+        // background history reconciliation silently appends any older remote sessions when ready.
+        const globalHasContent = filteredGlobalRows.length > 0 || (props.globalFailed[scope.featurePath] && !props.offline);
         const globalCanExpand = globalHasContent;
 
         return (
@@ -608,12 +651,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                         {filteredGlobalRows.length > 0 ? filteredGlobalRows.map(sess => {
                             const selected = globalSelected && props.selectedConversationId === sess.sessionId;
                             return renderSessionRow(sess, selected, () => props.onSelectGlobal(scope, sess.sessionId));
-                        }) : globalLoading ? (
-                            <View style={styles.loadingRow}>
-                                <ActivityIndicator size="small" color={theme.colors.textSecondary} />
-                                <Text style={styles.mutedHint}>{copy.loadingHistory}</Text>
-                            </View>
-                        ) : (
+                        }) : (
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={copy.historyUnavailable}
@@ -653,14 +691,15 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     const taskSessions = allTaskSessions.filter(s => sessionMatchesStatusFilter(s.status, props.filter));
                     const isTaskSelected = isCurrentFeature && props.selectedTaskId === task.id;
                     const taskOpen = !!props.expandedTasks[taskKey] || q.length > 0 || filterActive;
-                    const isTaskLoading = !!props.loadingTasks[taskKey];
                     const compactCode = (task.code || String(idx + 1).padStart(2, '0')).replace(/^TASK\s*/i, '');
                     const cleanTitle = stripLeadingTaskCode(task.title, compactCode);
                     const canRun = !props.readOnly && !props.offline && taskCanExecute(task)
                         && !projectTaskExecutionAttempted(props.machineId, task)
                         && !allTaskSessions.some(s => s.executed);
 
-                    const hasTaskSessions = taskSessions.length > 0 || isTaskLoading;
+                    // Render in-memory & cached task sessions immediately at 0ms; never pop a phantom chevron
+                    // or spinning "loading history" row while background RPC reconciliation runs.
+                    const hasTaskSessions = taskSessions.length > 0;
 
                     return (
                         <View key={task.id} style={styles.taskBlock} testID={`tree-task-${task.id}`}>
@@ -731,15 +770,10 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
                             {taskOpen && hasTaskSessions && (
                                 <View style={styles.sessionsIndent}>
-                                    {taskSessions.length > 0 ? taskSessions.map(sess => {
+                                    {taskSessions.map(sess => {
                                         const isSessSelected = isTaskSelected && props.selectedConversationId === sess.sessionId;
                                         return renderSessionRow(sess, isSessSelected, () => props.onSelectSession(scope, task, sess.sessionId));
-                                    }) : (
-                                        <View style={styles.loadingRow}>
-                                            <ActivityIndicator size="small" color={theme.colors.textSecondary} />
-                                            <Text style={styles.mutedHint}>{copy.loadingHistory}</Text>
-                                        </View>
-                                    )}
+                                    })}
                                 </View>
                             )}
                         </View>
@@ -918,6 +952,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
     return (
         <View
+            ref={sidebarRef}
             testID="project-active-tree-sidebar"
             style={[
                 styles.sidebar,

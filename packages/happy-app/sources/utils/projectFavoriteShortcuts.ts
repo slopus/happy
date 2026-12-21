@@ -11,13 +11,19 @@ export interface ProjectFavoriteShortcut {
 }
 
 /** Reuse saved favorites and their ancestor visibility rules, including offline entries. */
-export function projectFavoriteShortcuts(items: ProjectLibraryEntry[], projects: GoalProject[]): ProjectFavoriteShortcut[] {
+export function projectFavoriteShortcuts(
+    items: ProjectLibraryEntry[],
+    projects: GoalProject[],
+    options?: { pruneMissing?: boolean },
+): ProjectFavoriteShortcut[] {
+    const pruneMissing = options?.pruneMissing === true;
     return items.flatMap(item => {
         if (item.kind === 'file' || !item.favorite || !libraryItemAvailable(item, items)) return [];
         const project = projects.find(project => item.kind === 'project' ? project.projectPath === item.projectPath
             : project.projectPath === item.parentProjectPath || project.direct?.featurePath === item.projectPath
                 || project.features.some(feature => feature.featurePath === item.projectPath));
         const feature = item.kind === 'feature' ? [project?.direct, ...project?.features ?? []].find(feature => feature?.featurePath === item.projectPath) : undefined;
+        if (pruneMissing && (item.kind === 'project' ? !project : !feature)) return [];
         return [{
             key: libraryItemKey(item.kind, item.projectPath), kind: item.kind,
             title: (item.kind === 'project' ? project?.title : feature?.title) || item.title || item.projectPath.split('/').filter(Boolean).pop() || item.projectPath,

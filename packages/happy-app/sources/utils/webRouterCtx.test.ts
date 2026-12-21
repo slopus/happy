@@ -139,4 +139,11 @@ describe('metroWebRoutes and Web expo-router/_ctx splitting', () => {
             path.join(appPackageDir, 'sources/utils/webRouterCtx.web.ts')
         );
     });
+
+    it('eagerly preloads deferred routes only for non-core web paths so /new keeps zero eager regression while /projects avoids serial waterfall', () => {
+        const source = fs.readFileSync(path.join(appPackageDir, 'sources/utils/webRouterCtx.web.ts'), 'utf8');
+        expect(source).toContain('shouldPreloadDeferredRoutes');
+        expect(source).toContain("normalized !== '/' && normalized !== '/new'");
+        expect(source).toContain('void loadDeferredRoutesCtx().catch(() => undefined)');
+    });
 });

@@ -1129,6 +1129,7 @@ export const zhHans: TranslationStructure = {
             "code": "代码",
             "edit": "编辑",
             "save": "保存文件",
+            "saving": "保存中…",
             "saved": "已保存到执行机",
             "dirty": "尚未保存",
             "discard": "放弃修改",
