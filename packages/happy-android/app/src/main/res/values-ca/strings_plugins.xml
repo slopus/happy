@@ -105,9 +105,5 @@
         <item quantity="other">en %1$d grups</item>
     </plurals>
     <string name="plugins_discover_empty">Ja has instal·lat tots els connectors.</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="one">%1$d de %2$d grup activat</item>
-        <item quantity="many">%1$d de %2$d grups activats</item>
-        <item quantity="other">%1$d de %2$d grups activats</item>
-    </plurals>
+    <string name="plugins_groups_on">Grups activats: %1$d de %2$d</string>
 </resources>

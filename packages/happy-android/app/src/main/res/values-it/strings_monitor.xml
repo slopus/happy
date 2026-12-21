@@ -55,7 +55,7 @@
     <string name="monitor_user">Utente</string>
     <string name="monitor_state">Stato</string>
     <string name="monitor_threads">Thread</string>
-    <string name="monitor_shown">%1$d di %2$d campionati · Principali consumatori di CPU e memoria · CPU come quota dell’intero computer · Ordine aggiornato ogni 5 s</string>
+    <string name="monitor_shown">Campione: %1$d su %2$d · Principali consumatori di CPU e memoria · CPU come quota dell’intero computer · Ordine aggiornato ogni 5 s</string>
     <plurals name="monitor_activity"><item quantity="one">%1$d secondo di attività</item><item quantity="many">%1$d secondi di attività</item><item quantity="other">%1$d secondi di attività</item></plurals>
     <string name="monitor_collecting">Raccolta della cronologia delle attività</string>
     <string name="monitor_sampled">Campionato alle %1$s · Ogni %2$s s</string>

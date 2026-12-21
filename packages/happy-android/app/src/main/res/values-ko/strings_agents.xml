@@ -18,9 +18,15 @@
     <string name="compose_ago_minutes">%1$d분</string>
     <string name="compose_ago_hours">%1$d시간</string>
     <string name="compose_ago_days">%1$d일</string>
-    <string name="compose_ago_weeks">%1$d주</string>
-    <string name="compose_ago_months">%1$d개월</string>
-    <string name="compose_ago_years">%1$d년</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="other">%1$d주</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="other">%1$d개월</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="other">%1$d년</item>
+    </plurals>
     <string name="task_leave">작업 나가기</string>
     <string name="task_archive">작업 보관</string>
     <string name="task_failed_to_leave">작업에서 나가지 못했습니다</string>

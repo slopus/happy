@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">executant eines</string>
     <string name="agent_page_status_working">treballant</string>
     <string name="agent_page_terminal_running">en execució</string>
-    <string name="agent_page_tokens">%1$s tokens</string>
     <string name="agent_page_details">Detalls</string>
     <string name="agent_page_provider">Proveïdor</string>
     <string name="agent_page_parent">Iniciat per</string>

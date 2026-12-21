@@ -89,6 +89,7 @@ import com.slopus.happy.conversation.SharedLink
 import com.slopus.happy.conversation.SharedMedia
 import com.slopus.happy.conversation.ViewerItem
 import com.slopus.happy.model.settings.ModeOptions
+import com.slopus.happy.text.compactTokenCount
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.browser.LocalLinkOpener
 import com.slopus.happy.ui.chat.rememberCopyText
@@ -977,7 +978,7 @@ private fun ChildRow(child: AgentChild, last: Boolean, tile: RowTile?, actions: 
             else -> R.string.agent_page_status_working
         },
     )
-    val tokens = child.tokens?.let { stringResource(R.string.agent_page_tokens, DetailFormat.tokens(it)) }
+    val tokens = child.tokens?.let { LocalResources.current.compactTokenCount(it, DetailFormat.tokens(it)) }
     ListRow(
         glyph = Ionicon.PeopleOutline,
         tile = tile,

@@ -18,9 +18,18 @@
     <string name="compose_ago_minutes">%1$d Min.</string>
     <string name="compose_ago_hours">%1$d Std.</string>
     <string name="compose_ago_days">%1$d T.</string>
-    <string name="compose_ago_weeks">%1$d Wo.</string>
-    <string name="compose_ago_months">%1$d Mon.</string>
-    <string name="compose_ago_years">%1$d J.</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d Wo.</item>
+        <item quantity="other">%1$d Wo.</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d Mon.</item>
+        <item quantity="other">%1$d Mon.</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d J.</item>
+        <item quantity="other">%1$d J.</item>
+    </plurals>
     <string name="task_leave">Aufgabe verlassen</string>
     <string name="task_archive">Aufgabe archivieren</string>
     <string name="task_failed_to_leave">Aufgabe konnte nicht verlassen werden</string>

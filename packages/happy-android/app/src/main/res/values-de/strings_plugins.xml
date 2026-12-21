@@ -103,8 +103,5 @@
         <item quantity="other">in %1$d Gruppen</item>
     </plurals>
     <string name="plugins_discover_empty">Du hast alle Plugins installiert.</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="one">%1$d von %2$d Gruppe aktiv</item>
-        <item quantity="other">%1$d von %2$d Gruppen aktiv</item>
-    </plurals>
+    <string name="plugins_groups_on">Aktive Gruppen: %1$d von %2$d</string>
 </resources>

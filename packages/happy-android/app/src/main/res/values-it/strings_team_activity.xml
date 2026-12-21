@@ -3,7 +3,7 @@
     <!-- Settings › Usage on Happy Cloud: each person's activity (ui/connection/TeamActivity.kt), desktop's team activity. -->
     <string name="team_activity_this_week">Questa settimana</string>
     <string name="team_activity_active_days">Giorni attivi</string>
-    <string name="team_activity_active_this_week">Attivi questa settimana</string>
+    <string name="team_activity_active_this_week">Con attività questa settimana</string>
     <string name="team_activity_of">%1$s su %2$s</string>
     <string name="team_activity_everyone">Tutto il team</string>
     <string name="team_activity_messages">Messaggi</string>

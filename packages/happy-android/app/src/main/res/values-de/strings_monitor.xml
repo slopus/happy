@@ -58,7 +58,7 @@
     <string name="monitor_shown">Erfasst: %1$d von %2$d · Größte CPU- und Speicherverbraucher · CPU als Anteil der ganzen Maschine · Reihenfolge wird alle 5 s aktualisiert</string>
     <plurals name="monitor_activity"><item quantity="one">%1$d Sekunde Aktivität</item><item quantity="other">%1$d Sekunden Aktivität</item></plurals>
     <string name="monitor_collecting">Aktivitätsverlauf wird gesammelt</string>
-    <string name="monitor_sampled">Erfasst %1$s · Alle %2$s s</string>
+    <string name="monitor_sampled">Erfasst %1$s · Intervall: %2$s s</string>
     <string name="monitor_waiting_sample">Warten auf den ersten Messwert</string>
     <string name="monitor_none">Dieser Happy Agent hat noch keinen Systemmonitor zum Auslesen.</string>
 </resources>

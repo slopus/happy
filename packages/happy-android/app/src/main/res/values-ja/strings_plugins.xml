@@ -101,7 +101,5 @@
         <item quantity="other">%1$d グループ</item>
     </plurals>
     <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="other">%1$d / %2$d グループがオン</item>
-    </plurals>
+    <string name="plugins_groups_on">%1$d / %2$d グループがオン</string>
 </resources>
