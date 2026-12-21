@@ -1,5 +1,10 @@
 # Happy i18n
 
+Use the [mobile glossary and screen examples](GLOSSARY.md) when reviewing copy.
+Shared descriptions for agent permission modes live in `agentInput.*` here.
+The iOS-only strings live in `../happy-ios/Localization/`. Edit the English
+source and review each language in the screen that uses it before regenerating.
+
 `translations/` holds plain JSON catalogs shared by native iOS and Android.
 Each locale has the same flat keys. Values are strings, `{ "t": "…${name}…" }`
 templates, or selections with `p` (parameter), `k` (boolean, enum or plural
@@ -17,8 +22,11 @@ After editing a catalog, run from the repository root (Node 20+):
 node packages/happy-ios/scripts/generate-translations.mjs
 node packages/happy-android/tools/translations/generate.mjs
 node --test packages/happy-i18n/catalogs.test.mjs
+node packages/happy-ios/scripts/generate-translations.mjs --check
 ```
 
+The tests also check that opposing actions are distinguishable, command examples
+survive translation and sign-in instructions match the controls they name.
 Commit the generated native resources and test vectors too. No dependency
 installation or TypeScript loader is needed. The Android generator maps the
 catalog rules to Android's CLDR quantities and retains exact-count exceptions.

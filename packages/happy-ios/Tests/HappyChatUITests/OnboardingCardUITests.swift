@@ -46,8 +46,8 @@ final class OnboardingCardUITests: XCTestCase {
     func testTheOfferIsSaidAndComingBackFromStripeMovesOn() {
         let app = launch()
         // The selling page: the headline, the reward, and what the credit buys.
-        XCTAssertTrue(app.staticTexts["Get $10 free credit"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertTrue(app.staticTexts["Get $10 in free credit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add a card to claim your credit, valid for 30 days. You won’t be charged now."].exists)
         XCTAssertTrue(app.staticTexts["AI for your agents"].exists, "the server's first perk")
         XCTAssertTrue(app.staticTexts["Image generation"].exists)
         XCTAssertTrue(app.buttons["onboarding-primary"].isHittable, "Add card stays in reach over the list")
@@ -69,7 +69,7 @@ final class OnboardingCardUITests: XCTestCase {
     func testAClaimedPromotionSaysPlainWordsAndStillSellsTheCredit() {
         let app = launch(["-claimedpromotion"])
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertFalse(app.staticTexts["Add a card to claim your credit, valid for 30 days. You won’t be charged now."].exists)
         XCTAssertTrue(app.staticTexts["Add a card"].exists)
         XCTAssertTrue(app.staticTexts["AI for your agents"].exists, "the perks show without an offer")
         XCTAssertTrue(app.staticTexts["Image generation"].exists)
@@ -81,8 +81,8 @@ final class OnboardingCardUITests: XCTestCase {
         let app = launch(["-nopromotion"])
         XCTAssertTrue(app.staticTexts["With a card on file, adding credit later takes one step. You won’t be charged now."].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Add a card"].exists)
-        XCTAssertFalse(app.staticTexts["Get $10 free credit"].exists)
-        XCTAssertFalse(app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."].exists)
+        XCTAssertFalse(app.staticTexts["Get $10 in free credit"].exists)
+        XCTAssertFalse(app.staticTexts["Add a card to claim your credit, valid for 30 days. You won’t be charged now."].exists)
         for perk in ["AI for your agents", "Image generation", "Video models", "External browsers", "Sandboxes", "Voice and audio"] {
             XCTAssertTrue(app.staticTexts[perk].exists, "missing built-in perk: \(perk)")
         }
@@ -110,7 +110,7 @@ final class OnboardingCardUITests: XCTestCase {
 
     func testAServerWithoutPaymentsLeavesSkip() {
         let app = launch(["-paymentsdown"])
-        let body = app.staticTexts["Add a card to claim, valid for 30 days. You won’t be charged now."]
+        let body = app.staticTexts["Add a card to claim your credit, valid for 30 days. You won’t be charged now."]
         let perk = app.staticTexts["Image generation"]
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         let bodyFrame = body.frame, perkFrame = perk.frame
