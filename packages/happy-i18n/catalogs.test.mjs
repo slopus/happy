@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { languages, parameters, readCatalog, render } from './catalogs.mjs';
 
-// The same dialog can draw its primary action from iOS and Cancel from the shared catalog.
+// Some screens combine shared messages with iOS-specific strings.
 const copy = Object.fromEntries(languages.map(code => {
     const native = JSON.parse(readFileSync(new URL(`../happy-ios/Localization/${code}.json`, import.meta.url), 'utf8'));
     return [code, { ...readCatalog(code).entries, ...native }];
@@ -11,7 +11,7 @@ const copy = Object.fromEntries(languages.map(code => {
 
 test('opposite actions have distinguishable labels', () => {
     const pairs = [
-        ['native.invites.revokeAction', 'common.cancel'],
+        ['cloudInvites.revoke', 'common.cancel'],
         ['native.members.removeAction', 'common.cancel'],
         ['native.agents.signOut', 'common.cancel'],
         ['native.agents.disconnect', 'common.cancel'],
@@ -39,20 +39,33 @@ test('localized instructions retain the commands people must run', () => {
 
 test('computer sign-in instructions name the controls highlighted on screen', () => {
     for (const [code, catalog] of Object.entries(copy)) {
-        // Native templates can be bare strings. The shared renderer expects { t }.
-        const step = (name, args = {}) => {
-            const entry = catalog[`native.computerSignIn.${name}`];
-            return render(typeof entry === 'string' ? { t: entry } : entry, args);
-        };
+        const desktopButton = catalog['computerStep.desktopButton'];
+        const cloud = 'Happy Cloud';
+        const instruction = render(catalog['computerStep.switch'], { cloud, desktopButton });
+        assert.ok(instruction.includes(cloud) && instruction.includes(desktopButton), `${code}: desktop controls`);
+        if (code !== 'en') assert.notEqual(desktopButton, copy.en['computerStep.desktopButton'], `${code}: untranslated button`);
         const scan = catalog['onboarding.scanButton'];
-        assert.ok(step('text_2').includes(step('stepControls')), `${code}: desktop button`);
-        assert.ok(step('text_3', { scan }).includes(scan), `${code}: phone button`);
+        const phone = catalog['native.computerSignIn.text_3'];
+        assert.ok(render(typeof phone === 'string' ? { t: phone } : phone, { scan }).includes(scan), `${code}: phone button`);
+    }
+});
+
+test('revoking an invitation identifies the invitation or link that will stop working', () => {
+    const email = 'reader+2@example.org';
+    for (const [code, catalog] of Object.entries(copy)) {
+        const invitation = render(catalog['cloudInvites.revokeMessage'], { email });
+        const link = render(catalog['cloudInvites.revokeLinkMessage'], {});
+        assert.ok(invitation.includes(email) && !link.includes(email), code);
+        if (code === 'en') {
+            assert.match(invitation, /invitation for reader\+2@example\.org/i);
+            assert.match(link, /invitation link/i);
+        }
     }
 });
 
 test('all locales have the same keys and declared template parameters', () => {
     const keys = Object.keys(readCatalog('en').entries).sort();
-    assert.equal(keys.length, 922);
+    assert.equal(keys.length, 928);
     for (const code of languages) {
         const catalog = readCatalog(code);
         assert.equal(catalog.code, code);
