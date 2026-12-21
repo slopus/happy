@@ -49,13 +49,14 @@ final class ComputerSignInViewController: CloudStageViewController {
     private(set) var computerName: String?
 
     /// The step in a navigation of its own, full screen, for the
-    /// connection `connection` (nil: none open).
-    static func flow(_ link: SignInRequestLink, connection: String?, context: AppContext,
-                     onboarding: OnboardingDriver? = nil, intent: ComputerSignIn.Intent? = nil) -> CloudNavigationController {
+    /// connection `connection` (nil: none open). `whileActive` false keeps
+    /// the approval going for a connection that isn't the open one.
+    static func flow(_ link: SignInRequestLink, connection: String?, context: AppContext, onboarding: OnboardingDriver? = nil,
+                     intent: ComputerSignIn.Intent? = nil, whileActive: Bool = true) -> CloudNavigationController {
         let connections = context.account.agentConnections
         let server = connection.flatMap(connections.server(for:))
         let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
-        let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap(connections.cloudBearer(for:)),
+        let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap { connections.cloudBearer(for: $0, whileActive: whileActive) },
                                                 connection: connection, serverName: name, context: context, onboarding: onboarding, intent: intent)
         let navigation = CloudNavigationController(rootViewController: step)
         navigation.modalPresentationStyle = .fullScreen
