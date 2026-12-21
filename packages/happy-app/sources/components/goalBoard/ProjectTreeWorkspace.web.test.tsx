@@ -1235,6 +1235,247 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(mock.stewardPanelUnmounts).toBe(0);
     });
 
+    it('renders slimmed active parent-child sessions, de-noised empty tasks, compact trash footer, and relocated settings/retrospective/canvas controls', async () => {
+        const now = Date.now();
+        mock.sessions = {
+            'sess-1': {
+                id: 'sess-1',
+                active: true,
+                thinking: true,
+                updatedAt: now,
+                seq: 3,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p1/tasks/01-tree',
+                    flavor: 'antigravity',
+                    summary: { text: '主任务会话' },
+                    goalBoard: { featurePath: '/p1', taskId: 't1' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-1',
+                                parentSessionId: 'sess-1',
+                                childSessionId: 'child-worker-1',
+                                title: 'Codex 审查子会话',
+                                status: 'running',
+                                agent: 'codex',
+                                updatedAt: now,
+                            },
+                        ],
+                    },
+                },
+                agentState: {},
+            },
+            'child-worker-1': {
+                id: 'child-worker-1',
+                active: true,
+                thinking: true,
+                updatedAt: now,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/worktree-1',
+                    flavor: 'codex',
+                    parentSessionId: 'sess-1',
+                    linkedChildSession: true,
+                    summary: { text: 'Codex 审查子会话' },
+                },
+                agentState: {},
+            },
+            'indie-run': {
+                id: 'indie-run',
+                active: true,
+                thinking: true,
+                updatedAt: now - 1000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/jacky/scratch',
+                    flavor: 'claude',
+                    summary: { text: '普通独立运行会话' },
+                },
+                agentState: {},
+            },
+        };
+
+        const onNavigate = vi.fn();
+        const onOpenSession = vi.fn();
+        const onSelectMachine = vi.fn();
+        const onSelectAgent = vi.fn();
+        const onOpenRetrospective = vi.fn();
+        const onOpenCanvas = vi.fn();
+
+        renderWorkspace({
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            onNavigate,
+            onOpenSession,
+            machines: [
+                { id: 'm1', label: 'Mac Mini', online: true },
+                { id: 'm2', label: 'Workstation', online: false },
+            ],
+            onSelectMachine,
+            onSelectAgent,
+            onOpenRetrospective,
+            canvasAvailable: true,
+            onOpenCanvas,
+        });
+        await act(async () => {});
+
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+        const findHost = (testID: string) => {
+            const matches = findHostAll(testID);
+            expect(matches.length, `expected host with testID=${testID}`).toBeGreaterThan(0);
+            return matches[0];
+        };
+
+        // 1) Top active parent-child section displays both Goal session (with expanded running child) and independent session.
+        expect(findHostAll('tree-active-sessions-section')).toHaveLength(1);
+        expect(findHostAll('tree-active-session-sess-1')).toHaveLength(1);
+        expect(findHostAll('tree-active-child-session:child-worker-1')).toHaveLength(1);
+        expect(findHostAll('tree-active-session-indie-run')).toHaveLength(1);
+
+        // Clicking Goal-bound active parent navigates inside workspace; clicking external child or independent session calls onOpenSession.
+        act(() => findHost('tree-active-session-sess-1').props.onPress());
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
+            project: '/p1',
+            feature: '/p1',
+            task: 't1',
+            conversation: 'sess-1',
+        }));
+        act(() => findHost('tree-active-child-session:child-worker-1').props.onPress());
+        expect(onOpenSession).toHaveBeenCalledWith('child-worker-1');
+        act(() => findHost('tree-active-session-indie-run').props.onPress());
+        expect(onOpenSession).toHaveBeenCalledWith('indie-run');
+
+        // Toggling parent chevron collapses its child rows cleanly; toggling Goal-only hides independent session.
+        act(() => findHost('tree-active-parent-toggle-sess-1').props.onPress());
+        expect(findHostAll('tree-active-child-session:child-worker-1')).toHaveLength(0);
+        act(() => findHost('tree-active-include-indie').props.onPress());
+        expect(findHostAll('tree-active-session-indie-run')).toHaveLength(0);
+
+        // 2) De-noised project tree: zero "暂无会话" spam text anywhere in the sidebar.
+        const sidebarTexts = renderer.root
+            .findByProps({ testID: 'project-active-tree-sidebar' })
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''));
+        expect(sidebarTexts.join(' ')).not.toContain('暂无会话');
+
+        // 3) Compact trash footer button is icon-only (zero "回收站" text competing with "全部项目库").
+        const trashTexts = findHost('tree-open-trash-footer')
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''));
+        expect(trashTexts.join('')).not.toContain('回收站');
+
+        // 4) Relocated Workspace Settings (⚙) menu lists explicit selectable agents, retrospective, refresh, and machines; second click closes.
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        expect(findHostAll('goal-tree-action-menu')).toHaveLength(1);
+        expect(findHostAll('menu-workspace-agent-antigravity')).toHaveLength(1);
+        expect(findHostAll('menu-workspace-agent-codex')).toHaveLength(1);
+        expect(findHostAll('menu-workspace-agent-claude')).toHaveLength(1);
+        expect(findHost('menu-workspace-agent-codex').props.disabled).toBe(true);
+        expect(findHostAll('menu-workspace-retrospective')).toHaveLength(1);
+        expect(findHostAll('menu-workspace-refresh')).toHaveLength(1);
+        expect(findHostAll('menu-workspace-machine-m2')).toHaveLength(1);
+        act(() => findHost('menu-workspace-agent-antigravity').props.onPress());
+        expect(onSelectAgent).toHaveBeenCalledWith('antigravity');
+
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        act(() => findHost('menu-workspace-retrospective').props.onPress());
+        expect(onOpenRetrospective).toHaveBeenCalledTimes(1);
+
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        act(() => findHost('menu-workspace-machine-m2').props.onPress());
+        expect(onSelectMachine).toHaveBeenCalledWith('m2');
+
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        expect(findHostAll('goal-tree-action-menu')).toHaveLength(1);
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        expect(findHostAll('goal-tree-action-menu')).toHaveLength(0);
+
+        // 5) Relocated Retrospective (in right Overview) & Canvas (in center header) invoke callbacks cleanly.
+        act(() => findHost('overview-open-retrospective').props.onPress());
+        expect(onOpenRetrospective).toHaveBeenCalledTimes(2);
+        act(() => findHost('tree-center-canvas').props.onPress());
+        expect(onOpenCanvas).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps workspace refresh enabled when canRetryMachine is true while offline, and accepts task conversation before board finishes loading', async () => {
+        mock.loadProjectGoalBoard = vi.fn(() => new Promise(() => {}));
+        renderWorkspace({
+            selectedProjectPath: '/p2',
+            selectedFeaturePath: '/p2',
+            selectedTaskId: 't2',
+            selectedConversationId: 'sess-unloaded-task',
+            selectedBoard: null,
+            offline: true,
+            canRetryMachine: true,
+            dataStatusLabel: '离线归档 · 只读存档',
+            machines: [{ id: 'm1', label: 'Mac Mini', online: false }],
+            onSelectMachine: vi.fn(),
+        });
+        await act(async () => {});
+
+        const findHost = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID)[0];
+        expect(findHost('project-data-status').props.children).toBe('离线归档 · 只读存档');
+
+        // Refresh stays enabled for machine recovery even while offline
+        act(() => findHost('tree-workspace-settings').props.onPress({}));
+        expect(findHost('menu-workspace-refresh').props.disabled).toBe(false);
+
+        // Task conversation whose metadata.goalBoard matches (featurePath, selectedTaskId) is accepted even before board loads
+        mock.sessions = {
+            'sess-unloaded-task': {
+                id: 'sess-unloaded-task',
+                active: true,
+                thinking: true,
+                updatedAt: Date.now(),
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p2/tasks/02',
+                    summary: { text: '待加载任务会话' },
+                    goalBoard: { featurePath: '/p2', taskId: 't2' },
+                },
+            },
+        };
+        renderWorkspace({
+            selectedProjectPath: '/p2',
+            selectedFeaturePath: '/p2',
+            selectedTaskId: 't2',
+            selectedConversationId: 'sess-unloaded-task',
+            selectedBoard: null,
+            offline: false,
+        });
+        await act(async () => {});
+        expect(renderer.root.findByType('SessionViewMock').props.id).toBe('sess-unloaded-task');
+    });
+
+    it('hides empty-task expand chevron and zero-session placeholder rows when tasks have no sessions', async () => {
+        mock.sessions = {};
+        mock.taskHistoryByKey = {};
+        renderWorkspace({
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+        });
+        await act(async () => {});
+
+        const findHostAll = (testID: string) =>
+            renderer.root.findAll((n: any) => typeof n.type === 'string' && n.props?.testID === testID);
+        expect(findHostAll('tree-task-t1')).toHaveLength(1);
+        expect(findHostAll('tree-task-t2')).toHaveLength(1);
+        expect(findHostAll('tree-task-toggle-t1')).toHaveLength(0);
+        expect(findHostAll('tree-task-toggle-t2')).toHaveLength(0);
+
+        const sidebarTexts = renderer.root
+            .findByProps({ testID: 'project-active-tree-sidebar' })
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''));
+        expect(sidebarTexts.join(' ')).not.toContain('暂无会话');
+    });
+
     it('contains zero hardcoded hex colors in the new tree workspace components (theme token contract)', () => {
         const dir = path.dirname(fileURLToPath(import.meta.url));
         const files = [

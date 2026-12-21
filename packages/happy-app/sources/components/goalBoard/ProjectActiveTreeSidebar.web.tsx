@@ -8,6 +8,7 @@ import { projectTaskExecutionAttempted, taskCanExecute } from '@/sync/projectGoa
 import type { Session } from '@/sync/storageTypes';
 import { Typography } from '@/constants/Typography';
 import { formatLastSeen } from '@/utils/sessionUtils';
+import { ComposerTooltip } from '@/components/DesktopShortcutTooltip';
 import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectSurfaces } from './ProjectSurfaces';
 import { taskHistoryKey } from './useActiveWorkspaceBoards.web';
@@ -22,7 +23,11 @@ import {
     taskDirectoryPath,
     taskMatchesFilter,
     treeWorkspaceCopy,
+    type ActiveChildSessionRow,
+    type ActiveParentSessionRow,
+    type ActiveSessionForestResult,
     type ActiveWorkspaceFeature,
+    type SessionGoalScopeRef,
     type TreeSessionRow,
     type TreeSessionStatus,
     type WorkspaceProjectGroup,
@@ -84,6 +89,13 @@ type TreeSidebarProps = {
     onOpenLibrary: () => void;
     onOpenTrash: () => void;
     onCollapse: () => void;
+    activeForest?: ActiveSessionForestResult;
+    includeIndependent?: boolean;
+    onToggleIncludeIndependent?: () => void;
+    onSelectActiveSession?: (target: { sessionId: string; directGoalScope?: SessionGoalScopeRef }) => void;
+    onOpenWorkspaceSettings?: (anchor: ActionMenuRect, triggerEl: HTMLElement | null) => void;
+    workspaceSettingsOpen?: boolean;
+    dataStatusLabel?: string;
     busy: boolean;
     offline: boolean;
     readOnly: boolean;
@@ -244,6 +256,10 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const surfaces = React.useContext(ProjectSurfaces);
     const copy = treeWorkspaceCopy();
     const [searchFocused, setSearchFocused] = React.useState(false);
+    const [trashHovered, setTrashHovered] = React.useState(false);
+    const [trashFocused, setTrashFocused] = React.useState(false);
+    const [expandedActiveParents, setExpandedActiveParents] = React.useState<Record<string, boolean>>({});
+    const [expandedTreeParents, setExpandedTreeParents] = React.useState<Record<string, boolean>>({});
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -262,50 +278,201 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const filterActive = props.filter !== 'all';
     let visibleProjectCount = 0;
 
-    const renderSessionRow = (
-        sess: TreeSessionRow,
-        selected: boolean,
-        onPress: () => void,
-    ) => (
-        <View key={sess.sessionId} style={styles.sessionRowWrap}>
+    const renderChildSessionRow = (child: ActiveChildSessionRow, testIDPrefix: string) => {
+        const isChildSelected = !!child.sessionId && props.selectedConversationId === child.sessionId;
+        const clickable = !!child.sessionId && !!props.onSelectActiveSession;
+        return (
             <InteractivePressable
+                key={child.id}
                 accessibilityRole="button"
-                accessibilityLabel={sess.displayTitle}
-                accessibilityState={{ selected }}
-                selected={selected}
+                accessibilityLabel={child.title}
+                accessibilityState={{ selected: isChildSelected, disabled: !clickable }}
+                selected={isChildSelected}
+                disabled={!clickable}
                 hoverBg={hoverBg}
                 pressedBg={pressedBg}
                 selectedBg={selectedBg}
                 focusColor={theme.colors.textLink}
-                onPress={onPress}
-                testID={`tree-session-${sess.sessionId}`}
-                style={styles.sessionRow}
+                onPress={() => {
+                    if (child.sessionId && props.onSelectActiveSession) {
+                        props.onSelectActiveSession({
+                            sessionId: child.sessionId,
+                            directGoalScope: child.directGoalScope,
+                        });
+                    }
+                }}
+                testID={`${testIDPrefix}-${child.id}`}
+                style={styles.childSessionRow}
             >
-                <Text numberOfLines={1} style={[styles.sessionTitle, selected && styles.sessionTitleSelected]}>
-                    {sess.displayTitle}
+                <StatusDot status={child.status} size={6} />
+                <Text numberOfLines={1} style={[styles.childSessionTitle, isChildSelected && styles.sessionTitleSelected]}>
+                    {child.title}
                 </Text>
-                <View style={styles.sessionMetaRow}>
-                    <View style={styles.statusInline}>
-                        <StatusDot status={sess.status} size={6} />
-                        <Text style={[styles.sessionStatusText, { color: statusTextColor(sess.status) }]}>
-                            {sessionStatusText(sess.status, copy)}
-                        </Text>
+                {!!child.agent && (
+                    <View style={[styles.agentMiniPill, { backgroundColor: hoverBg }]}>
+                        <Text style={styles.agentMiniText}>{child.agent}</Text>
                     </View>
-                    <Text style={styles.sessionTime}>{formatLastSeen(sess.updatedAt, true)}</Text>
-                </View>
+                )}
             </InteractivePressable>
-            {!props.readOnly && (
-                <CompactActionIcon
-                    icon="ellipsis-horizontal"
-                    label={`${copy.moreActions} · ${sess.displayTitle}`}
-                    color={theme.colors.textSecondary}
-                    disabled={props.busy || props.offline}
-                    onPress={event => measureTriggerEvent(event, (anchor, el) => props.onOpenSessionMenu(sess, anchor, el))}
-                    testID={`tree-session-menu-${sess.sessionId}`}
-                />
-            )}
-        </View>
-    );
+        );
+    };
+
+    const renderSessionRow = (
+        sess: TreeSessionRow,
+        selected: boolean,
+        onPress: () => void,
+    ) => {
+        const nestedChildren = props.activeForest?.childrenByParent[sess.sessionId] ?? [];
+        const hasNestedChildren = nestedChildren.length > 0;
+        const defaultExpanded = nestedChildren.some(
+            c => c.status === 'running' || c.status === 'attention' || c.status === 'failed' || (!!c.sessionId && c.sessionId === props.selectedConversationId),
+        );
+        const nestedOpen = hasNestedChildren && (expandedTreeParents[sess.sessionId] ?? defaultExpanded);
+
+        return (
+            <View key={sess.sessionId} style={styles.sessionGroup}>
+                <View style={styles.sessionRowWrap}>
+                    {hasNestedChildren && (
+                        <CompactActionIcon
+                            icon={nestedOpen ? 'chevron-down' : 'chevron-forward'}
+                            label={`${nestedOpen ? copy.collapseLabel : copy.expandLabel} ${copy.childSessionsCount(nestedChildren.length)}`}
+                            expanded={nestedOpen}
+                            color={theme.colors.textSecondary}
+                            onPress={() => setExpandedTreeParents(prev => ({ ...prev, [sess.sessionId]: !nestedOpen }))}
+                            testID={`tree-session-children-toggle-${sess.sessionId}`}
+                        />
+                    )}
+                    <InteractivePressable
+                        accessibilityRole="button"
+                        accessibilityLabel={sess.displayTitle}
+                        accessibilityState={{ selected }}
+                        selected={selected}
+                        hoverBg={hoverBg}
+                        pressedBg={pressedBg}
+                        selectedBg={selectedBg}
+                        focusColor={theme.colors.textLink}
+                        onPress={onPress}
+                        testID={`tree-session-${sess.sessionId}`}
+                        style={styles.sessionRow}
+                    >
+                        <Text numberOfLines={1} style={[styles.sessionTitle, selected && styles.sessionTitleSelected]}>
+                            {sess.displayTitle}
+                        </Text>
+                        <View style={styles.sessionMetaRow}>
+                            <View style={styles.statusInline}>
+                                <StatusDot status={sess.status} size={6} />
+                                <Text style={[styles.sessionStatusText, { color: statusTextColor(sess.status) }]}>
+                                    {sessionStatusText(sess.status, copy)}
+                                </Text>
+                                {hasNestedChildren && (
+                                    <Text numberOfLines={1} style={styles.childCountLink}>
+                                        ↳ {copy.childSessionsCount(nestedChildren.length)}
+                                    </Text>
+                                )}
+                            </View>
+                            <Text style={styles.sessionTime}>{formatLastSeen(sess.updatedAt, sess.status === 'running')}</Text>
+                        </View>
+                    </InteractivePressable>
+                    {!props.readOnly && (
+                        <CompactActionIcon
+                            icon="ellipsis-horizontal"
+                            label={`${copy.moreActions} · ${sess.displayTitle}`}
+                            color={theme.colors.textSecondary}
+                            disabled={props.busy || props.offline}
+                            onPress={event => measureTriggerEvent(event, (anchor, el) => props.onOpenSessionMenu(sess, anchor, el))}
+                            testID={`tree-session-menu-${sess.sessionId}`}
+                        />
+                    )}
+                </View>
+                {nestedOpen && (
+                    <View style={styles.childBranch}>
+                        {nestedChildren.map(child => renderChildSessionRow(child, 'tree-session-child'))}
+                    </View>
+                )}
+            </View>
+        );
+    };
+
+    const renderActiveParentRow = (row: ActiveParentSessionRow) => {
+        const hasKids = row.children.length > 0;
+        const defaultExpanded = row.runningChildCount > 0
+            || row.attentionChildCount > 0
+            || q.length > 0
+            || row.children.some(c => !!c.sessionId && c.sessionId === props.selectedConversationId);
+        const isExpanded = hasKids && (expandedActiveParents[row.sessionId] ?? defaultExpanded);
+        const isSelected = props.selectedConversationId === row.sessionId;
+        const scopeTag = row.projectTitle
+            ? (row.taskCode ? `${row.projectTitle} · ${row.taskCode}` : row.projectTitle)
+            : copy.independentSession;
+        const childSummary = hasKids
+            ? `↳ ${copy.childSessionsCount(row.children.length)}`
+                + (row.attentionChildCount > 0
+                    ? ` · ${row.attentionChildCount} ${copy.attention}`
+                    : row.runningChildCount > 0
+                        ? ` · ${row.runningChildCount} ${copy.running}`
+                        : '')
+            : null;
+
+        return (
+            <View key={row.sessionId} style={styles.sessionGroup} testID={`tree-active-group-${row.sessionId}`}>
+                <View style={styles.activeParentWrap}>
+                    {hasKids ? (
+                        <CompactActionIcon
+                            icon={isExpanded ? 'chevron-down' : 'chevron-forward'}
+                            label={`${isExpanded ? copy.collapseLabel : copy.expandLabel} ${row.displayTitle}`}
+                            expanded={isExpanded}
+                            color={theme.colors.textSecondary}
+                            onPress={() => setExpandedActiveParents(prev => ({ ...prev, [row.sessionId]: !isExpanded }))}
+                            testID={`tree-active-parent-toggle-${row.sessionId}`}
+                        />
+                    ) : (
+                        <View style={styles.chevronSpacer} />
+                    )}
+                    <InteractivePressable
+                        accessibilityRole="button"
+                        accessibilityLabel={row.displayTitle}
+                        accessibilityState={{ selected: isSelected }}
+                        selected={isSelected}
+                        hoverBg={hoverBg}
+                        pressedBg={pressedBg}
+                        selectedBg={selectedBg}
+                        focusColor={theme.colors.textLink}
+                        onPress={() => props.onSelectActiveSession?.({
+                            sessionId: row.sessionId,
+                            directGoalScope: row.directGoalScope,
+                        })}
+                        testID={`tree-active-session-${row.sessionId}`}
+                        style={styles.activeParentRow}
+                    >
+                        <View style={styles.activeTitleLine}>
+                            <StatusDot status={row.status} size={6.5} />
+                            <Text numberOfLines={1} style={[styles.sessionTitle, isSelected && styles.sessionTitleSelected, styles.flexOne]}>
+                                {row.displayTitle}
+                            </Text>
+                        </View>
+                        <View style={styles.activeMetaLine}>
+                            <View style={[styles.projectTagPill, { backgroundColor: hoverBg }]}>
+                                <Text numberOfLines={1} style={styles.projectTagText}>{scopeTag}</Text>
+                            </View>
+                            <Text style={[styles.sessionStatusText, { color: statusTextColor(row.status) }]}>
+                                {sessionStatusText(row.status, copy)}
+                            </Text>
+                            {childSummary ? (
+                                <Text numberOfLines={1} style={styles.childCountLink}>{childSummary}</Text>
+                            ) : (
+                                <Text style={styles.sessionTime}>{formatLastSeen(row.latestActivityAt, row.status === 'running')}</Text>
+                            )}
+                        </View>
+                    </InteractivePressable>
+                </View>
+                {isExpanded && (
+                    <View style={styles.childBranch}>
+                        {row.children.map(child => renderChildSessionRow(child, 'tree-active-child'))}
+                    </View>
+                )}
+            </View>
+        );
+    };
 
     const evaluateScope = (scope: ActiveWorkspaceFeature, parentMatchedQuery: boolean) => {
         const board = scope.projectChatOnly ? undefined : props.boards[scope.featurePath];
@@ -380,16 +547,23 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             : props.lastGlobalByPath[scope.featurePath];
         const currentGlobal = filteredGlobalRows.find(row => row.sessionId === preferredId);
 
+        const globalHasContent = filteredGlobalRows.length > 0 || globalLoading || (props.globalFailed[scope.featurePath] && !props.offline);
+        const globalCanExpand = globalHasContent;
+
         return (
             <View style={styles.taskBlock}>
                 <View style={[styles.taskRow, globalSelected && { backgroundColor: selectedBg }]}>
-                    <CompactActionIcon
-                        icon={globalOpen ? 'chevron-down' : 'chevron-forward'}
-                        label={`${globalOpen ? copy.collapseLabel : copy.expandLabel} ${globalLabel}`}
-                        expanded={globalOpen}
-                        color={theme.colors.textSecondary}
-                        onPress={() => props.onToggleGlobal(scope.featurePath)}
-                    />
+                    {globalCanExpand ? (
+                        <CompactActionIcon
+                            icon={globalOpen ? 'chevron-down' : 'chevron-forward'}
+                            label={`${globalOpen ? copy.collapseLabel : copy.expandLabel} ${globalLabel}`}
+                            expanded={globalOpen}
+                            color={theme.colors.textSecondary}
+                            onPress={() => props.onToggleGlobal(scope.featurePath)}
+                        />
+                    ) : (
+                        <View style={styles.chevronSpacer} />
+                    )}
                     <InteractivePressable
                         accessibilityRole="button"
                         accessibilityLabel={`${isProjectRoot ? scope.projectTitle : scope.title} · ${globalLabel}`}
@@ -403,7 +577,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     >
                         <Ionicons name="planet-outline" size={13} color={theme.colors.textSecondary} />
                         <Text numberOfLines={1} style={styles.globalLabelText}>{globalLabel}</Text>
-                        {(globalRows.length > 0 || props.globalSessionsByFeature[scope.featurePath]) && (
+                        {globalRows.length > 0 && (
                             <Text style={styles.mutedCount}>{globalRows.length}</Text>
                         )}
                     </InteractivePressable>
@@ -429,7 +603,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     </View>
                 </View>
 
-                {globalOpen && (
+                {globalOpen && globalHasContent && (
                     <View style={styles.sessionsIndent}>
                         {filteredGlobalRows.length > 0 ? filteredGlobalRows.map(sess => {
                             const selected = globalSelected && props.selectedConversationId === sess.sessionId;
@@ -439,7 +613,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                 <ActivityIndicator size="small" color={theme.colors.textSecondary} />
                                 <Text style={styles.mutedHint}>{copy.loadingHistory}</Text>
                             </View>
-                        ) : props.globalFailed[scope.featurePath] && !props.offline ? (
+                        ) : (
                             <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={copy.historyUnavailable}
@@ -448,20 +622,6 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                             >
                                 <Text style={styles.inlineLink}>{copy.historyUnavailable}</Text>
                             </Pressable>
-                        ) : (
-                            <View style={styles.emptySessionHint}>
-                                <Text style={styles.mutedHint}>{copy.noSessions}</Text>
-                                {!props.offline && !props.readOnly && (
-                                    <Pressable
-                                        accessibilityRole="button"
-                                        accessibilityLabel={`${copy.newSession} · ${globalLabel}`}
-                                        disabled={props.busy}
-                                        onPress={() => props.onNewGlobalSession(scope)}
-                                    >
-                                        <Text style={[styles.inlineLink, props.busy && styles.disabled]}>+ {copy.newShort}</Text>
-                                    </Pressable>
-                                )}
-                            </View>
                         )}
                     </View>
                 )}
@@ -500,17 +660,23 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                         && !projectTaskExecutionAttempted(props.machineId, task)
                         && !allTaskSessions.some(s => s.executed);
 
+                    const hasTaskSessions = taskSessions.length > 0 || isTaskLoading;
+
                     return (
                         <View key={task.id} style={styles.taskBlock} testID={`tree-task-${task.id}`}>
                             <View style={[styles.taskRow, isTaskSelected && { backgroundColor: selectedBg }]}>
-                                <CompactActionIcon
-                                    icon={taskOpen ? 'chevron-down' : 'chevron-forward'}
-                                    label={`${taskOpen ? copy.collapseLabel : copy.expandLabel} ${cleanTitle}`}
-                                    expanded={taskOpen}
-                                    color={theme.colors.textSecondary}
-                                    onPress={() => props.onToggleTask(taskKey)}
-                                    testID={`tree-task-toggle-${task.id}`}
-                                />
+                                {hasTaskSessions ? (
+                                    <CompactActionIcon
+                                        icon={taskOpen ? 'chevron-down' : 'chevron-forward'}
+                                        label={`${taskOpen ? copy.collapseLabel : copy.expandLabel} ${cleanTitle}`}
+                                        expanded={taskOpen}
+                                        color={theme.colors.textSecondary}
+                                        onPress={() => props.onToggleTask(taskKey)}
+                                        testID={`tree-task-toggle-${task.id}`}
+                                    />
+                                ) : (
+                                    <View style={styles.chevronSpacer} />
+                                )}
                                 <InteractivePressable
                                     accessibilityRole="button"
                                     accessibilityLabel={`${task.code || compactCode} · ${cleanTitle}`}
@@ -527,6 +693,9 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                     <Text numberOfLines={1} style={[styles.taskTitle, isTaskSelected && styles.taskTitleSelected]}>
                                         {cleanTitle}
                                     </Text>
+                                    {allTaskSessions.length > 0 && (
+                                        <Text style={styles.mutedCount}>{allTaskSessions.length}</Text>
+                                    )}
                                 </InteractivePressable>
                                 <View style={styles.taskActions}>
                                     {canRun && (
@@ -560,41 +729,15 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                 </View>
                             </View>
 
-                            {taskOpen && (
+                            {taskOpen && hasTaskSessions && (
                                 <View style={styles.sessionsIndent}>
                                     {taskSessions.length > 0 ? taskSessions.map(sess => {
                                         const isSessSelected = isTaskSelected && props.selectedConversationId === sess.sessionId;
                                         return renderSessionRow(sess, isSessSelected, () => props.onSelectSession(scope, task, sess.sessionId));
-                                    }) : isTaskLoading ? (
+                                    }) : (
                                         <View style={styles.loadingRow}>
                                             <ActivityIndicator size="small" color={theme.colors.textSecondary} />
                                             <Text style={styles.mutedHint}>{copy.loadingHistory}</Text>
-                                        </View>
-                                    ) : (
-                                        <View style={styles.emptySessionHint}>
-                                            <Text style={styles.mutedHint}>{copy.noSessions}</Text>
-                                            <View style={styles.inlineActions}>
-                                                {canRun && (
-                                                    <Pressable
-                                                        accessibilityRole="button"
-                                                        accessibilityLabel={`${copy.execute} · ${cleanTitle}`}
-                                                        onPress={() => props.onExecuteTask(scope, task)}
-                                                        disabled={props.busy}
-                                                    >
-                                                        <Text style={[styles.inlineLink, props.busy && styles.disabled]}>{copy.runShort}</Text>
-                                                    </Pressable>
-                                                )}
-                                                {!props.offline && !props.readOnly && (
-                                                    <Pressable
-                                                        accessibilityRole="button"
-                                                        accessibilityLabel={`${copy.newSession} · ${cleanTitle}`}
-                                                        onPress={() => props.onNewTaskSession(scope, task)}
-                                                        disabled={props.busy}
-                                                    >
-                                                        <Text style={[styles.inlineLink, props.busy && styles.disabled]}>+ {copy.newShort}</Text>
-                                                    </Pressable>
-                                                )}
-                                            </View>
                                         </View>
                                     )}
                                 </View>
@@ -761,6 +904,18 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         );
     });
 
+    const activeForest = props.activeForest;
+    const activeItems = activeForest?.items ?? [];
+    const showActiveSection = !!activeForest && (
+        activeItems.length > 0
+        || activeForest.counts.independentHidden > 0
+        || filterActive
+    );
+    const activeCounts = activeForest?.counts;
+    const brandBadgeLabel = String(
+        activeCounts && activeCounts.total > 0 ? activeCounts.total : props.activeCount,
+    );
+
     return (
         <View
             testID="project-active-tree-sidebar"
@@ -772,9 +927,9 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
             <View style={styles.topArea}>
                 <View style={styles.headerRow}>
                     <View style={styles.brandRow}>
-                        <Text style={styles.brandTitle}>{copy.activeWorkspace}</Text>
+                        <Text numberOfLines={1} style={styles.brandTitle}>{copy.workspaceBrand}</Text>
                         <View style={[styles.brandBadge, { backgroundColor: selectedBg }]}>
-                            <Text style={styles.brandBadgeText}>{props.activeCount}</Text>
+                            <Text style={styles.brandBadgeText}>{brandBadgeLabel}</Text>
                         </View>
                     </View>
                     <View style={styles.headerControls}>
@@ -797,6 +952,16 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                 testID="tree-create-project"
                             />
                         )}
+                        {props.onOpenWorkspaceSettings && (
+                            <CompactActionIcon
+                                icon="settings-outline"
+                                label={copy.workspaceSettings}
+                                expanded={props.workspaceSettingsOpen}
+                                color={props.workspaceSettingsOpen ? theme.colors.textLink : theme.colors.textSecondary}
+                                onPress={event => measureTriggerEvent(event, (anchor, el) => props.onOpenWorkspaceSettings?.(anchor, el))}
+                                testID="tree-workspace-settings"
+                            />
+                        )}
                         <CompactActionIcon
                             icon="chevron-back-outline"
                             label={copy.collapseLeftTree}
@@ -806,6 +971,17 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                         />
                     </View>
                 </View>
+
+                {!!props.dataStatusLabel && (
+                    <Text
+                        numberOfLines={1}
+                        accessibilityLiveRegion="polite"
+                        testID="project-data-status"
+                        style={styles.statusNotice}
+                    >
+                        {props.dataStatusLabel}
+                    </Text>
+                )}
 
                 <View style={[styles.searchWrap, searchFocused && { borderColor: theme.colors.textLink }]}>
                     <Ionicons name="search-outline" size={14} color={theme.colors.textSecondary} />
@@ -832,40 +1008,87 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
 
                 <View style={styles.filterRow}>
                     {([
-                        ['all', copy.all, null],
-                        ['running', copy.running, 'running'],
-                        ['attention', copy.attention, 'attention'],
-                    ] as const).map(([key, label, dot]) => (
-                        <InteractivePressable
-                            key={key}
-                            accessibilityRole="button"
-                            accessibilityLabel={label}
-                            accessibilityState={{ selected: props.filter === key }}
-                            selected={props.filter === key}
-                            hoverBg={hoverBg}
-                            pressedBg={pressedBg}
-                            selectedBg={selectedBg}
-                            focusColor={theme.colors.textLink}
-                            onPress={() => props.onFilterChange(key)}
-                            testID={`tree-filter-${key}`}
-                            style={[
-                                styles.filterChip,
-                                props.filter === key && { borderColor: theme.colors.textLink },
-                            ]}
-                        >
-                            {dot && <StatusDot status={dot} size={6} />}
-                            <Text style={[styles.filterText, props.filter === key && styles.filterTextSelected]}>{label}</Text>
-                        </InteractivePressable>
-                    ))}
+                        ['all', copy.all, null, activeCounts?.total ?? 0],
+                        ['running', copy.running, 'running', activeCounts?.running ?? 0],
+                        ['attention', copy.attention, 'attention', activeCounts?.attention ?? 0],
+                    ] as const).map(([key, label, dot, count]) => {
+                        const displayLabel = count > 0 ? `${label} ${count}` : label;
+                        return (
+                            <InteractivePressable
+                                key={key}
+                                accessibilityRole="button"
+                                accessibilityLabel={displayLabel}
+                                accessibilityState={{ selected: props.filter === key }}
+                                selected={props.filter === key}
+                                hoverBg={hoverBg}
+                                pressedBg={pressedBg}
+                                selectedBg={selectedBg}
+                                focusColor={theme.colors.textLink}
+                                onPress={() => props.onFilterChange(key)}
+                                testID={`tree-filter-${key}`}
+                                style={[
+                                    styles.filterChip,
+                                    props.filter === key && { borderColor: theme.colors.textLink },
+                                ]}
+                            >
+                                {dot && <StatusDot status={dot} size={6} />}
+                                <Text numberOfLines={1} style={[styles.filterText, props.filter === key && styles.filterTextSelected]}>
+                                    {displayLabel}
+                                </Text>
+                            </InteractivePressable>
+                        );
+                    })}
                 </View>
             </View>
 
             <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+                {showActiveSection && (
+                    <View style={styles.sectionBlock} testID="tree-active-sessions-section">
+                        <View style={styles.sectionHeaderRow}>
+                            <Text numberOfLines={1} style={styles.sectionHeaderTitle}>
+                                {copy.activeSessionsTitle} ({activeItems.length})
+                            </Text>
+                            {props.onToggleIncludeIndependent && (
+                                <InteractivePressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={props.includeIndependent ? copy.includeIndependent : copy.goalOnly}
+                                    accessibilityState={{ checked: !!props.includeIndependent }}
+                                    hoverBg={hoverBg}
+                                    pressedBg={pressedBg}
+                                    focusColor={theme.colors.textLink}
+                                    onPress={props.onToggleIncludeIndependent}
+                                    testID="tree-active-include-indie"
+                                    style={styles.sectionToggleBtn}
+                                >
+                                    <Text style={styles.sectionToggleText}>
+                                        {props.includeIndependent ? `${copy.includeIndependent} ✓` : copy.goalOnly}
+                                    </Text>
+                                </InteractivePressable>
+                            )}
+                        </View>
+                        {activeItems.length > 0 ? (
+                            <View style={styles.activeList}>
+                                {activeItems.map(renderActiveParentRow)}
+                            </View>
+                        ) : (
+                            <Text style={styles.sectionEmptyHint}>{copy.emptyActiveSessions}</Text>
+                        )}
+                    </View>
+                )}
+
+                {showActiveSection && props.projectGroups.length > 0 && (
+                    <View style={styles.sectionHeaderRow}>
+                        <Text numberOfLines={1} style={styles.sectionHeaderTitle}>
+                            {copy.activeProjectsTitle} ({props.activeCount})
+                        </Text>
+                    </View>
+                )}
+
                 {props.projectGroups.length === 0 ? (
                     <View style={styles.emptyBox}>
                         <Text style={styles.mutedHint}>{copy.emptyActive}</Text>
                     </View>
-                ) : visibleProjectCount === 0 ? (
+                ) : visibleProjectCount === 0 && activeItems.length === 0 ? (
                     <View style={styles.emptyBox}>
                         <Text style={styles.mutedHint}>{copy.emptyFilter}</Text>
                     </View>
@@ -881,7 +1104,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                         testID="tree-open-library-footer"
                     >
                         <View style={styles.footerInner}>
-                            <View style={styles.brandRow}>
+                            <View style={styles.footerLibraryLeft}>
                                 <Ionicons name="library-outline" size={15} color={theme.colors.textLink} />
                                 <Text numberOfLines={1} style={styles.footerText}>{copy.allLibrary}</Text>
                             </View>
@@ -892,22 +1115,36 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                     </Button>
                 </View>
                 {!props.readOnly && (
-                    <Button
-                        variant="row"
-                        label={copy.trash}
-                        onPress={props.onOpenTrash}
-                        testID="tree-open-trash-footer"
-                    >
-                        <View style={styles.trashFooterInner}>
-                            <Ionicons name="trash-outline" size={15} color={theme.colors.textLink} />
-                            <Text numberOfLines={1} style={styles.footerText}>{copy.trash}</Text>
-                            {props.trashCount > 0 && (
-                                <View style={[styles.brandBadge, { backgroundColor: selectedBg }]}>
-                                    <Text style={styles.brandBadgeText}>{props.trashCount}</Text>
-                                </View>
-                            )}
-                        </View>
-                    </Button>
+                    <View style={styles.footerTrashWrap}>
+                        <InteractivePressable
+                            accessibilityRole="button"
+                            accessibilityLabel={copy.trash}
+                            hoverBg={hoverBg}
+                            pressedBg={pressedBg}
+                            focusColor={theme.colors.textLink}
+                            onHoverIn={() => setTrashHovered(true)}
+                            onHoverOut={() => setTrashHovered(false)}
+                            onFocus={() => setTrashFocused(true)}
+                            onBlur={() => setTrashFocused(false)}
+                            onPress={props.onOpenTrash}
+                            testID="tree-open-trash-footer"
+                            style={styles.trashFooterBtn}
+                        >
+                            <View style={styles.trashFooterInner}>
+                                <Ionicons name="trash-outline" size={15} color={theme.colors.textSecondary} />
+                                {props.trashCount > 0 && (
+                                    <View style={[styles.brandBadge, { backgroundColor: selectedBg }]}>
+                                        <Text style={styles.brandBadgeText}>{props.trashCount}</Text>
+                                    </View>
+                                )}
+                            </View>
+                            <ComposerTooltip
+                                label={copy.trash}
+                                testID="tree-open-trash-footer-tooltip"
+                                visible={trashHovered || trashFocused}
+                            />
+                        </InteractivePressable>
+                    </View>
                 )}
             </View>
         </View>
@@ -937,12 +1174,16 @@ const styles = StyleSheet.create(theme => ({
         gap: 6,
     },
     brandRow: {
+        flex: 1,
+        flexShrink: 1,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
         minWidth: 0,
     },
     brandTitle: {
+        flexShrink: 1,
+        minWidth: 0,
         fontSize: 14,
         lineHeight: 20,
         color: theme.colors.text,
@@ -952,6 +1193,7 @@ const styles = StyleSheet.create(theme => ({
         paddingHorizontal: 7,
         paddingVertical: 1,
         borderRadius: 999,
+        flexShrink: 0,
     },
     brandBadgeText: {
         fontSize: 11,
@@ -961,7 +1203,8 @@ const styles = StyleSheet.create(theme => ({
     headerControls: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
+        gap: 2,
+        flexShrink: 0,
     },
     headerBtnText: {
         fontSize: 12,
@@ -995,6 +1238,7 @@ const styles = StyleSheet.create(theme => ({
     },
     filterChip: {
         flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1006,6 +1250,8 @@ const styles = StyleSheet.create(theme => ({
         borderColor: theme.colors.divider,
     },
     filterText: {
+        flexShrink: 1,
+        minWidth: 0,
         fontSize: 11,
         color: theme.colors.textSecondary,
         ...Typography.default(),
@@ -1266,8 +1512,30 @@ const styles = StyleSheet.create(theme => ({
         flex: 1,
         minWidth: 0,
     },
+    footerLibraryLeft: {
+        flex: 1,
+        minWidth: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    footerTrashWrap: {
+        flexShrink: 0,
+    },
+    trashFooterBtn: {
+        minWidth: 34,
+        minHeight: 36,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     footerInner: {
         flex: 1,
+        minWidth: 0,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -1277,11 +1545,163 @@ const styles = StyleSheet.create(theme => ({
     trashFooterInner: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
+        gap: 4,
     },
     footerText: {
+        flexShrink: 1,
+        minWidth: 0,
         fontSize: 12.5,
         color: theme.colors.text,
         ...Typography.default('semiBold'),
+    },
+    flexOne: {
+        flex: 1,
+        minWidth: 0,
+    },
+    chevronSpacer: {
+        width: 22,
+        height: 22,
+        flexShrink: 0,
+    },
+    statusNotice: {
+        fontSize: 11,
+        lineHeight: 15,
+        color: theme.colors.textSecondary,
+        paddingHorizontal: 2,
+        ...Typography.default(),
+    },
+    sectionBlock: {
+        gap: 4,
+        paddingBottom: 6,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+    },
+    sectionHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 6,
+        paddingHorizontal: 6,
+        paddingTop: 2,
+    },
+    sectionHeaderTitle: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 11,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    sectionToggleBtn: {
+        paddingHorizontal: 5,
+        paddingVertical: 2,
+        borderRadius: 5,
+        flexShrink: 0,
+    },
+    sectionToggleText: {
+        fontSize: 10.5,
+        lineHeight: 14,
+        color: theme.colors.textLink,
+        ...Typography.default('semiBold'),
+    },
+    sectionEmptyHint: {
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        ...Typography.default(),
+    },
+    activeList: {
+        gap: 2,
+    },
+    sessionGroup: {
+        gap: 2,
+    },
+    activeParentWrap: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 2,
+    },
+    activeParentRow: {
+        flex: 1,
+        minWidth: 0,
+        paddingHorizontal: 7,
+        paddingVertical: 5,
+        borderRadius: 7,
+        gap: 3,
+    },
+    activeTitleLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minWidth: 0,
+    },
+    activeMetaLine: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 5,
+        paddingLeft: 12,
+    },
+    projectTagPill: {
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        borderRadius: 4,
+        maxWidth: 118,
+    },
+    projectTagText: {
+        fontSize: 10,
+        lineHeight: 14,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    childToggleChip: {
+        paddingHorizontal: 3,
+        paddingVertical: 1,
+        borderRadius: 4,
+    },
+    childCountLink: {
+        fontSize: 10.5,
+        lineHeight: 14,
+        color: theme.colors.textLink,
+        flexShrink: 1,
+        ...Typography.default('semiBold'),
+    },
+    childBranch: {
+        marginLeft: 16,
+        paddingLeft: 8,
+        borderLeftWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+        gap: 2,
+        marginBottom: 2,
+    },
+    childSessionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 6,
+        paddingVertical: 4,
+        borderRadius: 6,
+    },
+    childSessionTitle: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.text,
+        ...Typography.default(),
+    },
+    agentMiniPill: {
+        paddingHorizontal: 4,
+        paddingVertical: 1,
+        borderRadius: 4,
+        flexShrink: 0,
+    },
+    agentMiniText: {
+        fontSize: 9.5,
+        lineHeight: 13,
+        color: theme.colors.textSecondary,
+        ...Typography.mono(),
     },
 }));

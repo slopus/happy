@@ -93,6 +93,7 @@ export function useActiveWorkspaceBoards(input: {
     const verifiedBoardRef = React.useRef(new Map<string, string>());
     const loadingGlobalRevision = React.useRef(new Map<string, string>());
     const verifiedGlobalRef = React.useRef(new Map<string, string>());
+    const loadingTaskInFlight = React.useRef(new Map<string, { revTag: string; reqEpoch: number; promise: Promise<GoalTaskSession[]> }>());
     const verifiedTaskRef = React.useRef(new Map<string, string>());
     const hydratedTaskCacheRef = React.useRef(new Set<string>());
     const boardEpochRef = React.useRef(new Map<string, number>());
@@ -112,6 +113,7 @@ export function useActiveWorkspaceBoards(input: {
         verifiedBoardRef.current.clear();
         verifiedGlobalRef.current.clear();
         loadingGlobalRevision.current.clear();
+        loadingTaskInFlight.current.clear();
         verifiedTaskRef.current.clear();
         hydratedTaskCacheRef.current.clear();
         boardEpochRef.current.clear();
@@ -239,27 +241,38 @@ export function useActiveWorkspaceBoards(input: {
             if (!force && verifiedTaskRef.current.get(key) === revTag) {
                 return readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
             }
+            const existingInFlight = loadingTaskInFlight.current.get(key);
+            if (!force && existingInFlight && existingInFlight.revTag === revTag) {
+                return existingInFlight.promise;
+            }
             const reqEpoch = (taskEpochRef.current.get(key) ?? 0) + 1;
             taskEpochRef.current.set(key, reqEpoch);
             setLoadingTasks(prev => (prev[key] ? prev : { ...prev, [key]: true }));
-            try {
-                const page = await loadProjectTaskHistory(machineId, featurePath, taskId, undefined, undefined, revTag);
-                if (!aliveRef.current || !accountRuntimeCurrent() || scopeRef.current !== reqScope || taskEpochRef.current.get(key) !== reqEpoch) {
-                    return [];
+            const run = (async () => {
+                try {
+                    const page = await loadProjectTaskHistory(machineId, featurePath, taskId, undefined, undefined, revTag);
+                    if (!aliveRef.current || !accountRuntimeCurrent() || scopeRef.current !== reqScope || taskEpochRef.current.get(key) !== reqEpoch) {
+                        return [];
+                    }
+                    verifiedTaskRef.current.set(key, revTag);
+                    const cached = readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
+                    const merged = mergeSessionLists(cached, page.sessions);
+                    writeProjectCache(projectCacheKey('history', machineId, featurePath, taskId), { sessions: merged, nextCursor: page.nextCursor });
+                    setTaskHistories(prev => ({ ...prev, [key]: mergeSessionLists(prev[key] ?? [], merged) }));
+                    return merged;
+                } catch {
+                    return readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
+                } finally {
+                    if (loadingTaskInFlight.current.get(key)?.reqEpoch === reqEpoch) {
+                        loadingTaskInFlight.current.delete(key);
+                    }
+                    if (aliveRef.current && accountRuntimeCurrent() && scopeRef.current === reqScope && taskEpochRef.current.get(key) === reqEpoch) {
+                        setLoadingTasks(prev => (prev[key] ? { ...prev, [key]: false } : prev));
+                    }
                 }
-                verifiedTaskRef.current.set(key, revTag);
-                const cached = readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
-                const merged = mergeSessionLists(cached, page.sessions);
-                writeProjectCache(projectCacheKey('history', machineId, featurePath, taskId), { sessions: merged, nextCursor: page.nextCursor });
-                setTaskHistories(prev => ({ ...prev, [key]: mergeSessionLists(prev[key] ?? [], merged) }));
-                return merged;
-            } catch {
-                return readProjectCache(projectCacheKey('history', machineId, featurePath, taskId), projectHistorySchema)?.value.sessions ?? [];
-            } finally {
-                if (aliveRef.current && accountRuntimeCurrent() && scopeRef.current === reqScope && taskEpochRef.current.get(key) === reqEpoch) {
-                    setLoadingTasks(prev => (prev[key] ? { ...prev, [key]: false } : prev));
-                }
-            }
+            })();
+            loadingTaskInFlight.current.set(key, { revTag, reqEpoch, promise: run });
+            return run;
         },
         [machineId, offline, revision, scopeTuple],
     );

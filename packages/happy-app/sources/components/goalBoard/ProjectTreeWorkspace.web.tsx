@@ -107,6 +107,7 @@ import {
 } from './ProjectTreeManageDialogs.web';
 import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards.web';
 import {
+    buildActiveSessionForest,
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
     globalChatLocation,
@@ -122,6 +123,7 @@ import {
     type ActiveWorkspaceFeature,
     type FileTreeScope,
     type RightInspectorTab,
+    type SessionGoalScopeRef,
     type SplitPreference,
     type TreeSessionRow,
     type WorkspaceLibraryTab,
@@ -414,6 +416,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const [treeQuery, setTreeQuery] = React.useState('');
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
+    const [includeIndependent, setIncludeIndependent] = React.useState(true);
     const [expandedProjects, setExpandedProjects] = React.useState<Record<string, boolean>>({});
     const [expandedFeatures, setExpandedFeatures] = React.useState<Record<string, boolean>>({});
     const [expandedTasks, setExpandedTasks] = React.useState<Record<string, boolean>>({});
@@ -2064,6 +2067,172 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         [activeFeature, currentTask, currentBoard, activeBoards.taskHistories, liveSessions, unreadSessions, connected, machineId, deletionRevision],
     );
 
+    const availableScopePaths = React.useMemo(() => {
+        const set = new Set<string>();
+        for (const item of allFeatures) {
+            set.add(normalizeArchivePath(item.featurePath));
+            set.add(normalizeArchivePath(item.projectPath));
+        }
+        return set;
+    }, [allFeatures]);
+
+    const activeForest = React.useMemo(
+        () => buildActiveSessionForest({
+            liveSessions,
+            unread: unreadSessions,
+            connected,
+            machineId,
+            projects,
+            boards: activeBoards.boards,
+            availableScopePaths,
+            includeIndependent,
+            filter: treeFilter,
+            query: treeQuery,
+        }),
+        [liveSessions, unreadSessions, connected, machineId, projects, activeBoards.boards, availableScopePaths, includeIndependent, treeFilter, treeQuery, deletionRevision],
+    );
+
+    const handleSelectActiveSession = React.useCallback(
+        (target: { sessionId: string; directGoalScope?: SessionGoalScopeRef }) => {
+            const { sessionId, directGoalScope } = target;
+            if (directGoalScope) {
+                setExpandedProjects(prev => (prev[directGoalScope.projectPath] ? prev : { ...prev, [directGoalScope.projectPath]: true }));
+                if (directGoalScope.featurePath) {
+                    setExpandedFeatures(prev => (prev[directGoalScope.featurePath!] ? prev : { ...prev, [directGoalScope.featurePath!]: true }));
+                }
+                if (directGoalScope.featurePath && directGoalScope.taskId) {
+                    const key = taskHistoryKey(directGoalScope.featurePath, directGoalScope.taskId);
+                    setExpandedTasks(prev => (prev[key] ? prev : { ...prev, [key]: true }));
+                }
+                setActiveCenterTab('chat');
+                navigateSafe({
+                    project: directGoalScope.projectPath,
+                    feature: directGoalScope.featurePath,
+                    task: directGoalScope.taskId,
+                    conversation: sessionId,
+                    author: undefined,
+                });
+                return;
+            }
+            props.onOpenSession?.(sessionId);
+        },
+        [navigateSafe, props.onOpenSession],
+    );
+
+    const handleOpenWorkspaceSettings = React.useCallback(
+        (anchor: ActionMenuRect, triggerEl: HTMLElement | null) => {
+            if (activeMenu?.key === 'workspace-settings') {
+                setActiveMenu(null);
+                return;
+            }
+            const currentMachine = props.machines?.find(m => m.id === machineId);
+            const items: ActionMenuItem[] = [];
+            items.push({
+                type: 'item',
+                id: 'ws-refresh',
+                label: copy.refreshWorkspace,
+                icon: 'refresh-outline',
+                disabled: props.loading || actionBusy || manageBusy || ((offline || !machineId) && !props.canRetryMachine),
+                testID: 'menu-workspace-refresh',
+                onPress: () => {
+                    void Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
+                },
+            });
+            if (!readOnly && props.onOpenRetrospective) {
+                items.push({
+                    type: 'item',
+                    id: 'ws-retrospective',
+                    label: copy.retrospective,
+                    icon: 'clipboard-outline',
+                    disabled: offline || actionBusy || manageBusy,
+                    testID: 'menu-workspace-retrospective',
+                    onPress: () => props.onOpenRetrospective?.(),
+                });
+            }
+            if (!readOnly && props.onSelectAgent) {
+                const engineOptions: Array<{ id: 'antigravity' | 'codex' | 'claude'; label: string }> = [
+                    { id: 'antigravity', label: 'Antigravity' },
+                    { id: 'codex', label: 'Codex' },
+                    { id: 'claude', label: 'Claude' },
+                ];
+                items.push({ type: 'divider', id: 'ws-agent-divider' });
+                items.push({ type: 'note', id: 'ws-agent-note', text: copy.defaultEngineSection });
+                for (const engine of engineOptions) {
+                    items.push({
+                        type: 'item',
+                        id: `ws-agent-${engine.id}`,
+                        label: engine.label,
+                        icon: props.agent === engine.id ? 'checkmark-outline' : 'sparkles-outline',
+                        disabled: props.agent === engine.id,
+                        testID: `menu-workspace-agent-${engine.id}`,
+                        onPress: () => props.onSelectAgent?.(engine.id),
+                    });
+                }
+            } else if (!readOnly && props.onCycleAgent) {
+                const agentLabel = props.agent === 'codex' ? 'Codex' : props.agent === 'antigravity' ? 'Antigravity' : 'Claude';
+                items.push({
+                    type: 'item',
+                    id: 'ws-cycle-agent',
+                    label: copy.defaultEngineLabel(agentLabel),
+                    icon: 'sparkles-outline',
+                    testID: 'menu-workspace-agent',
+                    onPress: () => props.onCycleAgent?.(),
+                });
+            }
+            if (!readOnly && props.machines && props.machines.length > 0 && props.onSelectMachine) {
+                items.push({ type: 'divider', id: 'ws-machines-divider' });
+                items.push({ type: 'note', id: 'ws-machines-note', text: copy.switchMachine });
+                for (const m of props.machines) {
+                    items.push({
+                        type: 'item',
+                        id: `ws-machine-${m.id}`,
+                        label: m.online ? m.label : `${m.label} · ${copy.machineOfflineSuffix}`,
+                        icon: m.id === machineId ? 'checkmark-outline' : 'desktop-outline',
+                        disabled: m.id === machineId,
+                        testID: `menu-workspace-machine-${m.id}`,
+                        onPress: () => props.onSelectMachine?.(m.id),
+                    });
+                }
+            }
+            setActiveMenu({
+                key: 'workspace-settings',
+                captionKind: copy.workspaceSettings,
+                captionTitle: currentMachine?.label,
+                anchor,
+                triggerElement: triggerEl,
+                align: 'right',
+                items,
+            });
+        },
+        [
+            activeMenu?.key,
+            props.agent,
+            props.machines,
+            props.loading,
+            props.canRetryMachine,
+            props.onSelectAgent,
+            props.onCycleAgent,
+            props.onSelectMachine,
+            props.onOpenRetrospective,
+            props.onRefresh,
+            machineId,
+            readOnly,
+            offline,
+            actionBusy,
+            manageBusy,
+            activeBoards,
+            copy,
+        ],
+    );
+
+    const hasWorkspaceSettings = Boolean(
+        props.onSelectAgent
+        || props.onCycleAgent
+        || props.onOpenRetrospective
+        || (props.machines && props.machines.length > 0 && props.onSelectMachine)
+        || props.onRefresh,
+    );
+
     const sidebarNode = (
         <ProjectActiveTreeSidebar
             machineId={machineId}
@@ -2116,6 +2285,13 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onOpenLibrary={handleOpenLibrary}
             onOpenTrash={handleOpenTrash}
             onCollapse={handleCollapseLeft}
+            activeForest={activeForest}
+            includeIndependent={includeIndependent}
+            onToggleIncludeIndependent={() => setIncludeIndependent(prev => !prev)}
+            onSelectActiveSession={handleSelectActiveSession}
+            onOpenWorkspaceSettings={hasWorkspaceSettings ? handleOpenWorkspaceSettings : undefined}
+            workspaceSettingsOpen={activeMenu?.key === 'workspace-settings'}
+            dataStatusLabel={props.dataStatusLabel}
             busy={actionBusy || manageBusy}
             offline={offline}
             readOnly={readOnly}
@@ -2144,6 +2320,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                         machineId={machineId}
                         feature={activeFeature}
                         task={currentTask}
+                        selectedTaskId={selectedTaskId}
+                        boardLoaded={!!currentBoard}
                         allTasks={currentTasks}
                         conversationId={selectedConversationId}
                         authorSessionId={authorSessionId}
@@ -2193,6 +2371,9 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             if (currentTask) void handleStartTaskSession(activeFeature, currentTask, 'execute', true);
                         }}
                         onEditDelivery={tasks => props.onEditDelivery(activeFeature.featurePath, tasks)}
+                        onOpenRetrospective={props.onOpenRetrospective}
+                        canvasAvailable={props.canvasAvailable}
+                        onOpenCanvas={props.onOpenCanvas}
                         onClearConversation={() => navigateSafe({ conversation: undefined, author: undefined })}
                         stewardPanelDirtyRef={stewardPanelDirtyRef}
                         onRefresh={async () => {
@@ -2341,6 +2522,8 @@ type ActiveFeatureStageProps = {
     machineId: string;
     feature: ActiveWorkspaceFeature;
     task?: GoalTask;
+    selectedTaskId?: string;
+    boardLoaded?: boolean;
     allTasks: GoalTask[];
     conversationId?: string;
     authorSessionId?: string;
@@ -2373,6 +2556,9 @@ type ActiveFeatureStageProps = {
     onOpenConversation: () => void;
     onExecuteTask: () => void;
     onEditDelivery: (tasks: GoalTask[]) => void;
+    onOpenRetrospective?: () => void;
+    canvasAvailable?: boolean;
+    onOpenCanvas?: () => void;
     onClearConversation: () => void;
     stewardPanelDirtyRef: React.MutableRefObject<boolean>;
     onRefresh: () => Promise<void>;
@@ -2510,6 +2696,13 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                 return (
                     projectSessionMatchesTask(metadata, machineId, feature.featurePath, task.id, taskDir)
                     || (!metadata.goalBoard && knownSessions.some(s => s.sessionId === activeConversationId))
+                );
+            }
+            if (props.selectedTaskId && !props.boardLoaded) {
+                return Boolean(
+                    metadata.goalBoard
+                    && metadata.goalBoard.taskId === props.selectedTaskId
+                    && normalizeArchivePath(metadata.goalBoard.featurePath) === normalizeArchivePath(feature.featurePath),
                 );
             }
             if (metadata.goalAssociationSuppressed) return false;
@@ -2842,7 +3035,23 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                 </ScrollView>
             ) : (
                 <ScrollView style={styles.flexOne} contentContainerStyle={styles.overviewBody}>
-                    <Text accessibilityRole="header" style={styles.overviewTitle}>{overview.value?.title || feature.title}</Text>
+                    <View style={styles.overviewTitleRow}>
+                        <Text accessibilityRole="header" style={[styles.overviewTitle, styles.flexOne]}>
+                            {overview.value?.title || feature.title}
+                        </Text>
+                        {props.onOpenRetrospective && !readOnly && (
+                            <Button
+                                variant="toolbar"
+                                label={copy.retrospective}
+                                disabled={busy || offline}
+                                onPress={props.onOpenRetrospective}
+                                testID="overview-open-retrospective"
+                            >
+                                <Ionicons name="clipboard-outline" size={14} color={theme.colors.textLink} />
+                                <Text style={styles.link}>{copy.retrospective}</Text>
+                            </Button>
+                        )}
+                    </View>
                     <View style={styles.overviewSection}>
                         <Text style={styles.sectionLabel}>{t('projectGoals.scopeGoal')}</Text>
                         <Text selectable style={styles.overviewGoal}>
@@ -3041,6 +3250,17 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                                     </Text>
                                 </Button>
                             </>
+                        )}
+                        {props.canvasAvailable && props.onOpenCanvas && (
+                            <Button
+                                variant="toolbar"
+                                label={copy.projectCanvas}
+                                onPress={props.onOpenCanvas}
+                                testID="tree-center-canvas"
+                            >
+                                <Ionicons name="grid-outline" size={15} color={theme.colors.textLink} />
+                                <Text style={styles.link}>{copy.projectCanvas}</Text>
+                            </Button>
                         )}
                         <Button
                             variant="toolbar"
@@ -3355,6 +3575,12 @@ const styles = StyleSheet.create(theme => ({
     overviewBody: {
         padding: 16,
         gap: 16,
+    },
+    overviewTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: 8,
     },
     overviewTitle: {
         fontSize: 18,

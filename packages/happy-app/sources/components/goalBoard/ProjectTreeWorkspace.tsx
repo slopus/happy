@@ -2,8 +2,16 @@ import type * as React from 'react';
 import type { GoalProject, GoalTask } from '@slopus/happy-wire';
 import type { ProjectBoardData } from '@/sync/projectGoals';
 
+export type ProjectTreeWorkspaceMachineOption = {
+    id: string;
+    label: string;
+    online: boolean;
+};
+
 export type ProjectTreeWorkspaceProps = {
     machineId: string;
+    machines?: ProjectTreeWorkspaceMachineOption[];
+    onSelectMachine?: (machineId: string) => void;
     projects: GoalProject[];
     selectedProjectPath?: string;
     selectedFeaturePath?: string;
@@ -12,15 +20,23 @@ export type ProjectTreeWorkspaceProps = {
     authorSessionId?: string;
     selectedBoard: ProjectBoardData | null;
     agent: 'codex' | 'claude' | 'antigravity';
+    onSelectAgent?: (agent: 'codex' | 'claude' | 'antigravity') => void;
+    onCycleAgent?: () => void;
     offline: boolean;
+    canRetryMachine?: boolean;
     loading: boolean;
     readOnly: boolean;
     surface: string;
     revision?: string;
+    dataStatusLabel?: string;
     libraryOpen: boolean;
     onLibraryOpenChange: (open: boolean) => void;
     onNavigate: (patch: { project?: string; feature?: string; task?: string; conversation?: string; author?: string; view?: string; file?: string }) => void;
+    onOpenSession?: (sessionId: string) => void;
     onRefresh: () => Promise<void>;
+    onOpenRetrospective?: () => void;
+    canvasAvailable?: boolean;
+    onOpenCanvas?: () => void;
     onEditDelivery: (featurePath: string, tasks: GoalTask[]) => void;
     onCreateNewProject: () => void;
     focusedRef?: React.RefObject<boolean>;

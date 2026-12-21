@@ -174,6 +174,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     navigation: Omit<ReturnType<typeof useProjectNavigation>, 'navigate' | 'back'> & { navigate: (patch: MobileProjectLocation) => void; back: (project?: GoalProject) => void };
 }) {
     const { theme } = useUnistyles();
+    const router = useRouter();
     const { navigate } = navigation;
     const data = useProjectData(machineId, params.feature);
     const readOnly = isReadOnlyProjectPreview();
@@ -486,6 +487,28 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
     const cardAction = useContinueProjectTask({ machineId, featurePath: params.feature, agent, sessions: data.board?.sessions,
         onOpened: (task, conversation) => go({ task, conversation, view: 'chat' }) });
     const tasks = feature?.tasks ?? [];
+    const hideDesktopTreeHeader = !mobile && scopeDesktop && !canvasOpen && !(!machineId && data.status === 'offline');
+    React.useEffect(() => {
+        if (hideDesktopTreeHeader) setMachineMenuOpen(false);
+    }, [hideDesktopTreeHeader]);
+    const desktopMachines = React.useMemo(
+        () => machines.map(machine => ({
+            id: machine.id,
+            label: machine.metadata?.displayName || machine.metadata?.host || machine.id,
+            online: isMachineOnline(machine),
+        })),
+        [machines],
+    );
+    const desktopDataStatusLabel = [
+        data.status === 'offline'
+            ? t('projectGoals.offlineArchive')
+            : data.status === 'connecting'
+                ? t('projectGoals.connecting')
+                : data.stale
+                    ? t(data.error ? 'projectGoals.cachedContent' : 'projectGoals.refreshing')
+                    : undefined,
+        readOnly ? t('projectGoals.realArchive') : undefined,
+    ].filter(Boolean).join(' · ') || undefined;
     return <ProjectConversationNavigationProvider project={project} machineId={machineId} agent={agent} offline={data.offline} selectedId={params.conversation ?? params.author} locationKey={location}
         revision={JSON.stringify([(selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
         onSelect={({ scopePath, taskId, sessionId }) => go({ project: project?.projectPath, feature: !taskId && scopePath === project?.projectPath ? undefined : scopePath, task: taskId, conversation: sessionId })}>
@@ -497,7 +520,7 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             {canvasAvailable && !canvasOpen && <Button variant="icon" label={t('projectCanvas.title')} onPress={openCanvas} testID="project-mobile-canvas"><Ionicons name="grid-outline" size={21} color={theme.colors.text} /></Button>}
             <Button variant="icon" label={t('sessionSearch.actions.more')} onPress={() => task ? setTaskMenuOpen(true) : setMoreOpen(true)} testID="project-mobile-more"><Ionicons name="ellipsis-horizontal" size={22} color={theme.colors.text} /></Button>
         </View>}
-        <View testID="project-workspace-header" style={[styles.header, canvasOpen && styles.canvasHeader, { backgroundColor: surface }, mobile && { display: 'none' }]}>
+        {!hideDesktopTreeHeader && <View testID="project-workspace-header" style={[styles.header, canvasOpen && styles.canvasHeader, { backgroundColor: surface }, mobile && { display: 'none' }]}>
             {canvasOpen ? <View style={[styles.line, styles.canvasBreadcrumb]}>
                 <Button variant="toolbar" label={t('projectCanvas.backToProject')} tooltip={t('projectCanvas.backToProject')} testID="project-canvas-toggle" onPress={closeCanvas}>
                     <Ionicons name="arrow-back-outline" size={18} color={theme.colors.textSecondary} />
@@ -529,8 +552,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
                 {!readOnly && <Button variant="toolbar" label={t('projectGoals.agent')} onPress={() => setAgent(nextGoalAgent)}><Text style={styles.meta}>{goalAgentLabel(agent)}</Text></Button>}
                 {!scopeDesktop && <Button variant="toolbar" label={t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')} disabled={readOnly || busy || !machineId || data.offline} onPress={() => { void organize(); }} testID="project-goals-organize"><Ionicons name="sparkles-outline" size={16} color={theme.colors.textLink} /><Text style={styles.link}>{t(params.feature ? 'projectGoals.createTask' : 'projectGoals.createProject')}</Text></Button>}
             </View>
-        </View>
-        {!mobile && machineMenuOpen && <>
+        </View>}
+        {!mobile && !hideDesktopTreeHeader && machineMenuOpen && <>
             <Pressable style={styles.machineBackdrop} accessibilityRole="button" accessibilityLabel={t('common.cancel')} onPress={() => setMachineMenuOpen(false)} />
             <ScrollView style={styles.machineMenu}>
                 {machines.map(machine => <Button variant="toolbar" key={machine.id} selected={machineId === machine.id} label={machine.metadata?.displayName || machine.metadata?.host || machine.id}
@@ -563,6 +586,8 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
         {(data.error || actionError || cardAction.error) && <View style={styles.errorBar} accessibilityRole="alert"><Text style={styles.error}>{data.error || actionError || cardAction.error}</Text></View>}
         {!machineId && data.status === 'offline' ? <Empty text={t('projectGoals.noMachine')} /> : scopeDesktop && !canvasOpen ? <ProjectTreeWorkspace
             machineId={machineId}
+            machines={desktopMachines}
+            onSelectMachine={nextMachineId => guardDesktopStewardLeave(() => navigate({ machine: nextMachineId, project: undefined, feature: undefined, task: undefined, conversation: undefined, author: undefined }))}
             projects={data.projects}
             selectedProjectPath={project?.projectPath ?? params.project}
             selectedFeaturePath={params.feature ?? project?.direct?.featurePath}
@@ -571,15 +596,23 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             authorSessionId={params.author}
             selectedBoard={data.board}
             agent={agent}
+            onSelectAgent={setAgent}
+            onCycleAgent={() => setAgent(nextGoalAgent)}
             offline={data.offline}
+            canRetryMachine={data.canRetryMachine}
             loading={!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting')}
             readOnly={readOnly}
             surface={surface}
             revision={JSON.stringify([feature?.revision, (selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
+            dataStatusLabel={desktopDataStatusLabel}
             libraryOpen={libraryModalOpen}
             onLibraryOpenChange={setLibraryModalOpen}
             onNavigate={go}
-            onRefresh={data.refresh}
+            onOpenSession={sessionId => guardDesktopStewardLeave(() => router.push(`/session/${encodeURIComponent(sessionId)}` as any))}
+            onRefresh={async () => { setScopeRefresh(value => value + 1); await data.refresh(); }}
+            onOpenRetrospective={!readOnly && (feature || project) ? () => setReviewOpen(true) : undefined}
+            canvasAvailable={canvasAvailable}
+            onOpenCanvas={canvasAvailable ? openCanvas : undefined}
             onEditDelivery={(featurePath, tasks) => setDeliveryTarget({ featurePath, tasks })}
             onCreateNewProject={() => { void organize(true); }}
             focusedRef={focused}

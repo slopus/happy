@@ -60,6 +60,7 @@ vi.mock('@/sync/projectConversationLifecycle', () => ({
 }));
 
 import {
+    buildActiveSessionForest,
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
     classifySessionStatus,
@@ -67,6 +68,7 @@ import {
     computeFeatureLiveCounts,
     groupActiveWorkspaceProjects,
     resolveActiveWorkspaceFeatures,
+    resolveSessionGoalScope,
     workspaceChatScopes,
     resolveCenterSplitLayout,
     sessionMatchesStatusFilter,
@@ -400,5 +402,439 @@ describe('projectTreeWorkspaceModel', () => {
         expect(stripLeadingTaskCode('01 · 代领月度抵用金与素材采集', '01')).toBe('代领月度抵用金与素材采集');
         expect(stripLeadingTaskCode('TASK 02 - 部署限流API网关', '02')).toBe('部署限流API网关');
         expect(stripLeadingTaskCode('终验任务 A：交付与原件确认', '01')).toBe('终验任务 A：交付与原件确认');
+    });
+
+    it('builds active parent-child session forest across delegated, linked, sideChat, and goalBoard children while excluding ordinary forks and cycles', () => {
+        const now = Date.now();
+        const projects: GoalProject[] = [
+            {
+                ...makeProject('kling45', [
+                    { path: '/projects/kling45/features/deconstruct', title: '视频拆解' },
+                ]),
+                title: '可灵 4.5',
+            },
+            {
+                ...makeProject('happy'),
+                title: 'Happy / Paws',
+                engineeringPath: '/repos/happy',
+            },
+            {
+                ...makeProject('shared-a'),
+                title: '共享仓 A',
+                engineeringPath: '/repos/shared',
+            },
+            {
+                ...makeProject('shared-b'),
+                title: '共享仓 B',
+                engineeringPath: '/repos/shared',
+            },
+        ];
+
+        const liveSessions: Record<string, any> = {
+            // Idle parent that owns a running delegated child + a completed linked child -> MUST appear as active root!
+            'parent-idle': {
+                id: 'parent-idle',
+                active: false,
+                thinking: false,
+                updatedAt: now - 10_000,
+                seq: 4,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/kling45/features/deconstruct',
+                    flavor: 'antigravity',
+                    summary: { text: '可灵样板审片主控' },
+                    goalBoard: { featurePath: '/projects/kling45/features/deconstruct' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-1',
+                                parentSessionId: 'parent-idle',
+                                childSessionId: 'child-delegated',
+                                title: 'Playwright 审片截图',
+                                status: 'running',
+                                agent: 'codex',
+                                roleName: 'Reviewer',
+                                updatedAt: now - 1000,
+                            },
+                            {
+                                id: 'dt-unhydrated',
+                                parentSessionId: 'parent-idle',
+                                title: '待回复子任务',
+                                status: 'waiting-for-input',
+                                agent: 'claude',
+                                updatedAt: now - 500,
+                            },
+                        ],
+                    },
+                },
+            },
+            'child-delegated': {
+                id: 'child-delegated',
+                active: true,
+                thinking: true,
+                updatedAt: now - 1000,
+                seq: 3,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/kling45-worktree',
+                    flavor: 'codex',
+                    parentSessionId: 'parent-idle',
+                    linkedChildSession: true,
+                    summary: { text: 'Playwright 审片截图' },
+                },
+            },
+            'child-linked': {
+                id: 'child-linked',
+                active: true,
+                thinking: false,
+                updatedAt: now - 4000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/kling45-worktree',
+                    flavor: 'antigravity',
+                    parentSessionId: 'parent-idle',
+                    linkedChildSession: true,
+                    summary: { text: '独立子会话已完成' },
+                },
+            },
+            'child-side': {
+                id: 'child-side',
+                active: true,
+                thinking: true,
+                updatedAt: now - 2000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/projects/kling45/features/deconstruct',
+                    flavor: 'claude',
+                    sideChat: { version: 1, parentSessionId: 'parent-idle' },
+                    summary: { text: '侧边追问' },
+                },
+            },
+            // Ordinary user fork (parentSessionId WITHOUT linkedChildSession: true) -> must NOT attach under parent-idle!
+            'ordinary-fork': {
+                id: 'ordinary-fork',
+                active: true,
+                thinking: true,
+                updatedAt: now - 3000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/happy/packages/happy-app',
+                    flavor: 'codex',
+                    parentSessionId: 'parent-idle',
+                    summary: { text: 'Happy 仓普通 Fork 会话' },
+                },
+            },
+            // Independent session on ambiguous shared repo -> remains independent (no false project tag)
+            'indie-shared': {
+                id: 'indie-shared',
+                active: true,
+                thinking: true,
+                updatedAt: now - 6000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/repos/shared/sub',
+                    flavor: 'antigravity',
+                    summary: { text: '共享仓独立会话' },
+                },
+            },
+            // Orphan running child whose parent is missing/archived -> must be promoted to top-level so it is never hidden
+            'orphan-child': {
+                id: 'orphan-child',
+                active: true,
+                thinking: true,
+                updatedAt: now - 7000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/other',
+                    flavor: 'codex',
+                    parentSessionId: 'archived-parent',
+                    linkedChildSession: true,
+                    summary: { text: '孤儿运行子会话' },
+                },
+            },
+            // Cycle guard: mutual parent pointers must never loop infinitely
+            'cyc-a': {
+                id: 'cyc-a',
+                active: true,
+                thinking: false,
+                updatedAt: now - 20_000,
+                seq: 1,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/cyc',
+                    parentSessionId: 'cyc-b',
+                    linkedChildSession: true,
+                    summary: { text: 'Cycle A' },
+                },
+            },
+            'cyc-b': {
+                id: 'cyc-b',
+                active: true,
+                thinking: false,
+                updatedAt: now - 20_000,
+                seq: 1,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/cyc',
+                    parentSessionId: 'cyc-a',
+                    linkedChildSession: true,
+                    summary: { text: 'Cycle B' },
+                },
+            },
+        };
+
+        const full = buildActiveSessionForest({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects,
+            includeIndependent: true,
+        });
+
+        // Order: attention first ('parent-idle' has waiting-for-input child), then running roots by recency.
+        expect(full.items.map(i => i.sessionId)).toEqual(['parent-idle', 'ordinary-fork', 'indie-shared', 'orphan-child']);
+        expect(full.counts).toEqual({
+            total: 4,
+            running: 4,
+            attention: 1,
+            unread: 0,
+            independentHidden: 0,
+        });
+
+        // parent-idle has deduplicated children (child-delegated not double-counted by linkedChildSession)
+        const parentRow = full.items[0];
+        expect(parentRow.projectTitle).toBe('可灵 4.5');
+        expect(parentRow.directGoalScope).toEqual({
+            projectPath: '/projects/kling45',
+            featurePath: '/projects/kling45/features/deconstruct',
+            taskId: undefined,
+        });
+        expect(parentRow.children.map(c => c.id)).toEqual([
+            'delegated:dt-unhydrated',
+            'session:child-delegated',
+            'session:child-side',
+            'session:child-linked',
+        ]);
+        expect(parentRow.attentionChildCount).toBe(1);
+        expect(parentRow.runningChildCount).toBe(2);
+
+        // ordinary-fork uniquely matched Happy / Paws via engineeringPath without claiming directGoalScope
+        const forkRow = full.items[1];
+        expect(forkRow.projectTitle).toBe('Happy / Paws');
+        expect(forkRow.isIndependent).toBe(false);
+        expect(forkRow.directGoalScope).toBeUndefined();
+
+        // indie-shared stays independent because /repos/shared belongs to 2 projects (ambiguous)
+        expect(full.items[2].projectTitle).toBeNull();
+        expect(full.items[2].isIndependent).toBe(true);
+
+        // Goal-only toggle hides independent sessions and reports independentHidden
+        const goalOnly = buildActiveSessionForest({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects,
+            includeIndependent: false,
+        });
+        expect(goalOnly.items.map(i => i.sessionId)).toEqual(['parent-idle', 'ordinary-fork']);
+        expect(goalOnly.counts.independentHidden).toBe(2);
+
+        // Search matches child title/roleName and attention filter keeps only attention items while preserving counts
+        const filtered = buildActiveSessionForest({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects,
+            includeIndependent: true,
+            filter: 'attention',
+            query: 'Reviewer',
+        });
+        expect(filtered.items.map(i => i.sessionId)).toEqual(['parent-idle']);
+        expect(filtered.counts.total).toBe(4);
+        expect(filtered.counts.attention).toBe(1);
+    });
+
+    it('resolves task subdir sessions against loaded boards for exact taskCode and directGoalScope', () => {
+        const project: GoalProject = {
+            ...makeProject('kling45', [
+                { path: '/projects/kling45/features/repo', title: 'Repo' },
+            ]),
+            title: '可灵 4.5',
+        };
+        const task03 = makeTask('GFT-abcd1234', {
+            code: 'TASK 03',
+            title: '实现检索 CLI',
+            indexPath: '/projects/kling45/features/repo/tasks/03-cli/index.md',
+        });
+        const session: any = {
+            id: 's-task-03',
+            updatedAt: 1000,
+            metadata: {
+                machineId: 'm1',
+                path: '/projects/kling45/features/repo/tasks/03-cli',
+                summary: { text: 'CLI 讨论' },
+            },
+        };
+        const resolved = resolveSessionGoalScope(session, [project], {
+            '/projects/kling45/features/repo': { snapshot: { tasks: [task03] } },
+        });
+        expect(resolved).toEqual({
+            projectTitle: '可灵 4.5',
+            taskCode: '03',
+            isIndependent: false,
+            directGoalScope: {
+                projectPath: '/projects/kling45',
+                featurePath: '/projects/kling45/features/repo',
+                taskId: 'GFT-abcd1234',
+            },
+        });
+
+        // Subdirectory inside task folder keeps projectTitle/taskCode for display but omits directGoalScope (projectSessionMatchesTask requires exact directory)
+        const subdirResolved = resolveSessionGoalScope(
+            { ...session, metadata: { ...session.metadata, path: '/projects/kling45/features/repo/tasks/03-cli/src' } },
+            [project],
+            { '/projects/kling45/features/repo': { snapshot: { tasks: [task03] } } },
+        );
+        expect(subdirResolved).toEqual({
+            projectTitle: '可灵 4.5',
+            taskCode: '03',
+            isIndependent: false,
+            directGoalScope: undefined,
+        });
+
+        // Absent from availableScopePaths (e.g. library-deleted project) omits directGoalScope
+        const unavailable = resolveSessionGoalScope(
+            session,
+            [project],
+            { '/projects/kling45/features/repo': { snapshot: { tasks: [task03] } } },
+            undefined,
+            new Set(['/projects/other']),
+        );
+        expect(unavailable.directGoalScope).toBeUndefined();
+    });
+
+    it('preserves delegated starting/running on idle liveChild, links via executionSessionId, excludes promoted/preparing sideChats, and keeps depth-4 active descendants', () => {
+        const now = Date.now();
+        const liveSessions: Record<string, any> = {
+            'parent-logical': {
+                id: 'parent-logical',
+                executionSessionId: 'parent-exec',
+                active: false,
+                thinking: false,
+                updatedAt: now - 5000,
+                seq: 3,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/work',
+                    summary: { text: '逻辑父会话' },
+                    delegationV2: {
+                        tasks: [
+                            {
+                                id: 'dt-starting',
+                                parentSessionId: 'parent-exec',
+                                childSessionId: 'child-idle-live',
+                                title: '刚拉起的委派任务',
+                                status: 'starting',
+                                agent: 'codex',
+                                updatedAt: now - 1000,
+                            },
+                        ],
+                    },
+                },
+            },
+            'child-idle-live': {
+                id: 'child-idle-live',
+                active: false,
+                thinking: false,
+                updatedAt: now - 1000,
+                seq: 1,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/work',
+                    parentSessionId: 'parent-exec',
+                    linkedChildSession: true,
+                    summary: { text: '刚拉起的委派任务' },
+                },
+            },
+            'child-via-exec': {
+                id: 'child-via-exec',
+                active: true,
+                thinking: false,
+                updatedAt: now - 2000,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/work',
+                    parentSessionId: 'parent-exec',
+                    linkedChildSession: true,
+                    summary: { text: '按 executionSessionId 关联的子会话' },
+                },
+            },
+            'side-promoted': {
+                id: 'side-promoted',
+                active: true,
+                thinking: true,
+                updatedAt: now - 500,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/work',
+                    sideChat: { version: 1, parentSessionId: 'parent-logical', promotedAt: now - 100 },
+                    summary: { text: '已提升为独立的侧边会话' },
+                },
+            },
+            'side-preparing': {
+                id: 'side-preparing',
+                active: true,
+                thinking: true,
+                updatedAt: now - 400,
+                seq: 1,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/tmp/work',
+                    sideChat: { version: 1, parentSessionId: 'parent-logical', preparing: true },
+                    summary: { text: '准备中的侧边会话' },
+                },
+            },
+            // Depth-4 chain: d0 -> d1 -> d2 -> d3 -> d4 (running)
+            d0: { id: 'd0', active: false, thinking: false, updatedAt: now - 9000, seq: 1, metadata: { machineId: 'm1', path: '/tmp/d', summary: { text: 'D0' } } },
+            d1: { id: 'd1', active: false, thinking: false, updatedAt: now - 8000, seq: 1, metadata: { machineId: 'm1', path: '/tmp/d', parentSessionId: 'd0', linkedChildSession: true, summary: { text: 'D1' } } },
+            d2: { id: 'd2', active: false, thinking: false, updatedAt: now - 7000, seq: 1, metadata: { machineId: 'm1', path: '/tmp/d', parentSessionId: 'd1', linkedChildSession: true, summary: { text: 'D2' } } },
+            d3: { id: 'd3', active: false, thinking: false, updatedAt: now - 6000, seq: 1, metadata: { machineId: 'm1', path: '/tmp/d', parentSessionId: 'd2', linkedChildSession: true, summary: { text: 'D3' } } },
+            d4: { id: 'd4', active: true, thinking: true, updatedAt: now - 100, seq: 2, metadata: { machineId: 'm1', path: '/tmp/d', parentSessionId: 'd3', linkedChildSession: true, summary: { text: 'D4 活跃叶节点' } } },
+        };
+
+        const forest = buildActiveSessionForest({
+            liveSessions,
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects: [],
+            includeIndependent: true,
+        });
+
+        const parent = forest.items.find(i => i.sessionId === 'parent-logical');
+        expect(parent).toBeDefined();
+        expect(parent?.runningChildCount).toBe(1);
+        expect(parent?.children.map(c => [c.sessionId, c.status])).toEqual([
+            ['child-idle-live', 'running'],
+            ['child-via-exec', 'completed'],
+        ]);
+        // Promoted and preparing sideChats are NOT nested as children of parent-logical
+        expect(parent?.children.some(c => c.sessionId === 'side-promoted' || c.sessionId === 'side-preparing')).toBe(false);
+        expect(forest.items.some(i => i.sessionId === 'side-promoted')).toBe(true);
+
+        // Depth-4 active descendant keeps d0 active and surfaces d4
+        const d0 = forest.items.find(i => i.sessionId === 'd0');
+        expect(d0).toBeDefined();
+        expect(d0?.children.some(c => c.sessionId === 'd4' && c.status === 'running')).toBe(true);
     });
 });

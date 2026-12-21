@@ -5,7 +5,9 @@ import type { Session } from '@/sync/storageTypes';
 import { mergeProjectTaskHistory } from '@/sync/mergeProjectTaskHistory';
 import { isProjectConversationArchived } from '@/sync/projectConversationLifecycle';
 import { isProjectSessionDeleted } from '@/sync/projectWorkspaceCache';
+import { isRetiredSession } from '@/sync/retiredSessions';
 import { buildSessionActivity } from '@/components/sessionActivity/sessionActivity';
+import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { getSessionName, resolveSessionState } from '@/utils/sessionUtils';
 import { getCurrentLanguage } from '@/text';
 
@@ -15,6 +17,52 @@ export type RightInspectorTab = 'task' | 'steward' | 'files';
 export type FileTreeScope = 'task' | 'project';
 export type SplitPreference = 'split' | 'tabs';
 export type WorkspaceLibraryTab = 'all' | 'hidden' | 'archived' | 'trash';
+
+export type SessionGoalScopeRef = {
+    projectPath: string;
+    featurePath?: string;
+    taskId?: string;
+};
+
+export type ActiveChildSessionRow = {
+    id: string;
+    sessionId?: string;
+    title: string;
+    status: TreeSessionStatus;
+    agent?: string;
+    roleName?: string;
+    updatedAt: number;
+    kind: 'delegated' | 'linked' | 'sideChat' | 'goalChild';
+    directGoalScope?: SessionGoalScopeRef;
+};
+
+export type ActiveParentSessionRow = {
+    sessionId: string;
+    displayTitle: string;
+    status: TreeSessionStatus;
+    agent?: string;
+    updatedAt: number;
+    latestActivityAt: number;
+    projectTitle: string | null;
+    taskCode?: string;
+    isIndependent: boolean;
+    directGoalScope?: SessionGoalScopeRef;
+    children: ActiveChildSessionRow[];
+    runningChildCount: number;
+    attentionChildCount: number;
+};
+
+export type ActiveSessionForestResult = {
+    items: ActiveParentSessionRow[];
+    counts: {
+        total: number;
+        running: number;
+        attention: number;
+        unread: number;
+        independentHidden: number;
+    };
+    childrenByParent: Record<string, ActiveChildSessionRow[]>;
+};
 
 export type WorkspaceProjectGroup = {
     projectPath: string;
@@ -230,6 +278,23 @@ export function treeWorkspaceCopy() {
             taskStatusReview: '待审核',
             taskStatusDone: '已完成',
             taskStatusBlocked: '已阻塞',
+            workspaceBrand: '工作台',
+            activeCountSuffix: (n: number) => `${n} 活跃`,
+            activeSessionsTitle: '活跃与父子会话',
+            activeProjectsTitle: '活跃项目',
+            includeIndependent: '含独立会话',
+            goalOnly: '仅 Goal 项目',
+            independentSession: '独立会话',
+            childSessionsCount: (n: number) => `${n} 子会话`,
+            workspaceSettings: '工作区环境',
+            defaultEngineSection: '默认引擎',
+            defaultEngineLabel: (agent: string) => `默认引擎：${agent}`,
+            refreshWorkspace: '刷新工作区',
+            switchMachine: '切换执行机',
+            machineOfflineSuffix: '离线',
+            emptyActiveSessions: '暂无执行中或待处理会话',
+            retrospective: '复盘整理',
+            projectCanvas: '项目画布',
         };
     }
     return {
@@ -379,6 +444,23 @@ export function treeWorkspaceCopy() {
         taskStatusReview: 'In review',
         taskStatusDone: 'Done',
         taskStatusBlocked: 'Blocked',
+        workspaceBrand: 'Workspace',
+        activeCountSuffix: (n: number) => `${n} active`,
+        activeSessionsTitle: 'Active & Child Sessions',
+        activeProjectsTitle: 'Active Projects',
+        includeIndependent: 'All sessions',
+        goalOnly: 'Goal only',
+        independentSession: 'Independent',
+        childSessionsCount: (n: number) => `${n} child${n === 1 ? '' : 'ren'}`,
+        workspaceSettings: 'Workspace settings',
+        defaultEngineSection: 'Default engine',
+        defaultEngineLabel: (agent: string) => `Default engine: ${agent}`,
+        refreshWorkspace: 'Refresh workspace',
+        switchMachine: 'Switch machine',
+        machineOfflineSuffix: 'offline',
+        emptyActiveSessions: 'No running or pending sessions',
+        retrospective: 'Retrospective',
+        projectCanvas: 'Canvas',
     };
 }
 
@@ -814,5 +896,484 @@ export function resolveCenterSplitLayout(input: {
         showLeftTree: input.leftSidebarOpen,
         showRightPanel: input.rightPanelOpen,
         autoFoldLeft: false,
+    };
+}
+
+export function isLiveActiveStatus(status: TreeSessionStatus): boolean {
+    return status === 'running' || status === 'attention' || status === 'failed' || status === 'unread';
+}
+
+export function compactAgentBadge(flavor?: string | null): string | undefined {
+    if (!flavor) return undefined;
+    const lower = flavor.toLowerCase();
+    if (lower === 'antigravity') return 'AGY';
+    if (lower === 'codex' || lower === 'gpt' || lower === 'openai') return 'Codex';
+    if (lower === 'claude') return 'Claude';
+    return flavor;
+}
+
+function mapDelegatedTaskStatus(raw?: string): TreeSessionStatus {
+    if (raw === 'running' || raw === 'starting') return 'running';
+    if (raw === 'waiting-for-input' || raw === 'needs-input') return 'attention';
+    if (raw === 'failed' || raw === 'error') return 'failed';
+    if (raw === 'completed' || raw === 'succeeded') return 'completed';
+    if (raw === 'cancelled' || raw === 'canceled') return 'history';
+    return 'idle';
+}
+
+function statusSortRank(status: TreeSessionStatus): number {
+    if (status === 'attention') return 0;
+    if (status === 'failed') return 1;
+    if (status === 'running') return 2;
+    if (status === 'unread') return 3;
+    if (status === 'completed') return 4;
+    if (status === 'idle') return 5;
+    return 6;
+}
+
+function isEligibleLiveSession(session: Session, machineId: string): boolean {
+    if (!session || !session.metadata) return false;
+    if (session.metadata.machineId !== machineId) return false;
+    if (isProjectSessionDeleted(session.id)) return false;
+    if (isRetiredSession(session) || isArchivedLifecycleState(session.metadata.lifecycleState)) return false;
+    if (isProjectConversationArchived({ updatedAt: session.updatedAt }, session)) return false;
+    return true;
+}
+
+type ResolvedGoalMatch = {
+    projectTitle: string | null;
+    taskCode?: string;
+    isIndependent: boolean;
+    directGoalScope?: SessionGoalScopeRef;
+};
+
+export function resolveSessionGoalScope(
+    session: Session,
+    projects: GoalProject[],
+    boards?: Record<string, { snapshot: { tasks: GoalTask[] } }>,
+    uniqueEngineeringProjects?: Map<string, GoalProject>,
+    availableScopePaths?: ReadonlySet<string>,
+): ResolvedGoalMatch {
+    const meta = session.metadata;
+    if (!meta || meta.goalAssociationSuppressed) {
+        return { projectTitle: null, isIndependent: true };
+    }
+
+    const scopeAvailable = (projectPath: string, featurePath?: string): boolean => {
+        if (!availableScopePaths) return true;
+        const target = normalizeArchivePath(featurePath ?? projectPath);
+        return availableScopePaths.has(target) || availableScopePaths.has(normalizeArchivePath(projectPath));
+    };
+
+    const resolveTaskBinding = (featurePath: string, taskId?: string): { taskCode?: string; taskNavigable: boolean } => {
+        if (!taskId) return { taskNavigable: true };
+        const board = boards?.[featurePath];
+        if (!board) return { taskNavigable: true };
+        const matched = board.snapshot.tasks.find(t => t.id === taskId);
+        if (!matched) return { taskNavigable: false };
+        const code = (matched.code || '').replace(/^TASK\s*/i, '').trim();
+        return { taskCode: code || undefined, taskNavigable: true };
+    };
+
+    const matchByFeatureOrProject = (targetPath: string, taskId?: string): ResolvedGoalMatch | null => {
+        const normTarget = normalizeArchivePath(targetPath);
+        for (const project of projects) {
+            const normProj = normalizeArchivePath(project.projectPath);
+            if (project.direct && normalizeArchivePath(project.direct.featurePath) === normTarget) {
+                const { taskCode, taskNavigable } = resolveTaskBinding(project.direct.featurePath, taskId);
+                return {
+                    projectTitle: project.title,
+                    taskCode,
+                    isIndependent: false,
+                    directGoalScope: taskNavigable && scopeAvailable(project.projectPath, project.direct.featurePath)
+                        ? {
+                            projectPath: project.projectPath,
+                            featurePath: project.direct.featurePath,
+                            taskId,
+                        }
+                        : undefined,
+                };
+            }
+            for (const feature of project.features) {
+                if (normalizeArchivePath(feature.featurePath) === normTarget) {
+                    const { taskCode, taskNavigable } = resolveTaskBinding(feature.featurePath, taskId);
+                    return {
+                        projectTitle: project.title,
+                        taskCode,
+                        isIndependent: false,
+                        directGoalScope: taskNavigable && scopeAvailable(project.projectPath, feature.featurePath)
+                            ? {
+                                projectPath: project.projectPath,
+                                featurePath: feature.featurePath,
+                                taskId,
+                            }
+                            : undefined,
+                    };
+                }
+            }
+            if (normProj === normTarget) {
+                const hasAnyScope = Boolean(project.direct || project.features.length > 0);
+                const targetFeature = project.direct ? project.direct.featurePath : undefined;
+                const { taskCode, taskNavigable } = resolveTaskBinding(project.projectPath, taskId);
+                return {
+                    projectTitle: project.title,
+                    taskCode,
+                    isIndependent: false,
+                    directGoalScope: hasAnyScope && taskNavigable && scopeAvailable(project.projectPath, targetFeature) && (!taskId || !!project.direct)
+                        ? {
+                            projectPath: project.projectPath,
+                            featurePath: targetFeature,
+                            taskId,
+                        }
+                        : undefined,
+                };
+            }
+        }
+        return null;
+    };
+
+    if (meta.goalBoard?.featurePath) {
+        const matched = matchByFeatureOrProject(meta.goalBoard.featurePath, meta.goalBoard.taskId);
+        if (matched) return matched;
+        const fallbackTitle = normalizeArchivePath(meta.goalBoard.featurePath).split('/').filter(Boolean).pop() ?? null;
+        return { projectTitle: fallbackTitle, isIndependent: false };
+    }
+
+    const normPath = normalizeArchivePath(meta.path || '');
+    if (normPath) {
+        const exact = matchByFeatureOrProject(normPath);
+        if (exact) return exact;
+
+        // Check if session path lives inside a known project/feature task directory.
+        let bestProject: GoalProject | undefined;
+        let bestLen = -1;
+        for (const project of projects) {
+            const normProj = normalizeArchivePath(project.projectPath);
+            if (normProj && normPath.startsWith(`${normProj}/`) && normProj.length > bestLen) {
+                bestProject = project;
+                bestLen = normProj.length;
+            }
+        }
+        if (bestProject) {
+            const candidateFeatures = [
+                ...(bestProject.direct ? [bestProject.direct.featurePath] : []),
+                ...bestProject.features.map(f => f.featurePath),
+            ];
+            for (const fp of candidateFeatures) {
+                const board = boards?.[fp];
+                if (!board) continue;
+                for (const task of board.snapshot.tasks) {
+                    const normTaskDir = normalizeArchivePath(taskDirectoryPath(task));
+                    if (normTaskDir && (normPath === normTaskDir || normPath.startsWith(`${normTaskDir}/`))) {
+                        const code = (task.code || '').replace(/^TASK\s*/i, '').trim() || undefined;
+                        // projectSessionMatchesTask requires exact directory match when metadata.goalBoard is absent.
+                        const exactTaskDir = normPath === normTaskDir && scopeAvailable(bestProject.projectPath, fp);
+                        return {
+                            projectTitle: bestProject.title,
+                            taskCode: code,
+                            isIndependent: false,
+                            directGoalScope: exactTaskDir
+                                ? {
+                                    projectPath: bestProject.projectPath,
+                                    featurePath: fp,
+                                    taskId: task.id,
+                                }
+                                : undefined,
+                        };
+                    }
+                }
+            }
+            return { projectTitle: bestProject.title, isIndependent: false };
+        }
+
+        // Fall back to unique engineeringPath ownership (code repo bound to exactly one Goal project).
+        const engMap = uniqueEngineeringProjects ?? buildUniqueEngineeringMap(projects);
+        let bestEngProject: GoalProject | undefined;
+        let bestEngLen = -1;
+        for (const [engPath, project] of engMap.entries()) {
+            if ((normPath === engPath || normPath.startsWith(`${engPath}/`)) && engPath.length > bestEngLen) {
+                bestEngProject = project;
+                bestEngLen = engPath.length;
+            }
+        }
+        if (bestEngProject) {
+            return { projectTitle: bestEngProject.title, isIndependent: false };
+        }
+    }
+
+    return { projectTitle: null, isIndependent: true };
+}
+
+function buildUniqueEngineeringMap(projects: GoalProject[]): Map<string, GoalProject> {
+    const grouped = new Map<string, GoalProject[]>();
+    for (const project of projects) {
+        const raw = project.engineeringPath?.trim();
+        if (!raw) continue;
+        const norm = normalizeArchivePath(raw);
+        if (!norm) continue;
+        const list = grouped.get(norm) ?? [];
+        list.push(project);
+        grouped.set(norm, list);
+    }
+    const unique = new Map<string, GoalProject>();
+    for (const [norm, list] of grouped.entries()) {
+        if (list.length === 1) unique.set(norm, list[0]);
+    }
+    return unique;
+}
+
+export function buildActiveSessionForest(input: {
+    liveSessions: Record<string, Session>;
+    unread: ReadonlySet<string>;
+    connected: boolean;
+    machineId: string;
+    projects: GoalProject[];
+    boards?: Record<string, { snapshot: { tasks: GoalTask[] } }>;
+    availableScopePaths?: ReadonlySet<string>;
+    includeIndependent?: boolean;
+    filter?: WorkspaceStatusFilter;
+    query?: string;
+}): ActiveSessionForestResult {
+    const {
+        liveSessions,
+        unread,
+        connected,
+        machineId,
+        projects,
+        boards,
+        availableScopePaths,
+        includeIndependent = true,
+        filter = 'all',
+        query = '',
+    } = input;
+
+    const eligibleById = new Map<string, Session>();
+    const parentLookupByOwnerId = new Map<string, string>();
+    for (const session of Object.values(liveSessions)) {
+        if (isEligibleLiveSession(session, machineId)) {
+            eligibleById.set(session.id, session);
+            parentLookupByOwnerId.set(session.id, session.id);
+            const execId = (session as Session & { executionSessionId?: string }).executionSessionId;
+            if (execId) parentLookupByOwnerId.set(execId, session.id);
+        }
+    }
+
+    const uniqueEngMap = buildUniqueEngineeringMap(projects);
+    const statusById = new Map<string, TreeSessionStatus>();
+    for (const id of eligibleById.keys()) {
+        statusById.set(id, classifySessionStatus(id, liveSessions, unread, connected));
+    }
+
+    const directChildrenMap = new Map<string, ActiveChildSessionRow[]>();
+    const ownedChildSessionIds = new Set<string>();
+    const childParentMap = new Map<string, string>();
+
+    const wouldCreateCycle = (parentId: string, childId: string): boolean => {
+        if (parentId === childId) return true;
+        let cur: string | undefined = parentId;
+        const seen = new Set<string>([childId]);
+        while (cur) {
+            if (seen.has(cur)) return true;
+            seen.add(cur);
+            cur = childParentMap.get(cur);
+        }
+        return false;
+    };
+
+    const addChild = (parentId: string, child: ActiveChildSessionRow) => {
+        if (child.sessionId) {
+            if (wouldCreateCycle(parentId, child.sessionId)) return;
+            if (ownedChildSessionIds.has(child.sessionId)) return;
+            ownedChildSessionIds.add(child.sessionId);
+            childParentMap.set(child.sessionId, parentId);
+        }
+        const list = directChildrenMap.get(parentId) ?? [];
+        list.push(child);
+        directChildrenMap.set(parentId, list);
+    };
+
+    // 1) Delegated tasks declared on parent sessions (delegationV2.tasks / delegatedTasks).
+    for (const parent of eligibleById.values()) {
+        const ownerId = (parent as Session & { executionSessionId?: string }).executionSessionId ?? parent.id;
+        const rawTasks = parent.metadata?.delegationV2?.tasks ?? parent.metadata?.delegatedTasks ?? [];
+        const seenTaskIds = new Set<string>();
+        for (const item of rawTasks) {
+            if (!item || (item.parentSessionId && item.parentSessionId !== ownerId && item.parentSessionId !== parent.id)) {
+                continue;
+            }
+            if (seenTaskIds.has(item.id)) continue;
+            seenTaskIds.add(item.id);
+            const childId = item.childSessionId;
+            if (childId && isProjectSessionDeleted(childId)) continue;
+            const liveChild = childId ? liveSessions[childId] : undefined;
+            if (liveChild && (isRetiredSession(liveChild) || isArchivedLifecycleState(liveChild.metadata?.lifecycleState) || isProjectConversationArchived({ updatedAt: liveChild.updatedAt }, liveChild))) {
+                continue;
+            }
+            let status = mapDelegatedTaskStatus(item.status);
+            if (childId && eligibleById.has(childId)) {
+                const liveStatus = statusById.get(childId) ?? 'idle';
+                // Preserve delegated starting/running/waiting-for-input when a fresh or between-turn child session classifies as idle.
+                if (liveStatus !== 'idle' || (status !== 'attention' && status !== 'running')) {
+                    status = liveStatus;
+                }
+            }
+            const resolvedScope = liveChild
+                ? resolveSessionGoalScope(liveChild, projects, boards, uniqueEngMap, availableScopePaths)
+                : undefined;
+            addChild(parent.id, {
+                id: childId ? `session:${childId}` : `delegated:${item.id}`,
+                sessionId: childId,
+                title: item.title || (liveChild ? getSessionName(liveChild) : item.id),
+                status,
+                agent: compactAgentBadge(item.agent ?? liveChild?.metadata?.flavor),
+                roleName: item.roleName,
+                updatedAt: Math.max(item.updatedAt ?? item.startedAt ?? 0, liveChild?.updatedAt ?? 0),
+                kind: 'delegated',
+                directGoalScope: resolvedScope?.directGoalScope,
+            });
+        }
+    }
+
+    // 2) Live child sessions linked via linkedChildSession, unpromoted non-preparing sideChat, or goalBoard.parentSessionId.
+    for (const candidate of eligibleById.values()) {
+        if (ownedChildSessionIds.has(candidate.id)) continue;
+        const meta = candidate.metadata;
+        if (!meta) continue;
+
+        let parentId: string | undefined;
+        let kind: ActiveChildSessionRow['kind'] | undefined;
+        if (meta.parentSessionId && meta.linkedChildSession === true) {
+            parentId = parentLookupByOwnerId.get(meta.parentSessionId);
+            if (parentId) kind = 'linked';
+        } else if (meta.sideChat?.parentSessionId && !meta.sideChat.promotedAt && !meta.sideChat.preparing) {
+            parentId = parentLookupByOwnerId.get(meta.sideChat.parentSessionId);
+            if (parentId) kind = 'sideChat';
+        } else if (meta.goalBoard?.parentSessionId) {
+            parentId = parentLookupByOwnerId.get(meta.goalBoard.parentSessionId);
+            if (parentId) kind = 'goalChild';
+        }
+        if (!parentId || !kind) continue;
+
+        const resolvedScope = resolveSessionGoalScope(candidate, projects, boards, uniqueEngMap, availableScopePaths);
+        addChild(parentId, {
+            id: `session:${candidate.id}`,
+            sessionId: candidate.id,
+            title: getSessionName(candidate),
+            status: statusById.get(candidate.id) ?? 'idle',
+            agent: compactAgentBadge(meta.flavor),
+            updatedAt: candidate.updatedAt,
+            kind,
+            directGoalScope: resolvedScope.directGoalScope,
+        });
+    }
+
+    const collectChildrenFlat = (rootId: string): ActiveChildSessionRow[] => {
+        const collected: ActiveChildSessionRow[] = [];
+        const visited = new Set<string>([rootId]);
+        const queue: string[] = [rootId];
+        while (queue.length > 0) {
+            const currentId = queue.shift()!;
+            const kids = directChildrenMap.get(currentId) ?? [];
+            for (const kid of kids) {
+                collected.push(kid);
+                if (kid.sessionId && !visited.has(kid.sessionId)) {
+                    visited.add(kid.sessionId);
+                    queue.push(kid.sessionId);
+                }
+            }
+        }
+        return collected.sort(
+            (a, b) => statusSortRank(a.status) - statusSortRank(b.status) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id),
+        );
+    };
+
+    const childrenByParent: Record<string, ActiveChildSessionRow[]> = {};
+    for (const parentId of directChildrenMap.keys()) {
+        const list = collectChildrenFlat(parentId);
+        if (list.length > 0) childrenByParent[parentId] = list;
+    }
+
+    const allActiveRoots: ActiveParentSessionRow[] = [];
+    for (const session of eligibleById.values()) {
+        if (ownedChildSessionIds.has(session.id)) continue;
+        const selfStatus = statusById.get(session.id) ?? 'idle';
+        const children = childrenByParent[session.id] ?? [];
+        const hasActiveChild = children.some(c => isLiveActiveStatus(c.status));
+        if (!isLiveActiveStatus(selfStatus) && !hasActiveChild) continue;
+
+        const resolved = resolveSessionGoalScope(session, projects, boards, uniqueEngMap, availableScopePaths);
+        let runningChildCount = 0;
+        let attentionChildCount = 0;
+        let latestActivityAt = session.updatedAt;
+        for (const c of children) {
+            if (c.status === 'running') runningChildCount++;
+            else if (c.status === 'attention' || c.status === 'failed') attentionChildCount++;
+            if (c.updatedAt > latestActivityAt) latestActivityAt = c.updatedAt;
+        }
+
+        allActiveRoots.push({
+            sessionId: session.id,
+            displayTitle: getSessionName(session),
+            status: selfStatus,
+            agent: compactAgentBadge(session.metadata?.flavor),
+            updatedAt: session.updatedAt,
+            latestActivityAt,
+            projectTitle: resolved.projectTitle,
+            taskCode: resolved.taskCode,
+            isIndependent: resolved.isIndependent,
+            directGoalScope: resolved.directGoalScope,
+            children,
+            runningChildCount,
+            attentionChildCount,
+        });
+    }
+
+    const effectiveRank = (row: ActiveParentSessionRow): number => {
+        let best = statusSortRank(row.status);
+        for (const c of row.children) {
+            const rank = statusSortRank(c.status);
+            if (rank < best) best = rank;
+        }
+        return best;
+    };
+
+    allActiveRoots.sort(
+        (a, b) => effectiveRank(a) - effectiveRank(b) || b.latestActivityAt - a.latestActivityAt || a.sessionId.localeCompare(b.sessionId),
+    );
+
+    const independentHidden = includeIndependent ? 0 : allActiveRoots.filter(row => row.isIndependent).length;
+    const scopedRoots = includeIndependent ? allActiveRoots : allActiveRoots.filter(row => !row.isIndependent);
+
+    let running = 0;
+    let attention = 0;
+    let unreadCount = 0;
+    for (const row of scopedRoots) {
+        if (row.status === 'running' || row.runningChildCount > 0) running++;
+        if (row.status === 'attention' || row.status === 'failed' || row.attentionChildCount > 0) attention++;
+        if (row.status === 'unread' || row.children.some(c => c.status === 'unread')) unreadCount++;
+    }
+
+    const q = query.trim().toLowerCase();
+    const items = scopedRoots.filter(row => {
+        const matchesStatus = filter === 'all'
+            || (filter === 'running' && (row.status === 'running' || row.runningChildCount > 0))
+            || (filter === 'attention' && (row.status === 'attention' || row.status === 'failed' || row.attentionChildCount > 0));
+        if (!matchesStatus) return false;
+        if (!q) return true;
+        return row.displayTitle.toLowerCase().includes(q)
+            || (row.projectTitle ?? '').toLowerCase().includes(q)
+            || row.children.some(c => c.title.toLowerCase().includes(q) || (c.roleName ?? '').toLowerCase().includes(q));
+    });
+
+    return {
+        items,
+        counts: {
+            total: scopedRoots.length,
+            running,
+            attention,
+            unread: unreadCount,
+            independentHidden,
+        },
+        childrenByParent,
     };
 }
