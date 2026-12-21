@@ -20,18 +20,24 @@ import { SidebarBotsSection } from './SidebarBotsSection';
 import { StewardBotWorkbench } from './StewardBotWorkbench';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { handoffSessionToStewardBot, matchGoalProjectForDirectory } from './stewardBotHandoff';
+import { deleteStewardBot } from './stewardBotDeletion';
 import { resetStewardBotThreadContextCacheForTest } from './useStewardBotThreadContext';
 
 const mocks = vi.hoisted(() => ({
     pathname: '/',
     windowWidth: 1280,
     push: vi.fn(),
+    replace: vi.fn(),
     navigateToSession: vi.fn(),
     machines: [] as any[],
     sessions: {} as Record<string, Session>,
     listBots: vi.fn(),
     createBot: vi.fn(),
     launchBot: vi.fn(),
+    deleteBot: vi.fn(),
+    archiveMetadata: vi.fn(),
+    killSession: vi.fn(),
+    archiveSession: vi.fn(),
     readConfig: vi.fn(),
     writeConfig: vi.fn(),
     readThreadContext: vi.fn(),
@@ -66,7 +72,7 @@ vi.mock('react-native-unistyles', async () => {
 });
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 vi.mock('expo-router', () => ({
-    useRouter: () => ({ push: mocks.push }),
+    useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
     usePathname: () => mocks.pathname,
 }));
 vi.mock('@/hooks/useNavigateToSession', () => ({
@@ -91,6 +97,10 @@ vi.mock('@/sync/ops', () => ({
     machineListStewardBots: (...args: any[]) => mocks.listBots(...args),
     machineCreateStewardBot: (...args: any[]) => mocks.createBot(...args),
     machineLaunchStewardBot: (...args: any[]) => mocks.launchBot(...args),
+    machineDeleteStewardBot: (...args: any[]) => mocks.deleteBot(...args),
+    sessionRequestArchiveMetadata: (...args: any[]) => mocks.archiveMetadata(...args),
+    sessionKill: (...args: any[]) => mocks.killSession(...args),
+    sessionArchive: (...args: any[]) => mocks.archiveSession(...args),
     machineReadStewardBotConfig: (...args: any[]) => mocks.readConfig(...args),
     machineWriteStewardBotConfig: (...args: any[]) => mocks.writeConfig(...args),
     machineReadStewardBotThreadContext: (...args: any[]) => mocks.readThreadContext(...args),
@@ -200,9 +210,14 @@ describe('Steward Bot UI & utilities (M1)', () => {
         resetStewardBotThreadContextCacheForTest();
         mocks.pathname = '/';
         mocks.push.mockReset();
+        mocks.replace.mockReset();
         mocks.navigateToSession.mockReset();
         mocks.listBots.mockReset();
         mocks.launchBot.mockReset();
+        mocks.deleteBot.mockReset();
+        mocks.archiveMetadata.mockReset().mockResolvedValue({ version: 2, metadata: {} });
+        mocks.killSession.mockReset().mockResolvedValue({ success: true });
+        mocks.archiveSession.mockReset().mockResolvedValue({ success: true });
         mocks.readConfig.mockReset();
         mocks.writeConfig.mockReset();
         mocks.readThreadContext.mockReset().mockResolvedValue({
@@ -313,6 +328,106 @@ describe('Steward Bot UI & utilities (M1)', () => {
         await act(async () => { await row.props.onPress(); });
         expect(mocks.launchBot).toHaveBeenCalledTimes(1);
         expect(mocks.navigateToSession).toHaveBeenCalledWith('sess-launched-99');
+    });
+
+    it('requires confirmation, archives the selected Bot thread, and leaves its thread route after deletion', async () => {
+        const customBot = {
+            botId: 'custom-reviewer',
+            scope: 'global' as const,
+            name: '开源雷达',
+            avatar: 'reviewer' as const,
+            templateId: 'multi-model-dev' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/custom-reviewer',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 1000,
+        };
+        const botSession = makeBotSession({
+            id: 'sess-custom-reviewer',
+            metadata: {
+                ...makeBotSession().metadata!,
+                stewardBot: {
+                    botId: customBot.botId,
+                    scope: 'global',
+                    name: customBot.name,
+                    avatar: customBot.avatar,
+                    scopePath: customBot.scopePath,
+                },
+            },
+        });
+        mocks.pathname = `/session/${botSession.id}`;
+        mocks.sessions = { [botSession.id]: botSession };
+        mocks.listBots.mockResolvedValue({ success: true, botsRoot: '/tmp/bots', bots: [customBot] });
+        mocks.deleteBot.mockResolvedValue({ success: true, deleted: true, botId: customBot.botId });
+
+        await act(async () => { tree = TestRenderer.create(<SidebarBotsSection />); });
+        const deleteButton = tree.root.findByProps({ testID: `sidebar-bot-delete-${customBot.botId}` });
+        await act(async () => { deleteButton.props.onPress({ stopPropagation: vi.fn() }); });
+        expect(tree.root.findByProps({ testID: 'steward-bot-delete-dialog' })).toBeTruthy();
+        expect(mocks.deleteBot).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'steward-bot-delete-confirm' }).props.onPress();
+        });
+        expect(mocks.archiveMetadata).toHaveBeenCalledWith(botSession);
+        expect(mocks.killSession).toHaveBeenCalledWith('child-run');
+        expect(mocks.archiveSession).toHaveBeenCalledWith('child-gate');
+        expect(mocks.killSession).toHaveBeenCalledWith(botSession.id);
+        expect(mocks.deleteBot).toHaveBeenCalledWith('machine-1', expect.objectContaining({ botId: customBot.botId }));
+        expect(mocks.replace).toHaveBeenCalledWith('/bots');
+    });
+
+    it('retries a thread already marked archiveRequested instead of skipping it', async () => {
+        const customBot = {
+            botId: 'custom-retry',
+            scope: 'global' as const,
+            name: 'Retry Bot',
+            avatar: 'reviewer' as const,
+            templateId: 'multi-model-dev' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/custom-retry',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 1000,
+        };
+        const retrySession = makeBotSession({
+            id: 'sess-custom-retry',
+            metadata: {
+                ...makeBotSession().metadata!,
+                lifecycleState: 'archiveRequested',
+                delegationV2: undefined,
+                delegatedTasks: undefined,
+                stewardBot: {
+                    botId: customBot.botId,
+                    scope: 'global',
+                    name: customBot.name,
+                    avatar: customBot.avatar,
+                    scopePath: customBot.scopePath,
+                },
+            },
+        });
+        mocks.archiveMetadata.mockResolvedValue({ version: 2, metadata: {} });
+        mocks.killSession.mockResolvedValue({ success: false, message: 'offline' });
+        mocks.archiveSession
+            .mockResolvedValueOnce({ success: false, message: 'temporary failure' })
+            .mockResolvedValue({ success: true });
+        mocks.deleteBot.mockResolvedValue({ success: true, deleted: true, botId: customBot.botId });
+
+        await expect(deleteStewardBot({
+            machine: mocks.machines[0],
+            bot: customBot,
+            sessions: { [retrySession.id]: retrySession },
+        })).rejects.toThrow('temporary failure');
+
+        await deleteStewardBot({
+            machine: mocks.machines[0],
+            bot: customBot,
+            sessions: { [retrySession.id]: retrySession },
+        });
+        expect(mocks.archiveMetadata).not.toHaveBeenCalled();
+        expect(mocks.archiveSession).toHaveBeenCalledTimes(2);
+        expect(mocks.deleteBot).toHaveBeenCalledTimes(1);
     });
 
     it('renders StewardBotWorkbench matters and saves MEMORY.md edits with optimistic expectedRevision', async () => {

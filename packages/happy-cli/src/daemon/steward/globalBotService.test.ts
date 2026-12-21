@@ -138,6 +138,42 @@ describe('globalBotService', () => {
         expect(authorized).toMatchObject({ name: '大总管', avatar: 'steward' });
     });
 
+    it('deletes custom Bots with built-in, path, and requestId protections', async () => {
+        const root = await makeTempDir();
+        const outside = await makeTempDir();
+        const service = createGlobalStewardBotService({ botsRoot: root, spawn: vi.fn() });
+
+        const created = await service.create({ requestId: 'req-create-delete', templateId: 'arch-reviewer', language: 'zh-Hans' });
+        expect(created.success).toBe(true);
+        if (!created.success) return;
+
+        const deleted = await service.delete({ requestId: 'req-delete-1', botId: created.bot.botId });
+        expect(deleted).toEqual({ success: true, deleted: true, botId: created.bot.botId });
+        expect(await service.list({ language: 'zh-Hans' })).toMatchObject({ success: true, bots: [{ botId: GLOBAL_STEWARD_BOT_ID }] });
+
+        expect(await service.delete({ requestId: 'req-delete-1', botId: created.bot.botId })).toEqual(deleted);
+        expect(await service.delete({ requestId: 'req-delete-fresh', botId: created.bot.botId })).toEqual({
+            success: true,
+            deleted: false,
+            botId: created.bot.botId,
+        });
+        const mismatch = await service.delete({ requestId: 'req-delete-1', botId: 'another-bot' });
+        expect(mismatch).toMatchObject({ success: false, code: 'INVALID' });
+
+        const builtin = await service.delete({ requestId: 'req-delete-global', botId: GLOBAL_STEWARD_BOT_ID });
+        expect(builtin).toMatchObject({ success: false, code: 'FORBIDDEN' });
+        const invalidPath = await service.delete({ requestId: 'req-delete-path', botId: '../escape' });
+        expect(invalidPath).toMatchObject({ success: false, code: 'INVALID' });
+
+        await mkdir(join(root, 'empty-uninit-bot'), { recursive: true });
+        const uninitializedDelete = await service.delete({ requestId: 'req-delete-uninitialized', botId: 'empty-uninit-bot' });
+        expect(uninitializedDelete).toMatchObject({ success: false, code: 'FORBIDDEN' });
+
+        await symlink(outside, join(root, 'evil-bot'));
+        const symlinkDelete = await service.delete({ requestId: 'req-delete-symlink', botId: 'evil-bot' });
+        expect(symlinkDelete).toMatchObject({ success: false, code: 'FORBIDDEN' });
+    });
+
     it('authorizes goal-first-ops project on launch, prefers its engineeringPath as cwd, and persists Layer 2 thread context', async () => {
         const root = await makeTempDir();
         const fallbackHome = await makeTempDir();

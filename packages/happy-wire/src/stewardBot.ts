@@ -194,6 +194,27 @@ export const StewardBotCreateResponseSchema = z.union([
 ]);
 export type StewardBotCreateResponse = z.infer<typeof StewardBotCreateResponseSchema>;
 
+export const StewardBotDeleteRequestSchema = z.object({
+    requestId: z.string().trim().min(1).max(128),
+    botId: StewardBotIdSchema,
+    language: z.string().max(32).optional(),
+});
+export type StewardBotDeleteRequest = z.infer<typeof StewardBotDeleteRequestSchema>;
+
+export const StewardBotDeleteResponseSchema = z.union([
+    z.object({
+        success: z.literal(false),
+        error: z.string().max(2048),
+        code: z.enum(['FORBIDDEN', 'INVALID', 'NOT_FOUND']).optional(),
+    }),
+    z.object({
+        success: z.literal(true),
+        deleted: z.boolean(),
+        botId: StewardBotIdSchema,
+    }),
+]);
+export type StewardBotDeleteResponse = z.infer<typeof StewardBotDeleteResponseSchema>;
+
 export const StewardBotLaunchRequestSchema = z.object({
     botId: StewardBotIdSchema,
     requestId: z.string().trim().min(1).max(128),

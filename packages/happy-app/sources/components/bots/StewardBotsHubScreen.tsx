@@ -17,12 +17,15 @@ import { useIsTablet } from '@/utils/responsive';
 import { getCurrentLanguage, t } from '@/text';
 import {
     collectBotMatters,
+    collectSessionsForBot,
     findActiveSessionForBot,
     getStewardBotDriverLabel,
     subscribeStewardBotsChanged,
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
+import { StewardBotDeleteConfirmation } from './StewardBotDeleteConfirmation';
+import { deleteStewardBot } from './stewardBotDeletion';
 
 /**
  * Native `/bots` hub screen replacing the legacy external iframe BotsScreen entry.
@@ -50,6 +53,9 @@ export function StewardBotsHubScreen() {
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [error, setError] = React.useState<string | null>(null);
     const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
+    const [deleteBot, setDeleteBot] = React.useState<StewardBotSummary | null>(null);
+    const [deleteBusy, setDeleteBusy] = React.useState(false);
+    const [deleteError, setDeleteError] = React.useState<string | null>(null);
     const aliveRef = React.useRef(true);
     const refreshSeqRef = React.useRef(0);
     const launchLockRef = React.useRef<string | null>(null);
@@ -148,6 +154,40 @@ export function StewardBotsHubScreen() {
         }
     }, [machineId, navigateToSession, sessions, supportsStewardBots]);
 
+    const openDeleteBot = React.useCallback((bot: StewardBotSummary, event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.();
+        if (bot.scope !== 'global' || bot.botId === GLOBAL_STEWARD_BOT_ID) return;
+        setDeleteError(null);
+        setDeleteBot(bot);
+    }, []);
+
+    const confirmDeleteBot = React.useCallback(async () => {
+        if (!deleteBot || !botMachine || deleteBusy) return;
+        setDeleteBusy(true);
+        setDeleteError(null);
+        try {
+            await deleteStewardBot({ machine: botMachine, bot: deleteBot, sessions });
+            if (!aliveRef.current) return;
+            setBots(prev => prev.filter(item => item.botId !== deleteBot.botId));
+            setDeleteBot(null);
+        } catch (deleteFailure) {
+            if (aliveRef.current) {
+                setDeleteError(deleteFailure instanceof Error ? deleteFailure.message : t('stewardBot.deleteBotFailed'));
+            }
+        } finally {
+            if (aliveRef.current) setDeleteBusy(false);
+        }
+    }, [botMachine, deleteBot, deleteBusy, sessions]);
+
+    const deleteThreads = React.useMemo(
+        () => deleteBot ? collectSessionsForBot(sessions, machineId, deleteBot, { includeArchiveRequested: true }) : [],
+        [deleteBot, machineId, sessions],
+    );
+    const deleteRunningCount = React.useMemo(
+        () => deleteThreads.filter(thread => thread.active || thread.thinking || collectBotMatters(thread, sessions).runningCount > 0).length,
+        [deleteThreads, sessions],
+    );
+
     return (
         <View style={styles.screen} testID="steward-bots-hub-screen">
             <View style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
@@ -239,6 +279,20 @@ export function StewardBotsHubScreen() {
                                                 <Text style={[styles.badgeText, { color: theme.colors.activityBadge.notificationText }]}>{pendingCount}</Text>
                                             </View>
                                         ) : null}
+                                        {bot.scope === 'global' && bot.botId !== GLOBAL_STEWARD_BOT_ID ? (
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                accessibilityLabel={t('stewardBot.deleteBotAction')}
+                                                onPress={(event) => openDeleteBot(bot, event as any)}
+                                                testID={`steward-hub-delete-${bot.botId}`}
+                                                style={({ pressed }) => [
+                                                    styles.deleteButton,
+                                                    pressed && { backgroundColor: theme.colors.surfacePressed },
+                                                ]}
+                                            >
+                                                <Ionicons name="trash-outline" size={17} color={theme.colors.textSecondary} />
+                                            </Pressable>
+                                        ) : null}
                                     </View>
                                     <Pressable
                                         accessibilityRole="button"
@@ -277,6 +331,20 @@ export function StewardBotsHubScreen() {
                     void handleOpenOrLaunch(existingBot);
                 }}
                 onClose={() => setTemplateModalOpen(false)}
+            />
+            <StewardBotDeleteConfirmation
+                visible={Boolean(deleteBot)}
+                bot={deleteBot}
+                threadCount={deleteThreads.length}
+                runningCount={deleteRunningCount}
+                busy={deleteBusy}
+                error={deleteError}
+                onCancel={() => {
+                    if (deleteBusy) return;
+                    setDeleteError(null);
+                    setDeleteBot(null);
+                }}
+                onConfirm={() => { void confirmDeleteBot(); }}
             />
         </View>
     );
@@ -415,6 +483,13 @@ const stylesheet = StyleSheet.create((theme) => ({
     badgeText: {
         fontSize: 11,
         ...Typography.default('semiBold'),
+    },
+    deleteButton: {
+        width: 32,
+        height: 32,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     primaryBtn: {
         alignItems: 'center',

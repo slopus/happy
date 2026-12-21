@@ -612,6 +612,29 @@ export async function machineCreateStewardBot(
     }
 }
 
+export async function machineDeleteStewardBot(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotDeleteRequest,
+): Promise<import('@slopus/happy-wire').StewardBotDeleteResponse> {
+    const { StewardBotDeleteResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotDeleteRequest>(
+            machineId,
+            'stewardBotDelete',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotDeleteResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot delete response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Failed to delete Steward Bot' };
+    }
+}
+
 export async function machineReadStewardBotConfig(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotConfigReadRequest,

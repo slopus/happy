@@ -410,6 +410,7 @@ export class ApiMachineClient {
         for (const method of [
             'stewardBotList',
             'stewardBotCreate',
+            'stewardBotDelete',
             'stewardBotConfigRead',
             'stewardBotConfigWrite',
             'stewardBotLaunch',
@@ -421,6 +422,7 @@ export class ApiMachineClient {
         if (stewardBots) {
             this.rpcHandlerManager.registerHandler('stewardBotList', (input: unknown) => stewardBots.list(input));
             this.rpcHandlerManager.registerHandler('stewardBotCreate', (input: unknown) => stewardBots.create(input));
+            this.rpcHandlerManager.registerHandler('stewardBotDelete', (input: unknown) => stewardBots.delete(input));
             this.rpcHandlerManager.registerHandler('stewardBotConfigRead', (input: unknown) => stewardBots.configRead(input));
             this.rpcHandlerManager.registerHandler('stewardBotConfigWrite', (input: unknown) => stewardBots.configWrite(input));
             this.rpcHandlerManager.registerHandler('stewardBotLaunch', (input: unknown) => stewardBots.launch(input));

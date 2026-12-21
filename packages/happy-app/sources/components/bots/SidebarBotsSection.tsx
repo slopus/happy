@@ -21,6 +21,8 @@ import {
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
+import { StewardBotDeleteConfirmation } from './StewardBotDeleteConfirmation';
+import { deleteStewardBot } from './stewardBotDeletion';
 
 export interface SidebarBotsSectionProps {
     transparentSidebar?: boolean;
@@ -56,6 +58,9 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     const [launchingBotId, setLaunchingBotId] = React.useState<string | null>(null);
     const [launchError, setLaunchError] = React.useState<string | null>(null);
     const [templateModalOpen, setTemplateModalOpen] = React.useState(false);
+    const [deleteBot, setDeleteBot] = React.useState<StewardBotSummary | null>(null);
+    const [deleteBusy, setDeleteBusy] = React.useState(false);
+    const [deleteError, setDeleteError] = React.useState<string | null>(null);
     const [botsRevision, setBotsRevision] = React.useState(0);
     const launchLockRef = React.useRef<string | null>(null);
     const aliveRef = React.useRef(true);
@@ -177,6 +182,45 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         await launchNewThread(bot);
     }, [activeSessionIdFromPath, launchNewThread, machineId, navigateToSession, sessions]);
 
+    const openDeleteBot = React.useCallback((bot: StewardBotSummary, event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.();
+        if (bot.scope !== 'global' || bot.botId === GLOBAL_STEWARD_BOT_ID) return;
+        setDeleteError(null);
+        setDeleteBot(bot);
+    }, []);
+
+    const confirmDeleteBot = React.useCallback(async () => {
+        if (!deleteBot || !botMachine || deleteBusy) return;
+        setDeleteBusy(true);
+        setDeleteError(null);
+        try {
+            const result = await deleteStewardBot({ machine: botMachine, bot: deleteBot, sessions });
+            if (!aliveRef.current) return;
+            const activeSession = activeSessionIdFromPath ? sessions[activeSessionIdFromPath] : undefined;
+            const activeDeletedBotThread = activeSession?.metadata?.stewardBot?.scope === 'global'
+                && activeSession.metadata.stewardBot.botId === deleteBot.botId;
+            if (activeSessionIdFromPath && (activeDeletedBotThread || result.archivedSessionIds.includes(activeSessionIdFromPath))) {
+                router.replace('/bots' as any);
+            }
+            setDeleteBot(null);
+        } catch (error) {
+            if (aliveRef.current) {
+                setDeleteError(error instanceof Error ? error.message : t('stewardBot.deleteBotFailed'));
+            }
+        } finally {
+            if (aliveRef.current) setDeleteBusy(false);
+        }
+    }, [activeSessionIdFromPath, botMachine, deleteBot, deleteBusy, router, sessions]);
+
+    const deleteThreads = React.useMemo(
+        () => deleteBot ? collectSessionsForBot(sessions, machineId, deleteBot, { includeArchiveRequested: true }) : [],
+        [deleteBot, machineId, sessions],
+    );
+    const deleteRunningCount = React.useMemo(
+        () => deleteThreads.filter(thread => thread.active || thread.thinking || collectBotMatters(thread, sessions).runningCount > 0).length,
+        [deleteThreads, sessions],
+    );
+
     return (
         <View
             style={[
@@ -292,6 +336,20 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                                             color={theme.colors.textSecondary}
                                         />
                                     ) : null}
+                                    {bot.scope === 'global' && bot.botId !== GLOBAL_STEWARD_BOT_ID ? (
+                                        <Pressable
+                                            accessibilityRole="button"
+                                            accessibilityLabel={t('stewardBot.deleteBotAction')}
+                                            onPress={(event) => openDeleteBot(bot, event as any)}
+                                            testID={`sidebar-bot-delete-${bot.botId}`}
+                                            style={({ pressed }) => [
+                                                styles.deleteButton,
+                                                pressed && { backgroundColor: theme.colors.surfacePressed },
+                                            ]}
+                                        >
+                                            <Ionicons name="trash-outline" size={15} color={theme.colors.textSecondary} />
+                                        </Pressable>
+                                    ) : null}
                                 </View>
                             </Pressable>
 
@@ -384,6 +442,20 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                     void handleBotRowPress(existingBot);
                 }}
                 onClose={() => setTemplateModalOpen(false)}
+            />
+            <StewardBotDeleteConfirmation
+                visible={Boolean(deleteBot)}
+                bot={deleteBot}
+                threadCount={deleteThreads.length}
+                runningCount={deleteRunningCount}
+                busy={deleteBusy}
+                error={deleteError}
+                onCancel={() => {
+                    if (deleteBusy) return;
+                    setDeleteError(null);
+                    setDeleteBot(null);
+                }}
+                onConfirm={() => { void confirmDeleteBot(); }}
             />
         </View>
     );
@@ -485,6 +557,13 @@ const stylesheet = StyleSheet.create((theme) => ({
         alignItems: 'center',
         gap: 5,
         flexShrink: 0,
+    },
+    deleteButton: {
+        width: 26,
+        height: 26,
+        borderRadius: 7,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     badge: {
         minWidth: 18,

@@ -7,6 +7,7 @@ import {
     StewardBotConfigReadRequestSchema,
     StewardBotConfigWriteRequestSchema,
     StewardBotCreateRequestSchema,
+    StewardBotDeleteRequestSchema,
     StewardBotIdSchema,
     StewardBotLaunchRequestSchema,
     StewardBotListRequestSchema,
@@ -20,6 +21,7 @@ import {
     type StewardBotConfigData,
     type StewardBotConfigResponse,
     type StewardBotCreateResponse,
+    type StewardBotDeleteResponse,
     type StewardBotGoalProjectRef,
     type StewardBotHandoffSnapshot,
     type StewardBotLaunchResponse,
@@ -66,6 +68,7 @@ export interface GlobalStewardBotService {
     readonly botsRoot: string;
     list(raw: unknown): Promise<StewardBotListResponse>;
     create(raw: unknown): Promise<StewardBotCreateResponse>;
+    delete(raw: unknown): Promise<StewardBotDeleteResponse>;
     configRead(raw: unknown): Promise<StewardBotConfigResponse>;
     configWrite(raw: unknown): Promise<StewardBotConfigResponse>;
     launch(raw: unknown): Promise<StewardBotLaunchResponse>;
@@ -216,6 +219,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
     const configuredRoot = resolve(options.botsRoot);
     const launchDedupe = new Map<string, { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotLaunchResponse> }>();
     const createDedupe = new Map<string, { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotCreateResponse> }>();
+    const deleteDedupe = new Map<string, { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotDeleteResponse> }>();
     let rootCreateChain: Promise<unknown> = Promise.resolve();
 
     function pruneCompletedMap<T extends { inFlight: boolean }>(map: Map<string, T>): void {
@@ -604,6 +608,101 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
             dedupeEntry.promise = run;
             createDedupe.set(requestId, dedupeEntry);
             pruneCompletedMap(createDedupe);
+            return run;
+        },
+
+        async delete(raw: unknown): Promise<StewardBotDeleteResponse> {
+            const parsed = StewardBotDeleteRequestSchema.safeParse(raw);
+            if (!parsed.success) {
+                return { success: false, code: 'INVALID', error: 'Invalid stewardBotDelete request.' };
+            }
+            const { requestId, botId } = parsed.data;
+            const fingerprint = createHash('sha256').update(JSON.stringify([botId])).digest('hex');
+            const existing = deleteDedupe.get(requestId);
+            if (existing) {
+                if (existing.fingerprint !== fingerprint) {
+                    return {
+                        success: false,
+                        code: 'INVALID',
+                        error: 'This requestId was already used with different delete parameters.',
+                    };
+                }
+                return existing.promise;
+            }
+
+            const dedupeEntry: { fingerprint: string; inFlight: boolean; promise: Promise<StewardBotDeleteResponse> } = {
+                fingerprint,
+                inFlight: true,
+                promise: Promise.resolve({ success: false, code: 'INVALID', error: 'Uninitialized' }),
+            };
+            deleteDedupe.set(requestId, dedupeEntry);
+            let completedResponse: StewardBotDeleteResponse | undefined;
+            const run = (async (): Promise<StewardBotDeleteResponse> => {
+                try {
+                    if (botId === GLOBAL_STEWARD_BOT_ID) {
+                        completedResponse = {
+                            success: false,
+                            code: 'FORBIDDEN',
+                            error: 'The built-in Global Steward Bot cannot be deleted.',
+                        };
+                        return completedResponse;
+                    }
+                    const result = await withBotsRootCreateLock(await ensureBotsRoot(), async () => {
+                        const realRoot = await ensureBotsRoot();
+                        const expectedPath = join(realRoot, botId);
+                        const target = await lstat(expectedPath).catch(() => null);
+                        if (!target) {
+                            return {
+                                success: true as const,
+                                deleted: false as const,
+                                botId,
+                            };
+                        }
+                        if (target.isSymbolicLink() || !target.isDirectory()) {
+                            return {
+                                success: false as const,
+                                code: 'FORBIDDEN' as const,
+                                error: `Refusing to delete unsafe Steward Bot path "${botId}".`,
+                            };
+                        }
+                        const verifiedPath = await realpath(expectedPath).catch(() => null);
+                        if (!verifiedPath || verifiedPath !== expectedPath || !verifiedPath.startsWith(`${realRoot}/`)) {
+                            return {
+                                success: false as const,
+                                code: 'FORBIDDEN' as const,
+                                error: 'Refusing to delete Steward Bot path outside the configured root.',
+                            };
+                        }
+                        const config = await readStewardBotConfig(
+                            verifiedPath,
+                            buildFallbackMeta(botId, parsed.data.language),
+                        );
+                        if (!config.initialized) {
+                            return {
+                                success: false as const,
+                                code: 'FORBIDDEN' as const,
+                                error: `Refusing to delete uninitialized Steward Bot directory "${botId}".`,
+                            };
+                        }
+                        await rm(verifiedPath, { recursive: true, force: false });
+                        return { success: true as const, deleted: true, botId };
+                    });
+                    completedResponse = result;
+                    return result;
+                } catch (error) {
+                    completedResponse = {
+                        success: false,
+                        code: 'INVALID',
+                        error: error instanceof Error ? error.message : 'Failed to delete Steward Bot.',
+                    };
+                    return completedResponse;
+                } finally {
+                    dedupeEntry.inFlight = false;
+                    pruneCompletedMap(deleteDedupe);
+                }
+            })();
+            dedupeEntry.promise = run;
+            pruneCompletedMap(deleteDedupe);
             return run;
         },
 

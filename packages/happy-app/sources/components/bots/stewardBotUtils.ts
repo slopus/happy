@@ -144,11 +144,12 @@ export function collectSessionsForBot(
     sessions: Record<string, Session>,
     machineId: string | null | undefined,
     bot: Pick<StewardBotSummary, 'botId' | 'scope' | 'scopePath'>,
+    options?: { includeArchiveRequested?: boolean },
 ): Session[] {
     const candidates = Object.values(sessions).filter(session => {
         if (!isStewardBotSession(session)) return false;
         const lifecycle = session.metadata?.lifecycleState;
-        if (lifecycle === 'archived' || lifecycle === 'archiveRequested') return false;
+        if (lifecycle === 'archived' || (lifecycle === 'archiveRequested' && !options?.includeArchiveRequested)) return false;
         if (machineId && session.metadata?.machineId !== machineId) return false;
         if (bot.scope === 'global') {
             return session.metadata?.stewardBot?.scope === 'global'
