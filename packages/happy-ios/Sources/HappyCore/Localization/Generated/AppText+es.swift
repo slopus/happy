@@ -3929,7 +3929,7 @@ extension SpanishText {
         Plural.spanish(threads, one: "\(TextNumber.format(threads, "es")) hilo", many: "\(TextNumber.format(threads, "es")) de hilos", other: "\(TextNumber.format(threads, "es")) hilos")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "es")) de \(TextNumber.format(total, "es")) muestreados · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s"
+        "Muestra: \(TextNumber.format(count, "es")) de \(TextNumber.format(total, "es")) · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.spanish(value, one: "\(TextNumber.format(value, "es")) segundo de actividad", many: "\(TextNumber.format(value, "es")) de segundos de actividad", other: "\(TextNumber.format(value, "es")) segundos de actividad")

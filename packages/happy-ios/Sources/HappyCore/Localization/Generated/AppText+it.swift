@@ -3929,7 +3929,7 @@ extension ItalianText {
         Plural.italian(threads, one: "\(TextNumber.format(threads, "it")) thread", many: "\(TextNumber.format(threads, "it")) thread", other: "\(TextNumber.format(threads, "it")) thread")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "it")) di \(TextNumber.format(total, "it")) campionati · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s"
+        "Campione: \(TextNumber.format(count, "it")) su \(TextNumber.format(total, "it")) · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.italian(value, one: "\(TextNumber.format(value, "it")) secondo di attività", many: "\(TextNumber.format(value, "it")) di secondi di attività", other: "\(TextNumber.format(value, "it")) secondi di attività")

@@ -2188,7 +2188,7 @@ extension PolishText {
     public var native_agentVoice_sheetPreviewMessage: String { "Wsparcie nie jest jeszcze dostępne. Nic nie zostało kupione ani pobrane." }
     public var native_agentVoice_title: String { "Głos" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "Pozostało \(TextNumber.format(minutes, "pl")) min"
+        Plural.polish(minutes, one: "Została \(TextNumber.format(minutes, "pl")) min", few: "Zostały \(TextNumber.format(minutes, "pl")) min", many: "Zostało \(TextNumber.format(minutes, "pl")) min", other: "Zostało \(TextNumber.format(minutes, "pl")) min")
     }
     public var native_agentVoice_usedUp: String { "Wykorzystano" }
     public var native_agentVoice_plan: String { "Plan" }
@@ -3929,7 +3929,7 @@ extension PolishText {
         Plural.polish(threads, one: "\(TextNumber.format(threads, "pl")) wątek", few: "\(TextNumber.format(threads, "pl")) wątki", many: "\(TextNumber.format(threads, "pl")) wątków", other: "\(TextNumber.format(threads, "pl")) wątku")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "pl")) z \(TextNumber.format(total, "pl")) próbek · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s"
+        "Próbka: \(TextNumber.format(count, "pl")) z \(TextNumber.format(total, "pl")) · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.polish(value, one: "Aktywność: \(TextNumber.format(value, "pl")) s", few: "Aktywność: \(TextNumber.format(value, "pl")) s", many: "Aktywność: \(TextNumber.format(value, "pl")) s", other: "Aktywność: \(TextNumber.format(value, "pl")) s")

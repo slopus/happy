@@ -2320,7 +2320,7 @@
     "many": "${threads} de threads",
     "other": "${threads} threads"
   },
-  "native.monitor.shown": "${count} sur ${total} échantillonnés · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s",
+  "native.monitor.shown": "Échantillon : ${count} sur ${total} · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s",
   "native.monitor.activity": {
     "one": "${value} seconde d’activité",
     "many": "${value} de secondes d’activité",
@@ -2328,7 +2328,7 @@
   },
   "native.monitor.activity_2": "Collecte de l’historique d’activité",
   "native.monitor.sampled": "En attente du premier échantillon",
-  "native.monitor.sampled_2": "Échantillonné à ${time} · Toutes les ${interval} s",
+  "native.monitor.sampled_2": "Relevé à ${time} · Intervalle : ${interval} s",
   "native.newSessions.startOn": "Les nouvelles sessions démarrent avec",
   "native.newSessions.defaultModel": "Modèle par défaut",
   "native.newSessions.defaultEffort": "Effort par défaut",

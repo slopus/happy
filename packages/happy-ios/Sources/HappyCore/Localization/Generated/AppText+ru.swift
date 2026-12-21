@@ -2188,7 +2188,7 @@ extension RussianText {
     public var native_agentVoice_sheetPreviewMessage: String { "Пожертвования пока не открыты. Ничего не куплено и не списано." }
     public var native_agentVoice_title: String { "Голос" }
     public func native_agentVoice_minutesLeft(minutes: Int) -> String {
-        "осталось \(TextNumber.format(minutes, "ru")) мин"
+        Plural.russian(minutes, one: "Осталась \(TextNumber.format(minutes, "ru")) мин", few: "Осталось \(TextNumber.format(minutes, "ru")) мин", many: "Осталось \(TextNumber.format(minutes, "ru")) мин", other: "Осталось \(TextNumber.format(minutes, "ru")) мин")
     }
     public var native_agentVoice_usedUp: String { "Исчерпано" }
     public var native_agentVoice_plan: String { "Тариф" }
@@ -3929,7 +3929,7 @@ extension RussianText {
         Plural.russian(threads, one: "\(TextNumber.format(threads, "ru")) поток", few: "\(TextNumber.format(threads, "ru")) потока", many: "\(TextNumber.format(threads, "ru")) потоков", other: "\(TextNumber.format(threads, "ru")) потока")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "Показано \(TextNumber.format(count, "ru")) из \(TextNumber.format(total, "ru")) замеров · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с"
+        "Показано: \(TextNumber.format(count, "ru")) из \(TextNumber.format(total, "ru")) · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.russian(value, one: "Активность за \(TextNumber.format(value, "ru")) с", few: "Активность за \(TextNumber.format(value, "ru")) с", many: "Активность за \(TextNumber.format(value, "ru")) с", other: "Активность за \(TextNumber.format(value, "ru")) с")
@@ -3937,7 +3937,7 @@ extension RussianText {
     public var native_monitor_activity_2: String { "Собираем историю активности" }
     public var native_monitor_sampled: String { "Ожидание первого замера" }
     public func native_monitor_sampled_2(time: String, interval: String) -> String {
-        "Замер: \(time) · каждые \(interval) с"
+        "Замер: \(time) · Интервал: \(interval) с"
     }
     public var native_newSessions_startOn: String { "Новые сессии запускаются на" }
     public var native_newSessions_defaultModel: String { "Модель по умолчанию" }

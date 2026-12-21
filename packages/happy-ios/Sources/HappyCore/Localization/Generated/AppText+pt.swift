@@ -3929,7 +3929,7 @@ extension PortugueseText {
         Plural.portuguese(threads, one: "\(TextNumber.format(threads, "pt")) thread", many: "\(TextNumber.format(threads, "pt")) de threads", other: "\(TextNumber.format(threads, "pt")) threads")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "pt")) de \(TextNumber.format(total, "pt")) amostrados · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s"
+        "Amostra: \(TextNumber.format(count, "pt")) de \(TextNumber.format(total, "pt")) · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.portuguese(value, one: "\(TextNumber.format(value, "pt")) segundo de atividade", many: "\(TextNumber.format(value, "pt")) de segundos de atividade", other: "\(TextNumber.format(value, "pt")) segundos de atividade")
