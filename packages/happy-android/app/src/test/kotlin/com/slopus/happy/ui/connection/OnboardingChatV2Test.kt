@@ -193,7 +193,8 @@ class OnboardingChatV2Test {
         val column = 411.dp.coerceAtMost(OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
         val message = minOf(column * OnboardingChatSpec.WIDTH, column - SetupStepCardSpec.face - SetupStepCardSpec.faceGap)
         assertDp("the message's width", message, embed.width)
-        assertDp("16:9", embed.width * 9f / 16f, embed.height)
+        // 16:9, its height rounded to a whole dp as every recording's box is ([com.slopus.happy.conversation.MediaFlow.videoBox]).
+        assertEquals("16:9", (embed.width * 9f / 16f).value, embed.height.value, 1f)
         // YouTube's still until it has loaded; none of our play circle, length or overlays.
         rule.node(ChatYouTubeTags.THUMBNAIL).assertExists()
         rule.node(ConversationMediaTags.PLAY).assertDoesNotExist()
