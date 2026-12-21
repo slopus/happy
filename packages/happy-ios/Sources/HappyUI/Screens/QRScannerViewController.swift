@@ -33,6 +33,9 @@ public final class QRScannerViewController: UIViewController {
     /// The getting-in step it is (`pair`, adding an account), for what is
     /// used on it; nil sends nothing.
     var analyticsStep: AnalyticsEvent.OnboardingStep?
+    /// Opened from a setup card of the onboarding chat, for this gate: it
+    /// is Add a computer's sheet (`computer_add`); nil sends nothing.
+    var analyticsGate: AnalyticsEvent.OnboardingGate?
 
     private enum Mode {
         case scanning
@@ -98,6 +101,7 @@ public final class QRScannerViewController: UIViewController {
         view.addSubview(messageLabel)
         settingsButton.onTap = { [weak self] in
             if let step = self?.analyticsStep { Analytics.shared.controlUsed(.pairCameraSettings, on: step) }
+            else if let gate = self?.analyticsGate { Analytics.shared.controlUsed(.pairCameraSettings, on: .computerAdd, gate: gate) }
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
         }
@@ -170,6 +174,7 @@ public final class QRScannerViewController: UIViewController {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if analyticsGate != nil { Analytics.shared.screenViewed(.computerAdd) }
         #if DEBUG
         // A UI test hands the scanner the code it would have read: the
         // simulator has no camera, and a phone's can't be aimed.
@@ -298,6 +303,8 @@ public final class QRScannerViewController: UIViewController {
         if let step = analyticsStep, !finished {
             Analytics.shared.controlUsed(.close, on: step)
             Analytics.shared.onboardingLeft(step, how: .close)
+        } else if let gate = analyticsGate, !finished {
+            Analytics.shared.controlUsed(.close, on: .computerAdd, gate: gate)
         }
         finish(nil)
     }

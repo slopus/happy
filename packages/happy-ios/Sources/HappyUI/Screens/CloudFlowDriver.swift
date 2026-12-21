@@ -198,7 +198,10 @@ final class CloudFlowDriver {
     private func stepped(_ event: Model.Event, why: (any Error)?) {
         if case .signedOut = screen {
             switch event {
-            case .answer(_, .expired), .sessionEnded: Analytics.shared.cloudSignInOffered(again: true)
+            case .answer(_, .expired), .sessionEnded:
+                // Under the chat, signed out of the account it was for: the chat is left unfinished.
+                if shown.last is CloudOnboardingChatViewController { Analytics.shared.onboardingLeft(.interview, how: .signedOut) }
+                Analytics.shared.cloudSignInOffered(again: true)
             case .anotherAccount:
                 Analytics.shared.onboardingLeft(.servers, how: .signedOut)
                 Analytics.shared.cloudSignInOffered(again: false)
@@ -298,7 +301,7 @@ final class CloudFlowDriver {
     private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
         if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
         let chat = made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
-        chat.hosts = { [weak self] server in await self?.stepHost(for: server) }
+        chat.hosts = { [weak self] server in try await self?.stepHost(for: server) }
         return chat
     }
 
@@ -306,9 +309,9 @@ final class CloudFlowDriver {
     /// to it while it chats (`CloudScreens.joinForChat`). Nil where it
     /// can't yet (a waitlisted server, a played chat): the cards then show
     /// what the transcript says, their actions dimmed.
-    private func stepHost(for server: CloudServer) async -> (any SetupStepHost)? {
+    private func stepHost(for server: CloudServer) async throws -> (any SetupStepHost)? {
         if let make = CloudScreens.makeStepHost { return make(server) }
-        guard chats == nil, let id = await CloudScreens.joinForChat(server, context: context, makeFlow: makeFlow),
+        guard chats == nil, let id = try await CloudScreens.joinForChat(server, context: context, makeFlow: makeFlow),
               let session = Session.session(for: id, context: context) else { return nil }
         entered[server.id] = id
         return ClientStepHost(client: session.client, context: context, handle: server.shownTitle, connection: id, engine: session.engine)

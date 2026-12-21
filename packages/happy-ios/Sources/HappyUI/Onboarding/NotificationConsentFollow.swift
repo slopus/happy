@@ -15,6 +15,9 @@ import UIKit
 @MainActor
 enum NotificationConsentFollow {
     private static var following: [String: Task<Void, Never>] = [:]
+    /// Told, by connection, what this phone answered the chat's card and
+    /// when iOS had decided, once the server took it.
+    static var answered: [String: (OnboardingStepAnswer, Date) -> Void] = [:]
 
     /// `consent` as already read (an onboarding answer, an event); nil: read now.
     static func follow(connection: String, client: AgentClient, consent: NotificationConsent? = nil) {
@@ -34,9 +37,11 @@ enum NotificationConsentFollow {
                 try await push.register(connection: connection, client: client, ask: undecided, cloud: true)
             }
             let status = await AccountSettingsViewController.systemPermission().status
-            await client.deliverNotificationAnswer(status) {
+            let decided = Date()
+            let answer = await client.deliverNotificationAnswer(status) {
                 await MainActor.run { UIApplication.shared.applicationState == .active }
             }
+            if let answer { answered[connection]?(answer, decided) }
         }
     }
 }

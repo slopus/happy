@@ -520,6 +520,9 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     public var items: [OnboardingChatItem]
     /// Matters only while `waiting`; otherwise `none`.
     public var input: OnboardingChatInput
+    /// The question's fixed subject (`input.topic`), as the server names
+    /// it, for analytics alone; nil from a server that says none.
+    public var topic: String?
     /// The agent item the input answers: an answer's `reply_to`.
     public var awaiting: String?
     public var server: CloudServer
@@ -539,12 +542,32 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", typing, avatar }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
-                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, typing: Bool? = nil, avatar: InterviewAvatar? = nil) {
+                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, typing: Bool? = nil, avatar: InterviewAvatar? = nil,
+                topic: String? = nil) {
+        self.topic = topic
         self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
         self.answer = answer
         self.textOpen = textOpen
         self.typing = typing
         self.avatar = avatar
+    }
+
+    private struct Subject: Decodable { var topic: String? }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try c.decode(OnboardingChatStatus.self, forKey: .status)
+        items = try c.decode([OnboardingChatItem].self, forKey: .items)
+        input = try c.decode(OnboardingChatInput.self, forKey: .input)
+        // Beside the input's kind; one that doesn't read is as if it weren't there.
+        topic = (try? c.decode(Subject.self, forKey: .input))?.topic
+        awaiting = try c.decodeIfPresent(String.self, forKey: .awaiting)
+        server = try c.decode(CloudServer.self, forKey: .server)
+        cursor = try c.decode(String.self, forKey: .cursor)
+        answer = try c.decodeIfPresent(OnboardingChatAnswer.self, forKey: .answer)
+        textOpen = try c.decodeIfPresent(Bool.self, forKey: .textOpen)
+        typing = try c.decodeIfPresent(Bool.self, forKey: .typing)
+        avatar = try c.decodeIfPresent(InterviewAvatar.self, forKey: .avatar)
     }
 }
 
@@ -561,6 +584,20 @@ public enum OnboardingChatReply: Codable, Equatable, Sendable {
     public var hidden: Bool {
         if case .installed = self { return true }
         return self == .skipStep
+    }
+
+    /// Whether the person's `item` says this answer, rather than another
+    /// device's to the same message. `exactly`: typed words must be the same.
+    func isSaid(by item: OnboardingChatItem, exactly: Bool) -> Bool {
+        switch self {
+        case .text(let words):
+            item.optionId == nil && item.optionIds == nil && item.step == nil
+                && (!exactly || item.text.trimmingCharacters(in: .whitespacesAndNewlines) == words)
+        case .installed(let step): item.step.map { $0.id == step && $0.outcome == .done } ?? false
+        case .option(let option):
+            if self == .skipStep, let step = item.step { step.outcome == .skipped } else { item.optionId.map { $0 == option.id } ?? (item.text == option.label) }
+        case .options(let options): item.optionIds.map { Set($0) == Set(options.map(\.id)) } ?? (item.text == text)
+        }
     }
 
     /// A setup step's card skipped (`option_id: "skip"` answering the card's
@@ -748,6 +785,10 @@ public struct OnboardingChatPendingStore: Sendable {
     }
 }
 
+/// Why something didn't go through, by its type and status alone: the
+/// shared `Problem`, which the chat's own `Problem` hides in its state.
+public typealias OnboardingChatCause = Problem
+
 /// What the chat's screen draws: the transcript, what the agent is doing,
 /// and the answer on its way, if any.
 public struct OnboardingChatState: Equatable, Sendable {
@@ -822,6 +863,38 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var signedOut = false
     /// The words of a send refused for good, given back to the field.
     public var returned: String?
+    /// The question's fixed subject (`OnboardingChatRead.topic`).
+    public private(set) var topic: String?
+
+    /// An answer sent from here that the server took: told apart from the
+    /// one before by its number. Never one it superseded, or one another
+    /// device gave to the same message.
+    public struct Taken: Equatable, Sendable {
+        public var number: Int
+        public var answer: OnboardingChatPendingStore.Pending
+    }
+    /// The last one taken since the chat opened.
+    public private(set) var taken: Taken?
+
+    /// What of the chat the screen says isn't going through, and why.
+    public struct Failure: Equatable, Sendable {
+        public enum Action: Equatable, Sendable { case read, answer, complete }
+        public var action: Action
+        public var cause: OnboardingChatCause
+    }
+    /// The last failure said, or the tries' behind `reconnecting`.
+    fileprivate var failed: Failure?
+
+    /// The failure on screen now, if any: `problem`, or `reconnecting`
+    /// while an answer or Complete waits on it (`hint`).
+    public var failure: Failure? {
+        if problem != nil { return failed }
+        guard hint else { return nil }
+        return Failure(action: sending != nil ? .answer : .complete, cause: failed?.cause ?? .unknown)
+    }
+
+    /// Reconnecting… shows.
+    public var hint: Bool { reconnecting && (sending != nil || completing) }
 
     public init() {}
 
@@ -909,7 +982,24 @@ public struct OnboardingChatState: Equatable, Sendable {
         // A send refused for good is said until the agent asks something else.
         if case .send? = problem, asking != awaiting { problem = nil }
         awaiting = asking
+        topic = asking == nil ? nil : read.topic
         server = read.server
+    }
+
+    /// The answer on its way settled by `read`: kept as `taken` where the
+    /// server took this one.
+    fileprivate mutating func take(_ read: OnboardingChatRead) {
+        guard let answer = sending, Self.took(answer, read) else { return }
+        taken = Taken(number: (taken?.number ?? 0) + 1, answer: answer)
+    }
+
+    private static func took(_ answer: OnboardingChatPendingStore.Pending, _ read: OnboardingChatRead) -> Bool {
+        if let said = read.answer {
+            guard said.outcome == .accepted else { return false }
+            return said.item.map { answer.reply.isSaid(by: $0, exactly: false) } ?? true
+        }
+        // A read after a try whose answer was lost: only the person's item saying the same is this one.
+        return read.items.contains { $0.role == .user && $0.replyTo == answer.replyTo && answer.reply.isSaid(by: $0, exactly: true) }
     }
 }
 
@@ -1067,16 +1157,53 @@ public actor OnboardingChat {
                 return .success(value)
             } catch {
                 guard generation == current, !Task.isCancelled, !(error is CancellationError) else { return nil }
-                guard Self.transient(error) else {
-                    state.reconnecting = false
-                    return .failure(error)
-                }
+                // The hint goes as the caller says what failed, in one change.
+                guard Self.transient(error) else { return .failure(error) }
                 failures += 1
-                if failures >= Self.hintAfter { state.reconnecting = true }
+                if failures >= Self.hintAfter { reconnecting(after: error) }
                 try? await Task.sleep(for: .seconds(Self.backoff(failures - 1)))
             }
         }
         return nil
+    }
+
+    /// Several tries in a row didn't reach the server: the hint, with why, said once.
+    private func reconnecting(after error: any Error) {
+        guard !state.reconnecting else { return }
+        var next = state
+        next.reconnecting = true
+        next.failed = .init(action: .read, cause: Self.cause(error))
+        state = next
+    }
+
+    /// Why a call of the chat's failed, by its error's type and status alone, never its words.
+    public static func cause(_ error: any Error) -> Problem {
+        switch error {
+        case let error as OnboardingChatError:
+            switch error {
+            case .unknownMessage: .status(404)
+            case .invalidAnswer: .status(422)
+            case .tooLong: .status(413)
+            case .tooMany: .status(429)
+            case .unavailable, .limit, .notCompletable: .status(409)
+            }
+        case let error as CloudAccountError:
+            switch error {
+            case .signInRequired: .unauthorized
+            case .refused(let status, _, _): .status(status)
+            case .locked, .rateLimited: .status(429)
+            case .invalidResponse: .invalidResponse
+            }
+        case let error as ServerSignInError:
+            switch error {
+            case .unreachable: .unreachable
+            case .rejected: .unauthorized
+            default: .invalidResponse
+            }
+        case OAuthError.network: .offline
+        case is DecodingError, is EncodingError: .invalidResponse
+        default: Problem(error) ?? .unknown
+        }
     }
 
     /// A try that may go through if made again: the request didn't get an
@@ -1107,7 +1234,7 @@ public actor OnboardingChat {
                 wait = Self.wait
             case .failure(let error)?:
                 if case CloudAccountError.signInRequired = error { return ended() }
-                state.problem = .read(.init(error))
+                fail(.read(.init(error)), .read, error)
                 return finished(current)
             case nil: return
             }
@@ -1139,12 +1266,13 @@ public actor OnboardingChat {
                     // which checks the transcript again before answering it.
                     if case .installed = pending.reply { next.problem = .read(.init(error)) }
                     else { next.problem = .send(.init(error)) }
+                    next.failed = .init(action: .answer, cause: Self.cause(error))
                     if case .text(let words) = pending.reply { next.returned = words }
                     state = next
                     return finished(current)
                 }
                 failures += 1
-                if failures >= Self.hintAfter { state.reconnecting = true }
+                if failures >= Self.hintAfter { reconnecting(after: error) }
                 if let read = try? await api.onboardingChat(server, after: cursor, wait: 0), generation == current,
                    state.settles(pending, by: read) {
                     settle(with: read)
@@ -1161,6 +1289,7 @@ public actor OnboardingChat {
     private func settle(with read: OnboardingChatRead) {
         store.save(server, nil)
         var next = state
+        next.take(read)
         next.sending = nil
         next.reconnecting = false
         next.apply(read)
@@ -1171,18 +1300,28 @@ public actor OnboardingChat {
     private func completing(_ current: Int) async {
         guard let result = await tried(current, { try await api.completeOnboardingChat(server) }) else { return }
         wantsComplete = false
-        state.completing = false
         switch result {
         case .success(let named):
+            state.completing = false
             completed?(named)
             // The flow connects; nothing more to read here.
             onScreen = false
             work = nil
         case .failure(let error):
             if case CloudAccountError.signInRequired = error { return ended() }
-            state.problem = .complete(.init(error))
+            fail(.complete(.init(error)), .complete, error)
             finished(current)
         }
+    }
+
+    /// Said for good, with why, in one change.
+    private func fail(_ problem: OnboardingChatState.Problem, _ action: OnboardingChatState.Failure.Action, _ error: any Error) {
+        var next = state
+        next.problem = problem
+        next.reconnecting = false
+        next.completing = false
+        next.failed = .init(action: action, cause: Self.cause(error))
+        state = next
     }
 
     private func take(_ read: OnboardingChatRead) {
@@ -1191,7 +1330,11 @@ public actor OnboardingChat {
     }
 
     private func ended() {
-        state.signedOut = true
+        var next = state
+        next.signedOut = true
+        next.reconnecting = false
+        next.completing = false
+        state = next
         onScreen = false
         stop()
     }

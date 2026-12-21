@@ -307,32 +307,28 @@ enum CloudScreens {
     /// but not opened. Nil where the server doesn't take the phone yet (it
     /// waits its turn, or its member has no name to give it), and then
     /// Complete joins as ever.
-    static func joinForChat(_ server: CloudServer, context: AppContext, makeFlow: (String) throws -> ServerSignInFlow) async -> String? {
+    static func joinForChat(_ server: CloudServer, context: AppContext, makeFlow: (String) throws -> ServerSignInFlow) async throws -> String? {
         guard let account, let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
         let handle = HappyCloud.handle(server.name)
-        do {
-            let admission = try await account.admission(to: server)
-            guard admission.access == .active else { return nil }
-            let (access, grant) = admission.token
-            var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
-            if member.needsProfile {
-                // The name the account already has, else one made from its email: an
-                // account with an email alone gets its setup steps too, never dead cards.
-                var name = appleName
-                if name == nil { name = await flow.someName(for: member) }
-                if name == nil { name = (try? await account.me())?.email.flatMap(ProfileName.from(email:)) }
-                guard let name else { return nil }
-                let named = member
-                member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
-            }
-            let signedIn = member
-            OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
-            let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
-            if added { chatJoined.insert(id) }
-            return id
-        } catch {
-            return nil
+        let admission = try await account.admission(to: server)
+        guard admission.access == .active else { return nil }
+        let (access, grant) = admission.token
+        var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
+        if member.needsProfile {
+            // The name the account already has, else one made from its email: an
+            // account with an email alone gets its setup steps too, never dead cards.
+            var name = appleName
+            if name == nil { name = await flow.someName(for: member) }
+            if name == nil { name = (try? await account.me())?.email.flatMap(ProfileName.from(email:)) }
+            guard let name else { return nil }
+            let named = member
+            member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
         }
+        let signedIn = member
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
+        let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
+        if added { chatJoined.insert(id) }
+        return id
     }
 
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
@@ -485,6 +481,8 @@ class CloudFullscreenViewController: UIViewController {
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
+    /// It says its step's arrival itself, not as it appears.
+    var saysOwnStep: Bool { false }
     /// The kept connection the step is about, if any.
     var onboardingConnection: String? { nil }
     /// The server's onboarding gate this screen is, if any: its presenter
@@ -517,7 +515,7 @@ class CloudFullscreenViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
+        if let step = onboardingStep, !saysOwnStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
         stepAppeared()
         driver?.appeared(self)
     }

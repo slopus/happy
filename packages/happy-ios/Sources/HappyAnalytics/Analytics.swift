@@ -114,6 +114,9 @@ public final class Analytics {
     var stepArrivedAt: [AnalyticsEvent.OnboardingStep: Date] = [:]
     var stepSurfaces: [AnalyticsEvent.OnboardingStep: AnalyticsEvent.OnboardingSurface] = [:]
     var stepAccounts: [AnalyticsEvent.OnboardingStep: EventAccount] = [:]
+    /// The server being set up in the onboarding chat, which isn't open yet,
+    /// while its cards' `owner` lives: the sheets they open are its own.
+    var chatSheets: (owner: () -> AnyObject?, connection: String)?
 
     public init() {}
 
@@ -305,6 +308,7 @@ public final class Analytics {
         stepArrivedAt = [:]
         stepSurfaces = [:]
         stepAccounts = [:]
+        chatSheets = nil
         flagAsking?.cancel()
         flagAsking = nil
         for flag in flags { flag.store(nil) }

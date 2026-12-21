@@ -18,6 +18,8 @@ final class OnboardingChatAttachmentsView: UIView {
     var onOpen: ((Int, UIView) -> Void)?
     /// A page one of YouTube's players opens (its logo, its title), for the app's browser sheet.
     var onBrowse: ((URL) -> Void)?
+    /// A YouTube video was played in its player, the first time.
+    var onPlay: (() -> Void)?
     /// A YouTube video fell back to a link row: the block is another height.
     var onResize: (() -> Void)?
     /// Each picture's or recording's tile (in its control), or a YouTube player.
@@ -42,6 +44,7 @@ final class OnboardingChatAttachmentsView: UIView {
                 let player = OnboardingYouTubeView(video, title: title, media: media)
                 player.accessibilityIdentifier = "cloud-chat-youtube-\(index)"
                 player.onBrowse = { [weak self] url in self?.onBrowse?(url) }
+                player.onPlay = { [weak self] in self?.onPlay?() }
                 player.onFail = { [weak self] in self?.fellBack(index, url: url, title: title) }
                 addSubview(player)
                 visuals.append((index, OnboardingChatLayout.Attachment.youTube, player, nil))
