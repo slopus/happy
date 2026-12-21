@@ -51,11 +51,12 @@ enum HappyScan {
     /// `controller` already shows: UIKit drops a second presentation
     /// without a word, and the scan would never end.
     static func read(from controller: UIViewController, otherWays: [ScannerWay] = [], explanation: String? = nil,
-                     step: AnalyticsEvent.OnboardingStep? = nil) async -> QRScannerViewController.Reading? {
+                     step: AnalyticsEvent.OnboardingStep? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) async -> QRScannerViewController.Reading? {
         guard !Task.isCancelled else { return nil }
         let scanner = QRScannerViewController()
         scanner.otherWays = otherWays
         scanner.analyticsStep = step
+        scanner.analyticsGate = gate
         scanner.explanation = explanation
         let reading = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

@@ -18,6 +18,9 @@ final class OnboardingYouTubeView: UIView, WKNavigationDelegate, WKUIDelegate {
     let video: OnboardingYouTube
     var onBrowse: ((URL) -> Void)?
     var onFail: (() -> Void)?
+    /// The person played it, the first time only.
+    var onPlay: (() -> Void)?
+    private var played = false
 
     /// The page the player sits in, as a site embeds it: YouTube asks an
     /// embed for its page's origin (a page without one gets error 153).
@@ -86,7 +89,8 @@ final class OnboardingYouTubeView: UIView, WKNavigationDelegate, WKUIDelegate {
         <script>
         function post(m) { window.webkit.messageHandlers.youtube.postMessage(m) }
         function onYouTubeIframeAPIReady() {
-          new YT.Player('player', { events: { onReady: function () { post('ready') }, onError: function (e) { post('error:' + e.data) } } })
+          new YT.Player('player', { events: { onReady: function () { post('ready') }, onError: function (e) { post('error:' + e.data) },
+            onStateChange: function (e) { if (e.data === 1) post('playing') } } })
         }
         </script>
         <script src="https://www.youtube.com/iframe_api"></script>
@@ -99,6 +103,9 @@ final class OnboardingYouTubeView: UIView, WKNavigationDelegate, WKUIDelegate {
             reveal()
         } else if message.hasPrefix("error") {
             fail()
+        } else if message == "playing", !played {
+            played = true
+            onPlay?()
         }
     }
 

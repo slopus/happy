@@ -42,6 +42,20 @@ final class ComputerSignInViewController: CloudStageViewController {
     private let emoji = PairingEmojiLabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var work: Task<Void, Never>?
+    /// Opened from the onboarding chat's setup card, for this gate: the
+    /// sheet `pairing_confirm`; nil sends nothing.
+    var analyticsGate: AnalyticsEvent.OnboardingGate?
+
+    private func used(_ control: AnalyticsEvent.Control) {
+        guard let analyticsGate else { return }
+        Analytics.shared.controlUsed(control, on: .pairingConfirm, gate: analyticsGate)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if analyticsGate != nil { Analytics.shared.screenViewed(.pairingConfirm) }
+    }
+
     private(set) var stage: Stage = .claiming {
         didSet { show() }
     }
@@ -120,8 +134,12 @@ final class ComputerSignInViewController: CloudStageViewController {
 
     private func primaryTapped() {
         switch stage {
-        case .confirming(let request): approve(request)
-        case .done: dismiss(animated: true)
+        case .confirming(let request):
+            used(.pairEmojiMatch)
+            approve(request)
+        case .done:
+            used(.done)
+            dismiss(animated: true)
         default: break
         }
     }
@@ -129,14 +147,18 @@ final class ComputerSignInViewController: CloudStageViewController {
     private func secondaryTapped() {
         switch stage {
         case .confirming(let request):
+            used(.pairEmojiMismatch)
             let signIn = signIn
             Task { await signIn.reject(request) }
             stage = .rejected
         case .claiming:
+            used(.cancel)
             giveUp()
             dismiss(animated: true)
         case .approving: break
-        case .done, .rejected, .failed: dismiss(animated: true)
+        case .done, .rejected, .failed:
+            used(.close)
+            dismiss(animated: true)
         }
     }
 

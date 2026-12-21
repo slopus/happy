@@ -29,6 +29,20 @@ extension Analytics {
     /// The place on top now, as the last arrival said; nil before any.
     public var currentPlace: AnalyticsEvent.Place? { shownPlace }
 
+    /// The sheets opened from the onboarding chat's cards belong to
+    /// `connection`, the server they set up, for as long as `owner` lives.
+    public func chatSheets(of owner: AnyObject, connection: String) {
+        guard isRecording else { return }
+        chatSheets = ({ [weak owner] in owner }, connection)
+    }
+
+    /// The account a screen, sheet or dialog is used in: the one on screen,
+    /// or the server the onboarding chat is setting up.
+    var screenAccount: EventAccount {
+        guard let sheets = chatSheets, sheets.owner() != nil else { return .shown }
+        return .connection(sheets.connection)
+    }
+
     // MARK: Controls
 
     /// The person used `control` on `place`: a button, row, link, menu item,
@@ -36,13 +50,15 @@ extension Analytics {
     /// core screen. `target`: where an `open` leads. `isOn`: a `setting.*`
     /// switch's new state. `provider`: the vendor a provider's control
     /// names. `gate`: the gate a sheet it opened belongs to (a gate's own
-    /// control says its gate itself).
+    /// control says its gate itself). `card`: the setup card a control of
+    /// the onboarding chat is on.
     public func controlUsed(_ control: AnalyticsEvent.Control, on place: AnalyticsEvent.Place, target: AnalyticsEvent.Place? = nil,
-                            isOn: Bool? = nil, provider: AnalyticsEvent.ProviderKind? = nil, gate: AnalyticsEvent.OnboardingGate? = nil) {
+                            isOn: Bool? = nil, provider: AnalyticsEvent.ProviderKind? = nil, gate: AnalyticsEvent.OnboardingGate? = nil,
+                            card: AnalyticsEvent.ChatStep? = nil) {
         guard isRecording, let screen = AnalyticsEvent.TrackedPlace(place) else { return }
         var gate = gate
         var surface: AnalyticsEvent.OnboardingSurface?
-        var account = EventAccount.shown
+        var account = screenAccount
         switch place {
         case .gate(let shown): gate = gate ?? shown
         case .step(let step):
@@ -50,7 +66,7 @@ extension Analytics {
             account = stepAccounts[step] ?? .shown
         default: break
         }
-        log(.controlUsed(.init(screen: screen, control: control, target: target, isOn: isOn, providerKind: provider, gate: gate, surface: surface)),
+        log(.controlUsed(.init(screen: screen, control: control, target: target, isOn: isOn, providerKind: provider, gate: gate, surface: surface, step: card)),
             in: account)
     }
 
@@ -82,7 +98,7 @@ extension Analytics {
         let surface = surface ?? Self.configSurface(place)
         let change = AnalyticsEvent.ConfigChange(action: action, surface: surface, screen: screen, providerKind: provider,
                                                  gate: surface == .onboarding ? gate : nil)
-        let origin = origin(account)
+        let origin = origin(account == .shown ? screenAccount : account)
         log(.configStarted(change), from: origin)
         return ConfigAttempt(analytics: self, change: change, origin: origin, started: now(), generation: generation)
     }
@@ -103,6 +119,12 @@ extension Analytics {
     }
 
     // MARK: Leaving onboarding
+
+    /// `step` was finished and the person goes on: whatever takes its
+    /// screen away after is no leaving.
+    public func onboardingStepFinished(_ step: AnalyticsEvent.OnboardingStep) {
+        stepArrivedAt[step] = nil
+    }
 
     /// The person left `step` unfinished (`how`): back, closed, swiped
     /// down, signed out of the account it was for, or switched away. Timed

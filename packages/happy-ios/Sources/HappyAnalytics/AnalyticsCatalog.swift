@@ -62,6 +62,12 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case configEnded(ConfigChange, result: ConfigResult, errorCode: ConfigErrorCode?, duration: DurationBucket)
     case onboardingLeft(OnboardingLeft)
 
+    // MARK: Happy Cloud's onboarding chat
+    case onboardingChatPromptShown(ChatPromptShown)
+    case onboardingChatPromptAnswered(ChatPromptAnswered)
+    case onboardingChatFailed(ChatFailed)
+    case onboardingChatCompleted(duration: DurationBucket, prompts: Int, surface: OnboardingSurface, avatar: InterviewAvatar?)
+
     public var name: String {
         switch self {
         case .chatFailureShown: "chat_failure_shown"
@@ -114,6 +120,10 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .configStarted: "config_started"
         case .configEnded: "config_ended"
         case .onboardingLeft: "onboarding_left"
+        case .onboardingChatPromptShown: "onboarding_chat_prompt_shown"
+        case .onboardingChatPromptAnswered: "onboarding_chat_prompt_answered"
+        case .onboardingChatFailed: "onboarding_chat_failed"
+        case .onboardingChatCompleted: "onboarding_chat_completed"
         }
     }
 
@@ -213,7 +223,20 @@ public enum AnalyticsEvent: Equatable, Sendable {
                 .merging(result == .failed ? ["error_code": .word(errorCode ?? .unknown)] : [:]) { $1 }
         case .onboardingLeft(let left):
             left.properties
+        case .onboardingChatPromptShown(let shown):
+            shown.properties
+        case .onboardingChatPromptAnswered(let answered):
+            answered.properties
+        case .onboardingChatFailed(let failed):
+            failed.properties
+        case .onboardingChatCompleted(let duration, let prompts, let surface, let avatar):
+            ["duration": .word(duration), "prompt_count": .count(prompts), "surface": .word(surface)].merging(Self.avatar(avatar)) { $1 }
         }
+    }
+
+    /// `interview_avatar`: whose face the chat's agent has, left out when not known.
+    fileprivate static func avatar(_ avatar: InterviewAvatar?) -> [String: JSONValue] {
+        avatar.map { ["interview_avatar": .string($0.rawValue)] } ?? [:]
     }
 
     /// `previous_screen`, left out when not known.
@@ -783,6 +806,8 @@ extension AnalyticsEvent {
         case settingDiffsSidebar = "setting.diffs_sidebar", settingLineNumbers = "setting.line_numbers", settingHarnessIcon = "setting.harness_icon"
         case settingMessageSound = "setting.message_sound", settingAutoDownload = "setting.auto_download", settingGrouping = "setting.grouping"
         case settingMobileAccess = "setting.mobile_access", settingDirectConnection = "setting.direct_connection", settingExperiment = "setting.experiment"
+        case chatComplete = "chat.complete", chatStepStart = "chat.step_start", chatStepCancel = "chat.step_cancel"
+        case chatHandoffOpen = "chat.handoff_open", chatImportFound = "chat.import_found", chatOpenLink = "chat.open_link", chatPlayVideo = "chat.play_video"
     }
 
     /// One change to configuration the person asked for.
@@ -829,7 +854,8 @@ extension AnalyticsEvent {
 
     /// `control_used`: `control` on `screen`. `target` only for `open`;
     /// `isOn` only for a `setting.*` switch; `gate` for a gate's control
-    /// or a sheet's a gate opened; `surface` on getting-in steps.
+    /// or a sheet's a gate opened; `surface` on getting-in steps; `step`
+    /// for a setup card's control in the onboarding chat, only there.
     public struct ControlUse: Equatable, Sendable {
         public var screen: TrackedPlace
         public var control: Control
@@ -838,11 +864,12 @@ extension AnalyticsEvent {
         public var providerKind: ProviderKind?
         public var gate: OnboardingGate?
         public var surface: OnboardingSurface?
+        public var step: ChatStep?
 
         public init(screen: TrackedPlace, control: Control, target: Place? = nil, isOn: Bool? = nil, providerKind: ProviderKind? = nil,
-                    gate: OnboardingGate? = nil, surface: OnboardingSurface? = nil) {
+                    gate: OnboardingGate? = nil, surface: OnboardingSurface? = nil, step: ChatStep? = nil) {
             self.screen = screen; self.control = control; self.target = target; self.isOn = isOn
-            self.providerKind = providerKind; self.gate = gate; self.surface = surface
+            self.providerKind = providerKind; self.gate = gate; self.surface = surface; self.step = step
         }
 
         var properties: [String: JSONValue] {
@@ -852,6 +879,7 @@ extension AnalyticsEvent {
             if let providerKind { out["provider_kind"] = .word(providerKind) }
             if let gate { out["gate"] = .word(gate) }
             if let surface { out["surface"] = .word(surface) }
+            if screen.place == .step(.interview), let step { out["step"] = .word(step) }
             return out
         }
     }
@@ -905,6 +933,193 @@ extension AnalyticsEvent {
                 out["is_walk_ended"] = .bool(isWalkEnded)
             }
             return out
+        }
+    }
+}
+
+// MARK: Happy Cloud's onboarding chat
+
+extension AnalyticsEvent {
+    /// What the chat asks with (`chat_prompt`).
+    public enum ChatPrompt: String, AnalyticsWord { case text, options, step, theme, complete }
+
+    /// A setup step's card, by its gate (`chat_step`).
+    public enum ChatStep: String, AnalyticsWord {
+        case profile, computer, mobileApp = "mobile_app", notifications, inference, plugins, teammates
+        case paymentMethod = "payment_method", payment, unknown
+
+        /// By the gate's id as the server writes it; `unknown` for one not listed.
+        public init(id: String) {
+            self = switch id {
+            case "mobileApp": .mobileApp
+            case "paymentMethod": .paymentMethod
+            default: Self(rawValue: id) ?? .unknown
+            }
+        }
+
+        /// The gate it is; nil for notifications, which is none of the catalog's.
+        public var gate: OnboardingGate? {
+            switch self {
+            case .profile: .profile
+            case .computer: .computer
+            case .mobileApp: .mobileApp
+            case .notifications: nil
+            case .inference: .inference
+            case .plugins: .plugins
+            case .teammates: .teammates
+            case .paymentMethod: .paymentMethod
+            case .payment: .payment
+            case .unknown: .unknown
+            }
+        }
+    }
+
+    /// What the agent put first on a card (`chat_focus`).
+    public enum ChatFocus: String, AnalyticsWord { case github, gitlab, claude, chatgpt }
+
+    /// The fixed subject the server put on a question (`chat_topic`).
+    public enum ChatTopic: String, AnalyticsWord {
+        case spaceKind = "space_kind", teamSize = "team_size", privateTasks = "private_tasks", work, website, aiAccount = "ai_account"
+        case theme, serverName = "server_name", assistantName = "assistant_name", avatarStyle = "avatar_style", avatarPick = "avatar_pick"
+        case codeHost = "code_host", heardFrom = "heard_from", other
+
+        public init(wire: String) { self = Self(rawValue: wire) ?? .other }
+    }
+
+    /// A tapped option by its ID (`chat_answer`), never its label.
+    public enum ChatAnswer: String, AnalyticsWord {
+        case justMe = "just_me", shared, team2To99 = "team_2_99", team100To999 = "team_100_999", team1000Plus = "team_1000_plus"
+        case yes, no, engineer, founder, productDesign = "product_design", student, hobby, noWebsite = "no_website"
+        case claude, chatgpt, github, gitlab, neither, friend, x, search, youtube, community
+        case useThis = "use_this", tryAnother = "try_another", changeStyle = "change_style", typeMyOwn = "type_my_own", skip, other, unlisted
+
+        public init(option id: String) { self = Self(rawValue: id) ?? .unlisted }
+    }
+
+    public enum ChatTheme: String, AnalyticsWord { case system, light, dark }
+    public enum ChatHow: String, AnalyticsWord { case option, options, text, theme, stepDone = "step_done", stepSkipped = "step_skipped" }
+    public enum ChatAction: String, AnalyticsWord { case read, answer, complete, connect, agentStalled = "agent_stalled" }
+
+    /// One prompt of the chat, as both its events say it: closed words and
+    /// counts alone. `optionCount`, `isMultiple` and `hasText` only for
+    /// options; `step` and `focus` only for a card; `topic` for neither a
+    /// card nor Complete.
+    public struct ChatPromptWords: Equatable, Sendable {
+        public var prompt: ChatPrompt
+        public var topic: ChatTopic?
+        public var step: ChatStep?
+        public var focus: ChatFocus?
+        public var optionCount: Int?
+        public var isMultiple: Bool?
+        public var hasText: Bool?
+
+        public init(_ prompt: ChatPrompt, topic: ChatTopic? = nil, step: ChatStep? = nil, focus: ChatFocus? = nil,
+                    optionCount: Int? = nil, isMultiple: Bool? = nil, hasText: Bool? = nil) {
+            self.prompt = prompt; self.topic = topic; self.step = step; self.focus = focus
+            self.optionCount = optionCount; self.isMultiple = isMultiple; self.hasText = hasText
+        }
+
+        fileprivate var properties: [String: JSONValue] {
+            var out: [String: JSONValue] = ["prompt": .word(prompt)]
+            if prompt != .step, prompt != .complete, let topic { out["topic"] = .word(topic) }
+            if prompt == .step, let step { out["step"] = .word(step) }
+            if prompt == .step, let focus { out["focus"] = .word(focus) }
+            if prompt == .options, let optionCount { out["option_count"] = .count(optionCount) }
+            return out
+        }
+    }
+
+    public struct ChatPromptShown: Equatable, Sendable {
+        public var words: ChatPromptWords
+        public var index: Int
+        public var wait: DurationBucket?
+        public var surface: OnboardingSurface
+        public var avatar: InterviewAvatar?
+
+        public init(_ words: ChatPromptWords, index: Int, wait: DurationBucket? = nil, surface: OnboardingSurface, avatar: InterviewAvatar? = nil) {
+            self.words = words; self.index = index; self.wait = wait; self.surface = surface; self.avatar = avatar
+        }
+
+        var properties: [String: JSONValue] {
+            var out = words.properties
+            if words.prompt == .options, let several = words.isMultiple { out["is_multiple"] = .bool(several) }
+            if words.prompt == .options, let text = words.hasText { out["has_text"] = .bool(text) }
+            out["prompt_index"] = .count(index)
+            if let wait { out["wait"] = .word(wait) }
+            out["surface"] = .word(surface)
+            return out.merging(AnalyticsEvent.avatar(avatar)) { $1 }
+        }
+    }
+
+    /// How the person answered: a button by its ID and place, how many were
+    /// ticked, or a look. Typed words are only `text`.
+    public enum ChatReply: Equatable, Sendable {
+        case option(ChatAnswer, index: Int?)
+        case options(picked: Int)
+        case text
+        case theme(ChatTheme?)
+        case stepDone, stepSkipped
+
+        var how: ChatHow {
+            switch self {
+            case .option: .option
+            case .options: .options
+            case .text: .text
+            case .theme: .theme
+            case .stepDone: .stepDone
+            case .stepSkipped: .stepSkipped
+            }
+        }
+    }
+
+    public struct ChatPromptAnswered: Equatable, Sendable {
+        public var words: ChatPromptWords
+        public var reply: ChatReply
+        public var index: Int
+        public var duration: DurationBucket
+        public var surface: OnboardingSurface
+        public var avatar: InterviewAvatar?
+
+        public init(_ words: ChatPromptWords, reply: ChatReply, index: Int, duration: DurationBucket, surface: OnboardingSurface, avatar: InterviewAvatar? = nil) {
+            self.words = words; self.reply = reply; self.index = index; self.duration = duration; self.surface = surface; self.avatar = avatar
+        }
+
+        var properties: [String: JSONValue] {
+            var out = words.properties
+            out["how"] = .word(reply.how)
+            switch reply {
+            case .option(let answer, let at):
+                out["answer"] = .word(answer)
+                if let at { out["option_index"] = .count(at) }
+            case .options(let picked): out["picked_count"] = .count(picked)
+            case .theme(let theme): if let theme { out["theme"] = .word(theme) }
+            case .text, .stepDone, .stepSkipped: break
+            }
+            out["prompt_index"] = .count(index)
+            out["duration"] = .word(duration)
+            out["surface"] = .word(surface)
+            return out.merging(AnalyticsEvent.avatar(avatar)) { $1 }
+        }
+    }
+
+    public struct ChatFailed: Equatable, Sendable {
+        public var action: ChatAction
+        public var code: ErrorCode?
+        public var prompt: ChatPrompt?
+        public var step: ChatStep?
+        public var surface: OnboardingSurface
+        public var avatar: InterviewAvatar?
+
+        public init(_ action: ChatAction, code: ErrorCode?, prompt: ChatPrompt? = nil, step: ChatStep? = nil, surface: OnboardingSurface, avatar: InterviewAvatar? = nil) {
+            self.action = action; self.code = code; self.prompt = prompt; self.step = step; self.surface = surface; self.avatar = avatar
+        }
+
+        var properties: [String: JSONValue] {
+            var out: [String: JSONValue] = ["action": .word(action), "surface": .word(surface)]
+            if action != .agentStalled, let code { out["error_code"] = .word(code) }
+            if let prompt { out["prompt"] = .word(prompt) }
+            if prompt == .step, let step { out["step"] = .word(step) }
+            return out.merging(AnalyticsEvent.avatar(avatar)) { $1 }
         }
     }
 }

@@ -487,6 +487,34 @@ Definitions:
   its own;
   `server_sign_in`'s is its sign-in's (`sign_in_again` when the server is
   here already), on the server's kind.
+- Happy Cloud's onboarding chat (`CloudOnboardingChatScreen`, the step
+  `interview`): one `OnboardingChatReport` per opening of the screen
+  sends `onboarding_step_viewed` with the chat's first page, and the four
+  `onboarding_chat_*` events. It follows the chat's state after each
+  update and keeps, in memory only, the prompts shown (by the agent item
+  that asked), the taps and the failures on screen. A prompt or failure
+  counts only with nothing over the chat; under a sheet or the computer's
+  instructions it is looked at again until that has gone.
+  `OnboardingChatState.taken` numbers the answers the server took: an
+  accepted answer, or, where its reply was lost, a read whose item says the
+  same. A step finished on another device, or one the server settles itself
+  (the computer), sends no answer. The phone answers the notifications card
+  outside the chat (`NotificationConsentFollow`): allowed is `step_done`,
+  denied `step_skipped`. An answer kept from before the app quit is sent
+  again but not counted: its prompt was never shown in this opening.
+  `connect` stands from when the notice says it until the sign-in goes
+  through, whatever its retries. A card's config events are on
+  `step_interview` with its `gate`, as the gate screens send them, plus
+  `provider_connect` for a found AI sign-in; the computer, name and
+  notifications cards have none, as their gates have none. The sheets over
+  the chat are `computer_add` (the scanner), `pairing_confirm`,
+  `provider_add` (the other providers' menu, and then the provider's own
+  sheet), `sign_in_browser` (a plugin's sign-in), `payment_method_add`,
+  `credit_purchase`, `settings_profile` (the name prompt) and
+  `invite_create` (the share sheet), all on the server being set up
+  (`Analytics.chatSheets`). Leaving is `onboarding_left` by Back or the edge
+  swipe, Close (the flow's button reads the step on screen), or the
+  account's session ending (`signed_out`); completing never is.
 - What iOS doesn't send, as it has no such step: `onboarding_way_chosen`
   for a team server or self-hosted (Start's ⋯ has Restore Happy CLI
   account and Happy CLI server, which are neither clearly);
@@ -556,6 +584,20 @@ app's own types. Paths are under `packages/happy-ios`.
      `accountSwitch()` and `switched()` in `open`, and in
      `CloudCreateViewController.create` the three
      `Analytics.shared.cloudServerCreated` with the `asked` line.
+   - `HappyUI/Screens/CloudOnboardingChatScreen.swift`: `report` (an
+     `OnboardingChatReport`) with its calls, `met`, `onboardingStep`,
+     `saysOwnStep`, `answers(_:)`, `followReport()` and `uncovering`,
+     `used(_:on:)`, `vendor(_:)`, `finishesHere`, `handoffFinishes`, `joinWhy`,
+     `joinProblem`, `ChatBubble.onLink` and every
+     `Analytics.shared.chatControlUsed`; `onPlay` in
+     `HappyUI/Onboarding/OnboardingChatAttachmentsView.swift` and
+     `OnboardingYouTubeView.swift`.
+   - `HappyUI/Onboarding/SetupStepHost.swift`: `attempts` and `attempt(…)`
+     with each attempt's ends, `touched`, `finishedHere`,
+     `onNotificationsAnswered` (and `NotificationConsentFollow.answered`),
+     `sheet(_:)` and every `Analytics.shared` line.
+   - `analyticsGate` in `HappyUI/Screens/QRScannerViewController.swift` and
+     `ComputerSignInViewController.swift`.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
    - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
      in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
@@ -620,6 +662,8 @@ can stay or go:
   (`errorShown`), `LegacySyncEngine`,
   `OutboxSender`, `CallSession.state`, `AgentConnections.apply` (and its
   `issue`), and `SessionStarter.start` (and `Run.failure`).
+- The onboarding chat's `OnboardingChatRead.topic`, `OnboardingChatState.taken`
+  and `failure`, and `OnboardingChat.cause(_:)`.
 - The consent reads: `AccountController.analyticsOptOuts()` and
   `LocalStore.settingsSnapshot(at:)`.
 - The switch's words: `Strings.SettingsAccount.analyticsNotSaved` and

@@ -183,6 +183,14 @@ final class AnalyticsCatalogContractTests: XCTestCase {
             .configEnded(.init(action: .providerConnect, surface: .onboarding, screen: try XCTUnwrap(.init(.gate(.inference))), providerKind: .codex,
                                gate: .inference), result: .failed, errorCode: .invalidCredential, duration: .from10sTo30s),
             .onboardingLeft(.init(.gate(.teammates, part: .organization, isWalkEnded: true), how: .close, duration: .from2mTo5m)),
+            .controlUsed(.init(screen: try XCTUnwrap(.init(.step(.interview))), control: .chatStepStart, providerKind: .claude, surface: .firstLaunch, step: .inference)),
+            .onboardingChatPromptShown(.init(.init(.options, topic: .teamSize, optionCount: 4, isMultiple: false, hasText: true), index: 2,
+                                             wait: .under10s, surface: .firstLaunch, avatar: .happy)),
+            .onboardingChatPromptAnswered(.init(.init(.options, topic: .teamSize, optionCount: 4, isMultiple: false, hasText: true),
+                                                reply: .option(.team2To99, index: 1), index: 2, duration: .from10sTo30s, surface: .firstLaunch, avatar: .founder)),
+            .onboardingChatPromptAnswered(.init(.init(.step, step: .plugins, focus: .github), reply: .stepDone, index: 3, duration: .from30sTo2m, surface: .addAccount)),
+            .onboardingChatFailed(.init(.answer, code: .timeout, prompt: .step, step: .paymentMethod, surface: .firstLaunch, avatar: .happy)),
+            .onboardingChatCompleted(duration: .from5mTo15m, prompts: 12, surface: .firstLaunch, avatar: .happy),
         ]
         XCTAssertEqual(Set(samples.map(\.name)), Set(AnalyticsSchema.events.keys), "one sample per event")
         let common: [String: JSONValue] = [

@@ -51,7 +51,7 @@ extension Analytics {
             if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
             screensShown[screen] = at
         }
-        log(.screenViewed(screen, conversationKind: conversationKind, artifactType: artifactType, previous: previous))
+        log(.screenViewed(screen, conversationKind: conversationKind, artifactType: artifactType, previous: previous), in: screenAccount)
     }
 
     /// The attempt belongs to the original account. Only an actual switch
