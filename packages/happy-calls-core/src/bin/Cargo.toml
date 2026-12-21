@@ -1,0 +1,15 @@
+[package]
+name = "ios-bindgen"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+publish = false
+
+# Reuse the CLI entry point without compiling the media transport for macOS.
+[[bin]]
+name = "ios-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+uniffi = { workspace = true, features = ["cli"] }

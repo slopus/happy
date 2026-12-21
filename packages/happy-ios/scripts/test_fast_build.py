@@ -127,6 +127,7 @@ class CallsBuildTests(BuildFixture):
                 self.assertEqual('--release' in build, profile == 'release')
                 self.assertIn('--target aarch64-apple-ios --target aarch64-apple-ios-sim', build)
                 self.assertNotIn('--release', generate)
+                self.assertIn('-p ios-bindgen', generate)
                 self.assertIn('--no-format', generate)
                 self.assertTrue((self.root / 'dist/HappyCallsCoreFFI.xcframework').is_dir())
                 self.assertFalse((self.root / 'dist/.build').exists())

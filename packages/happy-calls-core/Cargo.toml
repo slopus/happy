@@ -1,3 +1,10 @@
+[workspace]
+members = ["src/bin"]
+default-members = ["."]
+
+[workspace.dependencies]
+uniffi = "=0.32.2"
+
 [package]
 name = "happy-calls-core"
 description = "Happy Calls' media transport for the native apps: the call's MoQ relay connection, its hang broadcast and its peers', over UniFFI"
@@ -12,7 +19,7 @@ name = "happy_calls_core"
 crate-type = ["staticlib", "cdylib", "lib"]
 
 [features]
-# The bindings generator, for build-ios.sh and build-android.sh; never in the app.
+# The existing Android bindings generator. Only the tool enables the CLI.
 bindgen = ["uniffi/cli"]
 
 [[bin]]
@@ -28,7 +35,7 @@ moq-net = { version = "=0.22.3", features = ["async"] }
 hang = { version = "=0.22.3", features = ["async"] }
 moq-json = { version = "=0.22.3", features = ["async"] }
 moq-tokio = { version = "=0.22.3", default-features = false }
-uniffi = "=0.32.2"
+uniffi.workspace = true
 bytes = "1"
 # Key order kept: a catalog goes out as the app wrote it.
 serde_json = { version = "1", features = ["preserve_order"] }

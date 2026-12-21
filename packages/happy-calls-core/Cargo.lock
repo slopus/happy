@@ -1141,6 +1141,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ios-bindgen"
+version = "0.1.0"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
