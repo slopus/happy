@@ -40,15 +40,10 @@ usage() { sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 # build still owns that name, leave it alone and take a private fallback.
 scratch() {
     local root
-    if [[ -n ${1:-} ]]; then
-        root=$(real "$1")/.context
-        mkdir -p "$root"
-        run=$root/fast-build-tmp
-        mkdir -m 700 "$run" 2>/dev/null || run=$(mktemp -d "$root/fast-build-tmp.XXXXXXXX")
-    else
-        mkdir -p "$warm/tmp"
-        run=$(mktemp -d "$warm/tmp/run.XXXXXXXX")
-    fi
+    root=$(real "$1")/.context
+    mkdir -p "$root"
+    run=$root/fast-build-tmp
+    mkdir -m 700 "$run" 2>/dev/null || run=$(mktemp -d "$root/fast-build-tmp.XXXXXXXX")
     trap 'rm -rf -- "$run"' EXIT
     export TMPDIR="$run" TEMP="$run" TMP="$run"
 }
@@ -256,7 +251,7 @@ clone() {
 case "${1:-}" in
     # One refresh at a time; a scheduled run that finds one going skips its turn.
     refresh) exec /usr/bin/lockf -s -t 0 "$warm/refresh.lock" "$0" locked-refresh ;;
-    locked-refresh) scratch; refresh ;;
+    locked-refresh) scratch "$warm"; refresh ;;
     debug|archive) scratch "${2:-$here}"; build "$1" "${2:-$here}" "${@:3}" ;;
     slot) [[ -n ${2:-} ]] || usage; slot "$2" "${3:-}" ;;
     clone) [[ -n ${2:-} ]] || usage; clone "$2" ;;

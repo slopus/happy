@@ -83,6 +83,29 @@ class FastBuildTests(BuildFixture):
         self.assertNotEqual(path, other)
         self.assertTrue((path / 'previous').exists())
 
+    def test_refresh_reuses_an_empty_scratch_path(self):
+        warm = Path(self.env['HAPPY_IOS_WARM'])
+        warm.mkdir()
+        self.repo.rename(warm / 'main')
+        # Keep refresh local and let Git report the untracked native fixture.
+        self.tool('git', '''
+            case "$3" in fetch|checkout|log) exit 0 ;; esac
+            exec /usr/bin/git "$@"
+        ''')
+        self.tool('xcodebuild', '''
+            if [[ $1 == -resolvePackageDependencies ]]; then exit 0; fi
+            [[ -d $TMPDIR && ! -e $TMPDIR/$1 ]]
+            touch "$TMPDIR/$1"
+            echo "$TMPDIR" >> "$HOME/refreshes"
+        ''')
+        for _ in range(2):
+            subprocess.run([SCRIPTS / 'fast-build.sh', 'refresh'], env=self.env,
+                           check=True, capture_output=True)
+        paths = (self.root / 'refreshes').read_text().splitlines()
+        self.assertEqual(len(paths), 4)
+        self.assertEqual(len(set(paths)), 1)
+        self.assertFalse(Path(paths[0]).exists())
+
     def test_repairs_incomplete_framework_from_cache_before_rebuilding(self):
         self.tool('rustc', 'echo rustc-fixture')
         self.tool('build-ios.sh', '''
