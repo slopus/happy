@@ -245,7 +245,7 @@ class CloudOnboardingTest {
         val server = Server(mapOf(setup to (200 to """{"url":"https://checkout.stripe.com/c/pay/x"}"""), "POST /v0/payments/sync" to (200 to "{}")))
         val client = AgentClient(server, "t")
         assertEquals("https://checkout.stripe.com/c/pay/x", CardSetup.start(client))
-        assertEquals("""{"returnTo":"app"}""", server.lastBody)
+        assertEquals("""{"returnTo":"mobile"}""", server.lastBody)
         CardSetup.sync(client)
         assertEquals(listOf(setup, "POST /v0/payments/sync"), server.asked)
         // A server that takes no payments now leaves only Skip for now.
@@ -263,7 +263,7 @@ class CloudOnboardingTest {
         val server = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"open"},"url":"https://checkout.stripe.com/c/pay/t"}""")))
         assertEquals("https://checkout.stripe.com/c/pay/t", TopUp.start(AgentClient(server, "t"), Money(1000, "usd"), "visit-1000"))
         assertEquals(listOf(path), server.asked)
-        assertEquals("""{"amount":{"minor":1000,"currency":"usd"},"idempotencyKey":"visit-1000","returnTo":"app"}""", server.lastBody)
+        assertEquals("""{"amount":{"minor":1000,"currency":"usd"},"idempotencyKey":"visit-1000","returnTo":"mobile"}""", server.lastBody)
         // Paid or ended already: no page.
         val paid = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"paid"},"url":null}""")))
         assertNull(TopUp.start(AgentClient(paid, "t"), Money(1000, "usd"), "k"))
