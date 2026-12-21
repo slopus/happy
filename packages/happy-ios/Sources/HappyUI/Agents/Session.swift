@@ -112,6 +112,12 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// The name this server's Chief of Staff goes by, said wherever the
+    /// screens would say "Chief of Staff": the bootstrap's, else the one
+    /// last heard here (`ChiefOfStaffName`), else the generic words.
+    var chiefName: String {
+        home.chiefOfStaffName ?? ChiefOfStaffName.kept(for: accountID) ?? Strings.CloudOnboarding.chiefOfStaff
+    }
     private var homeWatchers: [UUID: (HomeSnapshot) -> Void] = [:]
     private var connectionStatus: ConnectionStatus = .connecting
     /// Whether the phone has a way out at all (`NetworkPath`).
@@ -169,6 +175,7 @@ final class Session {
     /// caches.
     static func forget(_ accountID: String) {
         MediaLibrary.forget(namespace: "agent/\(accountID)")
+        ChiefOfStaffName.forget(accountID)
         // Its folder can hold a large media cache: deleted off the main thread.
         guard let session = sessions.removeValue(forKey: accountID) else {
             Task.detached(priority: .utility) { OfflineFile.remove(accountID) }
@@ -573,6 +580,7 @@ final class Session {
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
         home = snapshot
+        ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)
         updateHeaderState()

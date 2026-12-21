@@ -1858,10 +1858,12 @@ public protocol AppText: Sendable {
     var native_automations_loading: String { get }
     /// native.automations.empty: No automations yet
     var native_automations_empty: String { get }
-    /// native.automations.emptyDetail: An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask the Chief of Staff to set one up.
-    var native_automations_emptyDetail: String { get }
-    /// native.automations.ask: Ask the Chief of Staff
-    var native_automations_ask: String { get }
+    /// native.automations.emptyDetail: An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask ${name} to set one up.
+    /// - Note: Under the empty Automations list. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be i
+    func native_automations_emptyDetail(name: String) -> String
+    /// native.automations.ask: Ask ${name}
+    /// - Note: The empty Automations list’s one action: opens the Chief of Staff’s conversation with the ask typed in. name is the Chief of Staff bot’s own name on this server
+    func native_automations_ask(name: String) -> String
     /// native.automations.ongoing: Ongoing
     var native_automations_ongoing: String { get }
     /// native.automations.blocked: Blocked
@@ -2866,9 +2868,9 @@ public protocol AppText: Sendable {
     /// native.agents.taskBeingArchived: Being archived…
     /// - Note: restore (`TaskAccess.locked`). In the composer's place while a task's agent cleans up before its archive (`TaskAccess.archiving`); it is brought back once that 
     var native_agents_taskBeingArchived: String { get }
-    /// native.agents.botRefusal: The Chief of Staff can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.
-    /// - Note: A Happy Cloud server's refusals to take a bot away (`409 system_bot_protected`, `409 last_admin_bot`), plainly; nil for any other error.
-    var native_agents_botRefusal: String { get }
+    /// native.agents.botRefusal: ${name} can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.
+    /// - Note: A Happy Cloud server’s refusal to take its Chief of Staff away (`409 system_bot_protected`). name is the Chief of Staff bot’s own name on this server (such as “
+    func native_agents_botRefusal(name: String) -> String
     /// native.agents.botRefusal_2: This is the last admin bot, so it has to stay an admin. Make another bot an admin first.
     /// - Note: A Happy Cloud server's refusals to take a bot away (`409 system_bot_protected`, `409 last_admin_bot`), plainly; nil for any other error.
     var native_agents_botRefusal_2: String { get }
@@ -11553,21 +11555,21 @@ public protocol AppText: Sendable {
     /// native.newTab.sendFailed: Couldn’t send
     /// - Note: Error notice.
     var native_newTab_sendFailed: String { get }
-    /// native.botAsks.picture: Ask Chief of Staff for a new picture
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. Chief of Staff is an agent's name.
-    var native_botAsks_picture: String { get }
-    /// native.botAsks.rename: Ask Chief of Staff to rename
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to rename the bot. Chief of Staff is an agent's name.
-    var native_botAsks_rename: String { get }
+    /// native.botAsks.picture: Ask ${name} for a new picture
+    /// - Note: Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else
+    func native_botAsks_picture(name: String) -> String
+    /// native.botAsks.rename: Ask ${name} to rename
+    /// - Note: Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words f
+    func native_botAsks_rename(name: String) -> String
     /// native.widgets.title: Widgets
     /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
     var native_widgets_title: String { get }
     /// native.widgets.create: Create a widget
     /// - Note: Button.
     var native_widgets_create: String { get }
-    /// native.widgets.createDetail: Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on
-    /// - Note: Under “Create a widget”. Chief of Staff is an agent's name.
-    var native_widgets_createDetail: String { get }
+    /// native.widgets.createDetail: Ask ${name} to make a widget: a live card for anything you want to keep an eye on
+    /// - Note: Under “Create a widget”. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected;
+    func native_widgets_createDetail(name: String) -> String
     /// native.widgets.addToSidebar: Add to sidebar
     /// - Note: Menu item on a widget.
     var native_widgets_addToSidebar: String { get }
@@ -12895,8 +12897,8 @@ extension TranslationCatalog {
         index["native.automations.title"] = { text, _ in text.native_automations_title }
         index["native.automations.loading"] = { text, _ in text.native_automations_loading }
         index["native.automations.empty"] = { text, _ in text.native_automations_empty }
-        index["native.automations.emptyDetail"] = { text, _ in text.native_automations_emptyDetail }
-        index["native.automations.ask"] = { text, _ in text.native_automations_ask }
+        index["native.automations.emptyDetail"] = { text, values in text.native_automations_emptyDetail(name: values.text("name")) }
+        index["native.automations.ask"] = { text, values in text.native_automations_ask(name: values.text("name")) }
         index["native.automations.ongoing"] = { text, _ in text.native_automations_ongoing }
         index["native.automations.blocked"] = { text, _ in text.native_automations_blocked }
         index["native.automations.paused"] = { text, _ in text.native_automations_paused }
@@ -13453,7 +13455,7 @@ extension TranslationCatalog {
         index["native.agents.readOnlyConversation"] = { text, _ in text.native_agents_readOnlyConversation }
         index["native.agents.taskArchivedLocked"] = { text, _ in text.native_agents_taskArchivedLocked }
         index["native.agents.taskBeingArchived"] = { text, _ in text.native_agents_taskBeingArchived }
-        index["native.agents.botRefusal"] = { text, _ in text.native_agents_botRefusal }
+        index["native.agents.botRefusal"] = { text, values in text.native_agents_botRefusal(name: values.text("name")) }
         index["native.agents.botRefusal_2"] = { text, _ in text.native_agents_botRefusal_2 }
         index["native.agents.archiveSubtask"] = { text, _ in text.native_agents_archiveSubtask }
         index["native.agents.deleteSection"] = { text, _ in text.native_agents_deleteSection }
@@ -17606,11 +17608,11 @@ extension TranslationCatalog {
         index["native.newTab.notAvailable"] = { text, _ in text.native_newTab_notAvailable }
         index["native.newTab.picturesInThreads"] = { text, _ in text.native_newTab_picturesInThreads }
         index["native.newTab.sendFailed"] = { text, _ in text.native_newTab_sendFailed }
-        index["native.botAsks.picture"] = { text, _ in text.native_botAsks_picture }
-        index["native.botAsks.rename"] = { text, _ in text.native_botAsks_rename }
+        index["native.botAsks.picture"] = { text, values in text.native_botAsks_picture(name: values.text("name")) }
+        index["native.botAsks.rename"] = { text, values in text.native_botAsks_rename(name: values.text("name")) }
         index["native.widgets.title"] = { text, _ in text.native_widgets_title }
         index["native.widgets.create"] = { text, _ in text.native_widgets_create }
-        index["native.widgets.createDetail"] = { text, _ in text.native_widgets_createDetail }
+        index["native.widgets.createDetail"] = { text, values in text.native_widgets_createDetail(name: values.text("name")) }
         index["native.widgets.addToSidebar"] = { text, _ in text.native_widgets_addToSidebar }
         index["native.widgets.removeFromSidebar"] = { text, _ in text.native_widgets_removeFromSidebar }
         index["native.widgets.delete"] = { text, _ in text.native_widgets_delete }

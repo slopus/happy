@@ -62,7 +62,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
         placeholder.isAccessibilityElement = true
         placeholder.accessibilityTraits = .button
         placeholder.accessibilityLabel = Strings.Widgets.create
-        placeholder.accessibilityHint = Strings.Widgets.createDetail
+        placeholder.accessibilityHint = Strings.Widgets.createDetail(chief: session.chiefName)
         placeholder.addTarget(self, action: #selector(create), for: .touchUpInside)
         placeholder.addTarget(self, action: #selector(pressPlaceholder), for: [.touchDown, .touchDragEnter])
         placeholder.addTarget(self, action: #selector(releasePlaceholder), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
@@ -72,7 +72,7 @@ final class WidgetsViewController: UIViewController, WidgetActing {
         placeholderTitle.text = Strings.Widgets.create
         placeholderTitle.font = Fonts.ui(.semiBold, size: 16)
         placeholderTitle.textColor = UIColor(Palette.text)
-        placeholderDetail.text = Strings.Widgets.createDetail
+        placeholderDetail.text = Strings.Widgets.createDetail(chief: session.chiefName)
         placeholderDetail.font = Fonts.ui(.regular, size: 14)
         placeholderDetail.textColor = UIColor(Palette.textSecondary)
         placeholderDetail.numberOfLines = 0

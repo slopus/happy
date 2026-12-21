@@ -1108,8 +1108,12 @@ extension GermanText {
     public var native_automations_title: String { "Automationen" }
     public var native_automations_loading: String { "Automationen werden geladen…" }
     public var native_automations_empty: String { "Noch keine Automationen" }
-    public var native_automations_emptyDetail: String { "Eine Automation ist ein Agent, der selbstständig weiterarbeitet – nach Zeitplan oder wenn etwas passiert. Bitte den Chief of Staff, eine einzurichten." }
-    public var native_automations_ask: String { "Chief of Staff fragen" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "Eine Automation ist ein Agent, der selbstständig weiterarbeitet – nach Zeitplan oder wenn etwas passiert. Bitte \(name), eine einzurichten."
+    }
+    public func native_automations_ask(name: String) -> String {
+        "\(name) fragen"
+    }
     public var native_automations_ongoing: String { "Laufend" }
     public var native_automations_blocked: String { "Blockiert" }
     public var native_automations_paused: String { "Pausiert" }
@@ -1740,7 +1744,9 @@ extension GermanText {
     public var native_agents_readOnlyConversation: String { "Du kannst diese Unterhaltung lesen, hast aber keine Berechtigung, Nachrichten zu senden." }
     public var native_agents_taskArchivedLocked: String { "Diese Aufgabe ist archiviert. Nur Personen mit Inhaberrechten an der Aufgabe oder am Team können sie wiederherstellen." }
     public var native_agents_taskBeingArchived: String { "Wird archiviert…" }
-    public var native_agents_botRefusal: String { "Der Chief of Staff kann weder archiviert noch gelöscht werden und behält seine Admin-Rechte. Du kannst ihn aber umbenennen oder sein Bild ändern." }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) kann weder archiviert noch gelöscht werden und behält seine Admin-Rechte. Du kannst den Namen oder das Bild aber ändern."
+    }
     public var native_agents_botRefusal_2: String { "Das ist der letzte Admin-Bot, daher muss er Admin bleiben. Mache zuerst einen anderen Bot zum Admin." }
     public var native_agents_archiveSubtask: String { "Unteraufgabe archivieren" }
     public var native_agents_deleteSection: String { "Bereich löschen" }
@@ -6399,11 +6405,17 @@ extension GermanText {
     public var native_newTab_notAvailable: String { "Auf diesem Server nicht verfügbar" }
     public var native_newTab_picturesInThreads: String { "Bilder gehen vorerst in einen Thread. Entferne sie, um hier zu senden, oder wähle Thread." }
     public var native_newTab_sendFailed: String { "Senden fehlgeschlagen" }
-    public var native_botAsks_picture: String { "Chief of Staff um ein neues Bild bitten" }
-    public var native_botAsks_rename: String { "Chief of Staff um Umbenennen bitten" }
+    public func native_botAsks_picture(name: String) -> String {
+        "\(name) um ein neues Bild bitten"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "\(name) um Umbenennen bitten"
+    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Widget erstellen" }
-    public var native_widgets_createDetail: String { "Bitte deinen Chief of Staff, ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten möchtest" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "Bitte \(name), ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten möchtest"
+    }
     public var native_widgets_addToSidebar: String { "Zur Seitenleiste hinzufügen" }
     public var native_widgets_removeFromSidebar: String { "Aus der Seitenleiste entfernen" }
     public var native_widgets_delete: String { "Löschen" }

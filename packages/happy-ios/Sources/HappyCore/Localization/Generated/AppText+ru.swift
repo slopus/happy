@@ -1108,8 +1108,12 @@ extension RussianText {
     public var native_automations_title: String { "Automations" }
     public var native_automations_loading: String { "Загрузка автоматизаций…" }
     public var native_automations_empty: String { "Автоматизаций пока нет" }
-    public var native_automations_emptyDetail: String { "Автоматизация — это агент, который работает сам: по расписанию или когда что-то происходит. Попросите Chief of Staff настроить её." }
-    public var native_automations_ask: String { "Спросить Chief of Staff" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "Автоматизация — это агент, который работает сам: по расписанию или когда что-то происходит. Попросите \(name) настроить её."
+    }
+    public func native_automations_ask(name: String) -> String {
+        "Спросить \(name)"
+    }
     public var native_automations_ongoing: String { "Работает" }
     public var native_automations_blocked: String { "Заблокирована" }
     public var native_automations_paused: String { "На паузе" }
@@ -1740,7 +1744,9 @@ extension RussianText {
     public var native_agents_readOnlyConversation: String { "Вы можете читать эту беседу, но у вас нет прав отправлять сообщения." }
     public var native_agents_taskArchivedLocked: String { "Задача в архиве. Вернуть её могут только её владелец и владелец команды." }
     public var native_agents_taskBeingArchived: String { "Архивация…" }
-    public var native_agents_botRefusal: String { "Chief of Staff нельзя архивировать, удалять или лишать прав администратора. Переименовать его или сменить картинку по-прежнему можно." }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) нельзя архивировать, удалять или лишать прав администратора. Переименовать его или сменить картинку по-прежнему можно."
+    }
     public var native_agents_botRefusal_2: String { "Это последний бот-администратор, поэтому он должен оставаться администратором. Сначала назначьте администратором другого бота." }
     public var native_agents_archiveSubtask: String { "Архивировать подзадачу" }
     public var native_agents_deleteSection: String { "Удалить раздел" }
@@ -6399,11 +6405,17 @@ extension RussianText {
     public var native_newTab_notAvailable: String { "Недоступно на этом сервере" }
     public var native_newTab_picturesInThreads: String { "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»." }
     public var native_newTab_sendFailed: String { "Не удалось отправить" }
-    public var native_botAsks_picture: String { "Попросить Chief of Staff сменить картинку" }
-    public var native_botAsks_rename: String { "Попросить Chief of Staff переименовать" }
+    public func native_botAsks_picture(name: String) -> String {
+        "Попросить \(name) сменить картинку"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "Попросить \(name) переименовать"
+    }
     public var native_widgets_title: String { "Виджеты" }
     public var native_widgets_create: String { "Создать виджет" }
-    public var native_widgets_createDetail: String { "Попросите своего Chief of Staff сделать виджет: живую карточку для всего, за чем вы хотите следить" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "Попросите \(name) сделать виджет: живую карточку для всего, за чем вы хотите следить"
+    }
     public var native_widgets_addToSidebar: String { "Добавить на боковую панель" }
     public var native_widgets_removeFromSidebar: String { "Убрать с боковой панели" }
     public var native_widgets_delete: String { "Удалить" }

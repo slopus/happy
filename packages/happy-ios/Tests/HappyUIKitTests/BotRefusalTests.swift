@@ -8,7 +8,10 @@ import XCTest
 final class BotRefusalTests: XCTestCase {
     func testTheServersBotRefusalsReadPlainly() {
         XCTAssertEqual(Strings.botRefusal(AgentClientError.status(409, code: "system_bot_protected", message: "system_bot_protected: The Chief of Staff cannot be archived or deleted.")),
-                       "The Chief of Staff can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.")
+                       "Chief of Staff can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.")
+        // Said by the name the server's Chief of Staff goes by, where known.
+        XCTAssertEqual(Strings.botRefusal(AgentClientError.status(409, code: "system_bot_protected", message: nil), chief: "Happy"),
+                       "Happy can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.")
         XCTAssertEqual(Strings.botRefusal(AgentClientError.status(409, code: "last_admin_bot", message: nil)),
                        "This is the last admin bot, so it has to stay an admin. Make another bot an admin first.")
         XCTAssertNil(Strings.botRefusal(AgentClientError.status(409, code: "conflict", message: "x")))

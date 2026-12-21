@@ -207,7 +207,7 @@ final class OnboardingPresenter {
     private func land(_ agent: String, stack: UINavigationController, drawn: (@MainActor () -> Void)? = nil) {
         let row = session.snapshot.allRows.first { $0.agentId == agent } ?? session.home.allRows.first { $0.agentId == agent }
         session.warm.tap(agent)
-        let chat = ChatViewController(session: session, agentId: agent, title: row?.label ?? Strings.CloudOnboarding.chiefOfStaff, spaceId: row?.spaceId, intro: nil)
+        let chat = ChatViewController(session: session, agentId: agent, title: row?.label ?? session.chiefName, spaceId: row?.spaceId, intro: nil)
         if let drawn {
             holding = true
             var once = false

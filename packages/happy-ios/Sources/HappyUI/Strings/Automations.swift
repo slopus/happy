@@ -7,28 +7,32 @@ import HappyCore
 /// them in the language its input carries.
 struct AutomationWords: Equatable, Sendable {
     let language: String
+    /// The name the Chief of Staff goes by (`Session.chiefName`), which the
+    /// empty list asks.
+    let chief: String
     private let text: any AppText
 
-    init(catalog: TranslationCatalog?) {
+    init(catalog: TranslationCatalog?, chief: String? = nil) {
         text = catalog?.text ?? EnglishText()
         language = text.language
+        self.chief = chief ?? text.native_cloudOnboarding_chiefOfStaff
     }
 
     static let english = AutomationWords(catalog: nil)
 
     /// The screens' own, for the main thread.
-    @MainActor static var screens: AutomationWords { AutomationWords(catalog: AppLocalization.screens) }
+    @MainActor static func screens(chief: String? = nil) -> AutomationWords { AutomationWords(catalog: AppLocalization.screens, chief: chief) }
 
     /// The catalogs are compiled in, so a language always has the same words.
-    static func == (lhs: AutomationWords, rhs: AutomationWords) -> Bool { lhs.language == rhs.language }
+    static func == (lhs: AutomationWords, rhs: AutomationWords) -> Bool { lhs.language == rhs.language && lhs.chief == rhs.chief }
 
     var title: String { text.native_automations_title }
     var loading: String { text.native_automations_loading }
     var empty: String { text.native_automations_empty }
     var emptyDetail: String {
-        text.native_automations_emptyDetail
+        text.native_automations_emptyDetail(name: chief)
     }
-    var ask: String { text.native_automations_ask }
+    var ask: String { text.native_automations_ask(name: chief) }
     /// The lock beside a name only some people see, for VoiceOver.
     var restricted: String { text.native_automations_restricted }
 

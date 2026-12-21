@@ -2,8 +2,14 @@
   "native.automations.title": "Automations",
   "native.automations.loading": "Loading automations…",
   "native.automations.empty": "No automations yet",
-  "native.automations.emptyDetail": "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask the Chief of Staff to set one up.",
-  "native.automations.ask": "Ask the Chief of Staff",
+  "native.automations.emptyDetail": {
+    "t": "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask ${name} to set one up.",
+    "note": "Under the empty Automations list. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
+  },
+  "native.automations.ask": {
+    "t": "Ask ${name}",
+    "note": "The empty Automations list’s one action: opens the Chief of Staff’s conversation with the ask typed in. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
+  },
   "native.automations.ongoing": "Ongoing",
   "native.automations.blocked": "Blocked",
   "native.automations.paused": "Paused",
@@ -685,8 +691,8 @@
     "note": "restore (`TaskAccess.locked`). In the composer's place while a task's agent cleans up before its archive (`TaskAccess.archiving`); it is brought back once that ends."
   },
   "native.agents.botRefusal": {
-    "t": "The Chief of Staff can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.",
-    "note": "A Happy Cloud server's refusals to take a bot away (`409 system_bot_protected`, `409 last_admin_bot`), plainly; nil for any other error."
+    "t": "${name} can’t be archived, deleted or made a non-admin. You can still rename it or change its picture.",
+    "note": "A Happy Cloud server’s refusal to take its Chief of Staff away (`409 system_bot_protected`). name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.agents.botRefusal_2": {
     "t": "This is the last admin bot, so it has to stay an admin. Make another bot an admin first.",
@@ -9293,12 +9299,12 @@
     "note": "Error notice."
   },
   "native.botAsks.picture": {
-    "t": "Ask Chief of Staff for a new picture",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. Chief of Staff is an agent's name."
+    "t": "Ask ${name} for a new picture",
+    "note": "Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.botAsks.rename": {
-    "t": "Ask Chief of Staff to rename",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to rename the bot. Chief of Staff is an agent's name."
+    "t": "Ask ${name} to rename",
+    "note": "Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.widgets.title": {
     "t": "Widgets",
@@ -9309,8 +9315,8 @@
     "note": "Button."
   },
   "native.widgets.createDetail": {
-    "t": "Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on",
-    "note": "Under “Create a widget”. Chief of Staff is an agent's name."
+    "t": "Ask ${name} to make a widget: a live card for anything you want to keep an eye on",
+    "note": "Under “Create a widget”. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.widgets.addToSidebar": {
     "t": "Add to sidebar",
