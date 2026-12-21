@@ -219,8 +219,10 @@ final class SubscriptionTests: XCTestCase {
         clock += 120 * 86_400
         revenueCat.now = clock
         store.deliver(transaction("late", token: store.purchases[0].token))
-        // Finished only once RevenueCat took it: after the post, so wait for the finish.
+        // The store marks it finished before the queued delivery applies
+        // RevenueCat's answer. Wait for both before checking the entitlement.
         await waitFor { store.finished.contains("late") }
+        await subscription.idle()
         XCTAssertEqual(revenueCat.posted.map(\.customer), [subscription.customer])
         XCTAssertTrue(subscription.hasPro)
     }
