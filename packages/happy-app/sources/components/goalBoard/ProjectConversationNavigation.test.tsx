@@ -729,3 +729,88 @@ it.each(['account', 'workspace'] as const)('ignores a native row-save completion
     await act(async () => { pending.resolve(true); });
     expect(select).not.toHaveBeenCalled(); expect(onTab).not.toHaveBeenCalled();
 });
+
+it('preserves mounted children state across project switches and transient undefined project while still resetting NavigationOwner', async () => {
+    const otherProject: GoalProject = {
+        projectPath: '/projects/other',
+        title: 'Other',
+        features: [{ featurePath: '/projects/other/features/core', title: 'Core' }],
+    };
+    let mounts = 0;
+    let unmounts = 0;
+    let setMarker!: (value: string) => void;
+    function StatefulWorkspace() {
+        const [marker, updateMarker] = React.useState('kept');
+        setMarker = updateMarker;
+        React.useEffect(() => {
+            mounts++;
+            return () => { unmounts++; };
+        }, []);
+        return <><span data-marker={marker}>{marker}</span><Panel /></>;
+    }
+    const pendingRead = deferred<any>();
+    vi.mocked(loadProjectConversationCandidates).mockReturnValueOnce(pendingRead.promise);
+
+    await act(async () => {
+        renderer = TestRenderer.create(
+            <ProjectConversationNavigationProvider {...currentProps}>
+                <StatefulWorkspace />
+            </ProjectConversationNavigationProvider>,
+        );
+    });
+    expect(mounts).toBe(1);
+    expect(unmounts).toBe(0);
+    expect(allText()).toContain('Paws');
+
+    // Start a pending read on Project A, mutate workspace local state, then switch through undefined -> Project B.
+    await press('project-conversations-load-history');
+    const readSignal = vi.mocked(loadProjectConversationCandidates).mock.calls[0][2]!.signal!;
+    expect(readSignal.aborted).toBe(false);
+    await act(async () => { setMarker('after-create-scroll-state'); });
+    expect(allText()).toContain('after-create-scroll-state');
+
+    await act(async () => {
+        renderer.update(
+            <ProjectConversationNavigationProvider {...currentProps} project={undefined}>
+                <StatefulWorkspace />
+            </ProjectConversationNavigationProvider>,
+        );
+    });
+    expect(mounts).toBe(1);
+    expect(unmounts).toBe(0);
+    expect(readSignal.aborted).toBe(true);
+    expect(allText()).toContain('after-create-scroll-state');
+    expect(controls().filter((node: any) => node.props.testID === 'project-conversations-filter-all')).toHaveLength(0);
+
+    await act(async () => {
+        renderer.update(
+            <ProjectConversationNavigationProvider {...currentProps} project={otherProject}>
+                <StatefulWorkspace />
+            </ProjectConversationNavigationProvider>,
+        );
+    });
+    await act(async () => {
+        pendingRead.resolve({ candidates: [], catalogFingerprint: 'a'.repeat(64), catalogSnapshotId: 'late-from-a' });
+    });
+    expect(projectGoalRequest).not.toHaveBeenCalled();
+    expect(mounts).toBe(1);
+    expect(unmounts).toBe(0);
+    expect(allText()).toContain('after-create-scroll-state');
+    expect(allText()).toContain('Other');
+    expect(allText()).not.toContain('Paws');
+    expect(button('project-conversations-filter-all')).toBeDefined();
+
+    // Direct Project B -> Project A switch (without intermediate undefined) also preserves children cleanly.
+    await act(async () => {
+        renderer.update(
+            <ProjectConversationNavigationProvider {...currentProps} project={project}>
+                <StatefulWorkspace />
+            </ProjectConversationNavigationProvider>,
+        );
+    });
+    expect(mounts).toBe(1);
+    expect(unmounts).toBe(0);
+    expect(allText()).toContain('after-create-scroll-state');
+    expect(allText()).toContain('Paws');
+    expect(allText()).not.toContain('Other');
+});

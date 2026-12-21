@@ -58,9 +58,52 @@ function ConversationAction({ reveal, ...props }: React.ComponentProps<typeof Wo
     const onPress = useGuardedReveal(reveal, onReveal, props.onPress);
     return <WorkspaceButton {...props} onPress={onPress} />;
 }
-const Context = React.createContext<React.ReactNode>(null);
+type SidebarStore = {
+    getSnapshot: () => React.ReactNode;
+    subscribe: (listener: () => void) => () => void;
+    setSidebar: (owner: object, node: React.ReactNode) => void;
+    clearSidebar: (owner: object) => void;
+};
+function createSidebarStore(): SidebarStore {
+    let current: React.ReactNode = null;
+    let activeOwner: object | null = null;
+    const listeners = new Set<() => void>();
+    const notify = () => {
+        for (const listener of listeners) listener();
+    };
+    return {
+        getSnapshot: () => current,
+        subscribe: (listener) => {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+        setSidebar: (owner, node) => {
+            activeOwner = owner;
+            if (Object.is(current, node)) return;
+            current = node;
+            notify();
+        },
+        clearSidebar: (owner) => {
+            if (activeOwner !== owner) return;
+            activeOwner = null;
+            if (current === null) return;
+            current = null;
+            notify();
+        },
+    };
+}
+const Context = React.createContext<SidebarStore | null>(null);
+const emptySubscribe = () => () => {};
+const getNullSnapshot = (): React.ReactNode => null;
 export function useProjectConversationNavigation() {
-    return React.useContext(Context);
+    const store = React.useContext(Context);
+    return React.useSyncExternalStore(
+        store ? store.subscribe : emptySubscribe,
+        store ? store.getSnapshot : getNullSnapshot,
+        getNullSnapshot,
+    );
 }
 const words = () =>
     getCurrentLanguage().startsWith('zh')
@@ -148,14 +191,22 @@ function statusLabel(status: ConversationStatus, w: ReturnType<typeof words>) {
               ? w.unknown
               : getSessionStateLabel(status);
 }
-export function ProjectConversationNavigationProvider(props: ProjectConversationNavigationProps) {
+export function ProjectConversationNavigationProvider({ children, ...props }: ProjectConversationNavigationProps) {
     const path = props.project?.projectPath;
     const desktop = useWindowDimensions().width >= 1100;
     const owner = getRuntimeAccountSelection();
     const key = JSON.stringify([owner?.key, owner?.generation, owner?.serverUrl, props.machineId, path]);
-    return <NavigationOwner key={key} {...props} scopeKey={key} desktop={desktop} />;
+    const [store] = React.useState(createSidebarStore);
+    // Keep NavigationOwner keyed per [account, machine, project] so stale reads/creates reset on unmount,
+    // without remounting `children` (the /projects workspace tree) whenever the selected project changes.
+    return (
+        <>
+            <NavigationOwner key={key} {...props} scopeKey={key} desktop={desktop} store={store} />
+            <Context.Provider value={store}>{children}</Context.Provider>
+        </>
+    );
 }
-function NavigationOwner(props: ProjectConversationNavigationProps & { scopeKey: string; desktop: boolean }) {
+function NavigationOwner(props: Omit<ProjectConversationNavigationProps, 'children'> & { scopeKey: string; desktop: boolean; store: SidebarStore }) {
     const { theme } = useUnistyles(),
         w = words();
     const path = props.project?.projectPath,
@@ -486,7 +537,7 @@ function NavigationOwner(props: ProjectConversationNavigationProps & { scopeKey:
                   : theme.colors.textSecondary;
     const sidebar =
         props.desktop && path && !isReadOnlyProjectPreview() ? (
-            <View style={styles.area} testID="project-conversation-navigation">
+            <View key={props.scopeKey} style={styles.area} testID="project-conversation-navigation">
                 <View style={styles.summary}>
                     <View style={styles.line}>
                         <Ionicons name="folder-outline" size={17} color={theme.colors.textLink} />
@@ -619,7 +670,14 @@ function NavigationOwner(props: ProjectConversationNavigationProps & { scopeKey:
                 <Text style={styles.notice}>{w.counts}</Text>
             </View>
         ) : null;
-    return <Context.Provider value={sidebar}>{props.children}</Context.Provider>;
+    const [ownerToken] = React.useState(() => ({}));
+    React.useLayoutEffect(() => {
+        props.store.setSidebar(ownerToken, sidebar);
+    });
+    React.useLayoutEffect(() => () => {
+        props.store.clearSidebar(ownerToken);
+    }, [props.store, ownerToken]);
+    return null;
 }
 const styles = StyleSheet.create((theme) => ({
     area: { flex: 1, minHeight: 0 },
