@@ -2591,6 +2591,8 @@ extension PortugueseText {
         "Conectado como \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Conectado ao Happy Cloud" }
+    public var native_cloudConnect_privateServerTitle: String { "Pessoal" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privado" }
     public var native_cloudConnect_useAnotherAccount: String { "Usar outra conta" }
     public var native_cloudConnect_join: String { "Entrar" }
     public var native_cloudConnect_joined: String { "Entrou" }

@@ -131,4 +131,8 @@
     <string name="cloud_account_waitlist_handle_rules">Usa da 3 a 32 lettere minuscole, cifre o trattini.</string>
     <string name="cloud_account_waitlist_handle_check_failed">Impossibile verificare %1$s. Controlla la connessione.</string>
     <string name="cloud_account_waitlist_join_failed">Impossibile unirsi alla lista, quindi %1$s non è ancora prenotato. Riprova.</string>
+    <string name="cloud_server_private_title">Personale</string>
+    <string name="cloud_server_private_subtitle">Privato</string>
+    <string name="cloud_server_onboarding_title">Nuovo server</string>
+    <string name="cloud_server_onboarding_subtitle">Termina la configurazione</string>
 </resources>

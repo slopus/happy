@@ -134,4 +134,9 @@
     <string name="cloud_account_waitlist_handle_rules">Use 3–32 lowercase letters, digits or hyphens.</string>
     <string name="cloud_account_waitlist_handle_check_failed">Couldn’t check %1$s. Check your connection.</string>
     <string name="cloud_account_waitlist_join_failed">Couldn’t join the waitlist, so %1$s isn’t reserved yet. Try again.</string>
+    <!-- Your servers: the private server (its name, else Personal; Private in place of its @handle), and one whose onboarding chat is open. -->
+    <string name="cloud_server_private_title">Personal</string>
+    <string name="cloud_server_private_subtitle">Private</string>
+    <string name="cloud_server_onboarding_title">New server</string>
+    <string name="cloud_server_onboarding_subtitle">Finish setting it up</string>
 </resources>

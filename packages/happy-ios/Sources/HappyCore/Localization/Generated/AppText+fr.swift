@@ -2591,6 +2591,8 @@ extension FrenchText {
         "Connexion établie : \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Connexion à Happy Cloud établie" }
+    public var native_cloudConnect_privateServerTitle: String { "Personnel" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privé" }
     public var native_cloudConnect_useAnotherAccount: String { "Utiliser un autre compte" }
     public var native_cloudConnect_join: String { "Rejoindre" }
     public var native_cloudConnect_joined: String { "Rejoint" }

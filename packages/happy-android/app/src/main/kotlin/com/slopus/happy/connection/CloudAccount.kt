@@ -46,11 +46,19 @@ data class CloudServer(
     val image: CloudServerImage? = null,
     /** Its onboarding chat is open: the flow opens the chat, not the server ([CloudOnboardingChat]). */
     @SerialName("onboarding_chat_open") val onboardingChatOpen: Boolean = false,
+    /**
+     * The account's private server, its alone (`"private": true`, absent on a team's). An account has at most
+     * one; it is listed first, and without a display name of its own it is "Personal" (happy-cluster docs/private-servers.md).
+     */
+    @SerialName("private") val isPrivate: Boolean = false,
 ) {
     /** The server's origin, as its connection keeps it; null for a URL that isn't one. */
     val origin: String? get() = runCatching { ServerAuthClient.parseAddress(url).value }.getOrNull()
     val owner: Boolean get() = role == "owner"
     val title: String get() = displayName?.takeIf { it.isNotBlank() } ?: name
+
+    /** Its display name, if it has one of its own (not just [name]). */
+    val ownDisplayName: String? get() = displayName?.takeIf { it.isNotBlank() && it != name }
 }
 
 /** A server's picture: its ThumbHash to paint first, and its bytes at [url] on the API's origin, with the account's session. */

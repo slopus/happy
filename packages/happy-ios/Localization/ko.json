@@ -1178,6 +1178,8 @@
   "native.cloudConnect.pasteLinkMessage": "초대 링크 또는 Happy Desktop에 표시된 링크를 붙여넣으십시오.",
   "native.cloudConnect.signedInAs": "${email}(으)로 로그인됨",
   "native.cloudConnect.signedIn": "Happy Cloud에 로그인됨",
+  "native.cloudConnect.privateServerTitle": "개인",
+  "native.cloudConnect.privateServerSubtitle": "비공개",
   "native.cloudConnect.useAnotherAccount": "다른 계정 사용",
   "native.cloudConnect.join": "참여",
   "native.cloudConnect.joined": "참여함",

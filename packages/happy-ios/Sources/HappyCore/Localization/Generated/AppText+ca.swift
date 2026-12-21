@@ -2591,6 +2591,8 @@ extension CatalanText {
         "Sessió iniciada com a \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Sessió iniciada a Happy Cloud" }
+    public var native_cloudConnect_privateServerTitle: String { "Personal" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privat" }
     public var native_cloudConnect_useAnotherAccount: String { "Fes servir un altre compte" }
     public var native_cloudConnect_join: String { "Uneix-t’hi" }
     public var native_cloudConnect_joined: String { "T’hi has unit" }

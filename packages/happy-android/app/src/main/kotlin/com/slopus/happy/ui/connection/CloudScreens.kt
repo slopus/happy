@@ -1101,11 +1101,15 @@ private fun YourServers(
                     when {
                         failure != null -> Unit
                         servers == null -> CircularProgressIndicator(color = ink, strokeWidth = 3.dp, modifier = Modifier.size(CloudServersSpec.loading))
-                        // One list, those in the app already first; one sign-in at a time on the phone, the others waiting for it.
+                        // One list, the account's private server first, then those in the app already, as iOS's; one sign-in
+                        // at a time on the phone, the others waiting for it.
                         else -> Column(column, verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
-                            val (inApp, joinable) = servers.partition { it.origin in here }
-                            inApp.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onOpenServer(server) } }
-                            joinable.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onJoinServer(server) } }
+                            servers.sortedWith(compareBy({ !it.isPrivate }, { it.origin !in here })).forEach { server ->
+                                val inApp = server.origin in here
+                                ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) {
+                                    if (inApp) onOpenServer(server) else onJoinServer(server)
+                                }
+                            }
                         }
                     }
                 }
@@ -1773,7 +1777,7 @@ internal fun ServerRow(
     image: suspend (String) -> ByteArray?,
     ink: Color,
     /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
-    clickLabel: String? = stringResource(R.string.cloud_server_open_label, server.title),
+    clickLabel: String? = stringResource(R.string.cloud_server_open_label, rowTitle(server)),
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1799,8 +1803,15 @@ internal fun ServerRow(
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            Text(server.title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("@${server.name}", style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val title = rowTitle(server)
+            // As iOS's: a private server's generated handle means nothing to its person.
+            val subtitle = when {
+                server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
+                server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
+                else -> "@${server.name}"
+            }
+            Text(title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
@@ -1811,6 +1822,14 @@ internal fun ServerRow(
             }
         }
     }
+}
+
+/** A server's name in [ServerRow], as iOS's: an open onboarding chat has no real name yet, a private server without one is Personal. */
+@Composable
+private fun rowTitle(server: CloudServer): String = when {
+    server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_title)
+    server.isPrivate -> server.ownDisplayName ?: stringResource(R.string.cloud_server_private_title)
+    else -> server.title
 }
 
 /**

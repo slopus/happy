@@ -2591,6 +2591,8 @@ extension KoreanText {
         "\(email)(으)로 로그인됨"
     }
     public var native_cloudConnect_signedIn: String { "Happy Cloud에 로그인됨" }
+    public var native_cloudConnect_privateServerTitle: String { "개인" }
+    public var native_cloudConnect_privateServerSubtitle: String { "비공개" }
     public var native_cloudConnect_useAnotherAccount: String { "다른 계정 사용" }
     public var native_cloudConnect_join: String { "참여" }
     public var native_cloudConnect_joined: String { "참여함" }

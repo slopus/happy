@@ -2407,6 +2407,14 @@
     "t": "Signed in to Happy Cloud",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
   },
+  "native.cloudConnect.privateServerTitle": {
+    "t": "Personal",
+    "note": "Your servers: the account's private server, its alone, when it has no name of its own."
+  },
+  "native.cloudConnect.privateServerSubtitle": {
+    "t": "Private",
+    "note": "Your servers: under the account's private server's name, in place of its generated @handle."
+  },
   "native.cloudConnect.useAnotherAccount": {
     "t": "Use another account",
     "note": "The list's way to an invite on the phone: its code scanned, or its link pasted. The ⋯ menu's title over Use another account."
