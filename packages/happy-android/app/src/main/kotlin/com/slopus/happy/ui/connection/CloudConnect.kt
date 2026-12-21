@@ -728,7 +728,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
     /** Connections signed in to while their server's chat went on ([joinForChat]): Complete's sign-in is still their join. */
     private val chatJoined = mutableSetOf<String>()
 
-    /** Servers, by origin, whose onboarding chat was just completed here: they open from the chat ([com.slopus.happy.onboarding.OnboardingFlow.chatted]). */
+    /** Servers, by origin, whose onboarding chat was just completed on screen here: they open from the chat ([com.slopus.happy.onboarding.OnboardingFlow.chatted]). */
     private val chatted = mutableSetOf<String>()
 
     /**
@@ -778,12 +778,12 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
     val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
-        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named ->
-            named.origin?.let {
-                made += it
-                chatted += it
-            }
-        }
+        override suspend fun complete(server: String): CloudServer = chatCalls.complete(server).also { named -> named.origin?.let { made += it } }
+    }
+
+    /** The chat on screen is over, by its Complete here or on another device: [named] opens from it. */
+    fun chatOver(named: CloudServer) {
+        named.origin?.let { chatted += it }
     }
 
     override suspend fun createChat(key: String): CloudAnswer = try {
@@ -977,7 +977,10 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
             OnboardingChatPage(
                 api = network.second?.chat ?: CloudOnboardingChat(account, graph.onboardingContext::header),
                 server = chatting,
-                onCompleted = { named -> driver.send(Event.ChatCompleted(named)) },
+                onCompleted = { named ->
+                    network.second?.chatOver(named)
+                    driver.send(Event.ChatCompleted(named))
+                },
                 onBack = back,
                 canGoBack = home?.onlyChats == false && screen is Screen.Chatting,
                 steps = steps,

@@ -130,7 +130,9 @@ fun step(flow: OnboardingFlow, event: Event): Next = with(flow) {
         is Event.Completed -> {
             if (screen != Screen.Finishing(event.ticket)) return Next(this)
             val landing = if (event.intro) Screen.Intro else event.agent?.let(Screen::Landing)
-            copy(screen = landing ?: Screen.Away, joined = false, pinned = null, covered = covered && landing != null, chatted = chatted && landing != null).settle()
+            // Nowhere to land, yet the first prompt is owed (the server's own finish was read meanwhile): still from the chat.
+            val goesOn = landing != null || onboarding?.introducesChief == true
+            copy(screen = landing ?: Screen.Away, joined = false, pinned = null, covered = covered && goesOn, chatted = chatted && goesOn).settle()
         }
         is Event.Started -> {
             // Sent: no later read of the older answer brings the intro back.
@@ -152,6 +154,12 @@ private fun OnboardingFlow.settle(last: String? = pinned, retryPair: Boolean = f
     val handoff = onboarding?.desktopHandoff
     if (handoff != null && handoff.state != DesktopHandoff.State.None) {
         if (screen is Screen.Landing || screen == Screen.Intro || screen is Screen.Finishing && handoff.state == DesktopHandoff.State.Complete) return Next(this)
+        // The onboarding chat's end finishes onboarding on the server, which answers Complete from then on and leaves the
+        // Chief of Staff's first prompt to the client: owed as after a walk, with nothing for this phone to complete.
+        if (handoff.state == DesktopHandoff.State.Complete && onboarding.introducesChief && !closed) {
+            if (screen == Screen.Away && top == Top.Other) return Next(this)
+            return Next(copy(screen = Screen.Intro, pinned = null, joined = false, covered = covered || chatted))
+        }
         return Next(copy(screen = Screen.Away, pinned = null, joined = false, covered = false, chatted = false))
     }
     if (screen != Screen.Away && screen != Screen.Walking) return Next(this)

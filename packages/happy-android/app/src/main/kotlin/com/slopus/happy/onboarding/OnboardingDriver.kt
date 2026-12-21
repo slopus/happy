@@ -182,7 +182,8 @@ class OnboardingDriver(
             val upgraded = state.value.onboarding != null && previous == null && answer.desktopHandoff != null
             if (upgraded || previous != null && previous.sessionBinding != answer.desktopHandoff?.sessionBinding) {
                 retryAt.value = null
-                state.value = OnboardingFlow(top = state.value.top, joined = upgraded && state.value.joined)
+                val chatted = upgraded && state.value.chatted
+                state.value = OnboardingFlow(top = state.value.top, joined = upgraded && state.value.joined, chatted = chatted, covered = chatted && state.value.covered)
             }
             live.value = answer
             val retry = retryAt.value?.let { now() >= it && answer.canFinishPair } == true
