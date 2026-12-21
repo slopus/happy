@@ -1,3 +1,5 @@
+import { resolveThrongAcpCommand } from '@mattbusel/throng-acp-host';
+
 export type AcpAgentConfig = {
   command: string;
   args: string[];
@@ -32,6 +34,10 @@ export function resolveAcpAgentConfig(cliArgs: string[]): ResolvedAcpAgentConfig
   }
 
   const agentName = cliArgs[0];
+  if (agentName === 'throng') {
+    const [command, ...args] = resolveThrongAcpCommand();
+    return { agentName, command, args: [...args, ...cliArgs.slice(1)] };
+  }
   const known = KNOWN_ACP_AGENTS[agentName];
   if (known) {
     const passthroughArgs = cliArgs

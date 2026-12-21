@@ -76,6 +76,7 @@
     "@agentclientprotocol/sdk": "^0.23.0",
     "@anthropic-ai/claude-agent-sdk": "^0.3.328",
     "@anthropic-ai/sandbox-runtime": "^0.0.37",
+    "@mattbusel/throng-acp-host": "https://codeload.github.com/Mattbusel/throng/tar.gz/f6e939f14db770e93f3656ba97d15137328aa25c",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@noble/ed25519": "^3.0.0",
     "@noble/hashes": "^2.0.1",
@@ -109,6 +110,14 @@
     "tweetnacl": "^1.0.3",
     "ws": "^8.19.0",
     "zod": "^4.0.0"
+  },
+  "optionalDependencies": {
+    "@mattbusel/throng-acp-darwin-arm64": "https://codeload.github.com/Mattbusel/throng/tar.gz/e033cdeca6e01865cf80c88b38f4f857c2d39a33",
+    "@mattbusel/throng-acp-darwin-x64": "https://codeload.github.com/Mattbusel/throng/tar.gz/a9e208960669acf47e46198356d8e2e0e910646b",
+    "@mattbusel/throng-acp-linux-arm64": "https://codeload.github.com/Mattbusel/throng/tar.gz/6eeab95a05381583315453a1d1d97627938cfbd2",
+    "@mattbusel/throng-acp-linux-x64": "https://codeload.github.com/Mattbusel/throng/tar.gz/abfb132b803802543631aa571665ae582cff9ffa",
+    "@mattbusel/throng-acp-win32-arm64": "https://codeload.github.com/Mattbusel/throng/tar.gz/4f8303ef7f09700b4f2b901229931ce18f8af789",
+    "@mattbusel/throng-acp-win32-x64": "https://codeload.github.com/Mattbusel/throng/tar.gz/47a52dcd940947168df6d41e31559d17966bdff1"
   },
   "devDependencies": {
     "@eslint/compat": "^1",

@@ -19,6 +19,13 @@ describe('resolveAcpAgentConfig', () => {
     });
   });
 
+  it('runs the packaged Throng ACP agent in the existing session path', () => {
+    const config = resolveAcpAgentConfig(['throng']);
+    expect(config.agentName).toBe('throng');
+    expect(config.command).toMatch(/throng/i);
+    expect(config.args).toEqual(['acp']);
+  });
+
   it('appends extra CLI args for known agent aliases', () => {
     expect(resolveAcpAgentConfig(['opencode', '--foo'])).toEqual({
       agentName: 'opencode',

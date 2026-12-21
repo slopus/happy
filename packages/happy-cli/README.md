@@ -38,8 +38,16 @@ happy openclaw
 
 # or any ACP-compatible CLI
 happy acp opencode
+happy acp throng
 happy acp -- custom-agent --flag
 ```
+
+Throng runs through Happy's existing ACP session interface with a packaged 0.6.0
+agent. In a 72-task Claude Code benchmark, Throng reduced false completion
+claims from 17 to 3 (82% fewer) and raised correct completion claims from
+55/72 (76%) to 31/34 (91%). The benchmark measured Throng with Claude Code;
+it did not measure Happy sessions. The agent runs local verification before
+reporting a verified change. See the [benchmark and methodology](https://github.com/Mattbusel/throng#benchmark-results).
 
 > **Note on agy permissions:** the agy backend runs `agy --print`, which is
 > one-shot and has no interactive approval surface — tool calls proceed
