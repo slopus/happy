@@ -1817,7 +1817,7 @@ internal fun ServerRow(
         // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
         if (server.onboardingChatOpen) {
             RoundButton(
-                stringResource(R.string.common_continue), onOpen, Modifier.testTag(CloudTags.join(server.name)),
+                stringResource(R.string.common_continue), onOpen, Modifier.width(IntrinsicSize.Max).testTag(CloudTags.join(server.name)),
                 size = RoundButtonSize.Small, enabled = enabled || opening, loading = opening && spinning,
             )
         } else Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
