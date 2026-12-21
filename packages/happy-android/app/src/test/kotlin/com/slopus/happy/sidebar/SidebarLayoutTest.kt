@@ -128,6 +128,46 @@ class SidebarLayoutTest {
         assertEquals(listOf("nav:activity", "bot:a", "task:1", "task:2", "channel:c"), gone.spaces[0].recents)
     }
 
+    private fun split() = layout(
+        space(widgets = listOf(SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity", "split:x"))), recents = listOf("task:1", "task:2"))
+            .copy(splits = listOf(SidebarSplit("x", "bot:a", "channel:c", 0.4))),
+    )
+
+    @Test fun readsSplitsAndLeavesOutAnEntryWhoseSplitIsNotListed() {
+        val read = SidebarLayout.parse(
+            Json.parseToJsonElement(
+                """
+                {"spaces":[{"id":"s1","name":"Home","orderKey":"a","widgets":[]}],
+                 "entries":[{"spaceId":"s1","item":"split:x","widgetId":null,"orderKey":"a"},{"spaceId":"s1","item":"split:gone","widgetId":null,"orderKey":"b"}],
+                 "splits":[{"id":"x","spaceId":"s1","items":["bot:a","task:1"],"ratio":0.4}],"hidden":[],"revision":1}
+                """,
+            ),
+        )!!.spaces.single()
+        assertEquals(listOf("split:x"), read.recents)
+        assertEquals(listOf(SidebarSplit("x", "bot:a", "task:1", 0.4)), read.splits)
+        assertTrue(read.places("task:1"))
+    }
+
+    @Test fun aSplitSeparatesMovesAndGoesAsOneAndAHalfTakenOutLeavesTheOther() {
+        val start = split()
+        val apart = start.apply(SidebarOp.SeparateSplit("s1", "x")).spaces[0]
+        assertEquals(listOf("nav:activity", "bot:a", "channel:c"), apart.widgets[0].items)
+        assertTrue(apart.splits.isEmpty())
+        val moved = start.apply(SidebarOp.MoveItem("s1", "split:x", null, "task:1", placed = true)).spaces[0]
+        assertEquals(listOf("task:1", "split:x", "task:2"), moved.recents)
+        assertEquals(1, moved.splits.size)
+        val out = start.apply(SidebarOp.MoveItem("s1", "bot:a", null)).spaces[0]
+        assertEquals(listOf("nav:activity", "channel:c"), out.widgets[0].items)
+        assertEquals("bot:a", out.recents.first())
+        val hidden = start.apply(SidebarOp.RemoveItem("s1", "split:x")).spaces[0]
+        assertEquals(listOf("nav:activity"), hidden.widgets[0].items)
+        assertEquals(listOf("bot:a", "channel:c"), hidden.hidden)
+        val one = start.apply(SidebarOp.RemoveItem("s1", "channel:c")).spaces[0]
+        assertEquals(listOf("nav:activity", "bot:a"), one.widgets[0].items)
+        assertEquals(listOf("channel:c"), one.hidden)
+        assertSame(start, start.apply(SidebarOp.OpenItem("s1", "bot:a")))
+    }
+
     @Test fun theLastSpaceStaysAndLimitsHold() {
         val one = layout(space())
         assertSame(one, one.apply(SidebarOp.RemoveSpace("s1")))
