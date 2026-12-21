@@ -252,7 +252,8 @@ class CloudOnboardingChat(private val account: CloudAccount, private val context
         return ChatAnswer(chat(root), outcome)
     }
 
-    override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete")))
+    // An empty object, as iOS sends: OkHttp refuses to build a POST without a body, so none never left the phone.
+    override suspend fun complete(server: String): CloudServer = server(answer(account.request("POST", "${path(server)}/complete", JsonObject(emptyMap()))))
 
     /** The chat's media is the API's, under the account's session: [CloudAccount.image] reads it (and keeps it, as its digest never changes). */
     override suspend fun media(server: String, digest: String): ByteArray? =

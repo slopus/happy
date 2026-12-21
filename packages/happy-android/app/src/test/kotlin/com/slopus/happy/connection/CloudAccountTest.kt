@@ -735,6 +735,20 @@ class CloudAccountTest {
         assertEquals("""{"onboarding_chat":true,"idempotency_key":"$key"}""", create.body?.utf8())
     }
 
+    /** Completing the onboarding chat is a POST with a body (`{}`), which OkHttp needs to send it at all. */
+    @Test
+    fun anOnboardingChatCompleteSendsAnEmptyObject() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"server":{"id":"s1","name":"acme","url":"https://acme.happy.computer/","displayName":"Acme","createdAt":"2026-12-20T10:00:00Z"}}"""))
+        val named = CloudOnboardingChat(account).complete("s1")
+        assertEquals("Acme", named.title)
+        assertEquals(false, named.onboardingChatOpen)
+        val complete = server.takeRequest()
+        assertEquals("POST /v1/servers/s1/onboarding-chat/complete", "${complete.method} ${complete.target}")
+        assertEquals("{}", complete.body?.utf8())
+    }
+
     @Test
     fun aNewIdempotencyKeyIsAFreshUuidV4() {
         val keys = List(3) { newIdempotencyKey() }
