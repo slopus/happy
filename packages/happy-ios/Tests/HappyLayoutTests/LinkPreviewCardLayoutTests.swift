@@ -80,14 +80,14 @@ final class LinkPreviewCardLayoutTests: XCTestCase {
         let card = try XCTUnwrap(layout.linkCard)
         let time = try XCTUnwrap(layout.delivery)
         // In the bubble, at the words' edge, as wide as the bubble's column.
-        XCTAssertTrue(bubble.contains(card.frame))
+        XCTAssertTrue(containsFrame(bubble, card.frame))
         XCTAssertEqual(card.frame.minX, text.minX)
         XCTAssertEqual(card.frame.maxX, bubble.maxX - MessageLayout.Metrics.messagingPaddingH)
         XCTAssertEqual(card.frame.minY, text.maxY + LinkPreviewCardLayout.above)
         XCTAssertEqual(card.frame.height, 56)
         // The time on a line of its own under it.
         XCTAssertGreaterThanOrEqual(time.minY, card.frame.maxY + LinkPreviewCardLayout.below - 0.001)
-        XCTAssertTrue(bubble.contains(time))
+        XCTAssertTrue(containsFrame(bubble, time))
         // An artifact the message links to has its own card instead.
         let both = MessageLayout.user(width: 390, text: .fixed(CGSize(width: 100, height: 24)), artifactCard: true, linkCard: content, showsStatus: false)
         XCTAssertNil(both.linkCard)

@@ -42,6 +42,13 @@ func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CG
     CGRect(x: x, y: y, width: width, height: height)
 }
 
+/// Linux Foundation's CGRect.contains can reject an interior fractional
+/// frame when recomputing its size. Compare the four edges directly.
+func containsFrame(_ outer: CGRect, _ inner: CGRect) -> Bool {
+    !inner.isEmpty && outer.minX <= inner.minX && inner.maxX <= outer.maxX
+        && outer.minY <= inner.minY && inner.maxY <= outer.maxY
+}
+
 /// Frames are compared to 1/1000 pt: exact for the spec, tolerant of the
 /// last bit of floating point.
 func assertFrame(_ actual: CGRect?, _ expected: CGRect, file: StaticString = #filePath, line: UInt = #line) {
