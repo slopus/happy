@@ -768,7 +768,7 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
 
     private val expired = CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, CloudException.Reason.SignInRequired)
 
-    private val chatCalls = CloudOnboardingChat(account)
+    private val chatCalls = CloudOnboardingChat(account, graph.onboardingContext::header)
 
     /** The onboarding chat's calls; the server its Complete names was made here, so its sign-in is no join. */
     val chat: OnboardingChatApi = object : OnboardingChatApi by chatCalls {
@@ -969,7 +969,7 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
         chatting != null -> {
             val steps = network.second?.let { cloud -> rememberCloudSetupSteps(graph, nav, chatting) { cloud.joinForChat(chatting) } }
             OnboardingChatPage(
-                api = network.second?.chat ?: CloudOnboardingChat(account),
+                api = network.second?.chat ?: CloudOnboardingChat(account, graph.onboardingContext::header),
                 server = chatting,
                 onCompleted = { named -> driver.send(Event.ChatCompleted(named)) },
                 onBack = back,

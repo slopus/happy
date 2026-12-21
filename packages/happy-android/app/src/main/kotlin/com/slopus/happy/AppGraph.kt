@@ -474,6 +474,9 @@ class AppGraph(
      */
     val language = LanguageController(context, context.getSharedPreferences(LanguageController.PREFS_NAME, Context.MODE_PRIVATE))
 
+    /** What the onboarding chat's agent is told of this device and its person's languages, place and clock. */
+    val onboardingContext by lazy { com.slopus.happy.connection.DeviceOnboardingContext(appContext) { language.language.value.code } }
+
     /** The newest What's New entry the user has seen (changelog/storage.ts). */
     val changelog = ChangelogReadMarker(context.getSharedPreferences(ChangelogReadMarker.PREFS_NAME, Context.MODE_PRIVATE))
     /** The Happy CLI home's migration cards closed on this phone (iOS ea1a0902f). */

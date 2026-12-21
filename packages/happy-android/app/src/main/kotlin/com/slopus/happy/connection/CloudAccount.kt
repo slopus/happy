@@ -821,8 +821,8 @@ class CloudAccount(
      * ([CloudOnboardingChat]): the status and the JSON object, if it was one. A session that is over
      * is SignInRequired, offline Unreachable, as every call's.
      */
-    internal suspend fun request(verb: String, path: String, body: JsonObject? = null): Pair<Int, JsonObject?> =
-        authorized(verb, path, body).let { it.status to it.body }
+    internal suspend fun request(verb: String, path: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap()): Pair<Int, JsonObject?> =
+        authorized(verb, path, body, headers = headers).let { it.status to it.body }
 
     private fun server(body: JsonObject): CloudServer =
         json.decodeFromJsonElement(CloudServer.serializer(), body["server"]?.jsonObject ?: throw CloudException(CloudException.Reason.Failed))
@@ -852,11 +852,11 @@ class CloudAccount(
      * before it is sent again, it isn't: SignInRequired, and the session
      * there by then is left alone.
      */
-    private suspend fun authorized(verb: String, path: String, body: JsonObject?, signIn: Long? = null): Answer {
+    private suspend fun authorized(verb: String, path: String, body: JsonObject?, signIn: Long? = null, headers: Map<String, String> = emptyMap()): Answer {
         val (used, pinned) = bearer(signIn)
-        val answer = send(verb, api, path, body, used)
+        val answer = send(verb, api, path, body, used, headers = headers)
         if (answer.status != 401) return answer
-        val again = send(verb, api, path, body, renew(used, pinned))
+        val again = send(verb, api, path, body, renew(used, pinned), headers = headers)
         if (again.status == 401) {
             expire(pinned)
             throw CloudException(CloudException.Reason.SignInRequired)
@@ -867,9 +867,12 @@ class CloudAccount(
     /** An API answer: its status, its JSON object if it was one, and a `Retry-After` in seconds. */
     private data class Answer(val status: Int, val body: JsonObject?, val retryAfter: Long? = null)
 
-    private suspend fun send(verb: String, at: AgentOrigin, path: String, body: JsonObject?, token: String?, limit: Long = MAX_BODY): Answer = withContext(Dispatchers.IO) {
+    private suspend fun send(
+        verb: String, at: AgentOrigin, path: String, body: JsonObject?, token: String?, limit: Long = MAX_BODY, headers: Map<String, String> = emptyMap(),
+    ): Answer = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("${at.value}$path")
             .header("Accept", "application/json")
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
             .apply { if (token != null) header("Authorization", "Bearer $token") }
             .method(verb, body?.let { json.encodeToString(JsonObject.serializer(), it).toRequestBody("application/json".toMediaType()) })
             .build()
