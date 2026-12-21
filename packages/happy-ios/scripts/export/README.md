@@ -6,8 +6,9 @@ right PATH, bumps production's build number and verifies the result. Use
 `export.py` directly only to debug the export.
 
 From clean `main` on a headless Happy Mac, attach **iOS signing** and
-**Mobile build config (shared)**. Run one export at a time on the workload
-account. The wrapper requires an empty user keychain list.
+**Mobile build config (shared)**. One signing session runs at a time on the
+workload account; a second export waits for it. The wrapper requires an empty
+user keychain list.
 
 The shared config must supply `ELEVENLABS_AGENT_ID` (voice),
 `REVENUECAT_IOS_KEY` (Apple public app key) and `POSTHOG_KEY` (project key).
@@ -22,8 +23,9 @@ PATH=/opt/homebrew/bin:$PATH /usr/bin/python3 -B packages/happy-ios/scripts/expo
 Xcode archives and exports `Happy` Release in one temporary user session
 with the checked-in build number. Nothing uploads.
 
-Release links Happy Calls' media core and fails without it, so the preflight
-first runs `packages/happy-calls-core/build-ios.sh` (release) on every export.
+Release links Happy Calls' media core and fails without it, so the export
+first runs `packages/happy-calls-core/build-ios.sh` (release), unless `--cache`
+holds that core already.
 The Mac needs Xcode and rustup's stable toolchain with the `aarch64-apple-ios`
 and `aarch64-apple-ios-sim` targets:
 
@@ -39,7 +41,12 @@ regenerated Swift bindings differ from the committed ones: commit those to
 `main` first. The core's `target/` and `dist/` stay in the checkout, ignored,
 so later exports rebuild incrementally.
 
-A preview (`Happy (preview)`, `com.slopus.happy.preview`) takes its build
+Used directly, the export reuses no packages, compiles or DerivedData.
+`mobile_release.py` passes `--cache` and `--derived-data` (`cache.py`;
+[docs/mobile-releases.md](../../../../docs/mobile-releases.md)), and `--commit`
+for the commit it pinned. `--compile-only` archives unsigned to fill the cache.
+
+A preview (`com.slopus.happy.preview`) takes its build
 number and its App Store provisioning profile:
 
 ```sh
@@ -55,12 +62,14 @@ bundle ID that includes the distribution certificate in **iOS signing**
 (the App Store Connect plugin's `list_profiles`, `download_profile` or
 `create_profile`); that secret's own profile is production's. The same
 shared inputs, overlay and checks apply, with the preview's variant and
-Google client.
+Google client. It archives scheme `Happy` and configuration `Release` with
+`project.yml`'s Preview app settings laid over them, so that it shares
+production's compiles; a Release-only app setting stops the export.
 
 The signing job runs in a launchd Background session (`ios_session.py`). The
 launcher hands it the inputs as one length-prefixed message and the job
-acknowledges them, then reports each stage (`profile`, `keychain`, `archive`,
-`export`, `cleanup`). Each wait has its own deadline: seconds for connecting
+acknowledges them, then reports each stage (`profile`, `waiting`, `keychain`,
+`archive`, `export`, `cleanup`). Each wait has its own deadline: seconds for connecting
 and the handoff, minutes for setup, an hour only for the archive. A stuck
 session fails with the side and the stage it waited in, plus launchd's state;
 the job's own output is in `session.log` beside the build logs. A handoff that

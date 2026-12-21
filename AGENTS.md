@@ -42,12 +42,15 @@ checkout, use `scripts/mobile-release/mobile_release.py`. It does Step 0
 (clean `main` at a fresh `origin/main`), the native version check, the build
 and every verification, then prints `manifest.json` (file, sha256, version,
 build, commit). Uploads stay with the App Store Connect / Google Play plugins.
+How it works, what it reuses and the hotfix path: `docs/mobile-releases.md`.
 
 ```sh
 # N = the store's highest build for that app (App Store Connect / Play) + 1
 /usr/bin/python3 -B scripts/mobile-release/mobile_release.py ios --variant production --build N --push
 /usr/bin/python3 -B scripts/mobile-release/mobile_release.py ios --variant preview --build N --profile <preview.mobileprovision>
 /usr/bin/python3 -B scripts/mobile-release/mobile_release.py android --version-code N
+# Several of them at once, from one commit:
+/usr/bin/python3 -B scripts/mobile-release/mobile_release.py all --production N --push --preview N --profile <preview.mobileprovision> --version-code N
 /usr/bin/python3 -B scripts/mobile-release/mobile_release.py clean
 ```
 
@@ -57,10 +60,16 @@ build, commit). Uploads stay with the App Store Connect / Google Play plugins.
 - Production commits `iOS: set production build N for <version>` and
   fast-forward pushes it (`--push`); it refuses unless main holds N-1 (or
   already N). A preview commits nothing.
-- If `origin/main` moves mid-run the script stops; rerun it. It never rebases
-  or force-pushes.
-- Run the two iOS variants one after another (one signing session per
-  account); Android may build at the same time.
+- The commit is pinned at the start and each platform builds in its own
+  checkout, so `origin/main` may move meanwhile; the pinned commit must still
+  be on it at the end. The script never rebases or force-pushes.
+- If the last check can't reach the remote, the finished build is kept: run
+  `mobile_release.py confirm <folder>`. Never upload a build without a
+  `manifest.json`.
+- The two iOS variants run one after another (one signing session per
+  account); Android builds beside them.
+- Builds reuse `.context/mobile-release` from earlier releases. `--clean-build`
+  uses nothing kept; `clean` keeps the caches, `clean --caches` deletes them.
 - Then upload the manifest's `file` with the store plugin, watch processing,
   and run `clean`.
 - Tests: `/usr/bin/python3 -B -m unittest discover -s scripts/mobile-release`

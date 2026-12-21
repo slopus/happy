@@ -3,6 +3,7 @@ from base64 import b64decode
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -12,7 +13,7 @@ from uuid import UUID
 
 from ios_keychain import signing_identity
 from ios_session import stage
-from production import BUNDLE, TEAM, VARIANTS, take_mobile_inputs
+from production import BUNDLE, CONFIGURATION, SCHEME, TEAM, VARIANTS, take_mobile_inputs
 
 
 def export_options(identity, profile, bundle=BUNDLE):
@@ -40,20 +41,24 @@ def install(folder, mobile, uuid):
                 installed.unlink()
 
 
-def build(out, identity, uuid, mobile_inputs, variant='production', build_number=None):
-    settings = VARIANTS[variant]
-    options = out / 'ExportOptions.plist'
-    options.write_bytes(plistlib.dumps(export_options(identity, uuid, settings['bundle'])))
+def archive_command(out, derived, build_number=None, arguments=()):
+    """The archive: the same for either variant (project_overlay) and for a build that only compiles."""
     # A preview's build number is this upload's; production keeps the checked-in one.
     number = [f'CURRENT_PROJECT_VERSION={build_number}'] if build_number else []
+    return ['/usr/bin/xcodebuild', 'archive', '-project', 'packages/happy-ios/Happy.xcodeproj',
+            '-scheme', SCHEME, '-configuration', CONFIGURATION,
+            '-destination', 'generic/platform=iOS',
+            '-derivedDataPath', derived, '-archivePath', out / 'Happy.xcarchive', *number, *arguments]
+
+
+def build(out, identity, uuid, mobile_inputs, variant='production', build_number=None, derived=None, arguments=()):
+    options = out / 'ExportOptions.plist'
+    options.write_bytes(plistlib.dumps(export_options(identity, uuid, VARIANTS[variant]['bundle'])))
     archive = out / 'Happy.xcarchive'
     stage('archive')
     with (out / 'archive.log').open('wb') as log:
-        subprocess.run(['/usr/bin/xcodebuild', 'archive', '-project', 'packages/happy-ios/Happy.xcodeproj',
-                        '-scheme', settings['scheme'], '-configuration', settings['configuration'],
-                        '-destination', 'generic/platform=iOS',
-                        '-derivedDataPath', out / 'DerivedData', '-archivePath', archive,
-                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}', *number], env=dict(os.environ, **mobile_inputs),
+        subprocess.run([*archive_command(out, derived or out / 'DerivedData', build_number, arguments),
+                        f'HAPPY_DISTRIBUTION_PROFILE={uuid}'], env=dict(os.environ, **mobile_inputs),
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     stage('export')
     with (out / 'export.log').open('wb') as log:
@@ -66,6 +71,8 @@ def main():
     out = Path(os.environ.pop('HAPPY_OUTPUT'))
     variant = os.environ.pop('HAPPY_VARIANT', 'production')
     build_number = os.environ.pop('HAPPY_BUILD_NUMBER', '') or None
+    derived = Path(os.environ.pop('HAPPY_DERIVED_DATA', '') or out / 'DerivedData')
+    arguments = json.loads(os.environ.pop('HAPPY_XCODEBUILD_ARGUMENTS', '[]'))
     bundle = VARIANTS[variant]['bundle']
     mobile_inputs = take_mobile_inputs()
     stage('profile')
@@ -91,13 +98,15 @@ def main():
     intermediate = subprocess.check_output(['/usr/bin/curl', '-fsS', '--max-time', '30',
                                             'https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer'])
     with (folder.parent / '.happy-ios-signing.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # One session at a time on this account: a second build waits here for the first's keychain.
+        stage('waiting')
+        fcntl.flock(lock, fcntl.LOCK_EX)
         stage('keychain')
         with signing_identity(p12, password, intermediate) as identity:
             if not any(hashlib.sha1(c).hexdigest().upper() == identity for c in info['DeveloperCertificates']):
                 raise ValueError('Certificate does not match provisioning profile')
             with install(folder, mobile, info['UUID']):
-                build(out, identity, info['UUID'], mobile_inputs, variant, build_number)
+                build(out, identity, info['UUID'], mobile_inputs, variant, build_number, derived, arguments)
         stage('cleanup')
 
 

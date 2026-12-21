@@ -104,6 +104,8 @@ class StageTests(unittest.TestCase):
 
     def test_only_the_archive_gets_the_long_deadline(self):
         self.assertEqual(ios_session.STAGE_TIMEOUTS['archive'], 3600)
+        # Another build's archive and export may have to finish first.
+        self.assertGreaterEqual(ios_session.STAGE_TIMEOUTS['waiting'], 5400)
         for name in ('inputs', 'profile', 'keychain', 'cleanup'):
             self.assertLessEqual(ios_session.STAGE_TIMEOUTS[name], 120)
         self.assertLessEqual(ios_session.HANDOFF_TIMEOUT, 30)

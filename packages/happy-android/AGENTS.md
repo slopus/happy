@@ -1446,9 +1446,11 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   **Android signing (Play upload key)** and **Mobile build config (shared)**
   attached; N is Play's highest versionCode + 1. It maps those secrets to the
   variables below, decodes the keystore into a private folder deleted after
-  Gradle, builds `:app:bundleRelease` with JDK 21 and the SDK that has the
-  pinned NDK (`~/android-sdk` on the Macs), verifies the signer (`CN=Happy
-  Android Upload, O=Happy, C=US`), versionCode and versionName, and prints
+  Gradle, builds `:app:bundleRelease` in a checkout of its own with a kept
+  Gradle home and no configuration cache (`docs/mobile-releases.md`), JDK 21
+  and the SDK that has the pinned NDK (`~/android-sdk` on the Macs), verifies
+  the signer (`CN=Happy Android Upload, O=Happy, C=US`), versionCode and
+  versionName, and prints
   `manifest.json` (see root `AGENTS.md`, "Building mobile releases").
 - Every `release` and `preview` build, signed or not, needs the voice agent:
   `HAPPY_CALL_AGENT_V3_ID` (or `-Phappy.callAgentV3Id`, or `happy.callAgentV3Id`

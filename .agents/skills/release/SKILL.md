@@ -367,7 +367,9 @@ check itself, so don't run them by hand first:
 2. Run the script with its secrets attached: `ios --variant production
    --build N --push`, `ios --variant preview --build N --profile <path>`
    (download the preview's `IOS_APP_STORE` profile with the plugin), or
-   `android --version-code N`. iOS variants run one after another.
+   `android --version-code N`; or `all` for several at once from one commit.
+   A build that ends in `confirm` advice is finished: run that command, don't
+   rebuild. `docs/mobile-releases.md` covers caches, `--clean-build` and hotfixes.
 3. Upload the `file` from the printed `manifest.json` with the App Store
    Connect or Google Play plugin, check the sha256, and watch processing.
 4. Run `mobile_release.py clean` and leave the Mac.

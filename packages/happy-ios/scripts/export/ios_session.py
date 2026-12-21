@@ -26,8 +26,9 @@ import time
 CONNECT_TIMEOUT = 15
 HANDOFF_TIMEOUT = 30
 # How long the child may stay in a stage before the launcher gives up. Only the
-# archive and the export run long; everything before them takes seconds.
-STAGE_TIMEOUTS = dict(inputs=120, profile=120, keychain=120, archive=3600, export=1800, cleanup=120)
+# archive and the export run long, and so does waiting for another build's session;
+# everything else before them takes seconds.
+STAGE_TIMEOUTS = dict(inputs=120, profile=120, waiting=5400, keychain=120, archive=3600, export=1800, cleanup=120)
 DEFAULT_STAGE_TIMEOUT = 300
 HEADER = struct.Struct('>Q')
 MAX_INPUTS = 16 * 1024 * 1024
@@ -201,8 +202,9 @@ def launch(script, inputs, timeout=None, log=None, timeouts=None):
             # and the installed profile; SIGKILL follows after ExitTimeOut.
             subprocess.run(['/bin/launchctl', 'bootout', name], check=False)
             if user_keychains():
-                print('Warning: the user keychain list is not empty after the signing job. '
-                      'Inspect `security list-keychains -d user` before another export.', file=sys.stderr)
+                print('Warning: the user keychain list is not empty after the signing job. If no other '
+                      'signing session is running, inspect `security list-keychains -d user` before '
+                      'another export.', file=sys.stderr)
 
 
 def child(channel, parent, script):

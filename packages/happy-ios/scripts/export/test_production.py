@@ -1,4 +1,5 @@
 """Offline production configuration checks. Never archive, sign or upload."""
+from contextlib import ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,19 @@ INPUTS = dict(ELEVENLABS_AGENT_ID='agent_dummy', REVENUECAT_IOS_KEY='appl_dummy'
 FIELDS = dict(HappyCallAgentID='agent_dummy', HappyRevenueCatAppleKey='appl_dummy', HappyPostHogKey='phc_dummy')
 
 
+def offline(**worker):
+    """export.main with everything that needs a Mac, a remote or a build stubbed."""
+    stubs = dict(rust_environment=dict(return_value={}), preflight=dict(return_value='dummy'), unmodified={},
+                 build_calls_core={}, generated_project=dict(return_value=nullcontext()), launch=worker)
+    stack = ExitStack()
+    stack.enter_context(patch.object(export.os, 'umask'))
+    stack.enter_context(patch.object(export.kept, 'packages', return_value=Path('/packages/key')))
+    stack.enter_context(patch('builtins.print'))
+    for name, options in stubs.items():
+        stack.enter_context(patch.object(export, name, **options))
+    return stack
+
+
 class ProductionTests(unittest.TestCase):
     def setUp(self):
         self.root = fixture_folder(self)
@@ -37,11 +51,9 @@ class ProductionTests(unittest.TestCase):
         inputs.update(INPUTS)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.root)
-        with patch.dict(os.environ, inputs, clear=True), patch.object(export.os, 'umask'), \
-                patch.object(export, 'IOS', self.root), patch.object(export, 'preflight', return_value='dummy'), \
-                patch.object(subprocess, 'run'), patch.object(export, 'launch', side_effect=worker), \
+        with patch.dict(os.environ, inputs, clear=True), offline(side_effect=worker), \
                 patch.object(export, 'verify', side_effect=SystemExit('mismatch')) as verify, \
-                patch('builtins.print'), self.assertRaisesRegex(SystemExit, 'mismatch'):
+                self.assertRaisesRegex(SystemExit, 'mismatch'):
             export.main([])
         self.assertEqual(verify.call_args.kwargs['mobile'], INPUTS)
         self.assertFalse(list(self.root.rglob('verified.json')))
@@ -157,12 +169,42 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual((args.preview, args.build, str(args.profile)), (True, '2', 'p'))
         self.assertFalse(export.arguments([]).preview)
 
-    def test_preview_archives_its_scheme_with_the_build_number(self):
+    def test_compile_only_and_cache_options(self):
+        cached = ['--cache', 'c', '--derived-data', 'd']
+        for argv in (['--compile-only'], ['--cache', 'c'], ['--derived-data', 'd'], ['--', 'SWIFT_VERSION=4'],
+                     ['--compile-only', *cached, '--build', '2']):
+            with self.subTest(argv=argv), patch('sys.stderr'), self.assertRaises(SystemExit):
+                export.arguments(argv)
+        self.assertEqual(export.arguments(['--compile-only', *cached, '--', '-flag', 'A=1']).xcodebuild, ['-flag', 'A=1'])
+
+    def test_cache_settings_reach_the_archive_only_when_asked_for(self):
+        for cached in (False, True):
+            seen = {}
+
+            def worker(_, inputs, **_kwargs):
+                seen.update(inputs, arguments=json.loads(inputs['HAPPY_XCODEBUILD_ARGUMENTS']))
+                out = Path(inputs['HAPPY_OUTPUT'])
+                (out / 'export').mkdir()
+                (out / 'export/Happy.ipa').touch()
+            inputs = dict(dict.fromkeys(export.SIGNING_INPUTS, 'dummy'), **INPUTS)
+            out, derived = self.root / f'out-{cached}', self.root / 'lane/DerivedData'
+            argv = ['--commit', 'dummy', '--out', str(out)]
+            argv += ['--cache', str(self.root / 'cache'), '--derived-data', str(derived)] if cached else []
+            with self.subTest(cached=cached), patch.dict(os.environ, inputs, clear=True), \
+                    offline(side_effect=worker), patch.object(export.kept, 'calls_core') as calls_core, \
+                    patch.object(export, 'verify', return_value={}):
+                export.main(argv)
+                self.assertEqual(calls_core.called, cached)
+                self.assertEqual(any(item.startswith('COMPILATION_CACHE_CAS_PATH=') for item in seen['arguments']), cached)
+                self.assertEqual(seen['HAPPY_DERIVED_DATA'], str(derived if cached else out / 'DerivedData'))
+                self.assertFalse(derived.exists())
+                self.assertEqual(json.loads((out / 'verified.json').read_text())['reused'] == 'nothing', not cached)
+
+    def test_variants_archive_alike_but_for_the_profile_and_build_number(self):
         with patch.dict(os.environ, INPUTS, clear=True), patch.object(subprocess, 'run') as run:
             archive.build(self.root, 'cert', 'uuid', production.take_mobile_inputs(), 'preview', '2')
         build = run.call_args_list[0].args[0]
-        self.assertIn('Happy (preview)', build)
-        self.assertEqual(build[build.index('-configuration') + 1], 'Preview')
+        preview = build
         self.assertIn('CURRENT_PROJECT_VERSION=2', build)
         options = plistlib.loads((self.root / 'ExportOptions.plist').read_bytes())
         self.assertEqual(options['provisioningProfiles'], {'com.slopus.happy.preview': 'uuid'})
@@ -170,7 +212,25 @@ class PreviewTests(unittest.TestCase):
             archive.build(self.root, 'cert', 'uuid', production.take_mobile_inputs())
         build = run.call_args_list[0].args[0]
         self.assertEqual(build[build.index('-scheme') + 1], 'Happy')
-        self.assertFalse([arg for arg in build if str(arg).startswith('CURRENT_PROJECT_VERSION')])
+        self.assertEqual(build[build.index('-configuration') + 1], 'Release')
+        self.assertEqual([arg for arg in preview if arg != 'CURRENT_PROJECT_VERSION=2'], build)
+
+    def test_overlay_gives_release_every_preview_app_setting(self):
+        signing, project = (HERE / 'signing.yml').read_text(), (IOS / 'project.yml').read_text()
+        self.assertEqual(production.project_overlay('production', signing, project), signing)
+        overlay = production.project_overlay('preview', signing, project)
+        block = overlay.split('        Release:\n')[1]
+        expected = production.app_settings(project, 'Preview')
+        self.assertEqual(expected['PRODUCT_BUNDLE_IDENTIFIER'], 'com.slopus.happy.preview')
+        for key, value in expected.items():
+            self.assertIn(f'          {key}: {value}\n', block)
+        self.assertIn('PROVISIONING_PROFILE_SPECIFIER: $(HAPPY_DISTRIBUTION_PROFILE)', block)
+        # Whatever production sets and a preview does not would leak into the preview.
+        ours = project.replace('PRODUCT_BUNDLE_IDENTIFIER: com.ex3ndr.happy\n',
+                               'PRODUCT_BUNDLE_IDENTIFIER: com.ex3ndr.happy\n          PRODUCTION_ONLY: "YES"\n')
+        self.assertNotEqual(ours, project)
+        with self.assertRaisesRegex(SystemExit, 'PRODUCTION_ONLY for Release only'):
+            production.project_overlay('preview', signing, ours)
 
     def test_wrapper_sends_the_preview_its_profile_and_build(self):
         profile = self.root / 'preview.mobileprovision'
@@ -188,11 +248,9 @@ class PreviewTests(unittest.TestCase):
         inputs.update(INPUTS)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.root)
-        with patch.dict(os.environ, inputs, clear=True), patch.object(export.os, 'umask'), \
-                patch.object(export, 'IOS', self.root), patch.object(export, 'preflight', return_value='dummy'), \
-                patch.object(subprocess, 'run'), patch.object(export, 'launch', side_effect=worker), \
+        with patch.dict(os.environ, inputs, clear=True), offline(side_effect=worker), \
                 patch.object(export, 'verify', side_effect=SystemExit('stop')) as verify, \
-                patch('builtins.print'), self.assertRaisesRegex(SystemExit, 'stop'):
+                self.assertRaisesRegex(SystemExit, 'stop'):
             export.main(['--preview', '--build', '2', '--profile', str(profile)])
         self.assertEqual(verify.call_args.args[2], 'com.slopus.happy.preview')
         self.assertEqual(verify.call_args.kwargs['build_number'], '2')
