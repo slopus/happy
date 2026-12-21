@@ -6375,6 +6375,7 @@ extension RussianText {
         "Happy (\(names)) думает…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Закрепить как большой аватар" }
+    public var native_sidebarArrangement_separate: String { "Разделить вкладки" }
     public var native_sidebarArrangement_addAvatars: String { "Добавить большие аватары ботов" }
     public var native_newTab_start: String { "Начать" }
     public var native_newTab_thread: String { "Ветка" }

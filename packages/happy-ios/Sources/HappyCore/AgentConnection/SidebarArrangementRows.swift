@@ -47,16 +47,40 @@ public enum SidebarArrangementRows {
         return row
     }
 
+    /// Two items split into one: a whole row in two halves, each the row its
+    /// item has on its own (without what nests under it), opening as that does.
+    static func split(_ item: String, _ halves: [Row]) -> Row {
+        var row = Row(id: item, nodeId: item, kind: .split, label: halves.map(\.label).joined(separator: ", "))
+        row.tiles = halves.map { half in
+            var half = half
+            half.kind = .space
+            half.arranged = nil
+            return half
+        }
+        return row
+    }
+
+    /// `row` as a tile, its mark alone. A split has no tile: one the server
+    /// still sent among icons is its leading item's.
+    private static func tile(_ row: Row) -> Row {
+        var tile = row.kind == .split ? row.tiles.first ?? row : row
+        tile.arranged = row.arranged
+        tile.depth = 0
+        tile.kind = .space
+        return tile
+    }
+
     /// Whether `item` may be set down in the place `row` draws: anywhere
-    /// but an avatars widget's that holds no bot, or is full without it
-    /// (`SidebarArrangement.Widget.admits`).
+    /// but an avatars widget's that holds no bot, or is full without it, and
+    /// a split only in a list or the recents (`SidebarArrangement.Widget.admits`).
     public static func admits(_ row: Row, item: String) -> Bool {
         guard let widgetId = row.arranged?.widgetId else { return true }
         if row.kind == .tiles, row.avatars {
             let items = row.tiles.compactMap(\.arranged?.item)
             return SidebarArrangement.Widget(id: widgetId, kind: .avatars, items: items).admits(item)
         }
-        return true
+        let icons = row.kind == .tiles || row.targetKind == emptyKind && row.targetId == SidebarArrangement.WidgetKind.icons.rawValue
+        return !icons || !SidebarArrangement.isSplit(item)
     }
 
     /// The item a top-level row stands for in the layout, if it has one.
@@ -132,7 +156,13 @@ public enum SidebarArrangementRows {
     /// included; `Rows.visible` folds them after). `heading`: the space's
     /// name over its widgets, where there is more than one to tell apart.
     public static func make(_ rows: [Row], space: SidebarArrangement.Space, heading: String? = nil) -> [Row] {
-        let entries = entries(rows)
+        var entries = entries(rows)
+        // A split draws its two items as one; with only one of them known
+        // here, that one stands for it.
+        for split in space.splits {
+            let blocks = split.items.compactMap { entries.blocks[$0] }
+            entries.blocks[split.item] = blocks.count == 2 ? [Self.split(split.item, blocks.map { $0[0] })] : blocks.first
+        }
         var out: [Row] = []
         func card(_ id: String, _ rows: [Row]) {
             guard !rows.isEmpty else { return }
@@ -163,13 +193,11 @@ public enum SidebarArrangementRows {
             case .icons, .avatars:
                 // A widget among tiles is a compact named tile, not its card.
                 card(widget.id, [tiles(widget.id, kind: widget.kind, blocks.map { item, block in
-                    var tile = arranged([block[0]], item: item, widgetId: widget.id, placed: true)[0]
-                    tile.kind = .space
-                    return tile
+                    tile(arranged([block[0]], item: item, widgetId: widget.id, placed: true)[0])
                 })])
             }
         }
-        let pinned = Set(space.widgets.flatMap(\.items))
+        let pinned = Set(space.widgets.flatMap(\.items) + space.splits.flatMap(\.items))
         let hidden = Set(space.hidden)
         let placed = space.recents.filter { entries.blocks[$0] != nil }
         let known = Set(placed)
@@ -284,10 +312,7 @@ public enum SidebarArrangementRows {
         if block[0].widget != nil { block[0].kind = .card }
         // Into an icons or avatars widget: a tile among its tiles.
         if let at = rows.firstIndex(where: { $0.kind == .tiles && $0.arranged?.widgetId == target.widgetId && target.widgetId != nil }) {
-            var tile = block[0]
-            tile.depth = 0
-            tile.kind = .space
-            rows[at].tiles.insert(tile, at: min(max(target.index, 0), rows[at].tiles.count))
+            rows[at].tiles.insert(tile(block[0]), at: min(max(target.index, 0), rows[at].tiles.count))
             return rows
         }
         let drawn = rows.indices.filter { index in
@@ -299,10 +324,7 @@ public enum SidebarArrangementRows {
             if let target = target.widgetId, let empty = rows.firstIndex(where: { $0.id == emptyId(target) }) {
                 let kind = rows[empty].targetId.flatMap(SidebarArrangement.WidgetKind.init(rawValue:)) ?? .list
                 if kind != .list {
-                    var tile = block[0]
-                    tile.depth = 0
-                    tile.kind = .space
-                    rows[empty] = tiles(target, kind: kind, [tile])
+                    rows[empty] = tiles(target, kind: kind, [tile(block[0])])
                 } else {
                     rows.replaceSubrange(empty...empty, with: block)
                 }

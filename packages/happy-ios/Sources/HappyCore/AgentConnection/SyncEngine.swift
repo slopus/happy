@@ -81,10 +81,10 @@ public struct HomeSnapshot: Equatable, Sendable {
     public func quietingSubtasks(_ quiet: Bool) -> HomeSnapshot {
         guard quiet else { return self }
         var snapshot = self
-        func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; return row } }
+        func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; row.tiles = quieted(row.tiles); return row } }
         snapshot.rows = quieted(rows)
         snapshot.allRows = quieted(allRows)
-        snapshot.arranged = arranged.map { rows in quieted(rows).map { row in var row = row; row.tiles = quieted(row.tiles); return row } }
+        snapshot.arranged = arranged.map(quieted)
         return snapshot
     }
 }

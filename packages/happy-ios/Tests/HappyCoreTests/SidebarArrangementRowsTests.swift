@@ -47,6 +47,33 @@ final class SidebarArrangementRowsTests: XCTestCase {
         ], recents: ["task:landing", "bot:research"], hidden: ["nav:artifacts"])
     }
 
+    func testASplitIsOneRowOfItsTwoItemsAndNeverATile() {
+        func space(_ widget: SidebarArrangement.WidgetKind, items: [String] = ["bot:happy", "task:crash"]) -> SidebarArrangement.Space {
+            .init(id: "home", name: "Home", widgets: [.init(id: "pins", kind: widget, items: ["split:x"]), .init(id: "tiles", kind: .icons, items: ["bot:research"])],
+                  recents: ["task:landing"], hidden: ["channel:general", "task:fresh"], splits: [.init(id: "x", items: items)])
+        }
+        let rows = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space(.list)))
+        XCTAssertEqual(rows.prefix(5).map(\.id), ["split:x", "arrangement:gap:tiles", "arrangement:tiles:tiles", "arrangement:gap:recents", "task:landing"],
+                       "its items stand nowhere else, nor what nests under them")
+        XCTAssertEqual(rows[0].kind, .split)
+        XCTAssertEqual(rows[0].tiles.map(\.id), ["bot:happy", "task:crash"])
+        XCTAssertEqual(rows[0].arranged, Row.Arranged(item: "split:x", widgetId: "pins", placed: true))
+        XCTAssertFalse(SidebarArrangementRows.admits(rows[2], item: "split:x"))
+        XCTAssertEqual(SidebarArrangementRows.moved(rows, item: "split:x", to: .init(widgetId: "tiles", index: 0)), rows, "it can't be set down among icons")
+        let moved = SidebarArrangementRows.moved(rows, item: "split:x", to: .init(widgetId: nil, index: 1))
+        XCTAssertEqual(moved.first { $0.id == "split:x" }?.kind, .split)
+
+        // One the server still sent among icons is its leading item's tile.
+        let tiles = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space(.icons)))[0].tiles
+        XCTAssertEqual(tiles.map(\.id), ["bot:happy"])
+        XCTAssertEqual(tiles[0].kind, .space)
+        XCTAssertEqual(tiles[0].arranged?.item, "split:x")
+
+        // With one of the two unknown here, the other stands as itself.
+        let one = SidebarArrangementRows.withoutAbove(SidebarArrangementRows.make(home, space: space(.list, items: ["bot:gone", "task:crash"])))
+        XCTAssertEqual(one.prefix(2).map(\.id), ["task:crash", "session:crash-sub"])
+    }
+
     func testOneSpaceIsDrawnAsItsWidgetsThenItsRecents() {
         let rows = SidebarArrangementRows.make(home, space: space)
         XCTAssertEqual(rows.map(\.id), [

@@ -6375,6 +6375,7 @@ extension KoreanText {
         "Happy(\(names)용) 생각 중…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "큰 아바타로 고정" }
+    public var native_sidebarArrangement_separate: String { "탭 분리" }
     public var native_sidebarArrangement_addAvatars: String { "큰 봇 아바타 추가" }
     public var native_newTab_start: String { "시작" }
     public var native_newTab_thread: String { "스레드" }

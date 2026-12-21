@@ -8,6 +8,7 @@ extension Strings {
         static var pinAsIcon: String { L.native_sidebarArrangement_pinAsIcon }
         static var pinAsAvatar: String { L.native_sidebarArrangement_pinAsAvatar }
         static var unpin: String { L.native_sidebarArrangement_unpin }
+        static var separate: String { L.native_sidebarArrangement_separate }
         static var remove: String { L.native_sidebarArrangement_remove }
         static var removeList: String { L.native_sidebarArrangement_removeList }
         static var removeIcons: String { L.native_sidebarArrangement_removeIcons }

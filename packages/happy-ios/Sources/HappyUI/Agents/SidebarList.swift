@@ -103,7 +103,10 @@ final class SidebarList: UIView {
     var selectedRowId: String? {
         didSet {
             guard selectedRowId != oldValue else { return }
-            for view in mountedViews { view.selected = view.row.id == selectedRowId }
+            for view in mountedViews {
+                view.selected = view.row.id == selectedRowId
+                view.reselectHalves()
+            }
             for view in tilesViews { view.reselect() }
             update()
         }
@@ -375,7 +378,7 @@ final class SidebarList: UIView {
                 selected: row.id == input.selected, dark: input.dark, theme: input.theme, displayScale: input.displayScale
             )
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
-            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, kept.row.tiles == row.tiles {
+            if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size, row.kind != .tiles || kept.row.tiles == row.tiles {
                 entry.revision = kept.revision
             } else {
                 sequence += 1
@@ -606,7 +609,9 @@ final class SidebarList: UIView {
     /// long the glide took. A row wholly on screen leaves the list where
     /// it is; nil for one the list doesn't have.
     func reveal(agentId: String, glides: Bool) async -> (view: SidebarItemView, scrolled: Double)? {
-        guard let prepared, let row = prepared.entries.firstIndex(where: { $0.row.agentId == agentId && $0.row.kind != .section }) else { return nil }
+        guard let prepared, let row = prepared.entries.firstIndex(where: { entry in
+            entry.row.agentId == agentId && entry.row.kind != .section || entry.row.kind == .split && entry.row.tiles.contains { $0.agentId == agentId }
+        }) else { return nil }
         let entry = prepared.entries[row]
         let box = entry.box.offsetBy(dx: 0, dy: entry.top)
         let offset = contentOffsetY
@@ -704,7 +709,7 @@ final class SidebarList: UIView {
     /// A press began on `view`'s row.
     func pressed(_ view: SidebarItemView) {
         guard onSelect != nil, hold == nil, swiped == nil, carry == nil, !inactive(view.row) else { return }
-        onIntent?(view.row)
+        onIntent?(view.pressedHalf ?? view.row)
     }
 
     /// Whether a press lights `row`: it opens something.
@@ -732,6 +737,9 @@ final class SidebarList: UIView {
             else if row.collapsed != nil { onFold?(row) }
         case .separator:
             break
+        case .split:
+            // Never both: the half under the finger opens, as its own row would.
+            if let half = view.half(at: point) { onSelect?(half) }
         default:
             onSelect?(row)
         }

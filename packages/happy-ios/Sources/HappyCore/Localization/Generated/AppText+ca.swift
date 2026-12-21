@@ -6375,6 +6375,7 @@ extension CatalanText {
         "Happy (per a \(names)) està pensant…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixa com a avatar gran" }
+    public var native_sidebarArrangement_separate: String { "Separa les pestanyes" }
     public var native_sidebarArrangement_addAvatars: String { "Afegeix avatars grans de bots" }
     public var native_newTab_start: String { "Comença" }
     public var native_newTab_thread: String { "Fil" }

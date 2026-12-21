@@ -4275,6 +4275,7 @@
   "native.messaging.happyFor": "${name}용",
   "native.messaging.thinking": "Happy(${names}용) 생각 중…",
   "native.sidebarArrangement.pinAsAvatar": "큰 아바타로 고정",
+  "native.sidebarArrangement.separate": "탭 분리",
   "native.sidebarArrangement.addAvatars": "큰 봇 아바타 추가",
   "native.newTab.start": "시작",
   "native.newTab.thread": "스레드",

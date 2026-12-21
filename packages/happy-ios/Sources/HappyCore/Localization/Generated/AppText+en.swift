@@ -6375,6 +6375,7 @@ extension EnglishText {
         "Happy (for \(names)) is thinking…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Pin as large avatar" }
+    public var native_sidebarArrangement_separate: String { "Separate tabs" }
     public var native_sidebarArrangement_addAvatars: String { "Add large bot avatars" }
     public var native_newTab_start: String { "Start" }
     public var native_newTab_thread: String { "Thread" }

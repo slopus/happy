@@ -73,6 +73,9 @@ public struct Row: Equatable, Sendable, Identifiable {
         case tiles
         /// A widget's live card (`widget`), in a list widget or the recents.
         case card
+        /// Two items the person split on desktop, as the halves of one row
+        /// (`tiles`, leading first), each opening on its own.
+        case split
     }
 
     /// The mark in a row's leading lane.
@@ -235,7 +238,8 @@ public struct Row: Equatable, Sendable, Identifiable {
             self.placed = placed
         }
     }
-    /// An icons widget's items, as the tiles of its one row (`Kind.tiles`).
+    /// An icons widget's items, as the tiles of its one row (`Kind.tiles`);
+    /// a split's two halves (`Kind.split`).
     public var tiles: [Row] = []
     /// The tiles are an avatars widget's: drawn large, three to a line,
     /// each its bot's picture over its name.

@@ -6375,6 +6375,7 @@ extension PolishText {
         "Happy (dla: \(names)) myśli…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Przypnij jako duży awatar" }
+    public var native_sidebarArrangement_separate: String { "Rozdziel karty" }
     public var native_sidebarArrangement_addAvatars: String { "Dodaj duże awatary botów" }
     public var native_newTab_start: String { "Zacznij" }
     public var native_newTab_thread: String { "Wątek" }

@@ -4433,6 +4433,7 @@
   "native.messaging.happyFor": "para ${name}",
   "native.messaging.thinking": "Happy (para ${names}) está pensando…",
   "native.sidebarArrangement.pinAsAvatar": "Fixar como avatar grande",
+  "native.sidebarArrangement.separate": "Separar abas",
   "native.sidebarArrangement.addAvatars": "Adicionar avatares grandes de bots",
   "native.newTab.start": "Iniciar",
   "native.newTab.thread": "Conversa",

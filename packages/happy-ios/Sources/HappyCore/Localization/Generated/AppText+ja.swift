@@ -6375,6 +6375,7 @@ extension JapaneseText {
         "Happy（\(names) 用）が考え中…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "大きいアバターとしてピン留め" }
+    public var native_sidebarArrangement_separate: String { "タブの分割を解除" }
     public var native_sidebarArrangement_addAvatars: String { "大きいボットアバターを追加" }
     public var native_newTab_start: String { "開始" }
     public var native_newTab_thread: String { "スレッド" }

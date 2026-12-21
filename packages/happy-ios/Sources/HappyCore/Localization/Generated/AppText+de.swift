@@ -6375,6 +6375,7 @@ extension GermanText {
         "Happy (für \(names)) denkt nach…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Als großen Avatar anheften" }
+    public var native_sidebarArrangement_separate: String { "Tabs trennen" }
     public var native_sidebarArrangement_addAvatars: String { "Große Bot-Avatare hinzufügen" }
     public var native_newTab_start: String { "Starten" }
     public var native_newTab_thread: String { "Thread" }

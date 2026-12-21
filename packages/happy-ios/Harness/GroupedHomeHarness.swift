@@ -116,7 +116,7 @@ private actor GroupedHomeTransport: AgentTransport {
 
     /// `GET /v0/health`'s answer, which the bootstrap carries too.
     private func health() -> [String: Any] {
-        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts, "sidebarLayout": sidebar != nil]]
+        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts, "sidebarLayout": sidebar != nil, "sidebarSplits": sidebar != nil]]
         if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
         return health
     }
@@ -389,7 +389,8 @@ private actor GroupedHomeTransport: AgentTransport {
     /// task in a list and two bots as icons, has hidden Artifacts, and
     /// lists the rest in its recents; Work pins the nav items alone. With
     /// `-avatars` Home's first widget is three bots as large avatars, and
-    /// its icons two tasks. Each
+    /// its icons two tasks; with `-splits` Home has a split in its list
+    /// and one in its recents. Each
     /// change is the phone's own optimistic apply, answered with the whole
     /// sidebar and announced as `sidebar.updated`; a creation is named
     /// here and found again by its mutation ID.
@@ -397,9 +398,17 @@ private actor GroupedHomeTransport: AgentTransport {
     private var sidebarCreated: [String: [String: Any]] = [:]
     private var sidebarNames = 0
 
-    func setSidebarLayout(_ on: Bool, avatars: Bool = false) {
+    func setSidebarLayout(_ on: Bool, avatars: Bool = false, splits: Bool = false) {
         let pins = SidebarArrangement.Widget(id: "home-pins", kind: .list, items: ["nav:activity"] + (automata == nil ? [] : ["nav:automations"]) + ["task:crash"])
-        let home: SidebarArrangement.Space = avatars
+        let home: SidebarArrangement.Space = splits
+            ? .init(id: "home", name: "Home", widgets: [
+                .init(id: "home-pins", kind: .list, items: ["nav:activity", "split:pins"]),
+                .init(id: "home-icons", kind: .icons, items: ["bot:research", "task:onboarding"]),
+            ], recents: ["bot:release", "split:recents"], hidden: ["nav:artifacts"], splits: [
+                .init(id: "pins", items: ["bot:happy", "task:crash"]),
+                .init(id: "recents", items: ["task:landing", "task:report"], ratio: 0.4),
+            ])
+            : avatars
             ? .init(id: "home", name: "Home", widgets: [
                 .init(id: "home-avatars", kind: .avatars, items: ["bot:happy", "bot:research", "bot:release"]),
                 pins,
@@ -442,7 +451,10 @@ private actor GroupedHomeTransport: AgentTransport {
     /// isn't pinned, shown again where it was hidden.
     private func raise(_ item: String) {
         guard var layout = sidebar else { return }
-        for index in layout.spaces.indices where layout.spaces[index].widget(pinning: item) == nil {
+        for index in layout.spaces.indices {
+            // Half of a split raises the split.
+            let item = layout.spaces[index].split(holding: item)?.item ?? item
+            guard layout.spaces[index].widget(pinning: item) == nil else { continue }
             layout.spaces[index].hidden.removeAll { $0 == item }
             layout.spaces[index].recents.removeAll { $0 == item }
             layout.spaces[index].recents.insert(item, at: 0)
@@ -458,7 +470,9 @@ private actor GroupedHomeTransport: AgentTransport {
         var entries: [[String: Any]] = []
         var hidden: [[String: Any]] = []
         var spaces: [[String: Any]] = []
+        var splits: [[String: Any]] = []
         for (place, space) in layout.spaces.enumerated() {
+            for split in space.splits { splits.append(["id": split.id, "spaceId": space.id, "items": split.items, "ratio": split.ratio]) }
             for widget in space.widgets {
                 for (index, item) in widget.items.enumerated() { entries.append(["spaceId": space.id, "item": item, "widgetId": widget.id, "orderKey": key(index)]) }
             }
@@ -467,7 +481,7 @@ private actor GroupedHomeTransport: AgentTransport {
             spaces.append(["id": space.id, "name": space.name, "orderKey": key(place),
                            "widgets": space.widgets.enumerated().map { ["id": $1.id, "kind": $1.kind.rawValue, "orderKey": key($0)] }])
         }
-        return ["spaces": spaces, "entries": entries, "hidden": hidden, "revision": layout.revision, "cursor": "c\(sequence)"].merging(extra) { $1 }
+        return ["spaces": spaces, "entries": entries, "hidden": hidden, "splits": splits, "revision": layout.revision, "cursor": "c\(sequence)"].merging(extra) { $1 }
     }
 
     /// `/v0/sidebar…`: read, or changed as the server changes it.
@@ -507,6 +521,9 @@ private actor GroupedHomeTransport: AgentTransport {
         case ("DELETE", "widgets", 2):
             guard let space = layout.spaces.first(where: { $0.widgets.contains { $0.id == rest[1] } }) else { return try answer() }
             ops = [.widgetRemove(spaceId: space.id, widgetId: rest[1])]
+        case ("DELETE", "splits", 2):
+            guard let space = layout.spaces.first(where: { $0.splits.contains { $0.id == rest[1] } }) else { return try answer() }
+            ops = [.splitRemove(spaceId: space.id, splitId: rest[1])]
         case ("POST", "entries", 2):
             guard let spaceId = sent["spaceId"] as? String, let item = sent["item"] as? String else { return try refuse(400, "invalid_request") }
             switch rest[1] {
@@ -879,7 +896,7 @@ final class GroupedHomeHarness {
         await transport.setThemeChat(ProcessInfo.processInfo.arguments.contains("-themeChat"))
         let launch = ProcessInfo.processInfo.arguments
         await transport.setAutomata(launch.firstIndex(of: "-automata").map { launch.indices.contains($0 + 1) && launch[$0 + 1] == "empty" ? "empty" : "list" })
-        await transport.setSidebarLayout(launch.contains("-sidebarLayout"), avatars: launch.contains("-avatars"))
+        await transport.setSidebarLayout(launch.contains("-sidebarLayout"), avatars: launch.contains("-avatars"), splits: launch.contains("-splits"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",

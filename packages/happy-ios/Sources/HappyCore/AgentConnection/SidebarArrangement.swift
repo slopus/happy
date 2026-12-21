@@ -32,14 +32,44 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             self.items = items
         }
 
-        /// Whether `item` may stand here: anything in a list or icons; in
-        /// avatars a bot, while there is room or it is there already. The
-        /// server refuses the rest (`not_a_bot`, `too_many_avatars`).
+        /// Whether `item` may stand here: anything in a list; in icons
+        /// anything but a split; in avatars a bot, while there is room or it
+        /// is there already. The server refuses the rest.
         public func admits(_ item: String) -> Bool {
-            guard kind == .avatars else { return true }
+            guard kind == .avatars else { return kind == .list || !SidebarArrangement.isSplit(item) }
             return item.hasPrefix("bot:") && (items.contains(item) || items.count < Limits.avatars)
         }
     }
+
+    /// Two items split into one entry (desktop's split tabs, drawn side by
+    /// side there): `split:<id>` stands in a list widget or the recents in
+    /// their place, never among icons or avatars. The phone draws the two on one row and opens one of them.
+    public struct Split: Equatable, Sendable, Codable {
+        public var id: String
+        /// Leading, then trailing: always two.
+        public var items: [String]
+        /// The leading one's share of desktop's width, which the phone has no use for.
+        public var ratio: Double
+
+        public init(id: String, items: [String], ratio: Double = 0.5) {
+            self.id = id
+            self.items = items
+            self.ratio = ratio
+        }
+
+        /// The item the split stands as.
+        public var item: String { "\(SidebarArrangement.splitPrefix)\(id)" }
+
+        static func read(_ value: JSONValue) -> Split? {
+            guard let id = value["id"]?.stringValue, let items = value["items"]?.arrayValue?.compactMap(\.stringValue), items.count == 2 else { return nil }
+            return Split(id: id, items: items, ratio: value["ratio"]?.numberValue ?? 0.5)
+        }
+    }
+
+    private static let splitPrefix = "split:"
+
+    /// Whether `item` is a split of two.
+    public static func isSplit(_ item: String) -> Bool { item.hasPrefix(splitPrefix) }
 
     /// One sidebar of several, which the person swipes between: its own
     /// widgets of pinned items above its own recents. Spaces are independent.
@@ -52,13 +82,32 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         /// and one the server lists on its own (a bot, task or channel) is
         /// not drawn either, until it is opened, moved or raised again.
         public var hidden: [String]
+        /// The splits standing in this space.
+        public var splits: [Split]
 
-        public init(id: String, name: String, widgets: [Widget] = [], recents: [String] = [], hidden: [String] = []) {
+        public init(id: String, name: String, widgets: [Widget] = [], recents: [String] = [], hidden: [String] = [], splits: [Split] = []) {
             self.id = id
             self.name = name
             self.widgets = widgets
             self.recents = recents
             self.hidden = hidden
+            self.splits = splits
+        }
+
+        /// A copy kept before there were splits has none.
+        public init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try values.decode(String.self, forKey: .id)
+            name = try values.decode(String.self, forKey: .name)
+            widgets = try values.decode([Widget].self, forKey: .widgets)
+            recents = try values.decode([String].self, forKey: .recents)
+            hidden = try values.decode([String].self, forKey: .hidden)
+            splits = try values.decodeIfPresent([Split].self, forKey: .splits) ?? []
+        }
+
+        /// The split `item` is half of, if any.
+        public func split(holding item: String) -> Split? {
+            splits.first { $0.items.contains(item) }
         }
 
         /// The widget that pins `item`, if one does.
@@ -66,9 +115,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             widgets.first { $0.items.contains(item) }
         }
 
-        /// Whether `item` stands somewhere here: pinned or in the recents.
+        /// Whether `item` stands somewhere here: pinned, in the recents, or
+        /// as half of a split.
         public func places(_ item: String) -> Bool {
-            recents.contains(item) || widget(pinning: item) != nil
+            recents.contains(item) || widget(pinning: item) != nil || split(holding: item) != nil
         }
     }
 
@@ -141,7 +191,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         let kind = value[..<colon], rest = value[value.index(after: colon)...]
         switch kind {
         case "nav": return navItems.contains(String(rest))
-        case "bot", "task", "channel", "automaton", "space", "widget": return true
+        case "bot", "task", "channel", "automaton", "space", "widget", "split": return true
         default: return false
         }
     }
@@ -166,12 +216,19 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             spaces.append(Keyed(value: (id, name, widgets.sorted { $0.key < $1.key }), key: key))
         }
         spaces.sort { $0.key < $1.key }
+        var splits: [String: [Split]] = [:]
+        for value in value["splits"]?.arrayValue ?? [] {
+            guard let spaceId = value["spaceId"]?.stringValue, let split = Split.read(value) else { continue }
+            splits[spaceId, default: []].append(split)
+        }
         // Each place's items with their keys, by space and widget ("" the recents).
         var placed: [String: [Keyed<String>]] = [:]
         var shared: [String: Shared] = [:]
         for entry in entriesValue {
             guard let item = entry["item"]?.stringValue, isItem(item), let spaceId = entry["spaceId"]?.stringValue,
                   let key = entry["orderKey"]?.stringValue else { continue }
+            // A split whose two items this read does not name has nothing to draw.
+            if isSplit(item), splits[spaceId]?.contains(where: { $0.item == item }) != true { continue }
             if let mark = Shared.read(entry["shared"]) { shared[item] = mark }
             let widgetId: String?
             switch entry["widgetId"] {
@@ -197,7 +254,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 var widget = widget.value
                 widget.items = items(space.id, widget.id)
                 return widget
-            }, recents: items(space.id, nil), hidden: hidden[space.id] ?? [])
+            }, recents: items(space.id, nil), hidden: hidden[space.id] ?? [], splits: splits[space.id] ?? [])
         }, revision: Int(revision), shared: shared.isEmpty ? nil : shared)
     }
 
@@ -222,6 +279,9 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         case itemMove(spaceId: String, item: String, widgetId: String?, after: Place)
         case itemRemove(spaceId: String, item: String)
         case itemOpen(spaceId: String, item: String)
+        /// The split of two dissolves: the leading one in its place, the
+        /// trailing one right after it.
+        case splitRemove(spaceId: String, splitId: String)
 
         /// Where an item goes in its widget or the recents.
         public enum Place: Equatable, Sendable, Codable {
@@ -236,7 +296,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             switch self {
             case .spaceCreate(let id, _), .spaceRename(let id, _), .spaceMove(let id, _), .spaceRemove(let id),
                  .widgetCreate(let id, _, _), .widgetMove(let id, _, _), .widgetRemove(let id, _),
-                 .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _): id
+                 .itemMove(let id, _, _, _), .itemRemove(let id, _), .itemOpen(let id, _), .splitRemove(let id, _): id
             }
         }
 
@@ -254,6 +314,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             case .itemMove(let space, let item, let widget, let after): .itemMove(spaceId: idOf(space), item: item, widgetId: widget.map(idOf), after: after)
             case .itemRemove(let space, let item): .itemRemove(spaceId: idOf(space), item: item)
             case .itemOpen(let space, let item): .itemOpen(spaceId: idOf(space), item: item)
+            case .splitRemove(let space, let split): .splitRemove(spaceId: idOf(space), splitId: split)
             }
         }
 
@@ -262,7 +323,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         public var names: [String] {
             switch self {
             case .spaceCreate: []
-            case .spaceRename(let space, _), .spaceRemove(let space), .itemRemove(let space, _), .itemOpen(let space, _): [space]
+            case .spaceRename(let space, _), .spaceRemove(let space), .itemRemove(let space, _), .itemOpen(let space, _), .splitRemove(let space, _): [space]
             case .spaceMove(let space, let after): [space] + (after.map { [$0] } ?? [])
             case .widgetCreate(let space, _, _): [space]
             case .widgetMove(let space, let widget, let after): [space, widget] + (after.map { [$0] } ?? [])
@@ -305,6 +366,8 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return Request(method: "POST", path: "/v0/sidebar/entries/remove", body: body(["spaceId": .string(spaceId), "item": .string(item)]))
             case .itemOpen(let spaceId, let item):
                 return Request(method: "POST", path: "/v0/sidebar/entries/open", body: body(["spaceId": .string(spaceId), "item": .string(item)]))
+            case .splitRemove(_, let id):
+                return Request(method: "DELETE", path: "/v0/sidebar/splits/\(AgentClient.escape(id))", body: body([:]))
             }
         }
     }
@@ -375,6 +438,9 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             }
         case .itemMove(let spaceId, let item, let widgetId, let after):
             return changing(spaceId) { space in
+                guard !Self.isSplit(item) || space.splits.contains(where: { $0.item == item }) else { return nil }
+                // Half of a split comes out of it.
+                let space = Self.releasing(item, from: space)
                 let target = widgetId.flatMap { id in space.widgets.firstIndex { $0.id == id } }
                 if widgetId != nil, target == nil { return nil }
                 let list = target.map { space.widgets[$0].items } ?? space.recents
@@ -399,18 +465,31 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
             // Taken out and kept out: an item the server lists on its own
             // would otherwise be drawn again at once.
             return changing(spaceId) { space in
+                if Self.isSplit(item) {
+                    // A split goes with both its items.
+                    guard let split = space.splits.first(where: { $0.item == item }) else { return nil }
+                    var space = Self.taking(item, outOf: space)
+                    space.splits.removeAll { $0.id == split.id }
+                    space.hidden += split.items
+                    return space
+                }
                 guard !space.hidden.contains(item) else { return nil }
-                var space = Self.taking(item, outOf: space)
+                var space = Self.taking(item, outOf: Self.releasing(item, from: space))
                 space.hidden.append(item)
                 return space
             }
         case .itemOpen(let spaceId, let item):
             return changing(spaceId) { space in
-                guard !space.places(item) else { return nil }
+                guard !space.places(item), !Self.isSplit(item) else { return nil }
                 var space = space
                 space.hidden.removeAll { $0 == item }
                 space.recents.insert(item, at: 0)
                 return space
+            }
+        case .splitRemove(let spaceId, let splitId):
+            return changing(spaceId) { space in
+                guard let split = space.splits.first(where: { $0.id == splitId }) else { return nil }
+                return Self.dissolving(split, in: space, leaving: split.items)
             }
         }
     }
@@ -423,6 +502,23 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
         guard let at = rest.firstIndex(where: { key($0) == after }) else { return nil }
         rest.insert(value, at: at + 1)
         return rest
+    }
+
+    /// `space` with `split` gone and `items` in its place.
+    private static func dissolving(_ split: Split, in space: Space, leaving items: [String]) -> Space {
+        var space = space
+        func replaced(_ list: [String]) -> [String] { list.flatMap { $0 == split.item ? items : [$0] } }
+        for index in space.widgets.indices { space.widgets[index].items = replaced(space.widgets[index].items) }
+        space.recents = replaced(space.recents)
+        space.splits.removeAll { $0.id == split.id }
+        return space
+    }
+
+    /// `space` with `item` out of the split it is half of, the other half
+    /// in the split's place; `item` then stands nowhere.
+    private static func releasing(_ item: String, from space: Space) -> Space {
+        guard let split = space.split(holding: item) else { return space }
+        return dissolving(split, in: space, leaving: split.items.filter { $0 != item })
     }
 
     private static func taking(_ item: String, outOf space: Space) -> Space {

@@ -6375,6 +6375,7 @@ extension TraditionalChineseText {
         "Happy（為 \(names) 工作）正在思考…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "釘選為大頭像" }
+    public var native_sidebarArrangement_separate: String { "分開分頁" }
     public var native_sidebarArrangement_addAvatars: String { "新增機器人大頭像" }
     public var native_newTab_start: String { "開始" }
     public var native_newTab_thread: String { "對話" }

@@ -4494,6 +4494,7 @@
   "native.messaging.happyFor": "dla: ${name}",
   "native.messaging.thinking": "Happy (dla: ${names}) myśli…",
   "native.sidebarArrangement.pinAsAvatar": "Przypnij jako duży awatar",
+  "native.sidebarArrangement.separate": "Rozdziel karty",
   "native.sidebarArrangement.addAvatars": "Dodaj duże awatary botów",
   "native.newTab.start": "Zacznij",
   "native.newTab.thread": "Wątek",

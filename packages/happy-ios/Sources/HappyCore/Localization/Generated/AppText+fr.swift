@@ -6375,6 +6375,7 @@ extension FrenchText {
         "Happy (pour \(names)) réfléchit…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Épingler comme grand avatar" }
+    public var native_sidebarArrangement_separate: String { "Séparer les onglets" }
     public var native_sidebarArrangement_addAvatars: String { "Ajouter de grands avatars de bot" }
     public var native_newTab_start: String { "Démarrer" }
     public var native_newTab_thread: String { "Fil" }

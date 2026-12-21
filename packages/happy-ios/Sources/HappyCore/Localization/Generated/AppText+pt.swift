@@ -6375,6 +6375,7 @@ extension PortugueseText {
         "Happy (para \(names)) está pensando…"
     }
     public var native_sidebarArrangement_pinAsAvatar: String { "Fixar como avatar grande" }
+    public var native_sidebarArrangement_separate: String { "Separar abas" }
     public var native_sidebarArrangement_addAvatars: String { "Adicionar avatares grandes de bots" }
     public var native_newTab_start: String { "Iniciar" }
     public var native_newTab_thread: String { "Conversa" }

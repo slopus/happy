@@ -69,6 +69,9 @@ public actor SidebarArrangementStore {
 
     /// The health flag of a server that keeps the layout.
     public static let capability = "sidebarLayout"
+    /// The health flag of a server whose sidebar splits two items into one
+    /// (`SidebarArrangement.Split`) and takes them apart.
+    public static let splitsCapability = "sidebarSplits"
     static let resource = "sidebar.arrangement"
     /// IDs given to a space or widget made here, until the server names it.
     static let localPrefix = "local-"
@@ -447,6 +450,7 @@ public actor SidebarArrangementStore {
     /// Pins an item at the end of the shown space's first widget of `kind`,
     /// adding one (first in the space) when it has none.
     public func itemPin(_ item: String, kind: SidebarArrangement.WidgetKind) {
+        guard SidebarArrangement.Widget(id: "", kind: kind).admits(item) else { return }
         let space = shownSpace
         var widgetId = space.widgets.first { $0.kind == kind }?.id
         if widgetId == nil {
@@ -466,6 +470,13 @@ public actor SidebarArrangementStore {
     /// It only hides: the bot, task or channel is untouched.
     public func itemRemove(_ item: String) {
         enqueue(.itemRemove(spaceId: shownSpace.id, item: item))
+    }
+
+    /// A split's two items stand on their own again where it stood.
+    public func splitSeparate(_ item: String) {
+        let space = shownSpace
+        guard let split = space.splits.first(where: { $0.item == item }) else { return }
+        enqueue(.splitRemove(spaceId: space.id, splitId: split.id))
     }
 
     /// Into a widget, or the recents for nil, at `place`.

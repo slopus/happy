@@ -4508,6 +4508,7 @@
   "native.messaging.happyFor": "участник: ${name}",
   "native.messaging.thinking": "Happy (${names}) думает…",
   "native.sidebarArrangement.pinAsAvatar": "Закрепить как большой аватар",
+  "native.sidebarArrangement.separate": "Разделить вкладки",
   "native.sidebarArrangement.addAvatars": "Добавить большие аватары ботов",
   "native.newTab.start": "Начать",
   "native.newTab.thread": "Ветка",

@@ -9185,6 +9185,10 @@
     "t": "Pin as large avatar",
     "note": "Menu item: pin a bot to the sidebar's row of large bot avatars."
   },
+  "native.sidebarArrangement.separate": {
+    "t": "Separate tabs",
+    "note": "Menu item on a sidebar row that joins two items (split tabs, made on desktop): the two stand on their own again. Nothing closes."
+  },
   "native.sidebarArrangement.addAvatars": {
     "t": "Add large bot avatars",
     "note": "Menu item: add a row of large bot avatars to a sidebar space."

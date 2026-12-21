@@ -59,6 +59,54 @@ final class SidebarArrangementTests: XCTestCase {
 
     private var home: SidebarArrangement { SidebarArrangement.read(Self.sidebar())! }
 
+    /// Home's pins with a split of a bot and a task between its two pages.
+    private var splitHome: SidebarArrangement {
+        SidebarArrangement(spaces: [.init(id: "home", name: "Home", widgets: [
+            .init(id: "pins", kind: .list, items: ["nav:activity", "split:x", "nav:artifacts"]),
+            .init(id: "tiles", kind: .icons, items: ["bot:happy"]),
+        ], recents: ["task:landing"], splits: [.init(id: "x", items: ["bot:research", "task:crash"], ratio: 0.4)])], revision: 1)
+    }
+
+    func testASplitIsReadWithItsTwoItems() throws {
+        guard case .object(var fields) = Self.sidebar(extra: [
+            .object(["spaceId": "home", "item": "split:x", "widgetId": .null, "orderKey": "aa"]),
+            .object(["spaceId": "home", "item": "split:gone", "widgetId": .null, "orderKey": "ab"]),
+        ]) else { return XCTFail("no sidebar") }
+        fields["splits"] = .array([.object(["id": "x", "spaceId": "home", "items": .array(["bot:research", "bot:release"]), "ratio": .number(0.4)])])
+        let home = try XCTUnwrap(SidebarArrangement.read(.object(fields))).spaces[0]
+        XCTAssertEqual(home.recents, ["task:landing", "split:x", "task:crash"], "one whose items are not said is left out")
+        XCTAssertEqual(home.splits, [.init(id: "x", items: ["bot:research", "bot:release"], ratio: 0.4)])
+        XCTAssertTrue(home.places("bot:release"), "half of a split stands in it")
+    }
+
+    func testASplitSeparatesMovesAndGoesAsOneAndAHalfTakenOutLeavesTheOther() {
+        let start = splitHome
+        let apart = start.applying(.splitRemove(spaceId: "home", splitId: "x")).spaces[0]
+        XCTAssertEqual(apart.widgets[0].items, ["nav:activity", "bot:research", "task:crash", "nav:artifacts"])
+        XCTAssertEqual(apart.splits, [])
+        let moved = start.applying(.itemMove(spaceId: "home", item: "split:x", widgetId: nil, after: .stays)).spaces[0]
+        XCTAssertEqual(moved.recents, ["split:x", "task:landing"])
+        XCTAssertEqual(moved.splits.count, 1)
+        let out = start.applying(.itemMove(spaceId: "home", item: "bot:research", widgetId: "tiles", after: .stays)).spaces[0]
+        XCTAssertEqual(out.widgets.map(\.items), [["nav:activity", "task:crash", "nav:artifacts"], ["bot:happy", "bot:research"]])
+        XCTAssertEqual(out.splits, [])
+        let hidden = start.applying(.itemRemove(spaceId: "home", item: "split:x")).spaces[0]
+        XCTAssertEqual(hidden.widgets[0].items, ["nav:activity", "nav:artifacts"])
+        XCTAssertEqual(hidden.hidden, ["bot:research", "task:crash"], "a split goes with both its items")
+        let one = start.applying(.itemRemove(spaceId: "home", item: "task:crash")).spaces[0]
+        XCTAssertEqual(one.widgets[0].items, ["nav:activity", "bot:research", "nav:artifacts"])
+        XCTAssertEqual(one.hidden, ["task:crash"])
+        XCTAssertEqual(start.applying(.itemOpen(spaceId: "home", item: "task:crash")), start, "it stands there already")
+        XCTAssertEqual(start.applying(.itemMove(spaceId: "home", item: "split:x", widgetId: "tiles", after: .stays)), start, "never among icons")
+        let request = SidebarArrangement.Op.splitRemove(spaceId: "home", splitId: "x").request(mutationId: "m")
+        XCTAssertEqual(request, .init(method: "DELETE", path: "/v0/sidebar/splits/x", body: .object(["mutationId": "m"])))
+    }
+
+    func testASpaceKeptBeforeSplitsHasNone() throws {
+        let kept = Data(#"{"id":"home","name":"Home","widgets":[],"recents":["task:a"],"hidden":[]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(SidebarArrangement.Space.self, from: kept), .init(id: "home", name: "Home", recents: ["task:a"]))
+    }
+
     func testPinningMovesAnItemIntoAWidgetAndUnpinningToTheTopOfTheRecents() {
         let pinned = home.applying(.itemMove(spaceId: "home", item: "task:crash", widgetId: "pins", after: .stays))
         XCTAssertEqual(pinned.spaces[0].widgets[0].items, ["nav:activity", "nav:artifacts", "task:crash"], "last in a widget")

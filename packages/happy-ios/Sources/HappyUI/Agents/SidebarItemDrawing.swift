@@ -38,6 +38,15 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
             && a.row.isDraft == b.row.isDraft && a.row.isPlaceholder == b.row.isPlaceholder
             && a.row.badge == b.row.badge && a.row.formAlert == b.row.formAlert
+            && (a.row.kind != .split || a.halfTitles == b.halfTitles)
+    }
+
+    /// What a split's row draws of its two items: their marks and badges are views.
+    private struct HalfTitle: Equatable {
+        var label: String, bold: Bool, placeholder: Bool, hasBadge: Bool
+    }
+    private var halfTitles: [HalfTitle] {
+        row.tiles.map { HalfTitle(label: $0.label, bold: $0.unread || $0.isNew, placeholder: $0.isPlaceholder, hasBadge: SidebarTileView.hasBadge($0)) }
     }
 
     #if DEBUG
@@ -84,6 +93,15 @@ struct SidebarItemDrawing: Drawing, Equatable {
                                in: CGRect(x: add.midX - side / 2, y: add.midY - side / 2, width: side, height: side))
             }
             return
+        case .split:
+            // Each half's title; its mark and badge are views (`SidebarTileView`).
+            for (index, half) in zip(row.tiles.indices, SidebarSplitLayout.halves(in: frame.box, scale: displayScale)) {
+                let named = row.tiles[index]
+                let ink = UIColor(named.unread || named.isNew ? Palette.rowTextActive : Palette.rowText)
+                SidebarTypography.draw(Self.title(named, ink: ink, weight: .medium, size: SidebarSplitLayout.nameSize),
+                                       in: SidebarSplitLayout.name(in: half, leading: index == 0, hasBadge: SidebarTileView.hasBadge(named)), scale: displayScale)
+            }
+            return
         default:
             break
         }
@@ -118,7 +136,11 @@ struct SidebarItemDrawing: Drawing, Equatable {
     }
 
     private func title(_ ink: UIColor) -> NSAttributedString {
-        let font = Fonts.ui(row.unread || row.isNew ? .bold : selected ? .semiBold : .medium, size: Metrics.labelSize)
+        Self.title(row, ink: ink, weight: selected ? .semiBold : .medium, size: Metrics.labelSize)
+    }
+
+    private static func title(_ row: Row, ink: UIColor, weight: Fonts.Weight, size: CGFloat) -> NSAttributedString {
+        let font = Fonts.ui(row.unread || row.isNew ? .bold : weight, size: size)
         // A placeholder ("New Tab") is italic and muted, in the same box.
         guard row.isPlaceholder else { return NSAttributedString(string: row.label, attributes: [.font: font, .foregroundColor: ink]) }
         return NSAttributedString(string: row.label, attributes: [.font: Fonts.italic(font), .foregroundColor: UIColor(Palette.settingsSecondary)])

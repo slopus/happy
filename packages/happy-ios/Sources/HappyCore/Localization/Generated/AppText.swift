@@ -11450,6 +11450,9 @@ public protocol AppText: Sendable {
     /// native.sidebarArrangement.pinAsAvatar: Pin as large avatar
     /// - Note: Menu item: pin a bot to the sidebar's row of large bot avatars.
     var native_sidebarArrangement_pinAsAvatar: String { get }
+    /// native.sidebarArrangement.separate: Separate tabs
+    /// - Note: Menu item on a sidebar row that joins two items (split tabs, made on desktop): the two stand on their own again. Nothing closes.
+    var native_sidebarArrangement_separate: String { get }
     /// native.sidebarArrangement.addAvatars: Add large bot avatars
     /// - Note: Menu item: add a row of large bot avatars to a sidebar space.
     var native_sidebarArrangement_addAvatars: String { get }
@@ -11809,7 +11812,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5143)
+        index.reserveCapacity(5144)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17593,6 +17596,7 @@ extension TranslationCatalog {
         index["native.messaging.happyFor"] = { text, values in text.native_messaging_happyFor(name: values.text("name")) }
         index["native.messaging.thinking"] = { text, values in text.native_messaging_thinking(names: values.text("names")) }
         index["native.sidebarArrangement.pinAsAvatar"] = { text, _ in text.native_sidebarArrangement_pinAsAvatar }
+        index["native.sidebarArrangement.separate"] = { text, _ in text.native_sidebarArrangement_separate }
         index["native.sidebarArrangement.addAvatars"] = { text, _ in text.native_sidebarArrangement_addAvatars }
         index["native.newTab.start"] = { text, _ in text.native_newTab_start }
         index["native.newTab.thread"] = { text, _ in text.native_newTab_thread }

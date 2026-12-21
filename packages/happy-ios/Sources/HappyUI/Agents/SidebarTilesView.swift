@@ -79,7 +79,7 @@ final class SidebarTilesView: ListRowView {
         }
         while tiles.count > rows.count { tiles.removeLast().removeFromSuperview() }
         for (tile, row) in zip(tiles, rows) {
-            tile.apply(row, large: next.entry.row.avatars, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
+            tile.apply(row, look: next.entry.row.avatars ? .avatar : .icon, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
             tile.accessibilityCustomActions = item.owner?.actions(forTile: row)
         }
         applyCarried()
@@ -183,8 +183,16 @@ final class SidebarTilesView: ListRowView {
 /// One tile: its item's mark on a quiet rounded square, lit under a finger
 /// and while its screen is shown, and what the item's row says in its
 /// top corner. Large, an avatars widget's: the bot's picture over its name.
+/// Each half of a split's row in a card is one too, its mark first and its
+/// name drawn by the row (`SidebarItemView.halves`).
 @MainActor
 final class SidebarTileView: UIView {
+    enum Look: Equatable {
+        case icon, avatar
+        /// Half of a split's row, on the card's own ground until it is lit.
+        case half(leading: Bool)
+    }
+
     private let fill = UIView()
     private let glyphTile = UIView()
     private let picture = UIImageView()
@@ -196,7 +204,9 @@ final class SidebarTileView: UIView {
     private let name = UILabel()
     private var row: Row?
     private var shownMark: Row.Mark?
-    private var large = false
+    private var look = Look.icon
+    private var large: Bool { look == .avatar }
+    private var isHalf: Bool { if case .half = look { true } else { false } }
 
     var selected = false { didSet { if selected != oldValue { applyFill() } } }
     var pressed = false { didSet { if pressed != oldValue { applyFill() } } }
@@ -225,12 +235,18 @@ final class SidebarTileView: UIView {
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ row: Row, large: Bool = false, selected: Bool, images: Images?) {
+    /// Whether `row` says something in a half's status slot.
+    nonisolated static func hasBadge(_ row: Row) -> Bool {
+        row.status != .none || row.unread || row.isNew || row.badge != .none || row.formAlert != nil
+    }
+
+    func apply(_ row: Row, look: Look, selected: Bool, images: Images?) {
         self.row = row
         self.selected = selected
-        let resized = large != self.large
-        self.large = large
-        fill.layer.cornerRadius = large ? SidebarTilesLayout.Avatar.radius : SidebarTilesLayout.radius
+        let resized = look != self.look
+        self.look = look
+        // A half's corners are its card's (`round`).
+        if !isHalf { fill.layer.cornerRadius = large ? SidebarTilesLayout.Avatar.radius : SidebarTilesLayout.radius }
         name.isHidden = !large
         name.text = row.label
         name.textColor = UIColor(Palette.rowText)
@@ -245,10 +261,10 @@ final class SidebarTileView: UIView {
         default: corner.image = nil
         }
         corner.tintColor = UIColor(Palette.rowText)
-        dot.isHidden = row.status == .working || corner.image != nil || !(row.unread || row.isNew || row.badge != .none)
+        dot.isHidden = row.status == .working || corner.image != nil || !(isHalf ? Self.hasBadge(row) : row.unread || row.isNew || row.badge != .none)
         dot.backgroundColor = UIColor(row.badge == .none ? Palette.rowNewDot : Palette.badgeMentionFill)
         accessibilityLabel = row.label
-        accessibilityIdentifier = "tile:\(row.label)"
+        accessibilityIdentifier = isHalf ? "half:\(row.label)" : "tile:\(row.label)"
         var value: [String] = []
         if row.status == .working { value.append(Strings.workingRow) }
         if row.unread || row.isNew { value.append(Strings.newRow) }
@@ -259,7 +275,13 @@ final class SidebarTileView: UIView {
     }
 
     private func applyFill() {
-        fill.backgroundColor = UIColor(selected || pressed ? Palette.groupedCellHighlight : Palette.groupedCard)
+        fill.backgroundColor = selected || pressed ? UIColor(Palette.groupedCellHighlight) : isHalf ? .clear : UIColor(Palette.groupedCard)
+    }
+
+    /// A half's lit fill keeps the corners of the card it is in.
+    func round(_ radius: CGFloat, _ corners: CACornerMask) {
+        fill.layer.cornerRadius = radius
+        fill.layer.maskedCorners = corners
     }
 
     private func applyMark(_ row: Row, images: Images?) {
@@ -269,7 +291,11 @@ final class SidebarTileView: UIView {
         picture.image = nil
         picture.isHidden = false
         picture.contentMode = .scaleAspectFill
-        let side = large ? SidebarTilesLayout.Avatar.picture : SidebarTilesLayout.mark
+        let side = switch look {
+        case .icon: SidebarTilesLayout.mark
+        case .avatar: SidebarTilesLayout.Avatar.picture
+        case .half: Metrics.mark
+        }
         let radius = large ? SidebarTilesLayout.Avatar.pictureRadius : GroupedSidebarMetrics.tileRadius
         picture.layer.cornerRadius = radius
         glyphTile.layer.cornerRadius = radius
@@ -298,12 +324,19 @@ final class SidebarTileView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         fill.frame = bounds
-        let mark = large ? SidebarTilesLayout.avatar(in: bounds) : SidebarTilesLayout.mark(in: bounds)
+        let mark = switch look {
+        case .icon: SidebarTilesLayout.mark(in: bounds)
+        case .avatar: SidebarTilesLayout.avatar(in: bounds)
+        case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
+        }
         picture.frame = mark
         glyphTile.frame = mark
         name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
-        // What the row says stands in the tile's top right.
-        let badge = SidebarTilesLayout.badge(in: bounds)
+        // What the row says stands in the tile's top right, or at a half's end.
+        let badge = switch look {
+        case .icon, .avatar: SidebarTilesLayout.badge(in: bounds)
+        case .half(let leading): SidebarSplitLayout.badge(in: bounds, leading: leading)
+        }
         corner.frame = badge
         signal.frame = SidebarTilesLayout.centered(Metrics.workingSignal, in: badge)
         dot.frame = SidebarTilesLayout.centered(CGSize(width: Metrics.newDot, height: Metrics.newDot), in: badge)

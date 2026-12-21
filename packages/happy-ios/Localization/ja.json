@@ -4279,6 +4279,7 @@
   "native.messaging.happyFor": "${name} 用",
   "native.messaging.thinking": "Happy（${names} 用）が考え中…",
   "native.sidebarArrangement.pinAsAvatar": "大きいアバターとしてピン留め",
+  "native.sidebarArrangement.separate": "タブの分割を解除",
   "native.sidebarArrangement.addAvatars": "大きいボットアバターを追加",
   "native.newTab.start": "開始",
   "native.newTab.thread": "スレッド",

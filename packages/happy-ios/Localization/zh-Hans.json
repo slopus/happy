@@ -4277,6 +4277,7 @@
   "native.messaging.happyFor": "为 ${name} 工作",
   "native.messaging.thinking": "Happy（为 ${names} 工作）正在思考…",
   "native.sidebarArrangement.pinAsAvatar": "固定为大头像",
+  "native.sidebarArrangement.separate": "分开标签页",
   "native.sidebarArrangement.addAvatars": "添加大号机器人头像",
   "native.newTab.start": "开始",
   "native.newTab.thread": "对话",

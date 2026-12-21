@@ -112,7 +112,13 @@ final class HomeViewController: UIViewController {
         // 2026-12-20), as the phone's open from its drawer.
         let drawn = agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
         let forms = session?.forms.summariesByAgent ?? [:]
-        return drawn.map { row in
+        func listed(_ row: Row) -> Row {
+            // A split says it in the half whose conversation asks.
+            if row.kind == .split {
+                var row = row
+                row.tiles = row.tiles.map(listed)
+                return row
+            }
             // Forms waiting say so first, in the label the server wrote.
             if let agentId = row.agentId, let summary = forms[agentId] {
                 var row = row
@@ -125,6 +131,7 @@ final class HomeViewController: UIViewController {
             row.detail = Strings.Shares.sharedBy(row.sharedByName)
             return row
         }
+        return drawn.map(listed)
     }
 
     /// The new sidebar's state while home draws it; nil: the old list.
@@ -1034,16 +1041,21 @@ final class HomeViewController: UIViewController {
         if row.arranged?.widgetId != nil {
             place = [MenuItem(title: S.unpin, icon: "pin-off") { Task { await store.itemUnpin(item) } }]
         } else {
-            place = [
-                MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } },
-                MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } },
-            ]
+            place = [MenuItem(title: S.pin, icon: "pin") { Task { await store.itemPin(item, kind: .list) } }]
+            // A split stands only in a list or the recents.
+            if !SidebarArrangement.isSplit(item) {
+                place.append(MenuItem(title: S.pinAsIcon, icon: "apps-outline") { Task { await store.itemPin(item, kind: .icons) } })
+            }
         }
         // A bot goes large where the space has no avatars widget yet, or
         // its one has room for it.
         let avatars = arrangement?.space.widgets.first { $0.kind == .avatars }
         if item.hasPrefix("bot:"), avatars.map({ !$0.items.contains(item) && $0.admits(item) }) ?? true {
             place.append(MenuItem(title: S.pinAsAvatar, icon: "person-circle-outline") { Task { await store.itemPin(item, kind: .avatars) } })
+        }
+        // A split's own first: its two items stand on their own again.
+        if SidebarArrangement.isSplit(item), agentHome.serves(SidebarArrangementStore.splitsCapability) {
+            place.insert(MenuItem(title: S.separate, icon: "browsers-outline") { Task { await store.splitSeparate(item) } }, at: 0)
         }
         place.append(MenuItem(title: S.remove, icon: "close-circle-outline", destructive: true) { Task { await store.itemRemove(item) } })
         // A widget's creator or a server owner deletes it from here too, as from its page.
