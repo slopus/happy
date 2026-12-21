@@ -2,6 +2,7 @@ import * as React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import type { ExpoRouterRequireContext } from './webDeferredRoutes.web';
+import { createDeferredRouteRegistry } from './webDeferredRouteLoader.web';
 
 const coreRoutesCtx: ExpoRouterRequireContext = (require as unknown as {
     context: (dir: string, recursive: boolean, filter: RegExp, mode: 'sync') => ExpoRouterRequireContext;
@@ -33,31 +34,11 @@ function parseDeferredRouteKeys(raw: string | undefined): string[] {
 const deferredKeys = parseDeferredRouteKeys(process.env.EXPO_PUBLIC_PAWS_WEB_DEFERRED_ROUTE_KEYS);
 const allKeys = Array.from(new Set([...coreKeys, ...deferredKeys]));
 
-let deferredCtxPromise: Promise<ExpoRouterRequireContext> | null = null;
-
 export function shouldPreloadDeferredRoutes(pathname: string | undefined): boolean {
     if (!pathname) return false;
     const normalized = pathname.replace(/\/+$/, '') || '/';
     return normalized !== '/' && normalized !== '/new';
 }
-
-function loadDeferredRoutesCtx(): Promise<ExpoRouterRequireContext> {
-    if (!deferredCtxPromise) {
-        deferredCtxPromise = import('./webDeferredRoutes.web')
-            .then((mod) => mod.deferredRoutesCtx)
-            .catch((error) => {
-                deferredCtxPromise = null;
-                throw error;
-            });
-    }
-    return deferredCtxPromise;
-}
-
-if (typeof window !== 'undefined' && shouldPreloadDeferredRoutes(window.location?.pathname)) {
-    void loadDeferredRoutesCtx().catch(() => undefined);
-}
-
-const EmptyDeferredRoute: React.ComponentType<any> = () => null;
 
 function DeferredRouteFallback() {
     const { theme } = useUnistyles();
@@ -78,42 +59,21 @@ function DeferredRouteFallback() {
     );
 }
 
-const lazyRouteCache = new Map<string, { default: React.ComponentType<any> }>();
+const deferredRegistry = createDeferredRouteRegistry({
+    importDeferredRoutesCtx: () => import('./webDeferredRoutes.web').then((mod) => mod.deferredRoutesCtx),
+    Fallback: DeferredRouteFallback,
+});
+
+function loadDeferredRoutesCtx(): Promise<ExpoRouterRequireContext> {
+    return deferredRegistry.load();
+}
+
+if (typeof window !== 'undefined' && shouldPreloadDeferredRoutes(window.location?.pathname)) {
+    void loadDeferredRoutesCtx().catch(() => undefined);
+}
 
 function getDeferredRouteModule(key: string): { default: React.ComponentType<any> } {
-    let cached = lazyRouteCache.get(key);
-    if (!cached) {
-        let LazyInner: React.LazyExoticComponent<React.ComponentType<any>> | null = null;
-        const getLazyInner = () => {
-            if (!LazyInner) {
-                LazyInner = React.lazy(async () => {
-                    try {
-                        const deferredCtx = await loadDeferredRoutesCtx();
-                        const mod = deferredCtx(key);
-                        return { default: mod?.default ?? EmptyDeferredRoute };
-                    } catch (error) {
-                        LazyInner = null;
-                        throw error;
-                    }
-                });
-            }
-            return LazyInner;
-        };
-
-        const WrappedRoute: React.ComponentType<any> = (props) => {
-            const Target = getLazyInner();
-            return React.createElement(
-                React.Suspense,
-                { fallback: React.createElement(DeferredRouteFallback) },
-                React.createElement(Target, props),
-            );
-        };
-        WrappedRoute.displayName = `LazyWebRoute(${key})`;
-
-        cached = { default: WrappedRoute };
-        lazyRouteCache.set(key, cached);
-    }
-    return cached;
+    return deferredRegistry.getRouteModule(key);
 }
 
 function webRouterContext(id: string): { default?: React.ComponentType<any>; [key: string]: unknown } {

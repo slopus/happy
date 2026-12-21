@@ -1662,4 +1662,259 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             expect(hexColorPattern.test(content), `${file} must not hardcode hex colors`).toBe(false);
         }
     });
+
+    it('scrolls newly created top-level projects into the sidebar viewport without triggering RN-Web patched scrollTo(0), re-runs on boards update, and consumes immediately under active search', async () => {
+        const { ProjectActiveTreeSidebar } = await import('./ProjectActiveTreeSidebar.web');
+        let scrollTop = 0;
+        let overflowEnabled = true;
+        const rnWebPatchedScrollTo = vi.fn((opts: { x?: number; y?: number; animated?: boolean }) => {
+            // Emulate react-native-web@0.21.2 ScrollView._setScrollNodeRef override: `{ top }` lacks `y` and resets scrollTop to 0!
+            scrollTop = typeof opts?.y === 'number' ? opts.y : 0;
+        });
+        const nativeScroll = vi.fn((opts: { top?: number; behavior?: ScrollBehavior }) => {
+            if (typeof opts?.top === 'number') scrollTop = opts.top;
+        });
+        const scrollNode = {
+            get scrollHeight() { return overflowEnabled ? 2200 : 800; },
+            clientHeight: 1000,
+            get scrollTop() { return scrollTop; },
+            set scrollTop(v: number) { scrollTop = v; },
+            getBoundingClientRect: () => ({ top: 200, bottom: 1200, height: 1000 }),
+            scrollTo: rnWebPatchedScrollTo,
+            scroll: nativeScroll,
+        };
+
+        let rowMounted = false;
+        let rowTopRelativeToContent = 2050;
+        const targetTestID = 'tree-project-row-/Users/jacky/projects/全新顶层项目';
+        const targetNode = {
+            getAttribute: (name: string) => (name === 'data-testid' ? targetTestID : null),
+            getBoundingClientRect: () => ({
+                top: 200 + rowTopRelativeToContent - scrollTop,
+                bottom: 200 + rowTopRelativeToContent - scrollTop + 36,
+                height: 36,
+            }),
+            scrollIntoView: vi.fn(),
+        };
+        const rootNode = {
+            querySelectorAll: () => (rowMounted ? [targetNode] : []),
+        };
+
+        const rafQueue: Array<() => void> = [];
+        const origRaf = globalThis.requestAnimationFrame;
+        const origCancelRaf = globalThis.cancelAnimationFrame;
+        (globalThis as any).requestAnimationFrame = (cb: () => void) => {
+            rafQueue.push(cb);
+            return rafQueue.length;
+        };
+        (globalThis as any).cancelAnimationFrame = () => undefined;
+
+        const onRevealHandled = vi.fn();
+        const makeGroup = (projectPath: string, title: string) => ({
+            projectPath,
+            title,
+            projectScope: {
+                projectPath,
+                featurePath: projectPath,
+                projectTitle: title,
+                title,
+                isDirect: true,
+                projectChatOnly: false,
+                libraryKind: 'project' as const,
+                pinned: true,
+                archived: false,
+                ephemeral: false,
+            },
+            features: [],
+            pinned: true,
+            ephemeral: false,
+        });
+        const baseSidebarProps = (overrides: Record<string, any> = {}) => ({
+            machineId: 'm1',
+            projectGroups: [makeGroup('/p1', 'Existing')],
+            totalProjectCount: 1,
+            activeCount: 1,
+            trashCount: 0,
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            expandedProjects: {},
+            expandedFeatures: {},
+            expandedGlobals: {},
+            expandedTasks: {},
+            boards: {},
+            loadingFeatures: {},
+            errorsByFeature: {},
+            globalSessionsByFeature: {},
+            taskHistories: {},
+            globalFailed: {},
+            onRetryGlobal: vi.fn(),
+            lastGlobalByPath: {},
+            liveSessions: {},
+            unreadSessions: new Set<string>(),
+            connected: true,
+            deletionRevision: 0,
+            query: '',
+            filter: 'all' as const,
+            onQueryChange: vi.fn(),
+            onFilterChange: vi.fn(),
+            onToggleProject: vi.fn(),
+            onToggleFeature: vi.fn(),
+            onToggleGlobal: vi.fn(),
+            onToggleTask: vi.fn(),
+            onSelectGlobal: vi.fn(),
+            onSelectTask: vi.fn(),
+            onSelectSession: vi.fn(),
+            onNewGlobalSession: vi.fn(),
+            onNewTaskSession: vi.fn(),
+            onExecuteTask: vi.fn(),
+            onCreateProject: vi.fn(),
+            onOpenProjectMenu: vi.fn(),
+            onOpenFeatureMenu: vi.fn(),
+            onOpenTaskMenu: vi.fn(),
+            onOpenSessionMenu: vi.fn(),
+            onOpenLibrary: vi.fn(),
+            onOpenTrash: vi.fn(),
+            onCollapse: vi.fn(),
+            revealTarget: { testID: targetTestID, nonce: 1 },
+            onRevealHandled,
+            busy: false,
+            offline: false,
+            readOnly: false,
+            surface: 'transparent',
+            ...overrides,
+        });
+
+        let sidebarTree!: ReturnType<typeof TestRenderer.create>;
+        try {
+            // 1) Row is NOT in DOM yet when revealTarget arrives (e.g. waiting for catalog refresh):
+            //    must NOT drop revealTarget prematurely.
+            act(() => {
+                sidebarTree = TestRenderer.create(
+                    React.createElement(ProjectActiveTreeSidebar, baseSidebarProps()),
+                    {
+                        createNodeMock: (el: any) => {
+                            if (el.props?.testID === 'project-active-tree-sidebar') return rootNode;
+                            if (el.type === 'ScrollView') return { getScrollableNode: () => scrollNode };
+                            return null;
+                        },
+                    },
+                );
+            });
+            expect(onRevealHandled).not.toHaveBeenCalled();
+            expect(scrollTop).toBe(0);
+            expect(rnWebPatchedScrollTo).not.toHaveBeenCalled();
+
+            // 2) Next render adds the created project to projectGroups -> must scroll container to center it
+            //    without ever calling RN-Web's patched `scrollTo({ top })`.
+            rowMounted = true;
+            act(() => {
+                sidebarTree.update(
+                    React.createElement(
+                        ProjectActiveTreeSidebar,
+                        baseSidebarProps({
+                            projectGroups: [
+                                makeGroup('/p1', 'Existing'),
+                                makeGroup('/Users/jacky/projects/全新顶层项目', '全新顶层项目'),
+                            ],
+                        }),
+                    ),
+                );
+            });
+            expect(rnWebPatchedScrollTo).not.toHaveBeenCalled();
+            expect(scrollTop).toBeGreaterThan(900);
+
+            // 3) Simulate modal unmount focus-restoration yanking scrollTop back to 0 before raf2 runs ->
+            //    post-modal verification frame must restore scrollTop to keep the new project visible.
+            scrollTop = 0;
+            act(() => {
+                while (rafQueue.length > 0) rafQueue.shift()?.();
+            });
+            expect(rnWebPatchedScrollTo).not.toHaveBeenCalled();
+            expect(scrollTop).toBeGreaterThan(900);
+            expect(onRevealHandled).toHaveBeenCalledWith(1);
+
+            // 4) Non-overflowing scroll container must NOT fall through to el.scrollIntoView() (avoids scrolling outer ancestors).
+            overflowEnabled = false;
+            scrollTop = 0;
+            targetNode.scrollIntoView.mockClear();
+            onRevealHandled.mockClear();
+            act(() => {
+                sidebarTree.update(
+                    React.createElement(
+                        ProjectActiveTreeSidebar,
+                        baseSidebarProps({
+                            revealTarget: { testID: targetTestID, nonce: 2 },
+                        }),
+                    ),
+                );
+            });
+            act(() => {
+                while (rafQueue.length > 0) rafQueue.shift()?.();
+            });
+            expect(targetNode.scrollIntoView).not.toHaveBeenCalled();
+            expect(onRevealHandled).toHaveBeenCalledWith(2);
+
+            // 5) Delayed boards update must immediately trigger reveal for moved/created tasks without waiting 3.5s.
+            overflowEnabled = true;
+            rowMounted = false;
+            scrollTop = 0;
+            onRevealHandled.mockClear();
+            act(() => {
+                sidebarTree.update(
+                    React.createElement(
+                        ProjectActiveTreeSidebar,
+                        baseSidebarProps({
+                            revealTarget: { testID: targetTestID, nonce: 3 },
+                        }),
+                    ),
+                );
+            });
+            expect(onRevealHandled).not.toHaveBeenCalled();
+            rowMounted = true;
+            act(() => {
+                sidebarTree.update(
+                    React.createElement(
+                        ProjectActiveTreeSidebar,
+                        baseSidebarProps({
+                            boards: {
+                                '/p1': {
+                                    snapshot: { featurePath: '/p1', title: 'Existing', revision: 'r2', updatedAt: 2, warnings: [], tasks: [] },
+                                    sessions: {},
+                                },
+                            },
+                            revealTarget: { testID: targetTestID, nonce: 3 },
+                        }),
+                    ),
+                );
+            });
+            act(() => {
+                while (rafQueue.length > 0) rafQueue.shift()?.();
+            });
+            expect(scrollTop).toBeGreaterThan(900);
+            expect(onRevealHandled).toHaveBeenCalledWith(3);
+
+            // 6) When search query hides the target, revealTarget must be consumed immediately so
+            //    clearing the query later never hijacks scroll.
+            rowMounted = false;
+            onRevealHandled.mockClear();
+            act(() => {
+                sidebarTree.update(
+                    React.createElement(
+                        ProjectActiveTreeSidebar,
+                        baseSidebarProps({
+                            query: 'no-match',
+                            revealTarget: { testID: 'tree-project-row-/hidden', nonce: 4 },
+                        }),
+                    ),
+                );
+            });
+            expect(onRevealHandled).toHaveBeenCalledWith(4);
+            act(() => sidebarTree.unmount());
+        } finally {
+            globalThis.requestAnimationFrame = origRaf;
+            globalThis.cancelAnimationFrame = origCancelRaf;
+        }
+    });
 });

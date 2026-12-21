@@ -880,7 +880,23 @@ class Sync {
             const snapshot = await history.readSnapshot(decodeURIComponent(id));
             if (snapshot) await this.writeSessionSnapshots(async () => ({ cached: [snapshot] }));
         }
-        void this.writeSessionSnapshots(async () => ({ cached: await history.listSnapshots() })).then(snapshots => {
+        void this.writeSessionSnapshots(
+            async () => {
+                const cached = [...await history.listSnapshots()];
+                // Restore the most recently active sessions first so visible sidebars and workspaces
+                // populate immediately before deeper historical snapshots commit in larger batches.
+                cached.sort((a, b) => (b.updatedAt - a.updatedAt) || b.id.localeCompare(a.id));
+                return { cached };
+            },
+            { replace: false },
+            undefined,
+            {
+                initialCommitBatchSize: 10,
+                tailCommitBatchSize: 200,
+                tailAfterCount: 50,
+                yieldToUserInteraction: true,
+            },
+        ).then(snapshots => {
             if (this.localHistory === history && snapshots.length) storage.getState().applyReady();
         }).catch(() => undefined);
     };
@@ -3778,6 +3794,12 @@ class Sync {
         load: () => Promise<ApiSessionSnapshot[] | { cached: ApiSessionSnapshot[] }>,
         options: SessionApplyOptions = { replace: false },
         operation?: SessionRouteOperation,
+        batchOptions?: {
+            initialCommitBatchSize?: number;
+            tailCommitBatchSize?: number;
+            tailAfterCount?: number;
+            yieldToUserInteraction?: boolean;
+        },
     ): Promise<HydratedSession[]> => {
         const write = { mutationGeneration: this.sessionMutationGeneration };
         const presenceEpoch = this.presenceEpoch;
@@ -3788,64 +3810,100 @@ class Sync {
         this.inFlightSessionRefreshes.add(write);
         const committed: HydratedSession[] = [];
         const committedWireSnapshots: ApiSessionSnapshot[] = [];
+        const DECRYPT_CHUNK_SIZE = 10;
+        const initialCommitBatchSize = Math.max(1, batchOptions?.initialCommitBatchSize ?? DECRYPT_CHUNK_SIZE);
+        const tailCommitBatchSize = Math.max(1, batchOptions?.tailCommitBatchSize ?? initialCommitBatchSize);
+        const tailAfterCount = batchOptions?.tailAfterCount ?? Number.POSITIVE_INFINITY;
+        const yieldToUserInteraction = batchOptions?.yieldToUserInteraction ?? false;
+        type PreparedEntry = {
+            snapshot: ApiSessionSnapshot;
+            prepared: NonNullable<Awaited<ReturnType<typeof hydrateSessionSnapshotForRoute>>>;
+            assertCurrent: () => void;
+        };
+        const prepareChunk = async (pending: ApiSessionSnapshot[], target: PreparedEntry[]) => {
+            for (const snapshot of pending) {
+                const fence = historyOwner?.captureSessionFence(snapshot.id);
+                const assertCurrent = () => {
+                    if (operation) this.assertSessionRouteCurrent(operation);
+                    if (!scopeOwner.isCurrent() || this.encryption !== encryptionOwner || this.localHistory !== historyOwner
+                        || (historyOwner && fence && !historyOwner.isFenceCurrent(fence))
+                        || (this.sessionDeletionMutationGenerations.get(snapshot.id) ?? 0) > write.mutationGeneration) {
+                        throw new SessionWriteCancelled();
+                    }
+                };
+                try {
+                    assertCurrent();
+                    const prepared = await hydrateSessionSnapshotForRoute(snapshot, encryptionOwner, { assertCurrent });
+                    assertCurrent();
+                    if (prepared) target.push({ snapshot, prepared, assertCurrent });
+                } catch (error) {
+                    if (operation && !(error instanceof SessionWriteCancelled)) throw error;
+                    // Corrupt ciphertext is isolated to its row. Account and
+                    // deletion cancellation never prevents healthy rows committing.
+                }
+            }
+        };
+        const flushPrepared = (entries: PreparedEntry[], fromNetwork: boolean): ApiSessionSnapshot[] => {
+            const retryPending: ApiSessionSnapshot[] = [];
+            const batch: HydratedSession[] = [];
+            // No await between these final ownership checks, installing
+            // encryption and publishing the corresponding batch of rows.
+            for (const { snapshot, prepared, assertCurrent } of entries) {
+                try { assertCurrent(); }
+                catch (error) {
+                    if (!(error instanceof SessionWriteCancelled)) throw error;
+                    continue;
+                }
+                if (!prepared.commitEncryption()) { retryPending.push(snapshot); continue; }
+                // Disk history proves nothing about the current worker. A
+                // heartbeat may have arrived while this batch decrypted.
+                if (!fromNetwork || presenceEpoch !== this.presenceEpoch) {
+                    const live = storage.getState().sessions[snapshot.id];
+                    prepared.session.active = live?.active ?? false;
+                    prepared.session.activeAt = live?.activeAt ?? snapshot.activeAt;
+                }
+                batch.push(prepared.session);
+                committedWireSnapshots.push(snapshot);
+            }
+            this.applySessions(batch, { replace: false });
+            committed.push(...batch);
+            return retryPending;
+        };
         try {
             const result = await load();
             const fromNetwork = Array.isArray(result);
             const snapshots = deduplicateSessionSnapshots(fromNetwork ? result : result.cached);
-            for (let offset = 0; offset < snapshots.length; offset += 10) {
-                if (offset > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            let stagedPrepared: PreparedEntry[] = [];
+            let processedSinceFlush = 0;
+            for (let offset = 0; offset < snapshots.length; offset += DECRYPT_CHUNK_SIZE) {
+                if (offset > 0) {
+                    await new Promise<void>(resolve => setTimeout(resolve, 0));
+                    if (yieldToUserInteraction) await userInteractionPriority.wait();
+                }
                 if (!scopeOwner.isCurrent()) break;
-                let pending = snapshots.slice(offset, offset + 10);
-                for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
-                    const preparedBatch: Array<{
-                        snapshot: ApiSessionSnapshot;
-                        prepared: NonNullable<Awaited<ReturnType<typeof hydrateSessionSnapshotForRoute>>>;
-                        assertCurrent: () => void;
-                    }> = [];
-                    for (const snapshot of pending) {
-                        const fence = historyOwner?.captureSessionFence(snapshot.id);
-                        const assertCurrent = () => {
-                            if (operation) this.assertSessionRouteCurrent(operation);
-                            if (!scopeOwner.isCurrent() || this.encryption !== encryptionOwner || this.localHistory !== historyOwner
-                                || (historyOwner && fence && !historyOwner.isFenceCurrent(fence))
-                                || (this.sessionDeletionMutationGenerations.get(snapshot.id) ?? 0) > write.mutationGeneration) {
-                                throw new SessionWriteCancelled();
+                const chunk = snapshots.slice(offset, offset + DECRYPT_CHUNK_SIZE);
+                await prepareChunk(chunk, stagedPrepared);
+                processedSinceFlush += chunk.length;
+                const commitTarget = committed.length < tailAfterCount ? initialCommitBatchSize : tailCommitBatchSize;
+                const isLastChunk = offset + DECRYPT_CHUNK_SIZE >= snapshots.length;
+                if (processedSinceFlush >= commitTarget || isLastChunk) {
+                    const retryPending = flushPrepared(stagedPrepared, fromNetwork);
+                    stagedPrepared = [];
+                    processedSinceFlush = 0;
+                    if (retryPending.length > 0 && scopeOwner.isCurrent()) {
+                        const retryPrepared: PreparedEntry[] = [];
+                        for (let retryOffset = 0; retryOffset < retryPending.length; retryOffset += DECRYPT_CHUNK_SIZE) {
+                            if (retryOffset > 0) {
+                                await new Promise<void>(resolve => setTimeout(resolve, 0));
+                                if (yieldToUserInteraction) await userInteractionPriority.wait();
                             }
-                        };
-                        try {
-                            assertCurrent();
-                            const prepared = await hydrateSessionSnapshotForRoute(snapshot, encryptionOwner, { assertCurrent });
-                            assertCurrent();
-                            if (prepared) preparedBatch.push({ snapshot, prepared, assertCurrent });
-                        } catch (error) {
-                            if (operation && !(error instanceof SessionWriteCancelled)) throw error;
-                            // Corrupt ciphertext is isolated to its row. Account and
-                            // deletion cancellation never prevents healthy rows committing.
+                            if (!scopeOwner.isCurrent()) break;
+                            await prepareChunk(retryPending.slice(retryOffset, retryOffset + DECRYPT_CHUNK_SIZE), retryPrepared);
+                        }
+                        if (retryPrepared.length > 0 && scopeOwner.isCurrent()) {
+                            flushPrepared(retryPrepared, fromNetwork);
                         }
                     }
-                    pending = [];
-                    const batch: HydratedSession[] = [];
-                    // No await between these final ownership checks, installing
-                    // encryption and publishing the corresponding batch of rows.
-                    for (const { snapshot, prepared, assertCurrent } of preparedBatch) {
-                        try { assertCurrent(); }
-                        catch (error) {
-                            if (!(error instanceof SessionWriteCancelled)) throw error;
-                            continue;
-                        }
-                        if (!prepared.commitEncryption()) { pending.push(snapshot); continue; }
-                        // Disk history proves nothing about the current worker. A
-                        // heartbeat may have arrived while this batch decrypted.
-                        if (!fromNetwork || presenceEpoch !== this.presenceEpoch) {
-                            const live = storage.getState().sessions[snapshot.id];
-                            prepared.session.active = live?.active ?? false;
-                            prepared.session.activeAt = live?.activeAt ?? snapshot.activeAt;
-                        }
-                        batch.push(prepared.session);
-                        committedWireSnapshots.push(snapshot);
-                    }
-                    this.applySessions(batch, { replace: false });
-                    committed.push(...batch);
                 }
             }
             const current = scopeOwner.isCurrent();

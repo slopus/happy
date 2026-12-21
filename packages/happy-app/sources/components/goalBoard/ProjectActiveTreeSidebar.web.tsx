@@ -261,47 +261,148 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
     const [expandedActiveParents, setExpandedActiveParents] = React.useState<Record<string, boolean>>({});
     const [expandedTreeParents, setExpandedTreeParents] = React.useState<Record<string, boolean>>({});
     const sidebarRef = React.useRef<View>(null);
+    const scrollRef = React.useRef<ScrollView>(null);
     const lastRevealedNonceRef = React.useRef<number>(0);
+    const revealAttemptStartRef = React.useRef<{ nonce: number; startedAt: number } | null>(null);
+    const q = props.query.trim().toLowerCase();
+    const filterActive = props.filter !== 'all';
 
     React.useEffect(() => {
         const target = props.revealTarget;
         if (!target || target.nonce === lastRevealedNonceRef.current) return;
         const rootEl = sidebarRef.current as unknown as HTMLElement | null;
-        if (!rootEl || typeof rootEl.querySelector !== 'function') {
+        if (!rootEl || typeof rootEl.querySelectorAll !== 'function') {
             lastRevealedNonceRef.current = target.nonce;
             props.onRevealHandled?.(target.nonce);
             return;
         }
-        const escapeTestId = (value: string) =>
-            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-                ? CSS.escape(value)
-                : value.replace(/["\\]/g, '\\$&');
-        const selector = `[data-testid="${escapeTestId(target.testID)}"]`;
-        const findAndReveal = () => {
-            const el = rootEl.querySelector(selector) as HTMLElement | null;
-            if (!el) return false;
+
+        const consumeReveal = () => {
             lastRevealedNonceRef.current = target.nonce;
-            el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+            revealAttemptStartRef.current = null;
             props.onRevealHandled?.(target.nonce);
-            return true;
         };
-        if (findAndReveal()) return;
-        if (typeof requestAnimationFrame !== 'function') {
-            lastRevealedNonceRef.current = target.nonce;
-            props.onRevealHandled?.(target.nonce);
-            return;
-        }
-        const raf = requestAnimationFrame(() => {
-            if (!findAndReveal()) {
-                // Consume the one-shot reveal attempt even when filtered out so clearing filters later never hijacks scroll.
-                lastRevealedNonceRef.current = target.nonce;
-                props.onRevealHandled?.(target.nonce);
+
+        const findTargetEl = (): HTMLElement | null => {
+            const candidates = rootEl.querySelectorAll<HTMLElement>('[data-testid]');
+            for (const node of candidates) {
+                if (node.getAttribute('data-testid') === target.testID) {
+                    return node;
+                }
             }
-        });
-        return () => {
-            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+            return null;
         };
-    }, [props.revealTarget, props.onRevealHandled]);
+
+        const resolveScrollContainer = (el: HTMLElement): { node: HTMLElement; overflows: boolean } | null => {
+            const rawScroll = (scrollRef.current as unknown as { getScrollableNode?: () => unknown } | null)?.getScrollableNode?.()
+                ?? (scrollRef.current as unknown);
+            if (
+                rawScroll
+                && typeof rawScroll === 'object'
+                && 'scrollHeight' in rawScroll
+                && 'clientHeight' in rawScroll
+            ) {
+                const node = rawScroll as HTMLElement;
+                return { node, overflows: node.scrollHeight > node.clientHeight + 2 };
+            }
+            let cur: HTMLElement | null = el.parentElement;
+            while (cur && cur !== rootEl) {
+                if (cur.scrollHeight > cur.clientHeight + 2) {
+                    const overflowY = typeof getComputedStyle === 'function' ? getComputedStyle(cur).overflowY : '';
+                    if (!overflowY || overflowY === 'auto' || overflowY === 'scroll') {
+                        return { node: cur, overflows: true };
+                    }
+                }
+                cur = cur.parentElement;
+            }
+            return null;
+        };
+
+        const scrollElementIntoSidebar = (el: HTMLElement, behavior: ScrollBehavior) => {
+            const resolved = resolveScrollContainer(el);
+            if (resolved) {
+                if (!resolved.overflows) return;
+                const container = resolved.node;
+                if (typeof el.getBoundingClientRect === 'function' && typeof container.getBoundingClientRect === 'function') {
+                    const elRect = el.getBoundingClientRect();
+                    const containerRect = container.getBoundingClientRect();
+                    const margin = 12;
+                    const fullyVisible = elRect.top >= containerRect.top + margin && elRect.bottom <= containerRect.bottom - margin;
+                    if (!fullyVisible && containerRect.height > 0) {
+                        const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
+                        const centeredTop = container.scrollTop + (elRect.top - containerRect.top) - Math.max(0, (containerRect.height - elRect.height) / 2);
+                        const nextTop = Math.max(0, Math.min(maxTop, Math.round(centeredTop)));
+                        // react-native-web patches `node.scrollTo` with RN's `{ x, y, animated }` signature
+                        // (so `{ top }` coerces `y` to `0`). Use `scrollTop` directly for instant scrolling
+                        // and native `Element.prototype.scroll` (unpatched by RN-Web) for smooth scrolling.
+                        if (behavior === 'smooth' && typeof container.scroll === 'function') {
+                            container.scroll({ top: nextTop, behavior: 'smooth' });
+                        } else {
+                            container.scrollTop = nextTop;
+                        }
+                    }
+                    return;
+                }
+            }
+            el.scrollIntoView?.({ block: 'center', behavior });
+        };
+
+        const elNow = findTargetEl();
+        if (elNow) {
+            scrollElementIntoSidebar(elNow, 'auto');
+            if (typeof requestAnimationFrame !== 'function') {
+                consumeReveal();
+                return;
+            }
+            // Re-verify after two frames so modal close focus-restoration (e.g. back to the top `+`
+            // button) or post-navigation layout shifts cannot cancel scrolling the new row into view.
+            let raf2 = 0;
+            const raf1 = requestAnimationFrame(() => {
+                raf2 = requestAnimationFrame(() => {
+                    const elSettled = findTargetEl();
+                    if (elSettled) {
+                        scrollElementIntoSidebar(elSettled, 'auto');
+                    }
+                    consumeReveal();
+                });
+            });
+            return () => {
+                if (typeof cancelAnimationFrame === 'function') {
+                    cancelAnimationFrame(raf1);
+                    if (raf2) cancelAnimationFrame(raf2);
+                }
+            };
+        }
+
+        // If the user has an active search/filter that hides the created item, consume immediately so
+        // clearing filters later never unexpectedly hijacks scroll.
+        if (q.length > 0 || filterActive) {
+            consumeReveal();
+            return;
+        }
+
+        const now = Date.now();
+        if (!revealAttemptStartRef.current || revealAttemptStartRef.current.nonce !== target.nonce) {
+            revealAttemptStartRef.current = { nonce: target.nonce, startedAt: now };
+        }
+        const elapsed = now - revealAttemptStartRef.current.startedAt;
+        const MAX_WAIT_MS = 3500;
+        if (elapsed >= MAX_WAIT_MS) {
+            consumeReveal();
+            return;
+        }
+
+        // Wait for the optimistic/refreshed row to commit into `projectGroups` instead of dropping
+        // the reveal request after a single 16ms frame.
+        const timeout = setTimeout(() => {
+            const elLater = findTargetEl();
+            if (elLater) {
+                scrollElementIntoSidebar(elLater, 'smooth');
+            }
+            consumeReveal();
+        }, Math.max(0, MAX_WAIT_MS - elapsed));
+        return () => clearTimeout(timeout);
+    }, [props.revealTarget, props.onRevealHandled, props.projectGroups, props.boards, props.expandedProjects, props.expandedFeatures, q, filterActive]);
 
     const hoverBg = surfaces ? surfaces.surface : theme.colors.surfaceHigh;
     const pressedBg = surfaces ? surfaces.pressed : theme.colors.surfacePressed;
@@ -316,8 +417,6 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
         return theme.colors.textSecondary;
     };
 
-    const q = props.query.trim().toLowerCase();
-    const filterActive = props.filter !== 'all';
     let visibleProjectCount = 0;
 
     const renderChildSessionRow = (child: ActiveChildSessionRow, testIDPrefix: string) => {
@@ -1076,7 +1175,7 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                 </View>
             </View>
 
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+            <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent}>
                 {showActiveSection && (
                     <View style={styles.sectionBlock} testID="tree-active-sessions-section">
                         <View style={styles.sectionHeaderRow}>

@@ -895,6 +895,48 @@ describe('real session writer composition', () => {
         } finally { clearTimeout(timer); unsubscribe(); }
     });
 
+    it('restores large local-history archives newest-first with larger tail commit batches while still yielding between 10-row decrypt chunks', async () => {
+        globalThis.indexedDB = new IDBFactory();
+        globalThis.IDBKeyRange = IDBKeyRange;
+        subject.sessionWarmCacheAccountKey = 'large-history-account';
+        const seeded = (await openLocalHistory('large-history-account'))!;
+        const total = 260;
+        // Seed in ascending updatedAt order so sorting newest-first is observable.
+        const allRows = Array.from({ length: total }, (_, index) =>
+            snapshot({ id: `hist-${String(index).padStart(3, '0')}`, updatedAt: 1000 + index, activeAt: 1000 + index }),
+        );
+        await seeded.writeSnapshots(allRows);
+        seeded.close();
+
+        const publications: number[] = [];
+        let firstBatchIds: string[] = [];
+        const unsubscribe = storage.subscribe((state, previous) => {
+            if (state.sessionsData === previous.sessionsData) return;
+            const ids = Object.keys(state.sessions);
+            if (publications.length === 0) firstBatchIds = ids;
+            publications.push(ids.length);
+        });
+
+        try {
+            await subject.initializeLocalHistory();
+            // Wait for background local-history hydration to complete all 260 rows.
+            const deadline = Date.now() + 5000;
+            while (Object.keys(storage.getState().sessions).length < total && Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 10));
+            }
+            expect(Object.keys(storage.getState().sessions)).toHaveLength(total);
+            // First 50 newest sessions commit in 10-row batches; remaining 210 commit in 200 + 10 = 2 tail batches (total 7 publications instead of 26).
+            expect(publications).toEqual([10, 20, 30, 40, 50, 250, 260]);
+            // First batch must contain the newest sessions (250..259), not the oldest (000..009).
+            expect(firstBatchIds).toContain('hist-259');
+            expect(firstBatchIds).not.toContain('hist-000');
+        } finally {
+            unsubscribe();
+            subject.localHistory?.close();
+            subject.localHistory = null;
+        }
+    });
+
     it('does not publish unchanged foreground snapshots to sidebar subscribers', async () => {
         await sync.ensureSessionHydrated('writer-session');
         const existing = storage.getState().sessions['writer-session'];
