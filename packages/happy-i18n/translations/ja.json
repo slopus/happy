@@ -1110,6 +1110,16 @@
     },
     "newWork.botFailed": {
       "t": "ボットを開始できませんでした。${reason}テキストと添付ファイルはそのまま残っています。"
-    }
+    },
+    "computerStep.desktopButton": "モバイルのオンボーディングを続ける",
+    "computerStep.switch": {
+      "t": "上部で ${cloud} に切り替え、虹色の「${desktopButton}」ボタンをクリックしてください。"
+    },
+    "cloudInvites.revoke": "取り消す",
+    "cloudInvites.revokeTitle": "この招待を取り消しますか？",
+    "cloudInvites.revokeMessage": {
+      "t": "${email} 宛ての招待が無効になります。後でもう一度招待できます。"
+    },
+    "cloudInvites.revokeLinkMessage": "この招待リンクは無効になります。後で新しいリンクを作成できます。"
   }
 }

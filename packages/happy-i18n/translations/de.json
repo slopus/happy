@@ -1180,6 +1180,16 @@
     },
     "newWork.botFailed": {
       "t": "Der Bot konnte nicht gestartet werden. ${reason} Dein Text und deine Anhänge sind noch da."
-    }
+    },
+    "computerStep.desktopButton": "Mobile Einrichtung fortsetzen",
+    "computerStep.switch": {
+      "t": "Wechsle oben zu ${cloud} und klicke dann auf die regenbogenfarbene Schaltfläche „${desktopButton}“."
+    },
+    "cloudInvites.revoke": "Widerrufen",
+    "cloudInvites.revokeTitle": "Diese Einladung widerrufen?",
+    "cloudInvites.revokeMessage": {
+      "t": "Die Einladung für ${email} wird ungültig. Du kannst später eine neue Einladung senden."
+    },
+    "cloudInvites.revokeLinkMessage": "Dieser Einladungslink wird ungültig. Du kannst später einen neuen Link erstellen."
   }
 }

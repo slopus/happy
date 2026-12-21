@@ -1069,4 +1069,12 @@
     <string name="new_work_bot_note">A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message.</string>
     <string name="new_work_task_failed">The task could not be started. %1$s Your text and attachments are still here.</string>
     <string name="new_work_bot_failed">The bot could not be started. %1$s Your text and attachments are still here.</string>
+
+    <string name="computer_step_desktop_button">Continue mobile onboarding</string>
+    <string name="computer_step_switch">Switch to %1$s at the top, then click the rainbow %2$s button.</string>
+
+    <string name="cloud_invites_revoke">Revoke</string>
+    <string name="cloud_invites_revoke_title">Revoke this invite?</string>
+    <string name="cloud_invites_revoke_message">The invitation for %1$s will no longer work. You can send a new invitation later.</string>
+    <string name="cloud_invites_revoke_link_message">This invitation link will no longer work. You can create a new link later.</string>
 </resources>

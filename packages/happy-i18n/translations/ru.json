@@ -1244,6 +1244,16 @@
     },
     "newWork.botFailed": {
       "t": "Не удалось запустить бота. ${reason} Ваш текст и вложения на месте."
-    }
+    },
+    "computerStep.desktopButton": "Продолжить настройку на телефоне",
+    "computerStep.switch": {
+      "t": "Вверху переключитесь на ${cloud}, затем нажмите радужную кнопку «${desktopButton}»."
+    },
+    "cloudInvites.revoke": "Отозвать",
+    "cloudInvites.revokeTitle": "Отозвать это приглашение?",
+    "cloudInvites.revokeMessage": {
+      "t": "Приглашение для ${email} перестанет действовать. Позже можно будет отправить новое приглашение."
+    },
+    "cloudInvites.revokeLinkMessage": "Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку."
   }
 }

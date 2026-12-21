@@ -121,6 +121,12 @@ extension FrenchText {
     public var claude_permissions_yesAllowAllEdits: String { "Oui, autoriser toutes les modifications pendant cette session" }
     public var claude_permissions_yesAllowEverything: String { "Oui, tout autoriser pendant cette session" }
     public var claude_permissions_yesForTool: String { "Oui, ne plus demander pour cet outil" }
+    public var cloudInvites_revoke: String { "Révoquer" }
+    public var cloudInvites_revokeLinkMessage: String { "Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard." }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "L’invitation destinée à \(email) ne sera plus valable. Vous pourrez en envoyer une autre plus tard."
+    }
+    public var cloudInvites_revokeTitle: String { "Révoquer cette invitation ?" }
     public var cloudSettings_loadFailed: String { "Impossible de charger cette liste" }
     public var cloudSettings_noSecrets: String { "Aucun secret à afficher" }
     public var cloudSettings_ownerAgent: String { "Agent" }
@@ -177,6 +183,10 @@ extension FrenchText {
     public var components_emptyMainScreen_runIt: String { "Lancez-la" }
     public var components_emptyMainScreen_scanQrCode: String { "Scannez le code QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Vous préférez le terminal ? Installez Happy CLI" }
+    public var computerStep_desktopButton: String { "Continuer la prise en main sur mobile" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "En haut, passez à \(cloud), puis cliquez sur le bouton arc-en-ciel « \(desktopButton) »."
+    }
     public var connect_enterSecretKey: String { "Saisissez une clé secrète" }
     public var connect_enterUrlManually: String { "Saisir l’URL manuellement" }
     public var connect_invalidSecretKey: String { "Clé secrète non valide. Vérifiez-la et réessayez." }
@@ -1894,7 +1904,6 @@ extension FrenchText {
     public var native_agents_nothingFound: String { "Aucun résultat" }
     public var native_agents_qrCode: String { "Code QR" }
     public var native_agents_qrText: String { "Scannez un code d’association Happy Agent, ou un code Happy CLI affiché dans le terminal ou sur un autre appareil." }
-    public var native_agents_scanQRCode: String { "Scanner le code QR" }
     public var native_agents_enterLink: String { "Saisir le lien manuellement" }
     public var native_agents_model: String { "Modèle" }
     public var native_agents_permission: String { "Autorisation" }
@@ -3064,11 +3073,9 @@ extension FrenchText {
         "\(server) Vous configurerez l’IA sur votre ordinateur."
     }
     public var native_computerSignIn_text: String { "Téléchargez Happy depuis happy.engineering sur votre ordinateur et ouvrez-le." }
-    public var native_computerSignIn_text_2: String { "Passez à Happy Cloud en haut, puis cliquez sur le bouton arc-en-ciel Continue mobile onboarding." }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "Touchez le bouton multicolore « \(scan) » ci-dessous, puis scannez le code affiché sur votre ordinateur."
     }
-    public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
     public var native_computerSignIn_notASignInCode: String { "Ce n’est pas le code de connexion de votre ordinateur. Scannez le code QR que Happy affiche sur votre ordinateur." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Connexion" }
@@ -3680,7 +3687,6 @@ extension FrenchText {
     public func native_invites_pendingCount(count: Int) -> String {
         "\(TextNumber.format(count, "fr")) en attente"
     }
-    public var native_invites_revokeAction: String { "Révoquer" }
     public var native_invites_pending: String { "En attente" }
     public var native_invites_past: String { "Passées" }
     public var native_invites_none: String { "Aucune invitation pour l’instant" }
@@ -3690,10 +3696,6 @@ extension FrenchText {
     public var native_invites_inviteLink: String { "Lien d’invitation" }
     public var native_invites_resend: String { "Renvoyer l’e-mail" }
     public var native_invites_revoke: String { "Révoquer l’invitation" }
-    public var native_invites_revokeTitle: String { "Révoquer cette invitation ?" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "L’invitation envoyée à \(email) ne sera plus valable. Vous pourrez en envoyer une autre plus tard."
-    }
     public var native_invites_notSent: String { "Non envoyée" }
     public var native_invites_notRevoked: String { "Non révoquée" }
     public var native_invites_noEmail: String { "Ce serveur ne peut pas encore envoyer d’e-mails. Partagez plutôt un lien d’invitation." }
@@ -5683,7 +5685,6 @@ extension FrenchText {
         "Space · Ouvrir v\(TextNumber.format(number, "fr"))"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "Cette invitation a été envoyée à une autre adresse e-mail. Connectez-vous avec cette adresse pour accepter l’invitation." }
-    public var native_invites_revokeLinkMessage: String { "Le lien cessera de fonctionner. Vous pourrez inviter ces personnes de nouveau plus tard." }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.french(count, one: "\(TextNumber.format(count, "fr")) personne", many: "\(TextNumber.format(count, "fr")) de personnes", other: "\(TextNumber.format(count, "fr")) personnes")
     }

@@ -1105,6 +1105,16 @@
     },
     "newWork.botFailed": {
       "t": "봇을 시작하지 못했습니다. ${reason} 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다."
-    }
+    },
+    "computerStep.desktopButton": "모바일 온보딩 계속하기",
+    "computerStep.switch": {
+      "t": "상단에서 ${cloud}로 전환한 다음 무지개색 ‘${desktopButton}’ 버튼을 클릭하세요."
+    },
+    "cloudInvites.revoke": "초대 철회",
+    "cloudInvites.revokeTitle": "이 초대를 철회하시겠습니까?",
+    "cloudInvites.revokeMessage": {
+      "t": "${email}에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
+    },
+    "cloudInvites.revokeLinkMessage": "이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다."
   }
 }

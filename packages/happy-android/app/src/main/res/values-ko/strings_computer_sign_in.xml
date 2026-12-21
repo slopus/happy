@@ -27,7 +27,6 @@
     <string name="computer_step_body">이 휴대폰으로 컴퓨터의 %1$s에 로그인하세요.</string>
     <string name="computer_step_body_ai">이 휴대폰으로 컴퓨터의 %1$s에 로그인하세요. AI는 컴퓨터에서 설정합니다.</string>
     <string name="computer_step_download">컴퓨터에서 %1$s에 접속해 Happy를 다운로드한 뒤 여세요.</string>
-    <string name="computer_step_switch">상단에서 %1$s(으)로 전환한 다음 무지개색 %2$s 버튼을 클릭하세요.</string>
     <string name="computer_step_scan">아래의 무지개색 %1$s 버튼을 탭하고 컴퓨터에 표시된 코드를 스캔하세요.</string>
     <string name="computer_step_not_code">로그인 코드가 아닙니다. 컴퓨터의 Happy에 표시된 QR 코드를 스캔하세요.</string>
 </resources>

@@ -1113,4 +1113,12 @@
     <string name="new_work_bot_note">Бот — как коллега: один долгий разговор со своей папкой. Скажите ему, что делать, в первом сообщении.</string>
     <string name="new_work_task_failed">Не удалось запустить задачу. %1$s Ваш текст и вложения на месте.</string>
     <string name="new_work_bot_failed">Не удалось запустить бота. %1$s Ваш текст и вложения на месте.</string>
+
+    <string name="computer_step_desktop_button">Продолжить настройку на телефоне</string>
+    <string name="computer_step_switch">Вверху переключитесь на %1$s, затем нажмите радужную кнопку «%2$s».</string>
+
+    <string name="cloud_invites_revoke">Отозвать</string>
+    <string name="cloud_invites_revoke_title">Отозвать это приглашение?</string>
+    <string name="cloud_invites_revoke_message">Приглашение для %1$s перестанет действовать. Позже можно будет отправить новое приглашение.</string>
+    <string name="cloud_invites_revoke_link_message">Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку.</string>
 </resources>

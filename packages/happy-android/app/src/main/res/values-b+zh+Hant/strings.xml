@@ -1047,4 +1047,12 @@
     <string name="new_work_bot_note">機器人就像一位同事：一段長期持續的對話，擁有自己的資料夾。在第一則訊息裡告訴它要做什麼。</string>
     <string name="new_work_task_failed">無法啟動任務。%1$s你的文字和附件仍保留在這裡。</string>
     <string name="new_work_bot_failed">無法啟動機器人。%1$s你的文字和附件仍保留在這裡。</string>
+
+    <string name="computer_step_desktop_button">繼續手機端初始設定</string>
+    <string name="computer_step_switch">在頂端切換到 %1$s，然後按一下彩虹色的「%2$s」按鈕。</string>
+
+    <string name="cloud_invites_revoke">撤銷</string>
+    <string name="cloud_invites_revoke_title">要撤銷此邀請嗎？</string>
+    <string name="cloud_invites_revoke_message">給 %1$s 的邀請將失效。你之後可以重新傳送邀請。</string>
+    <string name="cloud_invites_revoke_link_message">此邀請連結將失效。你之後可以建立新連結。</string>
 </resources>

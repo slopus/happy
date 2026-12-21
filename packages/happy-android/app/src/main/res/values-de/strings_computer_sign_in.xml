@@ -23,7 +23,6 @@
     <string name="computer_step_body">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an.</string>
     <string name="computer_step_body_ai">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an. Die KI richtest du auf deinem Computer ein.</string>
     <string name="computer_step_download">Lade Happy auf deinem Computer von %1$s herunter und öffne es.</string>
-    <string name="computer_step_switch">Wechsle oben zu %1$s und klicke dann auf die Regenbogen-Schaltfläche %2$s.</string>
     <string name="computer_step_scan">Tippe unten auf die Regenbogen-Schaltfläche %1$s und scanne den Code, den dein Computer zeigt.</string>
     <string name="computer_step_not_code">Das ist kein Anmeldecode. Scanne den QR-Code, den Happy auf deinem Computer zeigt.</string>
 </resources>

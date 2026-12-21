@@ -23,7 +23,6 @@
     <string name="computer_step_body">用此手机在电脑上登录 %1$s。</string>
     <string name="computer_step_body_ai">用此手机在电脑上登录 %1$s。你将在电脑上设置 AI。</string>
     <string name="computer_step_download">在电脑上从 %1$s 下载 Happy 并打开。</string>
-    <string name="computer_step_switch">在顶部切换到 %1$s，然后点击彩虹色的 %2$s 按钮。</string>
     <string name="computer_step_scan">点按下方彩虹色的 %1$s 按钮，扫描电脑上显示的代码。</string>
     <string name="computer_step_not_code">这不是登录代码。请扫描电脑上 Happy 显示的二维码。</string>
 </resources>

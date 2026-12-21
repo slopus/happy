@@ -57,10 +57,6 @@
     <string name="cloud_invites_reading">Einladungen werden gelesen…</string>
     <string name="cloud_invites_link">Link</string>
     <string name="cloud_invites_resend">Erneut senden</string>
-    <string name="cloud_invites_revoke">Widerrufen</string>
-    <string name="cloud_invites_revoke_title">Diese Einladung widerrufen?</string>
-    <string name="cloud_invites_revoke_message">%1$s funktioniert dann nicht mehr. Du kannst später erneut einladen.</string>
-    <string name="cloud_invites_the_link">Der Link</string>
     <string name="cloud_invites_accepted">Angenommen</string>
     <string name="cloud_invites_expired">Abgelaufen</string>
     <string name="cloud_invites_revoked">Widerrufen</string>

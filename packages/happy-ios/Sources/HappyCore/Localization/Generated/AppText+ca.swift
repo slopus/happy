@@ -121,6 +121,12 @@ extension CatalanText {
     public var claude_permissions_yesAllowAllEdits: String { "Sí, permet totes les edicions durant aquesta sessió" }
     public var claude_permissions_yesAllowEverything: String { "Sí, permet-ho tot durant aquesta sessió" }
     public var claude_permissions_yesForTool: String { "Sí, no tornis a preguntar per aquesta eina" }
+    public var cloudInvites_revoke: String { "Revoca" }
+    public var cloudInvites_revokeLinkMessage: String { "Aquest enllaç d’invitació deixarà de funcionar. Més endavant en podràs crear un altre." }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "La invitació per a \(email) deixarà de ser vàlida. Més endavant en podràs enviar una altra."
+    }
+    public var cloudInvites_revokeTitle: String { "Vols revocar aquesta invitació?" }
     public var cloudSettings_loadFailed: String { "No s’ha pogut carregar la llista" }
     public var cloudSettings_noSecrets: String { "No hi ha secrets per mostrar" }
     public var cloudSettings_ownerAgent: String { "Agent" }
@@ -177,6 +183,10 @@ extension CatalanText {
     public var components_emptyMainScreen_runIt: String { "Executa'l" }
     public var components_emptyMainScreen_scanQrCode: String { "Escaneja el codi QR" }
     public var components_emptyMainScreen_terminalAlternative: String { "Prefereixes el terminal? Configura Happy CLI" }
+    public var computerStep_desktopButton: String { "Continua la configuració al mòbil" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "A dalt, canvia a \(cloud) i fes clic al botó multicolor «\(desktopButton)»."
+    }
     public var connect_enterSecretKey: String { "Introdueix la teva clau secreta" }
     public var connect_enterUrlManually: String { "Introdueix l'URL manualment" }
     public var connect_invalidSecretKey: String { "Clau secreta no vàlida. Comprova-ho i torna-ho a provar." }
@@ -1894,7 +1904,6 @@ extension CatalanText {
     public var native_agents_nothingFound: String { "No s’ha trobat res" }
     public var native_agents_qrCode: String { "Codi QR" }
     public var native_agents_qrText: String { "Escaneja un codi de vinculació de Happy Agent o un codi de Happy CLI del terminal o d’un altre dispositiu." }
-    public var native_agents_scanQRCode: String { "Escaneja el codi QR" }
     public var native_agents_enterLink: String { "Introdueix l’enllaç manualment" }
     public var native_agents_model: String { "Model" }
     public var native_agents_permission: String { "Permís" }
@@ -3064,11 +3073,9 @@ extension CatalanText {
         "\(server) Configuraràs la IA a l’ordinador."
     }
     public var native_computerSignIn_text: String { "Baixa Happy de happy.engineering a l’ordinador i obre’l." }
-    public var native_computerSignIn_text_2: String { "Canvia a Happy Cloud a dalt de tot i fes clic al botó arc de Sant Martí Continua la configuració mòbil." }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "Toca el botó multicolor «\(scan)» de sota i escaneja el codi que apareix a l’ordinador."
     }
-    public var native_computerSignIn_stepControls: String { "Continua la configuració mòbil" }
     public var native_computerSignIn_notASignInCode: String { "Aquest no és el codi d’inici de sessió del teu ordinador. Escaneja el codi QR que Happy mostra a l’ordinador." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Connexió" }
@@ -3680,7 +3687,6 @@ extension CatalanText {
     public func native_invites_pendingCount(count: Int) -> String {
         "\(TextNumber.format(count, "ca")) pendents"
     }
-    public var native_invites_revokeAction: String { "Revoca" }
     public var native_invites_pending: String { "Pendents" }
     public var native_invites_past: String { "Anteriors" }
     public var native_invites_none: String { "Encara no hi ha invitacions" }
@@ -3690,10 +3696,6 @@ extension CatalanText {
     public var native_invites_inviteLink: String { "Enllaç d’invitació" }
     public var native_invites_resend: String { "Torna a enviar el correu" }
     public var native_invites_revoke: String { "Revoca la invitació" }
-    public var native_invites_revokeTitle: String { "Vols revocar aquesta invitació?" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "La invitació enviada a \(email) deixarà de funcionar. Més endavant en podràs enviar una altra."
-    }
     public var native_invites_notSent: String { "No s’ha enviat" }
     public var native_invites_notRevoked: String { "No s’ha revocat" }
     public var native_invites_noEmail: String { "Aquest servidor encara no pot enviar correus. Comparteix un enllaç d’invitació." }
@@ -5683,7 +5685,6 @@ extension CatalanText {
         "Espai · Obre v\(TextNumber.format(number, "ca"))"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "Aquesta invitació s’ha enviat a una altra adreça electrònica. Inicia la sessió amb aquest correu per unir-t’hi." }
-    public var native_invites_revokeLinkMessage: String { "L’enllaç deixa de funcionar. Pots tornar a enviar la invitació més tard." }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) persona", many: "\(TextNumber.format(count, "ca")) persones", other: "\(TextNumber.format(count, "ca")) persones")
     }

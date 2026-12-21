@@ -1113,4 +1113,12 @@
     <string name="new_work_bot_note">Bot jest jak współpracownik: jedna trwała rozmowa z własnym folderem. Powiedz mu, co ma robić, w pierwszej wiadomości.</string>
     <string name="new_work_task_failed">Nie udało się rozpocząć zadania. %1$s Twój tekst i załączniki wciąż tu są.</string>
     <string name="new_work_bot_failed">Nie udało się uruchomić bota. %1$s Twój tekst i załączniki wciąż tu są.</string>
+
+    <string name="computer_step_desktop_button">Kontynuuj konfigurację na telefonie</string>
+    <string name="computer_step_switch">U góry przełącz się na %1$s, a następnie kliknij tęczowy przycisk „%2$s”.</string>
+
+    <string name="cloud_invites_revoke">Unieważnij</string>
+    <string name="cloud_invites_revoke_title">Unieważnić to zaproszenie?</string>
+    <string name="cloud_invites_revoke_message">Zaproszenie dla %1$s straci ważność. Później możesz wysłać nowe zaproszenie.</string>
+    <string name="cloud_invites_revoke_link_message">Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link.</string>
 </resources>

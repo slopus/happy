@@ -121,7 +121,7 @@ extension Strings {
         static var emailFailedNote: String { L.native_invites_emailFailedNote }
         static var emailFailed: String { L.native_invites_emailFailed }
         static func pendingCount(_ count: Int) -> String { L.native_invites_pendingCount(count: count) }
-        static var revokeAction: String { L.native_invites_revokeAction }
+        static var revokeAction: String { L.cloudInvites_revoke }
         static var pending: String { L.native_invites_pending }
         static var past: String { L.native_invites_past }
         static var none: String { L.native_invites_none }
@@ -131,8 +131,10 @@ extension Strings {
         static var inviteLink: String { L.native_invites_inviteLink }
         static var resend: String { L.native_invites_resend }
         static var revoke: String { L.native_invites_revoke }
-        static var revokeTitle: String { L.native_invites_revokeTitle }
-        static func revokeMessage(_ email: String?) -> String { email.map { L.native_invites_revokeMessage(email: $0) } ?? L.native_invites_revokeLinkMessage }
+        static var revokeTitle: String { L.cloudInvites_revokeTitle }
+        static func revokeMessage(_ email: String?) -> String {
+            email.map { L.cloudInvites_revokeMessage(email: $0) } ?? L.cloudInvites_revokeLinkMessage
+        }
         static var notSent: String { L.native_invites_notSent }
         static var notRevoked: String { L.native_invites_notRevoked }
         static var noEmail: String { L.native_invites_noEmail }

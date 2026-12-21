@@ -23,7 +23,6 @@
     <string name="computer_step_body">Inicia sesión en %1$s en tu ordenador con este teléfono.</string>
     <string name="computer_step_body_ai">Inicia sesión en %1$s en tu ordenador con este teléfono. Configurarás la IA en tu ordenador.</string>
     <string name="computer_step_download">Descarga Happy desde %1$s en tu ordenador y ábrelo.</string>
-    <string name="computer_step_switch">Cambia a %1$s arriba y haz clic en el botón arcoíris %2$s.</string>
     <string name="computer_step_scan">Toca el botón arcoíris %1$s de abajo y escanea el código que muestra tu ordenador.</string>
     <string name="computer_step_not_code">Este no es un código de inicio de sesión. Escanea el código QR que Happy muestra en tu ordenador.</string>
 </resources>

@@ -1219,6 +1219,16 @@
     },
     "newWork.botFailed": {
       "t": "Nie udało się uruchomić bota. ${reason} Twój tekst i załączniki wciąż tu są."
-    }
+    },
+    "computerStep.desktopButton": "Kontynuuj konfigurację na telefonie",
+    "computerStep.switch": {
+      "t": "U góry przełącz się na ${cloud}, a następnie kliknij tęczowy przycisk „${desktopButton}”."
+    },
+    "cloudInvites.revoke": "Unieważnij",
+    "cloudInvites.revokeTitle": "Unieważnić to zaproszenie?",
+    "cloudInvites.revokeMessage": {
+      "t": "Zaproszenie dla ${email} straci ważność. Później możesz wysłać nowe zaproszenie."
+    },
+    "cloudInvites.revokeLinkMessage": "Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link."
   }
 }

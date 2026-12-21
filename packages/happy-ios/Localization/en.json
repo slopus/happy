@@ -1072,7 +1072,6 @@
   },
   "native.agents.qrCode": "QR Code",
   "native.agents.qrText": "Scan a Happy Agent pairing code, or a Happy CLI code from the terminal or another device.",
-  "native.agents.scanQRCode": "Scan QR Code",
   "native.agents.enterLink": "Enter link manually",
   "native.agents.model": "Model",
   "native.agents.permission": {
@@ -3539,17 +3538,9 @@
     "t": "Download Happy from happy.engineering on your computer and open it.",
     "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
   },
-  "native.computerSignIn.text_2": {
-    "t": "Switch to Happy Cloud at the top, then click the rainbow Continue mobile onboarding button.",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
-  },
   "native.computerSignIn.text_3": {
     "t": "Tap the rainbow ${scan} button below and scan the code your computer shows.",
     "note": "${scan} is the exact localized label on the phone’s QR button. The app highlights it in this instruction."
-  },
-  "native.computerSignIn.stepControls": {
-    "t": "Continue mobile onboarding",
-    "note": "Button on the computer. Quote its desktop label exactly in the preceding instruction."
   },
   "native.computerSignIn.notASignInCode": {
     "t": "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer.",
@@ -4598,7 +4589,6 @@
       "count": "Int"
     }
   },
-  "native.invites.revokeAction": "Revoke",
   "native.invites.pending": "Pending",
   "native.invites.past": "Past",
   "native.invites.none": "No invites yet",
@@ -4608,11 +4598,6 @@
   "native.invites.inviteLink": "Invite link",
   "native.invites.resend": "Resend Email",
   "native.invites.revoke": "Revoke Invite",
-  "native.invites.revokeTitle": "Revoke this invite?",
-  "native.invites.revokeMessage": {
-    "t": "${email} stops working. You can invite them again later.",
-    "note": "email is the invite’s address; them is gender-neutral (the invited person)."
-  },
   "native.invites.notSent": "Not sent",
   "native.invites.notRevoked": "Not revoked",
   "native.invites.noEmail": "This server can’t send email yet. Share an invite link instead.",
@@ -8370,7 +8355,6 @@
     }
   },
   "native.cloudConnect.inviteEmailMismatchUnknown": "This invite was sent to another email address. Sign in with that email to join.",
-  "native.invites.revokeLinkMessage": "The link stops working. You can invite them again later.",
   "native.teams.peopleCount": {
     "params": {
       "count": "Int"

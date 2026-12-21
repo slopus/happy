@@ -1180,6 +1180,16 @@
     },
     "newWork.botFailed": {
       "t": "The bot could not be started. ${reason} Your text and attachments are still here."
-    }
+    },
+    "computerStep.desktopButton": "Continue mobile onboarding",
+    "computerStep.switch": {
+      "t": "Switch to ${cloud} at the top, then click the rainbow ${desktopButton} button."
+    },
+    "cloudInvites.revoke": "Revoke",
+    "cloudInvites.revokeTitle": "Revoke this invite?",
+    "cloudInvites.revokeMessage": {
+      "t": "The invitation for ${email} will no longer work. You can send a new invitation later."
+    },
+    "cloudInvites.revokeLinkMessage": "This invitation link will no longer work. You can create a new link later."
   }
 }

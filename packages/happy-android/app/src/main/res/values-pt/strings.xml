@@ -1091,4 +1091,12 @@
     <string name="new_work_bot_note">Um bot é como um colega: uma conversa duradoura com uma pasta própria. Diga o que ele deve fazer na sua primeira mensagem.</string>
     <string name="new_work_task_failed">Não foi possível iniciar a tarefa. %1$s Seu texto e seus anexos continuam aqui.</string>
     <string name="new_work_bot_failed">Não foi possível iniciar o bot. %1$s Seu texto e seus anexos continuam aqui.</string>
+
+    <string name="computer_step_desktop_button">Continuar a configuração no celular</string>
+    <string name="computer_step_switch">No topo, mude para o %1$s e clique no botão colorido “%2$s”.</string>
+
+    <string name="cloud_invites_revoke">Revogar</string>
+    <string name="cloud_invites_revoke_title">Revogar este convite?</string>
+    <string name="cloud_invites_revoke_message">O convite para %1$s deixará de ser válido. Você poderá enviar outro mais tarde.</string>
+    <string name="cloud_invites_revoke_link_message">Este link de convite deixará de funcionar. Você poderá criar outro mais tarde.</string>
 </resources>

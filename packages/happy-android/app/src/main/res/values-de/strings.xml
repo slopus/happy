@@ -1069,4 +1069,12 @@
     <string name="new_work_bot_note">Ein Bot ist wie ein Teammitglied: eine dauerhafte Unterhaltung mit einem eigenen Ordner. Sag ihm in deiner ersten Nachricht, was zu tun ist.</string>
     <string name="new_work_task_failed">Die Aufgabe konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
     <string name="new_work_bot_failed">Der Bot konnte nicht gestartet werden. %1$s Dein Text und deine Anhänge sind noch da.</string>
+
+    <string name="computer_step_desktop_button">Mobile Einrichtung fortsetzen</string>
+    <string name="computer_step_switch">Wechsle oben zu %1$s und klicke dann auf die regenbogenfarbene Schaltfläche „%2$s“.</string>
+
+    <string name="cloud_invites_revoke">Widerrufen</string>
+    <string name="cloud_invites_revoke_title">Diese Einladung widerrufen?</string>
+    <string name="cloud_invites_revoke_message">Die Einladung für %1$s wird ungültig. Du kannst später eine neue Einladung senden.</string>
+    <string name="cloud_invites_revoke_link_message">Dieser Einladungslink wird ungültig. Du kannst später einen neuen Link erstellen.</string>
 </resources>

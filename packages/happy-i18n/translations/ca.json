@@ -1185,6 +1185,16 @@
     },
     "newWork.botFailed": {
       "t": "No s’ha pogut iniciar el bot. ${reason} El teu text i els adjunts encara hi són."
-    }
+    },
+    "computerStep.desktopButton": "Continua la configuració al mòbil",
+    "computerStep.switch": {
+      "t": "A dalt, canvia a ${cloud} i fes clic al botó multicolor «${desktopButton}»."
+    },
+    "cloudInvites.revoke": "Revoca",
+    "cloudInvites.revokeTitle": "Vols revocar aquesta invitació?",
+    "cloudInvites.revokeMessage": {
+      "t": "La invitació per a ${email} deixarà de ser vàlida. Més endavant en podràs enviar una altra."
+    },
+    "cloudInvites.revokeLinkMessage": "Aquest enllaç d’invitació deixarà de funcionar. Més endavant en podràs crear un altre."
   }
 }

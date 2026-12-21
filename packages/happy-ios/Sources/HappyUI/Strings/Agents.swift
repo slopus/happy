@@ -287,7 +287,7 @@ extension Strings {
     // The QR sheet: nothing is shared, so Scan comes first.
     public static var qrCode: String { L.native_agents_qrCode }
     public static var qrText: String { L.native_agents_qrText }
-    public static var scanQRCode: String { L.native_agents_scanQRCode }
+    public static var scanQRCode: String { Onboarding.scanButton }
     public static var enterLink: String { L.native_agents_enterLink }
 
     // The composer's pickers (desktop's ComposerModelControl, flattened).

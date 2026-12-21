@@ -263,7 +263,8 @@ internal fun CloudInvitesSheet(
         HappyAlert(
             Alert(
                 title = stringResource(R.string.cloud_invites_revoke_title),
-                message = stringResource(R.string.cloud_invites_revoke_message, invite.email ?: stringResource(R.string.cloud_invites_the_link)),
+                message = invite.email?.let { stringResource(R.string.cloud_invites_revoke_message, it) }
+                    ?: stringResource(R.string.cloud_invites_revoke_link_message),
                 buttons = listOf(
                     AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
                     AlertButton(stringResource(R.string.cloud_invites_revoke), destructive = true) {

@@ -58,10 +58,6 @@
     <string name="cloud_invites_reading">Carregando os convites…</string>
     <string name="cloud_invites_link">Link</string>
     <string name="cloud_invites_resend">Reenviar</string>
-    <string name="cloud_invites_revoke">Revogar</string>
-    <string name="cloud_invites_revoke_title">Revogar este convite?</string>
-    <string name="cloud_invites_revoke_message">%1$s deixa de funcionar. Você pode convidar de novo mais tarde.</string>
-    <string name="cloud_invites_the_link">O link</string>
     <string name="cloud_invites_accepted">Aceito</string>
     <string name="cloud_invites_expired">Expirado</string>
     <string name="cloud_invites_revoked">Revogado</string>

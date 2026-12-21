@@ -60,10 +60,6 @@
     <string name="cloud_invites_reading">초대를 불러오는 중…</string>
     <string name="cloud_invites_link">링크</string>
     <string name="cloud_invites_resend">다시 보내기</string>
-    <string name="cloud_invites_revoke">취소</string>
-    <string name="cloud_invites_revoke_title">이 초대를 취소할까요?</string>
-    <string name="cloud_invites_revoke_message">%1$s은(는) 더 이상 작동하지 않습니다. 나중에 다시 초대할 수 있습니다.</string>
-    <string name="cloud_invites_the_link">이 링크</string>
     <string name="cloud_invites_accepted">수락됨</string>
     <string name="cloud_invites_expired">만료됨</string>
     <string name="cloud_invites_revoked">취소됨</string>

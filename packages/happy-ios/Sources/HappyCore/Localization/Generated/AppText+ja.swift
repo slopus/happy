@@ -121,6 +121,12 @@ extension JapaneseText {
     public var claude_permissions_yesAllowAllEdits: String { "はい、このセッション中のすべての編集を許可" }
     public var claude_permissions_yesAllowEverything: String { "はい、このセッション中のすべてを許可" }
     public var claude_permissions_yesForTool: String { "はい、このツールについては確認しない" }
+    public var cloudInvites_revoke: String { "取り消す" }
+    public var cloudInvites_revokeLinkMessage: String { "この招待リンクは無効になります。後で新しいリンクを作成できます。" }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "\(email) 宛ての招待が無効になります。後でもう一度招待できます。"
+    }
+    public var cloudInvites_revokeTitle: String { "この招待を取り消しますか？" }
     public var cloudSettings_loadFailed: String { "一覧を読み込めませんでした" }
     public var cloudSettings_noSecrets: String { "表示できるシークレットはありません" }
     public var cloudSettings_ownerAgent: String { "エージェント" }
@@ -177,6 +183,10 @@ extension JapaneseText {
     public var components_emptyMainScreen_runIt: String { "実行する" }
     public var components_emptyMainScreen_scanQrCode: String { "QRコードをスキャン" }
     public var components_emptyMainScreen_terminalAlternative: String { "ターミナル派の方は Happy CLI をセットアップ" }
+    public var computerStep_desktopButton: String { "モバイルのオンボーディングを続ける" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "上部で \(cloud) に切り替え、虹色の「\(desktopButton)」ボタンをクリックしてください。"
+    }
     public var connect_enterSecretKey: String { "シークレットキーを入力してください" }
     public var connect_enterUrlManually: String { "URLを手動で入力" }
     public var connect_invalidSecretKey: String { "シークレットキーが無効です。確認して再試行してください。" }
@@ -1894,7 +1904,6 @@ extension JapaneseText {
     public var native_agents_nothingFound: String { "見つかりません" }
     public var native_agents_qrCode: String { "QR コード" }
     public var native_agents_qrText: String { "Happy Agent のペアリングコード、またはターミナルや別のデバイスの Happy CLI コードをスキャンします。" }
-    public var native_agents_scanQRCode: String { "QR コードをスキャン" }
     public var native_agents_enterLink: String { "リンクを手動で入力" }
     public var native_agents_model: String { "モデル" }
     public var native_agents_permission: String { "権限" }
@@ -3064,11 +3073,9 @@ extension JapaneseText {
         "\(server) AI はコンピューターで設定します。"
     }
     public var native_computerSignIn_text: String { "コンピューターで happy.engineering から Happy をダウンロードして開いてください。" }
-    public var native_computerSignIn_text_2: String { "上部で Happy Cloud に切り替え、虹色の「モバイルのオンボーディングを続ける」ボタンをクリックしてください。" }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "下の虹色の「\(scan)」ボタンをタップし、コンピューターに表示されたコードをスキャンしてください。"
     }
-    public var native_computerSignIn_stepControls: String { "モバイルのオンボーディングを続ける" }
     public var native_computerSignIn_notASignInCode: String { "これはお使いのコンピューターのサインインコードではありません。コンピューターに Happy が表示する QR コードをスキャンしてください。" }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "接続" }
@@ -3680,7 +3687,6 @@ extension JapaneseText {
     public func native_invites_pendingCount(count: Int) -> String {
         "\(TextNumber.format(count, "ja")) 件保留中"
     }
-    public var native_invites_revokeAction: String { "取り消す" }
     public var native_invites_pending: String { "保留中" }
     public var native_invites_past: String { "過去" }
     public var native_invites_none: String { "招待はまだありません" }
@@ -3690,10 +3696,6 @@ extension JapaneseText {
     public var native_invites_inviteLink: String { "招待リンク" }
     public var native_invites_resend: String { "メールを再送" }
     public var native_invites_revoke: String { "招待を取り消す" }
-    public var native_invites_revokeTitle: String { "この招待を取り消しますか？" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "\(email) 宛ての招待が無効になります。後でもう一度招待できます。"
-    }
     public var native_invites_notSent: String { "送信されていません" }
     public var native_invites_notRevoked: String { "取り消されていません" }
     public var native_invites_noEmail: String { "このサーバーはまだメールを送信できません。代わりに招待リンクを共有してください。" }
@@ -5683,7 +5685,6 @@ extension JapaneseText {
         "スペース · v\(TextNumber.format(number, "ja")) を開く"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "この招待は別のメールアドレス宛てに送信されました。参加するには、そのメールアドレスでサインインしてください。" }
-    public var native_invites_revokeLinkMessage: String { "リンクは無効になります。後であらためて招待できます。" }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 人")
     }

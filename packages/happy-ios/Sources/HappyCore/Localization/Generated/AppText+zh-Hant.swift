@@ -121,6 +121,12 @@ extension TraditionalChineseText {
     public var claude_permissions_yesAllowAllEdits: String { "是，允許本次工作階段的所有編輯" }
     public var claude_permissions_yesAllowEverything: String { "是，允許本次工作階段的所有操作" }
     public var claude_permissions_yesForTool: String { "是，不再詢問此工具" }
+    public var cloudInvites_revoke: String { "撤銷" }
+    public var cloudInvites_revokeLinkMessage: String { "此邀請連結將失效。你之後可以建立新連結。" }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "給 \(email) 的邀請將失效。你之後可以重新傳送邀請。"
+    }
+    public var cloudInvites_revokeTitle: String { "要撤銷此邀請嗎？" }
     public var cloudSettings_loadFailed: String { "無法載入清單" }
     public var cloudSettings_noSecrets: String { "沒有可顯示的機密" }
     public var cloudSettings_ownerAgent: String { "代理" }
@@ -177,6 +183,10 @@ extension TraditionalChineseText {
     public var components_emptyMainScreen_runIt: String { "執行它" }
     public var components_emptyMainScreen_scanQrCode: String { "掃描 QR Code" }
     public var components_emptyMainScreen_terminalAlternative: String { "偏好使用終端機？設定 Happy CLI" }
+    public var computerStep_desktopButton: String { "繼續手機端初始設定" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "在頂端切換到 \(cloud)，然後按一下彩虹色的「\(desktopButton)」按鈕。"
+    }
     public var connect_enterSecretKey: String { "請輸入金鑰" }
     public var connect_enterUrlManually: String { "手動輸入 URL" }
     public var connect_invalidSecretKey: String { "無效的金鑰，請檢查後重試。" }
@@ -1894,7 +1904,6 @@ extension TraditionalChineseText {
     public var native_agents_nothingFound: String { "找不到內容" }
     public var native_agents_qrCode: String { "QR 碼" }
     public var native_agents_qrText: String { "掃描 Happy Agent 配對碼，或終端機或其他裝置上的 Happy CLI 代碼。" }
-    public var native_agents_scanQRCode: String { "掃描 QR 碼" }
     public var native_agents_enterLink: String { "手動輸入連結" }
     public var native_agents_model: String { "模型" }
     public var native_agents_permission: String { "權限" }
@@ -3064,11 +3073,9 @@ extension TraditionalChineseText {
         "\(server) 你將在電腦上設定 AI。"
     }
     public var native_computerSignIn_text: String { "在電腦上從 happy.engineering 下載 Happy 並開啟。" }
-    public var native_computerSignIn_text_2: String { "切換到頂端的 Happy Cloud，然後點選彩虹色的「Continue mobile onboarding」按鈕。" }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "點一下下方彩虹色的「\(scan)」按鈕，掃描電腦上顯示的 QR 碼。"
     }
-    public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
     public var native_computerSignIn_notASignInCode: String { "這不是你電腦的登入碼。請掃描 Happy 在電腦上顯示的 QR 碼。" }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "連線" }
@@ -3680,7 +3687,6 @@ extension TraditionalChineseText {
     public func native_invites_pendingCount(count: Int) -> String {
         "\(TextNumber.format(count, "zh-Hant")) 個待處理"
     }
-    public var native_invites_revokeAction: String { "撤銷" }
     public var native_invites_pending: String { "待處理" }
     public var native_invites_past: String { "過往" }
     public var native_invites_none: String { "還沒有邀請" }
@@ -3690,10 +3696,6 @@ extension TraditionalChineseText {
     public var native_invites_inviteLink: String { "邀請連結" }
     public var native_invites_resend: String { "重新寄送電子郵件" }
     public var native_invites_revoke: String { "撤銷邀請" }
-    public var native_invites_revokeTitle: String { "要撤銷此邀請嗎？" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "寄給 \(email) 的邀請將失效。你之後可以再次邀請對方。"
-    }
     public var native_invites_notSent: String { "未傳送" }
     public var native_invites_notRevoked: String { "未撤銷" }
     public var native_invites_noEmail: String { "此伺服器尚無法寄送電子郵件。請改為分享邀請連結。" }
@@ -5683,7 +5685,6 @@ extension TraditionalChineseText {
         "空間 · 開啟 v\(TextNumber.format(number, "zh-Hant"))"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "此邀請已傳送到另一個電子郵件地址。請使用該電子郵件登入以加入。" }
-    public var native_invites_revokeLinkMessage: String { "邀請連結將失效。你之後可以再次邀請對方。" }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 人")
     }

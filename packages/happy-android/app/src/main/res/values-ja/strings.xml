@@ -1047,4 +1047,12 @@
     <string name="new_work_bot_note">ボットは同僚のような存在です。専用のフォルダーを持つ、ずっと続くひとつの会話です。最初のメッセージで何をするか伝えましょう。</string>
     <string name="new_work_task_failed">タスクを開始できませんでした。%1$sテキストと添付ファイルはそのまま残っています。</string>
     <string name="new_work_bot_failed">ボットを開始できませんでした。%1$sテキストと添付ファイルはそのまま残っています。</string>
+
+    <string name="computer_step_desktop_button">モバイルのオンボーディングを続ける</string>
+    <string name="computer_step_switch">上部で %1$s に切り替え、虹色の「%2$s」ボタンをクリックしてください。</string>
+
+    <string name="cloud_invites_revoke">取り消す</string>
+    <string name="cloud_invites_revoke_title">この招待を取り消しますか？</string>
+    <string name="cloud_invites_revoke_message">%1$s 宛ての招待が無効になります。後でもう一度招待できます。</string>
+    <string name="cloud_invites_revoke_link_message">この招待リンクは無効になります。後で新しいリンクを作成できます。</string>
 </resources>

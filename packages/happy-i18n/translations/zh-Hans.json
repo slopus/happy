@@ -1115,6 +1115,16 @@
     },
     "newWork.botFailed": {
       "t": "无法启动机器人。${reason}你的文字和附件仍保留在这里。"
-    }
+    },
+    "computerStep.desktopButton": "继续手机端引导",
+    "computerStep.switch": {
+      "t": "在顶部切换到 ${cloud}，然后点击彩虹色的“${desktopButton}”按钮。"
+    },
+    "cloudInvites.revoke": "撤销",
+    "cloudInvites.revokeTitle": "撤销此邀请？",
+    "cloudInvites.revokeMessage": {
+      "t": "给 ${email} 的邀请将失效。你之后可以重新发送邀请。"
+    },
+    "cloudInvites.revokeLinkMessage": "此邀请链接将失效。你之后可以创建新链接。"
   }
 }

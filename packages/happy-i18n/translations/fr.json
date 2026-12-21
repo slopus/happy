@@ -1195,6 +1195,16 @@
     },
     "newWork.botFailed": {
       "t": "Impossible de démarrer le bot. ${reason} Votre texte et vos pièces jointes sont toujours là."
-    }
+    },
+    "computerStep.desktopButton": "Continuer la prise en main sur mobile",
+    "computerStep.switch": {
+      "t": "En haut, passez à ${cloud}, puis cliquez sur le bouton arc-en-ciel « ${desktopButton} »."
+    },
+    "cloudInvites.revoke": "Révoquer",
+    "cloudInvites.revokeTitle": "Révoquer cette invitation ?",
+    "cloudInvites.revokeMessage": {
+      "t": "L’invitation destinée à ${email} ne sera plus valable. Vous pourrez en envoyer une autre plus tard."
+    },
+    "cloudInvites.revokeLinkMessage": "Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard."
   }
 }

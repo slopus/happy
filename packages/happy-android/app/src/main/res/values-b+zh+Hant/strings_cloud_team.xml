@@ -56,10 +56,6 @@
     <string name="cloud_invites_reading">正在讀取邀請…</string>
     <string name="cloud_invites_link">連結</string>
     <string name="cloud_invites_resend">重新傳送</string>
-    <string name="cloud_invites_revoke">撤銷</string>
-    <string name="cloud_invites_revoke_title">撤銷此邀請？</string>
-    <string name="cloud_invites_revoke_message">%1$s 將失效。你稍後可以再次邀請。</string>
-    <string name="cloud_invites_the_link">該連結</string>
     <string name="cloud_invites_accepted">已接受</string>
     <string name="cloud_invites_expired">已過期</string>
     <string name="cloud_invites_revoked">已撤銷</string>

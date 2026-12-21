@@ -1047,4 +1047,12 @@
     <string name="new_work_bot_note">봇은 동료와 같습니다. 자체 폴더를 가진 하나의 지속적인 대화입니다. 첫 메시지로 할 일을 알려 주세요.</string>
     <string name="new_work_task_failed">작업을 시작하지 못했습니다. %1$s 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다.</string>
     <string name="new_work_bot_failed">봇을 시작하지 못했습니다. %1$s 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다.</string>
+
+    <string name="computer_step_desktop_button">모바일 온보딩 계속하기</string>
+    <string name="computer_step_switch">상단에서 %1$s로 전환한 다음 무지개색 ‘%2$s’ 버튼을 클릭하세요.</string>
+
+    <string name="cloud_invites_revoke">초대 철회</string>
+    <string name="cloud_invites_revoke_title">이 초대를 철회하시겠습니까?</string>
+    <string name="cloud_invites_revoke_message">%1$s에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다.</string>
+    <string name="cloud_invites_revoke_link_message">이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다.</string>
 </resources>

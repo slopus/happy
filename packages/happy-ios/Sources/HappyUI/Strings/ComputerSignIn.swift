@@ -64,16 +64,14 @@ extension Strings {
         static func stepBody(_ server: String) -> String { L.native_computerSignIn_stepBody(server: server) }
         /// With nothing linked for AI: the computer sets it up.
         static func stepBodyRequired(_ server: String) -> String { L.native_computerSignIn_stepBodyRequired(server: "\(stepBody(server))") }
-        /// The three steps under the line, naming desktop's controls as it
-        /// labels them (its welcome's Happy Cloud toggle and rainbow
-        /// Continue mobile onboarding) and this step's own rainbow Scan QR
-        /// code; each of `stepControls` is drawn bold where it appears.
+        // Highlight the same captions we insert into the instructions.
+        private static let cloud = "Happy Cloud"
         static var steps: [String] { [
             L.native_computerSignIn_text,
-            L.native_computerSignIn_text_2,
+            L.computerStep_switch(cloud: cloud, desktopButton: L.computerStep_desktopButton),
             L.native_computerSignIn_text_3(scan: scan),
         ] }
-        static var stepControls: [String] { ["Happy Cloud", L.native_computerSignIn_stepControls, scan] }
+        static var stepControls: [String] { [cloud, L.computerStep_desktopButton, scan] }
         static var scan: String { Strings.Onboarding.scanButton }
         static var notASignInCode: String { L.native_computerSignIn_notASignInCode }
     }

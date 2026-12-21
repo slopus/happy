@@ -23,7 +23,6 @@
     <string name="computer_step_body">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon.</string>
     <string name="computer_step_body_ai">Inicia la sessió a %1$s a l\'ordinador amb aquest telèfon. Configuraràs la IA a l\'ordinador.</string>
     <string name="computer_step_download">Baixa Happy des de %1$s a l\'ordinador i obre\'l.</string>
-    <string name="computer_step_switch">Canvia a %1$s a dalt i fes clic al botó arc de Sant Martí %2$s.</string>
     <string name="computer_step_scan">Toca el botó arc de Sant Martí %1$s de sota i escaneja el codi que mostra l\'ordinador.</string>
     <string name="computer_step_not_code">Aquest no és un codi d\'inici de sessió. Escaneja el codi QR que mostra Happy a l\'ordinador.</string>
 </resources>

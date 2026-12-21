@@ -121,6 +121,12 @@ extension KoreanText {
     public var claude_permissions_yesAllowAllEdits: String { "예, 이 세션 동안 모든 편집 허용" }
     public var claude_permissions_yesAllowEverything: String { "예, 이 세션 동안 모두 허용" }
     public var claude_permissions_yesForTool: String { "예, 이 도구는 다시 묻지 않기" }
+    public var cloudInvites_revoke: String { "초대 철회" }
+    public var cloudInvites_revokeLinkMessage: String { "이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다." }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "\(email)에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
+    }
+    public var cloudInvites_revokeTitle: String { "이 초대를 철회하시겠습니까?" }
     public var cloudSettings_loadFailed: String { "목록을 불러올 수 없습니다" }
     public var cloudSettings_noSecrets: String { "표시할 시크릿이 없습니다" }
     public var cloudSettings_ownerAgent: String { "에이전트" }
@@ -177,6 +183,10 @@ extension KoreanText {
     public var components_emptyMainScreen_runIt: String { "실행하기" }
     public var components_emptyMainScreen_scanQrCode: String { "QR 코드 스캔" }
     public var components_emptyMainScreen_terminalAlternative: String { "터미널이 더 편한가요? Happy CLI 설정하기" }
+    public var computerStep_desktopButton: String { "모바일 온보딩 계속하기" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "상단에서 \(cloud)로 전환한 다음 무지개색 ‘\(desktopButton)’ 버튼을 클릭하세요."
+    }
     public var connect_enterSecretKey: String { "비밀 키를 입력하세요" }
     public var connect_enterUrlManually: String { "URL 직접 입력" }
     public var connect_invalidSecretKey: String { "비밀 키가 올바르지 않습니다. 확인 후 다시 시도하세요." }
@@ -1894,7 +1904,6 @@ extension KoreanText {
     public var native_agents_nothingFound: String { "결과 없음" }
     public var native_agents_qrCode: String { "QR 코드" }
     public var native_agents_qrText: String { "Happy Agent 페어링 코드 또는 터미널이나 다른 기기의 Happy CLI 코드를 스캔하십시오." }
-    public var native_agents_scanQRCode: String { "QR 코드 스캔" }
     public var native_agents_enterLink: String { "링크 직접 입력" }
     public var native_agents_model: String { "모델" }
     public var native_agents_permission: String { "권한" }
@@ -3064,11 +3073,9 @@ extension KoreanText {
         "\(server) 컴퓨터에서 AI를 설정하게 됩니다."
     }
     public var native_computerSignIn_text: String { "컴퓨터에서 happy.engineering에 접속해 Happy를 다운로드한 후 여십시오." }
-    public var native_computerSignIn_text_2: String { "상단에서 Happy Cloud로 전환한 다음 무지개색 Continue mobile onboarding 버튼을 클릭하십시오." }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "아래의 무지개색 ‘\(scan)’ 버튼을 탭한 다음 컴퓨터에 표시된 QR 코드를 스캔하십시오."
     }
-    public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
     public var native_computerSignIn_notASignInCode: String { "컴퓨터의 로그인 코드가 아닙니다. 컴퓨터의 Happy에 표시된 QR 코드를 스캔하십시오." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "연결" }
@@ -3680,7 +3687,6 @@ extension KoreanText {
     public func native_invites_pendingCount(count: Int) -> String {
         "대기 중 \(TextNumber.format(count, "ko"))개"
     }
-    public var native_invites_revokeAction: String { "초대 철회" }
     public var native_invites_pending: String { "대기 중" }
     public var native_invites_past: String { "지난 초대" }
     public var native_invites_none: String { "아직 초대가 없습니다" }
@@ -3690,10 +3696,6 @@ extension KoreanText {
     public var native_invites_inviteLink: String { "초대 링크" }
     public var native_invites_resend: String { "이메일 다시 보내기" }
     public var native_invites_revoke: String { "초대 철회" }
-    public var native_invites_revokeTitle: String { "이 초대를 철회하시겠습니까?" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "\(email) 주소로 보낸 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
-    }
     public var native_invites_notSent: String { "전송되지 않음" }
     public var native_invites_notRevoked: String { "취소되지 않음" }
     public var native_invites_noEmail: String { "이 서버는 아직 이메일을 보낼 수 없습니다. 대신 초대 링크를 공유하십시오." }
@@ -5683,7 +5685,6 @@ extension KoreanText {
         "스페이스 · v\(TextNumber.format(number, "ko")) 열기"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "이 초대는 다른 이메일 주소로 전송되었습니다. 해당 이메일로 로그인하여 참여하십시오." }
-    public var native_invites_revokeLinkMessage: String { "초대 링크가 무효가 됩니다. 나중에 다시 초대할 수 있습니다." }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.korean(count, other: "\(TextNumber.format(count, "ko"))명")
     }

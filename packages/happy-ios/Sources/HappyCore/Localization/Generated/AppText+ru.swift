@@ -121,6 +121,12 @@ extension RussianText {
     public var claude_permissions_yesAllowAllEdits: String { "Да, разрешить все правки в этой сессии" }
     public var claude_permissions_yesAllowEverything: String { "Да, разрешить всё в этой сессии" }
     public var claude_permissions_yesForTool: String { "Да, больше не запрашивать разрешение для этого инструмента" }
+    public var cloudInvites_revoke: String { "Отозвать" }
+    public var cloudInvites_revokeLinkMessage: String { "Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку." }
+    public func cloudInvites_revokeMessage(email: String) -> String {
+        "Приглашение для \(email) перестанет действовать. Позже можно будет отправить новое приглашение."
+    }
+    public var cloudInvites_revokeTitle: String { "Отозвать это приглашение?" }
     public var cloudSettings_loadFailed: String { "Не удалось загрузить список" }
     public var cloudSettings_noSecrets: String { "Нет секретов для отображения" }
     public var cloudSettings_ownerAgent: String { "Агент" }
@@ -177,6 +183,10 @@ extension RussianText {
     public var components_emptyMainScreen_runIt: String { "Запустите его" }
     public var components_emptyMainScreen_scanQrCode: String { "Отсканируйте QR-код" }
     public var components_emptyMainScreen_terminalAlternative: String { "Предпочитаете терминал? Установите Happy CLI" }
+    public var computerStep_desktopButton: String { "Продолжить настройку на телефоне" }
+    public func computerStep_switch(cloud: String, desktopButton: String) -> String {
+        "Вверху переключитесь на \(cloud), затем нажмите радужную кнопку «\(desktopButton)»."
+    }
     public var connect_enterSecretKey: String { "Пожалуйста, введите секретный ключ" }
     public var connect_enterUrlManually: String { "Ввести URL вручную" }
     public var connect_invalidSecretKey: String { "Неверный секретный ключ. Проверьте и попробуйте снова." }
@@ -1894,7 +1904,6 @@ extension RussianText {
     public var native_agents_nothingFound: String { "Ничего не найдено" }
     public var native_agents_qrCode: String { "QR-код" }
     public var native_agents_qrText: String { "Отсканируйте код сопряжения Happy Agent или код Happy CLI из терминала либо с другого устройства." }
-    public var native_agents_scanQRCode: String { "Сканировать QR-код" }
     public var native_agents_enterLink: String { "Ввести ссылку вручную" }
     public var native_agents_model: String { "Модель" }
     public var native_agents_permission: String { "Разрешения" }
@@ -3064,11 +3073,9 @@ extension RussianText {
         "\(server) ИИ вы настроите на компьютере."
     }
     public var native_computerSignIn_text: String { "Скачайте Happy с happy.engineering на компьютер и откройте его." }
-    public var native_computerSignIn_text_2: String { "Вверху переключитесь на Happy Cloud, затем нажмите радужную кнопку «Continue mobile onboarding»." }
     public func native_computerSignIn_text_3(scan: String) -> String {
         "Нажмите радужную кнопку «\(scan)» ниже и отсканируйте код на экране компьютера."
     }
-    public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
     public var native_computerSignIn_notASignInCode: String { "Это не код входа вашего компьютера. Отсканируйте QR-код, который Happy показывает на компьютере." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Подключение" }
@@ -3680,7 +3687,6 @@ extension RussianText {
     public func native_invites_pendingCount(count: Int) -> String {
         "Ожидают: \(TextNumber.format(count, "ru"))"
     }
-    public var native_invites_revokeAction: String { "Отозвать" }
     public var native_invites_pending: String { "Ожидают" }
     public var native_invites_past: String { "Прошлые" }
     public var native_invites_none: String { "Приглашений пока нет" }
@@ -3690,10 +3696,6 @@ extension RussianText {
     public var native_invites_inviteLink: String { "Ссылка-приглашение" }
     public var native_invites_resend: String { "Отправить письмо снова" }
     public var native_invites_revoke: String { "Отозвать приглашение" }
-    public var native_invites_revokeTitle: String { "Отозвать это приглашение?" }
-    public func native_invites_revokeMessage(email: String) -> String {
-        "Приглашение для \(email) перестанет действовать. Позже можно пригласить снова."
-    }
     public var native_invites_notSent: String { "Не отправлено" }
     public var native_invites_notRevoked: String { "Не отозвано" }
     public var native_invites_noEmail: String { "Этот сервер пока не может отправлять почту. Поделитесь ссылкой-приглашением." }
@@ -5683,7 +5685,6 @@ extension RussianText {
         "Пространство · Открыть v\(TextNumber.format(number, "ru"))"
     }
     public var native_cloudConnect_inviteEmailMismatchUnknown: String { "Это приглашение отправлено на другой адрес почты. Войдите с этим адресом, чтобы присоединиться." }
-    public var native_invites_revokeLinkMessage: String { "Ссылка перестанет работать. Позже можно пригласить их снова." }
     public func native_teams_peopleCount(count: Int) -> String {
         Plural.russian(count, one: "\(TextNumber.format(count, "ru")) человек", few: "\(TextNumber.format(count, "ru")) человека", many: "\(TextNumber.format(count, "ru")) человек", other: "\(TextNumber.format(count, "ru")) человека")
     }

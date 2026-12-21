@@ -59,10 +59,6 @@
     <string name="cloud_invites_reading">Загружаем приглашения…</string>
     <string name="cloud_invites_link">Ссылка</string>
     <string name="cloud_invites_resend">Отправить снова</string>
-    <string name="cloud_invites_revoke">Отозвать</string>
-    <string name="cloud_invites_revoke_title">Отозвать приглашение?</string>
-    <string name="cloud_invites_revoke_message">%1$s перестанет работать. Пригласить можно снова позже.</string>
-    <string name="cloud_invites_the_link">Ссылка</string>
     <string name="cloud_invites_accepted">Принято</string>
     <string name="cloud_invites_expired">Истекло</string>
     <string name="cloud_invites_revoked">Отозвано</string>

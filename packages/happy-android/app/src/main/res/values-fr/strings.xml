@@ -1091,4 +1091,12 @@
     <string name="new_work_bot_note">Un bot est comme un collègue : une conversation durable avec son propre dossier. Dites-lui quoi faire dans votre premier message.</string>
     <string name="new_work_task_failed">Impossible de démarrer la tâche. %1$s Votre texte et vos pièces jointes sont toujours là.</string>
     <string name="new_work_bot_failed">Impossible de démarrer le bot. %1$s Votre texte et vos pièces jointes sont toujours là.</string>
+
+    <string name="computer_step_desktop_button">Continuer la prise en main sur mobile</string>
+    <string name="computer_step_switch">En haut, passez à %1$s, puis cliquez sur le bouton arc-en-ciel «\u00A0%2$s\u00A0».</string>
+
+    <string name="cloud_invites_revoke">Révoquer</string>
+    <string name="cloud_invites_revoke_title">Révoquer cette invitation\u00A0?</string>
+    <string name="cloud_invites_revoke_message">L’invitation destinée à %1$s ne sera plus valable. Vous pourrez en envoyer une autre plus tard.</string>
+    <string name="cloud_invites_revoke_link_message">Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard.</string>
 </resources>
