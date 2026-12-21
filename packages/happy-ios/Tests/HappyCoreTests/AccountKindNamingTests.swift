@@ -91,20 +91,26 @@ final class AccountKindNamingTests: XCTestCase {
             .appendingPathComponent("Sources")
         let storageNames: Set<String> = [#"legacy/\(accountID)"#]
         let walk = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        var checked = 0
+        // Keep a positive check of the parser even once the sources contain
+        // no more mentions of legacy.
+        XCTAssertEqual(Self.literals(in: #"let title = "LeGaCy" // "comment""#), ["LeGaCy"])
+        var scanned = 0
         // ThemeTokens.swift names tokens as the code spells them, for the
         // theme preview harness's map; nothing there is shown.
         for case let file as URL in walk where file.pathExtension == "swift" && !file.path.contains("/Localization/Generated/") && file.lastPathComponent != "ThemeTokens.swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
+            scanned += 1
+            // The scanner preserves escapes, so a matching literal also matches
+            // in the original source. Only then split lines and parse quotes.
+            guard source.range(of: "legacy", options: .caseInsensitive) != nil else { continue }
             for (offset, line) in source.components(separatedBy: "\n").enumerated() {
                 for literal in Self.literals(in: line) {
-                    checked += 1
                     guard literal.range(of: "legacy", options: .caseInsensitive) != nil, !storageNames.contains(literal) else { continue }
                     XCTFail("\(file.lastPathComponent):\(offset + 1) shows \(literal.debugDescription)")
                 }
             }
         }
-        XCTAssertGreaterThan(checked, 1000, "the walk found the sources")
+        XCTAssertGreaterThan(scanned, 1000, "the walk found the sources")
     }
 
     private static func count(_ needle: String, in text: String) -> Int {
