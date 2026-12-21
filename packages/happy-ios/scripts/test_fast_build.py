@@ -122,6 +122,8 @@ class CallsBuildTests(BuildFixture):
                 log = self.root / 'cargo-commands'
                 build, generate = log.read_text().splitlines()
                 log.unlink()
+                self.assertIn('--locked', build)
+                self.assertIn('--locked', generate)
                 self.assertEqual('--release' in build, profile == 'release')
                 self.assertIn('--target aarch64-apple-ios --target aarch64-apple-ios-sim', build)
                 self.assertNotIn('--release', generate)
@@ -130,6 +132,21 @@ class CallsBuildTests(BuildFixture):
                 self.assertFalse((self.root / 'dist/.build').exists())
                 swift = self.root / 'swift/Sources/HappyCallsCore/happy_calls_core.swift'
                 self.assertEqual(swift.read_text(), 'bindings\n')
+
+    def test_preserves_only_unchanged_bindings_and_clears_placement_marker(self):
+        swift = self.root / 'swift/Sources/HappyCallsCore/happy_calls_core.swift'
+        swift.parent.mkdir(parents=True)
+        marker = self.root / 'dist/.fast-build-key'
+        marker.parent.mkdir()
+        for text in ['bindings\n', 'stale\n']:
+            marker.write_text('previous')
+            swift.write_text(text)
+            os.utime(swift, (1000, 1000))
+            subprocess.run([self.script], env=dict(self.env, PROFILE='release'),
+                           check=True, stdout=subprocess.PIPE)
+            self.assertFalse(marker.exists())
+            self.assertEqual(swift.read_text(), 'bindings\n')
+            self.assertEqual(swift.stat().st_mtime == 1000, text == 'bindings\n')
 
 
 if __name__ == '__main__':

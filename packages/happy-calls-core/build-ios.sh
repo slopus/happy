@@ -30,14 +30,14 @@ mkdir -p "$scratch/headers/happy_calls_coreFFI"
 trap 'rm -rf "$scratch"' EXIT
 
 # Schedule both iOS slices in one Cargo build, sharing the host build steps.
-cargo build $flag --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim
+cargo build --locked $flag --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim
 
 # Read UniFFI metadata from the library we just built for the phone. No
 # separate macOS build of the media transport is needed for its interface.
 device_lib="$target_dir/aarch64-apple-ios/$profile/libhappy_calls_core.a"
 # UniFFI otherwise runs swift-format without --in-place and discards its output.
 # The generator runs only here. Keep release optimization for the iOS libraries.
-CARGO_PROFILE_DEV_DEBUG=0 cargo run --features bindgen --bin uniffi-bindgen -- \
+CARGO_PROFILE_DEV_DEBUG=0 cargo run --locked --features bindgen --bin uniffi-bindgen -- \
     generate --no-format --library "$device_lib" --language swift --out-dir "$scratch/swift"
 
 cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/happy_calls_coreFFI/"
@@ -50,6 +50,8 @@ module happy_calls_coreFFI {
 }
 EOF
 
+# A standalone build can replace a framework placed by fast-build.sh.
+rm -f dist/.fast-build-key
 rm -rf dist/HappyCallsCoreFFI.xcframework
 xcodebuild -create-xcframework \
     -library "$device_lib" -headers "$scratch/headers" \
@@ -57,5 +59,7 @@ xcodebuild -create-xcframework \
     -output dist/HappyCallsCoreFFI.xcframework >/dev/null
 
 mkdir -p swift/Sources/HappyCallsCore
-cp "$scratch/swift/happy_calls_core.swift" swift/Sources/HappyCallsCore/happy_calls_core.swift
+# Avoid recompiling the bindings when only the Rust implementation changed.
+bindings=swift/Sources/HappyCallsCore/happy_calls_core.swift
+cmp -s "$scratch/swift/happy_calls_core.swift" "$bindings" || cp "$scratch/swift/happy_calls_core.swift" "$bindings"
 echo "Built dist/HappyCallsCoreFFI.xcframework ($profile)"
