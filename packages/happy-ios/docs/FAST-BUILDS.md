@@ -105,6 +105,34 @@ the skipped Rust and package resolve. Debug compiles per file, so its pulls are
 and HappyCore into smaller modules or relaxing Release optimization for
 non-store builds; neither is done here.
 
+### Debug rebuilds in a stable environment
+
+SwiftPM includes the environment in its manifest cache key. Even with pinned
+packages, a different `TMPDIR` on every build added 22 manifest cache entries
+per run. `fast-build.sh debug` now creates a fresh private directory at
+`<checkout>/.context/fast-build-tmp` and removes it on exit. If that name is
+occupied, the build uses a unique directory and leaves the existing one alone.
+The script also puts the presence of the calls xcframework in the Debug
+environment because `Package.swift` checks for it when choosing dependencies.
+
+On happy-mac-2 with Xcode 27.2, these were wall times in seconds in one warm
+slot, after a warm-up, with each series run in a stable shell environment.
+The edit rows time reverting and reapplying just the affected Swift files
+from the indicated commits on top of `f603540`.
+
+| Debug build | Before | After |
+| --- | ---: | ---: |
+| No edit | 11.23, 11.25, 10.66 | 5.72, 5.21, 5.64 |
+| RoundButton (`4db4c5e`) | 24.01, 23.65 | 19.52, 18.62 |
+| HappyCore API and two UI callers (`b920815`) | 36.64, 35.94 | 31.61, 30.79 |
+
+The eight builds after warm-up, including a final no-edit check, added zero
+manifest entries. Xcode still runs on every invocation. The edited builds
+recompiled Swift and the changed symbols disappeared and returned in
+`Happy.debug.dylib`. Separate farm commands can still miss when the sandbox
+changes other environment values. The first unchanged build in a new command
+took 10.8–11.6 s. The script leaves those settings intact.
+
 ### The calls core's Rust profile
 
 The store profile (`lto = true`, `codegen-units = 1`, `opt-level = "s"`) is
