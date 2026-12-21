@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, SessionMailMetaSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, SessionAutoResumeStatusSchema, SessionMailMetaSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
 import type { DelegationGovernanceSnapshotV1, DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2, DelegationBatchesSnapshotV1 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -146,6 +146,7 @@ export const MachineMetadataSchema = z.object({
   delegationGovernance: z.literal(1).optional(),
   steward: z.literal(1).optional(),
   stewardBots: z.literal(1).optional(),
+  sessionAutoResume: z.literal(1).optional(),
   goalAssociations: z.literal(1).optional(),
   motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
@@ -265,6 +266,7 @@ export const DaemonStateSchema = z.object({
   codexAccountUsage: z.array(CodexAccountUsageSnapshotSchema).optional(),
   agentUsage: AgentUsageSnapshotSchema.optional(),
   tailscaleDirect: TailscaleDirectDaemonSnapshotSchema.optional(),
+  sessionAutoResume: z.record(z.string(), SessionAutoResumeStatusSchema).optional(),
 })
 
 export type DaemonState = z.infer<typeof DaemonStateSchema>

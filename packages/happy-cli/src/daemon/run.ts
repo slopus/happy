@@ -83,6 +83,12 @@ import { createDelegationBatchService, type DelegationBatchService } from './del
 import { createIdleSleepManager, parseIdleSleepTimeoutMs } from './sessionMailbox/idleSleep';
 import { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 import { createDaemonSessionMailboxRuntime, type SessionMailboxService } from './sessionMailbox/service';
+import { deliverGuardedMail } from './sessionMailbox/guardedDelivery';
+import {
+  createSessionAutoResumeCoordinator,
+  verifySessionAutoResumeControlProof,
+  type SessionAutoResumeCoordinator,
+} from './sessionAutoResume';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
 import { retiredAgentMessage } from '@/utils/retiredAgent';
@@ -330,7 +336,8 @@ export async function startDaemon(): Promise<void> {
     // Retain session data after process exits so resume can still find it.
     // Pre-populate from disk so sessions survive daemon restarts.
     const sessionIdToFinishedSession = new Map<string, TrackedSession>();
-    const resumeSessionInFlight = new Map<string, Promise<SpawnSessionResult>>();
+    type DaemonResumeResult = SpawnSessionResult & { superseded?: boolean };
+    const resumeSessionInFlight = new Map<string, Promise<DaemonResumeResult>>();
     const recoveredFailedTurns = new Map<string, { key: string; worker: TrackedSession }>();
     const failedTurnKey = (turn: { turnId?: string; updatedAt: number }) => `${turn.turnId ?? ''}:${turn.updatedAt}`;
     const persisted = readPersistedSessions();
@@ -1175,7 +1182,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+    const resumeSessionUnlocked = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<DaemonResumeResult> => {
       try {
         const tracked = findTrackedSessionById(happySessionId);
         if (!tracked) {
@@ -1207,7 +1214,7 @@ export async function startDaemon(): Promise<void> {
         const recovered = recoveredFailedTurns.get(happySessionId);
         if (options?.expectedFailedTurn && recovered?.key === failedTurnKey(options.expectedFailedTurn)
             && recovered.worker === tracked && pidToTrackedSession.get(tracked.pid) === tracked) {
-          return { type: 'success', sessionId: happySessionId };
+          return { type: 'success', sessionId: happySessionId, superseded: true };
         }
         if (!tracked.happySessionMetadataFromLocalWebhook) {
           return { type: 'error', errorMessage: `Session ${happySessionId} has no metadata. Cannot resume.` };
@@ -1231,7 +1238,7 @@ export async function startDaemon(): Promise<void> {
             && (serverSnapshot.metadata.hostPid !== options.expectedWorkerPid
               || serverSnapshot.agentState?.turnStatus?.status === 'running'
               || (serverSnapshot.active && serverSnapshot.metadata.capabilities?.codexCredentialRecovery === true))) {
-          return { type: 'success', sessionId: happySessionId };
+          return { type: 'success', sessionId: happySessionId, superseded: true };
         }
         if (options?.expectedFailedTurn || options?.expectedWorkerPid) {
           if (!serverSnapshot) throw new Error('Cannot verify the current worker before recovery.');
@@ -1243,7 +1250,7 @@ export async function startDaemon(): Promise<void> {
           if (currentTurn?.status === 'running' || (serverSnapshot.active && (currentTurn?.status !== 'failed'
               || currentTurn.turnId !== options.expectedFailedTurn.turnId
               || currentTurn.updatedAt !== options.expectedFailedTurn.updatedAt))) {
-            return { type: 'success', sessionId: happySessionId };
+            return { type: 'success', sessionId: happySessionId, superseded: true };
           }
         }
         if (serverSnapshot) {
@@ -1462,7 +1469,7 @@ export async function startDaemon(): Promise<void> {
           sourceThreadId: metadata.codexThreadId,
           sourceProfileId: metadata.codexAccountProfileId,
         });
-        return recoverySuperseded ? { type: 'success', sessionId: happySessionId } : resumed;
+        return recoverySuperseded ? { type: 'success', sessionId: happySessionId, superseded: true } : resumed;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : (error && typeof error === 'object' ? JSON.stringify(error) : String(error));
         logger.debug(`[DAEMON RUN] Failed to resume session: ${errorMessage}`, error instanceof Error ? error.stack : undefined);
@@ -1473,7 +1480,7 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSession = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+    const resumeSessionInternal = (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<DaemonResumeResult> => {
       const existing = resumeSessionInFlight.get(happySessionId);
       if (existing) return existing;
       const pending = resumeSessionUnlocked(happySessionId, options);
@@ -1491,14 +1498,30 @@ export async function startDaemon(): Promise<void> {
       return pending;
     };
 
+    const resumeSession = async (happySessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; scheduledPermissionMode?: string; preventLiveRestart?: boolean; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }): Promise<SpawnSessionResult> => {
+      const result = await resumeSessionInternal(happySessionId, options);
+      return result.type === 'success'
+        ? { type: 'success', sessionId: result.sessionId }
+        : result;
+    };
+
     // Stop a session by sessionId or PID fallback
     const stopSession = (sessionId: string): boolean => {
       logger.debug(`[DAEMON RUN] Attempting to stop session ${sessionId}`);
+
+      if (!sessionId.startsWith('PID-')) {
+        sessionAutoResumeRuntime?.markExplicitStop({ sessionId });
+      }
 
       // Try to find by sessionId first
       for (const [pid, session] of pidToTrackedSession.entries()) {
         if (session.happySessionId === sessionId ||
           (sessionId.startsWith('PID-') && pid === parseInt(sessionId.replace('PID-', '')))) {
+
+          sessionAutoResumeRuntime?.markExplicitStop({
+            sessionId: session.happySessionId ?? sessionId,
+            pid,
+          });
 
           if (session.startedBy === 'daemon' && session.childProcess) {
             try {
@@ -1535,6 +1558,7 @@ export async function startDaemon(): Promise<void> {
       defaultTimeoutMs: parseIdleSleepTimeoutMs(process.env.HAPPY_CHILD_IDLE_SLEEP_MS),
     });
     let sessionMailboxRuntime: SessionMailboxService | undefined;
+    let sessionAutoResumeRuntime: SessionAutoResumeCoordinator | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
     let stewardService: StewardService | undefined;
@@ -1569,6 +1593,8 @@ export async function startDaemon(): Promise<void> {
       }
       if (session?.happySessionId) {
         sessionMailboxRuntime?.sessionExited(session.happySessionId);
+        void sessionAutoResumeRuntime?.onWorkerExited({ sessionId: session.happySessionId, pid })
+          .catch(error => logger.debug('[AUTO RESUME] Failed handling worker exit:', error));
         void delegationRuntime?.workerExited(session.happySessionId)
           .then(() => delegationBatchRuntime?.onWorkerExited(session.happySessionId!))
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
@@ -1587,6 +1613,12 @@ export async function startDaemon(): Promise<void> {
       scheduledTasksMcp: async (authorization, body) => scheduledTasksMcpHandler
         ? scheduledTasksMcpHandler(authorization, body)
         : { status: 200, result: scheduledTaskToolError('Scheduled task runner is still starting') },
+      sessionAutoResume: {
+        authorize: authorization => verifySessionAutoResumeControlProof(credentials.token, authorization),
+        recordFailureHint: payload => { sessionAutoResumeRuntime?.recordFailureHint(payload); },
+        onTurnFailed: payload => sessionAutoResumeRuntime?.onTurnFailed(payload),
+        onTurnCompleted: payload => sessionAutoResumeRuntime?.onTurnCompleted(payload),
+      },
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context, { authority: 'agent-mcp' });
@@ -1734,6 +1766,138 @@ export async function startDaemon(): Promise<void> {
       listDelegationLinks: () => delegationRuntime?.listTaskLinks() ?? [],
       resolveBlindBatchMembership: childSessionId => delegationRuntime?.findBlindBatchMembership(childSessionId),
     });
+    sessionAutoResumeRuntime = createSessionAutoResumeCoordinator({
+      stateFilePath: join(configuration.happyHomeDir, 'session-auto-resume', daemonAccountScope, 'state.json'),
+      machineId,
+      findSession: findTrackedSessionById,
+      isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
+      isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
+      fetchSnapshot: (id, tracked) => tracked.encryption
+        ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
+        : Promise.resolve(null),
+      hasNewHumanMessageAfterSeq: async (id, tracked, afterSeq) => {
+        if (!tracked.encryption) return true;
+        let cursor = afterSeq;
+        for (let page = 0; page < 5; page += 1) {
+          const response = await axios.get<{
+            messages?: Array<{ seq?: number; content?: { t?: string; c?: string } }>;
+            hasMore?: boolean;
+          }>(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(id)}/messages`, {
+            params: { after_seq: cursor, limit: 50 },
+            headers: { Authorization: `Bearer ${credentials.token}` },
+            timeout: 10_000,
+          });
+          const rows = Array.isArray(response.data?.messages) ? response.data.messages : [];
+          for (const row of rows) {
+            if (typeof row.seq === 'number' && row.seq > cursor) cursor = row.seq;
+            if (row.content?.t !== 'encrypted' || typeof row.content.c !== 'string') return true;
+            const decrypted = decrypt(
+              tracked.encryption.encryptionKey,
+              tracked.encryption.encryptionVariant,
+              decodeBase64(row.content.c),
+            ) as { role?: unknown } | null;
+            if (!decrypted) return true;
+            if (decrypted.role === 'user') return true;
+          }
+          if (!response.data?.hasMore || rows.length === 0) return false;
+        }
+        return true;
+      },
+      resumeSession: async (sessionId, opts) => {
+        const trackedMeta = findTrackedSessionById(sessionId)?.happySessionMetadataFromLocalWebhook;
+        const isCodex = trackedMeta?.flavor === 'codex' || Boolean(trackedMeta?.codexThreadId);
+        const isMagpie = isCodex && !trackedMeta?.codexAccountProfileId && trackedMeta?.codexMagpieConnection === true;
+        let codexSessionGrant: string | undefined;
+        if (isCodex && !isMagpie) {
+          codexSessionGrant = await api.createCodexSessionGrant({ machineId, sourceSessionId: sessionId })
+            .then(result => result.grant)
+            .catch(() => undefined);
+        }
+        return resumeSessionInternal(sessionId, {
+          ...opts,
+          ...(codexSessionGrant ? { codexSessionGrant } : {}),
+        });
+      },
+      deliverContinueMessage: async ({ sessionId, localId, text, displayText }) => {
+        const liveEntry = Array.from(pidToTrackedSession.entries()).find(([, row]) => row.happySessionId === sessionId);
+        if (!liveEntry) {
+          throw new Error('Auto-resume target worker is not live');
+        }
+        const [pid, tracked] = liveEntry;
+        if (!tracked.encryption) {
+          throw new Error('Auto-resume target session encryption is unavailable');
+        }
+        const encryption = {
+          ...tracked.encryption,
+          encryptionKey: new Uint8Array(tracked.encryption.encryptionKey),
+        };
+        const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, {
+          role: 'user',
+          content: { type: 'text', text },
+          meta: {
+            sentFrom: 'paws-session-auto-resume',
+            displayText,
+          },
+        }));
+        await deliverGuardedMail(
+          {
+            machineId,
+            serverUrl: configuration.serverUrl,
+            token: credentials.token,
+            findSession: findTrackedSessionById,
+            fetchSnapshot: (id, row) => row.encryption
+              ? fetchServerSessionSnapshot(id, row.encryption.encryptionKey, row.encryption.encryptionVariant, true)
+              : Promise.resolve(null),
+          },
+          sessionId,
+          pid,
+          tracked,
+          { localId, content },
+          () => {
+            const current = pidToTrackedSession.get(pid);
+            if (
+              !current?.encryption
+              || current.happySessionId !== sessionId
+              || current.encryption.encryptionVariant !== encryption.encryptionVariant
+              || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
+            ) {
+              throw new Error('Auto-resume target worker changed during delivery');
+            }
+          },
+        );
+      },
+      onStatusMapChange: async statuses => {
+        await apiMachine.updateDaemonState((current: DaemonState | null) => ({
+          ...current,
+          status: current?.status ?? 'running',
+          sessionAutoResume: Object.keys(statuses).length > 0 ? statuses : undefined,
+        }), { timeoutMs: 8_000 }).catch(error => {
+          logger.debug('[AUTO RESUME] Failed syncing daemonState.sessionAutoResume:', error);
+        });
+      },
+      onAlertPush: ({ sessionId, metadata, state, attempt, maxAttempts, errorCode, reason }) => {
+        const sessionLabel = metadata.summary?.text?.trim()
+          || metadata.path?.split(/[\\/]/).filter(Boolean).at(-1)
+          || 'Session';
+        const title = state === 'exhausted'
+          ? `自动续跑已熔断 · ${sessionLabel}`
+          : `会话中断需人工处理 · ${sessionLabel}`;
+        const alternateEngine = metadata.flavor === 'codex' ? 'Claude' : 'Codex';
+        const body = state === 'exhausted'
+          ? `已自动续跑 ${attempt}/${maxAttempts} 次仍失败${reason ? `：${reason.slice(0, 120)}` : ''}。点开查看现场或切 ${alternateEngine} 继续。`
+          : `检测到不可自动重试的错误（${errorCode ?? 'error'}）${reason ? `：${reason.slice(0, 120)}` : ''}`;
+        try {
+          api.push().sendToAllDevices(title, body, {
+            sessionId,
+            type: 'auto-resume-alert',
+            url: `/session/${encodeURIComponent(sessionId)}`,
+          });
+        } catch (error) {
+          logger.debug('[AUTO RESUME] Failed sending alert push notification:', error);
+        }
+      },
+    });
+    await sessionAutoResumeRuntime.load();
     delegationRuntime = await createDaemonDelegationRuntime({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
       happyHomeDir: configuration.happyHomeDir,
@@ -2995,6 +3159,20 @@ export async function startDaemon(): Promise<void> {
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       steward: request => stewardService!.handle(request),
       stewardBots: globalStewardBotService,
+      sessionAutoResume: sessionAutoResumeRuntime ? {
+        readConfig: () => ({ success: true as const, config: sessionAutoResumeRuntime!.getConfig() }),
+        writeConfig: async raw => {
+          try {
+            const config = await sessionAutoResumeRuntime!.updateConfig(raw as any);
+            return { success: true as const, config };
+          } catch (error) {
+            return {
+              success: false as const,
+              error: error instanceof Error ? error.message : 'Invalid session auto-resume configuration',
+            };
+          }
+        },
+      } : undefined,
       delegationConnected: () => {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();
@@ -3186,6 +3364,7 @@ export async function startDaemon(): Promise<void> {
         delegationBatchRuntime?.dispose();
         await stewardService?.dispose();
         delegationRuntime?.dispose();
+        sessionAutoResumeRuntime?.dispose();
         sessionMailboxRuntime?.dispose();
         childIdleSleep.dispose();
         await tailscaleDirect.dispose();
@@ -3300,6 +3479,7 @@ export async function startDaemon(): Promise<void> {
       delegationBatchRuntime?.dispose();
       await stewardService?.dispose();
       delegationRuntime?.dispose();
+      sessionAutoResumeRuntime?.dispose();
       sessionMailboxRuntime?.dispose();
       childIdleSleep.dispose();
       await tailscaleDirect.dispose();

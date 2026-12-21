@@ -24,6 +24,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configuration } from '@/configuration';
 import { markClaudeModelConnection } from './modelCatalog';
+import { notifyDaemonSessionTurnCompleted, notifyDaemonSessionTurnFailed } from '@/daemon/controlClient';
+import { classifyAutoResumeError } from '@slopus/happy-wire';
 
 interface PermissionsField {
     date: number;
@@ -461,11 +463,28 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
                         await session.clearSessionId(localIds);
                         contextResetPending = false;
                     },
-                    onReady: (status = 'completed') => {
+                    onReady: (status = 'completed', errorReason?: string) => {
                         const completedMedia = mediaAwaitingCleanup;
                         mediaAwaitingCleanup = [];
                         void cleanupMediaAttachments(completedMedia);
                         session.client.closeClaudeSessionTurn(status);
+                        if (status === 'completed') {
+                            void notifyDaemonSessionTurnCompleted({
+                                sessionId: session.client.sessionId,
+                                workerPid: process.pid,
+                                updatedAt: Date.now(),
+                            });
+                        } else if (status === 'failed') {
+                            const classified = classifyAutoResumeError(errorReason || 'Claude turn ended with error');
+                            void notifyDaemonSessionTurnFailed({
+                                sessionId: session.client.sessionId,
+                                workerPid: process.pid,
+                                updatedAt: Date.now(),
+                                retryable: classified.retryable,
+                                errorCode: classified.errorCode,
+                                reason: classified.reason,
+                            });
+                        }
                         if (status === 'completed' && !pending && session.queue.size() === 0) {
                             session.api.push().sendSessionNotification({
                                 kind: 'done',
@@ -495,6 +514,15 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
                 if (contextResetPending) throw e;
                 if (!exitReason) {
                     session.client.closeClaudeSessionTurn('failed');
+                    const classified = classifyAutoResumeError(e instanceof Error ? e.message : String(e));
+                    void notifyDaemonSessionTurnFailed({
+                        sessionId: session.client.sessionId,
+                        workerPid: process.pid,
+                        updatedAt: Date.now(),
+                        retryable: classified.retryable,
+                        errorCode: classified.errorCode,
+                        reason: classified.reason,
+                    });
                     session.client.sendSessionEvent({ type: 'message', message: 'Process exited unexpectedly' });
                     continue;
                 }

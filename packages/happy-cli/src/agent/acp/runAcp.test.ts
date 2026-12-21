@@ -144,6 +144,15 @@ vi.mock('@/utils/setupOfflineReconnection', () => ({
 
 vi.mock('@/daemon/controlClient', () => ({
   notifyDaemonSessionStarted: mocks.mockNotifyDaemonSessionStarted,
+  notifyDaemonSessionTurnCompleted: vi.fn(async () => {}),
+  notifyDaemonSessionTurnFailed: vi.fn(async () => {}),
+}));
+
+vi.mock('@/daemon/globalPlaybook', () => ({
+  createGlobalPlaybookPromptLifecycle: () => ({
+    getUpdate: async () => undefined,
+    reset: () => {},
+  }),
 }));
 
 vi.mock('@/daemon/delegationLaunchContext', () => ({ delegationLaunchContext: () => mocks.backendState.delegatedLaunch }));

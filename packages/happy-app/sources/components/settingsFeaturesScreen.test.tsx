@@ -22,6 +22,7 @@ vi.mock('@/components/ItemGroup', () => ({ ItemGroup: 'ItemGroup' }));
 vi.mock('@/components/ItemList', () => ({ ItemList: 'ItemList' }));
 vi.mock('@/components/Switch', () => ({ Switch: 'Switch' }));
 vi.mock('@/sync/storage', () => ({
+    useAllMachines: () => [],
     useSettingMutable: () => [false, vi.fn()],
     useLocalSettingMutable: () => [false, vi.fn()],
 }));
@@ -62,6 +63,7 @@ describe('FeaturesSettingsScreen 可访问语义', () => {
 
         expect(renderer.root.findAllByType('Switch').map((node: any) => node.props.accessibilityLabel))
             .toEqual([
+                'settingsFeatures.sessionAutoResume',
                 'session.forkAction / session.duplicateAction',
                 'featuresInterface.fileDiffsSidebar',
                 'settingsFeatures.groupToolCalls',

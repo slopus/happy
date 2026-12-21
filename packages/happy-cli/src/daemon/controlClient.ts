@@ -22,6 +22,8 @@ import {
   SessionMailReportDoneRequestSchema,
   SessionMailSendRequestSchema,
   SessionMailSendResponseSchema,
+  SessionTurnCompletedNotificationSchema,
+  SessionTurnFailedNotificationSchema,
   type DelegationAction,
   type DelegationBatchRequest,
   type DelegationBatchResponse,
@@ -32,11 +34,14 @@ import {
   type SessionMailReportDoneRequest,
   type SessionMailSendRequest,
   type SessionMailSendResponse,
+  type SessionTurnCompletedNotification,
+  type SessionTurnFailedNotification,
 } from '@slopus/happy-wire';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { motionContextControlProof, motionContextToolError, type MotionProjectLocalRequest, type MotionProjectActivity } from '@/modules/motionWorkbench/contextTools';
 import { projectCanvasControlProof } from './projectCanvasLocal';
 import { sessionMailControlProof } from './sessionMailbox/auth';
+import { sessionAutoResumeControlProof } from './sessionAutoResume';
 import { canvasToolError, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { scheduledTaskControlProof } from './scheduledTasks/mcpControlHandler';
 import { scheduledTaskToolError, type ScheduledTaskMcpLocalRequest } from './scheduledTasks/mcpTools';
@@ -535,5 +540,37 @@ export async function notifyDaemonSessionMailActivity(raw: SessionMailActivityRe
     await daemonPost('/session-mail/activity', request, 3_000, authorization);
   } catch {
     // Best-effort local activity signal; never interrupt user input delivery.
+  }
+}
+
+export async function notifyDaemonSessionTurnFailed(raw: SessionTurnFailedNotification): Promise<void> {
+  try {
+    const request = SessionTurnFailedNotificationSchema.parse(raw);
+    const credentials = await readCredentials();
+    if (!credentials) return;
+    await daemonPost(
+      '/session-turn-failed',
+      request,
+      3_000,
+      `PawsAutoResume ${sessionAutoResumeControlProof(credentials.token)}`,
+    );
+  } catch {
+    // Best-effort local auto-resume notification; never interfere with worker teardown.
+  }
+}
+
+export async function notifyDaemonSessionTurnCompleted(raw: SessionTurnCompletedNotification): Promise<void> {
+  try {
+    const request = SessionTurnCompletedNotificationSchema.parse(raw);
+    const credentials = await readCredentials();
+    if (!credentials) return;
+    await daemonPost(
+      '/session-turn-completed',
+      request,
+      3_000,
+      `PawsAutoResume ${sessionAutoResumeControlProof(credentials.token)}`,
+    );
+  } catch {
+    // Best-effort local completion signal; never block turn completion.
   }
 }

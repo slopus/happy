@@ -21,7 +21,12 @@ import { Credentials, readSettings } from '@/persistence';
 import { initialMachineMetadata } from '@/daemon/machineMetadata';
 import { createSessionMetadata } from '@/utils/createSessionMetadata';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
-import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
+import {
+  notifyDaemonSessionStarted,
+  notifyDaemonSessionTurnCompleted,
+  notifyDaemonSessionTurnFailed,
+} from '@/daemon/controlClient';
+import { classifyAutoResumeError } from '@slopus/happy-wire';
 import { encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
@@ -30,6 +35,7 @@ import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { createGlobalPlaybookPromptLifecycle } from '@/daemon/globalPlaybook';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
 import { createAcpSteerHandler, type AcpSteerRequest, type AcpSteerResponse } from './acpSteerRpc';
@@ -1077,6 +1083,12 @@ export async function runAcp(opts: {
     sessionId: session.sessionId,
     getMetadata: () => session.getMetadata(),
   });
+  const globalPlaybookPrompt = createGlobalPlaybookPromptLifecycle({
+    delegatedChild: isDelegatedAcpChild,
+    readOnlyBlind: readOnlyLocked,
+    application: Boolean(metadata.application),
+    getMetadata: () => session.getMetadata(),
+  });
   let activeRoot: AcpRootTurn | null = null;
   permissionHandler = new GenericAcpPermissionHandler(session, opts.agentName,
     id => sessionManager.getSessionCallId(id), () => activeRoot?.watchdog?.pause());
@@ -2022,6 +2034,18 @@ export async function runAcp(opts: {
       if (batch.mode.attachmentError) {
         sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: batch.mode.attachmentError }));
         sendEnvelopes(sessionManager.endTurn('failed'));
+        if (!isDelegatedAcpChild) {
+          const classified = classifyAutoResumeError(`AcpImagePromptError: ${batch.mode.attachmentError}`);
+          void notifyDaemonSessionTurnFailed({
+            sessionId: session.sessionId,
+            workerPid: process.pid,
+            ...(root.turnId ? { turnId: root.turnId } : {}),
+            updatedAt: Date.now(),
+            retryable: classified.retryable,
+            errorCode: classified.errorCode,
+            reason: classified.reason,
+          });
+        }
         session.sendSessionEvent({ type: 'ready' });
         activeRoot = null;
         continue;
@@ -2055,8 +2079,9 @@ export async function runAcp(opts: {
           if (opts.agentName === 'antigravity' || independent) await switchEffortIfRequested(batch.mode.effort);
         }));
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
-        // Load Steward Bot context BEFORE marking promptStarted so an abort during disk read cleanly cancels the turn.
+        // Load Steward Bot context & global PLAYBOOK.md BEFORE marking promptStarted so an abort during disk read cleanly cancels the turn.
         const stewardBotUpdate = !root.cancelled ? await watchdog.wait(stewardBotPrompt.getUpdate()) : undefined;
+        const globalPlaybookUpdate = !root.cancelled ? await watchdog.wait(globalPlaybookPrompt.getUpdate()) : undefined;
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
         if (!root.cancelled) {
           root.promptStarted = true;
@@ -2069,6 +2094,9 @@ export async function runAcp(opts: {
           if (systemInstructions) {
             promptParts.push(`<happy-system-instructions>\n${systemInstructions}\n</happy-system-instructions>`);
           }
+          if (globalPlaybookUpdate) {
+            promptParts.push(globalPlaybookUpdate.prompt);
+          }
           if (stewardBotUpdate) {
             promptParts.push(stewardBotUpdate.prompt);
           }
@@ -2080,10 +2108,33 @@ export async function runAcp(opts: {
           await watchdog.wait(backend.sendPrompt(acpSessionId, prompt, images));
           if (systemInstructions) appendSystemPromptInjected = true;
           delegationPrompt.markPromptSent();
+          if (globalPlaybookUpdate && !root.cancelled) globalPlaybookPrompt.markSent(globalPlaybookUpdate.hash);
           if (stewardBotUpdate && !root.cancelled) stewardBotPrompt.markSent(stewardBotUpdate.hash);
         }
         if (root.cancellation) await watchdog.wait(root.cancellation.catch(() => {}));
-        sendEnvelopes(sessionManager.endTurn(root.cancelled ? (root.stalled ? 'failed' : 'cancelled') : 'completed'));
+        const turnOutcome = root.cancelled ? (root.stalled ? 'failed' : 'cancelled') : 'completed';
+        sendEnvelopes(sessionManager.endTurn(turnOutcome));
+        if (!isDelegatedAcpChild) {
+          if (turnOutcome === 'completed') {
+            void notifyDaemonSessionTurnCompleted({
+              sessionId: session.sessionId,
+              workerPid: process.pid,
+              ...(root.turnId ? { turnId: root.turnId } : {}),
+              updatedAt: Date.now(),
+            });
+          } else if (turnOutcome === 'failed') {
+            const classified = classifyAutoResumeError('ACP worker stalled: 没有新进展');
+            void notifyDaemonSessionTurnFailed({
+              sessionId: session.sessionId,
+              workerPid: process.pid,
+              ...(root.turnId ? { turnId: root.turnId } : {}),
+              updatedAt: Date.now(),
+              retryable: classified.retryable,
+              errorCode: classified.errorCode,
+              reason: classified.reason,
+            });
+          }
+        }
         session.sendSessionEvent({ type: 'ready' });
         if (!root.cancelled && !isDelegatedAcpChild && root.promptStarted && pendingInputCount === 0 && messageQueue.queue.length === 0) {
           try {
@@ -2104,9 +2155,24 @@ export async function runAcp(opts: {
           logAcp('muted', `Outgoing prompt completion from ${opts.agentName}`);
         }
       } catch (error) {
+        const rawErrMsg = error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error);
         if (!shouldExit && !watchdog.failed && (error instanceof AcpImagePromptError || !root.promptStarted)) {
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: error instanceof Error ? error.message : String(error) }));
           sendEnvelopes(sessionManager.endTurn('failed'));
+          if (!isDelegatedAcpChild) {
+            const classified = classifyAutoResumeError(rawErrMsg);
+            void notifyDaemonSessionTurnFailed({
+              sessionId: session.sessionId,
+              workerPid: process.pid,
+              ...(root.turnId ? { turnId: root.turnId } : {}),
+              updatedAt: Date.now(),
+              retryable: classified.retryable,
+              errorCode: classified.errorCode,
+              reason: classified.reason,
+            });
+          }
           session.sendSessionEvent({ type: 'ready' });
           continue;
         }
@@ -2117,6 +2183,18 @@ export async function runAcp(opts: {
           sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: `${agentDisplayName} could not process this image message. Please retry.` }));
         }
         sendEnvelopes(sessionManager.endTurn('failed'));
+        if (!isDelegatedAcpChild) {
+          const classified = classifyAutoResumeError(watchdog.failed ? 'ACP worker unresponsive' : rawErrMsg);
+          await notifyDaemonSessionTurnFailed({
+            sessionId: session.sessionId,
+            workerPid: process.pid,
+            ...(root.turnId ? { turnId: root.turnId } : {}),
+            updatedAt: Date.now(),
+            retryable: classified.retryable,
+            errorCode: classified.errorCode,
+            reason: classified.reason,
+          });
+        }
         logAcp('error', `Prompt error from ${opts.agentName}: ${error instanceof Error ? error.message : String(error)}`);
         throw error;
       } finally {

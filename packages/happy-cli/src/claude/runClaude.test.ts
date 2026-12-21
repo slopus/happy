@@ -51,6 +51,8 @@ vi.mock('@/claude/loop', () => ({
 
 vi.mock('@/daemon/controlClient', () => ({
     notifyDaemonSessionStarted: mockNotifyDaemonSessionStarted,
+    notifyDaemonSessionTurnCompleted: vi.fn(async () => {}),
+    notifyDaemonSessionTurnFailed: vi.fn(async () => {}),
 }));
 
 vi.mock('@/daemon/machineMetadata', () => ({

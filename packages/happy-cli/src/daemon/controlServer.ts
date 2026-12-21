@@ -17,8 +17,12 @@ import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/r
 import { independentTaskSchema, independentContextSchema, delegationContextSchema, type IndependentContext, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
 import {
   DelegationRequestSchema,
+  SessionTurnCompletedNotificationSchema,
+  SessionTurnFailedNotificationSchema,
   type DelegationRequest,
   type DelegationResponse,
+  type SessionTurnCompletedNotification,
+  type SessionTurnFailedNotification,
 } from '@slopus/happy-wire';
 import type { createMotionContextControlHandler, createMotionActivityControlHandler } from '@/modules/motionWorkbench/contextTools';
 import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
@@ -39,6 +43,7 @@ export function startDaemonControlServer({
   motionProjectContext,
   motionProjectActivity,
   scheduledTasksMcp,
+  sessionAutoResume,
   stopSession,
   spawnSession,
   requestShutdown,
@@ -53,6 +58,12 @@ export function startDaemonControlServer({
   motionProjectContext?: ReturnType<typeof createMotionContextControlHandler>;
   motionProjectActivity?: ReturnType<typeof createMotionActivityControlHandler>;
   scheduledTasksMcp?: ReturnType<typeof createScheduledTaskMcpControlHandler>;
+  sessionAutoResume?: {
+    authorize: (authorization: string | undefined) => boolean;
+    recordFailureHint?: (payload: SessionTurnFailedNotification) => void;
+    onTurnFailed: (payload: SessionTurnFailedNotification) => Promise<void> | void;
+    onTurnCompleted: (payload: SessionTurnCompletedNotification) => Promise<void> | void;
+  };
   stopSession: (sessionId: string) => boolean;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
@@ -93,6 +104,37 @@ export function startDaemonControlServer({
       const { status, result } = await scheduledTasksMcp(request.headers.authorization, request.body);
       return reply.code(status).send(result);
     });
+
+    if (sessionAutoResume) {
+      app.post('/session-turn-failed', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+        if (!sessionAutoResume.authorize(request.headers.authorization)) {
+          return reply.code(403).send({ error: 'Unauthorized auto-resume notification' });
+        }
+        const parsed = SessionTurnFailedNotificationSchema.safeParse(request.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: 'Invalid turn-failed notification payload' });
+        }
+        sessionAutoResume.recordFailureHint?.(parsed.data);
+        void Promise.resolve(sessionAutoResume.onTurnFailed(parsed.data)).catch(error => {
+          logger.debug('[CONTROL SERVER] Failed handling /session-turn-failed:', error);
+        });
+        return reply.code(200).send({ status: 'ok' });
+      });
+
+      app.post('/session-turn-completed', { bodyLimit: 8 * 1024 }, async (request, reply) => {
+        if (!sessionAutoResume.authorize(request.headers.authorization)) {
+          return reply.code(403).send({ error: 'Unauthorized auto-resume notification' });
+        }
+        const parsed = SessionTurnCompletedNotificationSchema.safeParse(request.body);
+        if (!parsed.success) {
+          return reply.code(400).send({ error: 'Invalid turn-completed notification payload' });
+        }
+        void Promise.resolve(sessionAutoResume.onTurnCompleted(parsed.data)).catch(error => {
+          logger.debug('[CONTROL SERVER] Failed handling /session-turn-completed:', error);
+        });
+        return reply.code(200).send({ status: 'ok' });
+      });
+    }
 
     // Session reports itself after creation
     typed.post('/session-started', {

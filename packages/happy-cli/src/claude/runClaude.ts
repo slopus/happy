@@ -43,6 +43,7 @@ import { RawJSONLinesSchema, type RawJSONLines } from './types';
 import { registerSessionTitleWorker } from '@/title/sessionTitleWorker';
 import type { WorkerSessionStartupLifecycle } from '@/api/sessionStartupTrace';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, loadStewardBotTurnContext, pinStewardScope } from '@/daemon/stewardBotContext';
+import { readGlobalPlaybook } from '@/daemon/globalPlaybook';
 import { hasRecordedStewardBotSessions, isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /** JavaScript runtime to use for spawning Claude Code */
@@ -920,14 +921,37 @@ export async function runClaude(
             // Check for special commands before processing
             const specialCommand = parseSpecialCommand(applicationPolicy || message.meta?.sessionMail ? '' : message.content.text);
 
+            const liveMetaForPlaybook = session.getMetadata();
+            let playbookCustomSystemPrompt = messageCustomSystemPrompt;
+            let playbookAppendSystemPrompt = messageAppendSystemPrompt;
+            if (
+                !applicationPolicy
+                && !isLinkedClaudeChild
+                && !liveMetaForPlaybook?.delegatedTask
+                && !liveMetaForPlaybook?.linkedChildSession
+                && !liveMetaForPlaybook?.application
+                && !liveMetaForPlaybook?.sandbox?.enabled
+            ) {
+                const playbook = await readGlobalPlaybook();
+                if (playbook?.prompt) {
+                    if (playbookCustomSystemPrompt) {
+                        playbookCustomSystemPrompt = `${playbookCustomSystemPrompt}\n\n${playbook.prompt}`;
+                    } else {
+                        playbookAppendSystemPrompt = playbookAppendSystemPrompt
+                            ? `${playbookAppendSystemPrompt}\n\n${playbook.prompt}`
+                            : playbook.prompt;
+                    }
+                }
+            }
+
             if (specialCommand.type === 'compact') {
                 logger.debug('[start] Detected /compact command');
                 const enhancedMode: EnhancedMode = {
                     permissionMode: messagePermissionMode || 'default',
                     model: messageModel,
                     fallbackModel: messageFallbackModel,
-                    customSystemPrompt: messageCustomSystemPrompt,
-                    appendSystemPrompt: messageAppendSystemPrompt,
+                    customSystemPrompt: playbookCustomSystemPrompt,
+                    appendSystemPrompt: playbookAppendSystemPrompt,
                     allowedTools: messageAllowedTools,
                     disallowedTools: messageDisallowedTools,
                     effort: messageEffort,
@@ -996,9 +1020,9 @@ export async function runClaude(
                 }
             }
 
-            let effectiveCustomSystemPrompt = messageCustomSystemPrompt;
-            let effectiveAppendSystemPrompt = messageAppendSystemPrompt;
-            const liveMeta = session.getMetadata();
+            let effectiveCustomSystemPrompt = playbookCustomSystemPrompt;
+            let effectiveAppendSystemPrompt = playbookAppendSystemPrompt;
+            const liveMeta = liveMetaForPlaybook;
             // Trust ONLY the daemon-supplied launch scope (never remote metadata.goalBoard).
             const activeStewardScope = !applicationPolicy && !isLinkedClaudeChild && !liveMeta?.delegatedTask && !liveMeta?.parentSessionId
                 ? stewardBotLaunchScope

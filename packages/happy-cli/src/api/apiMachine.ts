@@ -166,6 +166,10 @@ type MachineRpcHandlers = {
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
     steward?: (request: StewardRpcRequest) => Promise<StewardRpcResponse>;
     stewardBots?: import('@/daemon/steward/globalBotService').GlobalStewardBotService;
+    sessionAutoResume?: {
+        readConfig: () => Promise<import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse> | import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse;
+        writeConfig: (input: unknown) => Promise<import('@slopus/happy-wire').SessionAutoResumeConfigWriteResponse>;
+    };
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
@@ -202,6 +206,7 @@ export class ApiMachineClient {
     private delegationRolesAvailable = false;
     private stewardAvailable = false;
     private stewardBotsAvailable = false;
+    private sessionAutoResumeAvailable = false;
     private delegationConnected?: () => void;
     private conversationInputConnected?: () => void;
     private conversationInputAvailable = false;
@@ -328,6 +333,7 @@ export class ApiMachineClient {
         delegationRoles,
         steward,
         stewardBots,
+        sessionAutoResume,
         delegationConnected,
         queueConversationInput,
         conversationInputConnected,
@@ -378,6 +384,7 @@ export class ApiMachineClient {
         this.delegationRolesAvailable = !!delegationRoles;
         this.stewardAvailable = !!steward;
         this.stewardBotsAvailable = !!stewardBots;
+        this.sessionAutoResumeAvailable = !!sessionAutoResume;
         this.delegationConnected = delegationConnected;
         this.conversationInputAvailable = !!queueConversationInput;
         this.conversationInputConnected = conversationInputConnected;
@@ -419,6 +426,13 @@ export class ApiMachineClient {
             this.rpcHandlerManager.registerHandler('stewardBotLaunch', (input: unknown) => stewardBots.launch(input));
             this.rpcHandlerManager.registerHandler('stewardBotThreadContextRead', (input: unknown) => stewardBots.threadContextRead(input));
             this.rpcHandlerManager.registerHandler('stewardBotThreadContextWrite', (input: unknown) => stewardBots.threadContextWrite(input));
+        }
+        for (const method of ['sessionAutoResumeConfigRead', 'sessionAutoResumeConfigWrite']) {
+            if (this.rpcHandlerManager.hasHandler(method)) this.rpcHandlerManager.unregisterHandler(method);
+        }
+        if (sessionAutoResume) {
+            this.rpcHandlerManager.registerHandler('sessionAutoResumeConfigRead', () => sessionAutoResume.readConfig());
+            this.rpcHandlerManager.registerHandler('sessionAutoResumeConfigWrite', (input: unknown) => sessionAutoResume.writeConfig(input));
         }
         if (this.socket?.connected) {
             this.advertiseDelegation();
@@ -1177,12 +1191,14 @@ export class ApiMachineClient {
             || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
             || (this.stewardAvailable !== (this.machine.metadata?.steward === 1))
             || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
+            || (this.sessionAutoResumeAvailable !== (this.machine.metadata?.sessionAutoResume === 1))
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
                 ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
                 ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
                 steward: this.stewardAvailable ? 1 as const : undefined,
                 stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
+                sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
                 conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));

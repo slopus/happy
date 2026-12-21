@@ -97,6 +97,9 @@ import { prepareCodexConversationConfiguration } from './codexConversationPrepar
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { createGlobalPlaybookPromptLifecycle } from '@/daemon/globalPlaybook';
+import { notifyDaemonSessionTurnCompleted, notifyDaemonSessionTurnFailed } from '@/daemon/controlClient';
+import { classifyAutoResumeError } from '@slopus/happy-wire';
 import { isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
 /**
@@ -1416,6 +1419,9 @@ export async function runCodex(opts: {
         }
     });
 
+    // Hoisted before handleCodexEvent so event callbacks never hit a TDZ ReferenceError.
+    const isDelegatedCodexChild = Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask || process.env.HAPPY_LINKED_CHILD_SESSION === '1');
+
     // A resumed app-server can emit continuation/completion notifications while
     // thread/read is still hydrating currentTurnId. Buffer that narrow window;
     // otherwise those events would be mapped without a Turn and lose stable IDs.
@@ -1485,7 +1491,8 @@ export async function runCodex(opts: {
             }
         }
         if (msg.type === 'task_complete' || msg.type === 'turn_aborted') {
-            lastCodexTurnFailed = describeCodexFailure(msg) !== null;
+            const failureDesc = describeCodexFailure(msg);
+            lastCodexTurnFailed = failureDesc !== null;
             if (thinking) {
                 logger.debug('thinking completed');
                 thinking = false;
@@ -1542,11 +1549,44 @@ export async function runCodex(opts: {
             codexStartedSubagents = mapped.startedSubagents;
             codexActiveSubagents = mapped.activeSubagents;
             codexProviderSubagentToSessionSubagent = mapped.providerSubagentToSessionSubagent;
+            let emittedTurnEnd: { turn?: string; time: number; status?: string } | undefined;
             for (const envelope of mapped.envelopes) {
                 session.sendSessionProtocolMessage(envelope);
                 if (!envelope.subagent && envelope.ev.t === 'turn-start') {
                     acceptedLocalIds = undefined;
                     void queuedMessageStatus.release();
+                } else if (!envelope.subagent && envelope.ev.t === 'turn-end') {
+                    emittedTurnEnd = {
+                        turn: envelope.turn,
+                        time: envelope.time,
+                        status: envelope.ev.status,
+                    };
+                }
+            }
+            if (!isDelegatedCodexChild && (msg.type === 'task_complete' || msg.type === 'turn_aborted')) {
+                const failureDesc = describeCodexFailure(msg);
+                const turnId = emittedTurnEnd?.turn ?? (typeof (msg as any).turn_id === 'string' ? (msg as any).turn_id : undefined);
+                const turnTime = emittedTurnEnd?.time ?? Date.now();
+                if (failureDesc !== null) {
+                    if (!(activeCredentialTurn?.needsCredential && credentialRecovery)) {
+                        const classified = classifyAutoResumeError(failureDesc);
+                        void notifyDaemonSessionTurnFailed({
+                            sessionId: session.sessionId,
+                            workerPid: process.pid,
+                            ...(turnId ? { turnId } : {}),
+                            updatedAt: turnTime,
+                            retryable: classified.retryable,
+                            errorCode: classified.errorCode,
+                            reason: classified.reason,
+                        });
+                    }
+                } else if (msg.type === 'task_complete') {
+                    void notifyDaemonSessionTurnCompleted({
+                        sessionId: session.sessionId,
+                        workerPid: process.pid,
+                        ...(turnId ? { turnId } : {}),
+                        updatedAt: turnTime,
+                    });
                 }
             }
         }
@@ -1689,7 +1729,6 @@ export async function runCodex(opts: {
     let appendSystemPromptInjected = false;
     let browserStepPromptInjected = false;
     const skillPathResolutionInstruction = createCodexSkillPathResolutionPromptLifecycle();
-    const isDelegatedCodexChild = Boolean(delegatedLaunch || session.getMetadata()?.delegatedTask || process.env.HAPPY_LINKED_CHILD_SESSION === '1');
     const delegationInstruction = createDelegationPromptLifecycle({
         delegatedChild: isDelegatedCodexChild,
     });
@@ -1703,6 +1742,12 @@ export async function runCodex(opts: {
         delegatedChild: isDelegatedCodexChild,
         launchScopePath: stewardBotLaunchScope,
         sessionId: session.sessionId,
+        getMetadata: () => session.getMetadata(),
+    });
+    const globalPlaybookPrompt = createGlobalPlaybookPromptLifecycle({
+        delegatedChild: isDelegatedCodexChild,
+        readOnlyBlind: Boolean(delegatedLaunch?.readOnly),
+        application: Boolean(applicationPolicy),
         getMetadata: () => session.getMetadata(),
     });
 
@@ -2070,6 +2115,7 @@ export async function runCodex(opts: {
             browserStepPromptInjected = false;
             skillPathResolutionInstruction.onThreadReset();
             stewardBotPrompt.reset();
+            globalPlaybookPrompt.reset();
             if (opts?.resetFirst) {
                 first = true;
             }
@@ -2147,6 +2193,28 @@ export async function runCodex(opts: {
             session.sendSessionEvent({ type: 'message', message: statusMessage });
         };
 
+        const closeFailedCodexTurnIfOpen = (error: unknown) => {
+            const errText = error instanceof Error ? error.message : 'Process exited unexpectedly';
+            if (currentTurnId && !lastCodexTurnAborted) {
+                const failedTurnId = currentTurnId;
+                currentTurnId = null;
+                const turnEnd = createEnvelope('agent', { t: 'turn-end', status: 'failed' }, { turn: failedTurnId });
+                session.sendSessionProtocolMessage(turnEnd);
+                if (!isDelegatedCodexChild && !(activeCredentialTurn?.needsCredential && credentialRecovery)) {
+                    const classified = classifyAutoResumeError(errText);
+                    void notifyDaemonSessionTurnFailed({
+                        sessionId: session.sessionId,
+                        workerPid: process.pid,
+                        turnId: failedTurnId,
+                        updatedAt: turnEnd.time,
+                        retryable: classified.retryable,
+                        errorCode: classified.errorCode,
+                        reason: classified.reason,
+                    });
+                }
+            }
+        };
+
         const finalizeCodexTurn = () => {
             permissionHandler.reset();
             reasoningProcessor.abort();
@@ -2181,6 +2249,7 @@ export async function runCodex(opts: {
                 // (e.g. a read-only scheduled run inside a yolo interactive conversation).
                 permissionHandler?.setPermissionMode(opts.mode.permissionMode);
                 const stewardBotUpdate = applicationPolicy ? undefined : await stewardBotPrompt.getUpdate();
+                const globalPlaybookUpdate = applicationPolicy ? undefined : await globalPlaybookPrompt.getUpdate();
                 if (shouldExit || turnAbortGeneration !== initialAbortGeneration) {
                     lastCodexTurnAborted = true;
                     if (!submitted) session.discardUserInputs(acceptedLocalIds ?? []);
@@ -2222,7 +2291,7 @@ export async function runCodex(opts: {
                 // Inject Steward Bot context inside the hidden per-turn system-prompt envelope so both Turn 1
                 // (even on pre-started/resumed threads) and Turn 2+ hot updates to SOUL.md/MEMORY.md take effect reliably.
                 // Native fork and raw `--resume` bypasses are blocked authoritatively via stewardBotRegistry.
-                const hiddenBlocks = [parentDelegationPrompt, stewardBotUpdate?.prompt].filter(Boolean);
+                const hiddenBlocks = [parentDelegationPrompt, globalPlaybookUpdate?.prompt, stewardBotUpdate?.prompt].filter(Boolean);
                 const turnPrompt = hiddenBlocks.length > 0
                     ? `${basePrompt}\n\n<!-- happy:system-prompt:start -->\n${hiddenBlocks.join('\n\n')}\n<!-- happy:system-prompt:end -->`
                     : basePrompt;
@@ -2281,6 +2350,7 @@ export async function runCodex(opts: {
                     skillPathResolutionInstruction.markPromptSent();
                 }
                 if (parentDelegationPrompt) delegationInstruction.markPromptSent();
+                if (globalPlaybookUpdate) globalPlaybookPrompt.markSent(globalPlaybookUpdate.hash);
                 if (stewardBotUpdate) stewardBotPrompt.markSent(stewardBotUpdate.hash);
                 first = false;
                 browserStepPromptInjected = true;
@@ -2478,8 +2548,11 @@ export async function runCodex(opts: {
                         await runServerStartedTurn('Compacting Codex context...', () => client.startCompactAndWait({
                             threadId: existing.threadId,
                         }));
-                        if (isAuthorizedCodexSteward && !lastCodexTurnFailed && !lastCodexTurnAborted) {
-                            stewardBotPrompt.reset();
+                        if (!lastCodexTurnFailed && !lastCodexTurnAborted) {
+                            globalPlaybookPrompt.reset();
+                            if (isAuthorizedCodexSteward) {
+                                stewardBotPrompt.reset();
+                            }
                         }
                     } catch (error) {
                         logger.debug('[Codex] Failed to handle /compact command', error);
@@ -2536,6 +2609,7 @@ export async function runCodex(opts: {
                     } catch (error) {
                         lastCodexTurnFailed = true;
                         logger.warn('Error in codex session:', error);
+                        closeFailedCodexTurnIfOpen(error);
                         sendStatusMessage(error instanceof Error ? error.message : 'Process exited unexpectedly');
                     } finally {
                         finalizeCodexTurn();
@@ -2556,6 +2630,7 @@ export async function runCodex(opts: {
                     // Only actual errors reach here (process crash, connection failure, etc.)
                     lastCodexTurnFailed = true;
                     logger.warn('Error in codex session:', error);
+                    closeFailedCodexTurnIfOpen(error);
                     sendStatusMessage(error instanceof Error ? error.message : 'Process exited unexpectedly');
                 } finally {
                     // Reset permission handler, reasoning processor, and diff processor

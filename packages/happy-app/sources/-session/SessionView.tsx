@@ -117,6 +117,8 @@ import { Modal } from '@/modal';
 import { storage, useIsDataReady, useLocalSetting, useLocalSettingMutable, useMachine, useSessionMessages, useSessionUsage, useSetting, useSettingUpdater, useSocketStatus } from '@/sync/storage';
 import { useSession } from '@/sync/storage';
 import { Session } from '@/sync/storageTypes';
+import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
+import type { SessionAutoResumeStatus } from '@slopus/happy-wire';
 import {
     createSidebarOrganizationId,
     organizeSessionWithCreatedTags,
@@ -3606,7 +3608,18 @@ function SessionViewLoaded({
     const alwaysShowContextSize = useSetting('alwaysShowContextSize');
     const agentDefaultOverrides = useSetting('agentDefaultOverrides');
     const experiments = useSetting('experiments');
-    const { canResume, resumeSession, resumeSessionSubtitle, resumingSession, canContinue, continueSession, continuingSession } = useSessionQuickActions(session);
+    const {
+        canResume,
+        resumeSession,
+        resumeSessionSubtitle,
+        resumingSession,
+        canContinue,
+        continueSession,
+        continuingSession,
+        crossAgentTarget,
+        continueWithAgent,
+        continuingWithAgent,
+    } = useSessionQuickActions(session);
     const isDisconnected = !sessionStatus.isConnected;
     const associations = useSessionAssociationControls({
         machineId, path: session.metadata?.path, sessionId,
@@ -3853,6 +3866,10 @@ function SessionViewLoaded({
     const [renderedContinuedFailedTurnKey, setRenderedContinuedFailedTurnKey] = React.useState<string | null>(null);
     const failedTurn = session.agentState?.turnStatus;
     const failedTurnKey = `${failedTurn?.turnId ?? 'unknown'}:${failedTurn?.updatedAt ?? 0}`;
+    const autoResumeStatus = React.useMemo(
+        () => readSessionAutoResumeStatus(composerMachine, sessionId, failedTurn),
+        [composerMachine, sessionId, failedTurn],
+    );
     const failedTurnHasFollowUp = failedTurn?.status === 'failed' && (
         messages.some(message => message.kind === 'user-text' && message.createdAt > failedTurn.updatedAt)
         || sync.hasPendingOutboxMessagesForSession(sessionId)
@@ -4460,6 +4477,17 @@ function SessionViewLoaded({
                 continueFailedHistoryError={Boolean(newerError)}
                 continueFailedHistoryBehind={failedHistoryBehind}
                 unavailableMessage={resumeSessionSubtitle}
+                autoResumeStatus={autoResumeStatus}
+                crossAgentTarget={crossAgentTarget}
+                onContinueWithAgent={
+                    autoResumeStatus
+                    && (autoResumeStatus.state === 'exhausted' || autoResumeStatus.state === 'skipped')
+                    && crossAgentTarget
+                    && typeof continueWithAgent === 'function'
+                        ? continueWithAgent
+                        : undefined
+                }
+                continuingWithAgent={continuingWithAgent}
             />
         </CenteredInputWidth>
     ) : null;
@@ -4771,7 +4799,7 @@ function SessionCanvasTag({
     );
 }
 
-function InactiveArchivedHint(props: {
+export function InactiveArchivedHint(props: {
     compact?: boolean;
     resumeCommandBlock: NonNullable<ReturnType<typeof getResumeCommandBlock>> | null;
     canResume: boolean;
@@ -4788,6 +4816,10 @@ function InactiveArchivedHint(props: {
     continueFailedHistoryBehind?: boolean;
     continueFailedHistoryError?: boolean;
     unavailableMessage?: string;
+    autoResumeStatus?: SessionAutoResumeStatus | null;
+    crossAgentTarget?: 'codex' | 'claude' | null;
+    onContinueWithAgent?: () => void;
+    continuingWithAgent?: boolean;
 }) {
     const { theme } = useUnistyles();
     const hintTextStyle = {
@@ -4797,6 +4829,57 @@ function InactiveArchivedHint(props: {
         textAlign: 'left' as const,
     };
 
+    const autoResume = props.failed ? props.autoResumeStatus ?? null : null;
+    const [countdownNow, setCountdownNow] = React.useState(() => Date.now());
+    React.useEffect(() => {
+        if (autoResume?.state !== 'scheduled' || typeof autoResume.nextAttemptAt !== 'number') {
+            return;
+        }
+        const remainingMs = autoResume.nextAttemptAt - Date.now();
+        if (remainingMs <= 0) return;
+        const timer = setTimeout(() => {
+            setCountdownNow(Date.now());
+        }, Math.min(1_000, remainingMs));
+        return () => clearTimeout(timer);
+    }, [autoResume?.state, autoResume?.nextAttemptAt, countdownNow]);
+    const primaryHintText = (() => {
+        if (autoResume) {
+            switch (autoResume.state) {
+                case 'scheduled':
+                    return t('session.autoResumeScheduled', {
+                        attempt: autoResume.attempt,
+                        maxAttempts: autoResume.maxAttempts,
+                        seconds: formatAutoResumeWaitSeconds(autoResume.nextAttemptAt, countdownNow),
+                    });
+                case 'resuming':
+                    return t('session.autoResumeResuming', {
+                        attempt: autoResume.attempt,
+                        maxAttempts: autoResume.maxAttempts,
+                    });
+                case 'exhausted':
+                    return t('session.autoResumeExhausted', {
+                        attempt: autoResume.attempt,
+                        maxAttempts: autoResume.maxAttempts,
+                    });
+                case 'skipped':
+                    return t('session.autoResumeSkipped');
+            }
+        }
+        return props.failed
+            ? (props.connected ? t('session.failedConnected')
+                : props.canResume ? t('session.failedRecoveryAvailable') : props.unavailableMessage)
+            : t('session.inactiveArchived');
+    })();
+    const autoResumeBusy = autoResume?.state === 'resuming';
+    const showAutoResumeReason = Boolean(
+        autoResume?.reason && (autoResume.state === 'exhausted' || autoResume.state === 'skipped'),
+    );
+    const crossAgentLabel = props.continuingWithAgent
+        ? t('session.crossAgentCreating')
+        : props.crossAgentTarget === 'claude'
+            ? t('session.continueWithClaude')
+            : t('session.continueWithCodex');
+
     return (
         <View style={{
             paddingTop: props.compact ? 6 : 12,
@@ -4805,31 +4888,38 @@ function InactiveArchivedHint(props: {
             alignItems: 'stretch',
         }}>
             <View style={{ paddingHorizontal: 8, gap: 4 }}>
-                <Text style={hintTextStyle}>
-                    {props.failed
-                        ? (props.connected ? t('session.failedConnected')
-                            : props.canResume ? t('session.failedRecoveryAvailable') : props.unavailableMessage)
-                        : t('session.inactiveArchived')}
-                </Text>
-                {props.canResume || props.connected ? null : props.resumeCommandBlock && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {autoResumeBusy ? (
+                        <ActivityIndicator size="small" color={theme.colors.agentEventText} />
+                    ) : null}
+                    <Text testID={autoResume ? `auto-resume-status-${autoResume.state}` : undefined} style={[hintTextStyle, { flex: 1 }]}>
+                        {primaryHintText}
+                    </Text>
+                </View>
+                {showAutoResumeReason ? (
+                    <Text numberOfLines={2} style={[hintTextStyle, { fontSize: 12 }]}>
+                        {t('session.autoResumeReason', { reason: autoResume!.reason! })}
+                    </Text>
+                ) : null}
+                {props.canResume || props.connected || autoResume ? null : props.resumeCommandBlock && (
                     <Text style={hintTextStyle}>
                         {t('session.resumeFromTerminal')}
                     </Text>
                 )}
             </View>
-            <View style={{ flexDirection: props.compact ? 'row' : 'column', gap: props.compact ? 6 : 10 }}>
+            <View style={{ flexDirection: props.compact ? 'row' : 'column', ...(props.compact ? { flexWrap: 'wrap' as const } : {}), gap: props.compact ? 6 : 10 }}>
             {props.failed && props.connected && props.onContinueFailed ? (
                 <Pressable
                     testID="failed-session-continue-button"
                     accessibilityRole="button"
                     onPress={props.onContinueFailed}
-                    disabled={props.continuingFailed || props.continueFailedQueued || (props.continueFailedHistoryLoading && !props.continueFailedHistoryError)}
+                    disabled={autoResumeBusy || props.continuingFailed || props.continueFailedQueued || (props.continueFailedHistoryLoading && !props.continueFailedHistoryError)}
                     style={({ pressed }) => ({
                         height: 40,
                         ...(props.compact ? { flex: 1, minWidth: 0 } : {}),
                         borderRadius: 10,
                         backgroundColor: theme.colors.button.primary.background,
-                        opacity: props.continuingFailed || props.continueFailedQueued || (props.continueFailedHistoryLoading && !props.continueFailedHistoryError) ? 0.6 : pressed ? 0.8 : 1,
+                        opacity: autoResumeBusy || props.continuingFailed || props.continueFailedQueued || (props.continueFailedHistoryLoading && !props.continueFailedHistoryError) ? 0.6 : pressed ? 0.8 : 1,
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginHorizontal: props.compact ? 0 : 8,
@@ -4851,13 +4941,13 @@ function InactiveArchivedHint(props: {
                     testID="session-resume-button"
                     accessibilityRole="button"
                     onPress={props.onResume}
-                    disabled={props.resuming}
+                    disabled={autoResumeBusy || props.resuming}
                     style={({ pressed }) => ({
                         height: 40,
                         ...(props.compact ? { flex: 1, minWidth: 0 } : {}),
                         borderRadius: 10,
                         backgroundColor: theme.colors.button.primary.background,
-                        opacity: props.resuming ? 0.6 : pressed ? 0.8 : 1,
+                        opacity: autoResumeBusy || props.resuming ? 0.6 : pressed ? 0.8 : 1,
                         alignItems: 'center',
                         justifyContent: 'center',
                         marginHorizontal: props.compact ? 0 : 8,
@@ -4874,6 +4964,31 @@ function InactiveArchivedHint(props: {
             ) : props.resumeCommandBlock && (
                 <ResumeCommandCopyBlock resumeCommandBlock={props.resumeCommandBlock} />
             )}
+            {props.onContinueWithAgent && props.crossAgentTarget ? (
+                <Pressable
+                    testID="auto-resume-switch-agent-button"
+                    accessibilityRole="button"
+                    accessibilityLabel={crossAgentLabel}
+                    onPress={props.onContinueWithAgent}
+                    disabled={props.continuingWithAgent}
+                    style={({ pressed }) => ({
+                        minHeight: 40,
+                        paddingHorizontal: 12,
+                        paddingVertical: props.compact ? 8 : 12,
+                        marginHorizontal: props.compact ? 0 : 8,
+                        borderRadius: 10,
+                        ...(props.compact ? { flexGrow: 1, flexBasis: '45%', minWidth: 120 } : {}),
+                        backgroundColor: pressed ? theme.colors.surfacePressed : theme.colors.surface,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        opacity: props.continuingWithAgent ? 0.6 : 1,
+                    })}
+                >
+                    <Text numberOfLines={props.compact ? 2 : undefined} style={{ color: theme.colors.text, fontWeight: '600', fontSize: props.compact ? 12 : undefined }}>
+                        {crossAgentLabel}
+                    </Text>
+                </Pressable>
+            ) : null}
             {props.onContinue && <Pressable accessibilityRole="button" accessibilityLabel={t('session.continueFresh')}
                 onPress={props.onContinue} disabled={props.continuing}
                 style={({ pressed }) => ({ padding: 12, marginHorizontal: props.compact ? 0 : 8, borderRadius: 10,

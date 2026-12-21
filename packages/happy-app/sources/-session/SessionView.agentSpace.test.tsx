@@ -19,7 +19,7 @@ import {
 import {
     getDesktopRightPanelWidth,
 } from '@/utils/desktopNavigationLayout';
-import { SessionView } from './SessionView';
+import { InactiveArchivedHint, SessionView } from './SessionView';
 import { FileWorkspaceContext } from '@/components/fileWorkspace/context';
 import { MessageStagingQueueView } from '@/components/MessageStagingQueueView';
 import { StagedAttachmentSaveError } from '@/sync/messageStagingQueue';
@@ -3199,6 +3199,114 @@ describe('reply relay screen ownership', () => {
             }
         },
     );
+});
+
+describe('InactiveArchivedHint auto-resume status', () => {
+    it('renders scheduled, resuming, skipped, and exhausted states with cross-agent switch button', async () => {
+        const onResume = vi.fn();
+        const onContinueWithAgent = vi.fn();
+        let renderer: any;
+
+        await act(async () => {
+            renderer = TestRenderer.create(
+                <InactiveArchivedHint
+                    resumeCommandBlock={null}
+                    canResume
+                    resuming={false}
+                    onResume={onResume}
+                    failed
+                    connected={false}
+                    autoResumeStatus={{
+                        state: 'scheduled',
+                        turnKey: 't1:100',
+                        attempt: 1,
+                        maxAttempts: 2,
+                        updatedAt: 100,
+                        nextAttemptAt: Date.now() + 15_000,
+                        retryable: true,
+                    }}
+                />,
+            );
+        });
+        expect(renderer.root.findByProps({ testID: 'auto-resume-status-scheduled' })).toBeTruthy();
+        expect(renderer.root.findAllByProps({ testID: 'auto-resume-switch-agent-button' })).toHaveLength(0);
+
+        await act(async () => {
+            renderer.update(
+                <InactiveArchivedHint
+                    resumeCommandBlock={null}
+                    canResume
+                    resuming={false}
+                    onResume={onResume}
+                    failed
+                    connected={false}
+                    autoResumeStatus={{
+                        state: 'resuming',
+                        turnKey: 't1:100',
+                        attempt: 1,
+                        maxAttempts: 2,
+                        updatedAt: 200,
+                        retryable: true,
+                    }}
+                />,
+            );
+        });
+        expect(renderer.root.findByProps({ testID: 'auto-resume-status-resuming' })).toBeTruthy();
+        expect(renderer.root.findByProps({ testID: 'session-resume-button' }).props.disabled).toBe(true);
+
+        await act(async () => {
+            renderer.update(
+                <InactiveArchivedHint
+                    resumeCommandBlock={null}
+                    canResume
+                    resuming={false}
+                    onResume={onResume}
+                    failed
+                    connected={false}
+                    autoResumeStatus={{
+                        state: 'exhausted',
+                        turnKey: 't1:100',
+                        attempt: 2,
+                        maxAttempts: 2,
+                        updatedAt: 300,
+                        reason: 'ECONNRESET',
+                        retryable: true,
+                    }}
+                    crossAgentTarget="codex"
+                    onContinueWithAgent={onContinueWithAgent}
+                />,
+            );
+        });
+        expect(renderer.root.findByProps({ testID: 'auto-resume-status-exhausted' })).toBeTruthy();
+        const switchButton = renderer.root.findByProps({ testID: 'auto-resume-switch-agent-button' });
+        act(() => { switchButton.props.onPress(); });
+        expect(onContinueWithAgent).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            renderer.update(
+                <InactiveArchivedHint
+                    resumeCommandBlock={null}
+                    canResume
+                    resuming={false}
+                    onResume={onResume}
+                    failed
+                    connected={false}
+                    autoResumeStatus={{
+                        state: 'skipped',
+                        turnKey: 't1:100',
+                        attempt: 0,
+                        maxAttempts: 2,
+                        updatedAt: 400,
+                        errorCode: 'quota',
+                        reason: 'RESOURCE_EXHAUSTED',
+                        retryable: false,
+                    }}
+                />,
+            );
+        });
+        expect(renderer.root.findByProps({ testID: 'auto-resume-status-skipped' })).toBeTruthy();
+        act(() => renderer.unmount());
+    });
 });
 
 });

@@ -48,7 +48,7 @@ export async function claudeRemote(opts: {
 
     // Dynamic parameters
     nextMessage: () => Promise<{ message: MessageParam['content'], mode: EnhancedMode, localIds?: readonly string[] } | null>,
-    onReady: (status?: SessionTurnEndStatus) => void,
+    onReady: (status?: SessionTurnEndStatus, errorReason?: string) => void,
     isAborted: (toolCallId: string) => boolean,
 
     // Callbacks
@@ -307,7 +307,18 @@ export async function claudeRemote(opts: {
                 }
 
                 // A provider result is terminal even when there was no assistant output.
-                opts.onReady(message.is_error || message.subtype !== 'success' ? 'failed' : 'completed');
+                const isFailedResult = Boolean(message.is_error || message.subtype !== 'success');
+                const resultRecord = message as { errors?: unknown; result?: unknown; subtype?: unknown };
+                const errorReason = isFailedResult
+                    ? (Array.isArray(resultRecord.errors) && resultRecord.errors.length > 0
+                        ? resultRecord.errors.map(e => String(e)).join('; ')
+                        : typeof resultRecord.result === 'string' && resultRecord.result.trim()
+                            ? resultRecord.result.trim()
+                            : typeof resultRecord.subtype === 'string'
+                                ? `Claude result ${resultRecord.subtype}`
+                                : 'Claude turn ended with error')
+                    : undefined;
+                opts.onReady(isFailedResult ? 'failed' : 'completed', errorReason);
 
                 // Wait for next user message without blocking the message loop.
                 // Background task messages (task_started, task_progress, task_notification)

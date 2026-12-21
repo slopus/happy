@@ -8,7 +8,11 @@ export type ConversationItem =
     | { kind: 'tool'; name: string; input: string; command?: string; cwd?: string; output: string; error: boolean };
 const MAX_OUTPUT = 64 * 1024;
 export function cleanUserText(text: string): string {
-    return stripPawsTurnOrigin(text.replace(/<!-- happy:system-prompt:start -->[\s\S]*?<!-- happy:system-prompt:end -->/g, '')).trim();
+    return stripPawsTurnOrigin(
+        text
+            .replace(/<!-- happy:system-prompt:start -->[\s\S]*?<!-- happy:system-prompt:end -->/g, '')
+            .replace(/<paws-user-playbook\b[^>]*>[\s\S]*?<\/paws-user-playbook>/gi, ''),
+    ).trim();
 }
 const outputText = (v: unknown): string => typeof v === 'string' ? v : Array.isArray(v)
     ? v.map(x => typeof x?.text === 'string' ? x.text : JSON.stringify(x)).join('\n') : JSON.stringify(v ?? '');

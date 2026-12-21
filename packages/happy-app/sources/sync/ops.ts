@@ -664,6 +664,57 @@ export async function machineWriteStewardBotConfig(
     }
 }
 
+export async function machineReadSessionAutoResumeConfig(
+    machineId: string,
+): Promise<import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse> {
+    const { SessionAutoResumeConfigReadResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, Record<string, never>>(
+            machineId,
+            'sessionAutoResumeConfigRead',
+            {},
+            { timeoutMs: 15_000 },
+        );
+        const parsed = SessionAutoResumeConfigReadResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid session auto-resume config response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to read session auto-resume config',
+        };
+    }
+}
+
+export async function machineWriteSessionAutoResumeConfig(
+    machineId: string,
+    input: import('@slopus/happy-wire').SessionAutoResumeConfigWriteRequest,
+): Promise<import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse> {
+    const { SessionAutoResumeConfigReadResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').SessionAutoResumeConfigWriteRequest>(
+            machineId,
+            'sessionAutoResumeConfigWrite',
+            input,
+            { timeoutMs: 15_000 },
+        );
+        const parsed = SessionAutoResumeConfigReadResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid session auto-resume config write response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to save session auto-resume config',
+        };
+    }
+}
+
 export async function machineLaunchStewardBot(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotLaunchRequest,

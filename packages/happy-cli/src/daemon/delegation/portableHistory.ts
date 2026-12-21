@@ -48,6 +48,7 @@ const sha256Hex = (text: string): string => createHash('sha256').update(text).di
 const stringify = (value: unknown): string => typeof value === 'string' ? value : JSON.stringify(value ?? null);
 const cleanUserText = (text: string): string => text
     .replace(/<!-- happy:system-prompt:start -->[\s\S]*?<!-- happy:system-prompt:end -->/g, '')
+    .replace(/<paws-user-playbook\b[^>]*>[\s\S]*?<\/paws-user-playbook>/gi, '')
     .replace(/<!-- happy:paws-origin:[^>]*-->/g, '')
     .trim();
 const attachmentLocatorKey = (sessionId: string, ref: string): string => JSON.stringify([sessionId, ref]);
