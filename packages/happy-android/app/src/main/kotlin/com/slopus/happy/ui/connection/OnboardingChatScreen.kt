@@ -300,6 +300,14 @@ internal fun OnboardingChatScreen(
     val cards = remember(state.items, live, acts, trouble, state.awaiting) { setupCards(state.items, live, acts, trouble, state.awaiting) }
     val steadyRoom = remember { SteadyRoom() }
     if (steps != null && (cards.isNotEmpty() || state.input is ChatInput.Theme)) LaunchedEffect(steps) { steps.wake() }
+    // The card the agent waits on, its step done here: answered with it (`installed`), as the server never answers a
+    // card from its gates. Not the computer's or the app's, which the device's presence answers, nor notifications,
+    // which Android's decision answers ([com.slopus.happy.push.NotificationConsentPromptEffect]).
+    val answered = remember { HashSet<String>() }
+    val awaitedCard = state.awaiting?.takeIf { state.status == ChatStatus.Waiting }?.let(cards::get)
+    if (steps != null && awaitedCard != null && awaitedCard.phase is SetupStepCard.Phase.Done &&
+        awaitedCard.kind !in setOf(SetupStepCard.Kind.Computer, SetupStepCard.Kind.MobileApp, SetupStepCard.Kind.Notifications)
+    ) LaunchedEffect(awaitedCard.item) { if (answered.add(awaitedCard.item)) steps.answer(awaitedCard, installed = true) }
     // The AI step offered and still open: the person's own computers are looked on for sign-ins to import, as Desktop does.
     if (steps != null && cards.values.any { it.kind == SetupStepCard.Kind.Inference && it.open }) LaunchedEffect(steps) { steps.lookForSignIns() }
     val chatMedia = media ?: remember { ChatMedia(load = { null }) }
@@ -572,7 +580,7 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
     }
     for (item in state.items) {
         // The server's own word of a step: its card says it, and the agent's next message is a new turn.
-        if (item.role == ChatRole.User && item.step != null) {
+        if (item.role == ChatRole.User && (item.step != null || item.hidden)) {
             turn = false
             continue
         }

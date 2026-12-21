@@ -39,6 +39,9 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     /// That card's own words as the agent wrote them (`offers_copy`): each
     /// one left out is the app's own.
     public var offersCopy: StepCopy?
+    /// A person's item an app sent for them (a step's answer): never a
+    /// bubble; its card says it.
+    public var hidden = false
     public var createdAt: String
 
     public init(id: String, role: Role, text: String, optionId: String? = nil, optionIds: [String]? = nil, replyTo: String? = nil, step: OnboardingStepResult? = nil,
@@ -49,7 +52,7 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, role, text, optionId = "option_id", optionIds = "option_ids", replyTo = "reply_to", createdAt = "created_at", step,
-             offersStep = "offers_step", offersFocus = "offers_focus", offersCopy = "offers_copy", attachments
+             offersStep = "offers_step", offersFocus = "offers_focus", offersCopy = "offers_copy", attachments, hidden
     }
 
     /// A step this build can't read (an outcome it doesn't know) is left
@@ -66,6 +69,7 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
         offersStep = (try? c.decodeIfPresent(String.self, forKey: .offersStep)).flatMap { $0.isEmpty ? nil : $0 }
         offersFocus = offersStep == nil ? nil : try? c.decodeIfPresent(String.self, forKey: .offersFocus)
         offersCopy = offersStep == nil ? nil : ((try? c.decodeIfPresent(StepCopy.self, forKey: .offersCopy)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        hidden = ((try? c.decodeIfPresent(Bool.self, forKey: .hidden)) ?? nil) ?? false
         // Each one read on its own: one this build can't show is left out.
         let listed = ((try? c.decodeIfPresent([Lossy<OnboardingChatAttachment>].self, forKey: .attachments)) ?? nil) ?? []
         attachments = listed.compactMap(\.value)

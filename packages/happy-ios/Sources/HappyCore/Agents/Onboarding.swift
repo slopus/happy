@@ -593,6 +593,25 @@ extension AgentClient {
         try await decode(NotificationConsent.Answer.self, "PUT", "/v0/notifications/consent", json: .object(["consent": .string(consent.rawValue)])).consent
     }
 
+    /// The onboarding chat's step card the agent waits on, on this server
+    /// (`GET /v0/onboarding/chat`): its item and step; nil when it waits on
+    /// none (another input, working, or no chat).
+    public func awaitedOnboardingStep() async throws -> (item: String, step: String)? {
+        let read = try await decode(JSONValue.self, "GET", "/v0/onboarding/chat")
+        guard read["status"]?.stringValue == "waiting", let item = read["awaiting"]?.stringValue,
+              read["input"]?["kind"]?.stringValue == "step", let step = read["input"]?["step"]?.stringValue else { return nil }
+        return (item, step)
+    }
+
+    /// Answers the step card `replyTo` from this app (`POST /v0/onboarding/chat/messages {reply_to, step}`): what the
+    /// step came to here, `installed` or `skipped`. A hidden item: the card says it. Refused (another card is live,
+    /// or the step is another device's) it changes nothing.
+    public func answerOnboardingStep(replyTo: String, step: String, outcome: OnboardingStepAnswer) async throws {
+        _ = try await decode(JSONValue.self, "POST", "/v0/onboarding/chat/messages", json: .object([
+            "reply_to": .string(replyTo), "step": .object(["id": .string(step), "outcome": .string(outcome.rawValue)]),
+        ]))
+    }
+
     private static func onboardingBody(_ sessionBinding: String?) -> JSONValue {
         .object(sessionBinding.map { ["sessionBinding": .string($0)] } ?? [:])
     }
@@ -646,6 +665,11 @@ extension AgentClient {
 /// server and member, shared by every device of theirs. Given on any of
 /// them (the onboarding chat's notifications card, on a computer too), each
 /// phone asks its OS for permission the next time it shows.
+/// What a step came to on the app that did it, as the step card's answer.
+public enum OnboardingStepAnswer: String, Codable, Equatable, Sendable {
+    case installed, skipped
+}
+
 public enum NotificationConsent: String, Codable, Equatable, Sendable {
     case granted, declined, unasked
 

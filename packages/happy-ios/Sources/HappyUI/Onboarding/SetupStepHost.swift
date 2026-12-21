@@ -22,11 +22,16 @@ protocol SetupStepHost: AnyObject {
     /// The chat is on screen and in front (`true`), or it no longer is:
     /// the host hears of the server's gates only in between.
     func setWatching(_ watching: Bool)
+    /// Answers the awaited `card` with what its step came to here
+    /// (`OnboardingStepAnswer`): the server never answers a card from its
+    /// gates, so the app that did the step says so.
+    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer)
 }
 
 extension SetupStepHost {
     func keep(_ look: OnboardingChatInput.Look) {}
     func setWatching(_ watching: Bool) {}
+    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer) {}
 }
 
 extension CloudScreens {
@@ -201,6 +206,11 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     func keep(_ look: OnboardingChatInput.Look) {
         guard let engine else { return }
         ThemeController.choose(look.choice, onlyThisDevice: nil, engine: engine, in: context)
+    }
+
+    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer) {
+        let client = client
+        Task { try? await client.answerOnboardingStep(replyTo: card.item, step: card.step, outcome: outcome) }
     }
 
     func perform(_ action: SetupStepAction, on card: SetupStepCard, from screen: UIViewController) {

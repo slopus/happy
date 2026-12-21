@@ -134,11 +134,30 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     /// once: its server works the steps out when a read starts, not while
     /// one waits.
     private func gatesSaid() {
+        answerAwaited()
         // Nothing heard of the server yet: the watch starts with what it first says.
         guard stepHost?.live.isEmpty == false else { return }
         let awaited = state.awaitedStep.map { step in [step.id] + (step.focus.map { [step.id + ":" + $0] } ?? []) } ?? []
         guard let stepHost, settled.take(stepHost.live, awaited: awaited), let chat else { return }
         Task { await chat.readAgain() }
+    }
+    /// The awaited cards this phone answered (`answerAwaited`).
+    private var answered: Set<String> = []
+
+    /// The card the agent waits on, its step done here: answered with it
+    /// (`installed`), as the server never answers a card from its gates.
+    /// Not the computer's or the app's, which the device's presence answers,
+    /// nor notifications, which iOS's decision answers
+    /// (`NotificationConsentFollow`).
+    private func answerAwaited() {
+        guard let stepHost, let item = state.awaiting, state.awaitedStep != nil, !answered.contains(item),
+              let card = state.setupCards(live: stepHost.live)[item], case .done = card.phase else { return }
+        switch card.kind {
+        case .computer, .mobileApp, .notifications: return
+        default: break
+        }
+        answered.insert(item)
+        stepHost.answer(card, .installed)
     }
     /// The chat is on screen and in front, as its reads are (`resume`, `pause`).
     private var inFront = false
@@ -620,7 +639,10 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // What the transcript alone says of each: a card the server finished
         // elsewhere before it was ever shown is no card at all.
         let said = state.setupCards()
-        defer { followHandoff() }
+        defer {
+            followHandoff()
+            answerAwaited()
+        }
         for (id, card) in cards {
             guard let step = steps[id] else { continue }
             card.apply(step, animated: animated)
@@ -633,7 +655,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         let known = Set(old.items.map(\.id))
         for item in state.items where bubbles[item.id] == nil {
             // What a step came to is said by its card, where the card is.
-            if item.role == .user, item.step != nil { continue }
+            if item.role == .user, item.step != nil || item.hidden { continue }
             // Taken: the bubble sent becomes the transcript's own.
             if item.role == .user, let sent = pending, state.sending == nil, !known.contains(item.id),
                item.replyTo.map({ $0 == old.sending?.replyTo }) ?? (sent.words.attributedText.string == item.text) {

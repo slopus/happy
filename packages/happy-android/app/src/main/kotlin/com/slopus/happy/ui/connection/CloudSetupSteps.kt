@@ -453,6 +453,11 @@ internal class CloudSetupSteps(
         session.onboarding?.refresh()
     }
 
+    override fun answer(card: SetupStepCard, installed: Boolean) {
+        val client = session?.client ?: return
+        scope.launch { runCatching { OnboardingApi.answerStep(client, card.item, card.step, installed) } }
+    }
+
     override fun perform(action: SetupStepAction, card: SetupStepCard) {
         // Not in yet: the tap is the person asking for it now.
         val session = session ?: return retry()

@@ -276,6 +276,12 @@ interface SetupStepHost {
     /** The AI step's card is offered: the person's own computers are looked on for sign-ins to import, once. */
     fun lookForSignIns() {}
 
+    /**
+     * Answers the awaited [card] with what its step came to here ([installed], else skipped): the server never answers
+     * a card from its gates, so the app that did the step says so.
+     */
+    fun answer(card: SetupStepCard, installed: Boolean) {}
+
     /** Imports [found] from its computer. */
     fun import(found: FoundSignIn) {}
 

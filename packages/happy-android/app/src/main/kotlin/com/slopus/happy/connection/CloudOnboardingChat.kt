@@ -43,6 +43,8 @@ data class ChatItem(
     val optionIds: List<String> = emptyList(),
     /** An agent's item's pictures, recordings, links and files, shown under its words (up to 4). */
     val attachments: List<ChatAttachment> = emptyList(),
+    /** A user's item an app sent for them (a step's answer): never a bubble; its card says it. */
+    val hidden: Boolean = false,
 )
 
 /**
@@ -393,6 +395,7 @@ internal object OnboardingChatJson {
         offersCopy = stepCopy(item["offers_copy"] as? JsonObject),
         optionIds = (item["option_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.content },
         attachments = (item["attachments"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::attachment) }.take(MAX_ATTACHMENTS),
+        hidden = (item["hidden"] as? JsonPrimitive)?.booleanOrNull == true,
     )
 
     /** `offers_copy`: its non-blank words; null when it says none. */
