@@ -9,12 +9,16 @@ enum LocalizationSources {
     private static let package = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+    static func nativeEntries(_ code: String) throws -> [String: Any] {
+        let url = package.appendingPathComponent("Localization/\(code).json")
+        return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] ?? [:]
+    }
+
     /// This app's own words by language, then key: a word's template as
     /// written (`t` for one with typed parameters), and a word a language
     /// counts by its `other` form (`many` where it has none).
     static let native: [String: [String: String]] = Dictionary(uniqueKeysWithValues: AppLanguage.supported.map { language in
-        let url = package.appendingPathComponent("Localization/\(language.code).json")
-        let json = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+        let json = (try? nativeEntries(language.code)) ?? [:]
         let words = json.compactMapValues { value -> String? in
             if let text = value as? String { return text }
             guard let fields = value as? [String: Any] else { return nil }
