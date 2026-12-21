@@ -95,6 +95,7 @@ import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.parseMarkdown
 import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
+import com.slopus.happy.connection.ChatMessage
 import com.slopus.happy.connection.ChatOption
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
@@ -299,7 +300,7 @@ internal fun OnboardingChatScreen(
     val acts by (steps?.acts ?: NoSteps.acts).collectAsStateWithLifecycle()
     val trouble by (steps?.trouble ?: NoSteps.acts).collectAsStateWithLifecycle()
     val look by (steps?.look ?: NoSteps.look).collectAsStateWithLifecycle()
-    val cards = remember(state.items, live, acts, trouble) { setupCards(state.items, live, acts, trouble) }
+    val cards = remember(state.items, live, acts, trouble, state.awaiting) { setupCards(state.items, live, acts, trouble, state.awaiting) }
     val steadyRoom = remember { SteadyRoom() }
     if (steps != null && (cards.isNotEmpty() || state.input is ChatInput.Theme)) LaunchedEffect(steps) { steps.wake() }
     // The AI step offered and still open: the person's own computers are looked on for sign-ins to import, as Desktop does.
@@ -365,8 +366,18 @@ internal fun ChatRowContent(
     onComplete: () -> Unit,
     onRetry: () -> Unit,
     after: Int = 0,
+    onPick: (ChatOption) -> Unit = {},
 ) {
     val context = LocalContext.current
+    // Skip answers the card the agent waits on, as Desktop's does (`option_id: "skip"`): the chat records the gate's
+    // skip where the step may be skipped, and the agent goes on either way. Anything else is the step's own.
+    val act = { action: SetupStepAction, card: SetupStepCard ->
+        if (action == SetupStepAction.Skip && card.item == state.awaiting && state.status == ChatStatus.Waiting && state.pending == null) {
+            onPick(ChatOption(SKIP_STEP, "Skip"))
+        } else {
+            steps?.perform(action, card)
+        }
+    }
     when (row) {
         is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
             AgentBubble(
@@ -383,8 +394,8 @@ internal fun ChatRowContent(
             when {
                 compact -> SetupStepResultLine(row.card, ink)
                 // The computer's step has no card: its scan button stands under its message, across the agent's side.
-                row.card.kind == SetupStepCard.Kind.Computer -> ComputerStepFoot(row.card, ink, onAction = { steps?.perform(it, row.card) })
-                else -> SetupStepCardView(row.card, ink, onAction = { steps?.perform(it, row.card) }, onImport = { steps?.import(it) })
+                row.card.kind == SetupStepCard.Kind.Computer -> ComputerStepFoot(row.card, ink, onAction = { act(it, row.card) })
+                else -> SetupStepCardView(row.card, ink, onAction = { act(it, row.card) }, onImport = { steps?.import(it) })
             }
         }
         // Where something was offered it waits for that to fade: never drawn over the options or the field.
@@ -534,7 +545,8 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
             }
         }
     }
-    state.pending?.let { pending ->
+    // A card's Skip is said by its card, never a bubble.
+    state.pending?.takeIf { (it.message as? ChatMessage.Option)?.id != SKIP_STEP }?.let { pending ->
         rows += ChatRow.User("user-$users", pending.label, sending = true, gap = gap(ChatRole.User))
         if (state.reconnecting) rows += ChatRow.Reconnecting
     }

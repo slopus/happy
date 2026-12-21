@@ -1834,8 +1834,7 @@ internal fun ServerRow(
 @Composable
 private fun rowTitle(server: CloudServer): String = when {
     server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_title)
-    server.isPrivate -> server.ownDisplayName ?: stringResource(R.string.cloud_server_private_title)
-    else -> server.title
+    else -> server.shownTitle(stringResource(R.string.cloud_server_private_title))
 }
 
 /**

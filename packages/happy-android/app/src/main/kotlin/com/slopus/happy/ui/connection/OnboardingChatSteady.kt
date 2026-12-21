@@ -212,7 +212,7 @@ internal fun SteadyChatPage(
                             is ChatRow.Choice -> Choice(row, live = true)
                             else -> ChatRowContent(
                                 row, state, gutter, agentMax, bubbleMax, ink, entering, dotted, room.opened, moving = { scroll.isScrollInProgress },
-                                steps = steps, onComplete = onComplete, onRetry = onRetry, after = OnboardingChatSpec.LANE_OUT,
+                                steps = steps, onComplete = onComplete, onRetry = onRetry, after = OnboardingChatSpec.LANE_OUT, onPick = onPick,
                             )
                         }
                     }

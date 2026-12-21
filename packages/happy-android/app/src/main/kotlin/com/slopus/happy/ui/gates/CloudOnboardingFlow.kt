@@ -575,8 +575,10 @@ internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver,
 }
 
 /**
- * Turn on notifications for [connectionId]'s server ([NotificationsStep]), the walk's and the onboarding chat's;
- * [playStoreUrl]: Google Play's page as the server names it.
+ * Turn on notifications for [connectionId]'s server ([NotificationsStep], and the onboarding chat's card): asks
+ * Android where it still can (allowed before, nothing is asked), registers this phone's push, then completes the
+ * step there (`POST /v0/onboarding/gates/notifications/complete`). Nothing else completes it, a quiet registration
+ * included (Steve, 2026-12-21). [playStoreUrl]: Google Play's page as the server names it.
  */
 @Composable
 internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, playStoreUrl: String?): NotificationsHost {
@@ -596,6 +598,10 @@ internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, pl
                         taken.cancel()
                         throw IllegalStateException("push registration not taken")
                     }
+                    val session = graph.agentSessions.session(connectionId) ?: throw IllegalStateException("no session")
+                    val binding = session.onboarding?.answered?.value?.desktopHandoff?.sessionBinding
+                    OnboardingApi.completeNotifications(session.onboardingClient(graph.agentConnections.grant(connectionId)), binding)
+                    session.onboarding?.refresh()
                     PushOutcome.Registered
                 }
             }

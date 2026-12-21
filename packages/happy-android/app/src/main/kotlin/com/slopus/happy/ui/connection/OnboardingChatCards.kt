@@ -127,6 +127,7 @@ object SetupStepCardTags {
     const val FOOT = "onboarding-chat-card-foot"
     const val PRIMARY = "onboarding-chat-card-primary"
     const val SECONDARY = "onboarding-chat-card-secondary"
+    const val SKIP = "onboarding-chat-card-skip"
     const val RESULT = "onboarding-chat-card-result"
     /** The computer step's numbered instructions, in its message's bubble. */
     const val LIST = "onboarding-chat-computer-steps"
@@ -155,6 +156,8 @@ internal class SetupStepWords(
     val status: String,
     /** The foot once the step is the server's to finish, or over. */
     val result: String,
+    /** A second quiet word after [secondary] while the step is open (Skip beside the AI step's Other); it always skips. */
+    val extra: String? = null,
 )
 
 /** Plain words, no cheer: what the step is, how it is done, and what it came to. */
@@ -167,7 +170,10 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
     val busy: String
     val waiting: String
     val skipped: String
-    var other: Pair<String, SetupStepAction>? = if (card.required) null else s(R.string.cloud_chat_step_skip) to SetupStepAction.Skip
+    var extra: String? = null
+    // Every card can be skipped, required or not, so its controls are the same from its first draw to its last:
+    // nothing waits on the server's gates to appear or go (Steve, 2026-12-21).
+    var other: Pair<String, SetupStepAction>? = s(R.string.cloud_chat_step_skip) to SetupStepAction.Skip
     when (card.kind) {
         // No card of its own ([ComputerStepList], [ComputerStepFoot]): the old screen's scan button, and what it came to.
         SetupStepCard.Kind.Computer -> {
@@ -184,7 +190,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
                 else -> s(R.string.cloud_chat_step_computer_waiting)
             }
             skipped = s(R.string.cloud_chat_step_skipped)
-            if (!card.required) other = s(R.string.cloud_chat_step_later) to SetupStepAction.Skip
+            other = s(R.string.cloud_chat_step_later) to SetupStepAction.Skip
         }
         SetupStepCard.Kind.Inference -> {
             val claude = card.aiFocus == "claude"
@@ -200,6 +206,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             waiting = s(if (claude) R.string.cloud_chat_step_inference_waiting_claude else R.string.cloud_chat_step_inference_waiting)
             skipped = s(R.string.cloud_chat_step_inference_skipped)
             other = s(R.string.tools_ask_user_question_other) to SetupStepAction.More
+            extra = s(R.string.cloud_chat_step_skip)
         }
         SetupStepCard.Kind.GitHub -> {
             name = s(R.string.cloud_chat_step_github_title)
@@ -290,13 +297,13 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
     return when (val phase = card.phase) {
         // The phone isn't in yet: its one action spins while it gets there, or is Try again once that failed.
         SetupStepCard.Phase.Pending if !card.acts -> SetupStepWords(
-            name, body, if (card.trouble) s(R.string.team_server_try_again) else primary, s(R.string.cloud_chat_step_connecting), null, SetupStepAction.Skip,
-            status = s(if (card.trouble) R.string.cloud_chat_step_offline else if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional),
-            result = "",
+            name, body, if (card.trouble) s(R.string.team_server_try_again) else primary, s(R.string.cloud_chat_step_connecting), other?.first, other?.second ?: SetupStepAction.Skip,
+            status = s(if (card.trouble) R.string.cloud_chat_step_offline else R.string.cloud_chat_step_optional),
+            result = "", extra = extra,
         )
         SetupStepCard.Phase.Pending -> SetupStepWords(
             name, body, primary, busy, other?.first, other?.second ?: SetupStepAction.Skip,
-            status = s(if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional), result = "",
+            status = s(R.string.cloud_chat_step_optional), result = "", extra = extra,
         )
         // Their part is done: the foot says what it waits on.
         SetupStepCard.Phase.Waiting -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_approved), result = "$waiting…")
@@ -306,7 +313,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         // The earlier of two cards for one step: what it is, and where it went on.
         SetupStepCard.Phase.Continued -> SetupStepWords(
             name, body, primary, busy, null, SetupStepAction.Skip,
-            status = s(if (card.required) R.string.cloud_chat_step_required else R.string.cloud_chat_step_optional), result = s(R.string.cloud_chat_step_continued),
+            status = s(R.string.cloud_chat_step_optional), result = s(R.string.cloud_chat_step_continued),
         )
     }
 }
@@ -411,11 +418,24 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
                         Box(
                             Modifier
                                 .height(spec.foot)
-                                .alpha(if (card.acts) 1f else 0.5f)
+                                .alpha(if (card.acts || words.secondaryAction == SetupStepAction.Skip) 1f else 0.5f)
                                 .clip(RoundedCornerShape(percent = 50))
-                                .clickable(enabled = card.acts, role = Role.Button) { onAction(words.secondaryAction) }
+                                .clickable(enabled = card.acts || words.secondaryAction == SetupStepAction.Skip, role = Role.Button) { onAction(words.secondaryAction) }
                                 .padding(start = spec.wordStart, end = spec.wordEnd)
                                 .testTag(SetupStepCardTags.SECONDARY),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(word, style = spec.word, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
+                        }
+                    }
+                    words.extra?.let { word ->
+                        Box(
+                            Modifier
+                                .height(spec.foot)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .clickable(role = Role.Button) { onAction(SetupStepAction.Skip) }
+                                .padding(start = spec.wordStart, end = spec.wordEnd)
+                                .testTag(SetupStepCardTags.SKIP),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(word, style = spec.word, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
@@ -496,15 +516,15 @@ internal fun ComputerStepFoot(card: SetupStepCard, ink: Color, onAction: (SetupS
                     Box(
                         Modifier
                             .height(RoundButtonSize.Large.height)
-                            .alpha(if (card.acts) 1f else 0.5f)
+                            .alpha(if (card.acts || words.secondaryAction == SetupStepAction.Skip) 1f else 0.5f)
                             .clip(RoundedCornerShape(percent = 50))
-                            .clickable(enabled = card.acts, role = Role.Button) { onAction(words.secondaryAction) }
+                            .clickable(enabled = card.acts || words.secondaryAction == SetupStepAction.Skip, role = Role.Button) { onAction(words.secondaryAction) }
                             .padding(start = spec.wordStart, end = spec.wordEnd)
                             .testTag(SetupStepCardTags.SECONDARY),
                         contentAlignment = Alignment.Center,
                     ) {
                         // Later and Cancel in one room, the wider's: the pill beside them is one width while the scanner opens.
-                        if (!card.required) for (other in quiet) if (other != word) Text(other, style = spec.word, maxLines = 1, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+                        for (other in quiet) if (other != word) Text(other, style = spec.word, maxLines = 1, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
                         Text(word, style = spec.word, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1)
                     }
                 }

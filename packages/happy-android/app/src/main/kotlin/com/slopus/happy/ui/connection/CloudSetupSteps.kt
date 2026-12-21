@@ -38,6 +38,7 @@ import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingGate
+import com.slopus.happy.ui.gates.PushOutcome
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.InstallationStatus
@@ -187,6 +188,9 @@ internal class CloudSetupSteps(
     var page: Page? = null
     var sheet by mutableStateOf<Sheet?>(null)
 
+    /** Turns on notifications for the chat's server, once the phone is in: the notifications card's one tap. */
+    var notifications: com.slopus.happy.ui.gates.NotificationsHost? = null
+
     /** The connection to the chat's server, once this phone is signed in to it. */
     val connection = MutableStateFlow<String?>(null)
     val session: AgentSession? get() = connection.value?.let(graph.agentSessions::session)
@@ -283,8 +287,8 @@ internal class CloudSetupSteps(
             acts.value = true
             kept?.let(::save)
             // This phone is the app the mobileApp step asks for: the server counts it done once the phone reports
-            // itself, told now rather than only once this is the open connection. Its push registration, which the
-            // notifications step asks for, is made where notifications are allowed already.
+            // itself, told now rather than only once this is the open connection. Its push registration is made where
+            // notifications are allowed already; that never completes the notifications step, which only its card does.
             session?.client?.let(graph.userEnvironment::reportNow)
             runCatching { graph.cloudPush.refresh() }
             val driver = session?.onboarding ?: return@launch
@@ -481,8 +485,20 @@ internal class CloudSetupSteps(
                     }
                 }
                 SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
+                // Asked here, in the chat, never on a page of its own (Steve, 2026-12-21): Android's prompt where it can
+                // still ask, the registration, then the step completed; the card works until the server says it is done.
+                SetupStepCard.Kind.Notifications -> run(card) {
+                    val host = notifications ?: return@run
+                    when (host.turnOn()) {
+                        PushOutcome.Registered -> withTimeoutOrNull(PATIENCE_MS) {
+                            session.onboarding?.answered?.first { it?.gate(card.step)?.status == OnboardingGate.Status.Done }
+                        }
+                        PushOutcome.Denied -> Unit
+                        PushOutcome.Unsupported -> host.store()
+                    }
+                }
                 // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
-                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit, SetupStepCard.Kind.Notifications ->
+                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit ->
                     page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
                 // This phone is the app: nothing to do.
                 SetupStepCard.Kind.MobileApp -> Unit
@@ -572,6 +588,7 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
         onDispose { host.page = null }
     }
     val connection by host.connection.collectAsStateWithLifecycle()
+    host.notifications = connection?.let { com.slopus.happy.ui.gates.rememberNotificationsHost(graph, it, null) }
     // While the chat is on screen its server's live link runs, as an open server's does: the cards hear of their gates
     // as they turn (`onboarding.updated`), and the gates are read once each time the page comes back in front (from
     // the browser, the scanner, a plugin's page), as the link starts. Nothing reads them on a timer.
@@ -610,7 +627,7 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
                 },
             )
         }
-        val name = graph.cloudOnboardingMarks.name(session.server) ?: server.title
+        val name = graph.cloudOnboardingMarks.name(session.server) ?: server.shownTitle(graph.string(R.string.cloud_server_private_title))
         when (sheet) {
             is CloudSetupSteps.Sheet.Provider -> AiProviderSheet(sheet.provider, inference, name, onDismiss = { host.sheet = null })
             CloudSetupSteps.Sheet.Providers -> {

@@ -169,11 +169,22 @@ enum class SetupStepAction {
  * (what the phone knows) and shows the result. No card changes size for
  * any of it.
  */
-fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMap(), acts: Boolean = true, trouble: Boolean = false): Map<String, SetupStepCard> {
+fun setupCards(
+    items: List<ChatItem>,
+    live: Map<String, SetupStepLive> = emptyMap(),
+    acts: Boolean = true,
+    trouble: Boolean = false,
+    /** The item the agent waits on ([OnboardingChatState.awaiting]). */
+    awaiting: String? = null,
+): Map<String, SetupStepCard> {
     val cards = LinkedHashMap<String, SetupStepCard>()
     items.forEachIndexed { index, item ->
         val step = item.offersStep?.takeIf { item.role == ChatRole.Agent } ?: return@forEachIndexed
-        val known = item.offersFocus?.let { live["$step:$it"] } ?: live[step]
+        val heard = item.offersFocus?.let { live["$step:$it"] } ?: live[step]
+        // The step offered again after it was skipped (the AI step, notifications): the server opens its gate again as
+        // it serves this card, so a skip still heard belongs to the earlier card, not this one.
+        val again = item.id == awaiting && items.subList(0, index).any { it.role == ChatRole.Agent && it.offersStep == step }
+        val known = heard?.takeUnless { again && it.phase == SetupStepCard.Phase.Skipped }
         // What comes first after it: the step's result, or the step offered again.
         val next = items.subList(index + 1, items.size).firstOrNull {
             (it.role == ChatRole.User && it.step?.id == step) || (it.role == ChatRole.Agent && it.offersStep == step)
@@ -271,3 +282,6 @@ private val NoTrouble: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** A host with no server to say anything of the steps. */
 private val NothingSettled: StateFlow<Map<String, Boolean>> = MutableStateFlow(emptyMap())
+
+/** The option a setup step's card answers its item with when skipped: the chat records the skip and says so in the card. */
+const val SKIP_STEP = "skip"

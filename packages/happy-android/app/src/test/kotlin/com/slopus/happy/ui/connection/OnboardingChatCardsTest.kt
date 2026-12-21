@@ -86,9 +86,10 @@ class OnboardingChatCardsTest {
         val asked = mutableListOf<SetupStepAction>()
         var card by mutableStateOf(SetupStepCard("a1", "inference", acts = false))
         rule.setHappyContent { Box(Modifier.width(335.dp)) { SetupStepCardView(card, StartSpec.lightText, onAction = { asked += it }) } }
-        // Getting ready: the action spins, saying so, and nothing else is offered.
+        // Getting ready: the action spins, saying so; Other and Skip are there already, so nothing appears later.
         rule.onNodeWithText("Connecting", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("Other").assertDoesNotExist()
+        rule.onNodeWithText("Other").assertExists()
+        rule.onNodeWithText("Skip").assertExists()
         // It failed: the card says so and its action is Try again, which asks for the step (the host tries again).
         card = card.copy(trouble = true)
         rule.waitForIdle()
@@ -130,10 +131,13 @@ class OnboardingChatCardsTest {
         card = SetupStepCard("a1", "teammates", phase = SetupStepCard.Phase.Waiting)
         rule.onNodeWithText("Making your link…").assertExists()
         rule.onNodeWithText("Share invite link").assertDoesNotExist()
-        // A required step has no way past it.
+        // Every card has Skip, required or not, from its first draw: nothing waits on the gates to show or hide it.
         card = SetupStepCard("a1", "plugins", "github", required = true)
-        rule.onNodeWithText("Required").assertExists()
-        rule.onNodeWithText("Skip").assertDoesNotExist()
+        rule.onNodeWithText("Skip").performClick()
+        // The AI step: Skip beside Other.
+        card = SetupStepCard("a1", "inference", required = true)
+        rule.onNodeWithText("Skip").performClick()
+        assertEquals(listOf(SetupStepAction.Skip, SetupStepAction.Skip), asked.takeLast(2))
     }
 
     private fun screen(state: OnboardingChatState, steps: SetupStepHost? = null, picked: MutableList<ChatOption> = mutableListOf()) = rule.setHappyContent {

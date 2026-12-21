@@ -22,6 +22,14 @@ object OnboardingApi {
     suspend fun skip(client: AgentClient, gateId: String, sessionBinding: String? = null): CloudOnboarding =
         CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
 
+    /**
+     * The notifications step done, as the person turned them on from its card: the server counts it while this
+     * phone's push registration lives (`409 push_not_registered` without one). A registration alone never completes
+     * it. Answers onboarding as it is now.
+     */
+    suspend fun completeNotifications(client: AgentClient, sessionBinding: String? = null): CloudOnboarding =
+        CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/notifications/complete", body(sessionBinding)))
+
     private fun body(binding: String?) = buildJsonObject { binding?.let { put("sessionBinding", it) } }
 
     /** Only an explicit reclaim or a definitive delivery refusal cancels this particular grant. Read again even if it already changed. */

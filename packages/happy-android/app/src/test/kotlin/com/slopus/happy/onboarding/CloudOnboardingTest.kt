@@ -333,22 +333,21 @@ class CloudOnboardingTest {
     }
 
     /**
-     * The notification permission already decided on this phone: Turn on notifications is passed
-     * over, never shown, unless the gate holds the person; undecided, it stays where the server put it.
+     * The walk passes notifications over unless the gate holds the person: the onboarding agent asks for them in its
+     * chat, with the step's card, whatever the phone allowed before.
      */
     @Test
-    fun aDecidedNotificationPermissionPassesTheNotificationsGateOver() {
+    fun theWalkPassesTheNotificationsGateOverToTheChat() {
         fun read(requirement: String, blocking: Boolean) = parse(
             """{"finished":false,"blocking":${if (blocking) "[\"notifications\"]" else "[]"},"gates":[
               {"id":"notifications","scope":"member","requirement":"$requirement","status":"open","blocking":$blocking,"canComplete":true,"data":{"phone":true,"registered":false}},
               {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}]}""",
         )
         val optional = read("optional", blocking = false)
-        assertEquals(listOf("notifications", "teammates"), optional.withNotificationsDecided(false).gates.map { it.id })
-        assertEquals(listOf("teammates"), optional.withNotificationsDecided(true).gates.map { it.id })
-        assertEquals("teammates", OnboardingPlan.of(optional.withNotificationsDecided(true)).current?.id)
+        assertEquals(listOf("teammates"), optional.withNotificationsInChat().gates.map { it.id })
+        assertEquals("teammates", OnboardingPlan.of(optional.withNotificationsInChat()).current?.id)
         val required = read("required", blocking = true)
-        assertEquals(listOf("notifications", "teammates"), required.withNotificationsDecided(true).gates.map { it.id })
+        assertEquals(listOf("notifications", "teammates"), required.withNotificationsInChat().gates.map { it.id })
     }
 
 }

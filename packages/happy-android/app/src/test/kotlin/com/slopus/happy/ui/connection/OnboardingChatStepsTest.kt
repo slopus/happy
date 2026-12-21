@@ -49,6 +49,26 @@ class OnboardingChatStepsTest {
         assertEquals(listOf("a1", "a2", "a3", "a4"), cards.keys.toList())
     }
 
+    @Test fun aStepOfferedAgainAfterASkipIsLive() {
+        // The server opens the gate again as it serves the new card: a skip still heard is the earlier card's.
+        val again = listOf(agent("a1", step = "inference"), result("r1", "inference", skipped = true), agent("a2", step = "inference"))
+        val heard = mapOf("inference" to SetupStepLive(SetupStepCard.Phase.Skipped, required = true))
+        val cards = setupCards(again, heard, awaiting = "a2")
+        assertEquals(SetupStepCard.Phase.Skipped, cards.getValue("a1").phase)
+        assertEquals(SetupStepCard.Phase.Pending, cards.getValue("a2").phase)
+        assertTrue(cards.getValue("a2").open)
+        // Offered once, a skip heard is the card's own.
+        assertEquals(SetupStepCard.Phase.Skipped, setupCards(listOf(agent("a1", step = "inference")), heard, awaiting = "a1").getValue("a1").phase)
+    }
+
+    @Test fun aCardsSkipIsNeverABubble() {
+        val state = OnboardingChatState(
+            items = listOf(agent("a1", step = "teammates")), status = ChatStatus.Waiting, input = ChatInput.None, awaiting = "a1",
+            pending = PendingChatMessage("a1", ChatMessage.Option(SKIP_STEP), "Skip"),
+        )
+        assertTrue(chatRows(state, setupCards(state.items)).none { it is ChatRow.User })
+    }
+
     @Test fun aStepOfferedAgainLeavesTheEarlierCardContinuedBelow() {
         val twice = listOf(agent("a1", step = "computer"), user("u1", "Does it need to stay on?", "a1"), agent("a2", step = "computer"))
         var cards = setupCards(twice)

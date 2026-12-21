@@ -684,7 +684,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             gone.append(sent)
         }
         var launched: (ChatBubble, CGRect)?
-        if let sending = state.sending, pending == nil {
+        // A card's Skip is said by its card, never a bubble.
+        if let sending = state.sending, pending == nil, sending.reply != .skipStep {
             let bubble = ChatBubble(role: .user)
             bubble.set(sending.reply.text)
             bubble.accessibilityIdentifier = "cloud-chat-pending"
@@ -880,6 +881,13 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func act(_ action: SetupStepAction, on card: SetupStepCard) {
         guard !handedOff, !state.completing else { return }
         view.endEditing(true)
+        // Skip answers the card the agent waits on, as Desktop's does: the chat records the gate's skip where the
+        // step may be skipped, and the agent goes on either way (`option_id: "skip"`).
+        if action == .skip, card.item == state.awaiting, state.status == .waiting, state.sending == nil, let chat {
+            queued = nil
+            Task { await chat.send(.skipStep) }
+            return
+        }
         if let stepHost { return stepHost.perform(action, on: card, from: self) }
         // Not signed in to the server yet: the card works until it is, then does it.
         queued = action == .cancel ? nil : (action, card)

@@ -326,7 +326,7 @@ enum CloudScreens {
                 member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
             }
             let signedIn = member
-            OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
             let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
             if added { chatJoined.insert(id) }
             return id
@@ -341,7 +341,7 @@ enum CloudScreens {
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
-        OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
         let accounts = context.account
         // Hand off only a successful join, keyed by member connection (two may share a server).
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
@@ -364,7 +364,7 @@ enum CloudScreens {
         guard isShown(controller) else { throw NameNeeded() }
         let saved = Saved()
         let screen = CloudProfileViewController(
-            context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
+            context: context, handle: server.shownTitle, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
         ) { name, photo in
             let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
             saved.signedIn = named
@@ -1996,7 +1996,7 @@ final class CloudServersViewController: CloudStageViewController {
             // A private server's generated `@handle` means nothing to its person.
             let isPrivate = server.isPrivate == true
             row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle
-                : isPrivate ? server.ownDisplayName ?? Strings.CloudConnect.privateServerTitle : server.title
+                : server.shownTitle
             row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
                 : isPrivate ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
@@ -2597,7 +2597,7 @@ public enum CloudScreensPreview {
             begin(list)
             listed(.serverTapped(CloudFlowServer(server)))
         case "profile", "profileFilled", "profilePhoto":
-            let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
+            let profile = CloudProfileViewController(context: context, handle: server.shownTitle, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
                 try await Task.sleep(for: .seconds(2))
                 return true
             }

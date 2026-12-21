@@ -503,6 +503,11 @@ public enum OnboardingChatReply: Codable, Equatable, Sendable {
     case option(OnboardingChatInput.Option)
     case options([OnboardingChatInput.Option])
 
+    /// A setup step's card skipped (`option_id: "skip"` answering the card's
+    /// item): the chat records the gate's skip where it may, and answers the
+    /// card as skipped. The card says so; it is never a bubble of its own.
+    public static let skipStep = OnboardingChatReply.option(.init(id: "skip", label: "Skip"))
+
     /// As the server writes the person's item: a pick's label, the ticks' joined.
     public var text: String {
         switch self {

@@ -424,19 +424,14 @@ final class Session {
 
     /// This phone's push registration on the server, where it takes one
     /// (`CloudPush`): renewed quietly where notifications are allowed, and
-    /// for a pairing only once its computer has said whose it is. On
-    /// a Happy Cloud server a new one completes onboarding's `notifications`
-    /// gate, which is read again for it.
+    /// for a pairing only once its computer has said whose it is. It never
+    /// completes onboarding's `notifications` step: only that step's card does.
     private func renewPush() {
         guard registersForPush, let push = SettingsHooks.cloudPush else { return }
         let client = client
         let connection = accountID
         let cloud = isCloud
-        Task { [weak self] in
-            guard (try? await push.register(connection: connection, client: client, ask: false, cloud: cloud)) == .registered,
-                  let self, onboarding.flow.onboarding?.gate("notifications")?.isPending == true else { return }
-            read([.onboarding])
-        }
+        Task { _ = try? await push.register(connection: connection, client: client, ask: false, cloud: cloud) }
     }
 
     private func read(_ parts: Set<CloudPart>) {

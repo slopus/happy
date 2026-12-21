@@ -59,6 +59,12 @@ data class CloudServer(
 
     /** Its display name, if it has one of its own (not just [name]). */
     val ownDisplayName: String? get() = displayName?.takeIf { it.isNotBlank() && it != name }
+
+    /**
+     * Its name as the app says it: its display name, and a private server's generated host label never ([personal],
+     * "Personal", without one). The steps and the server list say the same.
+     */
+    fun shownTitle(personal: String): String = if (isPrivate) ownDisplayName ?: personal else title
 }
 
 /** A server's picture: its ThumbHash to paint first, and its bytes at [url] on the API's origin, with the account's session. */
