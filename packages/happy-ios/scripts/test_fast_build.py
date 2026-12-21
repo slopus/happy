@@ -1,4 +1,5 @@
 """Exercise the iOS build scripts with fixture tools and empty, isolated caches."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -9,6 +10,7 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parent
 CALLS = SCRIPTS.parents[1] / 'happy-calls-core'
+NODE = shutil.which('node')
 
 
 class BuildFixture(unittest.TestCase):
@@ -29,6 +31,56 @@ class BuildFixture(unittest.TestCase):
         path = self.bin / name
         path.write_text('#!/bin/bash\nset -eu\n' + body)
         path.chmod(0o700)
+
+
+@unittest.skipUnless(NODE, 'catalog generation requires Node')
+class CatalogBuildTests(BuildFixture):
+    def test_one_translation_only_touches_its_generated_swift_file(self):
+        ios = self.root / 'happy-ios'
+        shared = self.root / 'happy-i18n'
+        catalogs = SCRIPTS.parents[1] / shared.name
+        shutil.copytree(catalogs / 'translations', shared / 'translations')
+        shutil.copy(catalogs / 'catalogs.mjs', shared)
+        shutil.copytree(SCRIPTS.parent / 'Localization', ios / 'Localization')
+        script = ios / 'scripts/generate-translations.mjs'
+        script.parent.mkdir()
+        shutil.copy(SCRIPTS / script.name, script)
+        (ios / 'Sources/HappyGuestUI').mkdir(parents=True)
+        (ios / 'Tests/HappyCoreTests/Fixtures').mkdir(parents=True)
+
+        def generate():
+            subprocess.run([NODE, script], env=self.env, check=True, stdout=subprocess.PIPE)
+
+        def timestamps():
+            outputs = list((ios / 'Sources').rglob('*.swift')) + list((ios / 'Tests').rglob('*.json'))
+            return {p: p.stat().st_mtime_ns for p in outputs}
+
+        generate()
+        # Backdate the outputs so this also detects identical rewrites on a coarse clock.
+        for path in timestamps():
+            os.utime(path, (1000, 1000))
+        before = timestamps()
+        generate()
+        self.assertEqual(timestamps(), before)
+
+        source = ios / 'Localization/ru.json'
+        words = json.loads(source.read_text(encoding='utf-8'))
+        key = next(k for k, v in words.items()
+                   if isinstance(v, str) and '${' not in v and not k.startswith('native.guest.'))
+        words[key] += ' CATALOG_EDIT_MARKER'
+        source.write_text(json.dumps(words), encoding='utf-8')
+        check = subprocess.run([NODE, script, '--check'], env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertEqual(timestamps(), before)
+
+        generate()
+        after = timestamps()
+        self.assertEqual(after.keys(), before.keys())
+        changed = [p for p in after if after[p] != before[p]]
+        self.assertEqual(len(changed), 1, changed)
+        self.assertEqual(changed[0].suffix, '.swift')
+        self.assertIn(changed[0].name, check.stderr)
+        self.assertIn('CATALOG_EDIT_MARKER', changed[0].read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(Path('/usr/bin/lockf').exists(), 'fast-build.sh uses the Mac lockf command')
