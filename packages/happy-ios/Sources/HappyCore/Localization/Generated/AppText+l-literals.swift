@@ -18,7 +18,11 @@ public extension GeneratedAppText {
     var native_library_done: String { languageCode.native_library_done }
     var native_library_send: String { languageCode.native_library_send }
     var native_library_back: String { languageCode.native_library_back }
+    func native_library_selected(count: Int) -> String { languageCode.native_library_selected(count: count) }
+    func native_library_photo(value: String) -> String { languageCode.native_library_photo(value: value) }
     var native_library_photo_2: String { languageCode.native_library_photo_2 }
+    func native_library_video(length: String, value: String) -> String { languageCode.native_library_video(length: length, value: value) }
+    func native_library_video_2(length: String) -> String { languageCode.native_library_video_2(length: length) }
     var native_liveAvatars_title: String { languageCode.native_liveAvatars_title }
     var native_liveAvatars_description: String { languageCode.native_liveAvatars_description }
     var native_legacyChanges_noSessionPath: String { languageCode.native_legacyChanges_noSessionPath }
@@ -28,6 +32,7 @@ public extension GeneratedAppText {
     var native_legacyChanges_failedToFetchDiff: String { languageCode.native_legacyChanges_failedToFetchDiff }
     var native_library_add: String { languageCode.native_library_add }
     var native_language_system: String { languageCode.native_language_system }
+    func native_language_systemFooter(language: String) -> String { languageCode.native_language_systemFooter(language: language) }
     var native_language_description: String { languageCode.native_language_description }
 }
 
@@ -287,6 +292,40 @@ private extension AppLanguage.Code {
         case .fr: "Retour"
         }
     }
+    @inline(never) func native_library_selected(count: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(count, "en")) Selected"
+        case .ru: "Выбрано: \(TextNumber.format(count, "ru"))"
+        case .pl: "Wybrano: \(TextNumber.format(count, "pl"))"
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) seleccionado", many: "\(TextNumber.format(count, "es")) seleccionados", other: "\(TextNumber.format(count, "es")) seleccionados")
+        case .it: "\(TextNumber.format(count, "it")) selezionati"
+        case .pt: "Selecionados: \(TextNumber.format(count, "pt"))"
+        case .ca: "Seleccionats: \(TextNumber.format(count, "ca"))"
+        case .zhHans: "已选择 \(TextNumber.format(count, "zh-Hans")) 项"
+        case .zhHant: "已選取 \(TextNumber.format(count, "zh-Hant")) 個"
+        case .ja: "\(TextNumber.format(count, "ja")) 件選択中"
+        case .de: "\(TextNumber.format(count, "de")) ausgewählt"
+        case .ko: "\(TextNumber.format(count, "ko"))개 선택됨"
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) sélectionné", many: "\(TextNumber.format(count, "fr")) sélectionnés", other: "\(TextNumber.format(count, "fr")) sélectionnés")
+        }
+    }
+    @inline(never) func native_library_photo(value: String) -> String {
+        switch self {
+        case .en: "Photo, picked \(value)"
+        case .ru: "Фото, выбрано: \(value)"
+        case .pl: "Zdjęcie, wybrano \(value)"
+        case .es: "Foto, elegida \(value)"
+        case .it: "Foto, selezionata \(value)"
+        case .pt: "Foto, escolhida \(value)"
+        case .ca: "Foto, triada \(value)"
+        case .zhHans: "照片，已选择 \(value)"
+        case .zhHant: "照片，已選取 \(value)"
+        case .ja: "写真、\(value)に選択"
+        case .de: "Foto, ausgewählt \(value)"
+        case .ko: "사진, \(value)번째 선택"
+        case .fr: "Photo, sélectionnée \(value)"
+        }
+    }
     @inline(never) var native_library_photo_2: String {
         switch self {
         case .en: "Photo"
@@ -302,6 +341,40 @@ private extension AppLanguage.Code {
         case .de: "Foto"
         case .ko: "사진"
         case .fr: "Photo"
+        }
+    }
+    @inline(never) func native_library_video(length: String, value: String) -> String {
+        switch self {
+        case .en: "Video, \(length), picked \(value)"
+        case .ru: "Видео, \(length), выбрано: \(value)"
+        case .pl: "Film, \(length), wybrano \(value)"
+        case .es: "Vídeo, \(length), elegido \(value)"
+        case .it: "Video, \(length), selezionato \(value)"
+        case .pt: "Vídeo, \(length), escolhido \(value)"
+        case .ca: "Vídeo, \(length), triat \(value)"
+        case .zhHans: "视频，\(length)，已选择 \(value)"
+        case .zhHant: "影片，\(length)，已選取 \(value)"
+        case .ja: "ビデオ、\(length)、\(value)に選択"
+        case .de: "Video, \(length), ausgewählt \(value)"
+        case .ko: "비디오, \(length), \(value)번째 선택"
+        case .fr: "Vidéo, \(length), sélectionnée \(value)"
+        }
+    }
+    @inline(never) func native_library_video_2(length: String) -> String {
+        switch self {
+        case .en: "Video, \(length)"
+        case .ru: "Видео, \(length)"
+        case .pl: "Film, \(length)"
+        case .es: "Vídeo, \(length)"
+        case .it: "Video, \(length)"
+        case .pt: "Vídeo, \(length)"
+        case .ca: "Vídeo, \(length)"
+        case .zhHans: "视频，\(length)"
+        case .zhHant: "影片，\(length)"
+        case .ja: "ビデオ、\(length)"
+        case .de: "Video, \(length)"
+        case .ko: "비디오, \(length)"
+        case .fr: "Vidéo, \(length)"
         }
     }
     @inline(never) var native_liveAvatars_title: String {
@@ -455,6 +528,23 @@ private extension AppLanguage.Code {
         case .de: "System"
         case .ko: "시스템"
         case .fr: "Système"
+        }
+    }
+    @inline(never) func native_language_systemFooter(language: String) -> String {
+        switch self {
+        case .en: "Follows your device’s language: \(language)."
+        case .ru: "Следует языку устройства: \(language)."
+        case .pl: "Zgodnie z językiem urządzenia: \(language)."
+        case .es: "Sigue el idioma de tu dispositivo: \(language)."
+        case .it: "Segue la lingua del dispositivo: \(language)."
+        case .pt: "Segue o idioma do dispositivo: \(language)."
+        case .ca: "Segueix l’idioma del dispositiu: \(language)."
+        case .zhHans: "跟随设备语言：\(language)。"
+        case .zhHant: "跟隨你裝置的語言：\(language)。"
+        case .ja: "デバイスの言語に従います: \(language)。"
+        case .de: "Folgt der Sprache deines Geräts: \(language)."
+        case .ko: "기기의 언어를 따릅니다: \(language)."
+        case .fr: "Suit la langue de votre appareil : \(language)."
         }
     }
     @inline(never) var native_language_description: String {

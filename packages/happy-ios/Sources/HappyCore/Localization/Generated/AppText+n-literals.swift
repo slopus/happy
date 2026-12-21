@@ -12,9 +12,11 @@ public extension GeneratedAppText {
     var newSession_switchMachinesHint: String { languageCode.newSession_switchMachinesHint }
     var newSession_title: String { languageCode.newSession_title }
     var newWork_bot: String { languageCode.newWork_bot }
+    func newWork_botFailed(reason: String) -> String { languageCode.newWork_botFailed(reason: reason) }
     var newWork_botNote: String { languageCode.newWork_botNote }
     var newWork_name: String { languageCode.newWork_name }
     var newWork_task: String { languageCode.newWork_task }
+    func newWork_taskFailed(reason: String) -> String { languageCode.newWork_taskFailed(reason: reason) }
     var newWork_taskNote: String { languageCode.newWork_taskNote }
     var native_newSession_startNewSession: String { languageCode.native_newSession_startNewSession }
     var native_newSession_happyAgentOffline: String { languageCode.native_newSession_happyAgentOffline }
@@ -24,10 +26,12 @@ public extension GeneratedAppText {
     var native_newSession_searchAgents: String { languageCode.native_newSession_searchAgents }
     var native_newSession_noResults: String { languageCode.native_newSession_noResults }
     var native_newSession_pathPlaceholder: String { languageCode.native_newSession_pathPlaceholder }
+    func native_newSession_usingProject(name: String) -> String { languageCode.native_newSession_usingProject(name: name) }
     var native_newSession_usingCustomPath: String { languageCode.native_newSession_usingCustomPath }
     var native_newSession_recent: String { languageCode.native_newSession_recent }
     var native_newSession_noRecentProjects: String { languageCode.native_newSession_noRecentProjects }
     var native_newSession_voiceInput: String { languageCode.native_newSession_voiceInput }
+    func native_newSession_agent(label: String) -> String { languageCode.native_newSession_agent(label: label) }
     var native_newSessions_startOn: String { languageCode.native_newSessions_startOn }
     var native_newSessions_defaultModel: String { languageCode.native_newSessions_defaultModel }
     var native_newSessions_defaultEffort: String { languageCode.native_newSessions_defaultEffort }
@@ -79,6 +83,10 @@ public extension GeneratedAppText {
     var native_networkPath_noNetwork: String { languageCode.native_networkPath_noNetwork }
     var native_networkPath_lowDataMode: String { languageCode.native_networkPath_lowDataMode }
     var native_nativeSessionModel_selectASignedIn: String { languageCode.native_nativeSessionModel_selectASignedIn }
+    func native_newSessionChoices_notSupportedBy(agent: String) -> String { languageCode.native_newSessionChoices_notSupportedBy(agent: agent) }
+    func native_newSessionScreenModel_ask(agent: String) -> String { languageCode.native_newSessionScreenModel_ask(agent: agent) }
+    func native_newSessionDraft_nameTooLong(max: Int) -> String { languageCode.native_newSessionDraft_nameTooLong(max: max) }
+    func native_newSessionSupport_starting(agent: String) -> String { languageCode.native_newSessionSupport_starting(agent: agent) }
     var native_newTab_start: String { languageCode.native_newTab_start }
     var native_newTab_thread: String { languageCode.native_newTab_thread }
     var native_newTab_channel: String { languageCode.native_newTab_channel }
@@ -98,6 +106,7 @@ public extension GeneratedAppText {
     var native_newTab_activityDetail: String { languageCode.native_newTab_activityDetail }
     var native_newTab_findChannel: String { languageCode.native_newTab_findChannel }
     var native_newTab_newChannel: String { languageCode.native_newTab_newChannel }
+    func native_newTab_createChannel(name: String) -> String { languageCode.native_newTab_createChannel(name: name) }
     var native_newTab_findPerson: String { languageCode.native_newTab_findPerson }
     var native_newTab_newGroupDM: String { languageCode.native_newTab_newGroupDM }
     var native_newTab_recent: String { languageCode.native_newTab_recent }
@@ -270,6 +279,23 @@ private extension AppLanguage.Code {
         case .fr: "Bot"
         }
     }
+    @inline(never) func newWork_botFailed(reason: String) -> String {
+        switch self {
+        case .en: "The bot could not be started. \(reason) Your text and attachments are still here."
+        case .ru: "Не удалось запустить бота. \(reason) Ваш текст и вложения на месте."
+        case .pl: "Nie udało się uruchomić bota. \(reason) Twój tekst i załączniki wciąż tu są."
+        case .es: "No se pudo iniciar el bot. \(reason) Tu texto y tus adjuntos siguen aquí."
+        case .it: "Impossibile avviare il bot. \(reason) Il testo e gli allegati sono ancora qui."
+        case .pt: "Não foi possível iniciar o bot. \(reason) Seu texto e seus anexos continuam aqui."
+        case .ca: "No s’ha pogut iniciar el bot. \(reason) El teu text i els adjunts encara hi són."
+        case .zhHans: "无法启动机器人。\(reason)你的文字和附件仍保留在这里。"
+        case .zhHant: "無法啟動機器人。\(reason)你的文字和附件仍保留在這裡。"
+        case .ja: "ボットを開始できませんでした。\(reason)テキストと添付ファイルはそのまま残っています。"
+        case .de: "Der Bot konnte nicht gestartet werden. \(reason) Dein Text und deine Anhänge sind noch da."
+        case .ko: "봇을 시작하지 못했습니다. \(reason) 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다."
+        case .fr: "Impossible de démarrer le bot. \(reason) Votre texte et vos pièces jointes sont toujours là."
+        }
+    }
     @inline(never) var newWork_botNote: String {
         switch self {
         case .en: "A bot is like a colleague: one lasting conversation with a folder of its own. Tell it what to do in your first message."
@@ -319,6 +345,23 @@ private extension AppLanguage.Code {
         case .de: "Aufgabe"
         case .ko: "작업"
         case .fr: "Tâche"
+        }
+    }
+    @inline(never) func newWork_taskFailed(reason: String) -> String {
+        switch self {
+        case .en: "The task could not be started. \(reason) Your text and attachments are still here."
+        case .ru: "Не удалось запустить задачу. \(reason) Ваш текст и вложения на месте."
+        case .pl: "Nie udało się rozpocząć zadania. \(reason) Twój tekst i załączniki wciąż tu są."
+        case .es: "No se pudo iniciar la tarea. \(reason) Tu texto y tus adjuntos siguen aquí."
+        case .it: "Impossibile avviare l’attività. \(reason) Il testo e gli allegati sono ancora qui."
+        case .pt: "Não foi possível iniciar a tarefa. \(reason) Seu texto e seus anexos continuam aqui."
+        case .ca: "No s’ha pogut iniciar la tasca. \(reason) El teu text i els adjunts encara hi són."
+        case .zhHans: "无法启动任务。\(reason)你的文字和附件仍保留在这里。"
+        case .zhHant: "無法啟動任務。\(reason)你的文字和附件仍保留在這裡。"
+        case .ja: "タスクを開始できませんでした。\(reason)テキストと添付ファイルはそのまま残っています。"
+        case .de: "Die Aufgabe konnte nicht gestartet werden. \(reason) Dein Text und deine Anhänge sind noch da."
+        case .ko: "작업을 시작하지 못했습니다. \(reason) 입력한 텍스트와 첨부 파일은 그대로 남아 있습니다."
+        case .fr: "Impossible de démarrer la tâche. \(reason) Votre texte et vos pièces jointes sont toujours là."
         }
     }
     @inline(never) var newWork_taskNote: String {
@@ -474,6 +517,23 @@ private extension AppLanguage.Code {
         case .fr: "Saisissez le chemin du projet"
         }
     }
+    @inline(never) func native_newSession_usingProject(name: String) -> String {
+        switch self {
+        case .en: "using project \(name)"
+        case .ru: "используется проект \(name)"
+        case .pl: "używam projektu \(name)"
+        case .es: "usando el proyecto \(name)"
+        case .it: "uso il progetto \(name)"
+        case .pt: "usando o projeto \(name)"
+        case .ca: "amb el projecte \(name)"
+        case .zhHans: "使用项目 \(name)"
+        case .zhHant: "使用專案 \(name)"
+        case .ja: "プロジェクト \(name) を使用"
+        case .de: "Projekt \(name) wird verwendet"
+        case .ko: "프로젝트 \(name) 사용 중"
+        case .fr: "avec le projet \(name)"
+        }
+    }
     @inline(never) var native_newSession_usingCustomPath: String {
         switch self {
         case .en: "using custom path above"
@@ -540,6 +600,23 @@ private extension AppLanguage.Code {
         case .de: "Spracheingabe"
         case .ko: "음성 입력"
         case .fr: "Saisie vocale"
+        }
+    }
+    @inline(never) func native_newSession_agent(label: String) -> String {
+        switch self {
+        case .en: "Agent: \(label)"
+        case .ru: "Агент: \(label)"
+        case .pl: "Agent: \(label)"
+        case .es: "Agente: \(label)"
+        case .it: "Agente: \(label)"
+        case .pt: "Agente: \(label)"
+        case .ca: "Agent: \(label)"
+        case .zhHans: "智能体：\(label)"
+        case .zhHant: "代理：\(label)"
+        case .ja: "エージェント: \(label)"
+        case .de: "Agent: \(label)"
+        case .ko: "에이전트: \(label)"
+        case .fr: "Agent : \(label)"
         }
     }
     @inline(never) var native_newSessions_startOn: String {
@@ -1409,6 +1486,74 @@ private extension AppLanguage.Code {
         case .fr: "Sélectionnez une session connectée avant d’envoyer un message."
         }
     }
+    @inline(never) func native_newSessionChoices_notSupportedBy(agent: String) -> String {
+        switch self {
+        case .en: "Not supported by \(agent)"
+        case .ru: "Не поддерживается: \(agent)"
+        case .pl: "Nieobsługiwane przez \(agent)"
+        case .es: "No compatible con \(agent)"
+        case .it: "Non supportato da \(agent)"
+        case .pt: "Não compatível com \(agent)"
+        case .ca: "No és compatible amb \(agent)"
+        case .zhHans: "\(agent) 不支持"
+        case .zhHant: "\(agent) 不支援"
+        case .ja: "\(agent) では非対応"
+        case .de: "Von \(agent) nicht unterstützt"
+        case .ko: "\(agent)에서 지원되지 않음"
+        case .fr: "Non pris en charge par \(agent)"
+        }
+    }
+    @inline(never) func native_newSessionScreenModel_ask(agent: String) -> String {
+        switch self {
+        case .en: "Ask \(agent)"
+        case .ru: "Спросить \(agent)"
+        case .pl: "Zapytaj \(agent)"
+        case .es: "Preguntar a \(agent)"
+        case .it: "Chiedi a \(agent)"
+        case .pt: "Perguntar ao \(agent)"
+        case .ca: "Pregunta a \(agent)"
+        case .zhHans: "询问 \(agent)"
+        case .zhHant: "詢問 \(agent)"
+        case .ja: "\(agent) に聞く"
+        case .de: "\(agent) fragen"
+        case .ko: "\(agent)에게 요청"
+        case .fr: "Demander à \(agent)"
+        }
+    }
+    @inline(never) func native_newSessionDraft_nameTooLong(max: Int) -> String {
+        switch self {
+        case .en: Plural.english(max, one: "A bot's name is at most \(TextNumber.format(max, "en")) character", other: "A bot's name is at most \(TextNumber.format(max, "en")) characters")
+        case .ru: Plural.russian(max, one: "Имя бота — не более \(TextNumber.format(max, "ru")) символа", few: "Имя бота — не более \(TextNumber.format(max, "ru")) символов", many: "Имя бота — не более \(TextNumber.format(max, "ru")) символов", other: "Имя бота — не более \(TextNumber.format(max, "ru")) символов")
+        case .pl: Plural.polish(max, one: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znak", few: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaki", many: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaków", other: "Nazwa bota może mieć co najwyżej \(TextNumber.format(max, "pl")) znaku")
+        case .es: Plural.spanish(max, one: "El nombre de un bot puede tener como máximo \(TextNumber.format(max, "es")) carácter", many: "El nombre de un bot puede tener como máximo \(TextNumber.format(max, "es")) de caracteres", other: "El nombre de un bot puede tener como máximo \(TextNumber.format(max, "es")) caracteres")
+        case .it: Plural.italian(max, one: "Il nome di un bot può avere al massimo \(TextNumber.format(max, "it")) carattere", many: "Il nome di un bot può avere al massimo \(TextNumber.format(max, "it")) di caratteri", other: "Il nome di un bot può avere al massimo \(TextNumber.format(max, "it")) caratteri")
+        case .pt: Plural.portuguese(max, one: "O nome de um bot tem no máximo \(TextNumber.format(max, "pt")) caractere", many: "O nome de um bot tem no máximo \(TextNumber.format(max, "pt")) de caracteres", other: "O nome de um bot tem no máximo \(TextNumber.format(max, "pt")) caracteres")
+        case .ca: Plural.catalan(max, one: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) caràcter", many: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) de caràcters", other: "El nom d’un bot té com a màxim \(TextNumber.format(max, "ca")) caràcters")
+        case .zhHans: Plural.chinese(max, other: "机器人名称最多 \(TextNumber.format(max, "zh-Hans")) 个字符")
+        case .zhHant: Plural.chinese(max, other: "機器人名稱最多 \(TextNumber.format(max, "zh-Hant")) 個字元")
+        case .ja: Plural.japanese(max, other: "ボットの名前は \(TextNumber.format(max, "ja")) 文字以内にしてください")
+        case .de: Plural.german(max, one: "Der Name eines Bots darf höchstens \(TextNumber.format(max, "de")) Zeichen lang sein", other: "Der Name eines Bots darf höchstens \(TextNumber.format(max, "de")) Zeichen lang sein")
+        case .ko: Plural.korean(max, other: "봇 이름은 \(TextNumber.format(max, "ko"))자까지 가능합니다")
+        case .fr: Plural.french(max, one: "Le nom d’un bot ne peut pas dépasser \(TextNumber.format(max, "fr")) caractère", many: "Le nom d’un bot ne peut pas dépasser \(TextNumber.format(max, "fr")) de caractères", other: "Le nom d’un bot ne peut pas dépasser \(TextNumber.format(max, "fr")) caractères")
+        }
+    }
+    @inline(never) func native_newSessionSupport_starting(agent: String) -> String {
+        switch self {
+        case .en: "Starting \(agent)…"
+        case .ru: "Запуск \(agent)…"
+        case .pl: "Uruchamianie \(agent)…"
+        case .es: "Iniciando \(agent)…"
+        case .it: "Avvio di \(agent)…"
+        case .pt: "Iniciando \(agent)…"
+        case .ca: "S’està iniciant \(agent)…"
+        case .zhHans: "正在启动 \(agent)…"
+        case .zhHant: "正在啟動 \(agent)…"
+        case .ja: "\(agent) を起動中…"
+        case .de: "\(agent) wird gestartet…"
+        case .ko: "\(agent) 시작하는 중…"
+        case .fr: "Démarrage de \(agent)…"
+        }
+    }
     @inline(never) var native_newTab_start: String {
         switch self {
         case .en: "Start"
@@ -1730,6 +1875,23 @@ private extension AppLanguage.Code {
         case .de: "+ Neuer Kanal"
         case .ko: "+ 새 채널"
         case .fr: "+ Nouveau canal"
+        }
+    }
+    @inline(never) func native_newTab_createChannel(name: String) -> String {
+        switch self {
+        case .en: "Create #\(name)"
+        case .ru: "Создать #\(name)"
+        case .pl: "Utwórz #\(name)"
+        case .es: "Crear #\(name)"
+        case .it: "Crea #\(name)"
+        case .pt: "Criar #\(name)"
+        case .ca: "Crea #\(name)"
+        case .zhHans: "创建 #\(name)"
+        case .zhHant: "建立 #\(name)"
+        case .ja: "#\(name) を作成"
+        case .de: "#\(name) erstellen"
+        case .ko: "#\(name) 만들기"
+        case .fr: "Créer #\(name)"
         }
     }
     @inline(never) var native_newTab_findPerson: String {

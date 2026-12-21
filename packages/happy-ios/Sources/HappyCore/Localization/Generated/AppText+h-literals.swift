@@ -45,10 +45,12 @@ public extension GeneratedAppText {
     var native_happyCalls_tryAgain: String { languageCode.native_happyCalls_tryAgain }
     var native_happyCalls_openSettings: String { languageCode.native_happyCalls_openSettings }
     var native_happyCalls_callingYou: String { languageCode.native_happyCalls_callingYou }
+    func native_happyCalls_callingYou_2(title: String) -> String { languageCode.native_happyCalls_callingYou_2(title: title) }
     var native_happyCalls_answeringEnds: String { languageCode.native_happyCalls_answeringEnds }
     var native_happyCalls_accept: String { languageCode.native_happyCalls_accept }
     var native_happyCalls_decline: String { languageCode.native_happyCalls_decline }
     var native_happyCalls_inProgress: String { languageCode.native_happyCalls_inProgress }
+    func native_happyCalls_people(count: Int) -> String { languageCode.native_happyCalls_people(count: count) }
     var native_happyCalls_joiningEnds: String { languageCode.native_happyCalls_joiningEnds }
     var native_happyCalls_youreIn: String { languageCode.native_happyCalls_youreIn }
     var native_happyCalls_calling: String { languageCode.native_happyCalls_calling }
@@ -57,6 +59,7 @@ public extension GeneratedAppText {
     var native_happyCalls_declined: String { languageCode.native_happyCalls_declined }
     var native_happyCalls_notConnected: String { languageCode.native_happyCalls_notConnected }
     var native_happyCalls_voiceCall: String { languageCode.native_happyCalls_voiceCall }
+    func native_happyCalls_started(time: String) -> String { languageCode.native_happyCalls_started(time: time) }
     var native_happyCalls_saving: String { languageCode.native_happyCalls_saving }
     var native_happyCalls_preparing: String { languageCode.native_happyCalls_preparing }
     var native_happyCalls_recordingUnavailable: String { languageCode.native_happyCalls_recordingUnavailable }
@@ -65,23 +68,32 @@ public extension GeneratedAppText {
     var native_happyCalls_position: String { languageCode.native_happyCalls_position }
     var native_happyCalls_you: String { languageCode.native_happyCalls_you }
     var native_happyCalls_someone: String { languageCode.native_happyCalls_someone }
+    func native_happyCalls_seconds(seconds: Int) -> String { languageCode.native_happyCalls_seconds(seconds: seconds) }
+    func native_happyCalls_minutes(minutes: Int) -> String { languageCode.native_happyCalls_minutes(minutes: minutes) }
+    func native_happyCalls_length(hours: Int) -> String { languageCode.native_happyCalls_length(hours: hours) }
+    func native_happyCalls_length_2(hours: Int, rest: String) -> String { languageCode.native_happyCalls_length_2(hours: hours, rest: rest) }
     var native_happyCloud_aboutFooter: String { languageCode.native_happyCloud_aboutFooter }
     var native_happyCloud_connectingBody: String { languageCode.native_happyCloud_connectingBody }
     var native_happyCloud_tryAgain: String { languageCode.native_happyCloud_tryAgain }
+    func native_happyCloud_connecting(handle: String) -> String { languageCode.native_happyCloud_connecting(handle: handle) }
     var native_happyCloud_testLogin: String { languageCode.native_happyCloud_testLogin }
     var native_happyCloud_testPassword: String { languageCode.native_happyCloud_testPassword }
     var native_happyCloud_testSignIn: String { languageCode.native_happyCloud_testSignIn }
     var native_happyCloud_testMissing: String { languageCode.native_happyCloud_testMissing }
     var native_happyCloud_testWrong: String { languageCode.native_happyCloud_testWrong }
+    func native_happyCloud_testLocked(minutes: Int) -> String { languageCode.native_happyCloud_testLocked(minutes: minutes) }
     var native_happyCloud_failure_CloudAccountError: String { languageCode.native_happyCloud_failure_CloudAccountError }
     var native_happyCloud_failure_CloudAccountError_2: String { languageCode.native_happyCloud_failure_CloudAccountError_2 }
     var native_happyCloud_failure_CloudAccountError_3: String { languageCode.native_happyCloud_failure_CloudAccountError_3 }
+    func native_homeAnnouncements_letInTitle(handle: String) -> String { languageCode.native_homeAnnouncements_letInTitle(handle: handle) }
     var native_homeAnnouncements_letInBody: String { languageCode.native_homeAnnouncements_letInBody }
     var native_home_noComputerTitle: String { languageCode.native_home_noComputerTitle }
     var native_home_noComputerDescription: String { languageCode.native_home_noComputerDescription }
     var native_home_offlineDescription: String { languageCode.native_home_offlineDescription }
     var native_home_createWorkspace: String { languageCode.native_home_createWorkspace }
+    func native_home_createWorkspaceIn(project: String) -> String { languageCode.native_home_createWorkspaceIn(project: project) }
     var native_home_rowActions: String { languageCode.native_home_rowActions }
+    func native_home_copyMetadataAndLogs(copyMetadata: String) -> String { languageCode.native_home_copyMetadataAndLogs(copyMetadata: copyMetadata) }
     var native_home_actionError: String { languageCode.native_home_actionError }
     var native_home_actionUnknownError: String { languageCode.native_home_actionUnknownError }
     var native_home_dockPlaceholder: String { languageCode.native_home_dockPlaceholder }
@@ -100,6 +112,7 @@ public extension GeneratedAppText {
     var native_home_interruptHint: String { languageCode.native_home_interruptHint }
     var native_home_addImage: String { languageCode.native_home_addImage }
     var native_home_createDirectoryTitle: String { languageCode.native_home_createDirectoryTitle }
+    func native_home_createDirectoryMessage(directory: String) -> String { languageCode.native_home_createDirectoryMessage(directory: directory) }
     var native_home_composerSession: String { languageCode.native_home_composerSession }
     var native_home_composerBot: String { languageCode.native_home_composerBot }
     var native_home_composerKindLabel: String { languageCode.native_home_composerKindLabel }
@@ -119,6 +132,8 @@ public extension GeneratedAppText {
     var native_happyCallsStore_thisCallIsntHere: String { languageCode.native_happyCallsStore_thisCallIsntHere }
     var native_happyAgentChanges_changeCountsAreApproximate: String { languageCode.native_happyAgentChanges_changeCountsAreApproximate }
     var native_happyAgentChanges_thisWorkspaceHasUnresolved: String { languageCode.native_happyAgentChanges_thisWorkspaceHasUnresolved }
+    func native_happyReferences_unavailableKind(kind: String) -> String { languageCode.native_happyReferences_unavailableKind(kind: kind) }
+    func native_happyAgentChanges_showing(shown: Int, total: Int) -> String { languageCode.native_happyAgentChanges_showing(shown: shown, total: total) }
     var native_happyCalls_micOff: String { languageCode.native_happyCalls_micOff }
     var native_happyCalls_micUnavailable: String { languageCode.native_happyCalls_micUnavailable }
     var native_handbook_title: String { languageCode.native_handbook_title }
@@ -854,6 +869,23 @@ private extension AppLanguage.Code {
         case .fr: "Appel entrant"
         }
     }
+    @inline(never) func native_happyCalls_callingYou_2(title: String) -> String {
+        switch self {
+        case .en: "Calling you in \(title)"
+        case .ru: "Вам звонят в «\(title)»"
+        case .pl: "Dzwoni do Ciebie w: \(title)"
+        case .es: "Te llama en \(title)"
+        case .it: "Ti sta chiamando in \(title)"
+        case .pt: "Chamando você em \(title)"
+        case .ca: "Et truquen a \(title)"
+        case .zhHans: "在“\(title)”中呼叫你"
+        case .zhHant: "在\(title)中來電給你"
+        case .ja: "\(title) で着信"
+        case .de: "Ruft dich in \(title) an"
+        case .ko: "\(title)에서 전화가 왔습니다"
+        case .fr: "Appel entrant dans \(title)"
+        }
+    }
     @inline(never) var native_happyCalls_answeringEnds: String {
         switch self {
         case .en: "Answering ends your current call."
@@ -920,6 +952,23 @@ private extension AppLanguage.Code {
         case .de: "Anruf läuft"
         case .ko: "통화 중"
         case .fr: "Appel en cours"
+        }
+    }
+    @inline(never) func native_happyCalls_people(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) person", other: "\(TextNumber.format(count, "en")) people")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) человек", few: "\(TextNumber.format(count, "ru")) человека", many: "\(TextNumber.format(count, "ru")) человек", other: "\(TextNumber.format(count, "ru")) человека")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) osoba", few: "\(TextNumber.format(count, "pl")) osoby", many: "\(TextNumber.format(count, "pl")) osób", other: "\(TextNumber.format(count, "pl")) osoby")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) persona", many: "\(TextNumber.format(count, "es")) de personas", other: "\(TextNumber.format(count, "es")) personas")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) persona", many: "\(TextNumber.format(count, "it")) persone", other: "\(TextNumber.format(count, "it")) persone")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) pessoa", many: "\(TextNumber.format(count, "pt")) de pessoas", other: "\(TextNumber.format(count, "pt")) pessoas")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) persona", many: "\(TextNumber.format(count, "ca")) de persones", other: "\(TextNumber.format(count, "ca")) persones")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 人")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 人")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 人")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Person", other: "\(TextNumber.format(count, "de")) Personen")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))명")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) personne", many: "\(TextNumber.format(count, "fr")) de personnes", other: "\(TextNumber.format(count, "fr")) personnes")
         }
     }
     @inline(never) var native_happyCalls_joiningEnds: String {
@@ -1058,6 +1107,23 @@ private extension AppLanguage.Code {
         case .fr: "Appel vocal"
         }
     }
+    @inline(never) func native_happyCalls_started(time: String) -> String {
+        switch self {
+        case .en: "Started \(time)"
+        case .ru: "Начало: \(time)"
+        case .pl: "Rozpoczęto \(time)"
+        case .es: "Iniciada \(time)"
+        case .it: "Iniziata \(time)"
+        case .pt: "Iniciada \(time)"
+        case .ca: "Iniciada \(time)"
+        case .zhHans: "开始于 \(time)"
+        case .zhHant: "開始時間：\(time)"
+        case .ja: "\(time) に開始"
+        case .de: "Gestartet \(time)"
+        case .ko: "\(time)에 시작됨"
+        case .fr: "Démarré \(time)"
+        }
+    }
     @inline(never) var native_happyCalls_saving: String {
         switch self {
         case .en: "Saving recording…"
@@ -1194,6 +1260,74 @@ private extension AppLanguage.Code {
         case .fr: "Appel Happy"
         }
     }
+    @inline(never) func native_happyCalls_seconds(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en")) s"
+        case .ru: "\(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(seconds, "pt")) s"
+        case .ca: "\(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(seconds, "fr")) s"
+        }
+    }
+    @inline(never) func native_happyCalls_minutes(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_happyCalls_length(hours: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en")) h"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz."
+        case .es: "\(TextNumber.format(hours, "es")) h"
+        case .it: "\(TextNumber.format(hours, "it")) h"
+        case .pt: "\(TextNumber.format(hours, "pt")) h"
+        case .ca: "\(TextNumber.format(hours, "ca")) h"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時"
+        case .ja: "\(TextNumber.format(hours, "ja"))時間"
+        case .de: "\(TextNumber.format(hours, "de")) Std."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간"
+        case .fr: "\(TextNumber.format(hours, "fr")) h"
+        }
+    }
+    @inline(never) func native_happyCalls_length_2(hours: Int, rest: String) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en")) h \(rest) min"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч \(rest) мин"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. \(rest) min"
+        case .es: "\(TextNumber.format(hours, "es")) h \(rest) min"
+        case .it: "\(TextNumber.format(hours, "it")) h \(rest) min"
+        case .pt: "\(TextNumber.format(hours, "pt")) h \(rest) min"
+        case .ca: "\(TextNumber.format(hours, "ca")) h \(rest) min"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时 \(rest) 分钟"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時 \(rest) 分鐘"
+        case .ja: "\(TextNumber.format(hours, "ja"))時間\(rest)分"
+        case .de: "\(TextNumber.format(hours, "de")) Std. \(rest) Min."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 \(rest)분"
+        case .fr: "\(TextNumber.format(hours, "fr")) h \(rest) min"
+        }
+    }
     @inline(never) var native_happyCloud_aboutFooter: String {
         switch self {
         case .en: "Happy Cloud runs your agents on your server in the cloud, where your conversations and files are kept. Not affiliated with Anthropic or OpenAI."
@@ -1243,6 +1377,23 @@ private extension AppLanguage.Code {
         case .de: "Erneut versuchen"
         case .ko: "다시 시도"
         case .fr: "Réessayer"
+        }
+    }
+    @inline(never) func native_happyCloud_connecting(handle: String) -> String {
+        switch self {
+        case .en: "Connecting to \(handle)"
+        case .ru: "Подключение к \(handle)"
+        case .pl: "Łączenie z \(handle)"
+        case .es: "Conectando con \(handle)"
+        case .it: "Connessione a \(handle)"
+        case .pt: "Conectando a \(handle)"
+        case .ca: "Connectant amb \(handle)"
+        case .zhHans: "正在连接到 \(handle)"
+        case .zhHant: "正在連線到 \(handle)"
+        case .ja: "\(handle) に接続中"
+        case .de: "Verbindung zu \(handle) wird hergestellt"
+        case .ko: "\(handle)에 연결하는 중"
+        case .fr: "Connexion à \(handle)"
         }
     }
     @inline(never) var native_happyCloud_testLogin: String {
@@ -1330,6 +1481,23 @@ private extension AppLanguage.Code {
         case .fr: "Cet identifiant ou ce mot de passe est incorrect."
         }
     }
+    @inline(never) func native_happyCloud_testLocked(minutes: Int) -> String {
+        switch self {
+        case .en: "Too many tries. Try again in \(TextNumber.format(minutes, "en")) min."
+        case .ru: "Слишком много попыток. Повторите через \(TextNumber.format(minutes, "ru")) мин."
+        case .pl: "Zbyt wiele prób. Spróbuj ponownie za \(TextNumber.format(minutes, "pl")) min."
+        case .es: "Demasiados intentos. Inténtalo de nuevo en \(TextNumber.format(minutes, "es")) min."
+        case .it: "Troppi tentativi. Riprova tra \(TextNumber.format(minutes, "it")) min."
+        case .pt: "Muitas tentativas. Tente novamente em \(TextNumber.format(minutes, "pt")) min."
+        case .ca: "Massa intents. Torna-ho a provar d’aquí a \(TextNumber.format(minutes, "ca")) min."
+        case .zhHans: "尝试次数过多。请在 \(TextNumber.format(minutes, "zh-Hans")) 分钟后重试。"
+        case .zhHant: "嘗試次數過多。請在 \(TextNumber.format(minutes, "zh-Hant")) 分鐘後再試。"
+        case .ja: "試行回数が多すぎます。\(TextNumber.format(minutes, "ja"))分後にもう一度お試しください。"
+        case .de: "Zu viele Versuche. Versuche es in \(TextNumber.format(minutes, "de")) Min. erneut."
+        case .ko: "시도 횟수가 너무 많습니다. \(TextNumber.format(minutes, "ko"))분 후에 다시 시도하십시오."
+        case .fr: "Trop de tentatives. Réessayez dans \(TextNumber.format(minutes, "fr")) min."
+        }
+    }
     @inline(never) var native_happyCloud_failure_CloudAccountError: String {
         switch self {
         case .en: "That name is taken."
@@ -1379,6 +1547,23 @@ private extension AppLanguage.Code {
         case .de: "Happy Cloud hat unerwartet geantwortet. Versuche es erneut oder aktualisiere Happy."
         case .ko: "Happy Cloud에서 예상치 못한 응답이 왔습니다. 다시 시도하거나 Happy를 업데이트하십시오."
         case .fr: "Happy Cloud a renvoyé une réponse inattendue. Réessayez ou mettez Happy à jour."
+        }
+    }
+    @inline(never) func native_homeAnnouncements_letInTitle(handle: String) -> String {
+        switch self {
+        case .en: "\(handle) Happy Cloud server is ready for you!"
+        case .ru: "Сервер Happy Cloud \(handle) готов для вас!"
+        case .pl: "Serwer Happy Cloud \(handle) jest gotowy!"
+        case .es: "¡El servidor de Happy Cloud \(handle) ya está listo para ti!"
+        case .it: "Il server Happy Cloud di \(handle) è pronto per te!"
+        case .pt: "O servidor \(handle) do Happy Cloud está pronto para você!"
+        case .ca: "El servidor de Happy Cloud \(handle) ja és a punt per a tu!"
+        case .zhHans: "你的 \(handle) Happy Cloud 服务器已就绪！"
+        case .zhHant: "\(handle) 的 Happy Cloud 伺服器已準備好！"
+        case .ja: "\(handle) の Happy Cloud サーバーの準備ができました！"
+        case .de: "Dein Happy Cloud-Server \(handle) ist bereit!"
+        case .ko: "\(handle) Happy Cloud 서버를 사용할 수 있습니다!"
+        case .fr: "Le serveur Happy Cloud \(handle) est prêt !"
         }
     }
     @inline(never) var native_homeAnnouncements_letInBody: String {
@@ -1466,6 +1651,23 @@ private extension AppLanguage.Code {
         case .fr: "Créer un espace de travail"
         }
     }
+    @inline(never) func native_home_createWorkspaceIn(project: String) -> String {
+        switch self {
+        case .en: "Create workspace in \(project)"
+        case .ru: "Создать рабочее пространство в «\(project)»"
+        case .pl: "Utwórz obszar roboczy w: \(project)"
+        case .es: "Crear espacio de trabajo en \(project)"
+        case .it: "Crea workspace in \(project)"
+        case .pt: "Criar workspace em \(project)"
+        case .ca: "Crea un espai de treball a \(project)"
+        case .zhHans: "在 \(project) 中创建工作区"
+        case .zhHant: "在 \(project) 中建立工作區"
+        case .ja: "\(project) にワークスペースを作成"
+        case .de: "Workspace in \(project) erstellen"
+        case .ko: "\(project)에 워크스페이스 만들기"
+        case .fr: "Créer un espace de travail dans \(project)"
+        }
+    }
     @inline(never) var native_home_rowActions: String {
         switch self {
         case .en: "Actions"
@@ -1481,6 +1683,23 @@ private extension AppLanguage.Code {
         case .de: "Aktionen"
         case .ko: "동작"
         case .fr: "Actions"
+        }
+    }
+    @inline(never) func native_home_copyMetadataAndLogs(copyMetadata: String) -> String {
+        switch self {
+        case .en: "\(copyMetadata) & Client Logs"
+        case .ru: "\(copyMetadata) и логи клиента"
+        case .pl: "\(copyMetadata) i logi klienta"
+        case .es: "\(copyMetadata) y registros del cliente"
+        case .it: "\(copyMetadata) e log del client"
+        case .pt: "\(copyMetadata) e logs do cliente"
+        case .ca: "\(copyMetadata) i registres del client"
+        case .zhHans: "\(copyMetadata)和客户端日志"
+        case .zhHant: "\(copyMetadata)與用戶端記錄"
+        case .ja: "\(copyMetadata)とクライアントログ"
+        case .de: "\(copyMetadata) & Client-Logs"
+        case .ko: "\(copyMetadata) 및 클라이언트 로그"
+        case .fr: "\(copyMetadata) et journaux du client"
         }
     }
     @inline(never) var native_home_actionError: String {
@@ -1787,6 +2006,23 @@ private extension AppLanguage.Code {
         case .de: "Verzeichnis erstellen?"
         case .ko: "디렉터리를 만드시겠습니까?"
         case .fr: "Créer le dossier ?"
+        }
+    }
+    @inline(never) func native_home_createDirectoryMessage(directory: String) -> String {
+        switch self {
+        case .en: "The directory '\(directory)' does not exist. Would you like to create it?"
+        case .ru: "Папка «\(directory)» не существует. Создать её?"
+        case .pl: "Katalog „\(directory)” nie istnieje. Czy chcesz go utworzyć?"
+        case .es: "El directorio '\(directory)' no existe. ¿Quieres crearlo?"
+        case .it: "La cartella “\(directory)” non esiste. Vuoi crearla?"
+        case .pt: "O diretório “\(directory)” não existe. Quer criá-lo?"
+        case .ca: "El directori «\(directory)» no existeix. Vols crear-lo?"
+        case .zhHans: "目录“\(directory)”不存在。要创建它吗？"
+        case .zhHant: "目錄「\(directory)」不存在。要建立它嗎？"
+        case .ja: "ディレクトリ「\(directory)」は存在しません。作成しますか？"
+        case .de: "Das Verzeichnis „\(directory)“ existiert nicht. Möchtest du es erstellen?"
+        case .ko: "디렉터리 ‘\(directory)’이(가) 없습니다. 만드시겠습니까?"
+        case .fr: "Le dossier « \(directory) » n’existe pas. Voulez-vous le créer ?"
         }
     }
     @inline(never) var native_home_composerSession: String {
@@ -2110,6 +2346,40 @@ private extension AppLanguage.Code {
         case .de: "Dieser Workspace hat ungelöste Merge-Konflikte."
         case .ko: "이 워크스페이스에 해결되지 않은 병합 충돌이 있습니다."
         case .fr: "Cet espace de travail comporte des conflits de fusion non résolus."
+        }
+    }
+    @inline(never) func native_happyReferences_unavailableKind(kind: String) -> String {
+        switch self {
+        case .en: "an unavailable \(kind)"
+        case .ru: "недоступный объект (\(kind))"
+        case .pl: "niedostępny element: \(kind)"
+        case .es: "un elemento no disponible (\(kind))"
+        case .it: "un elemento \(kind) non disponibile"
+        case .pt: "um(a) \(kind) indisponível"
+        case .ca: "\(kind) no disponible"
+        case .zhHans: "不可用的 \(kind)"
+        case .zhHant: "無法使用的\(kind)"
+        case .ja: "利用できない\(kind)"
+        case .de: "nicht verfügbar: \(kind)"
+        case .ko: "사용할 수 없는 \(kind)"
+        case .fr: "un élément indisponible : \(kind)"
+        }
+    }
+    @inline(never) func native_happyAgentChanges_showing(shown: Int, total: Int) -> String {
+        switch self {
+        case .en: Plural.english(total, one: "Showing \(TextNumber.format(shown, "en")) of \(TextNumber.format(total, "en")) changed file. Open the workspace on your computer to see the full list.", other: "Showing \(TextNumber.format(shown, "en")) of \(TextNumber.format(total, "en")) changed files. Open the workspace on your computer to see the full list.")
+        case .ru: Plural.russian(total, one: "Показано \(TextNumber.format(shown, "ru")) из \(TextNumber.format(total, "ru")) изменённого файла. Откройте рабочее пространство на компьютере, чтобы увидеть полный список.", few: "Показано \(TextNumber.format(shown, "ru")) из \(TextNumber.format(total, "ru")) изменённых файлов. Откройте рабочее пространство на компьютере, чтобы увидеть полный список.", many: "Показано \(TextNumber.format(shown, "ru")) из \(TextNumber.format(total, "ru")) изменённых файлов. Откройте рабочее пространство на компьютере, чтобы увидеть полный список.", other: "Показано \(TextNumber.format(shown, "ru")) из \(TextNumber.format(total, "ru")) изменённого файла. Откройте рабочее пространство на компьютере, чтобы увидеть полный список.")
+        case .pl: Plural.polish(total, one: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionego pliku. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", few: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionych plików. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", many: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionych plików. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.", other: "Wyświetlono \(TextNumber.format(shown, "pl")) z \(TextNumber.format(total, "pl")) zmienionego pliku. Otwórz obszar roboczy na komputerze, aby zobaczyć pełną listę.")
+        case .es: Plural.spanish(total, one: "Mostrando \(TextNumber.format(shown, "es")) de \(TextNumber.format(total, "es")) archivo modificado. Abre el espacio de trabajo en tu ordenador para ver la lista completa.", many: "Mostrando \(TextNumber.format(shown, "es")) de \(TextNumber.format(total, "es")) de archivos modificados. Abre el espacio de trabajo en tu ordenador para ver la lista completa.", other: "Mostrando \(TextNumber.format(shown, "es")) de \(TextNumber.format(total, "es")) archivos modificados. Abre el espacio de trabajo en tu ordenador para ver la lista completa.")
+        case .it: Plural.italian(total, one: "Mostrati \(TextNumber.format(shown, "it")) di \(TextNumber.format(total, "it")) file modificato. Apri il workspace sul tuo computer per vedere l’elenco completo.", many: "Mostrati \(TextNumber.format(shown, "it")) di \(TextNumber.format(total, "it")) di file modificati. Apri il workspace sul tuo computer per vedere l’elenco completo.", other: "Mostrati \(TextNumber.format(shown, "it")) di \(TextNumber.format(total, "it")) file modificati. Apri il workspace sul tuo computer per vedere l’elenco completo.")
+        case .pt: Plural.portuguese(total, one: "Mostrando \(TextNumber.format(shown, "pt")) de \(TextNumber.format(total, "pt")) arquivo alterado. Abra o espaço de trabalho no computador para ver a lista completa.", many: "Mostrando \(TextNumber.format(shown, "pt")) de \(TextNumber.format(total, "pt")) de arquivos alterados. Abra o espaço de trabalho no computador para ver a lista completa.", other: "Mostrando \(TextNumber.format(shown, "pt")) de \(TextNumber.format(total, "pt")) arquivos alterados. Abra o espaço de trabalho no computador para ver a lista completa.")
+        case .ca: Plural.catalan(total, one: "Es mostra \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) fitxer modificat. Obre l’espai de treball a l’ordinador per veure la llista completa.", many: "Es mostren \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) de fitxers modificats. Obre l’espai de treball a l’ordinador per veure la llista completa.", other: "Es mostren \(TextNumber.format(shown, "ca")) de \(TextNumber.format(total, "ca")) fitxers modificats. Obre l’espai de treball a l’ordinador per veure la llista completa.")
+        case .zhHans: Plural.chinese(total, other: "显示 \(TextNumber.format(total, "zh-Hans")) 个已更改文件中的 \(TextNumber.format(shown, "zh-Hans")) 个。请在电脑上打开工作区查看完整列表。")
+        case .zhHant: Plural.chinese(total, other: "顯示 \(TextNumber.format(total, "zh-Hant")) 個已變更檔案中的 \(TextNumber.format(shown, "zh-Hant")) 個。請在你的電腦上開啟工作區以查看完整列表。")
+        case .ja: Plural.japanese(total, other: "変更されたファイル \(TextNumber.format(total, "ja")) 件中 \(TextNumber.format(shown, "ja")) 件を表示しています。完全な一覧を見るには、コンピューターでワークスペースを開いてください。")
+        case .de: Plural.german(total, one: "\(TextNumber.format(shown, "de")) von \(TextNumber.format(total, "de")) geänderter Datei angezeigt. Öffne den Workspace auf deinem Computer, um die vollständige Liste zu sehen.", other: "\(TextNumber.format(shown, "de")) von \(TextNumber.format(total, "de")) geänderten Dateien angezeigt. Öffne den Workspace auf deinem Computer, um die vollständige Liste zu sehen.")
+        case .ko: Plural.korean(total, other: "변경된 파일 \(TextNumber.format(total, "ko"))개 중 \(TextNumber.format(shown, "ko"))개를 표시합니다. 전체 목록은 컴퓨터에서 워크스페이스를 열어 확인하십시오.")
+        case .fr: Plural.french(total, one: "Affichage de \(TextNumber.format(shown, "fr")) sur \(TextNumber.format(total, "fr")) fichier modifié. Ouvrez l’espace de travail sur votre ordinateur pour voir la liste complète.", many: "Affichage de \(TextNumber.format(shown, "fr")) sur \(TextNumber.format(total, "fr")) de fichiers modifiés. Ouvrez l’espace de travail sur votre ordinateur pour voir la liste complète.", other: "Affichage de \(TextNumber.format(shown, "fr")) sur \(TextNumber.format(total, "fr")) fichiers modifiés. Ouvrez l’espace de travail sur votre ordinateur pour voir la liste complète.")
         }
     }
     @inline(never) var native_happyCalls_micOff: String {

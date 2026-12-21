@@ -16,7 +16,11 @@ public extension GeneratedAppText {
     var native_receipts_notRead: String { languageCode.native_receipts_notRead }
     var native_receipts_off: String { languageCode.native_receipts_off }
     var native_receipts_failed: String { languageCode.native_receipts_failed }
+    func native_receipts_person(name: String, value: String) -> String { languageCode.native_receipts_person(name: name, value: value) }
+    func native_receipts_person_2(name: String) -> String { languageCode.native_receipts_person_2(name: name) }
+    func native_receipts_agentRead(value: String) -> String { languageCode.native_receipts_agentRead(value: value) }
     var native_receipts_agentRead_2: String { languageCode.native_receipts_agentRead_2 }
+    func native_receipts_more(count: Int) -> String { languageCode.native_receipts_more(count: count) }
     var native_receipts_label_sent: String { languageCode.native_receipts_label_sent }
     var native_receipts_label_agent: String { languageCode.native_receipts_label_agent }
     var native_receipts_label_people: String { languageCode.native_receipts_label_people }
@@ -278,6 +282,57 @@ private extension AppLanguage.Code {
         case .fr: "Impossible de charger les accusés de lecture"
         }
     }
+    @inline(never) func native_receipts_person(name: String, value: String) -> String {
+        switch self {
+        case .en: "Read by \(name) · \(value)"
+        case .ru: "Прочтение: \(name) · \(value)"
+        case .pl: "Przeczytał(a) \(name) · \(value)"
+        case .es: "Leído por \(name) · \(value)"
+        case .it: "Letto da \(name) · \(value)"
+        case .pt: "Lida por \(name) · \(value)"
+        case .ca: "Llegit per \(name) · \(value)"
+        case .zhHans: "\(name) 已读 · \(value)"
+        case .zhHant: "\(name) 已讀 · \(value)"
+        case .ja: "\(name) が既読 · \(value)"
+        case .de: "Gelesen von \(name) · \(value)"
+        case .ko: "\(name) 읽음 · \(value)"
+        case .fr: "Lu par \(name) · \(value)"
+        }
+    }
+    @inline(never) func native_receipts_person_2(name: String) -> String {
+        switch self {
+        case .en: "Read by \(name)"
+        case .ru: "Прочтение: \(name)"
+        case .pl: "Przeczytano: \(name)"
+        case .es: "Leído por \(name)"
+        case .it: "Letto da \(name)"
+        case .pt: "Lida por \(name)"
+        case .ca: "Llegit per \(name)"
+        case .zhHans: "\(name) 已读"
+        case .zhHant: "\(name) 已讀"
+        case .ja: "\(name) が既読"
+        case .de: "Gelesen von \(name)"
+        case .ko: "\(name) 읽음"
+        case .fr: "Lu par \(name)"
+        }
+    }
+    @inline(never) func native_receipts_agentRead(value: String) -> String {
+        switch self {
+        case .en: "Read by agent · \(value)"
+        case .ru: "Прочтение: агент · \(value)"
+        case .pl: "Agent przeczytał · \(value)"
+        case .es: "Leído por el agente · \(value)"
+        case .it: "Letto dall’agente · \(value)"
+        case .pt: "Lida pelo agente · \(value)"
+        case .ca: "Llegit per l’agent · \(value)"
+        case .zhHans: "智能体已读 · \(value)"
+        case .zhHant: "代理已讀 · \(value)"
+        case .ja: "エージェントが既読 · \(value)"
+        case .de: "Vom Agent gelesen · \(value)"
+        case .ko: "에이전트 읽음 · \(value)"
+        case .fr: "Lu par l’agent · \(value)"
+        }
+    }
     @inline(never) var native_receipts_agentRead_2: String {
         switch self {
         case .en: "Read by agent"
@@ -293,6 +348,23 @@ private extension AppLanguage.Code {
         case .de: "Vom Agent gelesen"
         case .ko: "에이전트 읽음"
         case .fr: "Lu par l’agent"
+        }
+    }
+    @inline(never) func native_receipts_more(count: Int) -> String {
+        switch self {
+        case .en: "+\(TextNumber.format(count, "en")) more"
+        case .ru: "+\(TextNumber.format(count, "ru")) ещё"
+        case .pl: "+\(TextNumber.format(count, "pl")) więcej"
+        case .es: "+\(TextNumber.format(count, "es")) más"
+        case .it: "+\(TextNumber.format(count, "it")) altri"
+        case .pt: "+\(TextNumber.format(count, "pt")) mais"
+        case .ca: "+\(TextNumber.format(count, "ca")) més"
+        case .zhHans: "另外 \(TextNumber.format(count, "zh-Hans")) 人"
+        case .zhHant: "另外 \(TextNumber.format(count, "zh-Hant")) 位"
+        case .ja: "他 \(TextNumber.format(count, "ja")) 人"
+        case .de: "+\(TextNumber.format(count, "de")) weitere"
+        case .ko: "+\(TextNumber.format(count, "ko"))명"
+        case .fr: "+\(TextNumber.format(count, "fr")) autres"
         }
     }
     @inline(never) var native_receipts_label_sent: String {

@@ -21,6 +21,7 @@ public extension GeneratedAppText {
     var usage_totalTokens: String { languageCode.usage_totalTokens }
     var usage_usageOverTime: String { languageCode.usage_usageOverTime }
     var native_upload_waiting: String { languageCode.native_upload_waiting }
+    func native_upload_uploading(percent: Int) -> String { languageCode.native_upload_uploading(percent: percent) }
     var native_upload_failed: String { languageCode.native_upload_failed }
     var native_upload_cancel: String { languageCode.native_upload_cancel }
     var native_usage_title: String { languageCode.native_usage_title }
@@ -31,7 +32,10 @@ public extension GeneratedAppText {
     var native_usage_emptyBody: String { languageCode.native_usage_emptyBody }
     var native_usage_noUsage: String { languageCode.native_usage_noUsage }
     var native_usage_gridLabel: String { languageCode.native_usage_gridLabel }
+    func native_usage_stripLabel(account: String) -> String { languageCode.native_usage_stripLabel(account: account) }
     var native_usage_byModel: String { languageCode.native_usage_byModel }
+    func native_usage_amount_2(amount: String) -> String { languageCode.native_usage_amount_2(amount: amount) }
+    func native_usage_activity_2(amount: String, day: String) -> String { languageCode.native_usage_activity_2(amount: amount, day: day) }
     var native_usage_modelTotals: String { languageCode.native_usage_modelTotals }
     var native_usage_modelTotals_2: String { languageCode.native_usage_modelTotals_2 }
     var native_usage_modelTotals_3: String { languageCode.native_usage_modelTotals_3 }
@@ -50,10 +54,13 @@ public extension GeneratedAppText {
     var native_userProfile_notAllowed: String { languageCode.native_userProfile_notAllowed }
     var native_userProfile_notFound: String { languageCode.native_userProfile_notFound }
     var native_userProfile_failed: String { languageCode.native_userProfile_failed }
+    func native_userProfile_activeDays_2(days: Int) -> String { languageCode.native_userProfile_activeDays_2(days: days) }
     var native_userProfile_window_hour: String { languageCode.native_userProfile_window_hour }
     var native_userProfile_window_day: String { languageCode.native_userProfile_window_day }
     var native_userProfile_window_week: String { languageCode.native_userProfile_window_week }
     var native_userProfile_window_month: String { languageCode.native_userProfile_window_month }
+    func native_userProfile_ago(age: String) -> String { languageCode.native_userProfile_ago(age: age) }
+    func native_usage_tokens(count: Int, amount: String) -> String { languageCode.native_usage_tokens(count: count, amount: amount) }
 }
 
 private extension AppLanguage.Code {
@@ -363,6 +370,23 @@ private extension AppLanguage.Code {
         case .fr: "en attente d’envoi"
         }
     }
+    @inline(never) func native_upload_uploading(percent: Int) -> String {
+        switch self {
+        case .en: "uploading, \(TextNumber.format(percent, "en"))%"
+        case .ru: "загрузка, \(TextNumber.format(percent, "ru"))%"
+        case .pl: "wysyłanie, \(TextNumber.format(percent, "pl"))%"
+        case .es: "subiendo, \(TextNumber.format(percent, "es"))%"
+        case .it: "caricamento in corso, \(TextNumber.format(percent, "it"))%"
+        case .pt: "enviando, \(TextNumber.format(percent, "pt"))%"
+        case .ca: "pujant, \(TextNumber.format(percent, "ca")) %"
+        case .zhHans: "正在上传，\(TextNumber.format(percent, "zh-Hans"))%"
+        case .zhHant: "正在上傳，\(TextNumber.format(percent, "zh-Hant"))%"
+        case .ja: "アップロード中、\(TextNumber.format(percent, "ja"))%"
+        case .de: "lädt hoch, \(TextNumber.format(percent, "de")) %"
+        case .ko: "업로드 중, \(TextNumber.format(percent, "ko"))%"
+        case .fr: "envoi en cours, \(TextNumber.format(percent, "fr")) %"
+        }
+    }
     @inline(never) var native_upload_failed: String {
         switch self {
         case .en: "not sent, double-tap to retry"
@@ -533,6 +557,23 @@ private extension AppLanguage.Code {
         case .fr: "Tokens utilisés chaque jour"
         }
     }
+    @inline(never) func native_usage_stripLabel(account: String) -> String {
+        switch self {
+        case .en: "Tokens \(account) used each day"
+        case .ru: "Токены \(account) за каждый день"
+        case .pl: "Tokeny zużywane każdego dnia przez \(account)"
+        case .es: "Tokens que \(account) usó cada día"
+        case .it: "Token usati ogni giorno da \(account)"
+        case .pt: "Tokens que \(account) usou por dia"
+        case .ca: "Tokens utilitzats cada dia per \(account)"
+        case .zhHans: "\(account) 每日使用的 token"
+        case .zhHant: "\(account) 每天使用的權杖"
+        case .ja: "\(account) の 1 日ごとのトークン使用量"
+        case .de: "Von \(account) täglich verbrauchte Tokens"
+        case .ko: "\(account)의 일별 토큰 사용량"
+        case .fr: "Tokens utilisés chaque jour par \(account)"
+        }
+    }
     @inline(never) var native_usage_byModel: String {
         switch self {
         case .en: "Tokens by model"
@@ -548,6 +589,40 @@ private extension AppLanguage.Code {
         case .de: "Tokens nach Modell"
         case .ko: "모델별 토큰"
         case .fr: "Tokens par modèle"
+        }
+    }
+    @inline(never) func native_usage_amount_2(amount: String) -> String {
+        switch self {
+        case .en: "\(amount) in the last year"
+        case .ru: "\(amount) за последний год"
+        case .pl: "\(amount) w ostatnim roku"
+        case .es: "\(amount) en el último año"
+        case .it: "\(amount) nell’ultimo anno"
+        case .pt: "\(amount) no último ano"
+        case .ca: "\(amount) durant l’últim any"
+        case .zhHans: "过去一年 \(amount)"
+        case .zhHant: "過去一年 \(amount)"
+        case .ja: "過去 1 年間で \(amount)"
+        case .de: "\(amount) im letzten Jahr"
+        case .ko: "최근 1년간 \(amount)"
+        case .fr: "\(amount) au cours de la dernière année"
+        }
+    }
+    @inline(never) func native_usage_activity_2(amount: String, day: String) -> String {
+        switch self {
+        case .en: "\(amount) since \(day)"
+        case .ru: "\(amount) с \(day)"
+        case .pl: "\(amount) od \(day)"
+        case .es: "\(amount) desde \(day)"
+        case .it: "\(amount) dal \(day)"
+        case .pt: "\(amount) desde \(day)"
+        case .ca: "\(amount) des del \(day)"
+        case .zhHans: "自 \(day) 起 \(amount)"
+        case .zhHant: "自 \(day) 起 \(amount)"
+        case .ja: "\(day)から \(amount)"
+        case .de: "\(amount) seit \(day)"
+        case .ko: "\(day) 이후 \(amount)"
+        case .fr: "\(amount) depuis \(day)"
         }
     }
     @inline(never) var native_usage_modelTotals: String {
@@ -856,6 +931,23 @@ private extension AppLanguage.Code {
         case .fr: "Impossible de charger ce profil"
         }
     }
+    @inline(never) func native_userProfile_activeDays_2(days: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(days, "en")) of 30"
+        case .ru: "\(TextNumber.format(days, "ru")) из 30"
+        case .pl: "\(TextNumber.format(days, "pl")) z 30"
+        case .es: "\(TextNumber.format(days, "es")) de 30"
+        case .it: "\(TextNumber.format(days, "it")) su 30"
+        case .pt: "\(TextNumber.format(days, "pt")) de 30"
+        case .ca: "\(TextNumber.format(days, "ca")) de 30"
+        case .zhHans: "\(TextNumber.format(days, "zh-Hans")) / 30"
+        case .zhHant: "30 天中的 \(TextNumber.format(days, "zh-Hant")) 天"
+        case .ja: "30 日中 \(TextNumber.format(days, "ja")) 日"
+        case .de: "\(TextNumber.format(days, "de")) von 30"
+        case .ko: "30일 중 \(TextNumber.format(days, "ko"))일"
+        case .fr: "\(TextNumber.format(days, "fr")) sur 30"
+        }
+    }
     @inline(never) var native_userProfile_window_hour: String {
         switch self {
         case .en: "Past hour"
@@ -922,6 +1014,40 @@ private extension AppLanguage.Code {
         case .de: "Letzter Monat"
         case .ko: "지난 1개월"
         case .fr: "Dernier mois"
+        }
+    }
+    @inline(never) func native_userProfile_ago(age: String) -> String {
+        switch self {
+        case .en: "\(age) ago"
+        case .ru: "\(age) назад"
+        case .pl: "\(age) temu"
+        case .es: "hace \(age)"
+        case .it: "\(age) fa"
+        case .pt: "há \(age)"
+        case .ca: "fa \(age)"
+        case .zhHans: "\(age)前"
+        case .zhHant: "\(age)前"
+        case .ja: "\(age)前"
+        case .de: "vor \(age)"
+        case .ko: "\(age) 전"
+        case .fr: "il y a \(age)"
+        }
+    }
+    @inline(never) func native_usage_tokens(count: Int, amount: String) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(amount) token", other: "\(amount) tokens")
+        case .ru: Plural.russian(count, one: "\(amount) токен", few: "\(amount) токена", many: "\(amount) токенов", other: "\(amount) токена")
+        case .pl: Plural.polish(count, one: "\(amount) token", few: "\(amount) tokeny", many: "\(amount) tokenów", other: "\(amount) tokenu")
+        case .es: Plural.spanish(count, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
+        case .it: Plural.italian(count, one: "\(amount) token", many: "\(amount) token", other: "\(amount) token")
+        case .pt: Plural.portuguese(count, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
+        case .ca: Plural.catalan(count, one: "\(amount) token", many: "\(amount) tokens", other: "\(amount) tokens")
+        case .zhHans: Plural.chinese(count, other: "\(amount) 个 token")
+        case .zhHant: Plural.chinese(count, other: "\(amount) 個權杖")
+        case .ja: Plural.japanese(count, other: "\(amount) トークン")
+        case .de: Plural.german(count, one: "\(amount) Token", other: "\(amount) Tokens")
+        case .ko: Plural.korean(count, other: "\(amount) 토큰")
+        case .fr: Plural.french(count, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
         }
     }
 }

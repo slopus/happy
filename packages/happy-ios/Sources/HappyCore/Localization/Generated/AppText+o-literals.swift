@@ -24,9 +24,12 @@ public extension GeneratedAppText {
     var onboarding_logoutConfirmTitle: String { languageCode.onboarding_logoutConfirmTitle }
     var onboarding_logoutFooter: String { languageCode.onboarding_logoutFooter }
     var onboarding_logoutStartOver: String { languageCode.onboarding_logoutStartOver }
+    func onboarding_offlineLinkedStep(name: String) -> String { languageCode.onboarding_offlineLinkedStep(name: name) }
+    func onboarding_offlineLinkedStepMany(count: Int) -> String { languageCode.onboarding_offlineLinkedStepMany(count: count) }
     var onboarding_offlineOpenBody: String { languageCode.onboarding_offlineOpenBody }
     var onboarding_offlineOpenStep: String { languageCode.onboarding_offlineOpenStep }
     var onboarding_offlineTitleMany: String { languageCode.onboarding_offlineTitleMany }
+    func onboarding_offlineTitleOne(name: String) -> String { languageCode.onboarding_offlineTitleOne(name: name) }
     var onboarding_offlineTroubleshoot: String { languageCode.onboarding_offlineTroubleshoot }
     var onboarding_openBody: String { languageCode.onboarding_openBody }
     var onboarding_openStep: String { languageCode.onboarding_openStep }
@@ -57,7 +60,11 @@ public extension GeneratedAppText {
     var native_offer_manage: String { languageCode.native_offer_manage }
     var native_offer_subscribed: String { languageCode.native_offer_subscribed }
     var native_offer_includedVoice: String { languageCode.native_offer_includedVoice }
+    func native_offer_includedValue(voiceHours: String) -> String { languageCode.native_offer_includedValue(voiceHours: voiceHours) }
+    func native_offer_voiceFooter(voiceHours: String) -> String { languageCode.native_offer_voiceFooter(voiceHours: voiceHours) }
     var native_offer_unconfirmedNote: String { languageCode.native_offer_unconfirmedNote }
+    func native_offer_paidUsedNote(voiceHours: String) -> String { languageCode.native_offer_paidUsedNote(voiceHours: voiceHours) }
+    func native_offer_paidUsedNote_2(voiceHours: String, when: String) -> String { languageCode.native_offer_paidUsedNote_2(voiceHours: voiceHours, when: when) }
     var native_offer_pendingTitle: String { languageCode.native_offer_pendingTitle }
     var native_offer_pendingMessage: String { languageCode.native_offer_pendingMessage }
     var native_offer_failedTitle: String { languageCode.native_offer_failedTitle }
@@ -450,6 +457,40 @@ private extension AppLanguage.Code {
         case .fr: "Se déconnecter et recommencer"
         }
     }
+    @inline(never) func onboarding_offlineLinkedStep(name: String) -> String {
+        switch self {
+        case .en: "Linked \(name)"
+        case .ru: "Привязан компьютер: \(name)"
+        case .pl: "Połączono: \(name)"
+        case .es: "\(name) vinculado"
+        case .it: "\(name) collegato"
+        case .pt: "\(name) vinculado"
+        case .ca: "\(name) enllaçat"
+        case .zhHans: "已关联 \(name)"
+        case .zhHant: "已連結 \(name)"
+        case .ja: "\(name) をリンクしました"
+        case .de: "\(name) verknüpft"
+        case .ko: "\(name) 연결됨"
+        case .fr: "Ordinateur associé : \(name)"
+        }
+    }
+    @inline(never) func onboarding_offlineLinkedStepMany(count: Int) -> String {
+        switch self {
+        case .en: "Computers linked: \(count)"
+        case .ru: "Привязано компьютеров: \(count)"
+        case .pl: "Połączone komputery: \(count)"
+        case .es: "\(count) ordenadores vinculados"
+        case .it: "\(count) computer collegati"
+        case .pt: "\(count) computadores vinculados"
+        case .ca: "\(count) ordinadors enllaçats"
+        case .zhHans: "已关联 \(count) 台电脑"
+        case .zhHant: "已連結 \(count) 台電腦"
+        case .ja: "\(count) 台のコンピューターをリンクしました"
+        case .de: "Verknüpfte Computer: \(count)"
+        case .ko: "연결된 컴퓨터: \(count)대"
+        case .fr: "Ordinateurs associés : \(count)"
+        }
+    }
     @inline(never) var onboarding_offlineOpenBody: String {
         switch self {
         case .en: "Open Happy Desktop, or run happy in a terminal. This screen updates as soon as it connects."
@@ -499,6 +540,23 @@ private extension AppLanguage.Code {
         case .de: "Deine Computer sind offline"
         case .ko: "컴퓨터가 오프라인입니다"
         case .fr: "Vos ordinateurs sont hors ligne"
+        }
+    }
+    @inline(never) func onboarding_offlineTitleOne(name: String) -> String {
+        switch self {
+        case .en: "\(name) is offline"
+        case .ru: "\(name) не в сети"
+        case .pl: "\(name) jest offline"
+        case .es: "\(name) está sin conexión"
+        case .it: "\(name) è offline"
+        case .pt: "\(name) está offline"
+        case .ca: "\(name) està fora de línia"
+        case .zhHans: "\(name) 已离线"
+        case .zhHant: "\(name) 已離線"
+        case .ja: "\(name) はオフラインです"
+        case .de: "\(name) ist offline"
+        case .ko: "\(name) 오프라인"
+        case .fr: "\(name) est hors ligne"
         }
     }
     @inline(never) var onboarding_offlineTroubleshoot: String {
@@ -1011,6 +1069,40 @@ private extension AppLanguage.Code {
         case .fr: "Voix incluse"
         }
     }
+    @inline(never) func native_offer_includedValue(voiceHours: String) -> String {
+        switch self {
+        case .en: "\(voiceHours) hrs / month"
+        case .ru: "\(voiceHours) ч / мес."
+        case .pl: "\(voiceHours) godz. / mies."
+        case .es: "\(voiceHours) h al mes"
+        case .it: "\(voiceHours) h / mese"
+        case .pt: "\(voiceHours) h / mês"
+        case .ca: "\(voiceHours) h / mes"
+        case .zhHans: "\(voiceHours) 小时/月"
+        case .zhHant: "\(voiceHours) 小時／月"
+        case .ja: "\(voiceHours) 時間 / 月"
+        case .de: "\(voiceHours) Std. / Monat"
+        case .ko: "월 \(voiceHours)시간"
+        case .fr: "\(voiceHours) h / mois"
+        }
+    }
+    @inline(never) func native_offer_voiceFooter(voiceHours: String) -> String {
+        switch self {
+        case .en: "\(voiceHours) hours of real-time voice each month, and it supports Happy."
+        case .ru: "\(voiceHours) ч голосового общения в реальном времени каждый месяц — и это поддерживает Happy."
+        case .pl: "Miesięcznie \(voiceHours) godz. rozmów głosowych w czasie rzeczywistym — i wsparcie dla Happy."
+        case .es: "\(voiceHours) horas de voz en tiempo real cada mes, además de apoyar a Happy."
+        case .it: "\(voiceHours) ore di voce in tempo reale al mese, e sostieni Happy."
+        case .pt: "\(voiceHours) horas de voz em tempo real por mês, e isso apoia o Happy."
+        case .ca: "\(voiceHours) hores de veu en temps real cada mes, i dones suport a Happy."
+        case .zhHans: "每月 \(voiceHours) 小时实时语音，同时也是对 Happy 的支持。"
+        case .zhHant: "每月 \(voiceHours) 小時的即時語音，同時也是對 Happy 的支持。"
+        case .ja: "毎月 \(voiceHours) 時間のリアルタイム音声が使えます。Happy の支援にもなります。"
+        case .de: "\(voiceHours) Stunden Echtzeit-Sprachchat pro Monat – und du unterstützt Happy."
+        case .ko: "매달 \(voiceHours)시간의 실시간 음성이 제공되며, Happy 후원에도 도움이 됩니다."
+        case .fr: "\(voiceHours) heures de voix en temps réel chaque mois, tout en soutenant Happy."
+        }
+    }
     @inline(never) var native_offer_unconfirmedNote: String {
         switch self {
         case .en: "Your purchase is being confirmed. Voice hours come once it is."
@@ -1026,6 +1118,40 @@ private extension AppLanguage.Code {
         case .de: "Dein Kauf wird gerade bestätigt. Danach steht dir dein Zeitguthaben für den Sprachchat zur Verfügung."
         case .ko: "구입을 확인하는 중입니다. 확인되면 음성 시간이 제공됩니다."
         case .fr: "Votre achat est en cours de confirmation. Les heures de voix seront ajoutées dès qu’il le sera."
+        }
+    }
+    @inline(never) func native_offer_paidUsedNote(voiceHours: String) -> String {
+        switch self {
+        case .en: "Your \(voiceHours) hours of voice this month are used."
+        case .ru: "Вы использовали весь лимит голосовых звонков на этот месяц (\(voiceHours) ч)."
+        case .pl: "Miesięczny limit rozmów głosowych (\(voiceHours) godz.) został wyczerpany."
+        case .es: "Ya usaste tus \(voiceHours) horas de voz de este mes."
+        case .it: "Le tue \(voiceHours) ore di voce di questo mese sono esaurite."
+        case .pt: "Suas \(voiceHours) horas de voz deste mês foram usadas."
+        case .ca: "Ja has fet servir les \(voiceHours) hores de veu d’aquest mes."
+        case .zhHans: "你本月的 \(voiceHours) 小时语音已用完。"
+        case .zhHant: "你本月的 \(voiceHours) 小時語音已用完。"
+        case .ja: "今月の音声 \(voiceHours) 時間は使い切りました。"
+        case .de: "Deine \(voiceHours) Stunden Sprachchat für diesen Monat sind aufgebraucht."
+        case .ko: "이번 달 음성 \(voiceHours)시간을 모두 사용했습니다."
+        case .fr: "Vos \(voiceHours) heures de voix de ce mois sont épuisées."
+        }
+    }
+    @inline(never) func native_offer_paidUsedNote_2(voiceHours: String, when: String) -> String {
+        switch self {
+        case .en: "Your \(voiceHours) hours of voice this month are used. More come \(when)."
+        case .ru: "Вы использовали весь лимит голосовых звонков на этот месяц (\(voiceHours) ч). Новые минуты будут доступны \(when)."
+        case .pl: "Miesięczny limit rozmów głosowych (\(voiceHours) godz.) został wyczerpany. Kolejne minuty będą dostępne \(when)."
+        case .es: "Ya usaste tus \(voiceHours) horas de voz de este mes. Se añadirán más \(when)."
+        case .it: "Le tue \(voiceHours) ore di voce di questo mese sono esaurite. Altre arriveranno \(when)."
+        case .pt: "Suas \(voiceHours) horas de voz deste mês foram usadas. Mais chegam \(when)."
+        case .ca: "Ja has fet servir les \(voiceHours) hores de veu d’aquest mes. En tindràs més \(when)."
+        case .zhHans: "你本月的 \(voiceHours) 小时语音已用完。更多时长将于 \(when) 发放。"
+        case .zhHant: "你本月的 \(voiceHours) 小時語音已用完。\(when)會再提供更多。"
+        case .ja: "今月の音声 \(voiceHours) 時間は使い切りました。\(when)に追加されます。"
+        case .de: "Deine \(voiceHours) Stunden Sprachchat für diesen Monat sind aufgebraucht. Du erhältst \(when) wieder Gesprächsminuten."
+        case .ko: "이번 달 음성 \(voiceHours)시간을 모두 사용했습니다. \(when) 추가로 제공됩니다."
+        case .fr: "Vos \(voiceHours) heures de voix de ce mois sont épuisées. De nouvelles heures arrivent \(when)."
         }
     }
     @inline(never) var native_offer_pendingTitle: String {

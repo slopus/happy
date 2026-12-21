@@ -28,6 +28,9 @@ public extension GeneratedAppText {
     var agentInput_codexPermissionMode_title: String { languageCode.agentInput_codexPermissionMode_title }
     var agentInput_codexPermissionMode_yolo: String { languageCode.agentInput_codexPermissionMode_yolo }
     var agentInput_codexPermissionMode_yoloDescription: String { languageCode.agentInput_codexPermissionMode_yoloDescription }
+    func agentInput_context_detailContext(used: String, total: String) -> String { languageCode.agentInput_context_detailContext(used: used, total: total) }
+    func agentInput_context_percentContext(percent: Int) -> String { languageCode.agentInput_context_percentContext(percent: percent) }
+    func agentInput_context_percentWeek(percent: Int) -> String { languageCode.agentInput_context_percentWeek(percent: percent) }
     var agentInput_effort_title: String { languageCode.agentInput_effort_title }
     var agentInput_geminiPermissionMode_autoEdit: String { languageCode.agentInput_geminiPermissionMode_autoEdit }
     var agentInput_geminiPermissionMode_badgeAutoEdit: String { languageCode.agentInput_geminiPermissionMode_badgeAutoEdit }
@@ -54,18 +57,22 @@ public extension GeneratedAppText {
     var agentInput_permissionMode_title: String { languageCode.agentInput_permissionMode_title }
     var agentInput_suggestion_fileLabel: String { languageCode.agentInput_suggestion_fileLabel }
     var agentInput_suggestion_folderLabel: String { languageCode.agentInput_suggestion_folderLabel }
+    func agentInput_usagePopup_resets(time: String) -> String { languageCode.agentInput_usagePopup_resets(time: time) }
     var agentInput_usagePopup_session: String { languageCode.agentInput_usagePopup_session }
     var agentInput_usagePopup_week: String { languageCode.agentInput_usagePopup_week }
     var agentQuestion_chooseMultiple: String { languageCode.agentQuestion_chooseMultiple }
     var agentQuestion_dismiss: String { languageCode.agentQuestion_dismiss }
+    func agentQuestion_moreQuestions(count: Int) -> String { languageCode.agentQuestion_moreQuestions(count: count) }
     var agentQuestion_ownAnswer: String { languageCode.agentQuestion_ownAnswer }
     var agentQuestion_ownAnswerPlaceholder: String { languageCode.agentQuestion_ownAnswerPlaceholder }
     var agentQuestion_submit: String { languageCode.agentQuestion_submit }
     var agentQuestion_submitFailed: String { languageCode.agentQuestion_submitFailed }
     var agentQuestion_title: String { languageCode.agentQuestion_title }
+    func agentQuestion_unsupportedDescription(kind: String) -> String { languageCode.agentQuestion_unsupportedDescription(kind: kind) }
     var agentQuestion_unsupportedTitle: String { languageCode.agentQuestion_unsupportedTitle }
     var artifacts_bodyLabel: String { languageCode.artifacts_bodyLabel }
     var artifacts_bodyPlaceholder: String { languageCode.artifacts_bodyPlaceholder }
+    func artifacts_countPlural(count: Int) -> String { languageCode.artifacts_countPlural(count: count) }
     var artifacts_countSingular: String { languageCode.artifacts_countSingular }
     var artifacts_createError: String { languageCode.artifacts_createError }
     var artifacts_delete: String { languageCode.artifacts_delete }
@@ -90,6 +97,8 @@ public extension GeneratedAppText {
     var native_automations_title: String { languageCode.native_automations_title }
     var native_automations_loading: String { languageCode.native_automations_loading }
     var native_automations_empty: String { languageCode.native_automations_empty }
+    func native_automations_emptyDetail(name: String) -> String { languageCode.native_automations_emptyDetail(name: name) }
+    func native_automations_ask(name: String) -> String { languageCode.native_automations_ask(name: name) }
     var native_automations_ongoing: String { languageCode.native_automations_ongoing }
     var native_automations_blocked: String { languageCode.native_automations_blocked }
     var native_automations_paused: String { languageCode.native_automations_paused }
@@ -99,6 +108,10 @@ public extension GeneratedAppText {
     var native_automations_canceled: String { languageCode.native_automations_canceled }
     var native_automations_restricted: String { languageCode.native_automations_restricted }
     var native_automations_updatedJustNow: String { languageCode.native_automations_updatedJustNow }
+    func native_automations_updatedSeconds(count: Int) -> String { languageCode.native_automations_updatedSeconds(count: count) }
+    func native_automations_updatedMinutes(count: Int) -> String { languageCode.native_automations_updatedMinutes(count: count) }
+    func native_automations_updatedHours(count: Int) -> String { languageCode.native_automations_updatedHours(count: count) }
+    func native_automations_updatedDays(count: Int) -> String { languageCode.native_automations_updatedDays(count: count) }
     var native_accountKind_addCLIAccount: String { languageCode.native_accountKind_addCLIAccount }
     var native_accountKind_connectAgent: String { languageCode.native_accountKind_connectAgent }
     var native_accountKind_restoreCLIAccount: String { languageCode.native_accountKind_restoreCLIAccount }
@@ -108,6 +121,7 @@ public extension GeneratedAppText {
     var native_accountKind_deviceNeedsCLIAccount: String { languageCode.native_accountKind_deviceNeedsCLIAccount }
     var native_accountKind_accountNotShareable: String { languageCode.native_accountKind_accountNotShareable }
     var native_accountKind_enterLinkMessage: String { languageCode.native_accountKind_enterLinkMessage }
+    func native_accountKind_agentUnreachable(name: String) -> String { languageCode.native_accountKind_agentUnreachable(name: name) }
     var native_accountKind_restoreAnotherCLIAccount: String { languageCode.native_accountKind_restoreAnotherCLIAccount }
     var native_accountKind_restoreAnotherFooter: String { languageCode.native_accountKind_restoreAnotherFooter }
     var native_agents_search: String { languageCode.native_agents_search }
@@ -127,6 +141,7 @@ public extension GeneratedAppText {
     var native_agents_renameSection: String { languageCode.native_agents_renameSection }
     var native_agents_renameHint: String { languageCode.native_agents_renameHint }
     var native_agents_back: String { languageCode.native_agents_back }
+    func native_agents_filesNotSent(count: Int, name: String) -> String { languageCode.native_agents_filesNotSent(count: count, name: name) }
     var native_agents_closeNewWork: String { languageCode.native_agents_closeNewWork }
     var native_agents_leaveTask: String { languageCode.native_agents_leaveTask }
     var native_agents_leaveSurface: String { languageCode.native_agents_leaveSurface }
@@ -138,10 +153,12 @@ public extension GeneratedAppText {
     var native_agents_readOnlyConversation: String { languageCode.native_agents_readOnlyConversation }
     var native_agents_taskArchivedLocked: String { languageCode.native_agents_taskArchivedLocked }
     var native_agents_taskBeingArchived: String { languageCode.native_agents_taskBeingArchived }
+    func native_agents_botRefusal(name: String) -> String { languageCode.native_agents_botRefusal(name: name) }
     var native_agents_botRefusal_2: String { languageCode.native_agents_botRefusal_2 }
     var native_agents_archiveSubtask: String { languageCode.native_agents_archiveSubtask }
     var native_agents_deleteSection: String { languageCode.native_agents_deleteSection }
     var native_agents_agentMessage: String { languageCode.native_agents_agentMessage }
+    func native_agents_agentMessageFrom(name: String) -> String { languageCode.native_agents_agentMessageFrom(name: name) }
     var native_agents_agentMessageToItself: String { languageCode.native_agents_agentMessageToItself }
     var native_agents_subagent: String { languageCode.native_agents_subagent }
     var native_agents_untitledAgent: String { languageCode.native_agents_untitledAgent }
@@ -151,6 +168,8 @@ public extension GeneratedAppText {
     var native_agents_cancel: String { languageCode.native_agents_cancel }
     var native_agents_save: String { languageCode.native_agents_save }
     var native_agents_proposedSidebar: String { languageCode.native_agents_proposedSidebar }
+    func native_agents_proposalVersion(version: Int) -> String { languageCode.native_agents_proposalVersion(version: version) }
+    func native_agents_proposalLabel(version: Int) -> String { languageCode.native_agents_proposalLabel(version: version) }
     var native_agents_keepMine: String { languageCode.native_agents_keepMine }
     var native_agents_useThisSidebar: String { languageCode.native_agents_useThisSidebar }
     var native_agents_proposalAccepted: String { languageCode.native_agents_proposalAccepted }
@@ -177,7 +196,12 @@ public extension GeneratedAppText {
     var native_agents_phaseDelegating: String { languageCode.native_agents_phaseDelegating }
     var native_agents_phaseAwaitingAnswer: String { languageCode.native_agents_phaseAwaitingAnswer }
     var native_agents_phaseWaitEnding: String { languageCode.native_agents_phaseWaitEnding }
+    func native_agents_phaseWaitFor(remaining: String) -> String { languageCode.native_agents_phaseWaitFor(remaining: remaining) }
     var native_agents_count: String { languageCode.native_agents_count }
+    func native_agents_count_2(vendor: String, attempt: Int, max: Int) -> String { languageCode.native_agents_count_2(vendor: vendor, attempt: attempt, max: max) }
+    func native_agents_count_3(vendor: String, attempt: Int, max: Int) -> String { languageCode.native_agents_count_3(vendor: vendor, attempt: attempt, max: max) }
+    func native_agents_count_4(vendor: String, attempt: Int, max: Int) -> String { languageCode.native_agents_count_4(vendor: vendor, attempt: attempt, max: max) }
+    func native_agents_count_5(vendor: String, attempt: Int, max: Int) -> String { languageCode.native_agents_count_5(vendor: vendor, attempt: attempt, max: max) }
     var native_agents_sending: String { languageCode.native_agents_sending }
     var native_agents_queuedMessage: String { languageCode.native_agents_queuedMessage }
     var native_agents_sendFailed: String { languageCode.native_agents_sendFailed }
@@ -185,6 +209,8 @@ public extension GeneratedAppText {
     var native_agents_retry: String { languageCode.native_agents_retry }
     var native_agents_retried: String { languageCode.native_agents_retried }
     var native_agents_handled: String { languageCode.native_agents_handled }
+    func native_agents_switchAndContinue(target: String) -> String { languageCode.native_agents_switchAndContinue(target: target) }
+    func native_agents_switched(target: String) -> String { languageCode.native_agents_switched(target: target) }
     var native_agents_failureDetails: String { languageCode.native_agents_failureDetails }
     var native_agents_endpointURL: String { languageCode.native_agents_endpointURL }
     var native_agents_modelSent: String { languageCode.native_agents_modelSent }
@@ -194,6 +220,7 @@ public extension GeneratedAppText {
     var native_agents_copiedDetails: String { languageCode.native_agents_copiedDetails }
     var native_agents_messageFailedToDisplay: String { languageCode.native_agents_messageFailedToDisplay }
     var native_agents_reportBug: String { languageCode.native_agents_reportBug }
+    func native_agents_body(agentId: String, messageId: String, problem: String) -> String { languageCode.native_agents_body(agentId: agentId, messageId: messageId, problem: problem) }
     var native_agents_messageFailedReport: String { languageCode.native_agents_messageFailedReport }
     var native_agents_showFull: String { languageCode.native_agents_showFull }
     var native_agents_showLess: String { languageCode.native_agents_showLess }
@@ -202,6 +229,7 @@ public extension GeneratedAppText {
     var native_agents_playVideo: String { languageCode.native_agents_playVideo }
     var native_agents_addPicture: String { languageCode.native_agents_addPicture }
     var native_agents_close: String { languageCode.native_agents_close }
+    func native_agents_pictureNumber(number: Int, count: Int) -> String { languageCode.native_agents_pictureNumber(number: number, count: count) }
     var native_agents_jumpToLatest: String { languageCode.native_agents_jumpToLatest }
     var native_agents_jumpWorking: String { languageCode.native_agents_jumpWorking }
     var native_agents_jumpIdle: String { languageCode.native_agents_jumpIdle }
@@ -224,7 +252,9 @@ public extension GeneratedAppText {
     var native_agents_artifactKind_8: String { languageCode.native_agents_artifactKind_8 }
     var native_agents_artifactKind_9: String { languageCode.native_agents_artifactKind_9 }
     var native_agents_artifactKind_10: String { languageCode.native_agents_artifactKind_10 }
+    func native_agents_artifactDetail(type: String, version: Int) -> String { languageCode.native_agents_artifactDetail(type: type, version: version) }
     var native_agents_untitledArtifact: String { languageCode.native_agents_untitledArtifact }
+    func native_agents_open(title: String) -> String { languageCode.native_agents_open(title: title) }
     var native_agents_artifactDeleted: String { languageCode.native_agents_artifactDeleted }
     var native_agents_artifactUnavailable: String { languageCode.native_agents_artifactUnavailable }
     var native_agents_artifactLive: String { languageCode.native_agents_artifactLive }
@@ -262,45 +292,75 @@ public extension GeneratedAppText {
     var native_agents_effortAndSpeedKind: String { languageCode.native_agents_effortAndSpeedKind }
     var native_agents_modelsNotConfigured: String { languageCode.native_agents_modelsNotConfigured }
     var native_agents_hiddenAccount: String { languageCode.native_agents_hiddenAccount }
+    func native_agents_accountRemoved(name: String) -> String { languageCode.native_agents_accountRemoved(name: name) }
+    func native_agents_accountOff(name: String) -> String { languageCode.native_agents_accountOff(name: name) }
     var native_agents_window_week: String { languageCode.native_agents_window_week }
     var native_agents_window_session: String { languageCode.native_agents_window_session }
     var native_agents_usageUnknown: String { languageCode.native_agents_usageUnknown }
     var native_agents_limitReached: String { languageCode.native_agents_limitReached }
+    func native_agents_usageWindow(label: String, left: Int, value: String) -> String { languageCode.native_agents_usageWindow(label: label, left: left, value: value) }
+    func native_agents_usageWindow_2(label: String, left: Int) -> String { languageCode.native_agents_usageWindow_2(label: label, left: left) }
+    func native_agents_limitResets(when: String) -> String { languageCode.native_agents_limitResets(when: when) }
     var native_agents_selectModel: String { languageCode.native_agents_selectModel }
+    func native_agents_sentAs(wire: String) -> String { languageCode.native_agents_sentAs(wire: wire) }
     var native_agents_selectEffort: String { languageCode.native_agents_selectEffort }
     var native_agents_selectSpeed: String { languageCode.native_agents_selectSpeed }
     var native_agents_selectEffortAndSpeed: String { languageCode.native_agents_selectEffortAndSpeed }
+    func native_agents_accountsOf(service: String) -> String { languageCode.native_agents_accountsOf(service: service) }
     var native_agents_anyAccount: String { languageCode.native_agents_anyAccount }
     var native_agents_fallsBack: String { languageCode.native_agents_fallsBack }
+    func native_agents_headingLabel(service: String, value: String) -> String { languageCode.native_agents_headingLabel(service: service, value: value) }
+    func native_agents_percentLeft(percent: Int) -> String { languageCode.native_agents_percentLeft(percent: percent) }
+    func native_agents_windowLeft(label: String, percent: Int) -> String { languageCode.native_agents_windowLeft(label: label, percent: percent) }
+    func native_agents_resets(when: String) -> String { languageCode.native_agents_resets(when: when) }
     var native_agents_updating: String { languageCode.native_agents_updating }
     var native_agents_couldntRefresh: String { languageCode.native_agents_couldntRefresh }
+    func native_agents_updated(age: String) -> String { languageCode.native_agents_updated(age: age) }
+    func native_agents_updatedFailed(when: String) -> String { languageCode.native_agents_updatedFailed(when: when) }
+    func native_agents_windowAsOf(label: String, when: String) -> String { languageCode.native_agents_windowAsOf(label: label, when: when) }
     var native_agents_minutes: String { languageCode.native_agents_minutes }
+    func native_agents_age(minutes: Int) -> String { languageCode.native_agents_age(minutes: minutes) }
+    func native_agents_hours(hours: Int) -> String { languageCode.native_agents_hours(hours: hours) }
+    func native_agents_age_2(clock: String) -> String { languageCode.native_agents_age_2(clock: clock) }
     var native_agentVoice_supportTitle: String { languageCode.native_agentVoice_supportTitle }
+    func native_agentVoice_supportLine(voiceHours: String) -> String { languageCode.native_agentVoice_supportLine(voiceHours: voiceHours) }
+    func native_agentVoice_supportSpoken(voiceHours: String) -> String { languageCode.native_agentVoice_supportSpoken(voiceHours: voiceHours) }
     var native_agentVoice_supportThanksTitle: String { languageCode.native_agentVoice_supportThanksTitle }
     var native_agentVoice_supportManage: String { languageCode.native_agentVoice_supportManage }
     var native_agentVoice_supportThanksSpoken: String { languageCode.native_agentVoice_supportThanksSpoken }
     var native_agentVoice_sheetTitle: String { languageCode.native_agentVoice_sheetTitle }
     var native_agentVoice_sheetReplay: String { languageCode.native_agentVoice_sheetReplay }
+    func native_agentVoice_sheetBody(voiceHours: String) -> String { languageCode.native_agentVoice_sheetBody(voiceHours: voiceHours) }
+    func native_agentVoice_sheetPrice(price: String) -> String { languageCode.native_agentVoice_sheetPrice(price: price) }
     var native_agentVoice_sheetNotYet: String { languageCode.native_agentVoice_sheetNotYet }
+    func native_agentVoice_sheetSubscribed(price: String) -> String { languageCode.native_agentVoice_sheetSubscribed(price: price) }
     var native_agentVoice_sheetSubscribedNoPrice: String { languageCode.native_agentVoice_sheetSubscribedNoPrice }
     var native_agentVoice_sheetThanks: String { languageCode.native_agentVoice_sheetThanks }
     var native_agentVoice_sheetPreviewMessage: String { languageCode.native_agentVoice_sheetPreviewMessage }
     var native_agentVoice_title: String { languageCode.native_agentVoice_title }
+    func native_agentVoice_minutesLeft(minutes: Int) -> String { languageCode.native_agentVoice_minutesLeft(minutes: minutes) }
     var native_agentVoice_usedUp: String { languageCode.native_agentVoice_usedUp }
     var native_agentVoice_plan: String { languageCode.native_agentVoice_plan }
     var native_agentVoice_free: String { languageCode.native_agentVoice_free }
     var native_agentVoice_freeTime: String { languageCode.native_agentVoice_freeTime }
     var native_agentVoice_freeTimeValue: String { languageCode.native_agentVoice_freeTimeValue }
     var native_agentVoice_left: String { languageCode.native_agentVoice_left }
+    func native_agentVoice_minutes(minutes: Int) -> String { languageCode.native_agentVoice_minutes(minutes: minutes) }
     var native_agentVoice_back: String { languageCode.native_agentVoice_back }
     var native_agentVoice_about: String { languageCode.native_agentVoice_about }
+    func native_agentVoice_subscribe(voiceHours: String) -> String { languageCode.native_agentVoice_subscribe(voiceHours: voiceHours) }
+    func native_agentVoice_perMonth(price: String) -> String { languageCode.native_agentVoice_perMonth(price: price) }
+    func native_agentVoice_previewFooter(voiceHours: String) -> String { languageCode.native_agentVoice_previewFooter(voiceHours: voiceHours) }
     var native_agentVoice_notYet: String { languageCode.native_agentVoice_notYet }
     var native_agentVoice_notYetHint: String { languageCode.native_agentVoice_notYetHint }
+    func native_agentVoice_comingFooter(voiceHours: String) -> String { languageCode.native_agentVoice_comingFooter(voiceHours: voiceHours) }
     var native_agentVoice_restoreHint: String { languageCode.native_agentVoice_restoreHint }
     var native_artifactApp_kind: String { languageCode.native_artifactApp_kind }
     var native_artifactApp_open: String { languageCode.native_artifactApp_open }
     var native_artifactApp_close: String { languageCode.native_artifactApp_close }
     var native_artifactMedia_share: String { languageCode.native_artifactMedia_share }
+    func native_artifactMedia_count(images: Int) -> String { languageCode.native_artifactMedia_count(images: images) }
+    func native_artifactMedia_count_2(videos: Int) -> String { languageCode.native_artifactMedia_count_2(videos: videos) }
     var native_artifactMedia_fileUnavailable: String { languageCode.native_artifactMedia_fileUnavailable }
     var native_artifacts_title: String { languageCode.native_artifacts_title }
     var native_artifacts_search: String { languageCode.native_artifacts_search }
@@ -319,9 +379,11 @@ public extension GeneratedAppText {
     var native_artifacts_cancel: String { languageCode.native_artifacts_cancel }
     var native_artifacts_save: String { languageCode.native_artifacts_save }
     var native_artifacts_notMadeTitle: String { languageCode.native_artifacts_notMadeTitle }
+    func native_artifacts_notMade(reason: String) -> String { languageCode.native_artifacts_notMade(reason: reason) }
     var native_artifacts_rename: String { languageCode.native_artifacts_rename }
     var native_artifacts_renameTitle: String { languageCode.native_artifacts_renameTitle }
     var native_artifacts_pictureFailedTitle: String { languageCode.native_artifacts_pictureFailedTitle }
+    func native_artifacts_pictureFailed(reason: String) -> String { languageCode.native_artifacts_pictureFailed(reason: reason) }
     var native_artifacts_calendarElsewhere: String { languageCode.native_artifacts_calendarElsewhere }
     var native_artifacts_kind: String { languageCode.native_artifacts_kind }
     var native_artifacts_kind_2: String { languageCode.native_artifacts_kind_2 }
@@ -349,6 +411,7 @@ public extension GeneratedAppText {
     var native_attachMenu_choosePhotos: String { languageCode.native_attachMenu_choosePhotos }
     var native_attachMenu_openSettings: String { languageCode.native_attachMenu_openSettings }
     var native_attachMenu_openCamera: String { languageCode.native_attachMenu_openCamera }
+    func native_attachMenu_picked(count: Int) -> String { languageCode.native_attachMenu_picked(count: count) }
     var native_attachMenu_preview: String { languageCode.native_attachMenu_preview }
     var native_attachMenu_send: String { languageCode.native_attachMenu_send }
     var native_attachMenu_confirmHint: String { languageCode.native_attachMenu_confirmHint }
@@ -368,6 +431,8 @@ public extension GeneratedAppText {
     var native_accountSwitcher_add: String { languageCode.native_accountSwitcher_add }
     var native_accountSwitcher_switcher: String { languageCode.native_accountSwitcher_switcher }
     var native_accountSwitcher_signOut: String { languageCode.native_accountSwitcher_signOut }
+    func native_accountSwitcher_signOutConfirm(name: String) -> String { languageCode.native_accountSwitcher_signOutConfirm(name: name) }
+    func native_accountSwitcher_signOutMadeForComputer(name: String) -> String { languageCode.native_accountSwitcher_signOutMadeForComputer(name: name) }
     var native_accountSwitcher_switchFailed: String { languageCode.native_accountSwitcher_switchFailed }
     var native_accountSwitcher_signOutFailed: String { languageCode.native_accountSwitcher_signOutFailed }
     var native_agents_machines: String { languageCode.native_agents_machines }
@@ -406,6 +471,10 @@ public extension GeneratedAppText {
     var native_agentConnectionStorage_reconnecting: String { languageCode.native_agentConnectionStorage_reconnecting }
     var native_agentConnectionStorage_paused: String { languageCode.native_agentConnectionStorage_paused }
     var native_agentConnectionStorage_pairAgain: String { languageCode.native_agentConnectionStorage_pairAgain }
+    func native_accountDetails_lastSeen(date: String) -> String { languageCode.native_accountDetails_lastSeen(date: date) }
+    func native_accountDetails_serverId(id: String) -> String { languageCode.native_accountDetails_serverId(id: id) }
+    func native_accountDetails_registered(date: String) -> String { languageCode.native_accountDetails_registered(date: date) }
+    func native_accountDetails_token(fingerprint: String) -> String { languageCode.native_accountDetails_token(fingerprint: fingerprint) }
 }
 
 private extension AppLanguage.Code {
@@ -832,6 +901,57 @@ private extension AppLanguage.Code {
         case .de: "voller Zugriff"
         case .ko: "전체 접근"
         case .fr: "Accès complet"
+        }
+    }
+    @inline(never) func agentInput_context_detailContext(used: String, total: String) -> String {
+        switch self {
+        case .en: "\(used) / \(total) context"
+        case .ru: "Контекст \(used) / \(total)"
+        case .pl: "Kontekst \(used) / \(total)"
+        case .es: "\(used) / \(total) de contexto"
+        case .it: "\(used) / \(total) di contesto"
+        case .pt: "\(used) / \(total) de contexto"
+        case .ca: "\(used) / \(total) de context"
+        case .zhHans: "上下文 \(used) / \(total)"
+        case .zhHant: "上下文 \(used) / \(total)"
+        case .ja: "コンテキスト \(used) / \(total)"
+        case .de: "\(used) / \(total) Kontext"
+        case .ko: "컨텍스트 \(used) / \(total)"
+        case .fr: "\(used) / \(total) de contexte"
+        }
+    }
+    @inline(never) func agentInput_context_percentContext(percent: Int) -> String {
+        switch self {
+        case .en: "\(percent)% context"
+        case .ru: "\(percent)% контекста"
+        case .pl: "\(percent)% kontekstu"
+        case .es: "\(percent)% contexto"
+        case .it: "\(percent)% contesto"
+        case .pt: "\(percent)% contexto"
+        case .ca: "\(percent)% de context"
+        case .zhHans: "上下文 \(percent)%"
+        case .zhHant: "上下文 \(percent)%"
+        case .ja: "コンテキスト \(percent)%"
+        case .de: "\(percent) % Kontext"
+        case .ko: "컨텍스트 \(percent)%"
+        case .fr: "\(percent) % de contexte"
+        }
+    }
+    @inline(never) func agentInput_context_percentWeek(percent: Int) -> String {
+        switch self {
+        case .en: "\(percent)% week"
+        case .ru: "\(percent)% за неделю"
+        case .pl: "\(percent)% tygodnia"
+        case .es: "\(percent)% semana"
+        case .it: "\(percent)% settimana"
+        case .pt: "\(percent)% semana"
+        case .ca: "\(percent)% setmana"
+        case .zhHans: "本周 \(percent)%"
+        case .zhHant: "本週 \(percent)%"
+        case .ja: "週 \(percent)%"
+        case .de: "\(percent) % Woche"
+        case .ko: "주간 \(percent)%"
+        case .fr: "\(percent) % de la semaine"
         }
     }
     @inline(never) var agentInput_effort_title: String {
@@ -1276,6 +1396,23 @@ private extension AppLanguage.Code {
         case .fr: "DOSSIER"
         }
     }
+    @inline(never) func agentInput_usagePopup_resets(time: String) -> String {
+        switch self {
+        case .en: "Resets \(time)"
+        case .ru: "Сброс \(time)"
+        case .pl: "Reset \(time)"
+        case .es: "Se restablece \(time)"
+        case .it: "Si azzera \(time)"
+        case .pt: "Redefine \(time)"
+        case .ca: "Es restableix \(time)"
+        case .zhHans: "重置于 \(time)"
+        case .zhHant: "重置於 \(time)"
+        case .ja: "リセット \(time)"
+        case .de: "Reset \(time)"
+        case .ko: "\(time)에 초기화"
+        case .fr: "Réinitialisation \(time)"
+        }
+    }
     @inline(never) var agentInput_usagePopup_session: String {
         switch self {
         case .en: "Session"
@@ -1342,6 +1479,23 @@ private extension AppLanguage.Code {
         case .de: "Schließen"
         case .ko: "닫기"
         case .fr: "Ignorer"
+        }
+    }
+    @inline(never) func agentQuestion_moreQuestions(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "\(count) more question", other: "\(count) more questions")
+        case .ru: count == 1 ? "ещё \(count) вопрос" : Plural.shared(.russian, count, one: "ещё \(count) вопрос", few: "ещё \(count) вопроса", many: "ещё \(count) вопросов")
+        case .pl: Plural.shared(.polish, count, one: "jeszcze \(count) pytanie", few: "jeszcze \(count) pytania", many: "jeszcze \(count) pytań")
+        case .es: Plural.shared(.oneOther, count, one: "\(count) pregunta más", other: "\(count) preguntas más")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) altra domanda", other: "\(count) altre domande")
+        case .pt: Plural.shared(.oneOther, count, one: "mais \(count) pergunta", other: "\(count) perguntas a mais")
+        case .ca: Plural.shared(.oneOther, count, one: "\(count) pregunta més", other: "\(count) preguntes més")
+        case .zhHans: Plural.shared(.oneOther, count, one: "还有 \(count) 个问题", other: "\(count) 个问题")
+        case .zhHant: Plural.shared(.oneOther, count, one: "還有 \(count) 個問題", other: "\(count) 個問題")
+        case .ja: Plural.shared(.oneOther, count, one: "他に\(count)件の質問", other: "\(count) 件の質問")
+        case .de: Plural.shared(.oneOther, count, one: "\(count) weitere Frage", other: "\(count) weitere Fragen")
+        case .ko: "질문 \(count)개 더 있음"
+        case .fr: Plural.shared(.french, count, one: "\(count) autre question", many: "\(count) autres questions", other: "\(count) autres questions")
         }
     }
     @inline(never) var agentQuestion_ownAnswer: String {
@@ -1429,6 +1583,23 @@ private extension AppLanguage.Code {
         case .fr: "Question"
         }
     }
+    @inline(never) func agentQuestion_unsupportedDescription(kind: String) -> String {
+        switch self {
+        case .en: "This version of Happy cannot show a \"\(kind)\" request. Update the app to respond."
+        case .ru: "Эта версия Happy не может показать запрос «\(kind)». Обновите приложение, чтобы ответить."
+        case .pl: "Ta wersja Happy nie może pokazać żądania «\(kind)». Zaktualizuj aplikację, aby odpowiedzieć."
+        case .es: "Esta versión de Happy no puede mostrar una solicitud «\(kind)». Actualiza la app para responder."
+        case .it: "Questa versione di Happy non può mostrare una richiesta «\(kind)». Aggiorna l'app per rispondere."
+        case .pt: "Esta versão do Happy não pode exibir uma solicitação “\(kind)”. Atualize o app para responder."
+        case .ca: "Aquesta versió de Happy no pot mostrar una sol·licitud «\(kind)». Actualitza l'app per respondre."
+        case .zhHans: "此版本的 Happy 无法显示「\(kind)」请求。请更新应用后回复。"
+        case .zhHant: "此版本的 Happy 無法顯示「\(kind)」請求。請更新應用程式後回覆。"
+        case .ja: "このバージョンの Happy は「\(kind)」リクエストを表示できません。アプリを更新してください。"
+        case .de: "Diese Version von Happy kann eine „\(kind)“-Anfrage nicht anzeigen. Aktualisiere die App, um zu antworten."
+        case .ko: "이 버전의 Happy에서는 \"\(kind)\" 요청을 표시할 수 없습니다. 응답하려면 앱을 업데이트하세요."
+        case .fr: "Cette version de Happy ne peut pas afficher une demande « \(kind) ». Mettez l’app à jour pour répondre."
+        }
+    }
     @inline(never) var agentQuestion_unsupportedTitle: String {
         switch self {
         case .en: "Unsupported request"
@@ -1478,6 +1649,23 @@ private extension AppLanguage.Code {
         case .de: "Schreibe hier deinen Inhalt…"
         case .ko: "여기에 내용을 작성하세요..."
         case .fr: "Écrivez votre contenu ici…"
+        }
+    }
+    @inline(never) func artifacts_countPlural(count: Int) -> String {
+        switch self {
+        case .en: "\(count) artifacts"
+        case .ru: Plural.shared(.russian, count, one: "\(count) артефакт", few: "\(count) артефакта", many: "\(count) артефактов")
+        case .pl: Plural.shared(.polish, count, one: "\(count) artefakt", few: "\(count) artefakty", many: "\(count) artefaktów")
+        case .es: "\(count) artefactos"
+        case .it: "\(count) artefatti"
+        case .pt: "\(count) artefatos"
+        case .ca: "\(count) artefactes"
+        case .zhHans: "\(count) 个工件"
+        case .zhHant: "\(count) 個工件"
+        case .ja: "\(count)件のアーティファクト"
+        case .de: "\(count) Artefakte"
+        case .ko: "아티팩트 \(count)개"
+        case .fr: "\(count) artefacts"
         }
     }
     @inline(never) var artifacts_countSingular: String {
@@ -1888,6 +2076,40 @@ private extension AppLanguage.Code {
         case .fr: "Aucune automatisation pour le moment"
         }
     }
+    @inline(never) func native_automations_emptyDetail(name: String) -> String {
+        switch self {
+        case .en: "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask \(name) to set one up."
+        case .ru: "Автоматизация — это агент, который работает сам: по расписанию или когда что-то происходит. Попросите \(name) настроить её."
+        case .pl: "Automatyzacja to agent, który pracuje sam: według harmonogramu albo gdy coś się dzieje. Poproś \(name) o jej skonfigurowanie."
+        case .es: "Una automatización es un agente que trabaja por su cuenta, según un horario o cuando pasan cosas. Pídele a \(name) que configure una."
+        case .it: "Un’automazione è un agente che lavora da solo, a orari stabiliti o quando succede qualcosa. Chiedi a \(name) di configurarne una."
+        case .pt: "Uma automação é um agente que trabalha sozinho, em um horário ou quando algo acontece. Peça a \(name) para configurar uma."
+        case .ca: "Una automatització és un agent que treballa pel seu compte, amb un horari o quan passen coses. Demana a \(name) que en configuri una."
+        case .zhHans: "自动化是一个自行工作的智能体，可以按计划运行，也可以在事情发生时运行。请 \(name) 帮你设置一个。"
+        case .zhHant: "自動化是一個自行運作的代理，可以依排程執行，也可以在事情發生時執行。請 \(name) 幫你設定一個。"
+        case .ja: "オートメーションは、スケジュールどおりに、または何かが起きたときに自分で動き続けるエージェントです。\(name) に設定を頼んでください。"
+        case .de: "Eine Automation ist ein Agent, der selbstständig weiterarbeitet – nach Zeitplan oder wenn etwas passiert. Bitte \(name), eine einzurichten."
+        case .ko: "자동화는 일정에 따라 또는 어떤 일이 일어날 때마다 스스로 계속 일하는 에이전트입니다. \(name)에게 설정을 요청해 보십시오."
+        case .fr: "Une automatisation est un agent qui continue de travailler seul, selon un calendrier ou en réaction à des événements. Demandez à \(name) d’en configurer une."
+        }
+    }
+    @inline(never) func native_automations_ask(name: String) -> String {
+        switch self {
+        case .en: "Ask \(name)"
+        case .ru: "Спросить \(name)"
+        case .pl: "Zapytaj \(name)"
+        case .es: "Preguntar a \(name)"
+        case .it: "Chiedi a \(name)"
+        case .pt: "Perguntar a \(name)"
+        case .ca: "Pregunta a \(name)"
+        case .zhHans: "询问 \(name)"
+        case .zhHant: "詢問 \(name)"
+        case .ja: "\(name) に聞く"
+        case .de: "\(name) fragen"
+        case .ko: "\(name)에게 요청"
+        case .fr: "Demander à \(name)"
+        }
+    }
     @inline(never) var native_automations_ongoing: String {
         switch self {
         case .en: "Ongoing"
@@ -2041,6 +2263,74 @@ private extension AppLanguage.Code {
         case .fr: "Mise à jour à l’instant"
         }
     }
+    @inline(never) func native_automations_updatedSeconds(count: Int) -> String {
+        switch self {
+        case .en: "Updated \(TextNumber.format(count, "en"))s ago"
+        case .ru: "Обновлено \(TextNumber.format(count, "ru")) с назад"
+        case .pl: "Zaktualizowano \(TextNumber.format(count, "pl")) s temu"
+        case .es: "Actualizada hace \(TextNumber.format(count, "es")) s"
+        case .it: "Aggiornata \(TextNumber.format(count, "it")) s fa"
+        case .pt: "Atualizada há \(TextNumber.format(count, "pt")) s"
+        case .ca: "Actualitzada fa \(TextNumber.format(count, "ca")) s"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 秒前更新"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 秒前更新"
+        case .ja: "\(TextNumber.format(count, "ja"))秒前に更新"
+        case .de: "Vor \(TextNumber.format(count, "de")) s aktualisiert"
+        case .ko: "\(TextNumber.format(count, "ko"))초 전 업데이트됨"
+        case .fr: "Mise à jour il y a \(TextNumber.format(count, "fr")) s"
+        }
+    }
+    @inline(never) func native_automations_updatedMinutes(count: Int) -> String {
+        switch self {
+        case .en: "Updated \(TextNumber.format(count, "en"))m ago"
+        case .ru: "Обновлено \(TextNumber.format(count, "ru")) мин назад"
+        case .pl: "Zaktualizowano \(TextNumber.format(count, "pl")) min temu"
+        case .es: "Actualizada hace \(TextNumber.format(count, "es")) min"
+        case .it: "Aggiornata \(TextNumber.format(count, "it")) min fa"
+        case .pt: "Atualizada há \(TextNumber.format(count, "pt")) min"
+        case .ca: "Actualitzada fa \(TextNumber.format(count, "ca")) min"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 分钟前更新"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 分鐘前更新"
+        case .ja: "\(TextNumber.format(count, "ja"))分前に更新"
+        case .de: "Vor \(TextNumber.format(count, "de")) Min. aktualisiert"
+        case .ko: "\(TextNumber.format(count, "ko"))분 전 업데이트됨"
+        case .fr: "Mise à jour il y a \(TextNumber.format(count, "fr")) min"
+        }
+    }
+    @inline(never) func native_automations_updatedHours(count: Int) -> String {
+        switch self {
+        case .en: "Updated \(TextNumber.format(count, "en"))h ago"
+        case .ru: "Обновлено \(TextNumber.format(count, "ru")) ч назад"
+        case .pl: "Zaktualizowano \(TextNumber.format(count, "pl")) godz. temu"
+        case .es: "Actualizada hace \(TextNumber.format(count, "es")) h"
+        case .it: "Aggiornata \(TextNumber.format(count, "it")) h fa"
+        case .pt: "Atualizada há \(TextNumber.format(count, "pt")) h"
+        case .ca: "Actualitzada fa \(TextNumber.format(count, "ca")) h"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 小时前更新"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 小時前更新"
+        case .ja: "\(TextNumber.format(count, "ja"))時間前に更新"
+        case .de: "Vor \(TextNumber.format(count, "de")) Std. aktualisiert"
+        case .ko: "\(TextNumber.format(count, "ko"))시간 전 업데이트됨"
+        case .fr: "Mise à jour il y a \(TextNumber.format(count, "fr")) h"
+        }
+    }
+    @inline(never) func native_automations_updatedDays(count: Int) -> String {
+        switch self {
+        case .en: "Updated \(TextNumber.format(count, "en"))d ago"
+        case .ru: "Обновлено \(TextNumber.format(count, "ru")) д назад"
+        case .pl: "Zaktualizowano \(TextNumber.format(count, "pl")) dni temu"
+        case .es: "Actualizada hace \(TextNumber.format(count, "es")) d"
+        case .it: "Aggiornata \(TextNumber.format(count, "it")) g fa"
+        case .pt: "Atualizada há \(TextNumber.format(count, "pt")) d"
+        case .ca: "Actualitzada fa \(TextNumber.format(count, "ca")) d"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 天前更新"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 天前更新"
+        case .ja: "\(TextNumber.format(count, "ja"))日前に更新"
+        case .de: "Vor \(TextNumber.format(count, "de")) Tg. aktualisiert"
+        case .ko: "\(TextNumber.format(count, "ko"))일 전 업데이트됨"
+        case .fr: "Mise à jour il y a \(TextNumber.format(count, "fr")) j"
+        }
+    }
     @inline(never) var native_accountKind_addCLIAccount: String {
         switch self {
         case .en: "Add Happy CLI account"
@@ -2192,6 +2482,23 @@ private extension AppLanguage.Code {
         case .de: "Füge den Link aus Happy CLI auf deinem Computer oder aus Happy Agent ein."
         case .ko: "컴퓨터의 Happy CLI 또는 Happy Agent에서 받은 링크를 붙여넣으십시오."
         case .fr: "Collez ici le lien fourni par Happy CLI sur votre ordinateur ou celui de Happy Agent."
+        }
+    }
+    @inline(never) func native_accountKind_agentUnreachable(name: String) -> String {
+        switch self {
+        case .en: "Can’t reach \(name).\nCheck the Happy Agent connection, then reload."
+        case .ru: "Не удаётся связаться с \(name).\nПроверьте подключение к Happy Agent и обновите страницу."
+        case .pl: "Nie można połączyć się z \(name).\nSprawdź połączenie z Happy Agent i odśwież stronę."
+        case .es: "No se puede acceder a \(name).\nComprueba la conexión con Happy Agent y vuelve a cargar."
+        case .it: "Impossibile raggiungere \(name).\nControlla la connessione a Happy Agent, poi ricarica."
+        case .pt: "Não foi possível acessar \(name).\nVerifique a conexão com o Happy Agent e recarregue."
+        case .ca: "No es pot accedir a \(name).\nComprova la connexió amb Happy Agent i torna a carregar."
+        case .zhHans: "无法连接 \(name)。\n请检查与 Happy Agent 的连接，然后重新加载。"
+        case .zhHant: "無法連線到 \(name)。\n請檢查與 Happy Agent 的連線，然後重新載入。"
+        case .ja: "\(name) に接続できません。\nHappy Agent との接続を確認してから、再読み込みしてください。"
+        case .de: "\(name) ist nicht erreichbar.\nPrüfe die Verbindung zu Happy Agent und lade dann neu."
+        case .ko: "\(name)에 연결할 수 없습니다.\nHappy Agent 연결을 확인한 후 다시 불러오십시오."
+        case .fr: "Impossible de joindre \(name).\nVérifiez la connexion à Happy Agent, puis rechargez."
         }
     }
     @inline(never) var native_accountKind_restoreAnotherCLIAccount: String {
@@ -2517,6 +2824,23 @@ private extension AppLanguage.Code {
         case .fr: "Retour"
         }
     }
+    @inline(never) func native_agents_filesNotSent(count: Int, name: String) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(name) wasn’t attached", other: "\(TextNumber.format(count, "en")) files weren’t attached")
+        case .ru: count == 1 ? "Файл \(name) не прикреплён" : Plural.russian(count, one: "\(TextNumber.format(count, "ru")) файл не прикреплён", few: "\(TextNumber.format(count, "ru")) файла не прикреплено", many: "\(TextNumber.format(count, "ru")) файлов не прикреплено", other: "\(TextNumber.format(count, "ru")) файла не прикреплено")
+        case .pl: Plural.polish(count, one: "Nie dołączono: \(name)", few: "Nie dołączono \(TextNumber.format(count, "pl")) plików", many: "Nie dołączono \(TextNumber.format(count, "pl")) plików", other: "Nie dołączono \(TextNumber.format(count, "pl")) pliku")
+        case .es: Plural.spanish(count, one: "\(name) no se adjuntó", many: "\(TextNumber.format(count, "es")) archivos no se adjuntaron", other: "\(TextNumber.format(count, "es")) archivos no se adjuntaron")
+        case .it: Plural.italian(count, one: "\(name) non è stato allegato", many: "\(TextNumber.format(count, "it")) file non sono stati allegati", other: "\(TextNumber.format(count, "it")) file non sono stati allegati")
+        case .pt: Plural.portuguese(count, one: "\(name) não foi anexado", many: "\(TextNumber.format(count, "pt")) arquivos não foram anexados", other: "\(TextNumber.format(count, "pt")) arquivos não foram anexados")
+        case .ca: Plural.catalan(count, one: "\(name) no s’ha adjuntat", many: "\(TextNumber.format(count, "ca")) fitxers no s’han adjuntat", other: "\(TextNumber.format(count, "ca")) fitxers no s’han adjuntat")
+        case .zhHans: count == 1 ? "\(name) 未能添加" : Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个文件未能添加")
+        case .zhHant: count == 1 ? "未附加「\(name)」" : Plural.chinese(count, other: "有 \(TextNumber.format(count, "zh-Hant")) 個檔案未附加")
+        case .ja: count == 1 ? "\(name) は添付されませんでした" : Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件のファイルが添付されませんでした")
+        case .de: Plural.german(count, one: "\(name) wurde nicht angehängt", other: "\(TextNumber.format(count, "de")) Dateien wurden nicht angehängt")
+        case .ko: count == 1 ? "\(name)을(를) 첨부하지 못했습니다" : Plural.korean(count, other: "파일 \(TextNumber.format(count, "ko"))개를 첨부하지 못했습니다")
+        case .fr: Plural.french(count, one: "\(name) n’a pas été joint", many: "\(TextNumber.format(count, "fr")) de fichiers n’ont pas été joints", other: "\(TextNumber.format(count, "fr")) fichiers n’ont pas été joints")
+        }
+    }
     @inline(never) var native_agents_closeNewWork: String {
         switch self {
         case .en: "Close New Tab"
@@ -2704,6 +3028,23 @@ private extension AppLanguage.Code {
         case .fr: "Archivage en cours…"
         }
     }
+    @inline(never) func native_agents_botRefusal(name: String) -> String {
+        switch self {
+        case .en: "\(name) can’t be archived, deleted or made a non-admin. You can still rename it or change its picture."
+        case .ru: "\(name) нельзя архивировать, удалять или лишать прав администратора. Переименовать его или сменить картинку по-прежнему можно."
+        case .pl: "Bota \(name) nie można zarchiwizować, usunąć ani pozbawić roli administratora. Nadal możesz zmienić jego nazwę lub zdjęcie."
+        case .es: "\(name) no se puede archivar, eliminar ni quitar de los administradores. Sí puedes cambiarle el nombre o la imagen."
+        case .it: "\(name) non può essere archiviato, eliminato né declassato da amministratore. Puoi comunque rinominarlo o cambiarne l’immagine."
+        case .pt: "\(name) não pode ser arquivado, apagado nem deixar de ser administrador. Você ainda pode renomeá-lo ou trocar a imagem dele."
+        case .ca: "\(name) no es pot arxivar, esborrar ni deixar de ser administrador. Sí que pots canviar-ne el nom o la imatge."
+        case .zhHans: "\(name) 不能被归档、删除或降为非管理员。你仍可以重命名它或更换它的头像。"
+        case .zhHant: "\(name) 無法被封存、刪除或降為非管理員。你仍可以重新命名它或更換它的圖片。"
+        case .ja: "\(name) は、アーカイブ、削除、管理者以外への変更ができません。名前や画像の変更は可能です。"
+        case .de: "\(name) kann weder archiviert noch gelöscht werden und behält seine Admin-Rechte. Du kannst den Namen oder das Bild aber ändern."
+        case .ko: "\(name) 봇은 보관하거나 삭제할 수 없으며 관리자 권한을 해제할 수 없습니다. 이름이나 사진은 변경할 수 있습니다."
+        case .fr: "\(name) ne peut pas être archivé, supprimé ni perdre son statut d’admin. Vous pouvez toujours changer son nom ou son image."
+        }
+    }
     @inline(never) var native_agents_botRefusal_2: String {
         switch self {
         case .en: "This is the last admin bot, so it has to stay an admin. Make another bot an admin first."
@@ -2770,6 +3111,23 @@ private extension AppLanguage.Code {
         case .de: "Nachricht"
         case .ko: "메시지"
         case .fr: "Message"
+        }
+    }
+    @inline(never) func native_agents_agentMessageFrom(name: String) -> String {
+        switch self {
+        case .en: "from \(name)"
+        case .ru: "от \(name)"
+        case .pl: "od: \(name)"
+        case .es: "de \(name)"
+        case .it: "da \(name)"
+        case .pt: "de \(name)"
+        case .ca: "de \(name)"
+        case .zhHans: "来自 \(name)"
+        case .zhHant: "來自 \(name)"
+        case .ja: "\(name) から"
+        case .de: "von \(name)"
+        case .ko: "보낸 에이전트: \(name)"
+        case .fr: "de \(name)"
         }
     }
     @inline(never) var native_agents_agentMessageToItself: String {
@@ -2923,6 +3281,40 @@ private extension AppLanguage.Code {
         case .de: "Vorgeschlagene Seitenleiste"
         case .ko: "제안된 사이드바"
         case .fr: "Barre latérale proposée"
+        }
+    }
+    @inline(never) func native_agents_proposalVersion(version: Int) -> String {
+        switch self {
+        case .en: "v\(TextNumber.format(version, "en"))"
+        case .ru: "v\(TextNumber.format(version, "ru"))"
+        case .pl: "v\(TextNumber.format(version, "pl"))"
+        case .es: "v\(TextNumber.format(version, "es"))"
+        case .it: "v\(TextNumber.format(version, "it"))"
+        case .pt: "v\(TextNumber.format(version, "pt"))"
+        case .ca: "v\(TextNumber.format(version, "ca"))"
+        case .zhHans: "v\(TextNumber.format(version, "zh-Hans"))"
+        case .zhHant: "v\(TextNumber.format(version, "zh-Hant"))"
+        case .ja: "v\(TextNumber.format(version, "ja"))"
+        case .de: "v\(TextNumber.format(version, "de"))"
+        case .ko: "v\(TextNumber.format(version, "ko"))"
+        case .fr: "v\(TextNumber.format(version, "fr"))"
+        }
+    }
+    @inline(never) func native_agents_proposalLabel(version: Int) -> String {
+        switch self {
+        case .en: "Proposed sidebar, version \(TextNumber.format(version, "en"))"
+        case .ru: "Предложенная боковая панель, версия \(TextNumber.format(version, "ru"))"
+        case .pl: "Proponowany pasek boczny, wersja \(TextNumber.format(version, "pl"))"
+        case .es: "Barra lateral propuesta, versión \(TextNumber.format(version, "es"))"
+        case .it: "Barra laterale proposta, versione \(TextNumber.format(version, "it"))"
+        case .pt: "Barra lateral proposta, versão \(TextNumber.format(version, "pt"))"
+        case .ca: "Barra lateral proposada, versió \(TextNumber.format(version, "ca"))"
+        case .zhHans: "建议的侧边栏，版本 \(TextNumber.format(version, "zh-Hans"))"
+        case .zhHant: "建議的側邊欄，版本 \(TextNumber.format(version, "zh-Hant"))"
+        case .ja: "提案されたサイドバー、バージョン \(TextNumber.format(version, "ja"))"
+        case .de: "Vorgeschlagene Seitenleiste, Version \(TextNumber.format(version, "de"))"
+        case .ko: "제안된 사이드바, 버전 \(TextNumber.format(version, "ko"))"
+        case .fr: "Barre latérale proposée, version \(TextNumber.format(version, "fr"))"
         }
     }
     @inline(never) var native_agents_keepMine: String {
@@ -3367,6 +3759,23 @@ private extension AppLanguage.Code {
         case .fr: "Fin de l’attente"
         }
     }
+    @inline(never) func native_agents_phaseWaitFor(remaining: String) -> String {
+        switch self {
+        case .en: "Wait for \(remaining)"
+        case .ru: "Ожидание: \(remaining)"
+        case .pl: "Oczekiwanie: \(remaining)"
+        case .es: "Esperar \(remaining)"
+        case .it: "Attendi \(remaining)"
+        case .pt: "Aguardar \(remaining)"
+        case .ca: "Espera \(remaining)"
+        case .zhHans: "等待 \(remaining)"
+        case .zhHant: "等待 \(remaining)"
+        case .ja: "\(remaining) 待機"
+        case .de: "Wartet noch \(remaining)"
+        case .ko: "\(remaining) 대기"
+        case .fr: "Attente de \(remaining)"
+        }
+    }
     @inline(never) var native_agents_count: String {
         switch self {
         case .en: "Context full — resetting, then retrying…"
@@ -3382,6 +3791,74 @@ private extension AppLanguage.Code {
         case .de: "Kontext voll – wird zurückgesetzt, dann erneut versucht…"
         case .ko: "컨텍스트가 가득 참 — 초기화 후 다시 시도하는 중…"
         case .fr: "Contexte plein — réinitialisation, puis nouvelle tentative…"
+        }
+    }
+    @inline(never) func native_agents_count_2(vendor: String, attempt: Int, max: Int) -> String {
+        switch self {
+        case .en: "\(vendor) is overloaded — retrying (\(TextNumber.format(attempt, "en"))/\(TextNumber.format(max, "en")))…"
+        case .ru: "Сервис \(vendor) перегружен — повторная попытка (\(TextNumber.format(attempt, "ru"))/\(TextNumber.format(max, "ru")))…"
+        case .pl: "\(vendor) jest przeciążony — ponawianie (\(TextNumber.format(attempt, "pl"))/\(TextNumber.format(max, "pl")))…"
+        case .es: "\(vendor) está sobrecargado: reintentando (\(TextNumber.format(attempt, "es"))/\(TextNumber.format(max, "es")))…"
+        case .it: "\(vendor) è sovraccarico: nuovo tentativo (\(TextNumber.format(attempt, "it"))/\(TextNumber.format(max, "it")))…"
+        case .pt: "\(vendor) está sobrecarregado — tentando de novo (\(TextNumber.format(attempt, "pt"))/\(TextNumber.format(max, "pt")))…"
+        case .ca: "\(vendor) està sobrecarregat: es torna a provar (\(TextNumber.format(attempt, "ca"))/\(TextNumber.format(max, "ca")))…"
+        case .zhHans: "\(vendor) 过载，正在重试（\(TextNumber.format(attempt, "zh-Hans"))/\(TextNumber.format(max, "zh-Hans"))）…"
+        case .zhHant: "\(vendor) 過載 — 正在重試（\(TextNumber.format(attempt, "zh-Hant"))/\(TextNumber.format(max, "zh-Hant"))）…"
+        case .ja: "\(vendor) が混み合っています。再試行中 (\(TextNumber.format(attempt, "ja"))/\(TextNumber.format(max, "ja")))…"
+        case .de: "\(vendor) ist überlastet – neuer Versuch (\(TextNumber.format(attempt, "de"))/\(TextNumber.format(max, "de")))…"
+        case .ko: "\(vendor)에 과부하가 걸렸습니다 — 다시 시도하는 중(\(TextNumber.format(attempt, "ko"))/\(TextNumber.format(max, "ko")))…"
+        case .fr: "\(vendor) est surchargé — nouvelle tentative (\(TextNumber.format(attempt, "fr"))/\(TextNumber.format(max, "fr")))…"
+        }
+    }
+    @inline(never) func native_agents_count_3(vendor: String, attempt: Int, max: Int) -> String {
+        switch self {
+        case .en: "\(vendor) is rate-limited — retrying (\(TextNumber.format(attempt, "en"))/\(TextNumber.format(max, "en")))…"
+        case .ru: "Сервис \(vendor) ограничивает частоту запросов — повторная попытка (\(TextNumber.format(attempt, "ru"))/\(TextNumber.format(max, "ru")))…"
+        case .pl: "\(vendor) osiągnął limit zapytań — ponawianie (\(TextNumber.format(attempt, "pl"))/\(TextNumber.format(max, "pl")))…"
+        case .es: "\(vendor) tiene un límite de uso: reintentando (\(TextNumber.format(attempt, "es"))/\(TextNumber.format(max, "es")))…"
+        case .it: "\(vendor) ha raggiunto il limite di richieste: nuovo tentativo (\(TextNumber.format(attempt, "it"))/\(TextNumber.format(max, "it")))…"
+        case .pt: "\(vendor) atingiu o limite de requisições — tentando de novo (\(TextNumber.format(attempt, "pt"))/\(TextNumber.format(max, "pt")))…"
+        case .ca: "\(vendor) ha arribat al límit de peticions: es torna a provar (\(TextNumber.format(attempt, "ca"))/\(TextNumber.format(max, "ca")))…"
+        case .zhHans: "\(vendor) 已被限流，正在重试（\(TextNumber.format(attempt, "zh-Hans"))/\(TextNumber.format(max, "zh-Hans"))）…"
+        case .zhHant: "\(vendor) 已達速率限制 — 正在重試（\(TextNumber.format(attempt, "zh-Hant"))/\(TextNumber.format(max, "zh-Hant"))）…"
+        case .ja: "\(vendor) のレート制限中です。再試行中 (\(TextNumber.format(attempt, "ja"))/\(TextNumber.format(max, "ja")))…"
+        case .de: "\(vendor) hat das Anfragelimit erreicht – neuer Versuch (\(TextNumber.format(attempt, "de"))/\(TextNumber.format(max, "de")))…"
+        case .ko: "\(vendor)의 요청 한도에 도달했습니다 — 다시 시도하는 중(\(TextNumber.format(attempt, "ko"))/\(TextNumber.format(max, "ko")))…"
+        case .fr: "\(vendor) a atteint sa limite de débit — nouvelle tentative (\(TextNumber.format(attempt, "fr"))/\(TextNumber.format(max, "fr")))…"
+        }
+    }
+    @inline(never) func native_agents_count_4(vendor: String, attempt: Int, max: Int) -> String {
+        switch self {
+        case .en: "Couldn’t reach \(vendor) — retrying (\(TextNumber.format(attempt, "en"))/\(TextNumber.format(max, "en")))…"
+        case .ru: "Не удалось связаться с \(vendor) — повторная попытка (\(TextNumber.format(attempt, "ru"))/\(TextNumber.format(max, "ru")))…"
+        case .pl: "Nie udało się połączyć z \(vendor) — ponawianie (\(TextNumber.format(attempt, "pl"))/\(TextNumber.format(max, "pl")))…"
+        case .es: "No se pudo conectar con \(vendor): reintentando (\(TextNumber.format(attempt, "es"))/\(TextNumber.format(max, "es")))…"
+        case .it: "Impossibile raggiungere \(vendor): nuovo tentativo (\(TextNumber.format(attempt, "it"))/\(TextNumber.format(max, "it")))…"
+        case .pt: "Não foi possível acessar \(vendor) — tentando de novo (\(TextNumber.format(attempt, "pt"))/\(TextNumber.format(max, "pt")))…"
+        case .ca: "No s’ha pogut connectar amb \(vendor): es torna a provar (\(TextNumber.format(attempt, "ca"))/\(TextNumber.format(max, "ca")))…"
+        case .zhHans: "无法连接 \(vendor)，正在重试（\(TextNumber.format(attempt, "zh-Hans"))/\(TextNumber.format(max, "zh-Hans"))）…"
+        case .zhHant: "無法連線到 \(vendor) — 正在重試（\(TextNumber.format(attempt, "zh-Hant"))/\(TextNumber.format(max, "zh-Hant"))）…"
+        case .ja: "\(vendor) に接続できませんでした。再試行中 (\(TextNumber.format(attempt, "ja"))/\(TextNumber.format(max, "ja")))…"
+        case .de: "\(vendor) war nicht erreichbar – neuer Versuch (\(TextNumber.format(attempt, "de"))/\(TextNumber.format(max, "de")))…"
+        case .ko: "\(vendor)에 연결하지 못했습니다 — 다시 시도하는 중(\(TextNumber.format(attempt, "ko"))/\(TextNumber.format(max, "ko")))…"
+        case .fr: "Impossible de joindre \(vendor) — nouvelle tentative (\(TextNumber.format(attempt, "fr"))/\(TextNumber.format(max, "fr")))…"
+        }
+    }
+    @inline(never) func native_agents_count_5(vendor: String, attempt: Int, max: Int) -> String {
+        switch self {
+        case .en: "\(vendor) — retrying (\(TextNumber.format(attempt, "en"))/\(TextNumber.format(max, "en")))…"
+        case .ru: "\(vendor) — повторная попытка (\(TextNumber.format(attempt, "ru"))/\(TextNumber.format(max, "ru")))…"
+        case .pl: "\(vendor) — ponawianie (\(TextNumber.format(attempt, "pl"))/\(TextNumber.format(max, "pl")))…"
+        case .es: "\(vendor): reintentando (\(TextNumber.format(attempt, "es"))/\(TextNumber.format(max, "es")))…"
+        case .it: "\(vendor): nuovo tentativo (\(TextNumber.format(attempt, "it"))/\(TextNumber.format(max, "it")))…"
+        case .pt: "\(vendor) — tentando de novo (\(TextNumber.format(attempt, "pt"))/\(TextNumber.format(max, "pt")))…"
+        case .ca: "\(vendor): es torna a provar (\(TextNumber.format(attempt, "ca"))/\(TextNumber.format(max, "ca")))…"
+        case .zhHans: "\(vendor)，正在重试（\(TextNumber.format(attempt, "zh-Hans"))/\(TextNumber.format(max, "zh-Hans"))）…"
+        case .zhHant: "\(vendor) — 正在重試（\(TextNumber.format(attempt, "zh-Hant"))/\(TextNumber.format(max, "zh-Hant"))）…"
+        case .ja: "\(vendor) 再試行中 (\(TextNumber.format(attempt, "ja"))/\(TextNumber.format(max, "ja")))…"
+        case .de: "\(vendor) – neuer Versuch (\(TextNumber.format(attempt, "de"))/\(TextNumber.format(max, "de")))…"
+        case .ko: "\(vendor) — 다시 시도하는 중(\(TextNumber.format(attempt, "ko"))/\(TextNumber.format(max, "ko")))…"
+        case .fr: "\(vendor) — nouvelle tentative (\(TextNumber.format(attempt, "fr"))/\(TextNumber.format(max, "fr")))…"
         }
     }
     @inline(never) var native_agents_sending: String {
@@ -3501,6 +3978,40 @@ private extension AppLanguage.Code {
         case .de: "Erledigt"
         case .ko: "처리됨"
         case .fr: "Traité"
+        }
+    }
+    @inline(never) func native_agents_switchAndContinue(target: String) -> String {
+        switch self {
+        case .en: "Switch to \(target) and continue"
+        case .ru: "Переключиться на \(target) и продолжить"
+        case .pl: "Przełącz na \(target) i kontynuuj"
+        case .es: "Cambiar a \(target) y continuar"
+        case .it: "Passa a \(target) e continua"
+        case .pt: "Mudar para \(target) e continuar"
+        case .ca: "Canvia a \(target) i continua"
+        case .zhHans: "切换到 \(target) 并继续"
+        case .zhHant: "切換到 \(target) 並繼續"
+        case .ja: "\(target) に切り替えて続行"
+        case .de: "Zu \(target) wechseln und fortfahren"
+        case .ko: "\(target)(으)로 전환하고 계속"
+        case .fr: "Passer à \(target) et continuer"
+        }
+    }
+    @inline(never) func native_agents_switched(target: String) -> String {
+        switch self {
+        case .en: "Switched to \(target)"
+        case .ru: "Переключено на \(target)"
+        case .pl: "Przełączono na \(target)"
+        case .es: "Se cambió a \(target)"
+        case .it: "Passato a \(target)"
+        case .pt: "Mudou para \(target)"
+        case .ca: "S’ha canviat a \(target)"
+        case .zhHans: "已切换到 \(target)"
+        case .zhHant: "已切換到 \(target)"
+        case .ja: "\(target) に切り替えました"
+        case .de: "Zu \(target) gewechselt"
+        case .ko: "\(target)(으)로 전환됨"
+        case .fr: "Passage à \(target) effectué"
         }
     }
     @inline(never) var native_agents_failureDetails: String {
@@ -3656,6 +4167,23 @@ private extension AppLanguage.Code {
         case .fr: "Signaler un bug"
         }
     }
+    @inline(never) func native_agents_body(agentId: String, messageId: String, problem: String) -> String {
+        switch self {
+        case .en: "\n        A message in a conversation failed to display on iOS.\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        case .ru: "\n        В беседе не удалось отобразить сообщение в iOS.\n\n        - Агент: \(agentId)\n        - Сообщение: \(messageId)\n        - Проблема: \(problem)\n        "
+        case .pl: "\n        W rozmowie nie udało się wyświetlić wiadomości na iOS.\n\n        - Agent: \(agentId)\n        - Wiadomość: \(messageId)\n        - Problem: \(problem)\n        "
+        case .es: "\n        Un mensaje de una conversación no se pudo mostrar en iOS.\n\n        - Agente: \(agentId)\n        - Mensaje: \(messageId)\n        - Problema: \(problem)\n        "
+        case .it: "\n        A message in a conversation failed to display on iOS.\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        case .pt: "\n        Uma mensagem em uma conversa não pôde ser exibida no iOS.\n\n        - Agente: \(agentId)\n        - Mensagem: \(messageId)\n        - Problema: \(problem)\n        "
+        case .ca: "\n        Un missatge d’una conversa no s’ha pogut mostrar a iOS.\n\n        - Agent: \(agentId)\n        - Missatge: \(messageId)\n        - Problema: \(problem)\n        "
+        case .zhHans: "\n        A message in a conversation failed to display on iOS.\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        case .zhHant: "\n        iOS 上的對話中有一則訊息無法顯示。\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        case .ja: "\n        iOS で、会話内のメッセージを表示できませんでした。\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        case .de: "\n        Eine Nachricht in einer Unterhaltung konnte unter iOS nicht angezeigt werden.\n\n        - Agent: \(agentId)\n        - Nachricht: \(messageId)\n        - Problem: \(problem)\n        "
+        case .ko: "\n        iOS에서 대화의 메시지를 표시하지 못했습니다.\n\n        - 에이전트: \(agentId)\n        - 메시지: \(messageId)\n        - 문제: \(problem)\n        "
+        case .fr: "\n        A message in a conversation failed to display on iOS.\n\n        - Agent: \(agentId)\n        - Message: \(messageId)\n        - Problem: \(problem)\n        "
+        }
+    }
     @inline(never) var native_agents_messageFailedReport: String {
         switch self {
         case .en: "iOS: a message failed to display"
@@ -3790,6 +4318,23 @@ private extension AppLanguage.Code {
         case .de: "Schließen"
         case .ko: "닫기"
         case .fr: "Fermer"
+        }
+    }
+    @inline(never) func native_agents_pictureNumber(number: Int, count: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(number, "en")) of \(TextNumber.format(count, "en"))"
+        case .ru: "\(TextNumber.format(number, "ru")) из \(TextNumber.format(count, "ru"))"
+        case .pl: "\(TextNumber.format(number, "pl")) z \(TextNumber.format(count, "pl"))"
+        case .es: "\(TextNumber.format(number, "es")) de \(TextNumber.format(count, "es"))"
+        case .it: "\(TextNumber.format(number, "it")) di \(TextNumber.format(count, "it"))"
+        case .pt: "\(TextNumber.format(number, "pt")) de \(TextNumber.format(count, "pt"))"
+        case .ca: "\(TextNumber.format(number, "ca")) de \(TextNumber.format(count, "ca"))"
+        case .zhHans: "第 \(TextNumber.format(number, "zh-Hans")) 张，共 \(TextNumber.format(count, "zh-Hans")) 张"
+        case .zhHant: "第 \(TextNumber.format(number, "zh-Hant")) 張，共 \(TextNumber.format(count, "zh-Hant")) 張"
+        case .ja: "\(TextNumber.format(count, "ja")) 枚中 \(TextNumber.format(number, "ja")) 枚目"
+        case .de: "\(TextNumber.format(number, "de")) von \(TextNumber.format(count, "de"))"
+        case .ko: "\(TextNumber.format(number, "ko")) / \(TextNumber.format(count, "ko"))"
+        case .fr: "\(TextNumber.format(number, "fr")) sur \(TextNumber.format(count, "fr"))"
         }
     }
     @inline(never) var native_agents_jumpToLatest: String {
@@ -4166,6 +4711,23 @@ private extension AppLanguage.Code {
         case .fr: "Artefact"
         }
     }
+    @inline(never) func native_agents_artifactDetail(type: String, version: Int) -> String {
+        switch self {
+        case .en: "\(type) · Version \(TextNumber.format(version, "en"))"
+        case .ru: "\(type) · Версия \(TextNumber.format(version, "ru"))"
+        case .pl: "\(type) · wersja \(TextNumber.format(version, "pl"))"
+        case .es: "\(type) · Versión \(TextNumber.format(version, "es"))"
+        case .it: "\(type) · Versione \(TextNumber.format(version, "it"))"
+        case .pt: "\(type) · Versão \(TextNumber.format(version, "pt"))"
+        case .ca: "\(type) · Versió \(TextNumber.format(version, "ca"))"
+        case .zhHans: "\(type) · 版本 \(TextNumber.format(version, "zh-Hans"))"
+        case .zhHant: "\(type) · 版本 \(TextNumber.format(version, "zh-Hant"))"
+        case .ja: "\(type) · バージョン \(TextNumber.format(version, "ja"))"
+        case .de: "\(type) · Version \(TextNumber.format(version, "de"))"
+        case .ko: "\(type) · 버전 \(TextNumber.format(version, "ko"))"
+        case .fr: "\(type) · Version \(TextNumber.format(version, "fr"))"
+        }
+    }
     @inline(never) var native_agents_untitledArtifact: String {
         switch self {
         case .en: "Untitled artifact"
@@ -4181,6 +4743,23 @@ private extension AppLanguage.Code {
         case .de: "Artefakt ohne Titel"
         case .ko: "제목 없는 아티팩트"
         case .fr: "Artefact sans titre"
+        }
+    }
+    @inline(never) func native_agents_open(title: String) -> String {
+        switch self {
+        case .en: "Open \(title)"
+        case .ru: "Открыть «\(title)»"
+        case .pl: "Otwórz: \(title)"
+        case .es: "Abrir \(title)"
+        case .it: "Apri \(title)"
+        case .pt: "Abrir \(title)"
+        case .ca: "Obre \(title)"
+        case .zhHans: "打开\(title)"
+        case .zhHant: "開啟 \(title)"
+        case .ja: "\(title) を開く"
+        case .de: "\(title) öffnen"
+        case .ko: "\(title) 열기"
+        case .fr: "Ouvrir \(title)"
         }
     }
     @inline(never) var native_agents_artifactDeleted: String {
@@ -4812,6 +5391,40 @@ private extension AppLanguage.Code {
         case .fr: "Compte masqué. Il fonctionne toujours ; il n’est simplement pas affiché dans les listes."
         }
     }
+    @inline(never) func native_agents_accountRemoved(name: String) -> String {
+        switch self {
+        case .en: "The \(name) account is no longer configured on this Happy Agent."
+        case .ru: "Учётной записи \(name) больше нет в настройках этого Happy Agent."
+        case .pl: "Konto \(name) nie jest już skonfigurowane w tym Happy Agent."
+        case .es: "La cuenta de \(name) ya no está configurada en este Happy Agent."
+        case .it: "L’account \(name) non è più configurato su questo Happy Agent."
+        case .pt: "A conta \(name) não está mais configurada neste Happy Agent."
+        case .ca: "El compte \(name) ja no està configurat en aquest Happy Agent."
+        case .zhHans: "此 Happy Agent 上已不再配置 \(name) 账户。"
+        case .zhHant: "\(name) 帳戶已不在此 Happy Agent 上設定。"
+        case .ja: "\(name) アカウントは、この Happy Agent では設定されなくなりました。"
+        case .de: "Der Account \(name) ist auf diesem Happy Agent nicht mehr konfiguriert."
+        case .ko: "\(name) 계정이 이 Happy Agent에 더 이상 구성되어 있지 않습니다."
+        case .fr: "Le compte \(name) n’est plus configuré sur ce Happy Agent."
+        }
+    }
+    @inline(never) func native_agents_accountOff(name: String) -> String {
+        switch self {
+        case .en: "The \(name) account is switched off, so nothing is sent to it."
+        case .ru: "Учётная запись \(name) отключена, поэтому ей ничего не отправляется."
+        case .pl: "Konto \(name) jest wyłączone, więc nic się do niego nie wysyła."
+        case .es: "La cuenta de \(name) está desactivada, así que no se le envía nada."
+        case .it: "L’account \(name) è disattivato, quindi non gli viene inviato nulla."
+        case .pt: "A conta \(name) está desativada, então nada é enviado a ela."
+        case .ca: "El compte \(name) està desactivat, així que no se li envia res."
+        case .zhHans: "\(name) 账户已关闭，因此不会向其发送任何内容。"
+        case .zhHant: "\(name) 帳戶已關閉，因此不會傳送任何內容給它。"
+        case .ja: "\(name) アカウントはオフになっているため、何も送信されません。"
+        case .de: "Der Account \(name) ist ausgeschaltet, daher wird nichts an ihn gesendet."
+        case .ko: "\(name) 계정이 꺼져 있어 아무것도 전송되지 않습니다."
+        case .fr: "Le compte \(name) est désactivé : rien ne lui est envoyé."
+        }
+    }
     @inline(never) var native_agents_window_week: String {
         switch self {
         case .en: "Week"
@@ -4880,6 +5493,57 @@ private extension AppLanguage.Code {
         case .fr: "Limite atteinte"
         }
     }
+    @inline(never) func native_agents_usageWindow(label: String, left: Int, value: String) -> String {
+        switch self {
+        case .en: "\(label) · \(TextNumber.format(left, "en"))% left · resets \(value)"
+        case .ru: "\(label) · осталось \(TextNumber.format(left, "ru"))% · сброс \(value)"
+        case .pl: "\(label) · pozostało \(TextNumber.format(left, "pl"))% · reset \(value)"
+        case .es: "\(label) · \(TextNumber.format(left, "es"))% restante · se restablece \(value)"
+        case .it: "\(label) · \(TextNumber.format(left, "it"))% rimasto · si azzera \(value)"
+        case .pt: "\(label) · \(TextNumber.format(left, "pt"))% restante · renova \(value)"
+        case .ca: "\(label) · queda el \(TextNumber.format(left, "ca")) % · es restableix \(value)"
+        case .zhHans: "\(label) · 剩余 \(TextNumber.format(left, "zh-Hans"))% · \(value)重置"
+        case .zhHant: "\(label) · 剩餘 \(TextNumber.format(left, "zh-Hant"))% · \(value)重設"
+        case .ja: "\(label) · 残り \(TextNumber.format(left, "ja"))% · \(value)にリセット"
+        case .de: "\(label) · \(TextNumber.format(left, "de")) % übrig · wird \(value) zurückgesetzt"
+        case .ko: "\(label) · \(TextNumber.format(left, "ko"))% 남음 · \(value)에 초기화"
+        case .fr: "\(label) · \(TextNumber.format(left, "fr")) % restant · réinitialisation : \(value)"
+        }
+    }
+    @inline(never) func native_agents_usageWindow_2(label: String, left: Int) -> String {
+        switch self {
+        case .en: "\(label) · \(TextNumber.format(left, "en"))% left"
+        case .ru: "\(label) · осталось \(TextNumber.format(left, "ru"))%"
+        case .pl: "\(label) · pozostało \(TextNumber.format(left, "pl"))%"
+        case .es: "\(label) · \(TextNumber.format(left, "es"))% restante"
+        case .it: "\(label) · \(TextNumber.format(left, "it"))% rimasto"
+        case .pt: "\(label) · \(TextNumber.format(left, "pt"))% restante"
+        case .ca: "\(label) · queda el \(TextNumber.format(left, "ca")) %"
+        case .zhHans: "\(label) · 剩余 \(TextNumber.format(left, "zh-Hans"))%"
+        case .zhHant: "\(label) · 剩餘 \(TextNumber.format(left, "zh-Hant"))%"
+        case .ja: "\(label) · 残り \(TextNumber.format(left, "ja"))%"
+        case .de: "\(label) · \(TextNumber.format(left, "de")) % übrig"
+        case .ko: "\(label) · \(TextNumber.format(left, "ko"))% 남음"
+        case .fr: "\(label) · \(TextNumber.format(left, "fr")) % restant"
+        }
+    }
+    @inline(never) func native_agents_limitResets(when: String) -> String {
+        switch self {
+        case .en: "Limit resets \(when)"
+        case .ru: "Лимит сбросится \(when)"
+        case .pl: "Limit zostanie zresetowany \(when)"
+        case .es: "El límite se restablece \(when)"
+        case .it: "Il limite si azzera \(when)"
+        case .pt: "O limite renova \(when)"
+        case .ca: "El límit es restableix \(when)"
+        case .zhHans: "\(when)重置限额"
+        case .zhHant: "\(when)重設上限"
+        case .ja: "上限は\(when)にリセット"
+        case .de: "Limit wird \(when) zurückgesetzt"
+        case .ko: "한도 초기화: \(when)"
+        case .fr: "Réinitialisation de la limite : \(when)"
+        }
+    }
     @inline(never) var native_agents_selectModel: String {
         switch self {
         case .en: "Select model"
@@ -4895,6 +5559,23 @@ private extension AppLanguage.Code {
         case .de: "Modell auswählen"
         case .ko: "모델 선택"
         case .fr: "Choisir le modèle"
+        }
+    }
+    @inline(never) func native_agents_sentAs(wire: String) -> String {
+        switch self {
+        case .en: "Sent as \(wire)"
+        case .ru: "Отправляется как \(wire)"
+        case .pl: "Wysyłany jako \(wire)"
+        case .es: "Enviado como \(wire)"
+        case .it: "Inviato come \(wire)"
+        case .pt: "Enviado como \(wire)"
+        case .ca: "Enviat com a \(wire)"
+        case .zhHans: "以 \(wire) 发送"
+        case .zhHant: "以 \(wire) 傳送"
+        case .ja: "\(wire) として送信"
+        case .de: "Gesendet als \(wire)"
+        case .ko: "\(wire)(으)로 전송됨"
+        case .fr: "Envoyé sous le nom \(wire)"
         }
     }
     @inline(never) var native_agents_selectEffort: String {
@@ -4948,6 +5629,23 @@ private extension AppLanguage.Code {
         case .fr: "Choisir l’effort et la vitesse"
         }
     }
+    @inline(never) func native_agents_accountsOf(service: String) -> String {
+        switch self {
+        case .en: "\(service) account"
+        case .ru: "Учётная запись \(service)"
+        case .pl: "Konto \(service)"
+        case .es: "Cuenta de \(service)"
+        case .it: "Account \(service)"
+        case .pt: "Conta do \(service)"
+        case .ca: "Compte de \(service)"
+        case .zhHans: "\(service) 账户"
+        case .zhHant: "\(service) 帳戶"
+        case .ja: "\(service) アカウント"
+        case .de: "\(service)-Account"
+        case .ko: "\(service) 계정"
+        case .fr: "Compte \(service)"
+        }
+    }
     @inline(never) var native_agents_anyAccount: String {
         switch self {
         case .en: "Any account"
@@ -4980,6 +5678,74 @@ private extension AppLanguage.Code {
         case .de: "Weicht bei Ablehnung auf einen anderen Account aus"
         case .ko: "거부되면 다른 계정으로 전환"
         case .fr: "Bascule vers un autre compte en cas de refus"
+        }
+    }
+    @inline(never) func native_agents_headingLabel(service: String, value: String) -> String {
+        switch self {
+        case .en: "\(service) account: \(value)"
+        case .ru: "Учётная запись \(service): \(value)"
+        case .pl: "Konto \(service): \(value)"
+        case .es: "Cuenta de \(service): \(value)"
+        case .it: "Account \(service): \(value)"
+        case .pt: "Conta do \(service): \(value)"
+        case .ca: "Compte de \(service): \(value)"
+        case .zhHans: "\(service) 账户：\(value)"
+        case .zhHant: "\(service) 帳戶：\(value)"
+        case .ja: "\(service) アカウント: \(value)"
+        case .de: "\(service)-Account: \(value)"
+        case .ko: "\(service) 계정: \(value)"
+        case .fr: "Compte \(service) : \(value)"
+        }
+    }
+    @inline(never) func native_agents_percentLeft(percent: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(percent, "en"))% left"
+        case .ru: "осталось \(TextNumber.format(percent, "ru"))%"
+        case .pl: "Pozostało \(TextNumber.format(percent, "pl"))%"
+        case .es: "\(TextNumber.format(percent, "es"))% restante"
+        case .it: "\(TextNumber.format(percent, "it"))% rimasto"
+        case .pt: "\(TextNumber.format(percent, "pt"))% restante"
+        case .ca: "Queda el \(TextNumber.format(percent, "ca")) %"
+        case .zhHans: "剩余 \(TextNumber.format(percent, "zh-Hans"))%"
+        case .zhHant: "剩餘 \(TextNumber.format(percent, "zh-Hant"))%"
+        case .ja: "残り \(TextNumber.format(percent, "ja"))%"
+        case .de: "\(TextNumber.format(percent, "de")) % übrig"
+        case .ko: "\(TextNumber.format(percent, "ko"))% 남음"
+        case .fr: "\(TextNumber.format(percent, "fr")) % restant"
+        }
+    }
+    @inline(never) func native_agents_windowLeft(label: String, percent: Int) -> String {
+        switch self {
+        case .en: "\(label) \(TextNumber.format(percent, "en"))% left"
+        case .ru: "\(label): осталось \(TextNumber.format(percent, "ru"))%"
+        case .pl: "\(label): pozostało \(TextNumber.format(percent, "pl"))%"
+        case .es: "\(label) \(TextNumber.format(percent, "es"))% restante"
+        case .it: "\(label) \(TextNumber.format(percent, "it"))% rimasto"
+        case .pt: "\(label) \(TextNumber.format(percent, "pt"))% restante"
+        case .ca: "\(label): queda el \(TextNumber.format(percent, "ca")) %"
+        case .zhHans: "\(label)剩余 \(TextNumber.format(percent, "zh-Hans"))%"
+        case .zhHant: "\(label) 剩餘 \(TextNumber.format(percent, "zh-Hant"))%"
+        case .ja: "\(label) 残り \(TextNumber.format(percent, "ja"))%"
+        case .de: "\(label) \(TextNumber.format(percent, "de")) % übrig"
+        case .ko: "\(label) \(TextNumber.format(percent, "ko"))% 남음"
+        case .fr: "\(label) \(TextNumber.format(percent, "fr")) % restant"
+        }
+    }
+    @inline(never) func native_agents_resets(when: String) -> String {
+        switch self {
+        case .en: "resets \(when)"
+        case .ru: "сброс \(when)"
+        case .pl: "reset \(when)"
+        case .es: "se restablece \(when)"
+        case .it: "si azzera \(when)"
+        case .pt: "renova \(when)"
+        case .ca: "es restableix \(when)"
+        case .zhHans: "\(when)重置"
+        case .zhHant: "\(when)重設"
+        case .ja: "\(when)にリセット"
+        case .de: "wird \(when) zurückgesetzt"
+        case .ko: "\(when) 초기화"
+        case .fr: "réinitialisation : \(when)"
         }
     }
     @inline(never) var native_agents_updating: String {
@@ -5016,6 +5782,57 @@ private extension AppLanguage.Code {
         case .fr: "Actualisation impossible"
         }
     }
+    @inline(never) func native_agents_updated(age: String) -> String {
+        switch self {
+        case .en: "Updated \(age)"
+        case .ru: "Обновлено \(age)"
+        case .pl: "Zaktualizowano \(age)"
+        case .es: "Actualizado \(age)"
+        case .it: "Aggiornato \(age)"
+        case .pt: "Atualizada \(age)"
+        case .ca: "Actualitzat \(age)"
+        case .zhHans: "更新于\(age)"
+        case .zhHant: "\(age)更新"
+        case .ja: "\(age)に更新"
+        case .de: "Aktualisiert \(age)"
+        case .ko: "\(age) 업데이트됨"
+        case .fr: "Mis à jour \(age)"
+        }
+    }
+    @inline(never) func native_agents_updatedFailed(when: String) -> String {
+        switch self {
+        case .en: "Updated \(when) · couldn’t refresh"
+        case .ru: "Обновлено \(when) · не удалось обновить"
+        case .pl: "Zaktualizowano \(when) · nie udało się odświeżyć"
+        case .es: "Actualizado \(when) · no se pudo actualizar"
+        case .it: "Aggiornato \(when) · impossibile aggiornare"
+        case .pt: "Atualizada \(when) · não foi possível atualizar"
+        case .ca: "Actualitzat \(when) · no s’ha pogut actualitzar"
+        case .zhHans: "更新于\(when) · 无法刷新"
+        case .zhHant: "\(when)更新 · 無法重新整理"
+        case .ja: "\(when)に更新 · 更新できませんでした"
+        case .de: "Aktualisiert \(when) · Aktualisieren fehlgeschlagen"
+        case .ko: "\(when) 업데이트됨 · 새로 고치지 못했습니다"
+        case .fr: "Mis à jour \(when) · actualisation impossible"
+        }
+    }
+    @inline(never) func native_agents_windowAsOf(label: String, when: String) -> String {
+        switch self {
+        case .en: "\(label) as of \(when)"
+        case .ru: "\(label) по состоянию на \(when)"
+        case .pl: "\(label) wg stanu z \(when)"
+        case .es: "\(label) a \(when)"
+        case .it: "\(label) al \(when)"
+        case .pt: "\(label) em \(when)"
+        case .ca: "\(label) a \(when)"
+        case .zhHans: "\(label)，截至\(when)"
+        case .zhHant: "\(label)，截至 \(when)"
+        case .ja: "\(label)（\(when)時点）"
+        case .de: "\(label), Stand: \(when)"
+        case .ko: "\(label), \(when) 기준"
+        case .fr: "\(label) (\(when))"
+        }
+    }
     @inline(never) var native_agents_minutes: String {
         switch self {
         case .en: "just now"
@@ -5033,6 +5850,57 @@ private extension AppLanguage.Code {
         case .fr: "à l’instant"
         }
     }
+    @inline(never) func native_agents_age(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min ago"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин назад"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min temu"
+        case .es: "hace \(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min fa"
+        case .pt: "há \(TextNumber.format(minutes, "pt")) min"
+        case .ca: "fa \(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟前"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘前"
+        case .ja: "\(TextNumber.format(minutes, "ja")) 分前"
+        case .de: "vor \(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 전"
+        case .fr: "il y a \(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_agents_hours(hours: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en")) hr ago"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч назад"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. temu"
+        case .es: "hace \(TextNumber.format(hours, "es")) h"
+        case .it: "\(TextNumber.format(hours, "it")) h fa"
+        case .pt: "há \(TextNumber.format(hours, "pt")) h"
+        case .ca: "fa \(TextNumber.format(hours, "ca")) h"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时前"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時前"
+        case .ja: "\(TextNumber.format(hours, "ja")) 時間前"
+        case .de: "vor \(TextNumber.format(hours, "de")) Std."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 전"
+        case .fr: "il y a \(TextNumber.format(hours, "fr")) h"
+        }
+    }
+    @inline(never) func native_agents_age_2(clock: String) -> String {
+        switch self {
+        case .en: "at \(clock)"
+        case .ru: "в \(clock)"
+        case .pl: "o \(clock)"
+        case .es: "a las \(clock)"
+        case .it: "alle \(clock)"
+        case .pt: "às \(clock)"
+        case .ca: "a les \(clock)"
+        case .zhHans: "\(clock)"
+        case .zhHant: "\(clock)"
+        case .ja: "\(clock)"
+        case .de: "um \(clock)"
+        case .ko: "\(clock)"
+        case .fr: "à \(clock)"
+        }
+    }
     @inline(never) var native_agentVoice_supportTitle: String {
         switch self {
         case .en: "Happy is open source"
@@ -5048,6 +5916,40 @@ private extension AppLanguage.Code {
         case .de: "Happy ist Open Source"
         case .ko: "Happy는 오픈 소스입니다"
         case .fr: "Happy est open source"
+        }
+    }
+    @inline(never) func native_agentVoice_supportLine(voiceHours: String) -> String {
+        switch self {
+        case .en: "Support by sending us boba, get \(voiceHours) hours of calls with agents"
+        case .ru: "Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
+        case .pl: "Wesprzyj nas, wysyłając boba, i zyskaj \(voiceHours) godz. rozmów z agentami"
+        case .es: "Apóyanos enviándonos té de burbujas y consigue \(voiceHours) horas de llamadas con agentes"
+        case .it: "Supportaci mandandoci boba e ottieni \(voiceHours) ore di chiamate con gli agenti"
+        case .pt: "Apoie enviando boba e ganhe \(voiceHours) horas de chamadas com agentes"
+        case .ca: "Dona’ns suport enviant-nos te de bombolles i aconsegueix \(voiceHours) hores de trucades amb agents"
+        case .zhHans: "送我们一杯珍珠奶茶以示支持，即可获得 \(voiceHours) 小时的智能体通话"
+        case .zhHant: "請我們喝珍珠奶茶以表支持，即可獲得 \(voiceHours) 小時與代理通話的時間"
+        case .ja: "タピオカを贈って応援すると、エージェントとの通話 \(voiceHours) 時間分が付いてきます"
+        case .de: "Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
+        case .ko: "보바를 보내 후원하고 에이전트와의 통화 \(voiceHours)시간을 받으십시오"
+        case .fr: "Soutenez-nous en nous offrant des bubble teas et profitez de \(voiceHours) h d’appels avec les agents"
+        }
+    }
+    @inline(never) func native_agentVoice_supportSpoken(voiceHours: String) -> String {
+        switch self {
+        case .en: "Happy is open source. Support by sending us boba, get \(voiceHours) hours of calls with agents"
+        case .ru: "Happy — проект с открытым кодом. Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
+        case .pl: "Happy jest open source. Wesprzyj nas, wysyłając boba, i zyskaj \(voiceHours) godz. rozmów z agentami"
+        case .es: "Happy es de código abierto. Apóyanos enviándonos té de burbujas y consigue \(voiceHours) horas de llamadas con agentes"
+        case .it: "Happy è open source. Supportaci mandandoci boba e ottieni \(voiceHours) ore di chiamate con gli agenti"
+        case .pt: "O Happy é de código aberto. Apoie enviando boba e ganhe \(voiceHours) horas de chamadas com agentes"
+        case .ca: "Happy és de codi obert. Dona’ns suport enviant-nos te de bombolles i aconsegueix \(voiceHours) hores de trucades amb agents"
+        case .zhHans: "Happy 是开源的。送我们一杯珍珠奶茶以示支持，即可获得 \(voiceHours) 小时的智能体通话"
+        case .zhHant: "Happy 是開源專案。請我們喝珍珠奶茶以表支持，即可獲得 \(voiceHours) 小時與代理通話的時間"
+        case .ja: "Happy はオープンソースです。タピオカを贈って応援すると、エージェントとの通話 \(voiceHours) 時間分が付いてきます"
+        case .de: "Happy ist Open Source. Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
+        case .ko: "Happy는 오픈 소스입니다. 보바를 보내 후원하고 에이전트와의 통화 \(voiceHours)시간을 받으십시오"
+        case .fr: "Happy est open source. Soutenez-nous en nous offrant des bubble teas et profitez de \(voiceHours) heures d’appels avec les agents"
         }
     }
     @inline(never) var native_agentVoice_supportThanksTitle: String {
@@ -5135,6 +6037,40 @@ private extension AppLanguage.Code {
         case .fr: "Rejouer l’animation du bubble tea"
         }
     }
+    @inline(never) func native_agentVoice_sheetBody(voiceHours: String) -> String {
+        switch self {
+        case .en: "Happy is open source. Support by sending us boba, get \(voiceHours) hours of calls with agents"
+        case .ru: "Happy — проект с открытым кодом. Угостите нас бабл-ти и получите \(voiceHours) ч разговоров с агентами"
+        case .pl: "Happy jest open source. Wesprzyj nas, wysyłając boba, i zyskaj \(voiceHours) godz. rozmów z agentami"
+        case .es: "Happy es de código abierto. Apóyanos enviándonos té de burbujas y consigue \(voiceHours) horas de llamadas con agentes"
+        case .it: "Happy è open source. Supportaci mandandoci boba e ottieni \(voiceHours) ore di chiamate con gli agenti"
+        case .pt: "O Happy é de código aberto. Apoie enviando boba e ganhe \(voiceHours) horas de chamadas com agentes"
+        case .ca: "Happy és de codi obert. Dona’ns suport enviant-nos te de bombolles i aconsegueix \(voiceHours) hores de trucades amb agents"
+        case .zhHans: "Happy 是开源的。送我们一杯珍珠奶茶以示支持，即可获得 \(voiceHours) 小时的智能体通话"
+        case .zhHant: "Happy 是開源專案。請我們喝珍珠奶茶以表支持，即可獲得 \(voiceHours) 小時與代理通話的時間"
+        case .ja: "Happy はオープンソースです。タピオカを贈って応援すると、エージェントとの通話 \(voiceHours) 時間分が付いてきます"
+        case .de: "Happy ist Open Source. Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
+        case .ko: "Happy는 오픈 소스입니다. 보바를 보내 후원하고 에이전트와의 통화 \(voiceHours)시간을 받으십시오"
+        case .fr: "Happy est open source. Soutenez-nous en nous offrant des bubble teas et profitez de \(voiceHours) h d’appels avec les agents"
+        }
+    }
+    @inline(never) func native_agentVoice_sheetPrice(price: String) -> String {
+        switch self {
+        case .en: "Pledge \(price)/month"
+        case .ru: "Поддержать за \(price)/мес."
+        case .pl: "Wesprzyj za \(price)/miesiąc"
+        case .es: "Aportar \(price)/mes"
+        case .it: "Contribuisci con \(price)/mese"
+        case .pt: "Apoiar com \(price)/mês"
+        case .ca: "Aporta \(price)/mes"
+        case .zhHans: "每月支持 \(price)"
+        case .zhHant: "每月承諾支持 \(price)"
+        case .ja: "月額 \(price) で支援"
+        case .de: "Mit \(price)/Monat unterstützen"
+        case .ko: "월 \(price) 후원"
+        case .fr: "S’engager à \(price)/mois"
+        }
+    }
     @inline(never) var native_agentVoice_sheetNotYet: String {
         switch self {
         case .en: "Pledges aren’t open yet."
@@ -5150,6 +6086,23 @@ private extension AppLanguage.Code {
         case .de: "Die Unterstützung ist noch nicht freigeschaltet."
         case .ko: "아직 후원을 받고 있지 않습니다."
         case .fr: "Les engagements ne sont pas encore ouverts."
+        }
+    }
+    @inline(never) func native_agentVoice_sheetSubscribed(price: String) -> String {
+        switch self {
+        case .en: "You’re subscribed at \(price)/month."
+        case .ru: "Подписка оформлена: \(price)/мес."
+        case .pl: "Subskrypcja aktywna: \(price)/miesiąc."
+        case .es: "Tienes una suscripción de \(price)/mes."
+        case .it: "Abbonamento attivo: \(price)/mese."
+        case .pt: "Você assina por \(price)/mês."
+        case .ca: "Tens una subscripció de \(price)/mes."
+        case .zhHans: "你已订阅，每月 \(price)。"
+        case .zhHant: "你已訂閱，每月 \(price)。"
+        case .ja: "月額 \(price) で登録中です。"
+        case .de: "Du hast ein Abo für \(price)/Monat."
+        case .ko: "월 \(price)로 구독 중입니다."
+        case .fr: "Abonnement actif à \(price)/mois."
         }
     }
     @inline(never) var native_agentVoice_sheetSubscribedNoPrice: String {
@@ -5218,6 +6171,23 @@ private extension AppLanguage.Code {
         case .de: "Sprachchat"
         case .ko: "음성"
         case .fr: "Voix"
+        }
+    }
+    @inline(never) func native_agentVoice_minutesLeft(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min left"
+        case .ru: Plural.russian(minutes, one: "Осталась \(TextNumber.format(minutes, "ru")) мин", few: "Осталось \(TextNumber.format(minutes, "ru")) мин", many: "Осталось \(TextNumber.format(minutes, "ru")) мин", other: "Осталось \(TextNumber.format(minutes, "ru")) мин")
+        case .pl: Plural.polish(minutes, one: "Została \(TextNumber.format(minutes, "pl")) min", few: "Zostały \(TextNumber.format(minutes, "pl")) min", many: "Zostało \(TextNumber.format(minutes, "pl")) min", other: "Zostało \(TextNumber.format(minutes, "pl")) min")
+        case .es: Plural.spanish(minutes, one: "Queda \(TextNumber.format(minutes, "es")) min", many: "Quedan \(TextNumber.format(minutes, "es")) min", other: "Quedan \(TextNumber.format(minutes, "es")) min")
+        case .it: Plural.italian(minutes, one: "\(TextNumber.format(minutes, "it")) min rimasto", many: "\(TextNumber.format(minutes, "it")) min rimasti", other: "\(TextNumber.format(minutes, "it")) min rimasti")
+        case .pt: Plural.portuguese(minutes, one: "\(TextNumber.format(minutes, "pt")) min restante", many: "\(TextNumber.format(minutes, "pt")) min restantes", other: "\(TextNumber.format(minutes, "pt")) min restantes")
+        case .ca: Plural.catalan(minutes, one: "Queda \(TextNumber.format(minutes, "ca")) min", many: "Queden \(TextNumber.format(minutes, "ca")) min", other: "Queden \(TextNumber.format(minutes, "ca")) min")
+        case .zhHans: "剩余 \(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "剩餘 \(TextNumber.format(minutes, "zh-Hant")) 分鐘"
+        case .ja: "残り \(TextNumber.format(minutes, "ja")) 分"
+        case .de: "\(TextNumber.format(minutes, "de")) Min. übrig"
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 남음"
+        case .fr: Plural.french(minutes, one: "\(TextNumber.format(minutes, "fr")) min restante", many: "\(TextNumber.format(minutes, "fr")) min restantes", other: "\(TextNumber.format(minutes, "fr")) min restantes")
         }
     }
     @inline(never) var native_agentVoice_usedUp: String {
@@ -5322,6 +6292,23 @@ private extension AppLanguage.Code {
         case .fr: "Restant"
         }
     }
+    @inline(never) func native_agentVoice_minutes(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘"
+        case .ja: "\(TextNumber.format(minutes, "ja")) 分"
+        case .de: "\(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min"
+        }
+    }
     @inline(never) var native_agentVoice_back: String {
         switch self {
         case .en: "More minutes available"
@@ -5356,6 +6343,57 @@ private extension AppLanguage.Code {
         case .fr: "La voix utilise ElevenLabs pour vous aider à parler à vos agents. Le micro n’est activé que pendant un appel."
         }
     }
+    @inline(never) func native_agentVoice_subscribe(voiceHours: String) -> String {
+        switch self {
+        case .en: "Get \(voiceHours) hrs of voice"
+        case .ru: "Получить \(voiceHours) ч голосовых звонков"
+        case .pl: "Zyskaj \(voiceHours) godz. rozmów głosowych"
+        case .es: "Consigue \(voiceHours) h de voz"
+        case .it: "Ottieni \(voiceHours) h di voce"
+        case .pt: "Obter \(voiceHours) h de voz"
+        case .ca: "Aconsegueix \(voiceHours) h de veu"
+        case .zhHans: "获取 \(voiceHours) 小时语音"
+        case .zhHant: "獲得 \(voiceHours) 小時語音"
+        case .ja: "音声 \(voiceHours) 時間を利用"
+        case .de: "\(voiceHours) Std. Sprachchat holen"
+        case .ko: "음성 \(voiceHours)시간 받기"
+        case .fr: "Obtenir \(voiceHours) h de voix"
+        }
+    }
+    @inline(never) func native_agentVoice_perMonth(price: String) -> String {
+        switch self {
+        case .en: "\(price)/month"
+        case .ru: "\(price)/мес."
+        case .pl: "\(price)/miesiąc"
+        case .es: "\(price)/mes"
+        case .it: "\(price)/mese"
+        case .pt: "\(price)/mês"
+        case .ca: "\(price)/mes"
+        case .zhHans: "\(price)/月"
+        case .zhHant: "每月 \(price)"
+        case .ja: "月額 \(price)"
+        case .de: "\(price)/Monat"
+        case .ko: "월 \(price)"
+        case .fr: "\(price)/mois"
+        }
+    }
+    @inline(never) func native_agentVoice_previewFooter(voiceHours: String) -> String {
+        switch self {
+        case .en: "\(voiceHours) hours of real-time voice each month, and it supports Happy. Test preview: nothing is charged."
+        case .ru: "Каждый месяц вы получаете \(voiceHours) ч голосового общения в реальном времени и поддерживаете Happy. Это пробный просмотр. Деньги не спишутся."
+        case .pl: "Co miesiąc zyskujesz \(voiceHours) godz. rozmów głosowych w czasie rzeczywistym i wspierasz Happy. To podgląd testowy. Nie pobierzemy żadnej opłaty."
+        case .es: "\(voiceHours) horas de voz en tiempo real cada mes, y apoyas a Happy. Vista previa de prueba: no se cobra nada."
+        case .it: "\(voiceHours) ore di voce in tempo reale ogni mese, e supporti Happy. Anteprima di prova: non viene addebitato nulla."
+        case .pt: "\(voiceHours) horas de voz em tempo real por mês, além de apoiar o Happy. Prévia de teste: nada é cobrado."
+        case .ca: "\(voiceHours) hores de veu en temps real cada mes, i dones suport a Happy. Previsualització de prova: no es cobra res."
+        case .zhHans: "每月 \(voiceHours) 小时实时语音，同时支持 Happy。测试预览：不会扣费。"
+        case .zhHant: "每月 \(voiceHours) 小時即時語音，並支持 Happy。測試預覽：不會扣款。"
+        case .ja: "毎月 \(voiceHours) 時間のリアルタイム音声が使え、Happy の応援にもなります。テストプレビュー: 請求は発生しません。"
+        case .de: "\(voiceHours) Stunden Echtzeit-Sprachchat pro Monat, und du unterstützt Happy. Testvorschau: Es wird nichts abgebucht."
+        case .ko: "매월 \(voiceHours)시간의 실시간 음성을 제공하며 Happy를 후원하는 방법입니다. 테스트 미리 보기: 요금이 청구되지 않습니다."
+        case .fr: "\(voiceHours) heures de voix en temps réel chaque mois, et cela soutient Happy. Aperçu de test : rien n’est facturé."
+        }
+    }
     @inline(never) var native_agentVoice_notYet: String {
         switch self {
         case .en: "Not on sale yet"
@@ -5388,6 +6426,23 @@ private extension AppLanguage.Code {
         case .de: "Sprach-Abos sind noch nicht erhältlich."
         case .ko: "음성 구독은 아직 판매하지 않습니다."
         case .fr: "Les abonnements vocaux ne sont pas encore en vente."
+        }
+    }
+    @inline(never) func native_agentVoice_comingFooter(voiceHours: String) -> String {
+        switch self {
+        case .en: "Sending boba every month will support Happy and come with \(voiceHours) hours of real-time voice. It isn’t on sale yet."
+        case .ru: "Угощая нас бабл-ти каждый месяц, вы поддерживаете Happy и получаете \(voiceHours) ч голосового общения в реальном времени. Подписка пока недоступна."
+        case .pl: "Stawiając nam co miesiąc herbatę bąbelkową, wspierasz Happy i zyskujesz \(voiceHours) godz. rozmów głosowych w czasie rzeczywistym. Ta oferta nie jest jeszcze dostępna."
+        case .es: "Enviar té de burbujas cada mes apoyará a Happy e incluirá \(voiceHours) horas de voz en tiempo real. Aún no está a la venta."
+        case .it: "Mandare boba ogni mese supporterà Happy e includerà \(voiceHours) ore di voce in tempo reale. Non è ancora in vendita."
+        case .pt: "Enviar boba todo mês apoia o Happy e inclui \(voiceHours) horas de voz em tempo real. Ainda não está à venda."
+        case .ca: "Enviar te de bombolles cada mes dona suport a Happy i inclou \(voiceHours) hores de veu en temps real. Encara no està a la venda."
+        case .zhHans: "每月送上珍珠奶茶，既支持 Happy，又可获得 \(voiceHours) 小时实时语音。目前尚未发售。"
+        case .zhHant: "每月請我們喝珍珠奶茶，即可支持 Happy，並獲得 \(voiceHours) 小時即時語音。目前尚未開賣。"
+        case .ja: "毎月タピオカを贈ると Happy を応援でき、リアルタイム音声 \(voiceHours) 時間分が付いてきます。まだ販売していません。"
+        case .de: "Wenn du jeden Monat Boba schickst, unterstützt du Happy und erhältst \(voiceHours) Stunden Echtzeit-Sprachchat. Das ist noch nicht erhältlich."
+        case .ko: "매월 보바를 보내면 Happy를 후원하게 되며 실시간 음성 \(voiceHours)시간이 함께 제공됩니다. 아직 판매하지 않습니다."
+        case .fr: "Envoyer des bubble teas chaque mois soutiendra Happy et donnera droit à \(voiceHours) heures de voix en temps réel. Ce n’est pas encore en vente."
         }
     }
     @inline(never) var native_agentVoice_restoreHint: String {
@@ -5473,6 +6528,40 @@ private extension AppLanguage.Code {
         case .de: "Teilen"
         case .ko: "공유"
         case .fr: "Partager"
+        }
+    }
+    @inline(never) func native_artifactMedia_count(images: Int) -> String {
+        switch self {
+        case .en: Plural.english(images, one: "\(TextNumber.format(images, "en")) image", other: "\(TextNumber.format(images, "en")) images")
+        case .ru: Plural.russian(images, one: "\(TextNumber.format(images, "ru")) изображение", few: "\(TextNumber.format(images, "ru")) изображения", many: "\(TextNumber.format(images, "ru")) изображений", other: "\(TextNumber.format(images, "ru")) изображения")
+        case .pl: Plural.polish(images, one: "\(TextNumber.format(images, "pl")) obraz", few: "\(TextNumber.format(images, "pl")) obrazy", many: "\(TextNumber.format(images, "pl")) obrazów", other: "\(TextNumber.format(images, "pl")) obrazu")
+        case .es: Plural.spanish(images, one: "\(TextNumber.format(images, "es")) imagen", many: "\(TextNumber.format(images, "es")) de imágenes", other: "\(TextNumber.format(images, "es")) imágenes")
+        case .it: Plural.italian(images, one: "\(TextNumber.format(images, "it")) immagine", many: "\(TextNumber.format(images, "it")) immagini", other: "\(TextNumber.format(images, "it")) immagini")
+        case .pt: Plural.portuguese(images, one: "\(TextNumber.format(images, "pt")) imagem", many: "\(TextNumber.format(images, "pt")) imagens", other: "\(TextNumber.format(images, "pt")) imagens")
+        case .ca: Plural.catalan(images, one: "\(TextNumber.format(images, "ca")) imatge", many: "\(TextNumber.format(images, "ca")) imatges", other: "\(TextNumber.format(images, "ca")) imatges")
+        case .zhHans: Plural.chinese(images, other: "\(TextNumber.format(images, "zh-Hans")) 张图片")
+        case .zhHant: Plural.chinese(images, other: "\(TextNumber.format(images, "zh-Hant")) 張圖片")
+        case .ja: Plural.japanese(images, other: "\(TextNumber.format(images, "ja")) 枚の画像")
+        case .de: Plural.german(images, one: "\(TextNumber.format(images, "de")) Bild", other: "\(TextNumber.format(images, "de")) Bilder")
+        case .ko: Plural.korean(images, other: "이미지 \(TextNumber.format(images, "ko"))개")
+        case .fr: Plural.french(images, one: "\(TextNumber.format(images, "fr")) image", many: "\(TextNumber.format(images, "fr")) d’images", other: "\(TextNumber.format(images, "fr")) images")
+        }
+    }
+    @inline(never) func native_artifactMedia_count_2(videos: Int) -> String {
+        switch self {
+        case .en: Plural.english(videos, one: "\(TextNumber.format(videos, "en")) video", other: "\(TextNumber.format(videos, "en")) videos")
+        case .ru: Plural.russian(videos, one: "\(TextNumber.format(videos, "ru")) видео", few: "\(TextNumber.format(videos, "ru")) видео", many: "\(TextNumber.format(videos, "ru")) видео", other: "\(TextNumber.format(videos, "ru")) видео")
+        case .pl: Plural.polish(videos, one: "\(TextNumber.format(videos, "pl")) wideo", few: "\(TextNumber.format(videos, "pl")) wideo", many: "\(TextNumber.format(videos, "pl")) wideo", other: "\(TextNumber.format(videos, "pl")) wideo")
+        case .es: Plural.spanish(videos, one: "\(TextNumber.format(videos, "es")) vídeo", many: "\(TextNumber.format(videos, "es")) de vídeos", other: "\(TextNumber.format(videos, "es")) vídeos")
+        case .it: Plural.italian(videos, one: "\(TextNumber.format(videos, "it")) video", many: "\(TextNumber.format(videos, "it")) video", other: "\(TextNumber.format(videos, "it")) video")
+        case .pt: Plural.portuguese(videos, one: "\(TextNumber.format(videos, "pt")) vídeo", many: "\(TextNumber.format(videos, "pt")) vídeos", other: "\(TextNumber.format(videos, "pt")) vídeos")
+        case .ca: Plural.catalan(videos, one: "\(TextNumber.format(videos, "ca")) vídeo", many: "\(TextNumber.format(videos, "ca")) vídeos", other: "\(TextNumber.format(videos, "ca")) vídeos")
+        case .zhHans: Plural.chinese(videos, other: "\(TextNumber.format(videos, "zh-Hans")) 个视频")
+        case .zhHant: Plural.chinese(videos, other: "\(TextNumber.format(videos, "zh-Hant")) 部影片")
+        case .ja: Plural.japanese(videos, other: "\(TextNumber.format(videos, "ja")) 本の動画")
+        case .de: Plural.german(videos, one: "\(TextNumber.format(videos, "de")) Video", other: "\(TextNumber.format(videos, "de")) Videos")
+        case .ko: Plural.korean(videos, other: "비디오 \(TextNumber.format(videos, "ko"))개")
+        case .fr: Plural.french(videos, one: "\(TextNumber.format(videos, "fr")) vidéo", many: "\(TextNumber.format(videos, "fr")) de vidéos", other: "\(TextNumber.format(videos, "fr")) vidéos")
         }
     }
     @inline(never) var native_artifactMedia_fileUnavailable: String {
@@ -5781,6 +6870,23 @@ private extension AppLanguage.Code {
         case .fr: "Non créé"
         }
     }
+    @inline(never) func native_artifacts_notMade(reason: String) -> String {
+        switch self {
+        case .en: "It couldn’t be made. \(reason)"
+        case .ru: "Не удалось создать. \(reason)"
+        case .pl: "Nie udało się tego utworzyć. \(reason)"
+        case .es: "No se pudo crear. \(reason)"
+        case .it: "Impossibile crearlo. \(reason)"
+        case .pt: "Não foi possível criar. \(reason)"
+        case .ca: "No s’ha pogut crear. \(reason)"
+        case .zhHans: "无法创建。\(reason)"
+        case .zhHant: "無法建立。\(reason)"
+        case .ja: "作成できませんでした。\(reason)"
+        case .de: "Es konnte nicht erstellt werden. \(reason)"
+        case .ko: "만들지 못했습니다. \(reason)"
+        case .fr: "Création impossible. \(reason)"
+        }
+    }
     @inline(never) var native_artifacts_rename: String {
         switch self {
         case .en: "Rename"
@@ -5830,6 +6936,23 @@ private extension AppLanguage.Code {
         case .de: "Bild nicht geändert"
         case .ko: "사진이 변경되지 않음"
         case .fr: "Image non modifiée"
+        }
+    }
+    @inline(never) func native_artifacts_pictureFailed(reason: String) -> String {
+        switch self {
+        case .en: "The picture couldn’t be changed. \(reason)"
+        case .ru: "Не удалось изменить картинку. \(reason)"
+        case .pl: "Nie udało się zmienić zdjęcia. \(reason)"
+        case .es: "No se pudo cambiar la imagen. \(reason)"
+        case .it: "Impossibile modificare l’immagine. \(reason)"
+        case .pt: "Não foi possível alterar a imagem. \(reason)"
+        case .ca: "No s’ha pogut canviar la imatge. \(reason)"
+        case .zhHans: "无法更改图片。\(reason)"
+        case .zhHant: "無法變更圖片。\(reason)"
+        case .ja: "写真を変更できませんでした。\(reason)"
+        case .de: "Das Bild konnte nicht geändert werden. \(reason)"
+        case .ko: "사진을 변경하지 못했습니다. \(reason)"
+        case .fr: "Impossible de modifier l’image. \(reason)"
         }
     }
     @inline(never) var native_artifacts_calendarElsewhere: String {
@@ -6291,6 +7414,23 @@ private extension AppLanguage.Code {
         case .fr: "Ouvrir l’appareil photo"
         }
     }
+    @inline(never) func native_attachMenu_picked(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) selected", other: "\(TextNumber.format(count, "en")) selected")
+        case .ru: Plural.russian(count, one: "Выбрано: \(TextNumber.format(count, "ru"))", few: "Выбрано: \(TextNumber.format(count, "ru"))", many: "Выбрано: \(TextNumber.format(count, "ru"))", other: "Выбрано: \(TextNumber.format(count, "ru"))")
+        case .pl: Plural.polish(count, one: "Wybrano \(TextNumber.format(count, "pl"))", few: "Wybrano \(TextNumber.format(count, "pl"))", many: "Wybrano \(TextNumber.format(count, "pl"))", other: "Wybrano \(TextNumber.format(count, "pl"))")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) elemento seleccionado", many: "\(TextNumber.format(count, "es")) elementos seleccionados", other: "\(TextNumber.format(count, "es")) elementos seleccionados")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) selezionato", many: "\(TextNumber.format(count, "it")) selezionati", other: "\(TextNumber.format(count, "it")) selezionati")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) selecionado", many: "\(TextNumber.format(count, "pt")) selecionados", other: "\(TextNumber.format(count, "pt")) selecionados")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) seleccionat", many: "\(TextNumber.format(count, "ca")) seleccionats", other: "\(TextNumber.format(count, "ca")) seleccionats")
+        case .zhHans: Plural.chinese(count, other: "已选择 \(TextNumber.format(count, "zh-Hans")) 项")
+        case .zhHant: Plural.chinese(count, other: "已選取 \(TextNumber.format(count, "zh-Hant")) 項")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件選択中")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) ausgewählt", other: "\(TextNumber.format(count, "de")) ausgewählt")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))개 선택됨")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) sélectionné", many: "\(TextNumber.format(count, "fr")) sélectionnés", other: "\(TextNumber.format(count, "fr")) sélectionnés")
+        }
+    }
     @inline(never) var native_attachMenu_preview: String {
         switch self {
         case .en: "Preview"
@@ -6612,6 +7752,40 @@ private extension AppLanguage.Code {
         case .de: "Abmelden"
         case .ko: "로그아웃"
         case .fr: "Se déconnecter"
+        }
+    }
+    @inline(never) func native_accountSwitcher_signOutConfirm(name: String) -> String {
+        switch self {
+        case .en: "Sign out of \(name)? Its data is removed from this phone. Make sure you have backed up its secret key!"
+        case .ru: "Выйти из \(name)? Его данные будут удалены с этого телефона. Убедитесь, что у вас есть резервная копия его секретного ключа!"
+        case .pl: "Wylogować się z konta \(name)? Dane tego konta zostaną usunięte z tego telefonu. Upewnij się, że masz kopię zapasową tajnego klucza do konta."
+        case .es: "¿Cerrar sesión en \(name)? Se eliminarán de este teléfono los datos de la cuenta. Antes de continuar, comprueba que tienes una copia de seguridad de la clave secreta."
+        case .it: "Uscire da \(name)? I dati dell’account verranno rimossi da questo telefono. Prima di continuare, verifica di avere una copia di sicurezza della chiave segreta."
+        case .pt: "Sair de \(name)? Os dados da conta serão removidos deste celular. Antes de continuar, confira se fez backup da chave secreta."
+        case .ca: "Vols tancar la sessió de \(name)? Les dades del compte s’esborraran d’aquest telèfon. Abans de continuar, comprova que tens una còpia de seguretat de la clau secreta."
+        case .zhHans: "登出 \(name)？其数据将从这部手机中移除。请确保已备份其密钥！"
+        case .zhHant: "要登出 \(name) 嗎？此帳戶的資料將從這支手機移除。請先確認你已備份此帳戶的金鑰。"
+        case .ja: "\(name) からサインアウトしますか？このアカウントのデータはこの iPhone から削除されます。シークレットキーのバックアップがあることを確認してください。"
+        case .de: "Von \(name) abmelden? Die Daten des Kontos werden von diesem iPhone entfernt. Stelle sicher, dass du seinen geheimen Schlüssel gesichert hast!"
+        case .ko: "\(name)에서 로그아웃하시겠습니까? 이 휴대폰에서 계정 데이터가 삭제됩니다. 비밀 키를 백업했는지 확인하십시오!"
+        case .fr: "Se déconnecter de \(name) ? Les données de ce compte seront effacées de ce téléphone. Vérifiez d’abord que vous avez sauvegardé la clé secrète du compte."
+        }
+    }
+    @inline(never) func native_accountSwitcher_signOutMadeForComputer(name: String) -> String {
+        switch self {
+        case .en: "Sign out of \(name)? This phone holds the only account key. If you sign out, you won’t be able to open this account again on any phone."
+        case .ru: "Выйти из аккаунта \(name)? Ключ от него хранится только на этом телефоне. После выхода вы больше не сможете открыть этот аккаунт ни на одном телефоне."
+        case .pl: "Wylogować się z konta \(name)? Klucz do tego konta jest zapisany tylko na tym telefonie. Po wylogowaniu dostęp do konta nie będzie już możliwy z żadnego telefonu."
+        case .es: "¿Cerrar sesión en \(name)? La clave de esta cuenta solo está en este teléfono. Si cierras sesión, no podrás volver a acceder a la cuenta desde ningún teléfono."
+        case .it: "Uscire da \(name)? La chiave di questo account è salvata solo su questo telefono. Se esci, non potrai più accedere all’account da nessun telefono."
+        case .pt: "Sair de \(name)? A chave desta conta só existe neste celular. Se você sair, nenhum celular poderá acessar esta conta de novo."
+        case .ca: "Vols tancar la sessió de \(name)? La clau d’aquest compte només es desa en aquest telèfon. Si tanques la sessió, no podràs tornar a accedir al compte des de cap telèfon."
+        case .zhHans: "登出 \(name)？其密钥只保存在这部手机上，登出后，任何手机都无法再打开此账户。"
+        case .zhHant: "要登出 \(name) 嗎？它的金鑰只存在這支手機上，登出後，任何手機都無法再開啟此帳戶。"
+        case .ja: "\(name) からサインアウトしますか？このアカウントのキーはこのスマートフォンにしかありません。サインアウトすると、どのスマートフォンからもこのアカウントを開けなくなります。"
+        case .de: "Von \(name) abmelden? Der Schlüssel für dieses Konto ist nur auf diesem iPhone gespeichert. Nach der Abmeldung kannst du auf keinem Smartphone mehr auf dieses Konto zugreifen."
+        case .ko: "\(name)에서 로그아웃하시겠습니까? 이 계정의 키는 이 휴대폰에만 있으므로, 로그아웃하면 어떤 휴대폰에서도 이 계정을 다시 열 수 없습니다."
+        case .fr: "Se déconnecter de \(name) ? La clé de ce compte est enregistrée uniquement sur ce téléphone. Après la déconnexion, aucun téléphone ne pourra plus accéder à ce compte."
         }
     }
     @inline(never) var native_accountSwitcher_switchFailed: String {
@@ -7258,6 +8432,74 @@ private extension AppLanguage.Code {
         case .de: "Erneut koppeln"
         case .ko: "다시 페어링"
         case .fr: "Associer de nouveau"
+        }
+    }
+    @inline(never) func native_accountDetails_lastSeen(date: String) -> String {
+        switch self {
+        case .en: "Last seen: \(date)"
+        case .ru: "Был в сети: \(date)"
+        case .pl: "Ostatnio widziany: \(date)"
+        case .es: "Visto por última vez: \(date)"
+        case .it: "Ultimo accesso: \(date)"
+        case .pt: "Visto por último: \(date)"
+        case .ca: "Última connexió: \(date)"
+        case .zhHans: "上次在线：\(date)"
+        case .zhHant: "上次上線：\(date)"
+        case .ja: "最終確認: \(date)"
+        case .de: "Zuletzt gesehen: \(date)"
+        case .ko: "마지막 접속: \(date)"
+        case .fr: "Vu pour la dernière fois : \(date)"
+        }
+    }
+    @inline(never) func native_accountDetails_serverId(id: String) -> String {
+        switch self {
+        case .en: "Server ID: \(id)"
+        case .ru: "ID сервера: \(id)"
+        case .pl: "ID serwera: \(id)"
+        case .es: "ID del servidor: \(id)"
+        case .it: "ID del server: \(id)"
+        case .pt: "ID do servidor: \(id)"
+        case .ca: "ID del servidor: \(id)"
+        case .zhHans: "服务器 ID：\(id)"
+        case .zhHant: "伺服器 ID：\(id)"
+        case .ja: "サーバー ID: \(id)"
+        case .de: "Server-ID: \(id)"
+        case .ko: "서버 ID: \(id)"
+        case .fr: "ID du serveur : \(id)"
+        }
+    }
+    @inline(never) func native_accountDetails_registered(date: String) -> String {
+        switch self {
+        case .en: "Registered: \(date)"
+        case .ru: "Зарегистрировано: \(date)"
+        case .pl: "Zarejestrowano: \(date)"
+        case .es: "Registro: \(date)"
+        case .it: "Registrazione: \(date)"
+        case .pt: "Registrado: \(date)"
+        case .ca: "Registrat: \(date)"
+        case .zhHans: "注册时间：\(date)"
+        case .zhHant: "註冊時間：\(date)"
+        case .ja: "登録日: \(date)"
+        case .de: "Registriert: \(date)"
+        case .ko: "등록: \(date)"
+        case .fr: "Date d’enregistrement : \(date)"
+        }
+    }
+    @inline(never) func native_accountDetails_token(fingerprint: String) -> String {
+        switch self {
+        case .en: "Token: \(fingerprint)"
+        case .ru: "Токен: \(fingerprint)"
+        case .pl: "Token: \(fingerprint)"
+        case .es: "Token: \(fingerprint)"
+        case .it: "Token: \(fingerprint)"
+        case .pt: "Token: \(fingerprint)"
+        case .ca: "Testimoni: \(fingerprint)"
+        case .zhHans: "令牌：\(fingerprint)"
+        case .zhHant: "權杖：\(fingerprint)"
+        case .ja: "トークン: \(fingerprint)"
+        case .de: "Token: \(fingerprint)"
+        case .ko: "토큰: \(fingerprint)"
+        case .fr: "Jeton : \(fingerprint)"
         }
     }
 }

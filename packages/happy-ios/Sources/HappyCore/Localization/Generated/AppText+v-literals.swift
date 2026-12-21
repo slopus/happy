@@ -53,6 +53,7 @@ public extension GeneratedAppText {
     var native_vaults_newFolderTitle: String { languageCode.native_vaults_newFolderTitle }
     var native_vaults_untitledFolder: String { languageCode.native_vaults_untitledFolder }
     var native_vaults_failedTitle: String { languageCode.native_vaults_failedTitle }
+    func native_vaults_nameTaken(name: String) -> String { languageCode.native_vaults_nameTaken(name: name) }
     var native_vaults_artifactSuffixRefused: String { languageCode.native_vaults_artifactSuffixRefused }
     var native_vaults_invalidName: String { languageCode.native_vaults_invalidName }
     var native_vaults_changedElsewhere: String { languageCode.native_vaults_changedElsewhere }
@@ -62,11 +63,16 @@ public extension GeneratedAppText {
     var native_vaults_nameTakenShort: String { languageCode.native_vaults_nameTakenShort }
     var native_vaults_invalidUpload: String { languageCode.native_vaults_invalidUpload }
     var native_vaults_offline: String { languageCode.native_vaults_offline }
+    func native_vaults_replaceTitle(name: String) -> String { languageCode.native_vaults_replaceTitle(name: name) }
     var native_vaults_replaceMessage: String { languageCode.native_vaults_replaceMessage }
     var native_vaults_replace: String { languageCode.native_vaults_replace }
     var native_vaults_keepBoth: String { languageCode.native_vaults_keepBoth }
+    func native_vaults_sending(percent: Int) -> String { languageCode.native_vaults_sending(percent: percent) }
     var native_vaults_placing: String { languageCode.native_vaults_placing }
+    func native_vaults_uploadFailed(reason: String) -> String { languageCode.native_vaults_uploadFailed(reason: reason) }
     var native_vaults_downloading: String { languageCode.native_vaults_downloading }
+    func native_vaults_items(count: Int) -> String { languageCode.native_vaults_items(count: count) }
+    func native_vaults_moveTitle(name: String) -> String { languageCode.native_vaults_moveTitle(name: name) }
     var native_vaults_moveHere: String { languageCode.native_vaults_moveHere }
     var native_vaults_restoreHere: String { languageCode.native_vaults_restoreHere }
     var native_vaults_noFolders: String { languageCode.native_vaults_noFolders }
@@ -75,23 +81,34 @@ public extension GeneratedAppText {
     var native_vaults_trashEmpty: String { languageCode.native_vaults_trashEmpty }
     var native_vaults_trashLoading: String { languageCode.native_vaults_trashLoading }
     var native_vaults_trashKept: String { languageCode.native_vaults_trashKept }
+    func native_vaults_trashKept_2(days: Int) -> String { languageCode.native_vaults_trashKept_2(days: days) }
+    func native_vaults_deletedFrom(when: String, path: String) -> String { languageCode.native_vaults_deletedFrom(when: when, path: path) }
     var native_vaults_historyTitle: String { languageCode.native_vaults_historyTitle }
     var native_vaults_historyLoading: String { languageCode.native_vaults_historyLoading }
     var native_vaults_historyUnavailable: String { languageCode.native_vaults_historyUnavailable }
     var native_vaults_versions: String { languageCode.native_vaults_versions }
     var native_vaults_activity: String { languageCode.native_vaults_activity }
+    func native_vaults_version(number: Int) -> String { languageCode.native_vaults_version(number: number) }
     var native_vaults_current: String { languageCode.native_vaults_current }
     var native_vaults_pinned: String { languageCode.native_vaults_pinned }
     var native_vaults_pin: String { languageCode.native_vaults_pin }
     var native_vaults_unpin: String { languageCode.native_vaults_unpin }
     var native_vaults_preview: String { languageCode.native_vaults_preview }
     var native_vaults_restoreVersion: String { languageCode.native_vaults_restoreVersion }
+    func native_vaults_restoredFrom(number: Int) -> String { languageCode.native_vaults_restoredFrom(number: number) }
+    func native_vaults_restoreConfirm(number: Int) -> String { languageCode.native_vaults_restoreConfirm(number: number) }
     var native_vaults_pinnedNote: String { languageCode.native_vaults_pinnedNote }
     var native_vaults_agent: String { languageCode.native_vaults_agent }
     var native_vaults_someone: String { languageCode.native_vaults_someone }
+    func native_vaults_created(name: String) -> String { languageCode.native_vaults_created(name: name) }
+    func native_vaults_renamed(from: String, to: String) -> String { languageCode.native_vaults_renamed(from: from, to: to) }
     var native_vaults_moved: String { languageCode.native_vaults_moved }
     var native_vaults_deleted: String { languageCode.native_vaults_deleted }
     var native_vaults_restored: String { languageCode.native_vaults_restored }
+    func native_vaults_versionMade(number: Int) -> String { languageCode.native_vaults_versionMade(number: number) }
+    func native_vaults_versionRestored(number: Int, from: Int) -> String { languageCode.native_vaults_versionRestored(number: number, from: from) }
+    func native_vaults_pinnedVersion(number: Int) -> String { languageCode.native_vaults_pinnedVersion(number: number) }
+    func native_vaults_unpinnedVersion(number: Int) -> String { languageCode.native_vaults_unpinnedVersion(number: number) }
     var native_vaults_changed: String { languageCode.native_vaults_changed }
     var native_vaults_settingsTitle: String { languageCode.native_vaults_settingsTitle }
     var native_vaults_keepVersions: String { languageCode.native_vaults_keepVersions }
@@ -107,17 +124,20 @@ public extension GeneratedAppText {
     var native_vaults_rules: String { languageCode.native_vaults_rules }
     var native_vaults_keepAllFor: String { languageCode.native_vaults_keepAllFor }
     var native_vaults_thinAfter: String { languageCode.native_vaults_thinAfter }
+    func native_vaults_tier(after: String, every: String) -> String { languageCode.native_vaults_tier(after: after, every: every) }
     var native_vaults_addTier: String { languageCode.native_vaults_addTier }
     var native_vaults_removeTier: String { languageCode.native_vaults_removeTier }
     var native_vaults_maxVersions: String { languageCode.native_vaults_maxVersions }
     var native_vaults_maxAge: String { languageCode.native_vaults_maxAge }
     var native_vaults_noLimit: String { languageCode.native_vaults_noLimit }
+    func native_vaults_versionsCount(count: Int) -> String { languageCode.native_vaults_versionsCount(count: count) }
     var native_vaults_trashDuration: String { languageCode.native_vaults_trashDuration }
     var native_vaults_forever: String { languageCode.native_vaults_forever }
     var native_vaults_days_0: String { languageCode.native_vaults_days_0 }
     var native_vaults_days_1: String { languageCode.native_vaults_days_1 }
     var native_vaults_days_7: String { languageCode.native_vaults_days_7 }
     var native_vaults_days_365: String { languageCode.native_vaults_days_365 }
+    func native_vaults_days(count: Int) -> String { languageCode.native_vaults_days(count: count) }
     var native_vaults_afterDaysTitle: String { languageCode.native_vaults_afterDaysTitle }
     var native_vaults_everyDaysTitle: String { languageCode.native_vaults_everyDaysTitle }
     var native_vaults_numberPlaceholder: String { languageCode.native_vaults_numberPlaceholder }
@@ -126,9 +146,17 @@ public extension GeneratedAppText {
     var native_vaults_saveFailed: String { languageCode.native_vaults_saveFailed }
     var native_viewers_title: String { languageCode.native_viewers_title }
     var native_viewers_someone: String { languageCode.native_viewers_someone }
+    func native_viewers_badge(minutes: Int) -> String { languageCode.native_viewers_badge(minutes: minutes) }
     var native_viewers_editingNow: String { languageCode.native_viewers_editingNow }
+    func native_viewers_editing_1(names: String) -> String { languageCode.native_viewers_editing_1(names: names) }
+    func native_viewers_editing(dropLast: String, names: String) -> String { languageCode.native_viewers_editing(dropLast: dropLast, names: names) }
     var native_viewers_when_now: String { languageCode.native_viewers_when_now }
+    func native_viewers_when_minutes(minutes: Int) -> String { languageCode.native_viewers_when_minutes(minutes: minutes) }
+    func native_viewers_when_hours(hours: Int) -> String { languageCode.native_viewers_when_hours(hours: hours) }
     var native_viewers_summary: String { languageCode.native_viewers_summary }
+    func native_viewers_summary_2(here: Int) -> String { languageCode.native_viewers_summary_2(here: here) }
+    func native_viewers_summary_3(others: Int) -> String { languageCode.native_viewers_summary_3(others: others) }
+    func native_viewers_summary_4(here: Int, others: Int) -> String { languageCode.native_viewers_summary_4(here: here, others: others) }
 }
 
 private extension AppLanguage.Code {
@@ -982,6 +1010,23 @@ private extension AppLanguage.Code {
         case .fr: "Échec de l’opération"
         }
     }
+    @inline(never) func native_vaults_nameTaken(name: String) -> String {
+        switch self {
+        case .en: "There’s already an item named “\(name)” here. Choose another name."
+        case .ru: "Здесь уже есть элемент с именем «\(name)». Выберите другое имя."
+        case .pl: "Element o nazwie „\(name)” już tu jest. Wybierz inną nazwę."
+        case .es: "Ya hay un elemento llamado «\(name)» aquí. Elige otro nombre."
+        case .it: "Qui c’è già un elemento chiamato “\(name)”. Scegli un altro nome."
+        case .pt: "Já existe um item chamado “\(name)” aqui. Escolha outro nome."
+        case .ca: "Aquí ja hi ha un element amb el nom «\(name)». Tria un altre nom."
+        case .zhHans: "这里已有名为“\(name)”的项目。请选择其他名称。"
+        case .zhHant: "這裡已有名為「\(name)」的項目。請選擇其他名稱。"
+        case .ja: "「\(name)」という名前の項目がここにすでにあります。別の名前を選んでください。"
+        case .de: "Hier gibt es bereits ein Element mit dem Namen „\(name)“. Wähle einen anderen Namen."
+        case .ko: "여기에 이미 “\(name)” 항목이 있습니다. 다른 이름을 입력하십시오."
+        case .fr: "Un élément nommé « \(name) » existe déjà ici. Choisissez un autre nom."
+        }
+    }
     @inline(never) var native_vaults_artifactSuffixRefused: String {
         switch self {
         case .en: "Names ending in .artifact are kept for apps. Choose another name."
@@ -1135,6 +1180,23 @@ private extension AppLanguage.Code {
         case .fr: "L’ordinateur est injoignable. Réessayez quand il sera de nouveau disponible."
         }
     }
+    @inline(never) func native_vaults_replaceTitle(name: String) -> String {
+        switch self {
+        case .en: "“\(name)” already exists"
+        case .ru: "«\(name)» уже существует"
+        case .pl: "„\(name)” już istnieje"
+        case .es: "«\(name)» ya existe"
+        case .it: "“\(name)” esiste già"
+        case .pt: "“\(name)” já existe"
+        case .ca: "«\(name)» ja existeix"
+        case .zhHans: "“\(name)”已存在"
+        case .zhHant: "「\(name)」已存在"
+        case .ja: "「\(name)」はすでに存在します"
+        case .de: "„\(name)“ existiert bereits"
+        case .ko: "“\(name)”이(가) 이미 있습니다"
+        case .fr: "« \(name) » existe déjà"
+        }
+    }
     @inline(never) var native_vaults_replaceMessage: String {
         switch self {
         case .en: "Replacing it keeps the current file as an earlier version, so you can go back to it."
@@ -1186,6 +1248,23 @@ private extension AppLanguage.Code {
         case .fr: "Garder les deux"
         }
     }
+    @inline(never) func native_vaults_sending(percent: Int) -> String {
+        switch self {
+        case .en: "Uploading · \(TextNumber.format(percent, "en"))%"
+        case .ru: "Загрузка · \(TextNumber.format(percent, "ru"))%"
+        case .pl: "Przesyłanie · \(TextNumber.format(percent, "pl"))%"
+        case .es: "Subiendo · \(TextNumber.format(percent, "es")) %"
+        case .it: "Caricamento · \(TextNumber.format(percent, "it"))%"
+        case .pt: "Enviando · \(TextNumber.format(percent, "pt"))%"
+        case .ca: "Pujant · \(TextNumber.format(percent, "ca")) %"
+        case .zhHans: "正在上传 · \(TextNumber.format(percent, "zh-Hans"))%"
+        case .zhHant: "正在上傳 · \(TextNumber.format(percent, "zh-Hant"))%"
+        case .ja: "アップロード中 · \(TextNumber.format(percent, "ja"))%"
+        case .de: "Wird hochgeladen · \(TextNumber.format(percent, "de")) %"
+        case .ko: "업로드 중 · \(TextNumber.format(percent, "ko"))%"
+        case .fr: "Envoi · \(TextNumber.format(percent, "fr")) %"
+        }
+    }
     @inline(never) var native_vaults_placing: String {
         switch self {
         case .en: "Finishing…"
@@ -1203,6 +1282,23 @@ private extension AppLanguage.Code {
         case .fr: "Finalisation…"
         }
     }
+    @inline(never) func native_vaults_uploadFailed(reason: String) -> String {
+        switch self {
+        case .en: "Upload failed: \(reason)"
+        case .ru: "Не удалось загрузить: \(reason)"
+        case .pl: "Przesyłanie nie powiodło się: \(reason)"
+        case .es: "Falló la subida: \(reason)"
+        case .it: "Caricamento non riuscito: \(reason)"
+        case .pt: "Falha no envio: \(reason)"
+        case .ca: "Ha fallat la pujada: \(reason)"
+        case .zhHans: "上传失败：\(reason)"
+        case .zhHant: "上傳失敗：\(reason)"
+        case .ja: "アップロードに失敗しました: \(reason)"
+        case .de: "Upload fehlgeschlagen: \(reason)"
+        case .ko: "업로드 실패: \(reason)"
+        case .fr: "Échec de l’envoi : \(reason)"
+        }
+    }
     @inline(never) var native_vaults_downloading: String {
         switch self {
         case .en: "Downloading…"
@@ -1218,6 +1314,40 @@ private extension AppLanguage.Code {
         case .de: "Wird heruntergeladen…"
         case .ko: "다운로드 중…"
         case .fr: "Téléchargement…"
+        }
+    }
+    @inline(never) func native_vaults_items(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) item", other: "\(TextNumber.format(count, "en")) items")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) элемент", few: "\(TextNumber.format(count, "ru")) элемента", many: "\(TextNumber.format(count, "ru")) элементов", other: "\(TextNumber.format(count, "ru")) элемента")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) element", few: "\(TextNumber.format(count, "pl")) elementy", many: "\(TextNumber.format(count, "pl")) elementów", other: "\(TextNumber.format(count, "pl")) elementu")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) elemento", many: "\(TextNumber.format(count, "es")) de elementos", other: "\(TextNumber.format(count, "es")) elementos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) elemento", many: "\(TextNumber.format(count, "it")) elementi", other: "\(TextNumber.format(count, "it")) elementi")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) item", many: "\(TextNumber.format(count, "pt")) de itens", other: "\(TextNumber.format(count, "pt")) itens")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) element", many: "\(TextNumber.format(count, "ca")) elements", other: "\(TextNumber.format(count, "ca")) elements")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个项目")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個項目")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 項目")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Element", other: "\(TextNumber.format(count, "de")) Elemente")
+        case .ko: Plural.korean(count, other: "항목 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) élément", many: "\(TextNumber.format(count, "fr")) d’éléments", other: "\(TextNumber.format(count, "fr")) éléments")
+        }
+    }
+    @inline(never) func native_vaults_moveTitle(name: String) -> String {
+        switch self {
+        case .en: "Move “\(name)”"
+        case .ru: "Переместить «\(name)»"
+        case .pl: "Przenieś „\(name)”"
+        case .es: "Mover «\(name)»"
+        case .it: "Sposta “\(name)”"
+        case .pt: "Mover “\(name)”"
+        case .ca: "Mou «\(name)»"
+        case .zhHans: "移动“\(name)”"
+        case .zhHant: "移動「\(name)」"
+        case .ja: "「\(name)」を移動"
+        case .de: "„\(name)“ verschieben"
+        case .ko: "“\(name)” 이동"
+        case .fr: "Déplacer « \(name) »"
         }
     }
     @inline(never) var native_vaults_moveHere: String {
@@ -1356,6 +1486,40 @@ private extension AppLanguage.Code {
         case .fr: "Les éléments restent dans la corbeille jusqu’à leur restauration."
         }
     }
+    @inline(never) func native_vaults_trashKept_2(days: Int) -> String {
+        switch self {
+        case .en: Plural.english(days, one: "Items in the Trash are removed after a day.", other: "Items in the Trash are removed after \(TextNumber.format(days, "en")) days.")
+        case .ru: days == 1 ? "Элементы в корзине удаляются через день." : Plural.russian(days, one: "Элементы в корзине удаляются через \(TextNumber.format(days, "ru")) день.", few: "Элементы в корзине удаляются через \(TextNumber.format(days, "ru")) дня.", many: "Элементы в корзине удаляются через \(TextNumber.format(days, "ru")) дней.", other: "Элементы в корзине удаляются через \(TextNumber.format(days, "ru")) дня.")
+        case .pl: Plural.polish(days, one: "Elementy w koszu są usuwane po jednym dniu.", few: "Elementy w koszu są usuwane po \(TextNumber.format(days, "pl")) dniach.", many: "Elementy w koszu są usuwane po \(TextNumber.format(days, "pl")) dniach.", other: "Elementy w koszu są usuwane po \(TextNumber.format(days, "pl")) dnia.")
+        case .es: Plural.spanish(days, one: "Los elementos de la papelera se eliminan después de un día.", many: "Los elementos de la papelera se eliminan después de \(TextNumber.format(days, "es")) días.", other: "Los elementos de la papelera se eliminan después de \(TextNumber.format(days, "es")) días.")
+        case .it: Plural.italian(days, one: "Gli elementi nel Cestino vengono rimossi dopo \(TextNumber.format(days, "it")) giorno.", many: "Gli elementi nel Cestino vengono rimossi dopo \(TextNumber.format(days, "it")) giorni.", other: "Gli elementi nel Cestino vengono rimossi dopo \(TextNumber.format(days, "it")) giorni.")
+        case .pt: Plural.portuguese(days, one: "Os itens na Lixeira são removidos após um dia.", many: "Os itens na Lixeira são removidos após \(TextNumber.format(days, "pt")) de dias.", other: "Os itens na Lixeira são removidos após \(TextNumber.format(days, "pt")) dias.")
+        case .ca: Plural.catalan(days, one: "Els elements de la paperera s’eliminen al cap d’un dia.", many: "Els elements de la paperera s’eliminen al cap de \(TextNumber.format(days, "ca")) dies.", other: "Els elements de la paperera s’eliminen al cap de \(TextNumber.format(days, "ca")) dies.")
+        case .zhHans: days == 1 ? "废纸篓中的项目将在一天后移除。" : Plural.chinese(days, other: "废纸篓中的项目将在 \(TextNumber.format(days, "zh-Hans")) 天后移除。")
+        case .zhHant: days == 1 ? "垃圾桶中的項目會在一天後移除。" : Plural.chinese(days, other: "垃圾桶中的項目會在 \(TextNumber.format(days, "zh-Hant")) 天後移除。")
+        case .ja: Plural.japanese(days, other: "ゴミ箱の項目は \(TextNumber.format(days, "ja")) 日後に削除されます。")
+        case .de: Plural.german(days, one: "Elemente im Papierkorb werden nach einem Tag entfernt.", other: "Elemente im Papierkorb werden nach \(TextNumber.format(days, "de")) Tagen entfernt.")
+        case .ko: Plural.korean(days, other: "휴지통의 항목은 \(TextNumber.format(days, "ko"))일 후 삭제됩니다.")
+        case .fr: Plural.french(days, one: "Les éléments de la corbeille sont supprimés après un jour.", many: "Les éléments de la corbeille sont supprimés après \(TextNumber.format(days, "fr")) de jours.", other: "Les éléments de la corbeille sont supprimés après \(TextNumber.format(days, "fr")) jours.")
+        }
+    }
+    @inline(never) func native_vaults_deletedFrom(when: String, path: String) -> String {
+        switch self {
+        case .en: "\(when) · from \(path)"
+        case .ru: "\(when) · из \(path)"
+        case .pl: "\(when) · z \(path)"
+        case .es: "\(when) · desde \(path)"
+        case .it: "\(when) · da \(path)"
+        case .pt: "\(when) · de \(path)"
+        case .ca: "\(when) · des de \(path)"
+        case .zhHans: "\(when) · 来自 \(path)"
+        case .zhHant: "\(when) · 來自 \(path)"
+        case .ja: "\(when) · 元の場所: \(path)"
+        case .de: "\(when) · aus \(path)"
+        case .ko: "\(when) · \(path)에서"
+        case .fr: "\(when) · depuis \(path)"
+        }
+    }
     @inline(never) var native_vaults_historyTitle: String {
         switch self {
         case .en: "Version History"
@@ -1439,6 +1603,23 @@ private extension AppLanguage.Code {
         case .de: "Aktivität"
         case .ko: "활동"
         case .fr: "Activité"
+        }
+    }
+    @inline(never) func native_vaults_version(number: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(number, "en"))"
+        case .ru: "Версия \(TextNumber.format(number, "ru"))"
+        case .pl: "Wersja \(TextNumber.format(number, "pl"))"
+        case .es: "Versión \(TextNumber.format(number, "es"))"
+        case .it: "Versione \(TextNumber.format(number, "it"))"
+        case .pt: "Versão \(TextNumber.format(number, "pt"))"
+        case .ca: "Versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(number, "ja"))"
+        case .de: "Version \(TextNumber.format(number, "de"))"
+        case .ko: "버전 \(TextNumber.format(number, "ko"))"
+        case .fr: "Version \(TextNumber.format(number, "fr"))"
         }
     }
     @inline(never) var native_vaults_current: String {
@@ -1543,6 +1724,40 @@ private extension AppLanguage.Code {
         case .fr: "Restaurer cette version"
         }
     }
+    @inline(never) func native_vaults_restoredFrom(number: Int) -> String {
+        switch self {
+        case .en: "restored from version \(TextNumber.format(number, "en"))"
+        case .ru: "восстановлено из версии \(TextNumber.format(number, "ru"))"
+        case .pl: "przywrócono z wersji \(TextNumber.format(number, "pl"))"
+        case .es: "restaurada desde la versión \(TextNumber.format(number, "es"))"
+        case .it: "ripristinata dalla versione \(TextNumber.format(number, "it"))"
+        case .pt: "restaurada da versão \(TextNumber.format(number, "pt"))"
+        case .ca: "restaurada de la versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "已从版本 \(TextNumber.format(number, "zh-Hans")) 恢复"
+        case .zhHant: "從版本 \(TextNumber.format(number, "zh-Hant")) 恢復"
+        case .ja: "バージョン \(TextNumber.format(number, "ja")) から復元"
+        case .de: "aus Version \(TextNumber.format(number, "de")) wiederhergestellt"
+        case .ko: "버전 \(TextNumber.format(number, "ko"))에서 복원함"
+        case .fr: "restaurée à partir de la version \(TextNumber.format(number, "fr"))"
+        }
+    }
+    @inline(never) func native_vaults_restoreConfirm(number: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(number, "en")) becomes the newest version. Nothing is lost: the current one stays in the history."
+        case .ru: "Версия \(TextNumber.format(number, "ru")) станет новейшей. Ничего не потеряется: текущая останется в истории."
+        case .pl: "Wersja \(TextNumber.format(number, "pl")) staje się najnowszą wersją. Nic nie przepadnie: bieżąca pozostaje w historii."
+        case .es: "La versión \(TextNumber.format(number, "es")) pasa a ser la más reciente. No se pierde nada: la actual se queda en el historial."
+        case .it: "La versione \(TextNumber.format(number, "it")) diventa la più recente. Non si perde nulla: quella attuale resta nella cronologia."
+        case .pt: "A versão \(TextNumber.format(number, "pt")) se torna a mais recente. Nada se perde: a atual continua no histórico."
+        case .ca: "La versió \(TextNumber.format(number, "ca")) passa a ser la més recent. No es perd res: l’actual es queda a l’historial."
+        case .zhHans: "版本 \(TextNumber.format(number, "zh-Hans")) 将成为最新版本。不会丢失任何内容：当前版本会保留在历史记录中。"
+        case .zhHant: "版本 \(TextNumber.format(number, "zh-Hant")) 會成為最新版本。不會遺失任何內容：目前的版本會保留在記錄中。"
+        case .ja: "バージョン \(TextNumber.format(number, "ja")) が最新バージョンになります。失われるものはありません。現在のバージョンは履歴に残ります。"
+        case .de: "Version \(TextNumber.format(number, "de")) wird zur neuesten Version. Nichts geht verloren: Die aktuelle bleibt im Verlauf erhalten."
+        case .ko: "버전 \(TextNumber.format(number, "ko"))이(가) 최신 버전이 됩니다. 아무것도 사라지지 않으며, 현재 버전은 기록에 남습니다."
+        case .fr: "La version \(TextNumber.format(number, "fr")) devient la plus récente. Rien n’est perdu : la version actuelle reste dans l’historique."
+        }
+    }
     @inline(never) var native_vaults_pinnedNote: String {
         switch self {
         case .en: "Pinned versions are always kept."
@@ -1594,6 +1809,40 @@ private extension AppLanguage.Code {
         case .fr: "Une personne"
         }
     }
+    @inline(never) func native_vaults_created(name: String) -> String {
+        switch self {
+        case .en: "Created “\(name)”"
+        case .ru: "Создано «\(name)»"
+        case .pl: "Utworzono „\(name)”"
+        case .es: "Se creó «\(name)»"
+        case .it: "Creato “\(name)”"
+        case .pt: "Criou “\(name)”"
+        case .ca: "S’ha creat «\(name)»"
+        case .zhHans: "已创建“\(name)”"
+        case .zhHant: "已建立「\(name)」"
+        case .ja: "「\(name)」を作成"
+        case .de: "„\(name)“ erstellt"
+        case .ko: "“\(name)” 만듦"
+        case .fr: "Création de « \(name) »"
+        }
+    }
+    @inline(never) func native_vaults_renamed(from: String, to: String) -> String {
+        switch self {
+        case .en: "Renamed from “\(from)” to “\(to)”"
+        case .ru: "Переименовано из «\(from)» в «\(to)»"
+        case .pl: "Zmieniono nazwę z „\(from)” na „\(to)”"
+        case .es: "Renombrado de «\(from)» a «\(to)»"
+        case .it: "Rinominato da “\(from)” a “\(to)”"
+        case .pt: "Renomeado de “\(from)” para “\(to)”"
+        case .ca: "Reanomenat de «\(from)» a «\(to)»"
+        case .zhHans: "已从“\(from)”重命名为“\(to)”"
+        case .zhHant: "已從「\(from)」重新命名為「\(to)」"
+        case .ja: "「\(from)」から「\(to)」に名前を変更"
+        case .de: "Umbenannt von „\(from)“ in „\(to)“"
+        case .ko: "“\(from)”에서 “\(to)”(으)로 이름 변경"
+        case .fr: "Renommé de « \(from) » en « \(to) »"
+        }
+    }
     @inline(never) var native_vaults_moved: String {
         switch self {
         case .en: "Moved"
@@ -1643,6 +1892,74 @@ private extension AppLanguage.Code {
         case .de: "Aus dem Papierkorb wiederhergestellt"
         case .ko: "휴지통에서 복원함"
         case .fr: "Restauré depuis la corbeille"
+        }
+    }
+    @inline(never) func native_vaults_versionMade(number: Int) -> String {
+        switch self {
+        case .en: "Made version \(TextNumber.format(number, "en"))"
+        case .ru: "Создана версия \(TextNumber.format(number, "ru"))"
+        case .pl: "Utworzono wersję \(TextNumber.format(number, "pl"))"
+        case .es: "Se creó la versión \(TextNumber.format(number, "es"))"
+        case .it: "Versione \(TextNumber.format(number, "it")) creata"
+        case .pt: "Criou a versão \(TextNumber.format(number, "pt"))"
+        case .ca: "S’ha creat la versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "已创建版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "已建立版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(number, "ja")) を作成"
+        case .de: "Version \(TextNumber.format(number, "de")) erstellt"
+        case .ko: "버전 \(TextNumber.format(number, "ko")) 생성"
+        case .fr: "Version \(TextNumber.format(number, "fr")) créée"
+        }
+    }
+    @inline(never) func native_vaults_versionRestored(number: Int, from: Int) -> String {
+        switch self {
+        case .en: "Made version \(TextNumber.format(number, "en")) from version \(TextNumber.format(from, "en"))"
+        case .ru: "Создана версия \(TextNumber.format(number, "ru")) из версии \(TextNumber.format(from, "ru"))"
+        case .pl: "Utworzono wersję \(TextNumber.format(number, "pl")) z wersji \(TextNumber.format(from, "pl"))"
+        case .es: "Se creó la versión \(TextNumber.format(number, "es")) a partir de la versión \(TextNumber.format(from, "es"))"
+        case .it: "Versione \(TextNumber.format(number, "it")) creata dalla versione \(TextNumber.format(from, "it"))"
+        case .pt: "Criou a versão \(TextNumber.format(number, "pt")) a partir da versão \(TextNumber.format(from, "pt"))"
+        case .ca: "S’ha creat la versió \(TextNumber.format(number, "ca")) a partir de la versió \(TextNumber.format(from, "ca"))"
+        case .zhHans: "已从版本 \(TextNumber.format(from, "zh-Hans")) 创建版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "已由版本 \(TextNumber.format(from, "zh-Hant")) 建立版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(from, "ja")) からバージョン \(TextNumber.format(number, "ja")) を作成"
+        case .de: "Version \(TextNumber.format(number, "de")) aus Version \(TextNumber.format(from, "de")) erstellt"
+        case .ko: "버전 \(TextNumber.format(from, "ko"))에서 버전 \(TextNumber.format(number, "ko")) 생성"
+        case .fr: "Version \(TextNumber.format(number, "fr")) créée à partir de la version \(TextNumber.format(from, "fr"))"
+        }
+    }
+    @inline(never) func native_vaults_pinnedVersion(number: Int) -> String {
+        switch self {
+        case .en: "Pinned version \(TextNumber.format(number, "en"))"
+        case .ru: "Закреплена версия \(TextNumber.format(number, "ru"))"
+        case .pl: "Przypięto wersję \(TextNumber.format(number, "pl"))"
+        case .es: "Versión \(TextNumber.format(number, "es")) fijada"
+        case .it: "Versione \(TextNumber.format(number, "it")) fissata"
+        case .pt: "Fixou a versão \(TextNumber.format(number, "pt"))"
+        case .ca: "S’ha fixat la versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "已固定版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "已釘選版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(number, "ja")) をピン留め"
+        case .de: "Version \(TextNumber.format(number, "de")) angeheftet"
+        case .ko: "버전 \(TextNumber.format(number, "ko")) 고정"
+        case .fr: "Version \(TextNumber.format(number, "fr")) épinglée"
+        }
+    }
+    @inline(never) func native_vaults_unpinnedVersion(number: Int) -> String {
+        switch self {
+        case .en: "Unpinned version \(TextNumber.format(number, "en"))"
+        case .ru: "Откреплена версия \(TextNumber.format(number, "ru"))"
+        case .pl: "Odpięto wersję \(TextNumber.format(number, "pl"))"
+        case .es: "Versión \(TextNumber.format(number, "es")) sin fijar"
+        case .it: "Versione \(TextNumber.format(number, "it")) non più fissata"
+        case .pt: "Desafixou a versão \(TextNumber.format(number, "pt"))"
+        case .ca: "S’ha deixat de fixar la versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "已取消固定版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "已取消釘選版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(number, "ja")) のピン留めを解除"
+        case .de: "Version \(TextNumber.format(number, "de")) nicht mehr angeheftet"
+        case .ko: "버전 \(TextNumber.format(number, "ko")) 고정 해제"
+        case .fr: "Version \(TextNumber.format(number, "fr")) désépinglée"
         }
     }
     @inline(never) var native_vaults_changed: String {
@@ -1900,6 +2217,23 @@ private extension AppLanguage.Code {
         case .fr: "Puis conserver une version"
         }
     }
+    @inline(never) func native_vaults_tier(after: String, every: String) -> String {
+        switch self {
+        case .en: "After \(after), one every \(every)"
+        case .ru: "Спустя \(after): одна версия каждые \(every)"
+        case .pl: "Po \(after), jedna co \(every)"
+        case .es: "Después de \(after), una cada \(every)"
+        case .it: "Dopo \(after), una ogni \(every)"
+        case .pt: "Após \(after), uma a cada \(every)"
+        case .ca: "Després de \(after), una cada \(every)"
+        case .zhHans: "\(after)之后，每 \(every)一个"
+        case .zhHant: "\(after)後，每 \(every) 保留一個"
+        case .ja: "\(after)後は \(every) ごとに 1 つ"
+        case .de: "Nach \(after): eine Version je \(every)"
+        case .ko: "\(after) 후에는 \(every)마다 하나"
+        case .fr: "Après \(after), une version tous les \(every)"
+        }
+    }
     @inline(never) var native_vaults_addTier: String {
         switch self {
         case .en: "Add a Rule"
@@ -1983,6 +2317,23 @@ private extension AppLanguage.Code {
         case .de: "Kein Limit"
         case .ko: "제한 없음"
         case .fr: "Sans limite"
+        }
+    }
+    @inline(never) func native_vaults_versionsCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) version", other: "\(TextNumber.format(count, "en")) versions")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) версия", few: "\(TextNumber.format(count, "ru")) версии", many: "\(TextNumber.format(count, "ru")) версий", other: "\(TextNumber.format(count, "ru")) версии")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) wersja", few: "\(TextNumber.format(count, "pl")) wersje", many: "\(TextNumber.format(count, "pl")) wersji", other: "\(TextNumber.format(count, "pl")) wersji")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) versión", many: "\(TextNumber.format(count, "es")) de versiones", other: "\(TextNumber.format(count, "es")) versiones")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) versione", many: "\(TextNumber.format(count, "it")) versioni", other: "\(TextNumber.format(count, "it")) versioni")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) versão", many: "\(TextNumber.format(count, "pt")) de versões", other: "\(TextNumber.format(count, "pt")) versões")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) versió", many: "\(TextNumber.format(count, "ca")) versions", other: "\(TextNumber.format(count, "ca")) versions")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个版本")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個版本")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) バージョン")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Version", other: "\(TextNumber.format(count, "de")) Versionen")
+        case .ko: Plural.korean(count, other: "버전 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) version", many: "\(TextNumber.format(count, "fr")) de versions", other: "\(TextNumber.format(count, "fr")) versions")
         }
     }
     @inline(never) var native_vaults_trashDuration: String {
@@ -2085,6 +2436,23 @@ private extension AppLanguage.Code {
         case .de: "1 Jahr"
         case .ko: "1년"
         case .fr: "1 an"
+        }
+    }
+    @inline(never) func native_vaults_days(count: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(count, "en")) days"
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) день", few: "\(TextNumber.format(count, "ru")) дня", many: "\(TextNumber.format(count, "ru")) дней", other: "\(TextNumber.format(count, "ru")) дня")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) dzień", few: "\(TextNumber.format(count, "pl")) dni", many: "\(TextNumber.format(count, "pl")) dni", other: "\(TextNumber.format(count, "pl")) dnia")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) día", many: "\(TextNumber.format(count, "es")) de días", other: "\(TextNumber.format(count, "es")) días")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) giorno", many: "\(TextNumber.format(count, "it")) giorni", other: "\(TextNumber.format(count, "it")) giorni")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) dia", many: "\(TextNumber.format(count, "pt")) de dias", other: "\(TextNumber.format(count, "pt")) dias")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) dia", many: "\(TextNumber.format(count, "ca")) dies", other: "\(TextNumber.format(count, "ca")) dies")
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 天"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 天"
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 日")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Tag", other: "\(TextNumber.format(count, "de")) Tage")
+        case .ko: "\(TextNumber.format(count, "ko"))일"
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) jour", many: "\(TextNumber.format(count, "fr")) de jours", other: "\(TextNumber.format(count, "fr")) jours")
         }
     }
     @inline(never) var native_vaults_afterDaysTitle: String {
@@ -2223,6 +2591,23 @@ private extension AppLanguage.Code {
         case .fr: "Une personne"
         }
     }
+    @inline(never) func native_viewers_badge(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))m"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min"
+        }
+    }
     @inline(never) var native_viewers_editingNow: String {
         switch self {
         case .en: "editing"
@@ -2238,6 +2623,40 @@ private extension AppLanguage.Code {
         case .de: "bearbeitet gerade"
         case .ko: "편집 중"
         case .fr: "modification en cours"
+        }
+    }
+    @inline(never) func native_viewers_editing_1(names: String) -> String {
+        switch self {
+        case .en: "\(names) is editing"
+        case .ru: "\(names) редактирует"
+        case .pl: "\(names) edytuje"
+        case .es: "\(names) está editando"
+        case .it: "\(names) sta modificando"
+        case .pt: "\(names) está editando"
+        case .ca: "\(names) està editant"
+        case .zhHans: "\(names) 正在编辑"
+        case .zhHant: "\(names) 正在編輯"
+        case .ja: "\(names) が編集中"
+        case .de: "\(names) bearbeitet gerade"
+        case .ko: "\(names)님이 편집 중입니다"
+        case .fr: "\(names) modifie"
+        }
+    }
+    @inline(never) func native_viewers_editing(dropLast: String, names: String) -> String {
+        switch self {
+        case .en: "\(dropLast) and \(names) are editing"
+        case .ru: "\(dropLast) и \(names) редактируют"
+        case .pl: "\(dropLast) i \(names) edytują"
+        case .es: "\(dropLast) y \(names) están editando"
+        case .it: "\(dropLast) e \(names) stanno modificando"
+        case .pt: "\(dropLast) e \(names) estão editando"
+        case .ca: "\(dropLast) i \(names) estan editant"
+        case .zhHans: "\(dropLast)和 \(names) 正在编辑"
+        case .zhHant: "\(dropLast)和 \(names) 正在編輯"
+        case .ja: "\(dropLast)と\(names)が編集中"
+        case .de: "\(dropLast) und \(names) bearbeiten gerade"
+        case .ko: "\(dropLast)님과 \(names)님이 편집 중입니다"
+        case .fr: "\(dropLast) et \(names) modifient"
         }
     }
     @inline(never) var native_viewers_when_now: String {
@@ -2257,6 +2676,40 @@ private extension AppLanguage.Code {
         case .fr: "ici en ce moment"
         }
     }
+    @inline(never) func native_viewers_when_minutes(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min ago"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин назад"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min temu"
+        case .es: "hace \(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min fa"
+        case .pt: "há \(TextNumber.format(minutes, "pt")) min"
+        case .ca: "fa \(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟前"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘前"
+        case .ja: "\(TextNumber.format(minutes, "ja")) 分前"
+        case .de: "vor \(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 전"
+        case .fr: "il y a \(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_viewers_when_hours(hours: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en")) h ago"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч назад"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. temu"
+        case .es: "hace \(TextNumber.format(hours, "es")) h"
+        case .it: "\(TextNumber.format(hours, "it")) h fa"
+        case .pt: "há \(TextNumber.format(hours, "pt")) h"
+        case .ca: "fa \(TextNumber.format(hours, "ca")) h"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时前"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時前"
+        case .ja: "\(TextNumber.format(hours, "ja")) 時間前"
+        case .de: "vor \(TextNumber.format(hours, "de")) Std."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 전"
+        case .fr: "il y a \(TextNumber.format(hours, "fr")) h"
+        }
+    }
     @inline(never) var native_viewers_summary: String {
         switch self {
         case .en: "No one else has looked here"
@@ -2272,6 +2725,57 @@ private extension AppLanguage.Code {
         case .de: "Sonst hat niemand hier hineingeschaut"
         case .ko: "여기를 본 다른 사람이 없습니다"
         case .fr: "Personne d’autre n’a consulté ceci"
+        }
+    }
+    @inline(never) func native_viewers_summary_2(here: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(here, "en")) here now"
+        case .ru: "Сейчас здесь: \(TextNumber.format(here, "ru"))"
+        case .pl: "Tu teraz: \(TextNumber.format(here, "pl"))"
+        case .es: "\(TextNumber.format(here, "es")) aquí ahora"
+        case .it: "\(TextNumber.format(here, "it")) qui adesso"
+        case .pt: "\(TextNumber.format(here, "pt")) aqui agora"
+        case .ca: "\(TextNumber.format(here, "ca")) aquí ara"
+        case .zhHans: "\(TextNumber.format(here, "zh-Hans")) 人此刻在此"
+        case .zhHant: "\(TextNumber.format(here, "zh-Hant")) 位目前在這裡"
+        case .ja: "\(TextNumber.format(here, "ja")) 人が現在表示中"
+        case .de: "\(TextNumber.format(here, "de")) jetzt hier"
+        case .ko: "지금 \(TextNumber.format(here, "ko"))명이 여기 있음"
+        case .fr: "\(TextNumber.format(here, "fr")) ici en ce moment"
+        }
+    }
+    @inline(never) func native_viewers_summary_3(others: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(others, "en")) looked here before"
+        case .ru: "Раньше заходили: \(TextNumber.format(others, "ru"))"
+        case .pl: "Wcześniej tu zaglądało: \(TextNumber.format(others, "pl"))"
+        case .es: Plural.spanish(others, one: "\(TextNumber.format(others, "es")) persona miró aquí antes", many: "\(TextNumber.format(others, "es")) personas miraron aquí antes", other: "\(TextNumber.format(others, "es")) personas miraron aquí antes")
+        case .it: "\(TextNumber.format(others, "it")) hanno guardato qui prima"
+        case .pt: "\(TextNumber.format(others, "pt")) olharam aqui antes"
+        case .ca: "\(TextNumber.format(others, "ca")) hi han mirat abans"
+        case .zhHans: "\(TextNumber.format(others, "zh-Hans")) 人之前来过这里"
+        case .zhHant: "\(TextNumber.format(others, "zh-Hant")) 位之前看過這裡"
+        case .ja: "\(TextNumber.format(others, "ja")) 人が以前に表示"
+        case .de: "\(TextNumber.format(others, "de")) schon zuvor hier"
+        case .ko: "이전에 \(TextNumber.format(others, "ko"))명이 여기를 봄"
+        case .fr: Plural.french(others, one: "\(TextNumber.format(others, "fr")) personne a déjà consulté ceci", many: "\(TextNumber.format(others, "fr")) de personnes ont déjà consulté ceci", other: "\(TextNumber.format(others, "fr")) personnes ont déjà consulté ceci")
+        }
+    }
+    @inline(never) func native_viewers_summary_4(here: Int, others: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(here, "en")) here now, \(TextNumber.format(others, "en")) before"
+        case .ru: "Сейчас здесь: \(TextNumber.format(here, "ru")), раньше: \(TextNumber.format(others, "ru"))"
+        case .pl: "Teraz tu: \(TextNumber.format(here, "pl")), wcześniej: \(TextNumber.format(others, "pl"))"
+        case .es: "\(TextNumber.format(here, "es")) aquí ahora, \(TextNumber.format(others, "es")) antes"
+        case .it: "\(TextNumber.format(here, "it")) qui adesso, \(TextNumber.format(others, "it")) prima"
+        case .pt: "\(TextNumber.format(here, "pt")) aqui agora, \(TextNumber.format(others, "pt")) antes"
+        case .ca: "\(TextNumber.format(here, "ca")) aquí ara, \(TextNumber.format(others, "ca")) abans"
+        case .zhHans: "\(TextNumber.format(here, "zh-Hans")) 人此刻在此，\(TextNumber.format(others, "zh-Hans")) 人之前来过"
+        case .zhHant: "\(TextNumber.format(here, "zh-Hant")) 位目前在這裡，\(TextNumber.format(others, "zh-Hant")) 位之前來過"
+        case .ja: "\(TextNumber.format(here, "ja")) 人が現在表示中、\(TextNumber.format(others, "ja")) 人が以前に表示"
+        case .de: "\(TextNumber.format(here, "de")) jetzt hier, \(TextNumber.format(others, "de")) zuvor"
+        case .ko: "지금 \(TextNumber.format(here, "ko"))명이 여기 있음, 이전에 \(TextNumber.format(others, "ko"))명"
+        case .fr: "\(TextNumber.format(here, "fr")) ici en ce moment, \(TextNumber.format(others, "fr")) avant"
         }
     }
 }

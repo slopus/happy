@@ -8,6 +8,9 @@ public extension GeneratedAppText {
     var diff_imageAfter: String { languageCode.diff_imageAfter }
     var diff_imageBefore: String { languageCode.diff_imageBefore }
     var diff_noChanges: String { languageCode.diff_noChanges }
+    func diff_showMoreLines(count: Int) -> String { languageCode.diff_showMoreLines(count: count) }
+    func diff_tapToExpand(count: Int) -> String { languageCode.diff_tapToExpand(count: count) }
+    func diff_unchangedLines(count: Int) -> String { languageCode.diff_unchangedLines(count: count) }
     var native_desktopMigration_close: String { languageCode.native_desktopMigration_close }
     var native_desktopMigration_desktopTitle: String { languageCode.native_desktopMigration_desktopTitle }
     var native_desktopMigration_desktopBody: String { languageCode.native_desktopMigration_desktopBody }
@@ -36,14 +39,23 @@ public extension GeneratedAppText {
     var native_detail_task: String { languageCode.native_detail_task }
     var native_detail_subtask: String { languageCode.native_detail_subtask }
     var native_detail_conversation: String { languageCode.native_detail_conversation }
+    func native_detail_createdBy(name: String) -> String { languageCode.native_detail_createdBy(name: name) }
+    func native_detail_started_today(formatted: String) -> String { languageCode.native_detail_started_today(formatted: formatted) }
+    func native_detail_started_yesterday(formatted: String) -> String { languageCode.native_detail_started_yesterday(formatted: formatted) }
     var native_detail_sharedVideo: String { languageCode.native_detail_sharedVideo }
     var native_detail_age_justNow: String { languageCode.native_detail_age_justNow }
+    func native_detail_age_minutes(n: Int) -> String { languageCode.native_detail_age_minutes(n: n) }
+    func native_detail_age_hours(n: Int) -> String { languageCode.native_detail_age_hours(n: n) }
+    func native_detail_age_days(n: Int) -> String { languageCode.native_detail_age_days(n: n) }
+    func native_detail_age_months(n: Int) -> String { languageCode.native_detail_age_months(n: n) }
+    func native_detail_age_years(n: Int) -> String { languageCode.native_detail_age_years(n: n) }
     var native_detail_activityStatus: String { languageCode.native_detail_activityStatus }
     var native_detail_activityStatus_2: String { languageCode.native_detail_activityStatus_2 }
     var native_detail_activityStatus_3: String { languageCode.native_detail_activityStatus_3 }
     var native_detail_activityStatus_4: String { languageCode.native_detail_activityStatus_4 }
     var native_detail_activityStatus_5: String { languageCode.native_detail_activityStatus_5 }
     var native_detail_terminalRunning: String { languageCode.native_detail_terminalRunning }
+    func native_detail_tokenCount(count: String) -> String { languageCode.native_detail_tokenCount(count: count) }
     var native_devices_title: String { languageCode.native_devices_title }
     var native_devices_footer: String { languageCode.native_devices_footer }
     var native_devices_loading: String { languageCode.native_devices_loading }
@@ -60,6 +72,9 @@ public extension GeneratedAppText {
     var native_devices_thisDevice: String { languageCode.native_devices_thisDevice }
     var native_devices_activeNow: String { languageCode.native_devices_activeNow }
     var native_devices_yesterday: String { languageCode.native_devices_yesterday }
+    func native_devices_minutesAgo(minutes: Int) -> String { languageCode.native_devices_minutesAgo(minutes: minutes) }
+    func native_devices_hoursAgo(hours: Int) -> String { languageCode.native_devices_hoursAgo(hours: hours) }
+    func native_devices_daysAgo(days: Int) -> String { languageCode.native_devices_daysAgo(days: days) }
     var native_documents_untitled: String { languageCode.native_documents_untitled }
     var native_documents_saved: String { languageCode.native_documents_saved }
     var native_documents_saving: String { languageCode.native_documents_saving }
@@ -76,6 +91,7 @@ public extension GeneratedAppText {
     var native_documents_done: String { languageCode.native_documents_done }
     var native_documents_text: String { languageCode.native_documents_text }
     var native_documents_lineBreak: String { languageCode.native_documents_lineBreak }
+    func native_documents_heading(level: Int) -> String { languageCode.native_documents_heading(level: level) }
     var native_documents_headings: String { languageCode.native_documents_headings }
     var native_documents_bold: String { languageCode.native_documents_bold }
     var native_documents_italic: String { languageCode.native_documents_italic }
@@ -101,16 +117,22 @@ public extension GeneratedAppText {
     var native_documents_picture: String { languageCode.native_documents_picture }
     var native_documents_table: String { languageCode.native_documents_table }
     var native_documents_unsupported: String { languageCode.native_documents_unsupported }
+    func native_documents_editing_1(names: String) -> String { languageCode.native_documents_editing_1(names: names) }
+    func native_documents_editing(dropLast: String, names: String) -> String { languageCode.native_documents_editing(dropLast: dropLast, names: names) }
     var native_documents_historyTitle: String { languageCode.native_documents_historyTitle }
     var native_documents_historyEmpty: String { languageCode.native_documents_historyEmpty }
     var native_documents_someone: String { languageCode.native_documents_someone }
     var native_documents_agent: String { languageCode.native_documents_agent }
     var native_documents_conversion: String { languageCode.native_documents_conversion }
+    func native_documents_version(seq: Int) -> String { languageCode.native_documents_version(seq: seq) }
     var native_documents_current: String { languageCode.native_documents_current }
     var native_drawer_open: String { languageCode.native_drawer_open }
     var native_drawer_close: String { languageCode.native_drawer_close }
+    func native_download_size(text: String) -> String { languageCode.native_download_size(text: text) }
     var native_download_notDownloaded: String { languageCode.native_download_notDownloaded }
+    func native_download_downloading(percent: Int) -> String { languageCode.native_download_downloading(percent: percent) }
     var native_download_waiting: String { languageCode.native_download_waiting }
+    func native_download_paused(percent: Int) -> String { languageCode.native_download_paused(percent: percent) }
     var native_download_failed: String { languageCode.native_download_failed }
     var native_download_pause: String { languageCode.native_download_pause }
     var native_download_resume: String { languageCode.native_download_resume }
@@ -121,6 +143,7 @@ public extension GeneratedAppText {
     var native_dataStorage_calculating: String { languageCode.native_dataStorage_calculating }
     var native_dataStorage_clearMedia: String { languageCode.native_dataStorage_clearMedia }
     var native_dataStorage_clearMediaFooter: String { languageCode.native_dataStorage_clearMediaFooter }
+    func native_dataStorage_clearConfirm(size: String) -> String { languageCode.native_dataStorage_clearConfirm(size: size) }
     var native_dataStorage_clear: String { languageCode.native_dataStorage_clear }
     var native_dataStorage_autoDownload: String { languageCode.native_dataStorage_autoDownload }
     var native_dataStorage_autoDownloadFooter: String { languageCode.native_dataStorage_autoDownloadFooter }
@@ -218,6 +241,57 @@ private extension AppLanguage.Code {
         case .de: "Keine Änderungen"
         case .ko: "변경 사항 없음"
         case .fr: "Aucune modification"
+        }
+    }
+    @inline(never) func diff_showMoreLines(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "Show \(count) more line", other: "Show \(count) more lines")
+        case .ru: Plural.shared(.russian, count, one: "Показать ещё \(count) строку", few: "Показать ещё \(count) строки", many: "Показать ещё \(count) строк")
+        case .pl: Plural.shared(.polish, count, one: "Pokaż jeszcze \(count) wiersz", few: "Pokaż jeszcze \(count) wiersze", many: "Pokaż jeszcze \(count) wierszy")
+        case .es: Plural.shared(.oneOther, count, one: "Mostrar \(count) línea más", other: "Mostrar \(count) líneas más")
+        case .it: Plural.shared(.oneOther, count, one: "Mostra \(count) riga in più", other: "Mostra \(count) righe in più")
+        case .pt: Plural.shared(.oneOther, count, one: "Mostrar mais \(count) linha", other: "Mostrar mais \(count) linhas")
+        case .ca: Plural.shared(.oneOther, count, one: "Mostra \(count) línia més", other: "Mostra \(count) línies més")
+        case .zhHans: "再显示 \(count) 行"
+        case .zhHant: "再顯示 \(count) 行"
+        case .ja: "さらに\(count)行を表示"
+        case .de: Plural.shared(.oneOther, count, one: "\(count) weitere Zeile anzeigen", other: "\(count) weitere Zeilen anzeigen")
+        case .ko: "\(count)줄 더 보기"
+        case .fr: Plural.shared(.french, count, one: "Afficher \(count) ligne de plus", many: "Afficher \(count) de lignes de plus", other: "Afficher \(count) lignes de plus")
+        }
+    }
+    @inline(never) func diff_tapToExpand(count: Int) -> String {
+        switch self {
+        case .en: "\(count) changed lines — tap to expand"
+        case .ru: Plural.shared(.russian, count, one: "\(count) изменённая строка — нажмите, чтобы развернуть", few: "\(count) изменённые строки — нажмите, чтобы развернуть", many: "\(count) изменённых строк — нажмите, чтобы развернуть")
+        case .pl: "\(count) zmienionych wierszy — dotknij, aby rozwinąć"
+        case .es: "\(count) líneas modificadas — toca para expandir"
+        case .it: "\(count) righe modificate — tocca per espandere"
+        case .pt: "\(count) linhas modificadas — toque para expandir"
+        case .ca: "\(count) línies modificades — toca per ampliar"
+        case .zhHans: "\(count) 行变更 — 点按展开"
+        case .zhHant: "\(count) 行變更 — 點按展開"
+        case .ja: "\(count)行の変更 — タップして展開"
+        case .de: "\(count) geänderte Zeilen – zum Aufklappen tippen"
+        case .ko: "변경된 줄 \(count)개 — 탭하여 펼치기"
+        case .fr: "\(count) lignes modifiées — touchez pour développer"
+        }
+    }
+    @inline(never) func diff_unchangedLines(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "\(count) unchanged line", other: "\(count) unchanged lines")
+        case .ru: Plural.shared(.russian, count, one: "\(count) строка без изменений", few: "\(count) строки без изменений", many: "\(count) строк без изменений")
+        case .pl: Plural.shared(.polish, count, one: "\(count) linia bez zmian", few: "\(count) linie bez zmian", many: "\(count) linii bez zmian")
+        case .es: Plural.shared(.oneOther, count, one: "\(count) línea sin cambios", other: "\(count) líneas sin cambios")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) riga invariata", other: "\(count) righe invariate")
+        case .pt: Plural.shared(.oneOther, count, one: "\(count) linha sem alterações", other: "\(count) linhas sem alterações")
+        case .ca: Plural.shared(.oneOther, count, one: "\(count) línia sense canvis", other: "\(count) línies sense canvis")
+        case .zhHans: "\(count) 行未更改"
+        case .zhHant: "\(count) 行未變更"
+        case .ja: "\(count)行は変更なし"
+        case .de: Plural.shared(.oneOther, count, one: "\(count) unveränderte Zeile", other: "\(count) unveränderte Zeilen")
+        case .ko: "변경되지 않은 줄 \(count)개"
+        case .fr: Plural.shared(.french, count, one: "\(count) ligne inchangée", many: "\(count) de lignes inchangées", other: "\(count) lignes inchangées")
         }
     }
     @inline(never) var native_desktopMigration_close: String {
@@ -696,6 +770,57 @@ private extension AppLanguage.Code {
         case .fr: "Conversation"
         }
     }
+    @inline(never) func native_detail_createdBy(name: String) -> String {
+        switch self {
+        case .en: "Created by \(name)"
+        case .ru: "Автор: \(name)"
+        case .pl: "Autor: \(name)"
+        case .es: "Creado por \(name)"
+        case .it: "Creato da \(name)"
+        case .pt: "Criado por \(name)"
+        case .ca: "Creat per \(name)"
+        case .zhHans: "创建者：\(name)"
+        case .zhHant: "建立者：\(name)"
+        case .ja: "\(name) が作成"
+        case .de: "Erstellt von \(name)"
+        case .ko: "\(name) 님이 만듦"
+        case .fr: "Créé par \(name)"
+        }
+    }
+    @inline(never) func native_detail_started_today(formatted: String) -> String {
+        switch self {
+        case .en: "Today, \(formatted)"
+        case .ru: "Сегодня, \(formatted)"
+        case .pl: "Dziś, \(formatted)"
+        case .es: "Hoy, \(formatted)"
+        case .it: "Oggi, \(formatted)"
+        case .pt: "Hoje, \(formatted)"
+        case .ca: "Avui, \(formatted)"
+        case .zhHans: "今天，\(formatted)"
+        case .zhHant: "今天 \(formatted)"
+        case .ja: "今日 \(formatted)"
+        case .de: "Heute, \(formatted)"
+        case .ko: "오늘, \(formatted)"
+        case .fr: "Aujourd’hui, \(formatted)"
+        }
+    }
+    @inline(never) func native_detail_started_yesterday(formatted: String) -> String {
+        switch self {
+        case .en: "Yesterday, \(formatted)"
+        case .ru: "Вчера, \(formatted)"
+        case .pl: "Wczoraj, \(formatted)"
+        case .es: "Ayer, \(formatted)"
+        case .it: "Ieri, \(formatted)"
+        case .pt: "Ontem, \(formatted)"
+        case .ca: "Ahir, \(formatted)"
+        case .zhHans: "昨天，\(formatted)"
+        case .zhHant: "昨天 \(formatted)"
+        case .ja: "昨日 \(formatted)"
+        case .de: "Gestern, \(formatted)"
+        case .ko: "어제, \(formatted)"
+        case .fr: "Hier, \(formatted)"
+        }
+    }
     @inline(never) var native_detail_sharedVideo: String {
         switch self {
         case .en: "Video"
@@ -728,6 +853,91 @@ private extension AppLanguage.Code {
         case .de: "Gerade eben"
         case .ko: "방금"
         case .fr: "À l’instant"
+        }
+    }
+    @inline(never) func native_detail_age_minutes(n: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(n, "en")) min"
+        case .ru: "\(TextNumber.format(n, "ru")) мин"
+        case .pl: "\(TextNumber.format(n, "pl")) min"
+        case .es: "\(TextNumber.format(n, "es")) min"
+        case .it: "\(TextNumber.format(n, "it")) min"
+        case .pt: "\(TextNumber.format(n, "pt")) min"
+        case .ca: "\(TextNumber.format(n, "ca")) min"
+        case .zhHans: "\(TextNumber.format(n, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(n, "zh-Hant")) 分鐘"
+        case .ja: "\(TextNumber.format(n, "ja"))分"
+        case .de: "\(TextNumber.format(n, "de")) Min."
+        case .ko: "\(TextNumber.format(n, "ko"))분"
+        case .fr: "\(TextNumber.format(n, "fr")) min"
+        }
+    }
+    @inline(never) func native_detail_age_hours(n: Int) -> String {
+        switch self {
+        case .en: Plural.english(n, one: "\(TextNumber.format(n, "en")) hour", other: "\(TextNumber.format(n, "en")) hours")
+        case .ru: Plural.russian(n, one: "\(TextNumber.format(n, "ru")) час", few: "\(TextNumber.format(n, "ru")) часа", many: "\(TextNumber.format(n, "ru")) часов", other: "\(TextNumber.format(n, "ru")) часа")
+        case .pl: Plural.polish(n, one: "\(TextNumber.format(n, "pl")) godzina", few: "\(TextNumber.format(n, "pl")) godziny", many: "\(TextNumber.format(n, "pl")) godzin", other: "\(TextNumber.format(n, "pl")) godziny")
+        case .es: Plural.spanish(n, one: "\(TextNumber.format(n, "es")) hora", many: "\(TextNumber.format(n, "es")) horas", other: "\(TextNumber.format(n, "es")) horas")
+        case .it: Plural.italian(n, one: "\(TextNumber.format(n, "it")) ora", many: "\(TextNumber.format(n, "it")) ore", other: "\(TextNumber.format(n, "it")) ore")
+        case .pt: Plural.portuguese(n, one: "\(TextNumber.format(n, "pt")) hora", many: "\(TextNumber.format(n, "pt")) de horas", other: "\(TextNumber.format(n, "pt")) horas")
+        case .ca: Plural.catalan(n, one: "\(TextNumber.format(n, "ca")) hora", many: "\(TextNumber.format(n, "ca")) hores", other: "\(TextNumber.format(n, "ca")) hores")
+        case .zhHans: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hans")) 小时")
+        case .zhHant: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hant")) 小時")
+        case .ja: Plural.japanese(n, other: "\(TextNumber.format(n, "ja"))時間")
+        case .de: Plural.german(n, one: "\(TextNumber.format(n, "de")) Stunde", other: "\(TextNumber.format(n, "de")) Stunden")
+        case .ko: Plural.korean(n, other: "\(TextNumber.format(n, "ko"))시간")
+        case .fr: Plural.french(n, one: "\(TextNumber.format(n, "fr")) heure", many: "\(TextNumber.format(n, "fr")) d’heures", other: "\(TextNumber.format(n, "fr")) heures")
+        }
+    }
+    @inline(never) func native_detail_age_days(n: Int) -> String {
+        switch self {
+        case .en: Plural.english(n, one: "\(TextNumber.format(n, "en")) day", other: "\(TextNumber.format(n, "en")) days")
+        case .ru: Plural.russian(n, one: "\(TextNumber.format(n, "ru")) день", few: "\(TextNumber.format(n, "ru")) дня", many: "\(TextNumber.format(n, "ru")) дней", other: "\(TextNumber.format(n, "ru")) дня")
+        case .pl: Plural.polish(n, one: "\(TextNumber.format(n, "pl")) dzień", few: "\(TextNumber.format(n, "pl")) dni", many: "\(TextNumber.format(n, "pl")) dni", other: "\(TextNumber.format(n, "pl")) dnia")
+        case .es: Plural.spanish(n, one: "\(TextNumber.format(n, "es")) día", many: "\(TextNumber.format(n, "es")) días", other: "\(TextNumber.format(n, "es")) días")
+        case .it: Plural.italian(n, one: "\(TextNumber.format(n, "it")) giorno", many: "\(TextNumber.format(n, "it")) giorni", other: "\(TextNumber.format(n, "it")) giorni")
+        case .pt: Plural.portuguese(n, one: "\(TextNumber.format(n, "pt")) dia", many: "\(TextNumber.format(n, "pt")) de dias", other: "\(TextNumber.format(n, "pt")) dias")
+        case .ca: Plural.catalan(n, one: "\(TextNumber.format(n, "ca")) dia", many: "\(TextNumber.format(n, "ca")) dies", other: "\(TextNumber.format(n, "ca")) dies")
+        case .zhHans: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hans")) 天")
+        case .zhHant: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hant")) 天")
+        case .ja: Plural.japanese(n, other: "\(TextNumber.format(n, "ja"))日")
+        case .de: Plural.german(n, one: "\(TextNumber.format(n, "de")) Tag", other: "\(TextNumber.format(n, "de")) Tage")
+        case .ko: Plural.korean(n, other: "\(TextNumber.format(n, "ko"))일")
+        case .fr: Plural.french(n, one: "\(TextNumber.format(n, "fr")) jour", many: "\(TextNumber.format(n, "fr")) de jours", other: "\(TextNumber.format(n, "fr")) jours")
+        }
+    }
+    @inline(never) func native_detail_age_months(n: Int) -> String {
+        switch self {
+        case .en: Plural.english(n, one: "\(TextNumber.format(n, "en")) month", other: "\(TextNumber.format(n, "en")) months")
+        case .ru: Plural.russian(n, one: "\(TextNumber.format(n, "ru")) месяц", few: "\(TextNumber.format(n, "ru")) месяца", many: "\(TextNumber.format(n, "ru")) месяцев", other: "\(TextNumber.format(n, "ru")) месяца")
+        case .pl: Plural.polish(n, one: "\(TextNumber.format(n, "pl")) miesiąc", few: "\(TextNumber.format(n, "pl")) miesiące", many: "\(TextNumber.format(n, "pl")) miesięcy", other: "\(TextNumber.format(n, "pl")) miesiąca")
+        case .es: Plural.spanish(n, one: "\(TextNumber.format(n, "es")) mes", many: "\(TextNumber.format(n, "es")) meses", other: "\(TextNumber.format(n, "es")) meses")
+        case .it: Plural.italian(n, one: "\(TextNumber.format(n, "it")) mese", many: "\(TextNumber.format(n, "it")) mesi", other: "\(TextNumber.format(n, "it")) mesi")
+        case .pt: Plural.portuguese(n, one: "\(TextNumber.format(n, "pt")) mês", many: "\(TextNumber.format(n, "pt")) de meses", other: "\(TextNumber.format(n, "pt")) meses")
+        case .ca: Plural.catalan(n, one: "\(TextNumber.format(n, "ca")) mes", many: "\(TextNumber.format(n, "ca")) mesos", other: "\(TextNumber.format(n, "ca")) mesos")
+        case .zhHans: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hans")) 个月")
+        case .zhHant: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hant")) 個月")
+        case .ja: Plural.japanese(n, other: "\(TextNumber.format(n, "ja"))か月")
+        case .de: Plural.german(n, one: "\(TextNumber.format(n, "de")) Monat", other: "\(TextNumber.format(n, "de")) Monate")
+        case .ko: Plural.korean(n, other: "\(TextNumber.format(n, "ko"))개월")
+        case .fr: Plural.french(n, one: "\(TextNumber.format(n, "fr")) mois", many: "\(TextNumber.format(n, "fr")) de mois", other: "\(TextNumber.format(n, "fr")) mois")
+        }
+    }
+    @inline(never) func native_detail_age_years(n: Int) -> String {
+        switch self {
+        case .en: Plural.english(n, one: "\(TextNumber.format(n, "en")) year", other: "\(TextNumber.format(n, "en")) years")
+        case .ru: Plural.russian(n, one: "\(TextNumber.format(n, "ru")) год", few: "\(TextNumber.format(n, "ru")) года", many: "\(TextNumber.format(n, "ru")) лет", other: "\(TextNumber.format(n, "ru")) года")
+        case .pl: Plural.polish(n, one: "\(TextNumber.format(n, "pl")) rok", few: "\(TextNumber.format(n, "pl")) lata", many: "\(TextNumber.format(n, "pl")) lat", other: "\(TextNumber.format(n, "pl")) roku")
+        case .es: Plural.spanish(n, one: "\(TextNumber.format(n, "es")) año", many: "\(TextNumber.format(n, "es")) de años", other: "\(TextNumber.format(n, "es")) años")
+        case .it: Plural.italian(n, one: "\(TextNumber.format(n, "it")) anno", many: "\(TextNumber.format(n, "it")) anni", other: "\(TextNumber.format(n, "it")) anni")
+        case .pt: Plural.portuguese(n, one: "\(TextNumber.format(n, "pt")) ano", many: "\(TextNumber.format(n, "pt")) de anos", other: "\(TextNumber.format(n, "pt")) anos")
+        case .ca: Plural.catalan(n, one: "\(TextNumber.format(n, "ca")) any", many: "\(TextNumber.format(n, "ca")) anys", other: "\(TextNumber.format(n, "ca")) anys")
+        case .zhHans: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hans")) 年")
+        case .zhHant: Plural.chinese(n, other: "\(TextNumber.format(n, "zh-Hant")) 年")
+        case .ja: Plural.japanese(n, other: "\(TextNumber.format(n, "ja"))年")
+        case .de: Plural.german(n, one: "\(TextNumber.format(n, "de")) Jahr", other: "\(TextNumber.format(n, "de")) Jahre")
+        case .ko: Plural.korean(n, other: "\(TextNumber.format(n, "ko"))년")
+        case .fr: Plural.french(n, one: "\(TextNumber.format(n, "fr")) an", many: "\(TextNumber.format(n, "fr")) d’ans", other: "\(TextNumber.format(n, "fr")) ans")
         }
     }
     @inline(never) var native_detail_activityStatus: String {
@@ -830,6 +1040,23 @@ private extension AppLanguage.Code {
         case .de: "läuft"
         case .ko: "실행 중"
         case .fr: "en cours d’exécution"
+        }
+    }
+    @inline(never) func native_detail_tokenCount(count: String) -> String {
+        switch self {
+        case .en: "Tokens: \(count)"
+        case .ru: "Токены: \(count)"
+        case .pl: "Tokeny: \(count)"
+        case .es: "Tokens: \(count)"
+        case .it: "\(count) token"
+        case .pt: "Tokens: \(count)"
+        case .ca: "Tokens: \(count)"
+        case .zhHans: "\(count) 个 token"
+        case .zhHant: "\(count) 個 token"
+        case .ja: "\(count) トークン"
+        case .de: "Tokens: \(count)"
+        case .ko: "\(count) 토큰"
+        case .fr: "Tokens : \(count)"
         }
     }
     @inline(never) var native_devices_title: String {
@@ -1104,6 +1331,57 @@ private extension AppLanguage.Code {
         case .fr: "Hier"
         }
     }
+    @inline(never) func native_devices_minutesAgo(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en")) min ago"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин назад"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min temu"
+        case .es: "hace \(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min fa"
+        case .pt: "há \(TextNumber.format(minutes, "pt")) min"
+        case .ca: "fa \(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟前"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘前"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分前"
+        case .de: "vor \(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 전"
+        case .fr: "il y a \(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_devices_hoursAgo(hours: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en")) h ago"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч назад"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. temu"
+        case .es: "hace \(TextNumber.format(hours, "es")) h"
+        case .it: "\(TextNumber.format(hours, "it")) h fa"
+        case .pt: "há \(TextNumber.format(hours, "pt")) h"
+        case .ca: "fa \(TextNumber.format(hours, "ca")) h"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时前"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時前"
+        case .ja: "\(TextNumber.format(hours, "ja"))時間前"
+        case .de: "vor \(TextNumber.format(hours, "de")) Std."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 전"
+        case .fr: "il y a \(TextNumber.format(hours, "fr")) h"
+        }
+    }
+    @inline(never) func native_devices_daysAgo(days: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(days, "en")) days ago"
+        case .ru: Plural.russian(days, one: "\(TextNumber.format(days, "ru")) день назад", few: "\(TextNumber.format(days, "ru")) дня назад", many: "\(TextNumber.format(days, "ru")) дней назад", other: "\(TextNumber.format(days, "ru")) дня назад")
+        case .pl: Plural.polish(days, one: "\(TextNumber.format(days, "pl")) dzień temu", few: "\(TextNumber.format(days, "pl")) dni temu", many: "\(TextNumber.format(days, "pl")) dni temu", other: "\(TextNumber.format(days, "pl")) dnia temu")
+        case .es: Plural.spanish(days, one: "hace \(TextNumber.format(days, "es")) día", many: "hace \(TextNumber.format(days, "es")) días", other: "hace \(TextNumber.format(days, "es")) días")
+        case .it: "\(TextNumber.format(days, "it")) giorni fa"
+        case .pt: "há \(TextNumber.format(days, "pt")) dias"
+        case .ca: Plural.catalan(days, one: "fa \(TextNumber.format(days, "ca")) dia", many: "fa \(TextNumber.format(days, "ca")) dies", other: "fa \(TextNumber.format(days, "ca")) dies")
+        case .zhHans: "\(TextNumber.format(days, "zh-Hans")) 天前"
+        case .zhHant: "\(TextNumber.format(days, "zh-Hant")) 天前"
+        case .ja: "\(TextNumber.format(days, "ja"))日前"
+        case .de: "vor \(TextNumber.format(days, "de")) Tagen"
+        case .ko: "\(TextNumber.format(days, "ko"))일 전"
+        case .fr: Plural.french(days, one: "il y a \(TextNumber.format(days, "fr")) jour", many: "il y a \(TextNumber.format(days, "fr")) de jours", other: "il y a \(TextNumber.format(days, "fr")) jours")
+        }
+    }
     @inline(never) var native_documents_untitled: String {
         switch self {
         case .en: "Untitled"
@@ -1374,6 +1652,23 @@ private extension AppLanguage.Code {
         case .de: "Zeilenumbruch"
         case .ko: "줄 바꿈"
         case .fr: "Saut de ligne"
+        }
+    }
+    @inline(never) func native_documents_heading(level: Int) -> String {
+        switch self {
+        case .en: "Heading \(TextNumber.format(level, "en"))"
+        case .ru: "Заголовок \(TextNumber.format(level, "ru"))"
+        case .pl: "Nagłówek \(TextNumber.format(level, "pl"))"
+        case .es: "Título \(TextNumber.format(level, "es"))"
+        case .it: "Titolo \(TextNumber.format(level, "it"))"
+        case .pt: "Título \(TextNumber.format(level, "pt"))"
+        case .ca: "Encapçalament \(TextNumber.format(level, "ca"))"
+        case .zhHans: "标题 \(TextNumber.format(level, "zh-Hans"))"
+        case .zhHant: "標題 \(TextNumber.format(level, "zh-Hant"))"
+        case .ja: "見出し \(TextNumber.format(level, "ja"))"
+        case .de: "Überschrift \(TextNumber.format(level, "de"))"
+        case .ko: "제목 \(TextNumber.format(level, "ko"))"
+        case .fr: "Titre \(TextNumber.format(level, "fr"))"
         }
     }
     @inline(never) var native_documents_headings: String {
@@ -1801,6 +2096,40 @@ private extension AppLanguage.Code {
         case .fr: "Un élément que Happy ne peut pas afficher ici"
         }
     }
+    @inline(never) func native_documents_editing_1(names: String) -> String {
+        switch self {
+        case .en: "\(names) is here"
+        case .ru: "\(names) здесь"
+        case .pl: "Jest tu: \(names)"
+        case .es: "\(names) está aquí"
+        case .it: "Presenti: \(names)"
+        case .pt: "\(names) está aqui"
+        case .ca: "\(names) és aquí"
+        case .zhHans: "\(names) 在这里"
+        case .zhHant: "\(names) 在這裡"
+        case .ja: "\(names) がここにいます"
+        case .de: "\(names) ist hier"
+        case .ko: "\(names) 님이 여기 있습니다"
+        case .fr: "\(names) est ici"
+        }
+    }
+    @inline(never) func native_documents_editing(dropLast: String, names: String) -> String {
+        switch self {
+        case .en: "\(dropLast) and \(names) are here"
+        case .ru: "\(dropLast) и \(names) здесь"
+        case .pl: "Są tu: \(dropLast) i \(names)"
+        case .es: "\(dropLast) y \(names) están aquí"
+        case .it: "Presenti: \(dropLast) e \(names)"
+        case .pt: "\(dropLast) e \(names) estão aqui"
+        case .ca: "\(dropLast) i \(names) són aquí"
+        case .zhHans: "\(dropLast)和\(names)在这里"
+        case .zhHant: "\(dropLast)和 \(names) 在這裡"
+        case .ja: "\(dropLast) と \(names) がここにいます"
+        case .de: "\(dropLast) und \(names) sind hier"
+        case .ko: "\(dropLast) 님과 \(names) 님이 여기 있습니다"
+        case .fr: "\(dropLast) et \(names) sont ici"
+        }
+    }
     @inline(never) var native_documents_historyTitle: String {
         switch self {
         case .en: "History"
@@ -1886,6 +2215,23 @@ private extension AppLanguage.Code {
         case .fr: "Créé à partir de Markdown"
         }
     }
+    @inline(never) func native_documents_version(seq: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(seq, "en"))"
+        case .ru: "Версия \(TextNumber.format(seq, "ru"))"
+        case .pl: "Wersja \(TextNumber.format(seq, "pl"))"
+        case .es: "Versión \(TextNumber.format(seq, "es"))"
+        case .it: "Versione \(TextNumber.format(seq, "it"))"
+        case .pt: "Versão \(TextNumber.format(seq, "pt"))"
+        case .ca: "Versió \(TextNumber.format(seq, "ca"))"
+        case .zhHans: "版本 \(TextNumber.format(seq, "zh-Hans"))"
+        case .zhHant: "版本 \(TextNumber.format(seq, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(seq, "ja"))"
+        case .de: "Version \(TextNumber.format(seq, "de"))"
+        case .ko: "버전 \(TextNumber.format(seq, "ko"))"
+        case .fr: "Version \(TextNumber.format(seq, "fr"))"
+        }
+    }
     @inline(never) var native_documents_current: String {
         switch self {
         case .en: "Current version"
@@ -1937,6 +2283,23 @@ private extension AppLanguage.Code {
         case .fr: "Fermer le menu"
         }
     }
+    @inline(never) func native_download_size(text: String) -> String {
+        switch self {
+        case .en: "not downloaded, \(text), double-tap to download"
+        case .ru: "не загружено, \(text), дважды нажмите, чтобы загрузить"
+        case .pl: "niepobrane, \(text), stuknij dwukrotnie, aby pobrać"
+        case .es: "no descargado, \(text), toca dos veces para descargar"
+        case .it: "non scaricato, \(text), tocca due volte per scaricare"
+        case .pt: "não baixado, \(text), toque duas vezes para baixar"
+        case .ca: "no descarregat, \(text), toca dues vegades per descarregar"
+        case .zhHans: "未下载，\(text)，轻点两下即可下载"
+        case .zhHant: "尚未下載，\(text)，連點兩下即可下載"
+        case .ja: "未ダウンロード、\(text)、ダブルタップでダウンロード"
+        case .de: "nicht geladen, \(text), doppeltippen zum Laden"
+        case .ko: "다운로드되지 않음, \(text), 두 번 탭하여 다운로드"
+        case .fr: "non téléchargé, \(text), touchez deux fois pour télécharger"
+        }
+    }
     @inline(never) var native_download_notDownloaded: String {
         switch self {
         case .en: "not downloaded, double-tap to download"
@@ -1954,6 +2317,23 @@ private extension AppLanguage.Code {
         case .fr: "non téléchargé, touchez deux fois pour télécharger"
         }
     }
+    @inline(never) func native_download_downloading(percent: Int) -> String {
+        switch self {
+        case .en: "downloading, \(TextNumber.format(percent, "en"))%"
+        case .ru: "загрузка, \(TextNumber.format(percent, "ru"))%"
+        case .pl: "pobieranie, \(TextNumber.format(percent, "pl"))%"
+        case .es: "descargando, \(TextNumber.format(percent, "es")) %"
+        case .it: "download in corso, \(TextNumber.format(percent, "it"))%"
+        case .pt: "baixando, \(TextNumber.format(percent, "pt"))%"
+        case .ca: "descarregant, \(TextNumber.format(percent, "ca"))%"
+        case .zhHans: "正在下载，\(TextNumber.format(percent, "zh-Hans"))%"
+        case .zhHant: "正在下載，\(TextNumber.format(percent, "zh-Hant"))%"
+        case .ja: "ダウンロード中、\(TextNumber.format(percent, "ja"))%"
+        case .de: "wird geladen, \(TextNumber.format(percent, "de")) %"
+        case .ko: "다운로드 중, \(TextNumber.format(percent, "ko"))%"
+        case .fr: "téléchargement, \(TextNumber.format(percent, "fr")) %"
+        }
+    }
     @inline(never) var native_download_waiting: String {
         switch self {
         case .en: "downloading"
@@ -1969,6 +2349,23 @@ private extension AppLanguage.Code {
         case .de: "wird geladen"
         case .ko: "다운로드 중"
         case .fr: "téléchargement"
+        }
+    }
+    @inline(never) func native_download_paused(percent: Int) -> String {
+        switch self {
+        case .en: "paused at \(TextNumber.format(percent, "en"))%, double-tap to resume"
+        case .ru: "приостановлено на \(TextNumber.format(percent, "ru"))%, дважды нажмите, чтобы продолжить"
+        case .pl: "wstrzymano na \(TextNumber.format(percent, "pl"))%, stuknij dwukrotnie, aby wznowić"
+        case .es: "en pausa al \(TextNumber.format(percent, "es")) %, toca dos veces para reanudar"
+        case .it: "in pausa al \(TextNumber.format(percent, "it"))%, tocca due volte per riprendere"
+        case .pt: "pausado em \(TextNumber.format(percent, "pt"))%, toque duas vezes para retomar"
+        case .ca: "en pausa al \(TextNumber.format(percent, "ca"))%, toca dues vegades per reprendre"
+        case .zhHans: "已在 \(TextNumber.format(percent, "zh-Hans"))% 处暂停，轻点两下即可继续"
+        case .zhHant: "已暫停於 \(TextNumber.format(percent, "zh-Hant"))%，連點兩下即可繼續"
+        case .ja: "\(TextNumber.format(percent, "ja"))% で一時停止中、ダブルタップで再開"
+        case .de: "pausiert bei \(TextNumber.format(percent, "de")) %, doppeltippen zum Fortsetzen"
+        case .ko: "\(TextNumber.format(percent, "ko"))%에서 일시 정지됨, 두 번 탭하여 재개"
+        case .fr: "en pause à \(TextNumber.format(percent, "fr")) %, touchez deux fois pour reprendre"
         }
     }
     @inline(never) var native_download_failed: String {
@@ -2139,6 +2536,23 @@ private extension AppLanguage.Code {
         case .de: "Fotos, Videos und Dateien bleiben dauerhaft auf diesem iPhone, damit sie ohne Netzwerk geöffnet werden können. Wenn du sie löschst, wird Speicher frei; Gelöschtes wird beim Öffnen erneut geladen."
         case .ko: "사진, 비디오, 파일은 이 iPhone에 계속 보관되므로 네트워크 없이도 열 수 있습니다. 지우면 공간이 확보되며, 지운 항목은 열 때 다시 다운로드됩니다."
         case .fr: "Les photos, vidéos et fichiers sont conservés durablement sur cet iPhone, pour s’ouvrir sans réseau. Les effacer libère de l’espace ; tout ce qui est effacé est retéléchargé à l’ouverture."
+        }
+    }
+    @inline(never) func native_dataStorage_clearConfirm(size: String) -> String {
+        switch self {
+        case .en: "Clear \(size) of media from this iPhone? It is downloaded again when opened."
+        case .ru: "Очистить медиа на \(size) на этом iPhone? Они загрузятся снова при открытии."
+        case .pl: "Wyczyścić multimedia (\(size)) z tego iPhone’a? Zostaną pobrane ponownie po otwarciu."
+        case .es: "¿Borrar \(size) de multimedia de este iPhone? Se vuelve a descargar al abrirla."
+        case .it: "Eliminare \(size) di contenuti multimediali da questo iPhone? Verranno scaricati di nuovo quando li apri."
+        case .pt: "Limpar \(size) de mídia deste iPhone? Ela é baixada de novo quando aberta."
+        case .ca: "Vols esborrar \(size) de contingut multimèdia d’aquest iPhone? Es tornarà a descarregar en obrir-lo."
+        case .zhHans: "要从这部 iPhone 清除 \(size) 的媒体吗？它们会在打开时重新下载。"
+        case .zhHant: "要從這支 iPhone 清除 \(size) 的媒體嗎？開啟時會重新下載。"
+        case .ja: "この iPhone からメディア \(size) を消去しますか？開くときに再ダウンロードされます。"
+        case .de: "\(size) Medien von diesem iPhone löschen? Sie werden beim Öffnen erneut geladen."
+        case .ko: "이 iPhone에서 미디어 \(size)을(를) 지우시겠습니까? 열 때 다시 다운로드됩니다."
+        case .fr: "Effacer \(size) de médias de cet iPhone ? Ils seront retéléchargés à l’ouverture."
         }
     }
     @inline(never) var native_dataStorage_clear: String {
