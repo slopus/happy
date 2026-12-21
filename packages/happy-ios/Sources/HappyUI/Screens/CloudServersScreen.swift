@@ -2566,7 +2566,7 @@ public enum CloudScreensPreview {
         case "servers": begin(list)
         // Each kind of row: a team's, the account's private one, one whose onboarding is open (listed in that order, shown first to last the other way).
         case "serversKinds":
-            begin(list.prefix(1) + [
+            begin([server,
                 CloudServer(id: "preview-me", name: "me-k3m7q2xz", url: "", role: .owner, isPrivate: true),
                 CloudServer(id: "preview-chat", name: "new-k3m7q2xz4w5n6p8r", url: "", role: .owner, onboardingChatOpen: true),
             ])
