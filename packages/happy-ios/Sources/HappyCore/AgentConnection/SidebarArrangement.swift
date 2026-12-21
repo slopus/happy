@@ -437,10 +437,10 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                 return space
             }
         case .itemMove(let spaceId, let item, let widgetId, let after):
-            return changing(spaceId) { space in
-                guard !Self.isSplit(item) || space.splits.contains(where: { $0.item == item }) else { return nil }
+            return changing(spaceId) { held in
+                guard !Self.isSplit(item) || held.splits.contains(where: { $0.item == item }) else { return nil }
                 // Half of a split comes out of it.
-                let space = Self.releasing(item, from: space)
+                var space = Self.releasing(item, from: held)
                 let target = widgetId.flatMap { id in space.widgets.firstIndex { $0.id == id } }
                 if widgetId != nil, target == nil { return nil }
                 let list = target.map { space.widgets[$0].items } ?? space.recents
@@ -456,7 +456,7 @@ public struct SidebarArrangement: Equatable, Sendable, Codable {
                     guard let moved = Self.placing(list, item, after: key, same: ==, key: { $0 }) else { return nil }
                     placed = moved
                 }
-                var space = Self.taking(item, outOf: space)
+                space = Self.taking(item, outOf: space)
                 space.hidden.removeAll { $0 == item }
                 if let target { space.widgets[target].items = placed } else { space.recents = placed }
                 return space
