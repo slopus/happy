@@ -210,6 +210,11 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    /// Every card's animated emoji, read ahead at launch (`AnimatedSceneView.preloadNewWork`).
+    nonisolated static var scenes: [StateScene] {
+        NewTab.Start.allCases.map(scene) + Place.allCases.map(scene)
+    }
+
     private static func name(_ start: NewTab.Start) -> String {
         switch start {
         case .thread: Strings.NewTab.thread
@@ -219,7 +224,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
     }
 
     /// The app's own animated emoji, as Android and desktop show them.
-    private static func scene(_ start: NewTab.Start) -> StateScene {
+    private nonisolated static func scene(_ start: NewTab.Start) -> StateScene {
         switch start {
         case .thread: .robot
         case .channel: .mirrorBall
@@ -227,7 +232,7 @@ final class NewTabView: UIView, UITextFieldDelegate, UITableViewDataSource, UITa
         }
     }
 
-    private static func scene(_ place: Place) -> StateScene {
+    private nonisolated static func scene(_ place: Place) -> StateScene {
         switch place {
         case .spaces: .magicWand
         case .plugins: .sparkles
@@ -530,7 +535,8 @@ private final class FrameTarget: NSObject {
 }
 
 /// A New Tab card: its animated emoji over its name and what it does,
-/// lit while picked. The emoji (`StateSceneView`) plays once as the page
+/// lit while picked. The emoji (`AnimatedSceneView`, pre-rendered from its
+/// Lottie) plays once as the page
 /// appears and again on a tap, holding its still frame otherwise and,
 /// with Reduce Motion, only that; it draws in its own fixed square, so
 /// nothing about the card moves while it plays. Full colour, untinted.
@@ -541,14 +547,14 @@ final class NewTabArea: UIScrollView {
 }
 
 final class NewTabCard: UIControl {
-    private let icon: StateSceneView
+    private let icon: AnimatedSceneView
     /// Holds the emoji out of touches and VoiceOver: both are the card's.
     private let iconBox = UIView()
     private let name = UILabel()
     private let detail = UILabel()
 
     init(name text: String, detail words: String, scene: StateScene) {
-        icon = StateSceneView(scene: scene, size: NewTabLayout.Metrics.cardIcon, play: .onAppear, replayLabel: text, immediate: true)
+        icon = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.cardIcon, play: .onAppear, replayLabel: text, immediate: true)
         super.init(frame: .zero)
         HomeCardView.styleSurface(self)
         layer.cornerRadius = NewTabLayout.Metrics.radius
