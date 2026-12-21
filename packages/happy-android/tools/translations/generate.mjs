@@ -112,8 +112,9 @@ const rules = {
 
 const paramTypes = new Map(Object.entries(parameters));
 
-const probes = Array.from({ length: 1001 }, (_, i) => i);
-const vectorCounts = [0, 1, 2, 3, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1000, 1001, 1002];
+// Romance languages reach `many` only at nonzero multiples of a million.
+const probes = [...Array.from({ length: 1001 }, (_, i) => i), 1_000_000];
+const vectorCounts = [0, 1, 2, 3, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1000, 1001, 1002, 1_000_000];
 const sentinel = (name, variant) => `\u{E000}${variant}${name}\u{E001}`;
 
 function kindOf(type) { return type; }
@@ -189,9 +190,7 @@ function pluralCases(key, p, perValue, rule) {
         for (const [text, count] of counts) if (best === null || count >= best[1]) best = [text, count];
         cases[category] = best?.[0];
     }
-    // A category no probe reaches (`many` for millions, `other` for
-    // fractions in Russian and Polish) takes the words of the largest
-    // numbers.
+    // Integer probes cannot reach `other` for fractions in Russian and Polish.
     const fallback = perValue[perValue.length - 1];
     for (const category of rule.categories) cases[category] ??= category === 'other' && cases.many ? cases.many : fallback;
     // A number is exact when its category's words, with it filled in, are
@@ -202,7 +201,7 @@ function pluralCases(key, p, perValue, rule) {
         if (fill(cases[rule.select(v)], v) !== said) exact[v] = said;
     });
     if (Object.keys(exact).some((v) => Number(v) >= 100)) throw new Error(`${key}: the plural rule doesn't hold past 100`);
-    return { categories: cases, exact, said: (v) => fill(perValue[v], v) };
+    return { categories: cases, exact, said: (v) => fill(perValue[probes.indexOf(v)], v) };
 }
 
 /// Android's escaping of a template; `format` when it is a format string.
