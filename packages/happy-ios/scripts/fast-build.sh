@@ -167,6 +167,10 @@ build() {
     local -x HAPPY_IOS_CALLS_CORE_PRESENT=no
     if [[ -e $repo/packages/happy-calls-core/dist/HappyCallsCoreFFI.xcframework ]]; then
         HAPPY_IOS_CALLS_CORE_PRESENT=yes
+    else
+        # Xcode caches its target graph in DerivedData independently of the
+        # SwiftPM manifest. Never reuse a no-media graph for a calls build.
+        dd=$dd-without-calls
     fi
     (cd "$ios" && xcodegen generate --quiet)
     mkdir -p "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"

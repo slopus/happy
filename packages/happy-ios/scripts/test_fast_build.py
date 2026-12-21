@@ -64,6 +64,7 @@ class FastBuildTests(BuildFixture):
         self.assertFalse(Path(path).exists())
         self.assertIn('-onlyUsePackageVersionsFromResolvedFile', args)
         self.assertIn('-disableAutomaticPackageResolution', args)
+        self.derived = Path(args[args.index('-derivedDataPath') + 1])
         return Path(path).resolve(), calls
 
     def test_stable_empty_scratch_and_manifest_input(self):
@@ -74,6 +75,18 @@ class FastBuildTests(BuildFixture):
         self.assertEqual(self.build('debug'), (path, 'yes'))
         shutil.rmtree(self.core / 'dist')
         self.assertEqual(self.build('debug'), (path, 'no'))
+
+    def test_xcode_keeps_separate_graphs_for_optional_calls(self):
+        self.build('debug')
+        no_calls = self.derived
+        self.build('archive')
+        with_calls = self.derived
+        self.assertNotEqual(no_calls, with_calls)
+        self.build('debug')
+        self.assertEqual(self.derived, with_calls)
+        shutil.rmtree(self.core / 'dist')
+        self.build('debug')
+        self.assertEqual(self.derived, no_calls)
 
     def test_busy_scratch_survives_another_build_failing(self):
         path, _ = self.build('debug')
