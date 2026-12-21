@@ -80,6 +80,30 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON: {revision, document, placements?:[{id,x,y}]}.',
   },
+  send_image: {
+    description:
+      'Send a local PNG/JPEG image inline into the current chat.',
+    payloadDescription:
+      'JSON: {path, prompt?, batchId?}.',
+  },
+  send_file: {
+    description:
+      'Send a local audio/video file into the current chat.',
+    payloadDescription:
+      'JSON: {path, mimeType?}.',
+  },
+  motion_project_context: {
+    description:
+      'Read the selected MotionHarness film document, build, and annotations.',
+    payloadDescription:
+      'JSON: {projectPath, bindingId?}.',
+  },
+  watch_pr: {
+    description:
+      'Bind, unbind, or check GitHub PR CI watch for this session.',
+    payloadDescription:
+      'JSON: {action:"bind"|"unbind"|"status", prUrl?, autoFixCi?, maxFixRounds?}.',
+  },
 };
 
 const MAX_AGY_DESCRIPTION_CHARS = 148;

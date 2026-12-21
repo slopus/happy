@@ -15,6 +15,8 @@ import {
   DelegationRequestSchema,
   DelegationResponseSchema,
   ListLinkedSessionsResponseSchema,
+  PrWatchActionResponseSchema,
+  PrWatchMcpRequestSchema,
   SessionMailActivityRequestSchema,
   SessionMailKeepOpenRequestSchema,
   SessionMailKeepOpenResponseSchema,
@@ -29,6 +31,8 @@ import {
   type DelegationBatchResponse,
   type DelegationResponse,
   type ListLinkedSessionsResponse,
+  type PrWatchActionResponse,
+  type PrWatchMcpRequest,
   type SessionMailActivityRequest,
   type SessionMailKeepOpenResponse,
   type SessionMailReportDoneRequest,
@@ -573,4 +577,26 @@ export async function notifyDaemonSessionTurnCompleted(raw: SessionTurnCompleted
   } catch {
     // Best-effort local completion signal; never block turn completion.
   }
+}
+
+export async function callDaemonPrWatch(raw: PrWatchMcpRequest, proof?: string): Promise<PrWatchActionResponse> {
+  const request = PrWatchMcpRequestSchema.parse(raw);
+  if (!proof) {
+    return {
+      success: false,
+      error: 'PR Watch session authentication proof is unavailable. Legacy sessions require a daemon-spawned or reconnected session (or dataKey encryption).',
+    };
+  }
+  const response = await daemonPost(
+    '/pr-watch',
+    request,
+    35_000,
+    `PawsPrWatch ${proof}`,
+  );
+  const parsed = PrWatchActionResponseSchema.safeParse(response);
+  if (parsed.success) return parsed.data;
+  return {
+    success: false,
+    error: typeof response?.error === 'string' ? response.error.slice(0, 400) : 'PR Watch daemon is unavailable',
+  };
 }

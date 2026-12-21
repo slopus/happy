@@ -89,6 +89,11 @@ import {
   verifySessionAutoResumeControlProof,
   type SessionAutoResumeCoordinator,
 } from './sessionAutoResume';
+import {
+  createPrWatchControlHandler,
+  createPrWatchCoordinator,
+  type PrWatchCoordinator,
+} from './prWatch';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
 import { buildResumeLaunch } from '@/resume/handleResumeCommand';
 import { retiredAgentMessage } from '@/utils/retiredAgent';
@@ -1511,6 +1516,7 @@ export async function startDaemon(): Promise<void> {
 
       if (!sessionId.startsWith('PID-')) {
         sessionAutoResumeRuntime?.markExplicitStop({ sessionId });
+        prWatchRuntime?.onSessionUserStop(sessionId);
       }
 
       // Try to find by sessionId first
@@ -1522,6 +1528,9 @@ export async function startDaemon(): Promise<void> {
             sessionId: session.happySessionId ?? sessionId,
             pid,
           });
+          if (session.happySessionId) {
+            prWatchRuntime?.onSessionUserStop(session.happySessionId);
+          }
 
           if (session.startedBy === 'daemon' && session.childProcess) {
             try {
@@ -1559,6 +1568,7 @@ export async function startDaemon(): Promise<void> {
     });
     let sessionMailboxRuntime: SessionMailboxService | undefined;
     let sessionAutoResumeRuntime: SessionAutoResumeCoordinator | undefined;
+    let prWatchRuntime: PrWatchCoordinator | undefined;
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
     let stewardService: StewardService | undefined;
@@ -1595,6 +1605,8 @@ export async function startDaemon(): Promise<void> {
         sessionMailboxRuntime?.sessionExited(session.happySessionId);
         void sessionAutoResumeRuntime?.onWorkerExited({ sessionId: session.happySessionId, pid })
           .catch(error => logger.debug('[AUTO RESUME] Failed handling worker exit:', error));
+        void prWatchRuntime?.onWorkerExited(session.happySessionId)
+          .catch(error => logger.debug('[PR WATCH] Failed handling worker exit:', error));
         void delegationRuntime?.workerExited(session.happySessionId)
           .then(() => delegationBatchRuntime?.onWorkerExited(session.happySessionId!))
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
@@ -1617,8 +1629,37 @@ export async function startDaemon(): Promise<void> {
         authorize: authorization => verifySessionAutoResumeControlProof(credentials.token, authorization),
         recordFailureHint: payload => { sessionAutoResumeRuntime?.recordFailureHint(payload); },
         onTurnFailed: payload => sessionAutoResumeRuntime?.onTurnFailed(payload),
-        onTurnCompleted: payload => sessionAutoResumeRuntime?.onTurnCompleted(payload),
+        onTurnCompleted: async payload => {
+          await sessionAutoResumeRuntime?.onTurnCompleted(payload);
+          await prWatchRuntime?.onSessionTurnCompleted(payload.sessionId, payload.workerPid);
+        },
       },
+      prWatch: createPrWatchControlHandler({
+        token: credentials.token,
+        resolveSessionAuth: id => {
+          const live = Array.from(pidToTrackedSession.values()).find(row => row.happySessionId === id);
+          if (!live?.encryption || live.pid <= 0) return null;
+          const meta = live.happySessionMetadataFromLocalWebhook;
+          const ineligible = Boolean(
+            meta?.delegatedTask
+            || meta?.linkedChildSession
+            || meta?.stewardBot
+            || meta?.application
+            || meta?.sandbox?.enabled
+            || live.scheduledRuntime?.sandboxEnabled
+            || sessionMailboxRuntime?.isLinkedChild(id),
+          );
+          return {
+            encryptionKey: live.encryption.encryptionKey,
+            encryptionVariant: live.encryption.encryptionVariant,
+            ...(live.controlSecret ? { controlSecret: live.controlSecret } : {}),
+            ineligible,
+          };
+        },
+        handle: async request => prWatchRuntime
+          ? prWatchRuntime.handleMcp(request)
+          : { success: false, error: 'PR Watch runtime is still starting' },
+      }),
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context, { authority: 'agent-mcp' });
@@ -1766,6 +1807,115 @@ export async function startDaemon(): Promise<void> {
       listDelegationLinks: () => delegationRuntime?.listTaskLinks() ?? [],
       resolveBlindBatchMembership: childSessionId => delegationRuntime?.findBlindBatchMembership(childSessionId),
     });
+    const AUTOMATED_DAEMON_SENT_FROM = new Set(['paws-pr-watch', 'paws-session-auto-resume']);
+    const hasNewHumanMessageAfterSeq = async (id: string, tracked: TrackedSession, afterSeq: number): Promise<boolean> => {
+      if (!tracked.encryption) return true;
+      let cursor = afterSeq;
+      for (let page = 0; page < 40; page += 1) {
+        const response = await axios.get<{
+          messages?: Array<{ seq?: number; content?: { t?: string; c?: string } }>;
+          hasMore?: boolean;
+        }>(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(id)}/messages`, {
+          params: { after_seq: cursor, limit: 50 },
+          headers: { Authorization: `Bearer ${credentials.token}` },
+          timeout: 10_000,
+        });
+        const rows = Array.isArray(response.data?.messages) ? response.data.messages : [];
+        for (const row of rows) {
+          if (typeof row.seq === 'number' && row.seq > cursor) cursor = row.seq;
+          if (row.content?.t !== 'encrypted' || typeof row.content.c !== 'string') return true;
+          const decrypted = decrypt(
+            tracked.encryption.encryptionKey,
+            tracked.encryption.encryptionVariant,
+            decodeBase64(row.content.c),
+          ) as { role?: unknown; meta?: { sentFrom?: unknown } } | null;
+          if (!decrypted) return true;
+          if (decrypted.role === 'user') {
+            const sentFrom = typeof decrypted.meta?.sentFrom === 'string' ? decrypted.meta.sentFrom : '';
+            if (!AUTOMATED_DAEMON_SENT_FROM.has(sentFrom)) {
+              return true;
+            }
+          }
+        }
+        if (!response.data?.hasMore || rows.length === 0) return false;
+      }
+      return true;
+    };
+
+    const resumeManagedSession = async (
+      sessionId: string,
+      opts?: { expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number },
+    ) => {
+      const trackedMeta = findTrackedSessionById(sessionId)?.happySessionMetadataFromLocalWebhook;
+      const isCodex = trackedMeta?.flavor === 'codex' || Boolean(trackedMeta?.codexThreadId);
+      const isMagpie = isCodex && !trackedMeta?.codexAccountProfileId && trackedMeta?.codexMagpieConnection === true;
+      let codexSessionGrant: string | undefined;
+      if (isCodex && !isMagpie) {
+        codexSessionGrant = await api.createCodexSessionGrant({ machineId, sourceSessionId: sessionId })
+          .then(result => result.grant)
+          .catch(() => undefined);
+      }
+      return resumeSessionInternal(sessionId, {
+        ...opts,
+        ...(codexSessionGrant ? { codexSessionGrant } : {}),
+      });
+    };
+
+    const deliverManagedSessionPrompt = async (input: {
+      sessionId: string;
+      localId: string;
+      text: string;
+      displayText: string;
+      sentFrom: string;
+    }) => {
+      const liveEntry = Array.from(pidToTrackedSession.entries()).find(([, row]) => row.happySessionId === input.sessionId);
+      if (!liveEntry) {
+        throw new Error('Target session worker is not live');
+      }
+      const [pid, tracked] = liveEntry;
+      if (!tracked.encryption) {
+        throw new Error('Target session encryption is unavailable');
+      }
+      const encryption = {
+        ...tracked.encryption,
+        encryptionKey: new Uint8Array(tracked.encryption.encryptionKey),
+      };
+      const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, {
+        role: 'user',
+        content: { type: 'text', text: input.text },
+        meta: {
+          sentFrom: input.sentFrom,
+          displayText: input.displayText,
+        },
+      }));
+      await deliverGuardedMail(
+        {
+          machineId,
+          serverUrl: configuration.serverUrl,
+          token: credentials.token,
+          findSession: findTrackedSessionById,
+          fetchSnapshot: (id, row) => row.encryption
+            ? fetchServerSessionSnapshot(id, row.encryption.encryptionKey, row.encryption.encryptionVariant, true)
+            : Promise.resolve(null),
+        },
+        input.sessionId,
+        pid,
+        tracked,
+        { localId: input.localId, content },
+        () => {
+          const current = pidToTrackedSession.get(pid);
+          if (
+            !current?.encryption
+            || current.happySessionId !== input.sessionId
+            || current.encryption.encryptionVariant !== encryption.encryptionVariant
+            || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
+          ) {
+            throw new Error('Target session worker changed during delivery');
+          }
+        },
+      );
+    };
+
     sessionAutoResumeRuntime = createSessionAutoResumeCoordinator({
       stateFilePath: join(configuration.happyHomeDir, 'session-auto-resume', daemonAccountScope, 'state.json'),
       machineId,
@@ -1775,97 +1925,15 @@ export async function startDaemon(): Promise<void> {
       fetchSnapshot: (id, tracked) => tracked.encryption
         ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
         : Promise.resolve(null),
-      hasNewHumanMessageAfterSeq: async (id, tracked, afterSeq) => {
-        if (!tracked.encryption) return true;
-        let cursor = afterSeq;
-        for (let page = 0; page < 5; page += 1) {
-          const response = await axios.get<{
-            messages?: Array<{ seq?: number; content?: { t?: string; c?: string } }>;
-            hasMore?: boolean;
-          }>(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(id)}/messages`, {
-            params: { after_seq: cursor, limit: 50 },
-            headers: { Authorization: `Bearer ${credentials.token}` },
-            timeout: 10_000,
-          });
-          const rows = Array.isArray(response.data?.messages) ? response.data.messages : [];
-          for (const row of rows) {
-            if (typeof row.seq === 'number' && row.seq > cursor) cursor = row.seq;
-            if (row.content?.t !== 'encrypted' || typeof row.content.c !== 'string') return true;
-            const decrypted = decrypt(
-              tracked.encryption.encryptionKey,
-              tracked.encryption.encryptionVariant,
-              decodeBase64(row.content.c),
-            ) as { role?: unknown } | null;
-            if (!decrypted) return true;
-            if (decrypted.role === 'user') return true;
-          }
-          if (!response.data?.hasMore || rows.length === 0) return false;
-        }
-        return true;
-      },
-      resumeSession: async (sessionId, opts) => {
-        const trackedMeta = findTrackedSessionById(sessionId)?.happySessionMetadataFromLocalWebhook;
-        const isCodex = trackedMeta?.flavor === 'codex' || Boolean(trackedMeta?.codexThreadId);
-        const isMagpie = isCodex && !trackedMeta?.codexAccountProfileId && trackedMeta?.codexMagpieConnection === true;
-        let codexSessionGrant: string | undefined;
-        if (isCodex && !isMagpie) {
-          codexSessionGrant = await api.createCodexSessionGrant({ machineId, sourceSessionId: sessionId })
-            .then(result => result.grant)
-            .catch(() => undefined);
-        }
-        return resumeSessionInternal(sessionId, {
-          ...opts,
-          ...(codexSessionGrant ? { codexSessionGrant } : {}),
-        });
-      },
-      deliverContinueMessage: async ({ sessionId, localId, text, displayText }) => {
-        const liveEntry = Array.from(pidToTrackedSession.entries()).find(([, row]) => row.happySessionId === sessionId);
-        if (!liveEntry) {
-          throw new Error('Auto-resume target worker is not live');
-        }
-        const [pid, tracked] = liveEntry;
-        if (!tracked.encryption) {
-          throw new Error('Auto-resume target session encryption is unavailable');
-        }
-        const encryption = {
-          ...tracked.encryption,
-          encryptionKey: new Uint8Array(tracked.encryption.encryptionKey),
-        };
-        const content = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, {
-          role: 'user',
-          content: { type: 'text', text },
-          meta: {
-            sentFrom: 'paws-session-auto-resume',
-            displayText,
-          },
-        }));
-        await deliverGuardedMail(
-          {
-            machineId,
-            serverUrl: configuration.serverUrl,
-            token: credentials.token,
-            findSession: findTrackedSessionById,
-            fetchSnapshot: (id, row) => row.encryption
-              ? fetchServerSessionSnapshot(id, row.encryption.encryptionKey, row.encryption.encryptionVariant, true)
-              : Promise.resolve(null),
-          },
-          sessionId,
-          pid,
-          tracked,
-          { localId, content },
-          () => {
-            const current = pidToTrackedSession.get(pid);
-            if (
-              !current?.encryption
-              || current.happySessionId !== sessionId
-              || current.encryption.encryptionVariant !== encryption.encryptionVariant
-              || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
-            ) {
-              throw new Error('Auto-resume target worker changed during delivery');
-            }
-          },
-        );
-      },
+      hasNewHumanMessageAfterSeq,
+      resumeSession: (sessionId, opts) => resumeManagedSession(sessionId, opts),
+      deliverContinueMessage: ({ sessionId, localId, text, displayText }) => deliverManagedSessionPrompt({
+        sessionId,
+        localId,
+        text,
+        displayText,
+        sentFrom: 'paws-session-auto-resume',
+      }),
       onStatusMapChange: async statuses => {
         await apiMachine.updateDaemonState((current: DaemonState | null) => ({
           ...current,
@@ -1898,6 +1966,64 @@ export async function startDaemon(): Promise<void> {
       },
     });
     await sessionAutoResumeRuntime.load();
+
+    prWatchRuntime = createPrWatchCoordinator({
+      stateFilePath: join(configuration.happyHomeDir, 'pr-watch', daemonAccountScope, 'state.json'),
+      machineId,
+      findSession: findTrackedSessionById,
+      isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
+      isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
+      fetchSnapshot: (id, tracked) => tracked.encryption
+        ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
+        : Promise.resolve(null),
+      hasNewHumanMessageAfterSeq,
+      resumeSession: sessionId => resumeManagedSession(sessionId),
+      deliverSessionMessage: ({ sessionId, localId, text, displayText }) => deliverManagedSessionPrompt({
+        sessionId,
+        localId,
+        text,
+        displayText,
+        sentFrom: 'paws-pr-watch',
+      }),
+      onStatusMapChange: async watches => {
+        await apiMachine.updateDaemonState((current: DaemonState | null) => ({
+          ...current,
+          status: current?.status ?? 'running',
+          prWatches: Object.keys(watches).length > 0 ? watches : undefined,
+        }), { timeoutMs: 8_000 }).catch(error => {
+          logger.debug('[PR WATCH] Failed syncing daemonState.prWatches:', error);
+        });
+      },
+      onAlertPush: ({ sessionId, snapshot, kind }) => {
+        const prTag = `PR #${snapshot.prNumber}`;
+        let title: string;
+        let body: string;
+        if (kind === 'ready_to_merge') {
+          title = `${prTag} CI 全绿，可合并`;
+          body = `${snapshot.checks.passed}/${snapshot.checks.total} 项检查全部通过${snapshot.title ? ` · ${snapshot.title.slice(0, 80)}` : ''}。点开右侧面板确认 Squash 合并。`;
+        } else if (kind === 'conflict') {
+          title = `${prTag} 存在合并冲突`;
+          body = snapshot.lastErrorSummary?.slice(0, 140) || `与 ${snapshot.baseRef} 存在冲突，点开查看详情。`;
+        } else if (kind === 'ci_failed_watch_only') {
+          title = `${prTag} CI 检查失败`;
+          body = snapshot.lastErrorSummary?.slice(0, 140) || `${snapshot.checks.failed} 项检查失败（当前仅提醒模式）。`;
+        } else {
+          title = `${prTag} 自动修复已停机`;
+          body = snapshot.lastErrorSummary?.slice(0, 140) || `已达自动修复上限（${snapshot.fixRound}/${snapshot.maxFixRounds}），需人工处理。`;
+        }
+        try {
+          api.push().sendToAllDevices(title, body, {
+            sessionId,
+            type: 'pr-watch-alert',
+            prUrl: snapshot.prUrl,
+            url: `/session/${encodeURIComponent(sessionId)}`,
+          });
+        } catch (error) {
+          logger.debug('[PR WATCH] Failed sending alert push notification:', error);
+        }
+      },
+    });
+    await prWatchRuntime.load();
     delegationRuntime = await createDaemonDelegationRuntime({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
       happyHomeDir: configuration.happyHomeDir,
@@ -3173,9 +3299,16 @@ export async function startDaemon(): Promise<void> {
           }
         },
       } : undefined,
+      prWatch: prWatchRuntime ? {
+        bind: input => prWatchRuntime!.bindPr(input),
+        unbind: input => prWatchRuntime!.unbindPr(input),
+        refresh: input => prWatchRuntime!.refreshPr(input),
+        merge: input => prWatchRuntime!.mergePr(input),
+      } : undefined,
       delegationConnected: () => {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();
+        prWatchRuntime?.republishStatusMap();
       },
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
       conversationInputConnected: () => conversationSubmissions?.recover(),
@@ -3280,6 +3413,9 @@ export async function startDaemon(): Promise<void> {
     });
     apiMachine.setScheduledTaskRunner(scheduledRunner);
     apiMachine.connect();
+    void prWatchRuntime?.start().catch(error => {
+      logger.debug('[PR WATCH] Failed starting persisted watches:', error);
+    });
     void tailscaleDirect.initialize().catch((error) => {
       logger.debug('[DAEMON RUN] Tailscale direct initialization failed', error);
     });
@@ -3364,6 +3500,7 @@ export async function startDaemon(): Promise<void> {
         delegationBatchRuntime?.dispose();
         await stewardService?.dispose();
         delegationRuntime?.dispose();
+        prWatchRuntime?.dispose();
         sessionAutoResumeRuntime?.dispose();
         sessionMailboxRuntime?.dispose();
         childIdleSleep.dispose();
@@ -3479,6 +3616,7 @@ export async function startDaemon(): Promise<void> {
       delegationBatchRuntime?.dispose();
       await stewardService?.dispose();
       delegationRuntime?.dispose();
+      prWatchRuntime?.dispose();
       sessionAutoResumeRuntime?.dispose();
       sessionMailboxRuntime?.dispose();
       childIdleSleep.dispose();

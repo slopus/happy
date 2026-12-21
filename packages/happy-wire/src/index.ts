@@ -51,3 +51,4 @@ export * from './sideChat';
 export * from './steward';
 export * from './systemHealth';
 export * from './sessionAutoResume';
+export * from './prWatch';

@@ -118,6 +118,8 @@ import { storage, useIsDataReady, useLocalSetting, useLocalSettingMutable, useMa
 import { useSession } from '@/sync/storage';
 import { Session } from '@/sync/storageTypes';
 import { formatAutoResumeWaitSeconds, readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
+import { readSessionPrWatch } from '@/sync/prWatchStatus';
+import { SessionPrWatchHeaderPill } from '@/components/rightPanel/SessionPrWatchHeaderPill';
 import type { SessionAutoResumeStatus } from '@slopus/happy-wire';
 import {
     createSidebarOrganizationId,
@@ -2609,11 +2611,41 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             parentTitle={sideChatParentInfo.parentTitle}
         />
     ) : null;
+    const sessionPrWatch = React.useMemo(
+        () => readSessionPrWatch(sessionMachine, sessionId),
+        [sessionMachine, sessionId],
+    );
+    const openPrWatchPanel = React.useCallback(() => {
+        setInfoPanelOpen(false);
+        if (orcaSplitStageActive) {
+            useSideChatWorkspaceStore.getState().openCapabilitiesTab(
+                sideChatRootId,
+                t('sideChat.capabilitiesItem'),
+                mainSplitPaneId,
+            );
+            return;
+        }
+        if (desktopRightPanelAvailable) {
+            subagentInspector?.close();
+            setDesktopPanelMode('capabilities');
+            setDesktopRightPanelCollapsed(false);
+            return;
+        }
+        setRightDrawerOpen(true);
+    }, [desktopRightPanelAvailable, mainSplitPaneId, orcaSplitStageActive, setDesktopRightPanelCollapsed, sideChatRootId, subagentInspector]);
+    const prWatchHeaderPill = showChip && sessionPrWatch ? (
+        <SessionPrWatchHeaderPill
+            compact={!isTablet || compactSessionHeader}
+            onPress={openPrWatchPanel}
+            watch={sessionPrWatch}
+        />
+    ) : null;
     const defaultHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {goalParentAction}
             {sideChatParentAction}
+            {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
             {moreButton}
@@ -2625,6 +2657,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {goalParentAction}
             {sideChatParentAction}
+            {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
             {moreButton}

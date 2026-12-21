@@ -738,6 +738,63 @@ export async function machineWriteSessionAutoResumeConfig(
     }
 }
 
+async function callMachinePrWatchRpc<TRequest>(
+    machineId: string,
+    method: 'prWatchBind' | 'prWatchUnbind' | 'prWatchRefresh' | 'prWatchMerge',
+    request: TRequest,
+    timeoutMs: number,
+    fallbackError: string,
+): Promise<import('@slopus/happy-wire').PrWatchActionResponse> {
+    const { PrWatchActionResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, TRequest>(
+            machineId,
+            method,
+            request,
+            { timeoutMs },
+        );
+        const parsed = PrWatchActionResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : fallbackError;
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : fallbackError,
+        };
+    }
+}
+
+export function machinePrWatchBind(
+    machineId: string,
+    request: import('@slopus/happy-wire').PrWatchBindRequest,
+): Promise<import('@slopus/happy-wire').PrWatchActionResponse> {
+    return callMachinePrWatchRpc(machineId, 'prWatchBind', request, 35_000, 'Failed to bind PR watch');
+}
+
+export function machinePrWatchUnbind(
+    machineId: string,
+    request: import('@slopus/happy-wire').PrWatchUnbindRequest,
+): Promise<import('@slopus/happy-wire').PrWatchActionResponse> {
+    return callMachinePrWatchRpc(machineId, 'prWatchUnbind', request, 15_000, 'Failed to unbind PR watch');
+}
+
+export function machinePrWatchRefresh(
+    machineId: string,
+    request: import('@slopus/happy-wire').PrWatchRefreshRequest,
+): Promise<import('@slopus/happy-wire').PrWatchActionResponse> {
+    return callMachinePrWatchRpc(machineId, 'prWatchRefresh', request, 35_000, 'Failed to refresh PR watch');
+}
+
+export function machinePrWatchMerge(
+    machineId: string,
+    request: import('@slopus/happy-wire').PrWatchMergeRequest,
+): Promise<import('@slopus/happy-wire').PrWatchActionResponse> {
+    return callMachinePrWatchRpc(machineId, 'prWatchMerge', request, 45_000, 'Failed to merge PR');
+}
+
 export async function machineLaunchStewardBot(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotLaunchRequest,

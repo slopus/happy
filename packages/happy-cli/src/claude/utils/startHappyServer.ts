@@ -42,6 +42,7 @@ import {
 
 import {
     callDaemonMotionProjectContext,
+    callDaemonPrWatch,
     callDaemonProjectCanvas,
     callDaemonScheduledTasksMcp,
     callDelegationBatchDaemon,
@@ -51,6 +52,7 @@ import {
     reportDaemonTaskDone,
     sendDaemonSessionMessage,
 } from '@/daemon/controlClient';
+import { PR_WATCH_MCP_TOOL_NAMES, prWatchToolError, registerPrWatchMcpTools, type WatchPrMcpInput } from '@/daemon/prWatchMcpTools';
 import { PROJECT_CANVAS_MCP_TOOLS, registerProjectCanvasTools, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerMotionProjectContextTool, motionContextToolError, type MotionProjectContextInput } from '@/modules/motionWorkbench/contextTools';
 import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools, scheduledTaskToolError, type ScheduledTaskMcpToolName } from '@/daemon/scheduledTasks/mcpTools';
@@ -89,6 +91,7 @@ type DelegationBatchAction = DelegationBatchRequest extends infer R ? (R extends
 type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     scheduledTasks: (name: ScheduledTaskMcpToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
+    watchPr: (input: WatchPrMcpInput) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
     delegationBatch: (action: DelegationBatchAction) => Promise<DelegationBatchResponse>;
@@ -264,6 +267,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
     registerMotionProjectContextTool(mcp, handlers.motionProjectContext ?? (async () => motionContextToolError(new Error('The film context service is unavailable'))));
     registerPortableContextTools(mcp, handlers.portableContext);
     registerScheduledTaskMcpTools(mcp, handlers.scheduledTasks);
+    registerPrWatchMcpTools(mcp, handlers.watchPr);
 
     mcp.registerTool('change_title', {
         description: 'Change the title of the current chat session',
@@ -559,7 +563,7 @@ export async function startHappyServer(
         delegationContext?: () => DelegationContext;
         independentSettings?: () => Pick<IndependentContext, 'currentModel' | 'currentEffort'>;
         currentDelegationSessionId?: () => string;
-        currentDelegationClient?: () => Pick<ApiSessionClient, 'sessionId' | 'getDelegationBatchControlProof'>;
+        currentDelegationClient?: () => Pick<ApiSessionClient, 'sessionId' | 'getDelegationBatchControlProof'> & Partial<Pick<ApiSessionClient, 'getPrWatchControlProof'>>;
         onDelegationWait?: () => (() => void);
         observeRoleSave?: RoleSaveObserver;
         archiveSession?: (reason?: string) => Promise<{ success: boolean; error?: string }>;
@@ -599,6 +603,36 @@ export async function startHappyServer(
                 sessionId: options?.currentDelegationSessionId?.() ?? client.sessionId,
                 directory: process.cwd(),
             }, proof);
+        },
+        watchPr: async input => {
+            if (isAutomatedScheduledTurn() && input.action !== 'status') {
+                return prWatchToolError(new Error('PR Watch bind/unbind actions are disabled during automated or webhook runs.'));
+            }
+            const activeClient = options?.currentDelegationClient?.() ?? client;
+            const sessionId = options?.currentDelegationSessionId?.() ?? activeClient.sessionId;
+            const proof = activeClient.getPrWatchControlProof?.(sessionId);
+            const request = input.action === 'bind'
+                ? {
+                    action: 'bind' as const,
+                    sessionId,
+                    workerPid: process.pid,
+                    prUrl: input.prUrl!,
+                    ...(input.autoFixCi !== undefined ? { autoFixCi: input.autoFixCi } : {}),
+                    ...(input.maxFixRounds !== undefined ? { maxFixRounds: input.maxFixRounds } : {}),
+                }
+                : {
+                    action: input.action,
+                    sessionId,
+                    workerPid: process.pid,
+                };
+            const result = await callDaemonPrWatch(request, proof);
+            if (!result.success) {
+                return prWatchToolError(new Error(result.error));
+            }
+            return {
+                isError: false,
+                content: [{ type: 'text', text: JSON.stringify(result) }],
+            };
         },
         motionProjectContext: input => callDaemonMotionProjectContext({ sessionId: client.sessionId, ...input }),
         projectCanvas: command => callDaemonProjectCanvas({ sessionId: client.sessionId, command }),
@@ -882,6 +916,7 @@ export async function startHappyServer(
             'motion_project_context',
             ...PORTABLE_CONTEXT_TOOL_NAMES,
             ...SCHEDULED_TASK_MCP_TOOL_NAMES,
+            ...PR_WATCH_MCP_TOOL_NAMES,
             'change_title',
             'send_image',
             'send_file',

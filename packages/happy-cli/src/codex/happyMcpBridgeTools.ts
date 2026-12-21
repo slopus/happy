@@ -18,6 +18,7 @@ import { PROJECT_CANVAS_MCP_TOOLS, projectCanvasMcpCall, registerProjectCanvasTo
 import { registerMotionProjectContextTool } from '@/modules/motionWorkbench/contextTools';
 import { PORTABLE_CONTEXT_TOOL_NAMES, registerPortableContextTools } from '@/continuation/portableContextTools';
 import { SCHEDULED_TASK_MCP_TOOL_NAMES, registerScheduledTaskMcpTools } from '@/daemon/scheduledTasks/mcpTools';
+import { PR_WATCH_MCP_TOOL_NAMES, registerPrWatchMcpTools } from '@/daemon/prWatchMcpTools';
 import {
   HTML_PREVIEW_TOOL_NAME,
   HTML_RENDER_COLUMN_WIDTH,
@@ -29,7 +30,7 @@ import {
   HTML_RENDER_TOOL_NAME,
 } from '@slopus/happy-wire';
 
-export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, ...SCHEDULED_TASK_MCP_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview', HTML_PREVIEW_TOOL_NAME, HTML_RENDER_TOOL_NAME] as const;
+export const HAPPY_MCP_BRIDGE_TOOL_NAMES = ['start_session', ...DELEGATION_MCP_TOOL_NAMES, ...SESSION_MAIL_MCP_TOOL_NAMES, ...PROJECT_CANVAS_MCP_TOOLS, 'motion_project_context', ...PORTABLE_CONTEXT_TOOL_NAMES, ...SCHEDULED_TASK_MCP_TOOL_NAMES, ...PR_WATCH_MCP_TOOL_NAMES, 'change_title', 'send_image', 'send_file', 'report_browser_step', 'archive_session', 'finance_chart', 'create_preview', 'publish_preview', 'list_previews', 'close_preview', HTML_PREVIEW_TOOL_NAME, HTML_RENDER_TOOL_NAME] as const;
 
 type HappyMcpBridgeToolName = typeof HAPPY_MCP_BRIDGE_TOOL_NAMES[number];
 
@@ -79,6 +80,7 @@ export function registerHappyBridgeTools(
   registerMotionProjectContextTool(server, input => forwardHappyToolCall('motion_project_context', input, ensureHttpClient, 'Film context request failed'));
   registerPortableContextTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient, 'Portable history request failed'));
   registerScheduledTaskMcpTools(server, (name, args) => forwardHappyToolCall(name, args, ensureHttpClient, 'Scheduled task request failed'));
+  registerPrWatchMcpTools(server, args => forwardHappyToolCall('watch_pr', args, ensureHttpClient, 'PR watch request failed'));
 
   server.registerTool(
     'change_title',

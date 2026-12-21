@@ -170,6 +170,12 @@ type MachineRpcHandlers = {
         readConfig: () => Promise<import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse> | import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse;
         writeConfig: (input: unknown) => Promise<import('@slopus/happy-wire').SessionAutoResumeConfigWriteResponse>;
     };
+    prWatch?: {
+        bind: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
+        unbind: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
+        refresh: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
+        merge: (input: unknown) => Promise<import('@slopus/happy-wire').PrWatchActionResponse>;
+    };
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
@@ -207,6 +213,7 @@ export class ApiMachineClient {
     private stewardAvailable = false;
     private stewardBotsAvailable = false;
     private sessionAutoResumeAvailable = false;
+    private prWatchAvailable = false;
     private delegationConnected?: () => void;
     private conversationInputConnected?: () => void;
     private conversationInputAvailable = false;
@@ -334,6 +341,7 @@ export class ApiMachineClient {
         steward,
         stewardBots,
         sessionAutoResume,
+        prWatch,
         delegationConnected,
         queueConversationInput,
         conversationInputConnected,
@@ -385,6 +393,7 @@ export class ApiMachineClient {
         this.stewardAvailable = !!steward;
         this.stewardBotsAvailable = !!stewardBots;
         this.sessionAutoResumeAvailable = !!sessionAutoResume;
+        this.prWatchAvailable = !!prWatch;
         this.delegationConnected = delegationConnected;
         this.conversationInputAvailable = !!queueConversationInput;
         this.conversationInputConnected = conversationInputConnected;
@@ -435,6 +444,15 @@ export class ApiMachineClient {
         if (sessionAutoResume) {
             this.rpcHandlerManager.registerHandler('sessionAutoResumeConfigRead', () => sessionAutoResume.readConfig());
             this.rpcHandlerManager.registerHandler('sessionAutoResumeConfigWrite', (input: unknown) => sessionAutoResume.writeConfig(input));
+        }
+        for (const method of ['prWatchBind', 'prWatchUnbind', 'prWatchRefresh', 'prWatchMerge']) {
+            if (this.rpcHandlerManager.hasHandler(method)) this.rpcHandlerManager.unregisterHandler(method);
+        }
+        if (prWatch) {
+            this.rpcHandlerManager.registerHandler('prWatchBind', (input: unknown) => prWatch.bind(input));
+            this.rpcHandlerManager.registerHandler('prWatchUnbind', (input: unknown) => prWatch.unbind(input));
+            this.rpcHandlerManager.registerHandler('prWatchRefresh', (input: unknown) => prWatch.refresh(input));
+            this.rpcHandlerManager.registerHandler('prWatchMerge', (input: unknown) => prWatch.merge(input));
         }
         if (this.socket?.connected) {
             this.advertiseDelegation();
@@ -1194,6 +1212,7 @@ export class ApiMachineClient {
             || (this.stewardAvailable !== (this.machine.metadata?.steward === 1))
             || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
             || (this.sessionAutoResumeAvailable !== (this.machine.metadata?.sessionAutoResume === 1))
+            || (this.prWatchAvailable !== (this.machine.metadata?.prWatch === 1))
             || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
                 ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
@@ -1201,6 +1220,7 @@ export class ApiMachineClient {
                 steward: this.stewardAvailable ? 1 as const : undefined,
                 stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
                 sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
+                prWatch: this.prWatchAvailable ? 1 as const : undefined,
                 conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));

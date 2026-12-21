@@ -29,6 +29,7 @@ import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
 import type { createSessionMailboxControlHandler } from './sessionMailbox/auth';
 import type { createDelegationBatchControlHandler } from './delegation/batchAuth';
 import type { createScheduledTaskMcpControlHandler } from './scheduledTasks/mcpControlHandler';
+import type { createPrWatchControlHandler } from './prWatch';
 import { hasUntrustedProcessInjectionEnv, ScheduledRuntimeIpcSchema, type ScheduledRuntimeIpcPayload } from './scheduledTasks/attestation';
 
 const codexEffortSchema = z.enum(CODEX_SPAWN_EFFORTS);
@@ -44,6 +45,7 @@ export function startDaemonControlServer({
   motionProjectActivity,
   scheduledTasksMcp,
   sessionAutoResume,
+  prWatch,
   stopSession,
   spawnSession,
   requestShutdown,
@@ -64,6 +66,7 @@ export function startDaemonControlServer({
     onTurnFailed: (payload: SessionTurnFailedNotification) => Promise<void> | void;
     onTurnCompleted: (payload: SessionTurnCompletedNotification) => Promise<void> | void;
   };
+  prWatch?: ReturnType<typeof createPrWatchControlHandler>;
   stopSession: (sessionId: string) => boolean;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
@@ -133,6 +136,13 @@ export function startDaemonControlServer({
           logger.debug('[CONTROL SERVER] Failed handling /session-turn-completed:', error);
         });
         return reply.code(200).send({ status: 'ok' });
+      });
+    }
+
+    if (prWatch) {
+      app.post('/pr-watch', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+        const { status, result } = await prWatch(request.headers.authorization, request.body);
+        return reply.code(status).send(result);
       });
     }
 

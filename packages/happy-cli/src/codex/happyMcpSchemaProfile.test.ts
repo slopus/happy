@@ -107,7 +107,7 @@ describe('AGY MCP schema profile through the real SDK', () => {
       },
     });
 
-    for (const name of ['agent_roles', 'delegation_batch', 'project_canvas_change', 'schedule_task', 'html_preview', 'html_render']) {
+    for (const name of ['agent_roles', 'delegation_batch', 'project_canvas_change', 'schedule_task', 'html_preview', 'html_render', 'watch_pr']) {
       const orig = ordinaryTools.find(tool => tool.name === name)!;
       const comp = agyTools.find(tool => tool.name === name)!;
       expect(orig.inputSchema.properties).not.toHaveProperty('payload');

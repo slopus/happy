@@ -157,6 +157,7 @@ export async function claudeRemote(opts: {
                 'mcp__happy__schedule_task',
                 'mcp__happy__delete_scheduled_task',
                 'mcp__happy__run_scheduled_task_now',
+                'mcp__happy__watch_pr',
                 'mcp__happy__start_session',
                 'mcp__happy__delegate_task',
                 'mcp__happy__agent_roles',

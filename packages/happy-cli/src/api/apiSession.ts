@@ -10,6 +10,7 @@ import { logger } from '@/ui/logger'
 import { createScheduledRunTracker } from './scheduledRun';
 import { scheduledTaskControlProof } from '@/daemon/scheduledTasks/mcpControlHandler';
 import { delegationBatchControlProof, getDaemonControlSecret } from '@/daemon/delegation/batchAuth';
+import { prWatchSessionControlProof } from '@/daemon/prWatch';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { DelegationRoleSchema, DelegatedTaskSummarySchema, DelegationTaskGovernanceSummarySchema, DelegationBatchSummarySchema, extractSessionHistoryDependencies, type PortableContextBoundary, type PortableContextDescriptor } from '@slopus/happy-wire';
@@ -692,6 +693,16 @@ export class ApiSessionClient extends EventEmitter {
 
     getDelegationBatchControlProof(sessionId: string = this.sessionId): string | undefined {
         return delegationBatchControlProof({
+            token: this.token,
+            sessionId,
+            encryptionVariant: this.encryptionVariant,
+            sessionEncryptionKey: this.encryptionKey,
+            controlSecret: this.daemonControlSecret ?? undefined,
+        });
+    }
+
+    getPrWatchControlProof(sessionId: string = this.sessionId): string | undefined {
+        return prWatchSessionControlProof({
             token: this.token,
             sessionId,
             encryptionVariant: this.encryptionVariant,
