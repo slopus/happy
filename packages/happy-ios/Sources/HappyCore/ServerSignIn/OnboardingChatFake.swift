@@ -38,6 +38,8 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case youtube
         /// v2: a YouTube video that isn't there: its player errs, a link row instead.
         case youtubeGone = "youtubegone"
+        /// The setup steps' cards, one under each message: the computer, AI, Add a card, Add credit.
+        case steps
 
         var v2: Bool { [.multi, .attachments, .avatar, .terms, .youtube, .youtubeGone].contains(self) }
     }
@@ -148,8 +150,9 @@ public actor OnboardingChatFake: OnboardingChatAPI {
 
     @discardableResult
     private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, options: [String]? = nil, replyTo: String? = nil,
-                     attachments: [OnboardingChatAttachment] = []) -> OnboardingChatItem {
-        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, optionIds: options, replyTo: replyTo, attachments: attachments)
+                     attachments: [OnboardingChatAttachment] = [], offers: String? = nil) -> OnboardingChatItem {
+        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, optionIds: options, replyTo: replyTo,
+                                      offersStep: offers, attachments: attachments)
         items.append(item)
         return item
     }
@@ -209,6 +212,13 @@ public actor OnboardingChatFake: OnboardingChatAPI {
                 attachments: [.recording(URL(string: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")!, title: "Big Buck Bunny"),
                               .link(URL(string: "https://happy.engineering/docs")!, title: "How Happy works")])
             set(.waiting, .options([.init(id: "next", label: "Got it")]))
+        case .steps:
+            say(.user, "Acme")
+            say(.agent, "First, your computer.", offers: "computer")
+            say(.agent, "Then AI for your agents.", offers: "inference")
+            say(.agent, "Add a card to claim your free credit.", offers: "paymentMethod")
+            say(.agent, "Or add credit now.", offers: "payment")
+            set(.waiting, .step(id: "payment", focus: nil))
         case .youtubeGone:
             say(.user, "Show me something")
             say(.agent, "This one has been taken down.", attachments: [.recording(URL(string: "https://youtu.be/zzzzzzzzzz0")!, title: "Gone")])

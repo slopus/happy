@@ -1310,6 +1310,11 @@ final class ClusterHarness {
                 return
             }
             guard let session = Session.session(for: connection.id, context: context) else { return }
+            // `-open chatSteps`: the onboarding chat's step cards over this stand-in server.
+            if value("-open", in: arguments) == "chatSteps" {
+                OnboardingChatStepsHarness.open(window: window, context: context, session: session, connection: connection.id)
+                return
+            }
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)

@@ -2535,7 +2535,7 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([welcome, driver.begin()], animated: false)
             listed(.serverTapped(temporary))
         case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails",
-             "chatMulti", "chatAttachments", "chatAvatar", "chatTerms", "chatYoutube", "chatYoutubeGone":
+             "chatMulti", "chatAttachments", "chatAvatar", "chatTerms", "chatYoutube", "chatYoutubeGone", "chatSteps":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
             driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: { digest in await CloudScreensPreview.chatPicture(digest) },
                                               video: Bundle.module.url(forResource: "chief-of-staff", withExtension: "mp4")
