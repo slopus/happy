@@ -625,6 +625,10 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         var live = stepHost?.live ?? [:]
         if let (_, card) = queued { live[card.step == "plugins" ? card.focus.map { card.step + ":" + $0 } ?? card.step : card.step, default: SetupStepLive()].phase = .working }
         let steps = state.setupCards(live: live, acts: stepsAct)
+        let active = state.awaiting.flatMap { steps[$0] }
+        let searches = state.awaitedStep?.id == "inference" && active?.kind == .inference && active?.phase == .pending
+            && state.sending == nil && state.problem == nil && !state.signedOut
+        stepHost?.setInferenceCard(searches ? active?.item : nil)
         // What the transcript alone says of each: a card the server finished
         // elsewhere before it was ever shown is no card at all.
         let said = state.setupCards()

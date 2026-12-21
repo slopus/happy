@@ -21,11 +21,13 @@ protocol SetupStepHost: AnyObject {
     /// The chat is on screen and in front (`true`), or it no longer is:
     /// the host hears of the server's gates only in between.
     func setWatching(_ watching: Bool)
+    func setInferenceCard(_ item: String?)
 }
 
 extension SetupStepHost {
     func keep(_ look: OnboardingChatInput.Look) {}
     func setWatching(_ watching: Bool) {}
+    func setInferenceCard(_ item: String?) {}
 }
 
 extension CloudScreens {
@@ -98,7 +100,19 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         context.account.agentConnections.reportEnvironment(to: client)
     }
 
+    private lazy var search = OnboardingInferenceSearch(client: client)
+    private var inferenceCard: String?
+    private var watching = false
+
+    func setInferenceCard(_ item: String?) {
+        guard inferenceCard != item else { return }
+        inferenceCard = item
+        search.update(item: watching ? item : nil, onboarding: onboarding)
+    }
+
     func setWatching(_ watching: Bool) {
+        self.watching = watching
+        if !watching { search.update(item: nil, onboarding: nil) }
         if watching { watch?.start() } else { watch?.stop() }
         // The chat in front again: consent given meanwhile, on any device, is followed now.
         if watching, let connection { NotificationConsentFollow.follow(connection: connection, client: client) }
@@ -121,6 +135,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
                 NotificationConsentFollow.follow(connection: connection, client: client, consent: .granted)
             }
             onboarding = answer
+            if watching { search.update(item: inferenceCard, onboarding: answer) }
         }
         // What the server sees done is waited on no more.
         waiting = waiting.filter { key in onboarding?.gates.first { $0.id == key }.map { $0.status != .done && $0.status != .skipped } ?? true }

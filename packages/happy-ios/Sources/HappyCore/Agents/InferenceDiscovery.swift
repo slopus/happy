@@ -6,7 +6,7 @@ import HappyWire
 /// needs it: for whom the reader may import, and how each item came out.
 /// Nothing here holds a secret; the computer does the import itself.
 public struct InferenceDiscovery: Equatable, Sendable {
-    public enum Status: String, Sendable { case none, running, done, failed }
+    public enum Status: String, Sendable { case none, waiting, running, done, failed, unknown }
 
     /// How an item came out of the latest run.
     public enum Result: Equatable, Sendable {
@@ -44,7 +44,7 @@ public struct InferenceDiscovery: Equatable, Sendable {
             }
         }
         let scopes = body["scopes"]
-        return InferenceDiscovery(status: body["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .none,
+        return InferenceDiscovery(status: body["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .unknown,
                                   team: scopes?["team"]?.boolValue == true, personal: scopes?["personal"]?.boolValue == true, items: items)
     }
 }
@@ -96,5 +96,52 @@ extension AgentClient {
             }
         }
         return .failed
+    }
+}
+
+/// One per chat host. Reconcile on both the chat's input and gate events:
+/// a computer may join after the card appears without changing its phase.
+@MainActor
+public final class OnboardingInferenceSearch {
+    private let client: AgentClient
+    private var item: String?
+    private var checked: Set<String> = []
+    private var pending: [String: Task<Void, Never>] = [:]
+
+    public init(client: AgentClient) { self.client = client }
+    deinit { for task in pending.values { task.cancel() } }
+
+    public func update(item: String?, onboarding: Onboarding?) {
+        var candidates: Set<String> = []
+        if item != nil, let onboarding, !onboarding.finished,
+           let gate = onboarding.gate("inference"), gate.status == .open, gate.canComplete,
+           case .inference(let inference) = gate.kind, !inference.discoveryAccessDecided,
+           case .computer(let computer)? = onboarding.gate("computer")?.kind {
+            candidates = computer.discoveryCandidates.subtracting(inference.found.map(\.computerId))
+        }
+        for (id, task) in pending where self.item != item || !candidates.contains(id) {
+            task.cancel()
+            pending[id] = nil
+        }
+        self.item = item
+        guard let item else { return }
+        for id in candidates where pending[id] == nil && !checked.contains(id) {
+            pending[id] = Task { [weak self, client] in
+                defer { if !Task.isCancelled { self?.pending[id] = nil } }
+                // Only an explicit never-searched response can authorize a search.
+                // Waiting, running, completed and failed (including denial) all stand.
+                guard let look = try? await client.inferenceDiscovery(computer: id), !Task.isCancelled else { return }
+                guard look.status == .none, look.items.isEmpty, look.team || look.personal else {
+                    self?.checked.insert(id)
+                    return
+                }
+                // Another device may have advanced while the phone's long poll waits.
+                guard let current = try? await client.awaitedOnboardingStep(), current.item == item,
+                      current.step == "inference", !Task.isCancelled, let self, self.item == item else { return }
+                // A lost response could still have opened the desktop permission prompt.
+                checked.insert(id)
+                _ = try? await client.decode(JSONValue.self, "POST", "/v0/computers/\(AgentClient.escape(id))/inference-discovery?onboarding=true", json: .object([:]))
+            }
+        }
     }
 }
