@@ -214,12 +214,15 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         public var freeModel: Bool
         public var found: [Found]
 
-        enum CodingKeys: String, CodingKey { case connected, freeModel, found }
+        /// A previous onboarding search was denied, declined or timed out.
+        var discoveryAccessDecided = false
+        enum CodingKeys: String, CodingKey { case connected, freeModel, found, discoveryAccess }
         public init(connected: [String] = [], freeModel: Bool = false, found: [Found] = []) {
             self.connected = connected; self.freeModel = freeModel; self.found = found
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            discoveryAccessDecided = c.contains(.discoveryAccess) && (try? c.decodeNil(forKey: .discoveryAccess)) != true
             connected = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .connected)) ?? []).compactMap(\.value)
             freeModel = (try? c.decodeIfPresent(Bool.self, forKey: .freeModel)) ?? false
             found = ((try? c.decodeIfPresent([Lossy<Found>].self, forKey: .found)) ?? []).compactMap(\.value)
@@ -423,10 +426,22 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
     public struct Computer: Decodable, Equatable, Sendable {
         public var own: Bool
 
-        enum CodingKeys: String, CodingKey { case own }
+        // The gate lists only the caller's private computers and team-shared ones.
+        // The discovery API additionally checks ownership and personal status.
+        var discoveryCandidates: Set<String> = []
+        private struct Listed: Decodable {
+            var id, access, status: String
+            var runsWork: Bool
+        }
+        enum CodingKeys: String, CodingKey { case own, computers }
         public init(own: Bool = false) { self.own = own }
         public init(from decoder: Decoder) throws {
-            own = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .own)) ?? false
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            own = (try? c.decode(Bool.self, forKey: .own)) ?? false
+            guard own, let listed = try? c.decode([Lossy<Listed>].self, forKey: .computers) else { return }
+            for case let computer? in listed.map(\.value) where computer.access == "private" && computer.status == "online" && computer.runsWork && !computer.id.isEmpty {
+                discoveryCandidates.insert(computer.id)
+            }
         }
     }
 
