@@ -380,6 +380,7 @@ fun HappyApp(
               }
             }
             PushRegistrationEffect(graph)
+            com.slopus.happy.push.NotificationConsentPromptEffect(graph)
         }
         } }
         }

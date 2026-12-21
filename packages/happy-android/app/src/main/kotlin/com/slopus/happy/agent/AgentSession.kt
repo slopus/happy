@@ -3,6 +3,7 @@ package com.slopus.happy.agent
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
+import com.slopus.happy.onboarding.notificationConsent
 import com.slopus.happy.onboarding.withComputerStep
 import com.slopus.happy.onboarding.withNotificationsInChat
 import com.slopus.happy.artifacts.ArtifactClient
@@ -133,6 +134,8 @@ class AgentSession internal constructor(
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     /** Onboarding completed here: the agent the server landed the person in, null for home. */
     private val onboardingCompleted: (landing: String?) -> Unit = {},
+    /** The person's notification consent as each onboarding read says it ([com.slopus.happy.push.NotificationConsents]). */
+    private val notificationConsent: (com.slopus.happy.onboarding.NotificationConsent?) -> Unit = {},
     /** A new message queued by the person on this device, once per send. */
     internal val onUserMessage: () -> Unit = {},
     /**
@@ -772,6 +775,8 @@ class AgentSession internal constructor(
                     val answer = onboardingClient(grant).decode<JsonObject>("GET", "/v0/onboarding")
                     CloudOnboarding.parse(answer).also {
                         if (grant == connections.grant(connectionId) && key != null) onboardingCache?.keepOnboarding(key, answer)
+                        // Read on each `onboarding.updated` (a consent change publishes one) and as the app comes back.
+                        notificationConsent(it.notificationConsent)
                     }
                 },
                 // Never from a phone that waits for the computer's setup ([awaitComputerSetup]): the computer completes it.

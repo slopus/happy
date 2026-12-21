@@ -22,13 +22,16 @@ object OnboardingApi {
     suspend fun skip(client: AgentClient, gateId: String, sessionBinding: String? = null): CloudOnboarding =
         CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
 
+    /** The person's consent to notifications on this server, shared by all their devices. */
+    suspend fun consent(client: AgentClient): NotificationConsent =
+        NotificationConsent.parse(client.decode<JsonObject>("GET", "/v0/notifications/consent")["consent"].str)
+
     /**
-     * The notifications step done, as the person turned them on from its card: the server counts it while this
-     * phone's push registration lives (`409 push_not_registered` without one). A registration alone never completes
-     * it. Answers onboarding as it is now.
+     * Records it: the notifications card's Turn on mobile notifications grants it, which is the step done. Each of the
+     * person's phones then asks its OS when it next shows.
      */
-    suspend fun completeNotifications(client: AgentClient, sessionBinding: String? = null): CloudOnboarding =
-        CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/notifications/complete", body(sessionBinding)))
+    suspend fun setConsent(client: AgentClient, consent: NotificationConsent): NotificationConsent =
+        NotificationConsent.parse(client.decode<JsonObject>("PUT", "/v0/notifications/consent", buildJsonObject { put("consent", consent.wire) })["consent"].str)
 
     private fun body(binding: String?) = buildJsonObject { binding?.let { put("sessionBinding", it) } }
 

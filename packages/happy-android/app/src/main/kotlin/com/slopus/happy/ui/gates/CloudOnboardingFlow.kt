@@ -74,6 +74,7 @@ import com.slopus.happy.agent.decode
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
+import com.slopus.happy.onboarding.NotificationConsent
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingFlow
@@ -383,10 +384,6 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     LaunchedEffect(current?.id, shown.stance) { current?.let { graph.onboardingWalks.stance(connectionId, it, shown.stance) } }
     // A gate viewed open is done or skipped once the server says so.
     LaunchedEffect(onboarding) { onboarding.gates.forEach { graph.onboardingWalks.changed(connectionId, it, System.currentTimeMillis()) } }
-    // Back from the notification settings, the foreground's registration completes the gate.
-    if (current?.kind is OnboardingGate.Kind.Notifications) {
-        LaunchedEffect(connectionId) { graph.cloudPush.registered.filter { it == connectionId }.collect { runCatching { driver.check() } } }
-    }
     // Create your profile prefilled, as iOS: the name the server has, read here when the profile isn't read yet.
     val saved by produceState<String?>(null, connectionId, current?.kind == OnboardingGate.Kind.Profile) {
         if (current?.kind != OnboardingGate.Kind.Profile || profile.name.isNotEmpty()) return@produceState
@@ -575,10 +572,10 @@ internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver,
 }
 
 /**
- * Turn on notifications for [connectionId]'s server ([NotificationsStep], and the onboarding chat's card): asks
- * Android where it still can (allowed before, nothing is asked), registers this phone's push, then completes the
- * step there (`POST /v0/onboarding/gates/notifications/complete`). Nothing else completes it, a quiet registration
- * included (Steve, 2026-12-21). [playStoreUrl]: Google Play's page as the server names it.
+ * Turn on notifications for [connectionId]'s server ([NotificationsStep], where the gate holds the person): the
+ * person's consent, recorded, as the chat's card records it, which is the gate done. Android is asked as the consent
+ * is followed while the app shows ([com.slopus.happy.push.NotificationConsentPromptEffect]), never from here.
+ * [playStoreUrl]: Google Play's page as the server names it.
  */
 @Composable
 internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, playStoreUrl: String?): NotificationsHost {
@@ -587,23 +584,14 @@ internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, pl
     val services = remember(context) { PushServices.get(context) }
     return NotificationsHost(
         turnOn = {
-            when {
-                !withContext(Dispatchers.IO) { services.fcm.supported } -> PushOutcome.Unsupported
-                !permission.requestOrOpenSettings().granted -> PushOutcome.Denied
-                else -> coroutineScope {
-                    // Listening before asking, so a quick registration isn't missed.
-                    val taken = async(start = CoroutineStart.UNDISPATCHED) { graph.cloudPush.registered.first { it == connectionId } }
-                    graph.cloudPush.refresh()
-                    withTimeoutOrNull(REGISTRATION_WAIT) { taken.await() } ?: run {
-                        taken.cancel()
-                        throw IllegalStateException("push registration not taken")
-                    }
-                    val session = graph.agentSessions.session(connectionId) ?: throw IllegalStateException("no session")
-                    val binding = session.onboarding?.answered?.value?.desktopHandoff?.sessionBinding
-                    OnboardingApi.completeNotifications(session.onboardingClient(graph.agentConnections.grant(connectionId)), binding)
-                    session.onboarding?.refresh()
-                    PushOutcome.Registered
-                }
+            if (!withContext(Dispatchers.IO) { services.fcm.supported }) {
+                PushOutcome.Unsupported
+            } else {
+                val session = graph.agentSessions.session(connectionId) ?: throw IllegalStateException("no session")
+                val consent = OnboardingApi.setConsent(session.onboardingClient(graph.agentConnections.grant(connectionId)), NotificationConsent.Granted)
+                graph.notificationConsents.take(connectionId, consent)
+                session.onboarding?.refresh()
+                PushOutcome.Registered
             }
         },
         openSettings = permission::openSettings,
@@ -661,9 +649,6 @@ internal fun continueAction(actions: OnboardingActions): CloudAction = CloudActi
 
 /** The intro's page key ([CloudOnboardingTags.screen]): no gate has it. */
 internal const val INTRO_PAGE = "chiefIntro"
-
-/** How long Turn on notifications waits for the server to take this phone's registration. */
-private const val REGISTRATION_WAIT = 20_000L
 
 /** Google Play's page for Happy, where the server names none. */
 internal const val PLAY_STORE = "https://play.google.com/store/apps/details?id=com.ex3ndr.happy"
