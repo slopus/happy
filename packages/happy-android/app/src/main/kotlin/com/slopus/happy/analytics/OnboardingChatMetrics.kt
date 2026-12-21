@@ -34,7 +34,7 @@ import com.slopus.happy.ui.connection.textShown
  * and the catalog's own words. Kept only while analytics is on, under the
  * generation it began in. Called on the main thread.
  */
-internal class OnboardingChatMetrics(
+class OnboardingChatMetrics(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val generation: () -> Long? = Analytics::generation,
     private val record: (AnalyticsEvent) -> Unit = { Analytics.record(it, AnalyticsAccount.HappyCloud(null, null, null)) },
