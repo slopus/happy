@@ -75,6 +75,51 @@ final class OnboardingChatAttachmentsTests: XCTestCase {
         XCTAssertEqual(try item(#","attachments":{"kind":"image"}"#).attachments, [])
     }
 
+    // MARK: YouTube (§6)
+
+    func testAVideoAtAYouTubeAddressIsItsOwnPlayerNeverItsAddress() throws {
+        let read = try item(#"""
+        ,"attachments":[
+            {"kind":"video","url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90","title":"Launch"},
+            {"kind":"video","url":"https://youtu.be/aqz-KE-bpKQ"},
+            {"kind":"video","url":"https://www.youtube.com/@BlenderOfficial","title":"Blender"},
+            {"kind":"video","url":"https://example.com/a.mp4"}]
+        """#)
+        let launch = try XCTUnwrap(OnboardingYouTube(id: "dQw4w9WgXcQ", start: 90))
+        let bunny = try XCTUnwrap(OnboardingYouTube(id: "aqz-KE-bpKQ"))
+        XCTAssertEqual(read.attachments, [
+            .youtube(launch, url: URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90")!, title: "Launch"),
+            .youtube(bunny, url: URL(string: "https://youtu.be/aqz-KE-bpKQ")!, title: nil),
+            // YouTube with no video in it: a link, never played.
+            .link(URL(string: "https://www.youtube.com/@BlenderOfficial")!, title: "Blender"),
+            .video(URL(string: "https://example.com/a.mp4")!, title: nil),
+        ])
+        XCTAssertEqual(read.attachments.map(\.isVisual), [true, true, false, true])
+        // YouTube's privacy-enhanced embed, no related videos from elsewhere, play full screen on iOS.
+        XCTAssertEqual(launch.embed.absoluteString, "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=0&start=90")
+        XCTAssertEqual(bunny.embed.absoluteString, "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?rel=0&playsinline=0")
+        XCTAssertEqual(bunny.thumbnail.absoluteString, "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg")
+        // Kept as the plain video it came as: nothing of YouTube's is written.
+        let encoded = try JSONEncoder().encode(read)
+        XCTAssertEqual(try JSONDecoder().decode(OnboardingChatItem.self, from: encoded), read)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let first = try XCTUnwrap((raw["attachments"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first.keys.sorted(), ["kind", "title", "url"])
+        XCTAssertEqual(first["kind"] as? String, "video")
+    }
+
+    func testAYouTubeIDIsElevenURLSafeCharacters() {
+        XCTAssertNotNil(OnboardingYouTube(id: "aqz-KE-bpKQ"))
+        XCTAssertNotNil(OnboardingYouTube(id: "_-09azAZ_-0"))
+        XCTAssertNil(OnboardingYouTube(id: "aqz-KE-bpK"))
+        XCTAssertNil(OnboardingYouTube(id: "aqz-KE-bpKQQ"))
+        XCTAssertNil(OnboardingYouTube(id: "aqz KE-bpKQ"))
+        XCTAssertNil(OnboardingYouTube(id: "aqz/KE?bpKQ"))
+        XCTAssertNil(OnboardingYouTube(id: "аqz-KE-bpKQ"), "a Cyrillic а")
+        XCTAssertEqual(OnboardingYouTube(id: "aqz-KE-bpKQ", start: 0)?.start, nil)
+        XCTAssertEqual(OnboardingYouTube(id: "aqz-KE-bpKQ", start: -5)?.start, nil)
+    }
+
     // MARK: Options
 
     func testOptionsMayBeTickedSeveralAtATimeAndCarryAPicture() throws {

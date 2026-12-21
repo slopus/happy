@@ -20,6 +20,32 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
         XCTAssertEqual(placed.size, CGSize(width: 300, height: 169))
     }
 
+    func testALoneYouTubeVideoIsAcrossTheMessageAt16By9() {
+        let placed = L.attachments(visuals: [L.Attachment.youTube], links: 0, width: 340)
+        XCTAssertEqual(placed.media, [CGRect(x: 0, y: 0, width: 340, height: 191)])
+        // The flow's height rounds up, as a message's photos do.
+        XCTAssertEqual(placed.size, CGSize(width: 340, height: 192))
+        // The same box as a recording before its first frame, so its thumbnail and player never jump.
+        XCTAssertEqual(placed.media, L.attachments(visuals: [MediaFlow.Image(hashedRatio: L.Attachment.videoRatio)], links: 0, width: 340).media)
+    }
+
+    func testAYouTubeVideoThatCantPlayIsALinkRowInstead() {
+        // A YouTube video and the terms: the player, then the row.
+        let playing = L.attachments(visuals: [L.Attachment.youTube], links: 1, width: 340)
+        XCTAssertEqual(playing.links, [CGRect(x: 0, y: 200, width: 340, height: 56)])
+        XCTAssertEqual(playing.size, CGSize(width: 340, height: 256))
+        // Its player errs: two rows, the block shorter.
+        let fallen = L.attachments(visuals: [], links: 2, width: 340)
+        XCTAssertEqual(fallen.media, [])
+        XCTAssertEqual(fallen.links, [CGRect(x: 0, y: 0, width: 340, height: 56), CGRect(x: 0, y: 62, width: 340, height: 56)])
+        XCTAssertEqual(fallen.size, CGSize(width: 340, height: 118))
+    }
+
+    func testAYouTubeVideoIsNeverWiderThanAMessagesMedia() {
+        let placed = L.attachments(visuals: [L.Attachment.youTube], links: 0, width: 800)
+        XCTAssertEqual(placed.media, [CGRect(x: 0, y: 0, width: 560, height: 315)])
+    }
+
     func testLinksAloneAreRowsOneUnderAnother() {
         let placed = L.attachments(visuals: [], links: 2, width: 300)
         XCTAssertEqual(placed.media, [])

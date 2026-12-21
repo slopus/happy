@@ -9,7 +9,7 @@ import CoreGraphics
 ///
 ///     agent bubble
 ///      6
-///     ┌ picture ┐ ┌ picture ┐     pictures and recordings in one flow, as a message's photos (`MediaFlow.message`)
+///     ┌ picture ┐ ┌ picture ┐     pictures, recordings and YouTube's players in one flow, as a message's photos (`MediaFlow.message`)
 ///      8
 ///     [🔗 Terms of use      ]     a row for each link or file, 6 apart
 ///     [   happy.engineering ]
@@ -36,6 +36,10 @@ extension OnboardingChatLayout {
         public static let host: CGFloat = 16
         /// A recording's shape before its first frame says otherwise.
         public static let videoRatio: CGFloat = 16 / 9
+        /// YouTube's embedded player: 16:9 whatever the video (it letterboxes
+        /// its own), as wide as a recording's tile, so the thumbnail that
+        /// stands in for it until it loads is the same box.
+        public static let youTube = MediaFlow.Image(width: 1280, height: 720)
     }
 
     /// What an agent's message attaches, as one block `width` wide from its

@@ -52,8 +52,9 @@ import UIKit
 /// message has, a picture opening in the viewer that swipes between the
 /// chat's pictures, a recording in the system's player; a link or file is a
 /// row that opens in a sheet inside the app (Safari's, or Quick Look for a
-/// file), never outside it. The Complete message's (the terms of use) sit
-/// over Complete. Options may be ticked several at a time, then sent with
+/// file), never outside it. A YouTube video plays only in YouTube's own
+/// player, inline (`OnboardingYouTubeView`). The Complete message's (the
+/// terms of use) sit over Complete. Options may be ticked several at a time, then sent with
 /// Continue, and options with a picture are tiles (`OnboardingChoicesView`),
 /// as the Chief of Staff's face is picked. One picture type for all of it
 /// (`OnboardingChatImage`, `OnboardingChatMedia`).
@@ -538,7 +539,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         case .video(let url, _):
             guard let media, let key else { return }
             VideoOpening.shared.open(boardKey: nil, from: self, failed: { [weak self] in self?.browse(url) }) { media.player(key) }
-        case .link(let url, _):
+        case .link(let url, _), .youtube(_, let url, _):
+            // A YouTube video plays only in its own player: here, fallen back to a link, its page.
             browse(url)
         case .file(let url, let title):
             guard let media else { return browse(url) }
@@ -642,6 +644,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
                     guard let self, let attachments else { return }
                     open(attachments.attachments[index], key: attachments.keys[index])
                 }
+                attachments.onBrowse = { [weak self] url in self?.browse(url) }
+                attachments.onResize = { [weak self] in self?.view.setNeedsLayout() }
                 scroll.addSubview(attachments)
                 attached[item.id] = attachments
                 // Once its message has landed, as a card does.
