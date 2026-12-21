@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// chat's own media by digest with the chat's sign-in (`read`); kept while
 /// memory allows (a digest's bytes never change).
 @MainActor
-final class OnboardingChatMedia: ChatMediaSource, ChatMediaPlaying, ChatFileSource {
+final class OnboardingChatMedia: NSObject, ChatMediaSource, ChatMediaPlaying, ChatFileSource {
     private enum Item {
         case image(OnboardingChatImage)
         case video(URL)
@@ -30,6 +30,7 @@ final class OnboardingChatMedia: ChatMediaSource, ChatMediaPlaying, ChatFileSour
     init(read: @escaping @Sendable (String) async throws -> Data) {
         self.read = read
         bytes.totalCostLimit = 32 * 1024 * 1024
+        super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     }
 
