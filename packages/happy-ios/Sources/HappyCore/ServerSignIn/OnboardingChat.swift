@@ -535,9 +535,9 @@ public enum OnboardingChatError: Error, Equatable, Sendable {
 /// The account API's additions for the chat. `CloudAccount` is the real
 /// one; `OnboardingChatFake` stands in for previews and screenshots.
 public protocol OnboardingChatAPI: Sendable {
-    /// `POST /v1/servers {onboarding_chat: true}`: a temporary server, or
-    /// the account's own one whose chat is open.
-    func createOnboardingChat() async throws -> CloudServer
+    /// `POST /v1/servers {onboarding_chat: true, idempotency_key}`: a new
+    /// temporary server; the same `idempotencyKey` again answers the one it made.
+    func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer
     /// `GET /v1/servers/{id}/onboarding-chat?after&wait`: long-polls up to
     /// `wait` seconds (0…25). The first read starts the chat.
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead
@@ -555,8 +555,14 @@ public protocol OnboardingChatAPI: Sendable {
 extension CloudAccount: OnboardingChatAPI {
     private struct ServerAnswer: Decodable { let server: CloudServer }
 
-    public func createOnboardingChat() async throws -> CloudServer {
-        try await chatCall("POST", "/v1/servers", body: try JSONEncoder().encode(["onboarding_chat": true]), as: ServerAnswer.self).server
+    private struct ChatCreate: Encodable {
+        let onboardingChat = true
+        let idempotencyKey: String
+        enum CodingKeys: String, CodingKey { case onboardingChat = "onboarding_chat", idempotencyKey = "idempotency_key" }
+    }
+
+    public func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer {
+        try await chatCall("POST", "/v1/servers", body: try JSONEncoder().encode(ChatCreate(idempotencyKey: idempotencyKey)), as: ServerAnswer.self).server
     }
 
     public func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead {

@@ -284,10 +284,17 @@ public actor CloudAccount {
         switch answer.reason { case "taken": return .taken; case "reserved": return .reserved; default: return .invalid }
     }
 
-    /// Makes the server `name`; for one this account already made, that server.
-    public func create(_ name: String) async throws -> CloudServer {
+    /// A fresh key for one create the person asked for (`idempotency_key`):
+    /// a lowercase UUID v4, made when the create starts and sent unchanged
+    /// on every retry of it, so a lost answer never makes a second server.
+    public static func idempotencyKey() -> String { UUID().uuidString.lowercased() }
+
+    /// Makes the server `name`; for one this account already made, that
+    /// server. `idempotencyKey` (`idempotencyKey()`) is the create's: the
+    /// same key again answers the server it made.
+    public func create(_ name: String, idempotencyKey: String) async throws -> CloudServer {
         struct Response: Decodable { let server: CloudServer }
-        return try await call("POST", "/v1/servers", body: ["name": name], as: Response.self).server
+        return try await call("POST", "/v1/servers", body: ["name": name, "idempotency_key": idempotencyKey], as: Response.self).server
     }
 
     /// What `invite` offers, before it is taken and before anyone signs

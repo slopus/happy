@@ -48,7 +48,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         self.named = named
     }
 
-    public func createOnboardingChat() async throws -> CloudServer {
+    public func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer {
         try await Task.sleep(for: .milliseconds(400))
         return temporary
     }
