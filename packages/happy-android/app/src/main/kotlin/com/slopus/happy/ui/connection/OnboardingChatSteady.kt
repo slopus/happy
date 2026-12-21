@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -85,6 +89,8 @@ import kotlinx.coroutines.flow.collectLatest
  * - A drag never brings the keyboard up: no [androidx.compose.foundation.layout.imeNestedScroll], which on a column laid
  *   out from the top opened it on any drag up at the transcript's foot, field or none, and the column jumped with it
  *   (Steve's recording, 2026-12-20). A drag down puts it away.
+ * - The transcript scrolls to the screen's top edge, under the bar's back button and the status bar, and fades out there
+ *   (Kirill, 2026-12-21); at rest it reads from under them, and the visible column is what is below them.
  * - The field sits on the floor with the keyboard, the transcript fading out over its top ([fadedEdges], the Cloud
  *   steps' own edge), never cut off under it. With the keyboard the transcript's foot stays where it was on screen.
  */
@@ -170,13 +176,17 @@ internal fun SteadyChatPage(
             maxRate = OnboardingChatSpec.SKY_RATE,
             held = { scroll.isScrollInProgress },
         )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+        val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            val whole = maxHeight
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Top))) {
                 val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
                 val agentMax = minOf(bubbleMax, column - gutter)
                 val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
-                val viewport = with(density) { (maxHeight - bar).roundToPx() }
+                // What the transcript scrolls under: the status bar (less what a call's bar took of it) and the chat's own bar.
+                val over = whole - maxHeight + bar
+                val viewport = with(density) { whole.roundToPx() - over.roundToPx() }
                 // The keyboard (or anything) changing the column's height keeps the transcript's foot where it was.
                 LaunchedEffect(viewport) {
                     val was = room.viewport
@@ -225,13 +235,16 @@ internal fun SteadyChatPage(
                 val under = with(density) { OnboardingChatSpec.floor.roundToPx() } + if (fieldShown) room.field else 0
                 Box(
                     Modifier
-                        .fillMaxSize()
-                        .padding(top = bar)
+                        .fillMaxWidth()
+                        // Up past the insets' padding, to the screen's top edge.
+                        .wrapContentHeight(Alignment.Bottom, unbounded = true)
+                        .height(whole)
                         .fadedEdges(scroll, bottomInset = { if (fieldShown) room.field.toFloat() else 0f })
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST)
-                        .verticalScroll(scroll),
+                        .verticalScroll(scroll)
+                        .padding(top = over),
                 ) {
                     AnchoredTranscript(
                         keys = keys,
