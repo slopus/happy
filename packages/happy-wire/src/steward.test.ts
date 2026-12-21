@@ -96,6 +96,70 @@ describe('steward wire schemas', () => {
         }
     });
 
+    it('validates auto-advance config, status snapshots, and RPC requests', () => {
+        const cfg = StewardConfigSchema.parse({});
+        expect(cfg.autoAdvanceMaxSteps).toBe(8);
+
+        const toggle = StewardRpcRequestSchema.parse({
+            action: 'set_session_auto_advance',
+            stewardV2: true,
+            sessionId: 'sess-1',
+            enabled: true,
+            language: 'zh-Hans',
+        });
+        expect(toggle.action).toBe('set_session_auto_advance');
+
+        const cancel = StewardRpcRequestSchema.parse({
+            action: 'cancel_auto_advance_pending',
+            sessionId: 'sess-1',
+            decisionId: 'dec-1',
+        });
+        expect(cancel.action).toBe('cancel_auto_advance_pending');
+
+        const sendNow = StewardRpcRequestSchema.parse({
+            action: 'send_auto_advance_now',
+            sessionId: 'sess-1',
+            decisionId: 'dec-1',
+        });
+        expect(sendNow.action).toBe('send_auto_advance_now');
+
+        const state = StewardStateSnapshotSchema.parse({
+            protocolVersion: STEWARD_PROTOCOL_VERSION,
+            autoAdvanceSupported: true,
+            config: DEFAULT_STEWARD_CONFIG,
+            sessionMuted: false,
+            sessionAutoAdvance: {
+                sessionId: 'sess-1',
+                enabled: true,
+                phase: 'countdown',
+                stepCount: 1,
+                maxSteps: 8,
+                pending: {
+                    decisionId: 'dec-1',
+                    turnKey: 'turn-1:100',
+                    promptText: '按选项 1 继续并提 PR',
+                    reason: '单测已全绿，下一步明确',
+                    sendAt: 105000,
+                    totalMs: 5000,
+                },
+                updatedAt: 100000,
+            },
+            recentLogs: [],
+            memories: [],
+            stats: {
+                today: createEmptyStewardUsageBucket(),
+                last7d: createEmptyStewardUsageBucket(),
+                all: createEmptyStewardUsageBucket(),
+            },
+        });
+        const response = StewardRpcResponseSchema.parse({
+            success: true,
+            state,
+            autoAdvance: state.sessionAutoAdvance,
+        });
+        expect(response.success).toBe(true);
+    });
+
     it('validates full steward state snapshots and responses', () => {
         const state = StewardStateSnapshotSchema.parse({
             protocolVersion: STEWARD_PROTOCOL_VERSION,

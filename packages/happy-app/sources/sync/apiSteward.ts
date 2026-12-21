@@ -3,6 +3,7 @@ import {
     StewardRpcRequestSchema,
     StewardRpcResponseSchema,
     type StewardAdviseRequest,
+    type StewardAutoAdvanceStatus,
     type StewardConfigPatch,
     type StewardFeedback,
     type StewardJudgmentRecord,
@@ -205,6 +206,50 @@ export async function setStewardSessionMute(machineId: string, sessionId: string
     const res = await stewardRpc(machineId, { action: 'set_session_mute', stewardV2: true, sessionId, muted });
     if (!res.state) throw new Error('Missing steward state');
     return res.state;
+}
+
+export async function setStewardSessionAutoAdvance(
+    machineId: string,
+    sessionId: string,
+    enabled: boolean,
+    language?: string,
+): Promise<{ autoAdvance: StewardAutoAdvanceStatus | null; state?: StewardStateSnapshot }> {
+    const res = await stewardRpc(machineId, {
+        action: 'set_session_auto_advance',
+        stewardV2: true,
+        sessionId,
+        enabled,
+        ...(language ? { language } : {}),
+    });
+    return { autoAdvance: res.autoAdvance ?? null, state: res.state };
+}
+
+export async function cancelStewardAutoAdvancePending(
+    machineId: string,
+    sessionId: string,
+    decisionId?: string,
+): Promise<{ autoAdvance: StewardAutoAdvanceStatus | null; state?: StewardStateSnapshot }> {
+    const res = await stewardRpc(machineId, {
+        action: 'cancel_auto_advance_pending',
+        stewardV2: true,
+        sessionId,
+        ...(decisionId ? { decisionId } : {}),
+    });
+    return { autoAdvance: res.autoAdvance ?? null, state: res.state };
+}
+
+export async function sendStewardAutoAdvanceNow(
+    machineId: string,
+    sessionId: string,
+    decisionId: string,
+): Promise<{ autoAdvance: StewardAutoAdvanceStatus | null; state?: StewardStateSnapshot }> {
+    const res = await stewardRpc(machineId, {
+        action: 'send_auto_advance_now',
+        stewardV2: true,
+        sessionId,
+        decisionId,
+    });
+    return { autoAdvance: res.autoAdvance ?? null, state: res.state };
 }
 
 // A completion can arrive before the inline ACK or while a chat is unmounted.

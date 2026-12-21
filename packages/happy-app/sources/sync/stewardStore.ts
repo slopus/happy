@@ -3,6 +3,7 @@ import {
     DEFAULT_STEWARD_CONFIG,
     STEWARD_PROTOCOL_VERSION,
     createEmptyStewardUsageBucket,
+    type StewardAutoAdvanceStatus,
     type StewardJudgmentRecord,
     type StewardMemoryRule,
     type StewardStateSnapshot,
@@ -16,6 +17,7 @@ export interface StewardMachineCache {
     fullSnapshotRevision: number;
     incrementalMemoriesById: Record<string, { revision: number; memory: StewardMemoryRule }>;
     sessionMutedById: Record<string, boolean>;
+    sessionAutoAdvanceById: Record<string, StewardAutoAdvanceStatus | null>;
     sessionLogsById: Record<string, StewardJudgmentRecord[]>;
     sessionMuteRevisionById: Record<string, number>;
     sessionLogsRevisionById: Record<string, number>;
@@ -90,9 +92,22 @@ export function applyStewardSnapshot(
 
     const prevMuteRev = sessionId ? prev?.sessionMuteRevisionById[sessionId] : undefined;
     const prevLogsRev = sessionId ? prev?.sessionLogsRevisionById[sessionId] : undefined;
+    const prevAa = sessionId ? prev?.sessionAutoAdvanceById?.[sessionId] : undefined;
+    const incomingAa = sessionId ? snapshot.sessionAutoAdvance : undefined;
     const muteApplied = Boolean(sessionId && (prevMuteRev === undefined || snapshot.revision >= prevMuteRev));
     const logsApplied = Boolean(sessionId && (prevLogsRev === undefined || snapshot.revision >= prevLogsRev));
-    const sessionApplied = muteApplied || logsApplied;
+    // Reconcile per-session Auto-Advance strictly by daemon-issued `updatedAt` (independent of StewardStore revision).
+    // Never let a stale pre-enable `null` snapshot clobber an active entry; disables always arrive as a newer `user_stopped` tombstone.
+    const autoAdvanceApplied = Boolean(
+        sessionId
+        && incomingAa !== undefined
+        && (
+            incomingAa !== null
+                ? (!prevAa || incomingAa.updatedAt >= prevAa.updatedAt)
+                : (!prevAa || !prevAa.enabled)
+        ),
+    );
+    const sessionApplied = muteApplied || logsApplied || autoAdvanceApplied;
     const needsRefresh = Boolean(prev && snapshot.revision < prev.snapshot.revision);
     const needsSessionRefresh = Boolean(sessionId && needsRefresh);
 
@@ -125,6 +140,7 @@ export function applyStewardSnapshot(
                 dynamicModels: snapshot.dynamicModels,
                 modelRouting: snapshot.modelRouting,
                 stewardV2: snapshot.stewardV2,
+                autoAdvanceSupported: snapshot.autoAdvanceSupported ?? prev.snapshot.autoAdvanceSupported,
                 config: snapshot.config,
                 memories: mergeNewerMemories(snapshot.memories),
             }
@@ -137,12 +153,16 @@ export function applyStewardSnapshot(
         : (prev?.fullSnapshotRevision ?? 0);
 
     const nextMuted = { ...(prev?.sessionMutedById ?? {}) };
+    const nextAutoAdvance = { ...(prev?.sessionAutoAdvanceById ?? {}) };
     const nextSessionLogs = { ...(prev?.sessionLogsById ?? {}) };
     const nextMuteRev = { ...(prev?.sessionMuteRevisionById ?? {}) };
     const nextLogsRev = { ...(prev?.sessionLogsRevisionById ?? {}) };
     if (sessionId && muteApplied) {
         nextMuted[sessionId] = snapshot.sessionMuted;
         nextMuteRev[sessionId] = snapshot.revision;
+    }
+    if (sessionId && autoAdvanceApplied) {
+        nextAutoAdvance[sessionId] = incomingAa ?? null;
     }
     if (sessionId && logsApplied) {
         nextSessionLogs[sessionId] = snapshot.recentLogs;
@@ -156,6 +176,7 @@ export function applyStewardSnapshot(
             fullSnapshotRevision: nextFullRev,
             incrementalMemoriesById: survivingIncremental,
             sessionMutedById: nextMuted,
+            sessionAutoAdvanceById: nextAutoAdvance,
             sessionLogsById: nextSessionLogs,
             sessionMuteRevisionById: nextMuteRev,
             sessionLogsRevisionById: nextLogsRev,
@@ -233,6 +254,7 @@ export function applyStewardRecordUpdate(
             fullSnapshotRevision: prev?.fullSnapshotRevision ?? 0,
             incrementalMemoriesById: nextIncrementalMemories,
             sessionMutedById: { ...(prev?.sessionMutedById ?? {}) },
+            sessionAutoAdvanceById: { ...(prev?.sessionAutoAdvanceById ?? {}) },
             sessionLogsById: {
                 ...(prev?.sessionLogsById ?? {}),
                 [record.sessionId]: upsertLog(prevSessionLogs),

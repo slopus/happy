@@ -141,6 +141,7 @@ export function describeSessionActivity(row: SessionActivity, words = getSession
     const zh = isChineseLanguage();
     const pr = row.prWatch;
     const ar = row.autoResume;
+    const aa = row.autoAdvance;
 
     if (row.category === 'unknown') {
         if (pr && (row.runningReason === 'pr_fixing' || row.runningReason === 'pr_watching')) {
@@ -155,6 +156,13 @@ export function describeSessionActivity(row: SessionActivity, words = getSession
         if (row.runningReason === 'auto_resuming') {
             return {
                 statusLabel: zh ? '连接中断，自动续跑状态待确认' : 'Disconnected; auto-resume status unknown',
+                primaryActionLabel: words.open,
+                opensPrWatchPanel: false,
+            };
+        }
+        if (row.runningReason === 'auto_advancing') {
+            return {
+                statusLabel: zh ? '机器离线，自动推进状态待确认' : 'Machine offline; Auto-Advance status unknown',
                 primaryActionLabel: words.open,
                 opensPrWatchPanel: false,
             };
@@ -193,6 +201,38 @@ export function describeSessionActivity(row: SessionActivity, words = getSession
             case 'decision_gate':
                 return {
                     statusLabel: words.decisionGate,
+                    primaryActionLabel: words.open,
+                    opensPrWatchPanel: false,
+                };
+            case 'auto_advance_needs_human':
+                return {
+                    statusLabel: aa?.stopSummary
+                        ? (zh ? `自动推进需拍板 · ${aa.stopSummary}` : `Auto-Advance needs call · ${aa.stopSummary}`)
+                        : (zh ? '自动推进需你拍板' : 'Auto-Advance needs your call'),
+                    primaryActionLabel: words.open,
+                    opensPrWatchPanel: false,
+                };
+            case 'auto_advance_safety_block':
+                return {
+                    statusLabel: aa?.stopSummary
+                        ? (zh ? `自动推进已拦截高危 · ${aa.stopSummary}` : `Auto-Advance blocked · ${aa.stopSummary}`)
+                        : (zh ? '自动推进已拦截高危操作' : 'Auto-Advance safety stop'),
+                    primaryActionLabel: words.open,
+                    opensPrWatchPanel: false,
+                };
+            case 'auto_advance_step_limit':
+                return {
+                    statusLabel: aa
+                        ? (zh ? `自动推进达上限 (${aa.stepCount}/${aa.maxSteps})` : `Auto-Advance step limit (${aa.stepCount}/${aa.maxSteps})`)
+                        : (zh ? '自动推进达步数上限' : 'Auto-Advance step limit reached'),
+                    primaryActionLabel: words.open,
+                    opensPrWatchPanel: false,
+                };
+            case 'auto_advance_error':
+                return {
+                    statusLabel: aa?.stopSummary
+                        ? (zh ? `自动推进已暂停 · ${aa.stopSummary}` : `Auto-Advance paused · ${aa.stopSummary}`)
+                        : (zh ? '自动推进异常暂停' : 'Auto-Advance paused due to error'),
                     primaryActionLabel: words.open,
                     opensPrWatchPanel: false,
                 };
@@ -254,6 +294,17 @@ export function describeSessionActivity(row: SessionActivity, words = getSession
                         ? `断线自动续跑中 (${ar.attempt}/${ar.maxAttempts})`
                         : `Auto-resuming (${ar.attempt}/${ar.maxAttempts})`)
                     : words.running,
+                primaryActionLabel: words.open,
+                opensPrWatchPanel: false,
+            };
+        }
+        if (row.runningReason === 'auto_advancing' && aa) {
+            return {
+                statusLabel: aa.phase === 'countdown'
+                    ? (zh ? `自动推进倒数中 (第 ${aa.stepCount + 1}/${aa.maxSteps} 步)` : `Auto-Advance countdown (${aa.stepCount + 1}/${aa.maxSteps})`)
+                    : aa.phase === 'delivering'
+                        ? (zh ? `自动推进发送中 (第 ${aa.stepCount + 1}/${aa.maxSteps} 步)` : `Auto-Advance sending (${aa.stepCount + 1}/${aa.maxSteps})`)
+                        : (zh ? `自动推进判断中 (第 ${aa.stepCount + 1}/${aa.maxSteps} 步)` : `Auto-Advance deciding (${aa.stepCount + 1}/${aa.maxSteps})`),
                 primaryActionLabel: words.open,
                 opensPrWatchPanel: false,
             };

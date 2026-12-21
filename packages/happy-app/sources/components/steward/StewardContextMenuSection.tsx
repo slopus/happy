@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import type { StewardConfig, StewardFeedback, StewardJudgmentRecord } from '@slopus/happy-wire';
+import type { StewardAutoAdvanceStatus, StewardConfig, StewardFeedback, StewardJudgmentRecord } from '@slopus/happy-wire';
 import { useDesktopSettingsModal } from '@/components/DesktopSettingsModal';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
@@ -15,6 +15,11 @@ export interface StewardContextMenuSectionProps {
     recentLogs: StewardJudgmentRecord[];
     onToggleSessionMute: () => void | Promise<void>;
     onRateLog: (logId: string, feedback: StewardFeedback, note?: string | null) => void | Promise<void>;
+    autoAdvanceSupported?: boolean;
+    autoAdvanceEligible?: boolean;
+    autoAdvanceStatus?: StewardAutoAdvanceStatus | null;
+    autoAdvanceBusy?: boolean;
+    onToggleAutoAdvance?: () => void | Promise<void>;
     machineId?: string;
     onBeforeAction?: (dismiss?: boolean) => void;
 }
@@ -60,6 +65,8 @@ export const StewardContextMenuSection = React.memo(function StewardContextMenuS
 
     const visibleLogs = props.recentLogs.slice(0, 4);
     const activeInSession = props.config.enabled && !props.sessionMuted;
+    const autoAdvanceOn = Boolean(props.autoAdvanceStatus?.enabled);
+    const showAutoAdvanceRow = Boolean(props.autoAdvanceSupported && props.autoAdvanceEligible && props.onToggleAutoAdvance);
 
     const handleThumbUp = (log: StewardJudgmentRecord) => {
         setDownNoteLogId(prev => (prev === log.id ? null : prev));
@@ -112,6 +119,32 @@ export const StewardContextMenuSection = React.memo(function StewardContextMenuS
                     accessibilityLabel={t('steward.sessionToggleLabel')}
                 />
             </View>
+
+            {showAutoAdvanceRow && (
+                <View style={[styles.headerRow, styles.autoAdvanceRow, autoAdvanceOn && styles.autoAdvanceRowActive]} testID="steward-auto-advance-menu-row">
+                    <View style={styles.titleWrap}>
+                        <View style={styles.titleLine}>
+                            <Ionicons name="moon" size={14} color={autoAdvanceOn ? theme.colors.accent : theme.colors.textSecondary} />
+                            <Text style={styles.title}>{t('steward.autoAdvanceMenuTitle')}</Text>
+                        </View>
+                        <Text style={styles.subtitle} numberOfLines={1}>
+                            {autoAdvanceOn && props.autoAdvanceStatus
+                                ? t('steward.autoAdvanceMenuActiveSubtitle', {
+                                    step: props.autoAdvanceStatus.stepCount,
+                                    maxSteps: props.autoAdvanceStatus.maxSteps,
+                                })
+                                : t('steward.autoAdvanceMenuSubtitle')}
+                        </Text>
+                    </View>
+                    <Switch
+                        testID="steward-auto-advance-switch"
+                        value={autoAdvanceOn}
+                        disabled={Boolean(props.autoAdvanceBusy)}
+                        onValueChange={() => { void props.onToggleAutoAdvance?.(); }}
+                        accessibilityLabel={t('steward.autoAdvanceMenuToggleLabel')}
+                    />
+                </View>
+            )}
 
             <View style={styles.actionRow}>
                 <Pressable
@@ -247,6 +280,18 @@ const styles = StyleSheet.create(theme => ({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 10,
+    },
+    autoAdvanceRow: {
+        paddingHorizontal: 8,
+        paddingVertical: 7,
+        borderRadius: 9,
+        backgroundColor: theme.colors.surface,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: theme.colors.divider,
+    },
+    autoAdvanceRowActive: {
+        backgroundColor: theme.colors.surfaceSelected,
+        borderColor: theme.colors.accent,
     },
     titleWrap: {
         flex: 1,

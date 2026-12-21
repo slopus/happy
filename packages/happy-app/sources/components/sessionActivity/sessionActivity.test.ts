@@ -463,4 +463,44 @@ describe('real session activity', () => {
         const resurfacedUnknown = evaluateSessionActivity([metadataBumpedUnknown, restartedUnknown], new Set(), true, { nowMs: 5000 });
         expect(resurfacedUnknown.rows.map(r => [r.session.id, r.category])).toEqual([['restarted-unknown', 'unknown']]);
     });
+
+    it('surfaces paused per-session Auto-Advance alerts in attention and active countdowns in running', () => {
+        const m1 = makeMachine('m1', {});
+        (m1.daemonState as any).stewardAutoAdvance = {
+            'aa-blocked': {
+                sessionId: 'aa-blocked',
+                enabled: false,
+                phase: 'paused',
+                stepCount: 2,
+                maxSteps: 8,
+                stopReason: 'safety_block',
+                stopSummary: '涉及删除生产库，已拦截',
+                updatedAt: 4200,
+            },
+            'aa-countdown': {
+                sessionId: 'aa-countdown',
+                enabled: true,
+                phase: 'countdown',
+                stepCount: 1,
+                maxSteps: 8,
+                pending: {
+                    decisionId: 'd1',
+                    turnKey: 't1:1',
+                    promptText: '派 Codex 审稿',
+                    reason: '单测全绿',
+                    sendAt: 9000,
+                    totalMs: 5000,
+                },
+                updatedAt: 4500,
+            },
+        };
+        const blockedSession = session('aa-blocked', { presence: 'online', metadata: { machineId: 'm1', path: '/repo/app', host: 'mac' } as any });
+        const runningSession = session('aa-countdown', { presence: 'online', metadata: { machineId: 'm1', path: '/repo/app', host: 'mac' } as any });
+
+        const snap = evaluateSessionActivity([blockedSession, runningSession], new Set(), true, { machines: { m1 }, nowMs: 5000 });
+        expect(snap.rows.map(r => [r.session.id, r.category, r.attentionReason ?? r.runningReason])).toEqual([
+            ['aa-countdown', 'running', 'auto_advancing'],
+            ['aa-blocked', 'attention', 'auto_advance_safety_block'],
+        ]);
+    });
 });

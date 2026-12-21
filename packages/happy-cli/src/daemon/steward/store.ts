@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import {
+    DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
     DEFAULT_STEWARD_CONFIG,
     StewardRoutingSchema, changeStewardRouting,
     StewardConfigPatchSchema,
@@ -51,6 +52,7 @@ const PersistedStewardConfigSchema = z.object({
     enabled: z.boolean(),
     mode: StewardModeSchema,
     talkativeness: StewardTalkativenessSchema.optional(),
+    autoAdvanceMaxSteps: z.number().int().min(1).max(30).optional(),
     engine: StewardEngineSchema,
     model: z.string().trim().min(1).max(128),
     effort: StewardEffortSchema,
@@ -349,6 +351,7 @@ function parsePersistedState(raw: unknown): PersistedStewardState {
     base.config = {
         ...parsedConfig.data,
         talkativeness: parsedConfig.data.talkativeness ?? 'chatty',
+        autoAdvanceMaxSteps: parsedConfig.data.autoAdvanceMaxSteps ?? DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
     };
 
     base.memories = trimMemoriesPreservingNegatives(parseItemsSafely(obj.memories, StewardMemoryRuleSchema));
@@ -484,6 +487,7 @@ export class StewardStore {
             migrated.config = {
                 ...parsed.data,
                 talkativeness: parsed.data.talkativeness ?? 'chatty',
+                autoAdvanceMaxSteps: parsed.data.autoAdvanceMaxSteps ?? DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
             };
         }
         if (legacyMemories.status === 'ok') {
@@ -625,6 +629,7 @@ export class StewardStore {
                 enabled: patch.enabled !== undefined ? patch.enabled : draft.config.enabled,
                 mode: patch.mode !== undefined ? patch.mode : draft.config.mode,
                 talkativeness: patch.talkativeness !== undefined ? patch.talkativeness : (draft.config.talkativeness ?? 'chatty'),
+                autoAdvanceMaxSteps: patch.autoAdvanceMaxSteps !== undefined ? patch.autoAdvanceMaxSteps : draft.config.autoAdvanceMaxSteps,
                 engine: patch.engine !== undefined ? patch.engine : draft.config.engine,
                 model: patch.model ?? (engineChanged ? 'default' : draft.config.model),
                 effort: patch.effort ?? (engineChanged || modelChanged ? 'default' : draft.config.effort),

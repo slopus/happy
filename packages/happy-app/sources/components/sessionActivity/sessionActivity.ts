@@ -1,9 +1,10 @@
-import { getSideChatMetadata, isUnpromotedSideChat, type PrWatchSnapshot, type SessionAutoResumeStatus } from '@slopus/happy-wire';
+import { getSideChatMetadata, isUnpromotedSideChat, type PrWatchSnapshot, type SessionAutoResumeStatus, type StewardAutoAdvanceStatus } from '@slopus/happy-wire';
 import type { Machine, Session } from '@/sync/storageTypes';
 import { projectConversationSessions, type ConversationSessionProjection } from '@/sync/conversationSession';
 import { readSessionPrWatch } from '@/sync/prWatchStatus';
 import { isRetiredSession } from '@/sync/retiredSessions';
 import { readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
+import { isStewardAutoAdvanceAttentionStatus, readSessionStewardAutoAdvance } from '@/sync/stewardAutoAdvanceStatus';
 import { readSessionSnooze, sessionWakeTime, type SessionSnooze } from '@/sync/sessionSnooze';
 import { isActivityDismissedAt, readSessionActivityDismissed } from '@/sync/sessionActivityDismiss';
 import { isMachineOnline } from '@/utils/machineUtils';
@@ -19,6 +20,10 @@ export type SessionAttentionReason =
     | 'permission_question'
     | 'pr_ready_to_merge'
     | 'decision_gate'
+    | 'auto_advance_needs_human'
+    | 'auto_advance_safety_block'
+    | 'auto_advance_step_limit'
+    | 'auto_advance_error'
     | 'pr_conflict'
     | 'pr_exhausted'
     | 'auto_resume_exhausted'
@@ -28,6 +33,7 @@ export type SessionAttentionReason =
 
 export type SessionRunningReason =
     | 'auto_resuming'
+    | 'auto_advancing'
     | 'pr_fixing'
     | 'pr_watching'
     | 'delegation_wait'
@@ -45,6 +51,7 @@ export interface SessionActivity {
     runningReason?: SessionRunningReason;
     prWatch?: PrWatchSnapshot;
     autoResume?: SessionAutoResumeStatus;
+    autoAdvance?: StewardAutoAdvanceStatus;
     snooze?: SessionSnooze;
     snoozeWakeAt?: number | null;
     activityTimestamp: number;
@@ -213,6 +220,7 @@ export function evaluateSessionActivity(
         const machineOnline = Boolean(machine && isMachineOnline(machine));
         const prWatch = readProjectedPrWatch(machine, executionSessionId);
         const autoResume = readProjectedAutoResume(machine, executionSessionId, projectedSession.agentState?.turnStatus);
+        const autoAdvance = machine ? readSessionStewardAutoAdvance(machine, executionSessionId) : null;
         const hasUnread = (projectedSession.conversationSessionIds ?? [projectedSession.id]).some(id => unread.has(id));
 
         const resolved = resolveSessionState(projectedSession);
@@ -225,6 +233,7 @@ export function evaluateSessionActivity(
             executionSessionId,
             ...(prWatch ? { prWatch } : {}),
             ...(autoResume ? { autoResume } : {}),
+            ...(autoAdvance ? { autoAdvance } : {}),
             ...(snooze ? { snooze, snoozeWakeAt } : {}),
             hasUnread,
         };
@@ -284,6 +293,30 @@ export function evaluateSessionActivity(
                 activityTimestamp: pickTimestamp(latestGateAt, projectedSession.updatedAt, projectedSession.activeAt),
             });
             continue;
+        }
+
+        // 3.5. Per-session Auto-Advance paused on human decision / safety block / step limit (priority: 2.5).
+        if (isStewardAutoAdvanceAttentionStatus(autoAdvance)) {
+            const aaAt = autoAdvance!.updatedAt;
+            if (!isActivityDismissedAt(dismissed, aaAt) && (!isActivelySnoozed || (snooze && aaAt > snooze.at))) {
+                const attentionReason: SessionAttentionReason = autoAdvance!.stopReason === 'safety_block'
+                    ? 'auto_advance_safety_block'
+                    : autoAdvance!.stopReason === 'step_limit'
+                        ? 'auto_advance_step_limit'
+                        : (autoAdvance!.stopReason === 'error' || autoAdvance!.stopReason === 'session_offline')
+                            ? 'auto_advance_error'
+                            : 'auto_advance_needs_human';
+                rows.push({
+                    ...sharedMeta,
+                    category: 'attention',
+                    state: nonPerm.state,
+                    connected: daemonConnected || sessionConnected,
+                    attentionReason,
+                    attentionPriority: 2,
+                    activityTimestamp: pickTimestamp(aaAt, session.updatedAt, session.activeAt),
+                });
+                continue;
+            }
         }
 
         // 4. P1 PR Watch blocked (conflict or CI auto-fix exhausted) (priority: 3).
@@ -377,6 +410,19 @@ export function evaluateSessionActivity(
                 connected: daemonConnected,
                 runningReason: prWatch!.state === 'fixing' ? 'pr_fixing' : 'pr_watching',
                 activityTimestamp: pickTimestamp(prWatch!.updatedAt, session.updatedAt),
+            });
+            continue;
+        }
+
+        // 7.5. Active daemon-side Auto-Advance judging/countdown/delivering.
+        if (autoAdvance?.enabled && (autoAdvance.phase === 'judging' || autoAdvance.phase === 'countdown' || autoAdvance.phase === 'delivering')) {
+            rows.push({
+                ...sharedMeta,
+                category: daemonConnected ? 'running' : 'unknown',
+                state: nonPerm.state,
+                connected: daemonConnected,
+                runningReason: 'auto_advancing',
+                activityTimestamp: pickTimestamp(autoAdvance.updatedAt, session.updatedAt),
             });
             continue;
         }

@@ -44,7 +44,14 @@ import { SELECTION_ENV, type SelectionReceipt } from './independentSelection';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createGlobalStewardBotService, type GlobalStewardBotService } from './steward/globalBotService';
-import { buildFrozenParentArchive, mountFrozenArchiveToChild } from './delegation/portableHistory';
+import { buildFrozenParentArchive, mountFrozenArchiveToChild, type DecryptedSessionRow } from './delegation/portableHistory';
+import {
+  AUTOMATED_DAEMON_ORIGIN_SET,
+  STEWARD_AUTO_ADVANCE_SENT_FROM,
+  createStewardAutoAdvanceCoordinator,
+  extractTranscriptMessagesFromDecryptedRows,
+  type StewardAutoAdvanceCoordinator,
+} from './steward/autoAdvance';
 import { createStewardService, type StewardService } from './steward/service';
 import { STEWARD_BOT_BINDING_ENV, STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
 import { getRecordedStewardBotScope, isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
@@ -1517,6 +1524,7 @@ export async function startDaemon(): Promise<void> {
       if (!sessionId.startsWith('PID-')) {
         sessionAutoResumeRuntime?.markExplicitStop({ sessionId });
         prWatchRuntime?.onSessionUserStop(sessionId);
+        stewardAutoAdvanceRuntime?.onSessionUserStop(sessionId);
       }
 
       // Try to find by sessionId first
@@ -1530,6 +1538,7 @@ export async function startDaemon(): Promise<void> {
           });
           if (session.happySessionId) {
             prWatchRuntime?.onSessionUserStop(session.happySessionId);
+            stewardAutoAdvanceRuntime?.onSessionUserStop(session.happySessionId);
           }
 
           if (session.startedBy === 'daemon' && session.childProcess) {
@@ -1572,6 +1581,7 @@ export async function startDaemon(): Promise<void> {
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
     let delegationBatchRuntime: DelegationBatchService | undefined;
     let stewardService: StewardService | undefined;
+    let stewardAutoAdvanceRuntime: StewardAutoAdvanceCoordinator | undefined;
     let globalStewardBotService: GlobalStewardBotService | undefined;
     let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
     let scheduledTasksMcpHandler: ReturnType<typeof createScheduledTaskMcpControlHandler> | undefined;
@@ -1607,6 +1617,7 @@ export async function startDaemon(): Promise<void> {
           .catch(error => logger.debug('[AUTO RESUME] Failed handling worker exit:', error));
         void prWatchRuntime?.onWorkerExited(session.happySessionId)
           .catch(error => logger.debug('[PR WATCH] Failed handling worker exit:', error));
+        stewardAutoAdvanceRuntime?.onWorkerExited(session.happySessionId);
         void delegationRuntime?.workerExited(session.happySessionId)
           .then(() => delegationBatchRuntime?.onWorkerExited(session.happySessionId!))
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
@@ -1632,6 +1643,7 @@ export async function startDaemon(): Promise<void> {
         onTurnCompleted: async payload => {
           await sessionAutoResumeRuntime?.onTurnCompleted(payload);
           await prWatchRuntime?.onSessionTurnCompleted(payload.sessionId, payload.workerPid);
+          await stewardAutoAdvanceRuntime?.onTurnCompleted(payload);
         },
       },
       prWatch: createPrWatchControlHandler({
@@ -1807,7 +1819,47 @@ export async function startDaemon(): Promise<void> {
       listDelegationLinks: () => delegationRuntime?.listTaskLinks() ?? [],
       resolveBlindBatchMembership: childSessionId => delegationRuntime?.findBlindBatchMembership(childSessionId),
     });
-    const AUTOMATED_DAEMON_SENT_FROM = new Set(['paws-pr-watch', 'paws-session-auto-resume']);
+    const AUTOMATED_DAEMON_SENT_FROM = AUTOMATED_DAEMON_ORIGIN_SET;
+    const fetchDecryptedSessionTranscript = async (id: string, tracked: TrackedSession, afterSeq = 0) => {
+      if (!tracked.encryption) return { messages: [], truncated: false };
+      const decryptedRows: DecryptedSessionRow[] = [];
+      let cursor = Math.max(0, Math.floor(afterSeq));
+      let truncated = false;
+      for (let page = 0; page < 100; page += 1) {
+        const response = await axios.get<{
+          messages?: Array<{ seq?: number; content?: { t?: string; c?: string } }>;
+          hasMore?: boolean;
+        }>(`${configuration.serverUrl}/v3/sessions/${encodeURIComponent(id)}/messages`, {
+          params: { after_seq: cursor, limit: 100 },
+          headers: { Authorization: `Bearer ${credentials.token}` },
+          timeout: 15_000,
+        });
+        const rows = Array.isArray(response.data?.messages) ? response.data.messages : [];
+        if (rows.length === 0) break;
+        for (const row of rows) {
+          if (typeof row.seq === 'number' && row.seq > cursor) cursor = row.seq;
+          if (typeof row.seq !== 'number' || !Number.isSafeInteger(row.seq) || row.seq <= 0) continue;
+          if (row.content?.t !== 'encrypted' || typeof row.content.c !== 'string') continue;
+          const decrypted = decrypt(
+            tracked.encryption.encryptionKey,
+            tracked.encryption.encryptionVariant,
+            decodeBase64(row.content.c),
+          );
+          if (decrypted && typeof decrypted === 'object' && !Array.isArray(decrypted)) {
+            decryptedRows.push({ seq: row.seq, content: decrypted });
+          }
+        }
+        if (!response.data?.hasMore) {
+          truncated = false;
+          break;
+        }
+        truncated = true;
+      }
+      return {
+        messages: extractTranscriptMessagesFromDecryptedRows(id, decryptedRows),
+        truncated,
+      };
+    };
     const hasNewHumanMessageAfterSeq = async (id: string, tracked: TrackedSession, afterSeq: number): Promise<boolean> => {
       if (!tracked.encryption) return true;
       let cursor = afterSeq;
@@ -1993,6 +2045,13 @@ export async function startDaemon(): Promise<void> {
         }), { timeoutMs: 8_000 }).catch(error => {
           logger.debug('[PR WATCH] Failed syncing daemonState.prWatches:', error);
         });
+        for (const [sid, snap] of Object.entries(watches)) {
+          if (snap.state === 'ready_to_merge' || snap.state === 'conflict' || snap.state === 'exhausted') {
+            void stewardAutoAdvanceRuntime?.onPrWatchStateChanged(sid, snap).catch(error => {
+              logger.debug('[STEWARD AUTO-ADVANCE] Failed handling PR Watch transition:', error);
+            });
+          }
+        }
       },
       onAlertPush: ({ sessionId, snapshot, kind }) => {
         const prTag = `PR #${snapshot.prNumber}`;
@@ -2116,6 +2175,62 @@ export async function startDaemon(): Promise<void> {
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
       hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
     });
+    stewardAutoAdvanceRuntime = createStewardAutoAdvanceCoordinator({
+      stateFilePath: join(configuration.happyHomeDir, 'steward', daemonAccountScope, 'auto-advance-state.json'),
+      machineId,
+      getStewardConfig: () => stewardService!.getConfig(),
+      executor: stewardService.getExecutor(),
+      findSession: findTrackedSessionById,
+      isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
+      isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
+      getPrWatch: sessionId => prWatchRuntime?.getSnapshot(sessionId) ?? null,
+      fetchSnapshot: (id, tracked) => tracked.encryption
+        ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
+        : Promise.resolve(null),
+      fetchTranscript: fetchDecryptedSessionTranscript,
+      hasNewHumanMessageAfterSeq,
+      deliverPrompt: ({ sessionId, localId, text, displayText }) => deliverManagedSessionPrompt({
+        sessionId,
+        localId,
+        text,
+        displayText,
+        sentFrom: STEWARD_AUTO_ADVANCE_SENT_FROM,
+      }),
+      onStatusMapChange: async statuses => {
+        if (!apiMachine.isConnected()) return;
+        await apiMachine.updateDaemonState((current: DaemonState | null) => ({
+          ...current,
+          status: current?.status ?? 'running',
+          stewardAutoAdvance: Object.keys(statuses).length > 0 ? statuses : undefined,
+        }), { timeoutMs: 8_000 }).catch(error => {
+          logger.debug('[STEWARD AUTO-ADVANCE] Failed syncing daemonState.stewardAutoAdvance:', error);
+        });
+      },
+      onAlertPush: ({ sessionId, metadata, reason, summary, stepCount, maxSteps }) => {
+        const sessionLabel = metadata.summary?.text?.trim()
+          || metadata.path?.split(/[\\/]/).filter(Boolean).at(-1)
+          || 'Session';
+        const title = reason === 'completed'
+          ? `自动推进已完成 · ${sessionLabel}`
+          : reason === 'safety_block'
+            ? `自动推进已拦截高危操作 · ${sessionLabel}`
+            : reason === 'step_limit'
+              ? `自动推进已达上限（${stepCount}/${maxSteps}）· ${sessionLabel}`
+              : `自动推进需你拍板 · ${sessionLabel}`;
+        try {
+          api.push().sendToAllDevices(title, summary.slice(0, 160), {
+            sessionId,
+            type: 'steward-auto-advance-alert',
+            reason,
+            url: `/session/${encodeURIComponent(sessionId)}`,
+          });
+        } catch (error) {
+          logger.debug('[STEWARD AUTO-ADVANCE] Failed sending alert push notification:', error);
+        }
+      },
+    });
+    await stewardAutoAdvanceRuntime.load();
+    stewardService.setAutoAdvance(stewardAutoAdvanceRuntime);
     const resolveAuthorizedGoalProjects = async () => {
       const roots = await discoverGoalRoots(process.cwd(), os.homedir());
       return readGoalProjects(roots);
@@ -3309,6 +3424,7 @@ export async function startDaemon(): Promise<void> {
         delegationRuntime?.republish();
         delegationBatchRuntime?.onRelayConnected();
         prWatchRuntime?.republishStatusMap();
+        stewardAutoAdvanceRuntime?.republishStatusMap();
       },
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
       conversationInputConnected: () => conversationSubmissions?.recover(),

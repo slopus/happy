@@ -49,11 +49,60 @@ export const StewardThresholdsPatchSchema = z.object({
 }).strict();
 export type StewardThresholdsPatch = z.infer<typeof StewardThresholdsPatchSchema>;
 
+export const DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS = 8 as const;
+export const STEWARD_AUTO_ADVANCE_COUNTDOWN_MS = 5_000 as const;
+
+export const StewardAutoAdvancePhaseSchema = z.enum([
+    'armed',
+    'judging',
+    'countdown',
+    'delivering',
+    'paused',
+    'completed',
+]);
+export type StewardAutoAdvancePhase = z.infer<typeof StewardAutoAdvancePhaseSchema>;
+
+export const StewardAutoAdvanceStopReasonSchema = z.enum([
+    'completed',
+    'needs_human',
+    'safety_block',
+    'step_limit',
+    'error',
+    'user_stopped',
+    'session_offline',
+]);
+export type StewardAutoAdvanceStopReason = z.infer<typeof StewardAutoAdvanceStopReasonSchema>;
+
+export const StewardAutoAdvancePendingSchema = z.object({
+    decisionId: z.string().min(1).max(128),
+    turnKey: z.string().min(1).max(200),
+    promptText: z.string().trim().min(1).max(2000),
+    reason: z.string().trim().min(1).max(280),
+    sendAt: z.number().int().nonnegative(),
+    totalMs: z.number().int().positive().max(60_000),
+});
+export type StewardAutoAdvancePending = z.infer<typeof StewardAutoAdvancePendingSchema>;
+
+export const StewardAutoAdvanceStatusSchema = z.object({
+    sessionId: z.string().min(1).max(128),
+    enabled: z.boolean(),
+    phase: StewardAutoAdvancePhaseSchema,
+    stepCount: z.number().int().nonnegative(),
+    maxSteps: z.number().int().min(1).max(30),
+    pending: StewardAutoAdvancePendingSchema.nullable().optional(),
+    lastActionSummary: z.string().max(280).nullable().optional(),
+    stopReason: StewardAutoAdvanceStopReasonSchema.nullable().optional(),
+    stopSummary: z.string().max(320).nullable().optional(),
+    updatedAt: z.number().int().nonnegative(),
+});
+export type StewardAutoAdvanceStatus = z.infer<typeof StewardAutoAdvanceStatusSchema>;
+
 export const StewardConfigSchema = z.object({
     routing: StewardRoutingSchema.optional(),
     enabled: z.boolean().default(true),
     mode: StewardModeSchema.default('hint'),
     talkativeness: StewardTalkativenessSchema.default('chatty'),
+    autoAdvanceMaxSteps: z.number().int().min(1).max(30).default(DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS),
     engine: StewardEngineSchema.default('codex'),
     model: z.string().trim().min(1).max(128).default('default'),
     effort: StewardEffortSchema.default('default'),
@@ -65,6 +114,7 @@ export const DEFAULT_STEWARD_CONFIG: StewardConfig = {
     enabled: true,
     mode: 'hint',
     talkativeness: 'chatty',
+    autoAdvanceMaxSteps: DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS,
     engine: 'codex',
     model: 'default',
     effort: 'default',
@@ -76,6 +126,7 @@ export const StewardConfigPatchSchema = z.object({
     enabled: z.boolean().optional(),
     mode: StewardModeSchema.optional(),
     talkativeness: StewardTalkativenessSchema.optional(),
+    autoAdvanceMaxSteps: z.number().int().min(1).max(30).optional(),
     engine: StewardEngineSchema.optional(),
     model: z.string().trim().min(1).max(128).optional(),
     effort: StewardEffortSchema.optional(),
@@ -366,17 +417,38 @@ export const StewardRpcRequestSchema = z.discriminatedUnion('action', [
         stewardV2: z.literal(true).optional(),
         id: z.string().min(1).max(128),
     }),
+    z.object({
+        action: z.literal('set_session_auto_advance'),
+        stewardV2: z.literal(true).optional(),
+        sessionId: z.string().min(1).max(128),
+        enabled: z.boolean(),
+        language: z.string().max(32).optional(),
+    }),
+    z.object({
+        action: z.literal('cancel_auto_advance_pending'),
+        stewardV2: z.literal(true).optional(),
+        sessionId: z.string().min(1).max(128),
+        decisionId: z.string().min(1).max(128).optional(),
+    }),
+    z.object({
+        action: z.literal('send_auto_advance_now'),
+        stewardV2: z.literal(true).optional(),
+        sessionId: z.string().min(1).max(128),
+        decisionId: z.string().min(1).max(128),
+    }),
 ]);
 export type StewardRpcRequest = z.infer<typeof StewardRpcRequestSchema>;
 
 export const StewardStateSnapshotSchema = z.object({
     modelRouting: z.literal(true).optional(),
     stewardV2: z.literal(true).optional(),
+    autoAdvanceSupported: z.literal(true).optional(),
     protocolVersion: z.literal(STEWARD_PROTOCOL_VERSION),
     dynamicModels: z.literal(true).optional(),
     revision: z.number().int().nonnegative().default(0),
     config: StewardConfigSchema,
     sessionMuted: z.boolean(),
+    sessionAutoAdvance: StewardAutoAdvanceStatusSchema.nullable().optional(),
     recentLogs: z.array(StewardJudgmentRecordSchema),
     memories: z.array(StewardMemoryRuleSchema),
     stats: StewardUsageStatsSchema,
@@ -395,6 +467,7 @@ export const StewardRpcResponseSchema = z.discriminatedUnion('success', [
             supportedEffortLevels: z.array(StewardEffortSchema),
         })).max(1024).optional(),
         state: StewardStateSnapshotSchema.optional(),
+        autoAdvance: StewardAutoAdvanceStatusSchema.nullable().optional(),
         record: StewardJudgmentRecordSchema.nullable().optional(),
         memory: StewardMemoryRuleSchema.optional(),
         stats: StewardUsageStatsSchema.optional(),

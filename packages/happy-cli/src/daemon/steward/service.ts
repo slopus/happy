@@ -4,11 +4,13 @@ import {
     STEWARD_PROTOCOL_VERSION, stewardBlocked, stewardRoute, StewardRouteSchema,
     type DelegationRequest, type DelegationResponse,
     type StewardAdviseRequest,
+    type StewardConfig,
     type StewardJudgmentRecord,
     type StewardRpcRequest,
     type StewardRpcResponse,
     type StewardStateSnapshot,
 } from '@slopus/happy-wire';
+import type { StewardAutoAdvanceCoordinator } from './autoAdvance';
 import {
     StewardJudgeError,
     createStewardJudgeRunner,
@@ -32,6 +34,9 @@ type AssignmentRequest = Extract<DelegationRequest, { action: 'start' }>;
 export interface StewardService {
     dispatchAssignment(request: AssignmentRequest, dispatch: () => Promise<DelegationResponse>): Promise<DelegationResponse>;
     handle(request: StewardRpcRequest): Promise<StewardRpcResponse>;
+    getConfig(): Promise<StewardConfig>;
+    getExecutor(): StewardJudgeExecutor;
+    setAutoAdvance(coordinator: StewardAutoAdvanceCoordinator | undefined): void;
     dispose(): Promise<void>;
 }
 
@@ -39,6 +44,7 @@ export interface CreateStewardServiceOptions {
     baseDir: string;
     executor?: StewardJudgeExecutor;
     binaries?: StewardJudgeBinaryConfig;
+    autoAdvance?: StewardAutoAdvanceCoordinator;
     hasStewardAssignment?: (parentSessionId: string, requestId: string) => boolean;
     now?: () => number;
 }
@@ -107,6 +113,7 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
     const store = new StewardStore(options.baseDir);
     const executor = options.executor ?? createStewardJudgeRunner(options.binaries);
     const now = options.now ?? (() => Date.now());
+    let autoAdvance = options.autoAdvance;
     const inFlightBySession = new Map<string, InFlightAdvise>();
     const inFlightByRequest = new Map<string, InFlightAdvise>();
     let disposed = false;
@@ -131,9 +138,11 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
             dynamicModels: true,
             modelRouting: true,
             stewardV2: true,
+            ...(autoAdvance ? { autoAdvanceSupported: true as const } : {}),
             revision: snap.revision,
             config: snap.config,
             sessionMuted: snap.sessionMuted,
+            ...(autoAdvance ? { sessionAutoAdvance: autoAdvance.getStatus(sessionId) } : {}),
             recentLogs,
             memories: snap.memories,
             stats: snap.stats,
@@ -177,6 +186,11 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
         // Register in-flight BEFORE any await so cold-start cancel/mute/disable/dispose never miss this run (P2-4).
         if (disposed) {
             return { success: true, record: null, cancelled: true };
+        }
+        // When per-session Auto-Advance is armed for this session, yield completely so light-hint
+        // commentary never burns tokens or collides with the 5-second countdown slot.
+        if (autoAdvance?.isSessionEnabled(request.sessionId)) {
+            return { success: true, record: null, stats: await store.getUsageStats(now()) };
         }
         const existing = inFlightBySession.get(request.sessionId);
         if (existing) {
@@ -537,6 +551,46 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                         const state = await buildStateSnapshot(undefined, allowV2);
                         return { success: true, state };
                     }
+                    case 'set_session_auto_advance': {
+                        if (!autoAdvance) {
+                            return { success: false, errorCode: 'unsupported', error: 'Auto-advance is not enabled on this daemon' };
+                        }
+                        if (request.enabled) {
+                            cancelMatching({ sessionId: request.sessionId });
+                        }
+                        const res = await autoAdvance.setSessionEnabled({
+                            sessionId: request.sessionId,
+                            enabled: request.enabled,
+                            language: request.language,
+                        });
+                        if (!res.ok) {
+                            return { success: false, error: res.error };
+                        }
+                        const state = await buildStateSnapshot(request.sessionId, allowV2);
+                        return { success: true, autoAdvance: res.status, state };
+                    }
+                    case 'cancel_auto_advance_pending': {
+                        if (!autoAdvance) {
+                            return { success: false, errorCode: 'unsupported', error: 'Auto-advance is not enabled on this daemon' };
+                        }
+                        const status = await autoAdvance.cancelPending({
+                            sessionId: request.sessionId,
+                            decisionId: request.decisionId,
+                        });
+                        const state = await buildStateSnapshot(request.sessionId, allowV2);
+                        return { success: true, autoAdvance: status, state };
+                    }
+                    case 'send_auto_advance_now': {
+                        if (!autoAdvance) {
+                            return { success: false, errorCode: 'unsupported', error: 'Auto-advance is not enabled on this daemon' };
+                        }
+                        const status = await autoAdvance.sendPendingNow({
+                            sessionId: request.sessionId,
+                            decisionId: request.decisionId,
+                        });
+                        const state = await buildStateSnapshot(request.sessionId, allowV2);
+                        return { success: true, autoAdvance: status, state };
+                    }
                 }
             } catch (error) {
                 if (error instanceof StewardStoreError) {
@@ -553,9 +607,19 @@ export function createStewardService(options: CreateStewardServiceOptions): Stew
                 };
             }
         },
+        getConfig(): Promise<StewardConfig> {
+            return store.getConfig();
+        },
+        getExecutor(): StewardJudgeExecutor {
+            return executor;
+        },
+        setAutoAdvance(coordinator: StewardAutoAdvanceCoordinator | undefined): void {
+            autoAdvance = coordinator;
+        },
         async dispose(): Promise<void> {
             disposed = true;
             cancelAll();
+            await autoAdvance?.dispose();
             await executor.dispose?.();
         },
     };

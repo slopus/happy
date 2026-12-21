@@ -573,14 +573,54 @@ export const StewardSettingsManager = React.memo(function StewardSettingsManager
                             </View>
                             <Text style={styles.modeDesc}>{t('steward.modeHintDesc')}</Text>
                         </View>
-                        <View style={[styles.modeCard, styles.modeCardPlanned]} testID="steward-mode-auto">
+                        <View
+                            style={[
+                                styles.modeCard,
+                                snapshot.autoAdvanceSupported ? styles.modeCardActive : styles.modeCardPlanned,
+                            ]}
+                            testID="steward-mode-auto"
+                        >
                             <View style={styles.modeTop}>
                                 <Text style={styles.modeTitle}>{t('steward.modeAutoTitle')}</Text>
-                                <View style={styles.plannedPill}>
-                                    <Text style={styles.plannedPillText}>{t('steward.modePlannedTag')}</Text>
+                                <View style={snapshot.autoAdvanceSupported ? styles.activePill : styles.plannedPill}>
+                                    <Text style={snapshot.autoAdvanceSupported ? styles.activePillText : styles.plannedPillText}>
+                                        {snapshot.autoAdvanceSupported ? t('steward.modeAutoReadyTag') : t('steward.modePlannedTag')}
+                                    </Text>
                                 </View>
                             </View>
-                            <Text style={styles.modeDesc}>{t('steward.modeAutoDesc')}</Text>
+                            <Text style={styles.modeDesc}>
+                                {snapshot.autoAdvanceSupported ? t('steward.modeAutoDesc') : t('steward.modeAutoUpgradeDesc')}
+                            </Text>
+                            {snapshot.autoAdvanceSupported && (
+                                <View style={styles.autoCapRow} testID="steward-auto-advance-max-steps">
+                                    <Text style={styles.autoCapLabel}>{t('steward.autoAdvanceMaxStepsLabel')}</Text>
+                                    <View style={styles.chipRow}>
+                                        {([5, 8, 15] as const).map(steps => {
+                                            const currentSteps = config.autoAdvanceMaxSteps ?? 8;
+                                            const selected = currentSteps === steps;
+                                            return (
+                                                <Pressable
+                                                    key={steps}
+                                                    testID={`steward-auto-advance-steps-${steps}`}
+                                                    accessibilityRole="button"
+                                                    disabled={saving || !canEditMachine}
+                                                    accessibilityState={{ selected, disabled: saving || !canEditMachine }}
+                                                    onPress={() => { void patchConfig({ autoAdvanceMaxSteps: steps }); }}
+                                                    style={({ pressed }) => [
+                                                        styles.choiceChip,
+                                                        selected && styles.choiceChipSelected,
+                                                        pressed && styles.choiceChipPressed,
+                                                    ]}
+                                                >
+                                                    <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>
+                                                        {t('steward.autoAdvanceMaxStepsOption', { count: steps })}
+                                                    </Text>
+                                                </Pressable>
+                                            );
+                                        })}
+                                    </View>
+                                </View>
+                            )}
                         </View>
                     </View>
                 </View>
@@ -1138,6 +1178,18 @@ const styles = StyleSheet.create(theme => ({
     modeDesc: {
         fontSize: 12,
         lineHeight: 17,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    autoCapRow: {
+        marginTop: 4,
+        paddingTop: 8,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: theme.colors.divider,
+        gap: 6,
+    },
+    autoCapLabel: {
+        fontSize: 11.5,
         color: theme.colors.textSecondary,
         ...Typography.default(),
     },

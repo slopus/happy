@@ -26,9 +26,17 @@ import { getTransferredAnnotations, pinAnnotationDisplayNumbers, recordTransferr
 import { decodePersistedComposerDraft, encodePersistedComposerDraft, type ComposerReference } from '@/sync/composerReferences';
 import { getSideChatMetadata, type StewardTargetAgent } from '@slopus/happy-wire';
 import { StewardContextMenuSection } from '@/components/steward/StewardContextMenuSection';
+import { StewardAutoAdvanceHeaderPill } from '@/components/steward/StewardAutoAdvanceHeaderPill';
+import { StewardAutoAdvanceCountdownCapsule } from '@/components/steward/StewardAutoAdvanceCountdownCapsule';
 import { StewardOptionRecommendationContext } from '@/components/steward/StewardOptionContext';
 import { SessionStewardSuggestion, canRenderSessionStewardSuggestion } from '@/components/steward/SessionStewardSuggestion';
 import { StewardWindowWatchCapsule } from '@/components/steward/StewardWindowWatchCapsule';
+import {
+    isStewardAutoAdvanceAttentionStatus,
+    isStewardAutoAdvanceEligibleSession,
+    isStewardAutoAdvanceHeaderVisible,
+    readSessionStewardAutoAdvance,
+} from '@/sync/stewardAutoAdvanceStatus';
 import { codexCatalogDefault, getEffortLevelsForModel } from '@/components/modelModeOptions';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { useSessionSteward } from '@/hooks/useSessionSteward';
@@ -2658,6 +2666,52 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         () => readSessionPrWatch(sessionMachine, sessionId),
         [sessionMachine, sessionId],
     );
+    const sessionAutoAdvance = React.useMemo(
+        () => readSessionStewardAutoAdvance(sessionMachine, sessionId),
+        [sessionMachine, sessionId],
+    );
+    const [autoAdvanceHeaderBusy, setAutoAdvanceHeaderBusy] = React.useState(false);
+    const [reopenAutoAdvancePausedSeq, setReopenAutoAdvancePausedSeq] = React.useState(0);
+    const headerMountedRef = React.useRef(true);
+    const headerReqEpochRef = React.useRef(0);
+    React.useEffect(() => {
+        headerMountedRef.current = true;
+        return () => { headerMountedRef.current = false; };
+    }, []);
+    React.useEffect(() => {
+        headerReqEpochRef.current += 1;
+        setAutoAdvanceHeaderBusy(false);
+    }, [sessionId, sessionMachine?.id]);
+
+    const handleAutoAdvanceHeaderPress = React.useCallback(() => {
+        if (!sessionAutoAdvance) return;
+        // When paused on an alert, tapping the header pill reopens the paused notice instead of
+        // silently wiping stopReason (P2-2). When active, 1 tap turns Auto-Advance OFF.
+        if (!sessionAutoAdvance.enabled) {
+            setReopenAutoAdvancePausedSeq(seq => seq + 1);
+            return;
+        }
+        const targetMachineId = sessionMachine?.id;
+        if (!targetMachineId || autoAdvanceHeaderBusy) return;
+        const reqEpoch = ++headerReqEpochRef.current;
+        setAutoAdvanceHeaderBusy(true);
+        void Promise.all([
+            import('@/sync/apiSteward'),
+            import('@/sync/stewardStore'),
+            import('@/text'),
+        ])
+            .then(async ([{ setStewardSessionAutoAdvance }, { applyStewardSnapshot }, textMod]) => {
+                const lang = typeof textMod.getCurrentLanguage === 'function' ? textMod.getCurrentLanguage() : undefined;
+                const res = await setStewardSessionAutoAdvance(targetMachineId, sessionId, false, lang);
+                if (res.state) applyStewardSnapshot(targetMachineId, res.state, sessionId);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+                if (headerMountedRef.current && headerReqEpochRef.current === reqEpoch) {
+                    setAutoAdvanceHeaderBusy(false);
+                }
+            });
+    }, [sessionAutoAdvance, sessionMachine?.id, sessionId, autoAdvanceHeaderBusy]);
     const openPrWatchPanel = React.useCallback((targetPaneId?: string) => {
         setInfoPanelOpen(false);
         if (orcaSplitStageCanOwnStage) {
@@ -2742,11 +2796,20 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             watch={sessionPrWatch}
         />
     ) : null;
+    const autoAdvanceHeaderPill = showChip && sessionAutoAdvance && isStewardAutoAdvanceHeaderVisible(sessionAutoAdvance) ? (
+        <StewardAutoAdvanceHeaderPill
+            status={sessionAutoAdvance}
+            compact={!isTablet || compactSessionHeader}
+            busy={autoAdvanceHeaderBusy}
+            onPress={handleAutoAdvanceHeaderPress}
+        />
+    ) : null;
     const defaultHeaderRightSlot = (
         <View style={workspaceStyles.headerActions}>
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {goalParentAction}
             {sideChatParentAction}
+            {autoAdvanceHeaderPill}
             {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
@@ -2759,6 +2822,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             {roleConfigurationReturn && <RoleConfigurationReturnButton onPress={roleConfigurationReturn.back} />}
             {goalParentAction}
             {sideChatParentAction}
+            {autoAdvanceHeaderPill}
             {prWatchHeaderPill}
             {workspaceLink}
             {mainHeaderSplitControls}
@@ -2923,6 +2987,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             onOpenSideChat={openStewardSideChat}
                             canOpenWatchedInSplit={canShowSideChatPanel}
                             onOpenWatchedInSplit={openWatchedSessionInSplit}
+                            reopenAutoAdvancePausedSeq={reopenAutoAdvancePausedSeq}
                         />
                     </DesktopReadingWidthContext.Provider>
                 )}
@@ -3668,6 +3733,7 @@ function SessionViewLoaded({
     onOpenSideChat,
     canOpenWatchedInSplit = false,
     onOpenWatchedInSplit,
+    reopenAutoAdvancePausedSeq = 0,
 }: {
     sessionId: string;
     conversationRootId?: string;
@@ -3693,6 +3759,7 @@ function SessionViewLoaded({
     onOpenSideChat?: (prefillText?: string) => boolean;
     canOpenWatchedInSplit?: boolean;
     onOpenWatchedInSplit?: (sessionId: string) => boolean;
+    reopenAutoAdvancePausedSeq?: number;
 }) {
     const { theme } = useUnistyles();
     const fileWorkspace = useFileWorkspace();
@@ -3705,6 +3772,7 @@ function SessionViewLoaded({
     const isTablet = useIsTablet();
     const { messages, isLoaded, isAtLatest, hasMoreNewer, newerError } = useSessionMessages(sessionId);
     const sideChatRootId = conversationRootId ?? sessionId;
+    const conversationRoot = useSession(conversationRootId ?? session.metadata?.conversationRootSessionId ?? sessionId);
     const annotations = useMessageAnnotations(sessionId);
     const bringBackSnippets = useBringBackSnippets(sideChatRootId);
     // A route can remount on a same-session detail return. Only conversation
@@ -4162,7 +4230,9 @@ function SessionViewLoaded({
         })();
     }, [sessionId, discussing, failedContinueQueued, failedHistoryLoading, failedHistoryBehind, failedTurnKey, newerError]);
 
+    const stewardDisarmAutoAdvanceRef = React.useRef<(() => void) | null>(null);
     const handleAbort = React.useCallback(() => {
+        stewardDisarmAutoAdvanceRef.current?.();
         return sessionAbort(sessionId);
     }, [sessionId]);
 
@@ -4355,6 +4425,11 @@ function SessionViewLoaded({
 
     const stewardNotifySentRef = React.useRef(steward.notifyUserSent);
     stewardNotifySentRef.current = steward.notifyUserSent;
+    stewardDisarmAutoAdvanceRef.current = () => {
+        if (steward.autoAdvanceStatus?.enabled) {
+            void steward.setAutoAdvanceEnabled(false);
+        }
+    };
 
     const navigateToWatchedSession = useNavigateToSession();
     const windowWatch = useStewardWindowWatch({
@@ -4415,6 +4490,29 @@ function SessionViewLoaded({
         canDelegate: canDelegateStewardSuggestion,
     });
 
+    const canEnableAutoAdvance = React.useMemo(
+        () => isStewardAutoAdvanceEligibleSession(session, conversationRoot),
+        [session, conversationRoot],
+    );
+    const [dismissedAutoAdvancePausedAt, setDismissedAutoAdvancePausedAt] = React.useState<number | null>(null);
+    React.useEffect(() => {
+        setDismissedAutoAdvancePausedAt(null);
+    }, [sessionId]);
+    React.useEffect(() => {
+        if (reopenAutoAdvancePausedSeq > 0) {
+            setDismissedAutoAdvancePausedAt(null);
+        }
+    }, [reopenAutoAdvancePausedSeq]);
+    const showAutoAdvanceCapsule = Boolean(
+        steward.autoAdvanceStatus && (
+            (steward.autoAdvanceStatus.phase === 'countdown' && steward.autoAdvanceStatus.pending)
+            || (
+                isStewardAutoAdvanceAttentionStatus(steward.autoAdvanceStatus)
+                && dismissedAutoAdvancePausedAt !== steward.autoAdvanceStatus.updatedAt
+            )
+        ),
+    );
+
     const stewardMenuSection = React.useMemo(() => {
         if (!steward.supported) return null;
         return (
@@ -4425,10 +4523,29 @@ function SessionViewLoaded({
                 recentLogs={steward.recentLogs}
                 onToggleSessionMute={steward.toggleSessionMute}
                 onRateLog={steward.rateLog}
+                autoAdvanceSupported={steward.autoAdvanceSupported}
+                autoAdvanceEligible={canEnableAutoAdvance}
+                autoAdvanceStatus={steward.autoAdvanceStatus}
+                autoAdvanceBusy={steward.autoAdvanceBusy}
+                onToggleAutoAdvance={steward.toggleAutoAdvance}
                 machineId={machineId}
             />
         );
-    }, [steward.supported, steward.config, steward.sessionMuted, steward.checking, steward.recentLogs, steward.toggleSessionMute, steward.rateLog, machineId]);
+    }, [
+        steward.supported,
+        steward.config,
+        steward.sessionMuted,
+        steward.checking,
+        steward.recentLogs,
+        steward.toggleSessionMute,
+        steward.rateLog,
+        steward.autoAdvanceSupported,
+        canEnableAutoAdvance,
+        steward.autoAdvanceStatus,
+        steward.autoAdvanceBusy,
+        steward.toggleAutoAdvance,
+        machineId,
+    ]);
 
     const hasTranscript = messages.length > 0 || !!session.metadata?.continuationOfSessionId
         || !!pendingPortableFork
@@ -4513,7 +4630,19 @@ function SessionViewLoaded({
             sessionId={sessionId}
             associationMenuSection={associations.menuSection}
             stewardMenuSection={stewardMenuSection}
-            aboveComposer={windowWatch.alerts.length > 0 && (!canShowActiveStewardSuggestion || showWatchList) ? (
+            aboveComposer={showAutoAdvanceCapsule ? (
+                <StewardAutoAdvanceCountdownCapsule
+                    status={steward.autoAdvanceStatus}
+                    dismissedPausedAt={dismissedAutoAdvancePausedAt}
+                    busy={steward.autoAdvanceBusy}
+                    onSendNow={decisionId => { void steward.sendAutoAdvanceNow(decisionId); }}
+                    onEditInstead={(decisionId, promptText) => { void steward.editAutoAdvancePending(decisionId, promptText); }}
+                    onCancelOnce={decisionId => { void steward.cancelAutoAdvancePending(decisionId); }}
+                    onDisable={() => { void steward.setAutoAdvanceEnabled(false); }}
+                    onReenable={() => { void steward.setAutoAdvanceEnabled(true); }}
+                    onDismissPaused={updatedAt => { setDismissedAutoAdvancePausedAt(updatedAt); }}
+                />
+            ) : windowWatch.alerts.length > 0 && (!canShowActiveStewardSuggestion || showWatchList) ? (
                 <StewardWindowWatchCapsule
                     alerts={windowWatch.alerts}
                     canOpenInSplit={Boolean(canOpenWatchedInSplit && onOpenWatchedInSplit)}

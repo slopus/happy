@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
     DEFAULT_STEWARD_CONFIG, stewardBlocked, stewardRoute,
+    type StewardAutoAdvanceStatus,
     type StewardConfig,
     type StewardFeedback,
     type StewardJudgmentRecord,
@@ -13,13 +14,17 @@ import type {
     StewardOptionAnsweredPayload,
 } from '@/components/steward/StewardOptionContext';
 import {
+    cancelStewardAutoAdvancePending,
     fetchStewardState,
     isMachineStewardSupported,
     recordStewardFeedback,
     recordStewardOutcome,
+    sendStewardAutoAdvanceNow,
+    setStewardSessionAutoAdvance,
     setStewardSessionMute,
     useStewardCapabilityVersion,
 } from '@/sync/apiSteward';
+import { readSessionStewardAutoAdvance } from '@/sync/stewardAutoAdvanceStatus';
 import { messageOptionKey } from '@/sync/messageOptionResponses';
 import {
     applyStewardRecordUpdate,
@@ -70,9 +75,12 @@ export interface UseSessionStewardParams {
 
 export interface SessionStewardController {
     supported: boolean;
+    autoAdvanceSupported: boolean;
     machineId: string | null;
     config: StewardConfig;
     sessionMuted: boolean;
+    autoAdvanceStatus: StewardAutoAdvanceStatus | null;
+    autoAdvanceBusy: boolean;
     checking: boolean;
     recentLogs: StewardJudgmentRecord[];
     activeSuggestion: StewardSuggestion | null;
@@ -83,6 +91,11 @@ export interface SessionStewardController {
     dismissSuggestion: () => void;
     rateActiveSuggestion: (feedback: StewardFeedback) => void;
     toggleSessionMute: () => Promise<void>;
+    setAutoAdvanceEnabled: (enabled: boolean) => Promise<boolean>;
+    toggleAutoAdvance: () => Promise<void>;
+    cancelAutoAdvancePending: (decisionId?: string) => Promise<boolean>;
+    sendAutoAdvanceNow: (decisionId: string) => Promise<void>;
+    editAutoAdvancePending: (decisionId: string, promptText: string) => Promise<void>;
     rateLog: (logId: string, feedback: StewardFeedback, note?: string | null) => Promise<void>;
     refreshState: () => Promise<void>;
     notifyUserSent: () => void;
@@ -177,6 +190,31 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
 
     const config: StewardConfig = cache?.snapshot.config ?? DEFAULT_STEWARD_CONFIG;
     const sessionMuted = cache?.sessionMutedById[sessionId] ?? false;
+    const daemonAutoAdvance = readSessionStewardAutoAdvance(machine, sessionId);
+    const [autoAdvanceBusy, setAutoAdvanceBusy] = React.useState(false);
+
+    React.useEffect(() => {
+        setAutoAdvanceBusy(false);
+    }, [sessionId, machineId]);
+
+    // Compare ONLY daemon-issued `updatedAt` timestamps (never client Date.now()) across
+    // live daemonState and per-session stewardStore snapshot so cross-device / header-pill disables
+    // with user_stopped tombstones always win cleanly without clock-skew latching (P0-2, P1-6).
+    const cachedSessionAutoAdvance = cache?.sessionAutoAdvanceById?.[sessionId] ?? null;
+    const autoAdvanceStatus = React.useMemo<StewardAutoAdvanceStatus | null>(() => {
+        const candidates: StewardAutoAdvanceStatus[] = [];
+        if (daemonAutoAdvance) candidates.push(daemonAutoAdvance);
+        if (cachedSessionAutoAdvance) candidates.push(cachedSessionAutoAdvance);
+        if (candidates.length === 0) return null;
+        candidates.sort((a, b) => b.updatedAt - a.updatedAt);
+        const winner = candidates[0];
+        if (!winner.enabled && winner.stopReason === 'user_stopped') return null;
+        return winner;
+    }, [daemonAutoAdvance, cachedSessionAutoAdvance]);
+    const autoAdvanceEnabled = Boolean(autoAdvanceStatus?.enabled);
+    const autoAdvanceSupported = Boolean(
+        supported && (cache?.snapshot.autoAdvanceSupported === true || daemonAutoAdvance !== null),
+    );
     // The execution remains the RPC and feedback owner. Only the history crosses
     // the validated conversation chain (never a project, fork or side chat).
     const chainKey = params.conversationSessionIds?.join('\0') ?? '';
@@ -344,16 +382,16 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     // completed transcript does not authorize replaying its history.
     React.useEffect(() => {
         if (!isFocused) return;
-        if (!config.enabled || sessionMuted || rawTurnStatus === 'failed' || rawTurnStatus === 'cancelled') {
+        if (!config.enabled || sessionMuted || autoAdvanceEnabled || rawTurnStatus === 'failed' || rawTurnStatus === 'cancelled') {
             execution.clear();
         } else if (supported && (rawTurnStatus === 'running' || (!rawTurnStatus && isTaskRunning))) {
             execution.arm(turnStatus, latestStableTurnId);
         }
-    }, [execution, isFocused, config.enabled, sessionMuted, supported, isTaskRunning, rawTurnStatus, runningTurnId, latestStableTurnId]);
+    }, [execution, isFocused, config.enabled, sessionMuted, autoAdvanceEnabled, supported, isTaskRunning, rawTurnStatus, runningTurnId, latestStableTurnId]);
 
     // A verified return can consume just the outstanding turn. Never use an
     // older window, a failed response, or the assistant of another turn.
-    const ready = supported && connectionReady && isFocused && !isDisconnected && config.enabled && !sessionMuted
+    const ready = supported && connectionReady && isFocused && !isDisconnected && config.enabled && !sessionMuted && !autoAdvanceEnabled
         && isLoaded && verifiedTailEpoch !== null && isAtLatest && !hasMoreNewer && !isTaskRunning && isTurnCompleted;
     React.useEffect(() => {
         if (!connectionReady || isDisconnected || verifiedTailEpoch === null || !isAtLatest || hasMoreNewer) {
@@ -582,8 +620,20 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     const notifyUserSent = React.useCallback(() => {
         hideLog(candidate?.id ?? null);
         execution.clear();
-        if (config.enabled && !sessionMuted && supported && isFocused) execution.arm(turnStatus, latestStableTurnId);
-    }, [execution, config.enabled, sessionMuted, supported, isFocused, turnStatus, latestStableTurnId, candidate?.id]);
+        if (
+            (autoAdvanceStatus?.phase === 'countdown' || autoAdvanceStatus?.phase === 'judging')
+            && machineId
+            && supported
+        ) {
+            void cancelStewardAutoAdvancePending(machineId, sessionId, autoAdvanceStatus.pending?.decisionId)
+                .then(res => {
+                    if (!mountedRef.current) return;
+                    if (res.state) applyStewardSnapshot(machineId, res.state, sessionId);
+                })
+                .catch(() => undefined);
+        }
+        if (config.enabled && !sessionMuted && !autoAdvanceEnabled && supported && isFocused) execution.arm(turnStatus, latestStableTurnId);
+    }, [execution, config.enabled, sessionMuted, autoAdvanceEnabled, autoAdvanceStatus, machineId, sessionId, supported, isFocused, turnStatus, latestStableTurnId, candidate?.id]);
 
     // Verify UI capability/action succeeds BEFORE recording 'accepted' (P2-11).
     const acceptSuggestion = React.useCallback((dispatchedLogId?: string) => {
@@ -665,6 +715,67 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         }
     }, [machineId, supported, sessionMuted, sessionId, refreshState, execution, candidate?.id]);
 
+    const setAutoAdvanceEnabled = React.useCallback(async (enabled: boolean): Promise<boolean> => {
+        if (!machineId || !supported || autoAdvanceBusy) return false;
+        setAutoAdvanceBusy(true);
+        if (enabled) {
+            hideLog(candidate?.id ?? null);
+            execution.clear();
+        }
+        try {
+            const res = await setStewardSessionAutoAdvance(machineId, sessionId, enabled, getCurrentLanguage());
+            if (!mountedRef.current) return true;
+            if (res.state) {
+                applyStewardSnapshot(machineId, res.state, sessionId);
+            }
+            return true;
+        } catch {
+            return false;
+        } finally {
+            if (mountedRef.current) setAutoAdvanceBusy(false);
+        }
+    }, [machineId, supported, autoAdvanceBusy, sessionId, candidate?.id, execution]);
+
+    const toggleAutoAdvance = React.useCallback(async () => {
+        await setAutoAdvanceEnabled(!autoAdvanceEnabled);
+    }, [setAutoAdvanceEnabled, autoAdvanceEnabled]);
+
+    const cancelAutoAdvancePending = React.useCallback(async (decisionId?: string): Promise<boolean> => {
+        if (!machineId || !supported || autoAdvanceBusy) return false;
+        setAutoAdvanceBusy(true);
+        try {
+            const res = await cancelStewardAutoAdvancePending(machineId, sessionId, decisionId);
+            if (!mountedRef.current) return true;
+            if (res.state) applyStewardSnapshot(machineId, res.state, sessionId);
+            return true;
+        } catch {
+            return false;
+        } finally {
+            if (mountedRef.current) setAutoAdvanceBusy(false);
+        }
+    }, [machineId, supported, autoAdvanceBusy, sessionId]);
+
+    const sendAutoAdvanceNow = React.useCallback(async (decisionId: string) => {
+        if (!machineId || !supported || autoAdvanceBusy) return;
+        setAutoAdvanceBusy(true);
+        try {
+            const res = await sendStewardAutoAdvanceNow(machineId, sessionId, decisionId);
+            if (!mountedRef.current) return;
+            if (res.state) applyStewardSnapshot(machineId, res.state, sessionId);
+        } catch {
+            // Keep UI quiet on transient failure.
+        } finally {
+            if (mountedRef.current) setAutoAdvanceBusy(false);
+        }
+    }, [machineId, supported, autoAdvanceBusy, sessionId]);
+
+    const editAutoAdvancePending = React.useCallback(async (decisionId: string, promptText: string) => {
+        const cancelled = await cancelAutoAdvancePending(decisionId);
+        if (cancelled && promptText.trim()) {
+            onPrefillPrompt(promptText.trim());
+        }
+    }, [cancelAutoAdvancePending, onPrefillPrompt]);
+
     const rateLog = React.useCallback(async (logId: string, feedback: StewardFeedback, note?: string | null) => {
         if (!machineId || !supported) return;
         const owner = recentLogs.find(log => log.id === logId)?.sessionId;
@@ -705,7 +816,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
     );
 
     const activeSuggestion = React.useMemo(() => {
-        if (!supported || !config.enabled || sessionMuted) return null;
+        if (!supported || !config.enabled || sessionMuted || autoAdvanceEnabled) return null;
         if (!activeRecord?.record.suggestion) return null;
         if (activeRecord.stableTurnId !== summary.latestStableTurnId) return null;
         const suggestion = activeRecord.record.suggestion;
@@ -739,10 +850,10 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             }
         }
         return suggestion;
-    }, [supported, config.enabled, sessionMuted, activeRecord, summary.latestStableTurnId, shouldVerifyPreferences, liveMemories, sessionId, projectPath, cache?.snapshot.modelRouting, config.routing, isTaskRunning, isFocused, connectionReady]);
+    }, [supported, config.enabled, sessionMuted, autoAdvanceEnabled, activeRecord, summary.latestStableTurnId, shouldVerifyPreferences, liveMemories, sessionId, projectPath, cache?.snapshot.modelRouting, config.routing, isTaskRunning, isFocused, connectionReady]);
 
     const optionRecommendationForMessage = React.useMemo<ActiveStewardOptionRecommendation | null>(() => {
-        if (!supported || !config.enabled || sessionMuted) return null;
+        if (!supported || !config.enabled || sessionMuted || autoAdvanceEnabled) return null;
         if (!activeRecord?.record.optionRecommendation) return null;
         if (activeRecord.stableTurnId !== summary.latestStableTurnId) return null;
         const rec = activeRecord.record.optionRecommendation;
@@ -775,13 +886,16 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
             recommendation: rec,
             onOptionAnswered: notifyOptionAnswered,
         };
-    }, [supported, config.enabled, sessionMuted, activeRecord, summary.latestStableTurnId, notifyOptionAnswered, shouldVerifyPreferences, liveMemories, sessionId, projectPath]);
+    }, [supported, config.enabled, sessionMuted, autoAdvanceEnabled, activeRecord, summary.latestStableTurnId, notifyOptionAnswered, shouldVerifyPreferences, liveMemories, sessionId, projectPath]);
 
     return {
         supported,
+        autoAdvanceSupported,
         machineId: machineId ?? null,
         config,
         sessionMuted,
+        autoAdvanceStatus,
+        autoAdvanceBusy,
         checking,
         recentLogs,
         activeSuggestion,
@@ -792,6 +906,11 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         dismissSuggestion,
         rateActiveSuggestion,
         toggleSessionMute,
+        setAutoAdvanceEnabled,
+        toggleAutoAdvance,
+        cancelAutoAdvancePending,
+        sendAutoAdvanceNow,
+        editAutoAdvancePending,
         rateLog,
         refreshState,
         notifyUserSent,
