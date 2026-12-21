@@ -406,46 +406,12 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         imports[id] = .importing
         if lead { begin(key) } else { take(nil) }
         Task { [weak self, client] in
-            let state = await Self.importing(row.found, client: client)
+            let state = await client.importFoundSignIn(row.found)
             guard let self else { return }
             imports[id] = state
             if state == .imported { wait(key) } else if lead { end(key) } else { take(nil) }
             await read()
         }
-    }
-
-    /// How long an import is watched before its row offers Retry.
-    static var importPatience: Duration = .seconds(90)
-
-    private static func importing(_ found: OnboardingGate.Found, client: AgentClient) async -> FoundSignIn.State {
-        let look = try? await client.inferenceDiscovery(computer: found.computerId)
-        let personal = look.map { !$0.team && $0.personal } ?? false
-        var asked = false
-        // A look that runs now is waited for, a little.
-        for _ in 0..<5 where !asked {
-            do {
-                _ = try await client.importInference(computer: found.computerId, item: found.itemId, personal: personal)
-                asked = true
-            } catch AgentClientError.status(409, _, _) {
-                try? await Task.sleep(for: .seconds(2))
-            } catch {
-                return .failed
-            }
-        }
-        guard asked else { return .failed }
-        let until = ContinuousClock.now + importPatience
-        while ContinuousClock.now < until {
-            try? await Task.sleep(for: .milliseconds(1500))
-            guard let look = try? await client.inferenceDiscovery(computer: found.computerId) else { continue }
-            switch look.items[found.itemId] {
-            case .imported?: return .imported
-            case .failed?, .unsupported?: return .failed
-            default:
-                // Over without it imported: not found again, or not taken.
-                if look.status == .done || look.status == .failed { return .failed }
-            }
-        }
-        return .failed
     }
 
     // MARK: The name, notifications, a card and credit
