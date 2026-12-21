@@ -583,14 +583,14 @@ val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
     commandLine("bash", "build-android.sh")
     environment("BINDINGS", "0")
     environment("PATH", cargoPath)
-    // AGP's NDK (ndkVersion above), resolved only when the core is built.
-    val ndk = androidComponents.sdkComponents.ndkDirectory
-    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile.path) }
     inputs.dir(callsCore.resolve("src")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property("ndk", libs.versions.android.ndk.get())
     if (!callsCoreSkip) {
+        // Configure Exec directly. A doFirst action fingerprints this entire build script,
+        // so even an unrelated change to the app's version invalidates the Rust cache.
+        environment("ANDROID_NDK_HOME", androidComponents.sdkComponents.ndkDirectory.get().asFile.path)
         inputs.property("rustc", providers.of(RustcVersion::class) { parameters.path.set(cargoPath) })
     }
     outputs.dir(callsCore.resolve("dist/android/jniLibs"))
