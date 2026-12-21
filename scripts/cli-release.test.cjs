@@ -1,6 +1,8 @@
 require('./test-scratch.mjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -107,4 +109,69 @@ test('packaging gate refuses to include the separately released server runtime',
   const root = packageFixture(t);
   fs.mkdirSync(path.join(root, 'tools/server'));
   assert.throws(() => checkPackage(root, '1.2.4-beta.0'), /happy-server-self-host/);
+});
+
+// Run only the verification step, with a simulated registry and clock. No npm access.
+function verifyPublication(t, overrides = {}) {
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/release-happy-cli.yml'), 'utf8');
+  const step = workflow.split('      - name: Verify npm publication\n')[1].split('\n      - name:')[0];
+  const script = step.split('        run: |\n')[1];
+  assert.ok(script);
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'happy-registry-test-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const env = {
+    PATH: process.env.PATH, TMPDIR: cwd, TEMP: cwd, TMP: cwd,
+    NPM_CLI: 'mock-npm', RELEASE_VERSION: '1.2.4', RELEASE_CHANNEL: 'latest',
+    VERSION_AFTER: 0, TAG_AFTER: 0, ATTESTATION: 'https://example.org/provenance',
+    INTEGRITY: `sha512-${createHash('sha512').update('fixture').digest('base64')}`,
+    ...overrides,
+  };
+  fs.mkdirSync(path.join(cwd, 'release-assets'));
+  fs.writeFileSync(path.join(cwd, 'release-assets', `happy-${env.RELEASE_VERSION}.tgz`), 'fixture');
+  const result = spawnSync('bash', ['-ec', `
+    elapsed=0
+    trap 'echo "waited=$elapsed"' EXIT
+    sleep() { elapsed=$((elapsed + $1)); }
+    node() {
+      [[ "$1" == mock-npm && "$2" == view ]] || return 1
+      case "$3 $4" in
+        "happy@$RELEASE_VERSION version") (( elapsed >= VERSION_AFTER )) && echo "$RELEASE_VERSION" ;;
+        "happy dist-tags.$RELEASE_CHANNEL")
+          if (( elapsed >= TAG_AFTER )); then echo "$RELEASE_VERSION"; else echo '1.2.3'; fi ;;
+        "happy@$RELEASE_VERSION dist.integrity") echo "$INTEGRITY" ;;
+        "happy@$RELEASE_VERSION dist.attestations.url") echo "$ATTESTATION" ;;
+        *) return 1 ;;
+      esac
+    }
+    ${script}
+  `], { cwd, env, encoding: 'utf8', timeout: 5000 });
+  if (result.error) throw result.error;
+  return result;
+}
+
+test('npm verification waits through several minutes of processing and a lagging channel tag', t => {
+  const result = verifyPublication(t, { VERSION_AFTER: 180, TAG_AFTER: 210 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /waited=210\b/);
+});
+
+test('npm verification returns immediately for an available beta', t => {
+  const result = verifyPublication(t, { RELEASE_VERSION: '1.2.4-beta.0', RELEASE_CHANNEL: 'beta' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /waited=0\b/);
+});
+
+test('npm verification times out if either the version or channel never matches', t => {
+  for (const delay of [{ VERSION_AFTER: 3600 }, { TAG_AFTER: 3600 }]) {
+    const result = verifyPublication(t, delay);
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /waited=600\b/);
+    assert.match(result.stderr, /Timed out.*happy@1\.2\.4.*latest/);
+  }
+});
+
+test('npm verification still rejects mismatched integrity and missing provenance', t => {
+  for (const invalid of [{ INTEGRITY: 'sha512-wrong' }, { ATTESTATION: '' }]) {
+    assert.equal(verifyPublication(t, invalid).status, 1);
+  }
 });
