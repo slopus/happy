@@ -219,17 +219,34 @@ internal fun errorAlert(alerts: Alerts): (String?) -> Unit {
 /** Support us: Support Happy's page, pushed, which says so itself when nothing is on sale. */
 internal fun supportAction(nav: NavHostController): () -> Unit = { nav.navigate(SupportRoute) }
 
+/** Debug packages its revision separately so that a new commit alone needs no compilation. */
+@Composable
+private fun rememberVersionSubtitle(): String? {
+    val resources = LocalResources.current
+    val (sha, timestamp) = if (BuildConfig.BUILD_TYPE == "debug") {
+        val commit by produceState<Pair<String?, String?>?>(null) {
+            value = withContext(Dispatchers.IO) {
+                BuildConfig::class.java.classLoader?.getResourceAsStream("happy-build-commit.txt")
+                    ?.bufferedReader()?.use { it.readLine() to it.readLine() }
+            }
+        }
+        commit ?: return null
+    } else {
+        BuildConfig.BUILD_COMMIT_SHA to BuildConfig.BUILD_COMMIT_TIMESTAMP
+    }
+    return buildSubtitle(sha, timestamp, resources.getString(R.string.settings_commit)) {
+        resources.getString(R.string.settings_commit_at, it)
+    }
+}
+
 /** What About shows for this build, and Support us for this account's purchases. */
 @Composable
 internal fun rememberAboutInfo(graph: AppGraph): AboutInfo {
-    val resources = LocalResources.current
     val pro by graph.subscription.pro.collectAsStateWithLifecycle()
     val local by graph.localSettings.values.collectAsStateWithLifecycle()
     return AboutInfo(
         versionName = versionDetail(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-        versionSubtitle = buildSubtitle(BuildConfig.BUILD_COMMIT_SHA, BuildConfig.BUILD_COMMIT_TIMESTAMP, resources.getString(R.string.settings_commit)) {
-            resources.getString(R.string.settings_commit_at, it)
-        },
+        versionSubtitle = rememberVersionSubtitle(),
         isPro = BuildConfig.DEBUG || pro,
         devMode = local.devModeEnabled,
     )

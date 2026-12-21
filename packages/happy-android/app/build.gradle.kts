@@ -37,6 +37,20 @@ val buildCommitSha = providers.environmentVariable("HAPPY_BUILD_COMMIT_SHA").orN
 val buildCommitTimestamp = providers.environmentVariable("HAPPY_BUILD_COMMIT_TIMESTAMP").orNull
     ?: git("show", "-s", "--format=%cI", buildCommitSha ?: "HEAD")
 
+// Keep the debug revision out of BuildConfig.java. Even a commit outside Android would
+// otherwise recompile Settings, dex the app and run Kotlin lint again. Settings reads this
+// Java resource only when the About section is shown. Store builds keep their constants.
+abstract class WriteDebugCommit : DefaultTask() {
+    @get:Input abstract val sha: Property<String>
+    @get:Input abstract val timestamp: Property<String>
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        outputDirectory.file("happy-build-commit.txt").get().asFile.writeText("${sha.get()}\n${timestamp.get()}\n")
+    }
+}
+
 // Existing public SDK key. Supply it at build time; local builds
 // without a key keep purchases unavailable, without configuring an anonymous user.
 val revenueCatGoogleKey = providers.environmentVariable("EXPO_PUBLIC_REVENUE_CAT_GOOGLE").orNull
@@ -219,6 +233,8 @@ android {
     buildTypes {
         debug {
             resValue("string", "app_name", "Happy (dev)")
+            buildConfigField("String", "BUILD_COMMIT_SHA", "null")
+            buildConfigField("String", "BUILD_COMMIT_TIMESTAMP", "null")
             // -Phappy.debuggable=false: a debug build ART compiles ahead of time, for
             // frame measurements (research/telegram-chat.md). A debuggable app runs
             // interpreted and reads two to three times slower than it ships.
@@ -403,6 +419,13 @@ tasks.configureEach {
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val commit = tasks.register<WriteDebugCommit>("writeDebugCommit") {
+            sha.set(buildCommitSha.orEmpty())
+            timestamp.set(buildCommitTimestamp.orEmpty())
+        }
+        checkNotNull(variant.sources.resources).addGeneratedSourceDirectory(commit, WriteDebugCommit::outputDirectory)
+    }
     onVariants { variant ->
         // -Phappy.applicationId=com.slopus.happy.chatbench: a measuring build installed beside the
         // signed-in dev app, never over it (research/telegram-chat.md).
