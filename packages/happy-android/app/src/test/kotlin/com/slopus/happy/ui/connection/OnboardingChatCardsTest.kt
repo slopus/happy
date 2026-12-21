@@ -144,7 +144,7 @@ class OnboardingChatCardsTest {
     }
 
     private fun screen(state: OnboardingChatState, steps: SetupStepHost? = null, picked: MutableList<ChatOption> = mutableListOf()) = rule.setHappyContent {
-        OnboardingChatScreen(state, onSend = {}, onPick = { picked += it }, onComplete = {}, onRetry = {}, onBack = {}, steps = steps)
+        OnboardingChatScreen(state, onSend = {}, onPick = { picked += it }, onSkip = { picked += ChatOption(SKIP_STEP, it.item) }, onComplete = {}, onRetry = {}, onBack = {}, steps = steps)
     }
 
     private val offer = listOf(ChatItem("a1", ChatRole.Agent, "Sign in with your ChatGPT account here.", null, "t", offersStep = "inference"))

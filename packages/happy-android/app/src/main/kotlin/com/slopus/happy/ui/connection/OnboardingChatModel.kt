@@ -402,6 +402,13 @@ class OnboardingChatModel(
         if (words.isNotEmpty()) send(ChatMessage.Text(words), words, state.value.textReplyTo)
     }
 
+    /** A tap may reach the model after another device has advanced the conversation. */
+    fun skip(card: SetupStepCard) {
+        val current = state.value
+        if (!shown || !card.open || current.awaiting != card.item || (current.shownInput as? ChatInput.Step)?.step != card.step) return
+        send(ChatMessage.Option(SKIP_STEP), "Skip", card.item)
+    }
+
     /** Sends the option [id], labelled [label]. */
     fun pick(id: String, label: String) = send(ChatMessage.Option(id), label, state.value.awaiting)
 

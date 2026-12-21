@@ -30,13 +30,30 @@ class NotificationRepliesTest {
         assertEquals(1, attempts)
     }
 
+    @Test fun permissionChangesAndOverlappingDeliveryCannotSendAnotherAnswer() = runTest {
+        var status = PushPermissionStatus.Granted
+        var attempts = 0
+        replies.deliver("one", { true }, { status }, { card }) { _, _ ->
+            attempts++
+            status = PushPermissionStatus.Denied
+            throw java.io.IOException("offline")
+        }
+        assertEquals(1, attempts)
+        replies.deliver("one", { true }, { status }, { card }) { _, installed ->
+            attempts++
+            assertEquals(false, installed)
+            replies.deliver("one", { true }, { status }, { card }) { _, _ -> attempts++ }
+        }
+        assertEquals(2, attempts)
+    }
+
     @Test fun identicalItemIdsOnSeparateConnectionsAndRetryAfterFailure() = runTest {
         val delivered = mutableListOf<Pair<String, Boolean>>()
         var attempts = 0
         for (id in listOf("one", "two", "one")) {
             val permission = if (id == "one") PushPermissionStatus.Granted else PushPermissionStatus.Denied
             replies.deliver(id, { true }, { permission }, { card }) { _, installed ->
-                if (++attempts == 1) error("offline")
+                if (++attempts == 1) throw java.io.IOException("offline")
                 delivered += id to installed
             }
         }
@@ -56,7 +73,7 @@ class NotificationRepliesTest {
         var attempts = 0
         replies.deliver("one", { true }, granted, { if (++reads == 1) card else "a2" to "profile" }) { _, _ ->
             attempts++
-            error("response lost")
+            throw java.io.IOException("response lost")
         }
         assertEquals(1, attempts)
         assertEquals(2, reads)
