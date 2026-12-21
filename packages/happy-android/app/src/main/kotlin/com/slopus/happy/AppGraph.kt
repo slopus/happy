@@ -999,7 +999,7 @@ class AppGraph(
     )
 
     /** Each computer that takes it is told this phone's time zone and language. */
-    private val userEnvironment = com.slopus.happy.agent.UserEnvironmentRuntime(
+    val userEnvironment = com.slopus.happy.agent.UserEnvironmentRuntime(
         appContext, openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId, scope,
     ).also { it.start() }
 

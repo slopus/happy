@@ -781,7 +781,10 @@ public final class AgentConnections {
 
     /// Tells `client`'s computer this device's environment, if it changed
     /// since it was last told. A failed report goes again at the next start.
-    private func reportEnvironment(to client: AgentClient) {
+    /// Public for the onboarding chat, whose server counts a phone that
+    /// reported itself as having the app (its mobileApp step) before it is
+    /// the open connection.
+    public func reportEnvironment(to client: AgentClient) {
         guard let source = environment else { return }
         Task.detached(priority: .utility) {
             guard let deviceId = source.deviceId() else { return }

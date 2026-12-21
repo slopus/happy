@@ -97,6 +97,9 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         self.engine = engine
         super.init()
         watch = OnboardingWatch(client: client) { [weak self] in await self?.read() }
+        // The server counts the mobileApp step done once this phone reports itself: told now, not only once this
+        // server is the open connection.
+        context.account.agentConnections.reportEnvironment(to: client)
     }
 
     func setWatching(_ watching: Bool) {

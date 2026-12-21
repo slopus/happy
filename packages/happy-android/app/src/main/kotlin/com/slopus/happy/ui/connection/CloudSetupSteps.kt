@@ -282,9 +282,10 @@ internal class CloudSetupSteps(
             trouble.value = false
             acts.value = true
             kept?.let(::save)
-            // This phone is the app the mobileApp step asks for, and what that step waits on is its push registration
-            // for the server: made now where notifications are allowed already, else by the card's Turn on
-            // notifications, which asks Android. The card turns done once the server has it, never before.
+            // This phone is the app the mobileApp step asks for: the server counts it done once the phone reports
+            // itself, told now rather than only once this is the open connection, and its card turns done when the
+            // server says so. Its push registration is made where notifications are allowed already.
+            session?.client?.let(graph.userEnvironment::reportNow)
             runCatching { graph.cloudPush.refresh() }
             val driver = session?.onboarding ?: return@launch
             // Read once as its link starts, the chat on screen ([AgentSessions.chatShown]), then once for each
