@@ -974,6 +974,8 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
         screen is Screen.CreatingChat -> OnboardingChatScreen(OnboardingChatState(), onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = back, canGoBack = !screen.home.onlyChats)
         chatting != null -> {
             val steps = network.second?.let { cloud -> rememberCloudSetupSteps(graph, nav, chatting) { cloud.joinForChat(chatting) } }
+            // Once per opening: the chat's own sign-in to its server would make it another account's.
+            val surface = rememberSaveable { graph.signInSurface() }
             OnboardingChatPage(
                 api = network.second?.chat ?: CloudOnboardingChat(account, graph.onboardingContext::header),
                 server = chatting,
@@ -984,9 +986,10 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
                 onBack = back,
                 canGoBack = home?.onlyChats == false && screen is Screen.Chatting,
                 steps = steps,
+                surface = surface,
                 onRead = { avatar ->
                     OnboardingStepShown(
-                        OnboardingStep.Interview, surface = { graph.signInSurface() }, account = { AnalyticsAccount.HappyCloud(null, null, null) }, avatar = avatar?.metric(),
+                        OnboardingStep.Interview, surface = { surface }, account = { AnalyticsAccount.HappyCloud(null, null, null) }, avatar = avatar?.metric(),
                     )
                 },
             )

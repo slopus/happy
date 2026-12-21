@@ -174,6 +174,11 @@ data class OnboardingChat(
      * consent given, a device present), its card still live. False from a server that doesn't say.
      */
     val wokenByStep: Boolean = false,
+    /**
+     * `input.topic`: the fixed subject the server puts on what it asks (`team_size`, `website`), beside its kind.
+     * Null while nothing is asked, and from a server that doesn't say. Only analytics reads it.
+     */
+    val topic: String? = null,
 )
 
 /** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
@@ -361,6 +366,7 @@ internal object OnboardingChatJson {
             steady = (body["text_open"] as? JsonPrimitive)?.booleanOrNull != null || ChatAvatar.from(body.text("avatar")) != null,
             avatar = ChatAvatar.from(body.text("avatar")),
             wokenByStep = waiting && (body["typing"] as? JsonPrimitive)?.booleanOrNull == true,
+            topic = (body["input"] as? JsonObject).text("topic").takeIf { waiting },
         )
     }
 

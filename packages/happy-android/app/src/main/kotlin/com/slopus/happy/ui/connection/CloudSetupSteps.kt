@@ -23,6 +23,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.ChatStep
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.ConfigAttempt
+import com.slopus.happy.analytics.ConfigError
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.InviteSurface
+import com.slopus.happy.analytics.OnboardingGateId
+import com.slopus.happy.analytics.OverlayShown
+import com.slopus.happy.analytics.ProviderKind
+import com.slopus.happy.analytics.Screen
+import com.slopus.happy.analytics.ScreenViews
+import com.slopus.happy.analytics.configError
+import com.slopus.happy.analytics.configuring
+import com.slopus.happy.analytics.providerKind
+import com.slopus.happy.agent.PaymentsUnavailable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.CardSetup
@@ -61,6 +78,7 @@ import com.slopus.happy.ui.gates.AiProviderSheet
 import com.slopus.happy.ui.gates.InferenceHost
 import com.slopus.happy.ui.gates.aiAccounts
 import com.slopus.happy.ui.gates.aiProviders
+import com.slopus.happy.ui.gates.inferenceKind
 import com.slopus.happy.ui.plugins.PluginRoute
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.theme.HappyTheme
@@ -76,6 +94,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -212,6 +231,18 @@ internal class CloudSetupSteps(
     /** One per chat, so a repeated Add credit answers the same top-up and page. */
     private val visit = java.util.UUID.randomUUID().toString()
 
+    /** Changes begun here that go on past the tap, until they end: found sign-ins on their way in, by [FoundSignIn.id], and Stripe's page. */
+    private val imports = HashMap<String, ConfigAttempt>()
+    private var payment: ConfigAttempt? = null
+
+    /** The chat's page is gone for good: what goes on is nobody's to see end. */
+    fun close() {
+        imports.values.forEach { it.cancelled() }
+        imports.clear()
+        payment?.cancelled()
+        payment = null
+    }
+
     /** The person's own computers, by id, with their names, as the computer step lists them: where the AI step looks. */
     private val mine = MutableStateFlow(emptyMap<String, String?>())
 
@@ -251,6 +282,11 @@ internal class CloudSetupSteps(
 
     /** The last sign-in to the chat's server failed: the cards say so, with Try again ([retry]), and it is tried again by itself. */
     override val trouble = MutableStateFlow(false)
+    override var troubleCause: Throwable? = null
+        private set
+
+    override val answeredHere: Flow<StepAnsweredHere> =
+        combine(connection, graph.notificationConsents.answered) { id, answered -> answered[id] }.filterNotNull().distinctUntilChanged()
 
     /** Try again now: the sign-in's wait cut short. */
     private val kick = MutableStateFlow(0)
@@ -276,11 +312,13 @@ internal class CloudSetupSteps(
             var tries = 0
             while (connection.value == null) {
                 val asked = kick.value
+                troubleCause = null
                 connection.value = try {
                     join()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    troubleCause = e
                     null
                 }
                 if (connection.value != null) break
@@ -364,6 +402,8 @@ internal class CloudSetupSteps(
         if (found.id in importing.value) return
         importing.update { it + found.id }
         refused.update { it - found.id }
+        imports.remove(found.id)?.cancelled()
+        imports[found.id] = Analytics.config(ConfigAction.ProviderConnect, providerKind(found.provider), OnboardingGateId.Inference)
         scope.launch {
             try {
                 apply(computerId, InferenceDiscovery.import(session.client, computerId, itemId, look.scope))
@@ -373,6 +413,7 @@ internal class CloudSetupSteps(
                 // One already going is read instead; anything else is said on its row, with Try again.
                 if ((e as? AgentApiException)?.status != 409) {
                     importing.update { it - found.id }
+                    imports.remove(found.id)?.failed(configError(e))
                     refused.update { it + (found.id to (e as? AgentApiException)?.message) }
                 }
             }
@@ -386,6 +427,17 @@ internal class CloudSetupSteps(
         // What the computer settled is no longer on its way; the run over, nothing of it is.
         val over = answer.mode == InferenceDiscovery.Mode.Import && (answer.status == InferenceDiscovery.Status.Done || answer.status == InferenceDiscovery.Status.Failed)
         val settled = answer.items.filter { it.result != InferenceDiscovery.Result.Checking && it.result != InferenceDiscovery.Result.Available }.map { "$computerId/${it.id}" }
+        for (item in answer.items) {
+            val id = "$computerId/${item.id}"
+            when (item.result) {
+                InferenceDiscovery.Result.Imported -> imports.remove(id)?.ok()
+                is InferenceDiscovery.Result.Failed -> imports.remove(id)?.failed(ConfigError.Refused)
+                InferenceDiscovery.Result.Duplicate -> imports.remove(id)?.failed(ConfigError.AlreadyExists)
+                InferenceDiscovery.Result.Unsupported -> imports.remove(id)?.failed(ConfigError.Unsupported)
+                InferenceDiscovery.Result.Checking, InferenceDiscovery.Result.Available -> Unit
+            }
+        }
+        if (over) imports.keys.filter { it.startsWith("$computerId/") }.forEach { imports.remove(it)?.failed(ConfigError.Unknown) }
         importing.update { going -> going.filterNot { it in settled || over && it.startsWith("$computerId/") }.toSet() }
         if (over) session?.let(::refresh)
     }
@@ -493,18 +545,24 @@ internal class CloudSetupSteps(
                     val snapshot = (plugins.state.first { it is PluginsState.Loaded } as PluginsState.Loaded).snapshot
                     val plugin = snapshot.plugin(key)
                     val method = plugin?.authMethods?.firstOrNull { it is PluginAuthMethod.OAuth }
+                    val gate = ChatStep.of(card.step).gate
                     // A plugin that signs in on the web goes straight to that page; any other to its own.
                     if (plugin == null || method == null || !snapshot.mayInstall(plugin)) {
+                        ScreenViews.openingFromCard(OnboardingGateId.Plugins)
                         page?.open?.invoke(PluginRoute(session.connectionId, key))
                     } else {
                         val url = plugins.write {
-                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id ?: install(plugin)
-                            connect(id, method.id)
+                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id
+                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin) }
+                            configuring(ConfigAction.PluginConfigure, gate = gate) { connect(id, method.id) }
                         }
                         page?.browse?.invoke(url)
                     }
                 }
-                SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
+                SetupStepCard.Kind.Plugins -> {
+                    ScreenViews.openingFromCard(OnboardingGateId.Plugins)
+                    page?.open?.invoke(PluginsRoute(session.connectionId))
+                }
                 // The person's consent, recorded: the step done, the same card on every platform (Steve, 2026-12-21).
                 // Android is asked nothing from here: consent is followed while the app shows
                 // ([com.slopus.happy.push.NotificationConsentPromptEffect]), so its prompt follows the tap over the chat.
@@ -516,6 +574,12 @@ internal class CloudSetupSteps(
                 // Stripe's page over the chat, as iOS opens it: it closes by itself once the gate is done, and the card
                 // turns. Where it can't open (payments off now, or no page), the gate's own screen says why.
                 SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> run(card, stays = true) {
+                    payment?.cancelled()
+                    val attempt = Analytics.config(
+                        if (card.kind == SetupStepCard.Kind.Card) ConfigAction.PaymentMethodAdd else ConfigAction.CreditPurchase, gate = ChatStep.of(card.step).gate,
+                    )
+                    payment = attempt
+                    var refused: ConfigError = ConfigError.InvalidResponse
                     val url = try {
                         if (card.kind == SetupStepCard.Kind.Card) {
                             CardSetup.start(client)
@@ -524,11 +588,14 @@ internal class CloudSetupSteps(
                             TopUp.start(client, Money(payment.initial, payment.currency), "$visit-${payment.initial}")
                         }
                     } catch (e: CancellationException) {
+                        attempt.cancelled()
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        refused = if (e is PaymentsUnavailable) ConfigError.Unsupported else configError(e)
                         null
                     }
                     if (url == null) {
+                        attempt.failed(refused)
                         // Paid already, or nothing to open: what the server says now.
                         runCatching { CardSetup.sync(client) }
                         refresh(session)
@@ -539,6 +606,7 @@ internal class CloudSetupSteps(
                         refresh(session)
                         session.onboarding?.answered?.value?.gate(card.step)?.status == OnboardingGate.Status.Done
                     } == true
+                    if (shown) followPayment(session, card.step, attempt) else if (url != null) attempt.failed(ConfigError.BrowserFailed)
                     if (!shown) page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
                 }
                 // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
@@ -547,11 +615,27 @@ internal class CloudSetupSteps(
                 // This phone is the app: nothing to do.
                 SetupStepCard.Kind.MobileApp -> Unit
                 SetupStepCard.Kind.Teammates -> run(card) {
-                    TeamInvites.invite(client, null).link?.let { page?.share?.invoke(it) }
+                    val account = graph.analyticsAccount(session.connectionId)
+                    val invite = configuring(ConfigAction.InviteLinkCreate, gate = ChatStep.of(card.step).gate) { TeamInvites.invite(client, null) }
+                    AnalyticsReasons.inviteCreated(link = true, InviteSurface.Onboarding, account)
+                    invite.link?.let { page?.share?.invoke(it) }
                     refresh(session)
                 }
                 SetupStepCard.Kind.Other -> Unit
             }
+        }
+    }
+
+    /** Stripe's page over the chat ended: [attempt] went through where [step]'s gate is done, else the person closed it. */
+    private fun followPayment(session: AgentSession, step: String, attempt: ConfigAttempt) {
+        scope.launch {
+            StripePage.showing.first { !it }
+            fun done() = session.onboarding?.answered?.value?.gate(step)?.status == OnboardingGate.Status.Done
+            if (!done()) {
+                runCatching { CardSetup.sync(session.client) }
+                runCatching { session.onboarding?.check() }
+            }
+            if (done()) attempt.ok() else attempt.cancelled()
         }
     }
 
@@ -594,6 +678,10 @@ internal class CloudSetupSteps(
 /** The chat steps' host, kept with the page's entry. */
 internal class StepsKeeper : androidx.lifecycle.ViewModel() {
     var host: CloudSetupSteps? = null
+
+    override fun onCleared() {
+        host?.close()
+    }
 }
 
 /**
@@ -616,13 +704,19 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
     DisposableEffect(host, dark) {
         host.page = CloudSetupSteps.Page(
             scan = {
-                when (val result = scanner.scan(ScanRequest())) {
-                    is ScanResult.Scanned -> when (val route = ScanRoute.of(result.value, ConnectKind.Add)) {
-                        // The app's own approval, for the chat's server; it comes back here when it is done.
-                        is ScanRoute.ComputerSignIn -> nav.openComputerSignIn(route.code, host.connection.value, chat = true)
-                        else -> Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
+                val overlay = Analytics.overlay(Screen.ComputerAdd, host.connection.value?.let(graph::analyticsAccount), OnboardingGateId.Computer)
+                try {
+                    when (val result = scanner.scan(ScanRequest())) {
+                        is ScanResult.Scanned -> when (val route = ScanRoute.of(result.value, ConnectKind.Add)) {
+                            // The app's own approval, for the chat's server; it comes back here when it is done.
+                            is ScanRoute.ComputerSignIn -> nav.openComputerSignIn(route.code, host.connection.value, chat = true)
+                            else -> Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
+                        }
+                        else -> Unit
                     }
-                    else -> Unit
+                } finally {
+                    // Nothing where the approval opened over it.
+                    overlay.closed()
                 }
             },
             browse = { url -> openCustomTab(context, url, dark) },
@@ -660,9 +754,13 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
                 capabilities = providers.capabilities,
                 customCount = providers.customCount,
                 allowed = allowed,
-                addCredential = { to, vendor, kind, secret -> CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret) },
+                addCredential = { to, vendor, kind, secret ->
+                    configuring(ConfigAction.ProviderConnect, providerKind(vendor)) {
+                        CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret)
+                    }
+                },
                 signIn = { to, runScope -> CloudSignInRun(client, runScope, to, callbacks = AndroidLoopbackCallbacks(context)) },
-                defineCustom = { draft -> CloudProviders.defineCustom(client, draft) },
+                defineCustom = { draft -> configuring(ConfigAction.ProviderConnect, ProviderKind.Other) { CloudProviders.defineCustom(client, draft) } },
                 saveBedrockRegion = { region -> CloudProviders.saveBedrockRegion(client, region) },
                 // The connections, and the gate, which a first account completes: the chat's card follows it.
                 changed = {
@@ -672,20 +770,25 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
             )
         }
         val name = graph.cloudOnboardingMarks.name(session.server) ?: server.shownTitle(graph.string(R.string.cloud_server_private_title))
+        val account = { graph.analyticsAccount(session.connectionId) }
+        // One arrival for the choice and what is chosen in it: the same screen.
+        OverlayShown(Screen.ProviderAdd, account, OnboardingGateId.Inference)
         when (sheet) {
-            is CloudSetupSteps.Sheet.Provider -> AiProviderSheet(sheet.provider, inference, name, onDismiss = { host.sheet = null })
+            is CloudSetupSteps.Sheet.Provider -> AiProviderSheet(
+                sheet.provider, inference, name, account = account, gate = OnboardingGateId.Inference, told = sheet.provider != AiProvider.Custom, onDismiss = { host.sheet = null },
+            )
             CloudSetupSteps.Sheet.Providers -> {
                 val capabilities by providers.capabilities.collectAsStateWithLifecycle()
                 val connections by providers.connections.collectAsStateWithLifecycle()
                 val custom by providers.customCount.collectAsStateWithLifecycle()
                 val held = (connections as? CloudProvidersSource.State.Loaded)?.connections.orEmpty()
                 ModalBottomSheet(
-                    onDismissRequest = { host.sheet = null },
+                    onDismissRequest = { Analytics.control(Control.SwipeDismiss); host.sheet = null },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     containerColor = HappyTheme.colors.surface,
                 ) {
                     Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                        AiProviderRows(aiProviders(capabilities, inference.team), accounts = { aiAccounts(it, held, custom) }, onOpen = { host.sheet = CloudSetupSteps.Sheet.Provider(it) })
+                        AiProviderRows(aiProviders(capabilities, inference.team), accounts = { aiAccounts(it, held, custom) }, onOpen = { Analytics.control(Control.ProviderConnect, providerKind = inferenceKind(it)); host.sheet = CloudSetupSteps.Sheet.Provider(it) })
                     }
                 }
             }

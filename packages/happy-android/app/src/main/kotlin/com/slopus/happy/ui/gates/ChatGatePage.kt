@@ -26,6 +26,10 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.configuring
 import com.slopus.happy.agent.CardSetup
 import com.slopus.happy.agent.PaymentsSource
 import com.slopus.happy.agent.Promotion
@@ -108,7 +112,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
         },
         check = driver::check,
         saveName = { name ->
-            session.profile.rename(name)
+            configuring(ConfigAction.ProfileSave) { session.profile.rename(name) }
             driver.check()
         },
         savePhoto = {},
@@ -151,7 +155,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
                             }
                         },
                         onBack = null,
-                        saveControl = com.slopus.happy.analytics.Control.GateProfileSave,
+                        saveControl = Control.GateProfileSave,
                         withPhoto = false,
                     )
                 }
@@ -162,7 +166,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
             }
         }
         Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-            CloudBar(ink, onBack = { leave() }) { GetHelpMenu(ink) }
+            CloudBar(ink, onBack = { Analytics.control(Control.Back); leave() }) { GetHelpMenu(ink) }
         }
     }
 }

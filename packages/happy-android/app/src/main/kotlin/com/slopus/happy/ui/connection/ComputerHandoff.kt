@@ -63,7 +63,7 @@ internal fun ComputerHandoffPage(
                     InstallSteps(
                         text,
                         text.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                        onOpenSite = { uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
+                        onOpenSite = { chatControl(com.slopus.happy.analytics.Control.ChatOpenLink, card); uriHandler.openUri(com.slopus.happy.ui.onboarding.DESKTOP_URL) },
                         download = R.string.computer_step_download,
                         second = emphasized(stringResource(R.string.computer_step_switch, cloud, desktopButton), text, cloud, desktopButton),
                         third = emphasized(stringResource(R.string.computer_step_scan, scanTitle), text, scanTitle),

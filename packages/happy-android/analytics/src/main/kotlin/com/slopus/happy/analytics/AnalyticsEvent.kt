@@ -316,6 +316,111 @@ sealed interface AnalyticsEvent {
         }
     }
 
+    // The signup chat (step interview; catalog v14)
+
+    /**
+     * A prompt of the signup chat as it is sent: its kind and what the
+     * catalog lets go with that kind, [index] its place among those shown in
+     * this opening, from 1. Never a word of it.
+     */
+    data class ChatAsked(
+        val prompt: ChatPrompt,
+        val index: Int,
+        /** The server's own subject for the question; null for a card, Complete, and a question it gave none. */
+        val topic: ChatTopic? = null,
+        val step: ChatStep? = null,
+        val focus: ChatFocus? = null,
+        val optionCount: Int? = null,
+        val isMultiple: Boolean? = null,
+        val hasText: Boolean? = null,
+    ) {
+        internal fun properties(): Map<String, Any?> = buildMap {
+            put("prompt", prompt.wire)
+            if (prompt != ChatPrompt.Step && prompt != ChatPrompt.Complete) topic?.let { put("topic", it.wire) }
+            if (prompt == ChatPrompt.Step) {
+                step?.let { put("step", it.wire) }
+                focus?.let { put("focus", it.wire) }
+            }
+            if (prompt == ChatPrompt.Options) optionCount?.let { put("option_count", it) }
+            put("prompt_index", index)
+        }
+    }
+
+    /** The chat asked something new and it was on screen; [wait] since the last accepted answer, or the first read's request. */
+    data class ChatPromptShown(val asked: ChatAsked, val wait: DurationBucket?, val surface: OnboardingSurface, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_prompt_shown"
+        override val properties: Map<String, Any?> get() = buildMap {
+            putAll(asked.properties())
+            if (asked.prompt == ChatPrompt.Options) {
+                asked.isMultiple?.let { put("is_multiple", it) }
+                asked.hasText?.let { put("has_text", it) }
+            }
+            wait?.let { put("wait", it.wire) }
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The server took this phone's answer; [duration] from the prompt showing to the tap. */
+    data class ChatPromptAnswered(
+        val asked: ChatAsked,
+        val how: ChatHow,
+        val duration: DurationBucket,
+        val surface: OnboardingSurface,
+        val avatar: InterviewAvatar? = null,
+        /** The option tapped, and its place from 1. */
+        val answer: ChatAnswer? = null,
+        val optionIndex: Int? = null,
+        val pickedCount: Int? = null,
+        val theme: ChatTheme? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_prompt_answered"
+        override val properties: Map<String, Any?> get() = buildMap {
+            putAll(asked.properties())
+            put("how", how.wire)
+            if (how == ChatHow.Option) {
+                answer?.let { put("answer", it.wire) }
+                optionIndex?.let { put("option_index", it) }
+            }
+            if (how == ChatHow.Options) pickedCount?.let { put("picked_count", it) }
+            if (how == ChatHow.Theme) theme?.let { put("theme", it.wire) }
+            put("duration", duration.wire)
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The chat couldn't go on and the page said so; [errorCode] left out when the agent stalled. */
+    data class ChatFailed(
+        val action: ChatFailedAction,
+        val errorCode: ErrorCode?,
+        val surface: OnboardingSurface,
+        val avatar: InterviewAvatar? = null,
+        val prompt: ChatPrompt? = null,
+        val step: ChatStep? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_failed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("action", action.wire)
+            if (action != ChatFailedAction.AgentStalled) errorCode?.let { put("error_code", it.wire) }
+            prompt?.let { put("prompt", it.wire) }
+            if (prompt == ChatPrompt.Step) step?.let { put("step", it.wire) }
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The server completed the chat after Complete here; [duration] since the chat arrived in this opening. */
+    data class ChatCompleted(val duration: DurationBucket, val promptCount: Int, val surface: OnboardingSurface, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_completed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("duration", duration.wire)
+            put("prompt_count", promptCount)
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
     data class CloudDeliveryChanged(val outcome: Outcome, val duration: DurationBucket) : AnalyticsEvent {
         enum class Outcome(override val wire: String) : Wire { Pending("pending"), Confirmed("confirmed"), Failed("failed") }
         override val name get() = "cloud_delivery_changed"
@@ -436,7 +541,8 @@ sealed interface AnalyticsEvent {
      * A control used on [screen], a tracked place ([Place.tracked]; the
      * schema drops any other). [target] only for [Control.Open], [isOn] only
      * for a `setting.*` switch, [providerKind] for a control naming a vendor,
-     * [gate] on a gate or a sheet one opened, [surface] on a getting-in step.
+     * [gate] on a gate or a sheet one opened, [surface] on a getting-in step,
+     * [step] in the signup chat, for a control on a setup step's card.
      */
     data class ControlUsed(
         val screen: Place,
@@ -446,6 +552,7 @@ sealed interface AnalyticsEvent {
         val providerKind: ProviderKind? = null,
         val gate: OnboardingGateId? = null,
         val surface: OnboardingSurface? = null,
+        val step: ChatStep? = null,
     ) : AnalyticsEvent {
         override val name get() = "control_used"
         override val properties: Map<String, Any?> get() = buildMap {
@@ -456,6 +563,7 @@ sealed interface AnalyticsEvent {
             providerKind?.let { put("provider_kind", it.wire) }
             gate?.let { put("gate", it.wire) }
             surface?.let { put("surface", it.wire) }
+            if (screen.step == OnboardingStep.Interview) step?.let { put("step", it.wire) }
         }
     }
 
@@ -759,6 +867,77 @@ enum class OnboardingPart(override val wire: String) : Wire { Person("person"), 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
 
 enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"), Happy("happy") }
+
+/** What the signup chat asked with. */
+enum class ChatPrompt(override val wire: String) : Wire { Text("text"), Options("options"), Step("step"), Theme("theme"), Complete("complete") }
+
+/** A setup step's card in the signup chat, by its gate's id ([id]); one not listed is [Unknown]. */
+enum class ChatStep(override val wire: String, val id: String?) : Wire {
+    Profile("profile", "profile"), Computer("computer", "computer"), MobileApp("mobile_app", "mobileApp"),
+    Notifications("notifications", "notifications"), Inference("inference", "inference"), Plugins("plugins", "plugins"),
+    Teammates("teammates", "teammates"), PaymentMethod("payment_method", "paymentMethod"), Payment("payment", "payment"),
+    Unknown("unknown", null);
+
+    /** The gate's own id for a configuration change's or a sheet's `gate`; null for the notifications step, which `onboarding_gate` doesn't list. */
+    val gate: OnboardingGateId? get() = id?.let { own -> OnboardingGateId.entries.firstOrNull { it.id == own } }
+
+    companion object {
+        fun of(id: String): ChatStep = entries.firstOrNull { it.id == id } ?: Unknown
+    }
+}
+
+/** What the agent put first on a card; null ([of]) for one not listed. */
+enum class ChatFocus(override val wire: String) : Wire {
+    GitHub("github"), GitLab("gitlab"), Claude("claude"), ChatGpt("chatgpt");
+
+    companion object {
+        fun of(focus: String?): ChatFocus? = entries.firstOrNull { it.wire == focus }
+    }
+}
+
+/** The fixed subject the server put on a question; one this build doesn't know is [Other], none is null. */
+enum class ChatTopic(override val wire: String) : Wire {
+    SpaceKind("space_kind"), TeamSize("team_size"), PrivateTasks("private_tasks"), Work("work"), Website("website"),
+    AiAccount("ai_account"), Theme("theme"), ServerName("server_name"), AssistantName("assistant_name"),
+    AvatarStyle("avatar_style"), AvatarPick("avatar_pick"), CodeHost("code_host"), HeardFrom("heard_from"), Other("other");
+
+    companion object {
+        fun of(topic: String?): ChatTopic? = topic?.let { value -> entries.firstOrNull { it.wire == value } ?: Other }
+    }
+}
+
+/** An option's ID, when it is one of the catalog's; any other is [Unlisted], and never sent. */
+enum class ChatAnswer(override val wire: String) : Wire {
+    JustMe("just_me"), Shared("shared"), Team2To99("team_2_99"), Team100To999("team_100_999"), Team1000Plus("team_1000_plus"),
+    Yes("yes"), No("no"), Engineer("engineer"), Founder("founder"), ProductDesign("product_design"), Student("student"),
+    Hobby("hobby"), NoWebsite("no_website"), Claude("claude"), ChatGpt("chatgpt"), GitHub("github"), GitLab("gitlab"),
+    Neither("neither"), Friend("friend"), X("x"), Search("search"), YouTube("youtube"), Community("community"),
+    UseThis("use_this"), TryAnother("try_another"), ChangeStyle("change_style"), TypeMyOwn("type_my_own"),
+    Skip("skip"), Other("other"), Unlisted("unlisted");
+
+    companion object {
+        fun of(id: String): ChatAnswer = entries.firstOrNull { it.wire == id } ?: Unlisted
+    }
+}
+
+enum class ChatTheme(override val wire: String) : Wire {
+    System("system"), Light("light"), Dark("dark");
+
+    companion object {
+        fun of(look: String): ChatTheme? = entries.firstOrNull { it.wire == look }
+    }
+}
+
+/** How a prompt was answered. */
+enum class ChatHow(override val wire: String) : Wire {
+    Option("option"), Options("options"), Text("text"), Theme("theme"), StepDone("step_done"), StepSkipped("step_skipped"),
+}
+
+/** What of the signup chat couldn't go on. */
+enum class ChatFailedAction(override val wire: String) : Wire {
+    Read("read"), Answer("answer"), Complete("complete"), Connect("connect"), AgentStalled("agent_stalled"),
+}
+
 enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Home("home") }
 
 enum class InviteMethod(override val wire: String) : Wire { Link("link"), Email("email") }
@@ -959,7 +1138,10 @@ enum class Control(override val wire: String) : Wire {
     GatePluginsConfigure("gate.plugins.configure"), GatePluginsSkip("gate.plugins.skip"), GateTeammatesCopyLink("gate.teammates.copy_link"),
     GateTeammatesSendEmail("gate.teammates.send_email"), GateTeammatesSkip("gate.teammates.skip"), GatePaymentMethodAdd("gate.payment_method.add"),
     GatePaymentMethodSkip("gate.payment_method.skip"), GatePaymentBuy("gate.payment.buy"), GatePaymentSkip("gate.payment.skip"),
-    GateSignOut("gate.sign_out"), AccountSwitch("account.switch"), AccountAdd("account.add"),
+    GateSignOut("gate.sign_out"),
+    ChatComplete("chat.complete"), ChatStepStart("chat.step_start"), ChatStepCancel("chat.step_cancel"),
+    ChatHandoffOpen("chat.handoff_open"), ChatImportFound("chat.import_found"), ChatOpenLink("chat.open_link"),
+    ChatPlayVideo("chat.play_video"), AccountSwitch("account.switch"), AccountAdd("account.add"),
     AccountRemove("account.remove"), AccountSignOut("account.sign_out"), AccountSignInAgain("account.sign_in_again"),
     ProfileEditName("profile.edit_name"), ProfileEditPhoto("profile.edit_photo"), AgentEditName("agent.edit_name"),
     AgentEditAvatar("agent.edit_avatar"), ProviderAdd("provider.add"), ProviderConnect("provider.connect"),

@@ -3,6 +3,7 @@
 package com.slopus.happy.ui.connection
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -87,10 +88,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ChatStep
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.OnboardingChatMetrics
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.analytics.ProviderKind
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.parseMarkdown
@@ -182,15 +192,26 @@ internal fun OnboardingChatPage(
     steps: SetupStepHost? = null,
     /** The chat's first read is on screen, with whose face it has: the page's arrival, told once. */
     onRead: @Composable (ChatAvatar?) -> Unit = {},
+    /** Where the sign-in this chat is part of began, for analytics. */
+    surface: OnboardingSurface = OnboardingSurface.FirstLaunch,
 ) {
     val context = LocalContext.current.applicationContext
     val model = viewModel(key = "onboarding-chat-${server.id}") {
-        OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE)))
+        OnboardingChatModel(api, server.id, PrefsPendingAnswers(context.getSharedPreferences(PrefsPendingAnswers.PREFS, android.content.Context.MODE_PRIVATE)), metrics = OnboardingChatMetrics())
     }
+    model.metrics?.surface = { surface }
     LifecycleResumeEffect(model) {
         model.show()
         onPauseOrDispose { model.hide() }
     }
+    // Gone from a page still in front, the chat was left: opened again, it is told anew. Covered by another page,
+    // recreated or in the background, it wasn't.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val activity = LocalActivity.current
+    DisposableEffect(model) {
+        onDispose { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && activity?.isChangingConfigurations != true) model.metrics?.left() }
+    }
+    if (steps != null) LaunchedEffect(model, steps) { steps.answeredHere.collect { model.metrics?.stepAnswered(it.item, it.done, it.at) } }
     // A step's gate turned, as the server said: the chat reads again at once, and its own item for the step comes.
     if (steps != null) LaunchedEffect(model, steps) { steps.eachGateChange(model::gateChanged) }
     val state by model.state.collectAsStateWithLifecycle()
@@ -208,10 +229,18 @@ internal fun OnboardingChatPage(
         onPickAll = model::pickAll,
         media = media,
         onComplete = { model.complete(onCompleted) },
-        onRetry = { model.retry(onCompleted) },
-        onBack = onBack,
+        onRetry = {
+            // Before the first read the chat hasn't arrived: no place to tell it on.
+            if (state.items.isNotEmpty()) Analytics.control(Control.Retry, step = state.awaitedStep?.let { ChatStep.of(it.step) })
+            model.retry(onCompleted)
+        },
+        onBack = {
+            if (canGoBack && state.items.isNotEmpty()) Analytics.control(Control.Back)
+            onBack()
+        },
         canGoBack = canGoBack,
         steps = steps,
+        metrics = model.metrics,
     )
 }
 
@@ -292,6 +321,7 @@ internal fun OnboardingChatScreen(
     media: ChatMedia? = null,
     onInstalled: (SetupStepCard) -> Unit = {},
     onSkip: (SetupStepCard) -> Unit = {},
+    metrics: OnboardingChatMetrics? = null,
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
@@ -311,6 +341,11 @@ internal fun OnboardingChatScreen(
     // card from its gates. Not the computer's or the app's, which the device's presence answers, nor notifications,
     // which Android's decision answers ([com.slopus.happy.push.NotificationConsentPromptEffect]).
     val awaitedCard = state.awaiting?.let(cards::get)?.takeIf { it.step == state.awaitedStep?.step }
+    // After [OnboardingChatPage]'s arrival, in the order they are told; only what is on screen in front.
+    if (metrics != null) {
+        val front = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
+        LaunchedEffect(metrics, state, awaitedCard, front) { if (front) metrics.showing(state, awaitedCard, steps?.troubleCause) }
+    }
     if (steps != null && awaitedCard != null && awaitedCard.phase is SetupStepCard.Phase.Done &&
         state.pending == null && state.problem == null &&
         awaitedCard.kind !in setOf(SetupStepCard.Kind.Computer, SetupStepCard.Kind.MobileApp, SetupStepCard.Kind.Notifications, SetupStepCard.Kind.Other)
@@ -372,13 +407,35 @@ private fun ComputerHandoffHost(
     }
     ComputerHandoffPage(
         card,
-        onScan = { if (active) steps?.perform(SetupStepAction.Primary, card) },
+        onScan = {
+            if (active) {
+                chatControl(Control.ChatStepStart, card)
+                steps?.perform(SetupStepAction.Primary, card)
+            }
+        },
         onSkip = {
             handoff.value = null
-            if (active) onSkip(card)
+            // An answer where it can be one, never also a control; else it only closes the page.
+            if (active) onSkip(card) else chatControl(Control.Close, card)
         },
-        onClose = { handoff.value = null },
+        onClose = {
+            chatControl(Control.Close, card)
+            handoff.value = null
+        },
     )
+}
+
+/** A button of the chat, on [card]'s setup step where it is on one: `control_used` with its `step`. */
+internal fun chatControl(control: Control, card: SetupStepCard? = null, providerKind: ProviderKind? = null) =
+    Analytics.control(control, providerKind = providerKind, step = card?.let { ChatStep.of(it.step) }, leaves = false)
+
+/** [action] on [card] as its `control_used`; Skip is an answer ([OnboardingChatMetrics]) and Continue on desktop its own. */
+private fun cardControl(action: SetupStepAction, card: SetupStepCard) = when (action) {
+    SetupStepAction.Primary -> if (!card.acts && card.trouble) chatControl(Control.Retry, card)
+    else chatControl(Control.ChatStepStart, card, card.focusedFound?.let { com.slopus.happy.analytics.providerKind(it.provider) })
+    SetupStepAction.More -> chatControl(Control.More, card)
+    SetupStepAction.Cancel -> chatControl(Control.ChatStepCancel, card)
+    SetupStepAction.Skip -> Unit
 }
 
 /** No host: no step is known, nothing acts, and the look is the system's. */
@@ -432,7 +489,7 @@ internal fun ChatRowContent(
     when (row) {
         is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
             AgentBubble(
-                row.text, agentMax, ink, onLink = { com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
+                row.text, agentMax, ink, onLink = { chatControl(Control.ChatOpenLink); com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
                 // The computer's step: how it is done, in the message itself.
                 under = null,
             )
@@ -450,12 +507,24 @@ internal fun ChatRowContent(
                     row.card, ink,
                     onAction = {
                         if (active) when {
-                            it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null -> handoff.value = row.card.item
+                            it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null -> {
+                                chatControl(Control.ChatHandoffOpen, row.card)
+                                handoff.value = row.card.item
+                            }
                             it == SetupStepAction.Skip -> onSkip(row.card)
-                            else -> steps?.perform(it, row.card)
+                            else -> {
+                                cardControl(it, row.card)
+                                steps?.perform(it, row.card)
+                            }
                         }
                     },
-                    onImport = { if (active) steps?.import(it) },
+                    onImport = { found ->
+                        if (active) {
+                            val again = found.state is FoundSignIn.State.Failed
+                            chatControl(if (again) Control.Retry else Control.ChatImportFound, row.card, com.slopus.happy.analytics.providerKind(found.provider))
+                            steps?.import(found)
+                        }
+                    },
                 )
             }
         }
@@ -464,7 +533,10 @@ internal fun ChatRowContent(
         ChatRow.Complete -> Box(Modifier.fillMaxWidth().padding(top = 6.dp).rising(entering, delayMillis = 180), contentAlignment = Alignment.Center) {
             RoundButton(
                 title = stringResource(R.string.cloud_chat_complete),
-                onClick = onComplete,
+                onClick = {
+                    chatControl(Control.ChatComplete)
+                    onComplete()
+                },
                 modifier = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).testTag(OnboardingChatTags.COMPLETE),
                 loading = state.completing,
             )

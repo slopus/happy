@@ -1,6 +1,7 @@
 package com.slopus.happy.push
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.model.settings.PushPermissionStatus
 import com.slopus.happy.onboarding.NotificationConsent
 import com.slopus.happy.onboarding.OnboardingApi
+import com.slopus.happy.ui.connection.StepAnsweredHere
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -36,6 +38,9 @@ class NotificationConsents {
 
     // A new card can appear while the app stays resumed with consent already granted.
     internal val cards = MutableStateFlow(emptyMap<String, String>())
+
+    /** The notifications cards this phone answered as Android decided, by connection: the last one of each. */
+    internal val answered = MutableStateFlow(emptyMap<String, StepAnsweredHere>())
 
     /** Some server this phone is signed in to has the person's consent. */
     val any: StateFlow<Set<String>> get() = granted
@@ -116,6 +121,8 @@ fun NotificationConsentPromptEffect(graph: AppGraph) {
     val permission = rememberNotificationPermission(PermissionSurface.Onboarding)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val replies = remember(graph) { NotificationReplies() }
+    // When each card's answer was first given: a retry is the same answer.
+    val gave = remember(graph) { HashMap<Pair<String, String>, Long>() }
     val cards by graph.notificationConsents.cards.collectAsStateWithLifecycle()
     LaunchedEffect(consented, cards, permission, lifecycle) {
         if (consented.isEmpty()) return@LaunchedEffect
@@ -130,7 +137,11 @@ fun NotificationConsentPromptEffect(graph: AppGraph) {
                     consented = { connectionId in graph.notificationConsents.any.value },
                     status = { permission.info().status },
                     awaiting = { OnboardingApi.awaitedStep(client) },
-                    answer = { item, installed -> OnboardingApi.answerStep(client, item, "notifications", installed) },
+                    answer = { item, installed ->
+                        val at = gave.getOrPut(connectionId to item) { SystemClock.elapsedRealtime() }
+                        OnboardingApi.answerStep(client, item, "notifications", installed)
+                        graph.notificationConsents.answered.update { it + (connectionId to StepAnsweredHere(item, installed, at)) }
+                    },
                 )
             }
         }

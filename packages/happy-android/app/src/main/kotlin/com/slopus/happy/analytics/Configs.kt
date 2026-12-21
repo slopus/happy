@@ -10,10 +10,11 @@ import com.slopus.happy.agent.ProviderSignInRefusal
  * returns, failed with [configError]'s reading of what it throws (which is
  * thrown on), cancelled when it is cancelled. What other events already
  * cover (sign-ins, pairing, a server made or joined, a gate's completion,
- * permission prompts) never comes here.
+ * permission prompts) never comes here. [gate]: the setup step it is for,
+ * from the signup chat's card.
  */
-suspend fun <T> configuring(action: ConfigAction, providerKind: ProviderKind? = null, block: suspend () -> T): T =
-    Analytics.config(action, providerKind).run(::configError, block)
+suspend fun <T> configuring(action: ConfigAction, providerKind: ProviderKind? = null, gate: OnboardingGateId? = null, block: suspend () -> T): T =
+    Analytics.config(action, providerKind, gate).run(::configError, block)
 
 /** Why a change failed, as `config_ended` names it: what the server said of the input first, else as `error_shown` reads it. */
 fun configError(error: Throwable): ConfigError {

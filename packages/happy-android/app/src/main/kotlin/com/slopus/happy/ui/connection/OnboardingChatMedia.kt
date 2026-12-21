@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Control
 import com.slopus.happy.artifacts.RangedSource
 import com.slopus.happy.artifacts.VideoProbe
 import com.slopus.happy.artifacts.formatDuration
@@ -374,7 +375,7 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                 val (index, attachment) = visual[at]
                 val key = attachmentKey(item, index)
                 when (attachment) {
-                    is ChatAttachment.Image -> ChatImageView(attachment.image, key, pictureLabel, Modifier.fillMaxSize(), onClick = { media?.open(key) })
+                    is ChatAttachment.Image -> ChatImageView(attachment.image, key, pictureLabel, Modifier.fillMaxSize(), onClick = { chatControl(Control.Open); media?.open(key) })
                     is ChatAttachment.Video -> if (attachment.youtube != null) {
                         ChatYouTubeEmbed(attachment, attachment.youtube, onFailed = { media?.youtubeFailed?.let { if (key !in it) it += key } }, modifier = Modifier.fillMaxSize())
                     } else {
@@ -385,7 +386,7 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                             cacheKey = key,
                             contentDescription = attachment.title ?: videoLabel,
                             failed = false,
-                            onClick = { media?.open(key) },
+                            onClick = { chatControl(Control.ChatPlayVideo); media?.open(key) },
                             still = still,
                             video = true,
                             duration = poster?.seconds?.let(::formatDuration),
@@ -430,6 +431,7 @@ internal fun ChatLinkRow(link: ChatAttachment.Link, ink: Color) {
             .fillMaxWidth()
             .agentBubble(shape, ink)
             .clickable(role = Role.Button, enabled = !reading) {
+                chatControl(Control.ChatOpenLink)
                 if (link.file && isPdf(link.url) && media != null) {
                     media.reading = link.url
                     scope.launch {
