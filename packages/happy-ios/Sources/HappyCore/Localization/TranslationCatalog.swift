@@ -49,7 +49,7 @@ struct TranslationArguments {
 public final class TranslationCatalog: Sendable {
     /// happy-app's own plural helpers, which its shared catalogs keep.
     /// This app's own words take each language's CLDR forms (`Plural`).
-    enum PluralRule: Sendable {
+    package enum PluralRule: Sendable {
         /// `count === 1 ? singular : plural`.
         case oneOther
         /// Russian: one (…1 but not …11), few (…2-4 but not …12-14), many.
@@ -61,7 +61,7 @@ public final class TranslationCatalog: Sendable {
 
         /// ru.ts's and pl.ts's `Math.abs(count)` is taken as a magnitude:
         /// `abs` would trap on `Int.min`.
-        func category(_ value: Int) -> String {
+        package func category(_ value: Int) -> String {
             let n = value.magnitude, n10 = n % 10, n100 = n % 100
             switch self {
             case .oneOther:
@@ -131,5 +131,5 @@ public final class TranslationCatalog: Sendable {
         Self.index[key] != nil
     }
 
-    var keys: Dictionary<String, Lookup>.Keys { Self.index.keys }
+    package var keys: some Collection<String> { Self.index.keys }
 }
