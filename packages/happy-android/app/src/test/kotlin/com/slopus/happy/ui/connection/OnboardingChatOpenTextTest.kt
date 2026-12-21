@@ -212,7 +212,7 @@ class OnboardingChatOpenTextTest {
         /** The setup step [step] is done: the server's own item says what it came to. */
         fun finishStep(step: String, words: String) = goOn { ChatItem("i$it", ChatRole.User, words, null, TIME, step = ChatStepResult(step, skipped = false)) }
 
-        override suspend fun create(): CloudServer = SERVER
+        override suspend fun create(idempotencyKey: String): CloudServer = SERVER
 
         override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
             // A read's own trip: an answer's response is home before the read that shows the same item.

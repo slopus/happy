@@ -108,7 +108,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         }
     }
 
-    override suspend fun create(): CloudServer = SERVER
+    override suspend fun create(idempotencyKey: String): CloudServer = SERVER
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         delay(250)
