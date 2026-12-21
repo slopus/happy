@@ -87,13 +87,13 @@
     <string name="cloud_onboarding_credit_unavailable">此服务器现在无法收款。先跳过，稍后再充值。</string>
     <string name="cloud_onboarding_credit_unavailable_later">此服务器现在无法收款。请稍后再试。</string>
     <string name="cloud_onboarding_credit_failed">无法打开付款页面。请重试。</string>
-    <string name="cloud_onboarding_chief_title">认识你的 Chief of Staff</string>
+    <string name="cloud_onboarding_chief_title">认识 %1$s</string>
     <string name="cloud_onboarding_chief_subtitle">你的个人智能体。</string>
     <string name="cloud_onboarding_chief_point_knows">了解你和你的工作方式</string>
     <string name="cloud_onboarding_chief_point_sets_up">设置代码仓库、计算机和工具</string>
     <string name="cloud_onboarding_chief_point_hands_off">把更大的工作交给其他智能体</string>
     <string name="cloud_onboarding_chief_start">开始</string>
-    <string name="cloud_onboarding_chief_failed">无法启动你的 Chief of Staff。请重试。</string>
+    <string name="cloud_onboarding_chief_failed">无法启动 %1$s。请重试。</string>
     <string name="cloud_onboarding_perk_ai_title">为你的智能体提供 AI</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference：GPT、Gemini、Grok、DeepSeek 和 Kimi，无需 API 密钥</string>
     <string name="cloud_onboarding_perk_images_title">图像生成</string>

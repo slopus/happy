@@ -89,13 +89,13 @@
     <string name="cloud_onboarding_credit_unavailable">Aquest servidor no pot acceptar pagaments ara. Omet aquest pas i afegeix crèdit més tard.</string>
     <string name="cloud_onboarding_credit_unavailable_later">Aquest servidor no pot acceptar pagaments ara. Torna-ho a provar més tard.</string>
     <string name="cloud_onboarding_credit_failed">No s\'ha pogut obrir la pàgina de pagament. Torna-ho a provar.</string>
-    <string name="cloud_onboarding_chief_title">Coneix el teu Chief of Staff</string>
+    <string name="cloud_onboarding_chief_title">Coneix %1$s</string>
     <string name="cloud_onboarding_chief_subtitle">El teu agent personal.</string>
     <string name="cloud_onboarding_chief_point_knows">Et coneix a tu i la teva manera de treballar</string>
     <string name="cloud_onboarding_chief_point_sets_up">Configura repositoris, ordinadors i eines</string>
     <string name="cloud_onboarding_chief_point_hands_off">Passa les feines grans a altres agents</string>
     <string name="cloud_onboarding_chief_start">Comença</string>
-    <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar el teu Chief of Staff. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar %1$s. Torna-ho a provar.</string>
     <string name="cloud_onboarding_perk_ai_title">IA per als teus agents</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference: GPT, Gemini, Grok, DeepSeek i Kimi, sense clau d\'API</string>
     <string name="cloud_onboarding_perk_images_title">Generació d\'imatges</string>

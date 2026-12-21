@@ -6,7 +6,7 @@
 <resources>
     <string name="widgets_title">위젯</string>
     <string name="widgets_create">위젯 만들기</string>
-    <string name="widgets_create_body">Chief of Staff에게 위젯을 만들어 달라고 요청하세요. 지켜보고 싶은 무엇이든 실시간 카드로 보여 줍니다</string>
+    <string name="widgets_create_body">%1$s에게 위젯을 만들어 달라고 요청하세요. 지켜보고 싶은 무엇이든 실시간 카드로 보여 줍니다</string>
     <string name="widgets_add_to_sidebar">사이드바에 추가</string>
     <string name="widgets_remove_from_sidebar">사이드바에서 삭제</string>
     <string name="widgets_delete">삭제</string>

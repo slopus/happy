@@ -6,7 +6,7 @@
 <resources>
     <string name="widgets_title">Widgets</string>
     <string name="widgets_create">Widget erstellen</string>
-    <string name="widgets_create_body">Bitte deinen Chief of Staff, ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten willst</string>
+    <string name="widgets_create_body">Bitte %1$s, ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten willst</string>
     <string name="widgets_add_to_sidebar">Zur Seitenleiste hinzufügen</string>
     <string name="widgets_remove_from_sidebar">Aus der Seitenleiste entfernen</string>
     <string name="widgets_delete">Löschen</string>

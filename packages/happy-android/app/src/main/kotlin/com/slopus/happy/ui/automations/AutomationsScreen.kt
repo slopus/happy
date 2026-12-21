@@ -101,12 +101,14 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
     val listed = session?.shares?.state?.collectAsStateWithLifecycle()?.value?.listed
     val askChief = session?.permissions?.collectAsStateWithLifecycle()?.value?.allows(Permission.BOTS_MANAGE) == true
     val draft = stringResource(R.string.automations_ask_chief_draft)
+    val chief = session?.chiefOfStaffName?.collectAsStateWithLifecycle()?.value
     androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides session?.pictures) {
         AutomationsScreen(
             automata = if (session == null) emptyList() else listed,
             onBack = { nav.popBackStack() },
             onOpen = { agentId -> nav.openConversation(route.connectionId, agentId) },
             onAskChief = if (askChief) ({ nav.openChiefOfStaff(route.connectionId, draft) }) else null,
+            chiefName = chief,
         )
     }
 }
@@ -117,7 +119,8 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
  * picture (or its placeholder), its name with a lock where only named
  * people see it, its status's title under it, and on the right where it
  * stands as a pill over when that last changed. A row opens its
- * conversation. Empty, the Chief of Staff is offered where [onAskChief].
+ * conversation. Empty, the Chief of Staff is offered where [onAskChief], by
+ * its name as the server calls it ([chiefName]; the generic words until known).
  */
 @Composable
 fun AutomationsScreen(
@@ -125,8 +128,10 @@ fun AutomationsScreen(
     onBack: () -> Unit,
     onOpen: (agentId: String) -> Unit,
     onAskChief: (() -> Unit)? = null,
+    chiefName: String? = null,
     now: Long = rememberNow(),
 ) {
+    val chief = chiefName ?: stringResource(R.string.conversation_chief_of_staff)
     val shown = remember(automata) { automata?.filter { !it.archived } }
     Screen(header = { StackHeader(stringResource(R.string.automations_title), onBack) }) {
         when {
@@ -137,8 +142,8 @@ fun AutomationsScreen(
                 tag = AutomationsTags.EMPTY,
                 art = StateArt.Make,
                 title = stringResource(R.string.automations_empty),
-                body = stringResource(R.string.automations_empty_body),
-                action = onAskChief?.let { stringResource(R.string.automations_ask_chief) to it },
+                body = stringResource(R.string.automations_empty_body, chief),
+                action = onAskChief?.let { stringResource(R.string.automations_ask_chief, chief) to it },
             )
             else -> ItemList(modifier = Modifier.testTag(AutomationsTags.LIST)) {
                 ItemGroup {

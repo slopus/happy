@@ -3,8 +3,8 @@
     <string name="automations_title">オートメーション</string>
     <string name="automations_loading">オートメーションを読み込み中…</string>
     <string name="automations_empty">オートメーションはまだありません</string>
-    <string name="automations_empty_body">オートメーションは、あなたのために何かに取り組み続けるエージェントです。Chief of Staff に設定を頼むと、ここに表示されます。</string>
-    <string name="automations_ask_chief">Chief of Staff に頼む</string>
+    <string name="automations_empty_body">オートメーションは、あなたのために何かに取り組み続けるエージェントです。%1$s に設定を頼むと、ここに表示されます。</string>
+    <string name="automations_ask_chief">%1$s に頼む</string>
     <string name="automations_ask_chief_draft">次のようなオートメーションを設定して：</string>
     <string name="automations_restricted">一部の人だけが閲覧できます</string>
     <string name="automations_state_ongoing">進行中</string>

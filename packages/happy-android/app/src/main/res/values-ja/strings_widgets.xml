@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">ウィジェット</string>
     <string name="widgets_create">ウィジェットを作成</string>
-    <string name="widgets_create_body">Chief of Staff にウィジェットを頼みましょう：見守りたいものを表示するライブカードです</string>
+    <string name="widgets_create_body">%1$s にウィジェットを頼みましょう：見守りたいものを表示するライブカードです</string>
     <string name="widgets_add_to_sidebar">サイドバーに追加</string>
     <string name="widgets_remove_from_sidebar">サイドバーから削除</string>
     <string name="widgets_delete">削除</string>

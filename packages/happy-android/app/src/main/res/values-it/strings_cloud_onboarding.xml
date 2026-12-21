@@ -89,13 +89,13 @@
     <string name="cloud_onboarding_credit_unavailable">Questo server non può accettare pagamenti al momento. Salta per ora e aggiungi credito più tardi.</string>
     <string name="cloud_onboarding_credit_unavailable_later">Questo server non può accettare pagamenti al momento. Riprova più tardi.</string>
     <string name="cloud_onboarding_credit_failed">Impossibile aprire la pagina di pagamento. Riprova.</string>
-    <string name="cloud_onboarding_chief_title">Ecco il tuo Chief of Staff</string>
+    <string name="cloud_onboarding_chief_title">Ecco %1$s</string>
     <string name="cloud_onboarding_chief_subtitle">Il tuo agente personale.</string>
     <string name="cloud_onboarding_chief_point_knows">Impara a conoscere te e il tuo modo di lavorare</string>
     <string name="cloud_onboarding_chief_point_sets_up">Configura repo, computer e strumenti</string>
     <string name="cloud_onboarding_chief_point_hands_off">Affida i lavori più grandi ad altri agenti</string>
     <string name="cloud_onboarding_chief_start">Inizia</string>
-    <string name="cloud_onboarding_chief_failed">Impossibile avviare il tuo Chief of Staff. Riprova.</string>
+    <string name="cloud_onboarding_chief_failed">Impossibile avviare %1$s. Riprova.</string>
     <string name="cloud_onboarding_perk_ai_title">IA per i tuoi agenti</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference: GPT, Gemini, Grok, DeepSeek e Kimi, senza chiave API</string>
     <string name="cloud_onboarding_perk_images_title">Generazione di immagini</string>

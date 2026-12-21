@@ -53,7 +53,6 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.string
 import com.slopus.happy.agent.botName
-import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.chat.obj
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.conversation.AgentRequest
@@ -139,9 +138,9 @@ fun NavGraphBuilder.conversationRoutes(graph: AppGraph, nav: NavHostController) 
         val route = entry.toRoute<ChiefOfStaffRoute>()
         val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
         val api = remember(session) { session?.let { ConversationApi(it.conversationRequest()) } }
-        // Its name as the computer calls it, read live from the bot whose systemKey is chief_of_staff (desktop ca4c303f).
-        val chief by remember(session) { session?.feed?.map { it.chiefOfStaffName() } ?: flowOf(null) }
-            .collectAsStateWithLifecycle(initialValue = remember(session) { session?.feed?.value?.chiefOfStaffName() })
+        // Its name as the computer calls it, live: bootstrap's chiefOfStaff, else the bot whose systemKey is chief_of_staff (desktop ca4c303f).
+        val chief by remember(session) { session?.chiefOfStaffName ?: flowOf(null) }
+            .collectAsStateWithLifecycle(initialValue = remember(session) { session?.chiefOfStaffName?.value })
         ChiefOfStaffEntry(nav, entry, api, chief)
     }
     page<ConversationDetailsRoute> { entry ->

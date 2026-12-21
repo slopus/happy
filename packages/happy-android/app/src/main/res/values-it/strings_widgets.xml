@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">Widget</string>
     <string name="widgets_create">Crea un widget</string>
-    <string name="widgets_create_body">Chiedi al tuo Chief of Staff di creare un widget: una scheda dal vivo per tutto ciò che vuoi tenere d\'occhio</string>
+    <string name="widgets_create_body">Chiedi a %1$s di creare un widget: una scheda dal vivo per tutto ciò che vuoi tenere d\'occhio</string>
     <string name="widgets_add_to_sidebar">Aggiungi alla barra laterale</string>
     <string name="widgets_remove_from_sidebar">Rimuovi dalla barra laterale</string>
     <string name="widgets_delete">Elimina</string>

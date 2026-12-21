@@ -6,7 +6,7 @@
 <resources>
     <string name="widgets_title">Widgets</string>
     <string name="widgets_create">Create a widget</string>
-    <string name="widgets_create_body">Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on</string>
+    <string name="widgets_create_body">Ask %1$s to make a widget: a live card for anything you want to keep an eye on</string>
     <string name="widgets_add_to_sidebar">Add to sidebar</string>
     <string name="widgets_remove_from_sidebar">Remove from sidebar</string>
     <string name="widgets_delete">Delete</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">Ginys</string>
     <string name="widgets_create">Crea un giny</string>
-    <string name="widgets_create_body">Demana al teu Chief of Staff que faci un giny: una targeta en directe per a tot allò que vulguis vigilar</string>
+    <string name="widgets_create_body">Demana a %1$s que faci un giny: una targeta en directe per a tot allò que vulguis vigilar</string>
     <string name="widgets_add_to_sidebar">Afegeix a la barra lateral</string>
     <string name="widgets_remove_from_sidebar">Treu de la barra lateral</string>
     <string name="widgets_delete">Elimina</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">小组件</string>
     <string name="widgets_create">创建小组件</string>
-    <string name="widgets_create_body">请你的 Chief of Staff 制作一个小组件：为你想关注的任何内容提供一张实时卡片</string>
+    <string name="widgets_create_body">请 %1$s 制作一个小组件：为你想关注的任何内容提供一张实时卡片</string>
     <string name="widgets_add_to_sidebar">添加到侧边栏</string>
     <string name="widgets_remove_from_sidebar">从侧边栏移除</string>
     <string name="widgets_delete">删除</string>
