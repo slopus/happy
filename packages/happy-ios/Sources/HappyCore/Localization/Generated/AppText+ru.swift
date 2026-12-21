@@ -2592,7 +2592,10 @@ extension RussianText {
     }
     public var native_cloudConnect_signedIn: String { "Вход в Happy Cloud выполнен" }
     public var native_cloudConnect_privateServerTitle: String { "Личный" }
-    public var native_cloudConnect_privateServerSubtitle: String { "Приватный" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Приватный · только вы" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "Продолжить настройку \(name)"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "Использовать другую учётную запись" }
     public var native_cloudConnect_join: String { "Присоединиться" }
     public var native_cloudConnect_joined: String { "Присоединено" }
@@ -2702,7 +2705,7 @@ extension RussianText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "Повторить" }
     public var native_cloudOnboardingChat_listedTitle: String { "Новый сервер" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "Завершите настройку" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "Нужна настройка" }
     public var native_cloudOnboardingChat_reconnecting: String { "Повторное подключение…" }
     public var native_cloudOnboardingChat_notJoined: String { "Не удалось подключиться к вашему серверу для этого шага. Пробуем снова…" }
     public var native_cloudOnboardingChat_stalled: String { "Это занимает дольше, чем должно." }

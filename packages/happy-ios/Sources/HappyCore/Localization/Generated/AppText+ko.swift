@@ -2592,7 +2592,10 @@ extension KoreanText {
     }
     public var native_cloudConnect_signedIn: String { "Happy Cloud에 로그인됨" }
     public var native_cloudConnect_privateServerTitle: String { "개인" }
-    public var native_cloudConnect_privateServerSubtitle: String { "비공개" }
+    public var native_cloudConnect_privateServerSubtitle: String { "비공개 · 나만" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "\(name) 설정 계속하기"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "다른 계정 사용" }
     public var native_cloudConnect_join: String { "참여" }
     public var native_cloudConnect_joined: String { "참여함" }
@@ -2702,7 +2705,7 @@ extension KoreanText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "다시 시도" }
     public var native_cloudOnboardingChat_listedTitle: String { "새 서버" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "설정 마무리하기" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "설정 필요" }
     public var native_cloudOnboardingChat_reconnecting: String { "다시 연결하는 중…" }
     public var native_cloudOnboardingChat_notJoined: String { "이 단계를 위해 서버에 연결할 수 없습니다. 다시 시도하는 중…" }
     public var native_cloudOnboardingChat_stalled: String { "예상보다 오래 걸리고 있습니다." }

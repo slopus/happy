@@ -136,7 +136,8 @@
     <string name="cloud_account_waitlist_join_failed">Couldn’t join the waitlist, so %1$s isn’t reserved yet. Try again.</string>
     <!-- Your servers: the private server (its name, else Personal; Private in place of its @handle), and one whose onboarding chat is open. -->
     <string name="cloud_server_private_title">Personal</string>
-    <string name="cloud_server_private_subtitle">Private</string>
+    <string name="cloud_server_private_subtitle">Private · only you</string>
     <string name="cloud_server_onboarding_title">New server</string>
-    <string name="cloud_server_onboarding_subtitle">Finish setting it up</string>
+    <string name="cloud_server_onboarding_subtitle">Needs onboarding</string>
+    <string name="cloud_server_continue_label">Continue setting up %1$s</string>
 </resources>

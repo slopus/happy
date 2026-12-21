@@ -52,6 +52,8 @@ extension Strings {
         /// `@handle`.
         static var privateServerTitle: String { L.native_cloudConnect_privateServerTitle }
         static var privateServerSubtitle: String { L.native_cloudConnect_privateServerSubtitle }
+        /// A server whose onboarding is still open, to VoiceOver: its button says Continue.
+        static func continueSetup(_ name: String) -> String { L.native_cloudConnect_continueSetup(name: name) }
         static var join: String { L.native_cloudConnect_join }
         static var joined: String { L.native_cloudConnect_joined }
         /// The bar's +, to VoiceOver.

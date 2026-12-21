@@ -2592,7 +2592,10 @@ extension TraditionalChineseText {
     }
     public var native_cloudConnect_signedIn: String { "已登入 Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "個人" }
-    public var native_cloudConnect_privateServerSubtitle: String { "私人" }
+    public var native_cloudConnect_privateServerSubtitle: String { "私人 · 僅限你" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "繼續設定 \(name)"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "使用其他帳戶" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
@@ -2702,7 +2705,7 @@ extension TraditionalChineseText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "再試一次" }
     public var native_cloudOnboardingChat_listedTitle: String { "新伺服器" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "完成設定" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "需要完成設定" }
     public var native_cloudOnboardingChat_reconnecting: String { "正在重新連線…" }
     public var native_cloudOnboardingChat_notJoined: String { "此步驟無法連線到你的伺服器。正在重試…" }
     public var native_cloudOnboardingChat_stalled: String { "這花費的時間比預期更長。" }

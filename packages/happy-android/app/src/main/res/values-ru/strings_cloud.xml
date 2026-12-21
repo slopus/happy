@@ -132,7 +132,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">Не удалось проверить %1$s. Проверьте подключение.</string>
     <string name="cloud_account_waitlist_join_failed">Не удалось встать в очередь, поэтому %1$s ещё не забронировано. Попробуйте ещё раз.</string>
     <string name="cloud_server_private_title">Личный</string>
-    <string name="cloud_server_private_subtitle">Приватный</string>
+    <string name="cloud_server_private_subtitle">Приватный · только вы</string>
     <string name="cloud_server_onboarding_title">Новый сервер</string>
-    <string name="cloud_server_onboarding_subtitle">Завершите настройку</string>
+    <string name="cloud_server_onboarding_subtitle">Нужна настройка</string>
+    <string name="cloud_server_continue_label">Продолжить настройку %1$s</string>
 </resources>

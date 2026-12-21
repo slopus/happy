@@ -2592,7 +2592,10 @@ extension JapaneseText {
     }
     public var native_cloudConnect_signedIn: String { "Happy Cloud にサインイン済み" }
     public var native_cloudConnect_privateServerTitle: String { "個人用" }
-    public var native_cloudConnect_privateServerSubtitle: String { "プライベート" }
+    public var native_cloudConnect_privateServerSubtitle: String { "プライベート · 自分のみ" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "\(name) のセットアップを続ける"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "別のアカウントを使う" }
     public var native_cloudConnect_join: String { "参加" }
     public var native_cloudConnect_joined: String { "参加済み" }
@@ -2702,7 +2705,7 @@ extension JapaneseText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "もう一度試す" }
     public var native_cloudOnboardingChat_listedTitle: String { "新しいサーバー" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "設定を完了してください" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "セットアップが必要" }
     public var native_cloudOnboardingChat_reconnecting: String { "再接続中…" }
     public var native_cloudOnboardingChat_notJoined: String { "この手順のためにサーバーに接続できませんでした。再試行しています…" }
     public var native_cloudOnboardingChat_stalled: String { "通常より時間がかかっています。" }

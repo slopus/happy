@@ -132,7 +132,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">Nie udało się sprawdzić %1$s. Sprawdź połączenie.</string>
     <string name="cloud_account_waitlist_join_failed">Nie udało się dołączyć, więc %1$s nie jest jeszcze zarezerwowane. Spróbuj ponownie.</string>
     <string name="cloud_server_private_title">Osobisty</string>
-    <string name="cloud_server_private_subtitle">Prywatny</string>
+    <string name="cloud_server_private_subtitle">Prywatny · tylko ty</string>
     <string name="cloud_server_onboarding_title">Nowy serwer</string>
-    <string name="cloud_server_onboarding_subtitle">Dokończ konfigurację</string>
+    <string name="cloud_server_onboarding_subtitle">Wymaga konfiguracji</string>
+    <string name="cloud_server_continue_label">Kontynuuj konfigurację %1$s</string>
 </resources>

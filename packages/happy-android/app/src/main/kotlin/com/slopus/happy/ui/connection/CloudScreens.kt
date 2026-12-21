@@ -1101,10 +1101,10 @@ private fun YourServers(
                     when {
                         failure != null -> Unit
                         servers == null -> CircularProgressIndicator(color = ink, strokeWidth = 3.dp, modifier = Modifier.size(CloudServersSpec.loading))
-                        // One list, the account's private server first, then those in the app already, as iOS's; one sign-in
-                        // at a time on the phone, the others waiting for it.
+                        // One list, as iOS's: those needing onboarding first, then the account's private server, then those in
+                        // the app already; one sign-in at a time on the phone, the others waiting for it.
                         else -> Column(column, verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
-                            servers.sortedWith(compareBy({ !it.isPrivate }, { it.origin !in here })).forEach { server ->
+                            servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { it.origin !in here })).forEach { server ->
                                 val inApp = server.origin in here
                                 ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) {
                                     if (inApp) onOpenServer(server) else onJoinServer(server)
@@ -1777,7 +1777,7 @@ internal fun ServerRow(
     image: suspend (String) -> ByteArray?,
     ink: Color,
     /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
-    clickLabel: String? = stringResource(R.string.cloud_server_open_label, rowTitle(server)),
+    clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1814,7 +1814,13 @@ internal fun ServerRow(
             Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
-        Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
+        // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
+        if (server.onboardingChatOpen) {
+            RoundButton(
+                stringResource(R.string.common_continue), onOpen, Modifier.testTag(CloudTags.join(server.name)),
+                size = RoundButtonSize.Small, enabled = enabled || opening, loading = opening && spinning,
+            )
+        } else Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
             if (opening && spinning) {
                 CircularProgressIndicator(color = quiet, strokeWidth = 2.dp, modifier = Modifier.requiredSize(CloudServersSpec.rowSpinner).testTag(CloudTags.BUSY))
             } else {

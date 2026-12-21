@@ -132,7 +132,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">Impossible de vérifier %1$s. Vérifiez votre connexion.</string>
     <string name="cloud_account_waitlist_join_failed">Impossible de rejoindre la liste d’attente : %1$s n’est pas encore réservé. Réessayez.</string>
     <string name="cloud_server_private_title">Personnel</string>
-    <string name="cloud_server_private_subtitle">Privé</string>
+    <string name="cloud_server_private_subtitle">Privé · vous seul</string>
     <string name="cloud_server_onboarding_title">Nouveau serveur</string>
-    <string name="cloud_server_onboarding_subtitle">Terminer la configuration</string>
+    <string name="cloud_server_onboarding_subtitle">Configuration requise</string>
+    <string name="cloud_server_continue_label">Continuer la configuration de %1$s</string>
 </resources>

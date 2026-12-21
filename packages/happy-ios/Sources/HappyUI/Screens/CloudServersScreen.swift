@@ -1983,7 +1983,8 @@ final class CloudServersViewController: CloudStageViewController {
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
         var here: [String] = []
         var joinable: [String] = []
-        // The account's private server above the rest; otherwise as listed.
+        // Those needing onboarding first, then the account's private server, then the rest; otherwise as listed.
+        var onboarding: [String] = []
         var mine: [String] = []
         for listed in listed {
             let server = listed.server
@@ -2001,18 +2002,26 @@ final class CloudServersViewController: CloudStageViewController {
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = "\(row.title.string), \(row.subtitle.string)"
-            row.onTap = { [weak self] in
+            row.accessibilityLabel = chatting ? Strings.CloudConnect.continueSetup(row.title.string) : "\(row.title.string), \(row.subtitle.string)"
+            let open = { [weak self] in
                 Analytics.shared.controlUsed(.serversOpen, on: .servers)
                 self?.warn(nil)
                 self?.driver?.send(.serverTapped(listed))
             }
-            if row.state != .opens { row.state = .opens }
+            row.onTap = open
+            // Picking it continues its onboarding, and its button says so; the rest open with a chevron.
+            if chatting {
+                if row.join.title != Strings.CloudConnect.continueAction { row.join.title = Strings.CloudConnect.continueAction }
+                row.join.onTap = open
+                row.compactButton = true
+                if row.state != .join { row.state = .join }
+            } else if row.state != .opens { row.state = .opens }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if isPrivate { mine.append(server.id) } else if isHere { here.append(server.id) } else { joinable.append(server.id) }
+            if chatting { onboarding.append(server.id) } else if isPrivate { mine.append(server.id) }
+            else if isHere { here.append(server.id) } else { joinable.append(server.id) }
         }
-        order = mine + here + joinable
+        order = onboarding + mine + here + joinable
         primary.isHidden = state != .failed
         // Nothing to make a server under until the list says how.
         create.isEnabled = state != .loading && state != .failed

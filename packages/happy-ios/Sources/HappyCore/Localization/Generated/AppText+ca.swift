@@ -2592,7 +2592,10 @@ extension CatalanText {
     }
     public var native_cloudConnect_signedIn: String { "Sessió iniciada a Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Personal" }
-    public var native_cloudConnect_privateServerSubtitle: String { "Privat" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privat · només tu" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "Continua configurant \(name)"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "Fes servir un altre compte" }
     public var native_cloudConnect_join: String { "Uneix-t’hi" }
     public var native_cloudConnect_joined: String { "T’hi has unit" }
@@ -2702,7 +2705,7 @@ extension CatalanText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "Torna-ho a provar" }
     public var native_cloudOnboardingChat_listedTitle: String { "Servidor nou" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "Acaba de configurar-lo" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "Cal configurar-lo" }
     public var native_cloudOnboardingChat_reconnecting: String { "Tornant a connectar…" }
     public var native_cloudOnboardingChat_notJoined: String { "No s’ha pogut connectar amb el teu servidor per a aquest pas. Es torna a provar…" }
     public var native_cloudOnboardingChat_stalled: String { "Això està trigant més del compte." }
