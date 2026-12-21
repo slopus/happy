@@ -82,22 +82,21 @@ extension Strings {
         static var nameFailed: String { L.native_setupSteps_nameFailed }
 
         static func words(_ card: SetupStepCard) -> Words {
-            let name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
+            var name: String, body: String, primary: String, busy: String, waiting: String, skippedResult: String
             var also: String?
             // Every card can be skipped, required or not, so its controls are the same from its first draw
             // to its last: nothing waits on the server's gates to appear or go (Steve, 2026-12-21).
             var other: (String, SetupStepAction)? = (skip, .skip)
             switch card.kind {
             case .computer:
-                // Its instructions are the agent's message's own (`ComputerSignIn.steps`): no title or
-                // body of its own, only its actions and what it came to.
-                name = ""
-                body = ""
-                primary = ComputerSignIn.scan
+                // A handoff to the computer: Continue on desktop opens the screen that says what to do there
+                // (`ComputerHandoffViewController`), as Happy Desktop's Continue on the phone does.
+                name = ComputerSignIn.handoffCardTitle
+                body = ComputerSignIn.handoffCardBody
+                primary = ComputerSignIn.handoffContinue
                 busy = L.native_setupSteps_words
                 waiting = L.native_setupSteps_words_2
                 skippedResult = skipped
-                other = (later, .skip)
             case .inference:
                 name = L.native_setupSteps_words_3
                 // The provider the person named leads (Import where its sign-in was found, else
@@ -191,6 +190,22 @@ extension Strings {
                 waiting = L.native_setupSteps_words_54
                 skippedResult = L.native_setupSteps_words_55
             }
+            // The agent's own words over the app's, each where it wrote one (`offers_copy`). Never an amount:
+            // Add credit's price stays the server's, beside the agent's words for it.
+            var finished = done
+            if let custom = card.custom {
+                name = custom.title ?? name
+                body = custom.body ?? body
+                if !primary.isEmpty, let label = custom.primaryLabel {
+                    primary = card.kind == .payment ? card.price.map { label + " · " + CloudOnboarding.amountText($0) } ?? label : label
+                }
+                skippedResult = custom.skippedText ?? skippedResult
+                finished = custom.doneText ?? done
+                if let label = custom.skipLabel {
+                    if other?.1 == .skip { other = (label, .skip) }
+                    if also != nil { also = label }
+                }
+            }
             switch card.phase {
             case .pending:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: other?.0, secondaryAction: other?.1 ?? .skip,
@@ -201,7 +216,7 @@ extension Strings {
             case .working:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: cancel, secondaryAction: .cancel, status: waiting, result: "")
             case .done(let label):
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: done, result: label.isEmpty ? done : label)
+                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: done, result: label.isEmpty ? finished : label)
             case .skipped:
                 return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: skipped, result: skippedResult)
             case .continued:

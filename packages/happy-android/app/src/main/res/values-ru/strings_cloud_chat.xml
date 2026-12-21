@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">На вашем компьютере</string>
     <string name="cloud_chat_step_notifications_primary">Включить мобильные уведомления</string>
     <string name="cloud_chat_step_notifications_skipped">Включите их позже в Настройках.</string>
+    <string name="cloud_chat_handoff_card_title">Happy на вашем компьютере</string>
+    <string name="cloud_chat_handoff_card_body">Пусть агенты работают с вашими файлами и приложениями прямо на компьютере.</string>
+    <string name="cloud_chat_handoff_continue">Продолжить на компьютере</string>
+    <string name="cloud_chat_handoff_title">Продолжите на компьютере</string>
+    <string name="cloud_chat_handoff_waiting_title">Продолжение на компьютере</string>
+    <string name="cloud_chat_handoff_waiting_body">Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово.</string>
 </resources>

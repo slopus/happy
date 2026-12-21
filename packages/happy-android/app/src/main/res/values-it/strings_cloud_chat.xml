@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">Sul tuo computer</string>
     <string name="cloud_chat_step_notifications_primary">Attiva le notifiche sul cellulare</string>
     <string name="cloud_chat_step_notifications_skipped">Attivale più tardi in Impostazioni.</string>
+    <string name="cloud_chat_handoff_card_title">Happy sul tuo computer</string>
+    <string name="cloud_chat_handoff_card_body">Lascia che gli agenti lavorino su file e app, direttamente dal tuo computer.</string>
+    <string name="cloud_chat_handoff_continue">Continua sul computer</string>
+    <string name="cloud_chat_handoff_title">Continua sul tuo computer</string>
+    <string name="cloud_chat_handoff_waiting_title">Si continua sul tuo computer</string>
+    <string name="cloud_chat_handoff_waiting_body">Completa la configurazione sul computer. Questa schermata andrà avanti da sola.</string>
 </resources>

@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">このコンピュータ上</string>
     <string name="cloud_chat_step_notifications_primary">モバイル通知をオンにする</string>
     <string name="cloud_chat_step_notifications_skipped">後で設定からオンにできます。</string>
+    <string name="cloud_chat_handoff_card_title">コンピューターで Happy を使う</string>
+    <string name="cloud_chat_handoff_card_body">エージェントがコンピューター上のファイルやアプリで直接作業できます。</string>
+    <string name="cloud_chat_handoff_continue">デスクトップで続ける</string>
+    <string name="cloud_chat_handoff_title">コンピューターで続ける</string>
+    <string name="cloud_chat_handoff_waiting_title">コンピューターで続行中</string>
+    <string name="cloud_chat_handoff_waiting_body">コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。</string>
 </resources>

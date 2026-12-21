@@ -4533,5 +4533,11 @@
   "native.files.policy": "Polítiques",
   "native.newTab.handbookDetail": "Llegeix com es treballa aquí",
   "native.newTab.memoryDetail": "Mira què recorda el teu equip",
-  "native.newTab.filesDetail": "Explora les caixes fortes del teu equip"
+  "native.newTab.filesDetail": "Explora les caixes fortes del teu equip",
+  "native.computerHandoff.cardTitle": "Tingues Happy a l'ordinador",
+  "native.computerHandoff.cardBody": "Deixa que els agents treballin amb els teus fitxers i apps, directament a l'ordinador.",
+  "native.computerHandoff.continue": "Continua a l'ordinador",
+  "native.computerHandoff.screenTitle": "Continua a l'ordinador",
+  "native.computerHandoff.waitingTitle": "Continuant a l'ordinador",
+  "native.computerHandoff.waitingBody": "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis."
 }

@@ -82,4 +82,10 @@
     <string name="cloud_chat_found_where_yours">Auf deinem Computer</string>
     <string name="cloud_chat_step_notifications_primary">Mobile Benachrichtigungen aktivieren</string>
     <string name="cloud_chat_step_notifications_skipped">Aktiviere sie später in den Einstellungen.</string>
+    <string name="cloud_chat_handoff_card_title">Happy auf deinem Computer</string>
+    <string name="cloud_chat_handoff_card_body">Lass Agenten direkt auf deinem Computer mit deinen Dateien und Apps arbeiten.</string>
+    <string name="cloud_chat_handoff_continue">Am Computer fortfahren</string>
+    <string name="cloud_chat_handoff_title">Weiter auf deinem Computer</string>
+    <string name="cloud_chat_handoff_waiting_title">Weiter auf deinem Computer</string>
+    <string name="cloud_chat_handoff_waiting_body">Schließe die Einrichtung auf deinem Computer ab. Dieser Bildschirm geht danach von selbst weiter.</string>
 </resources>

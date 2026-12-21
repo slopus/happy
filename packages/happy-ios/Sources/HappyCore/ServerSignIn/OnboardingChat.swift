@@ -36,17 +36,20 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
     /// connects.
     public var offersStep: String?
     public var offersFocus: String?
+    /// That card's own words as the agent wrote them (`offers_copy`): each
+    /// one left out is the app's own.
+    public var offersCopy: StepCopy?
     public var createdAt: String
 
     public init(id: String, role: Role, text: String, optionId: String? = nil, optionIds: [String]? = nil, replyTo: String? = nil, step: OnboardingStepResult? = nil,
-                offersStep: String? = nil, offersFocus: String? = nil, attachments: [OnboardingChatAttachment] = [], createdAt: String = "") {
+                offersStep: String? = nil, offersFocus: String? = nil, offersCopy: StepCopy? = nil, attachments: [OnboardingChatAttachment] = [], createdAt: String = "") {
         self.id = id; self.role = role; self.text = text; self.optionId = optionId; self.optionIds = optionIds; self.replyTo = replyTo; self.createdAt = createdAt
-        self.step = step; self.offersStep = offersStep; self.offersFocus = offersFocus; self.attachments = attachments
+        self.step = step; self.offersStep = offersStep; self.offersFocus = offersFocus; self.offersCopy = offersCopy; self.attachments = attachments
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, role, text, optionId = "option_id", optionIds = "option_ids", replyTo = "reply_to", createdAt = "created_at", step,
-             offersStep = "offers_step", offersFocus = "offers_focus", attachments
+             offersStep = "offers_step", offersFocus = "offers_focus", offersCopy = "offers_copy", attachments
     }
 
     /// A step this build can't read (an outcome it doesn't know) is left
@@ -62,11 +65,50 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
         step = try? c.decodeIfPresent(OnboardingStepResult.self, forKey: .step)
         offersStep = (try? c.decodeIfPresent(String.self, forKey: .offersStep)).flatMap { $0.isEmpty ? nil : $0 }
         offersFocus = offersStep == nil ? nil : try? c.decodeIfPresent(String.self, forKey: .offersFocus)
+        offersCopy = offersStep == nil ? nil : ((try? c.decodeIfPresent(StepCopy.self, forKey: .offersCopy)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
         // Each one read on its own: one this build can't show is left out.
         let listed = ((try? c.decodeIfPresent([Lossy<OnboardingChatAttachment>].self, forKey: .attachments)) ?? nil) ?? []
         attachments = listed.compactMap(\.value)
         createdAt = try c.decode(String.self, forKey: .createdAt)
     }
+}
+
+/// A step card's words as the agent wrote them (`StepCopy`), every one
+/// optional: the app's own string stands for each left out. `screenTitle`
+/// and `screenBody` are the handoff screen's (the computer step on a
+/// phone). Never an amount: prices and promotions stay the server's.
+public struct StepCopy: Codable, Equatable, Sendable {
+    public var title: String?
+    public var body: String?
+    public var primaryLabel: String?
+    public var skipLabel: String?
+    public var skippedText: String?
+    public var doneText: String?
+    public var screenTitle: String?
+    public var screenBody: String?
+
+    public init(title: String? = nil, body: String? = nil, primaryLabel: String? = nil, skipLabel: String? = nil,
+                skippedText: String? = nil, doneText: String? = nil, screenTitle: String? = nil, screenBody: String? = nil) {
+        self.title = title; self.body = body; self.primaryLabel = primaryLabel; self.skipLabel = skipLabel
+        self.skippedText = skippedText; self.doneText = doneText; self.screenTitle = screenTitle; self.screenBody = screenBody
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case title, body, primaryLabel = "primary_label", skipLabel = "skip_label", skippedText = "skipped_text",
+             doneText = "done_text", screenTitle = "screen_title", screenBody = "screen_body"
+    }
+
+    /// Each word read on its own; one blank or of another type is left out.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func word(_ key: CodingKeys) -> String? {
+            ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        }
+        title = word(.title); body = word(.body); primaryLabel = word(.primaryLabel); skipLabel = word(.skipLabel)
+        skippedText = word(.skippedText); doneText = word(.doneText); screenTitle = word(.screenTitle); screenBody = word(.screenBody)
+    }
+
+    public var isEmpty: Bool { self == StepCopy() }
 }
 
 /// A picture, wherever the chat shows one: under an agent's words, on an

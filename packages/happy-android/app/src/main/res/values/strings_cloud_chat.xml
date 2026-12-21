@@ -92,4 +92,10 @@
     <string name="cloud_chat_found_where_yours">On your computer</string>
     <string name="cloud_chat_step_notifications_primary">Turn on mobile notifications</string>
     <string name="cloud_chat_step_notifications_skipped">Turn them on later in Settings.</string>
+    <string name="cloud_chat_handoff_card_title">Get Happy on your computer</string>
+    <string name="cloud_chat_handoff_card_body">Let agents work on your files and apps, right from your computer.</string>
+    <string name="cloud_chat_handoff_continue">Continue on desktop</string>
+    <string name="cloud_chat_handoff_title">Continue on your computer</string>
+    <string name="cloud_chat_handoff_waiting_title">Continuing on your computer</string>
+    <string name="cloud_chat_handoff_waiting_body">Finish setup on your computer. This screen moves on by itself once it\'s done.</string>
 </resources>

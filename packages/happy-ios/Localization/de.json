@@ -4454,5 +4454,11 @@
   "native.files.policy": "Richtlinien",
   "native.newTab.handbookDetail": "Lies, wie hier gearbeitet wird",
   "native.newTab.memoryDetail": "Sieh, was dein Team weiß",
-  "native.newTab.filesDetail": "Durchsuche die Tresore deines Teams"
+  "native.newTab.filesDetail": "Durchsuche die Tresore deines Teams",
+  "native.computerHandoff.cardTitle": "Happy auf deinem Computer",
+  "native.computerHandoff.cardBody": "Lass Agenten direkt auf deinem Computer mit deinen Dateien und Apps arbeiten.",
+  "native.computerHandoff.continue": "Am Computer fortfahren",
+  "native.computerHandoff.screenTitle": "Weiter auf deinem Computer",
+  "native.computerHandoff.waitingTitle": "Weiter auf deinem Computer",
+  "native.computerHandoff.waitingBody": "Schließe die Einrichtung auf deinem Computer ab. Dieser Bildschirm geht danach von selbst weiter."
 }

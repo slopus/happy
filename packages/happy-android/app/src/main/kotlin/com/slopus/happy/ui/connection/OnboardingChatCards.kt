@@ -164,22 +164,23 @@ internal class SetupStepWords(
 @Composable
 internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
     @Composable fun s(id: Int) = stringResource(id)
-    val name: String
-    val body: String
-    val primary: String
+    var name: String
+    var body: String
+    var primary: String
     val busy: String
     val waiting: String
-    val skipped: String
+    var skipped: String
     var extra: String? = null
     // Every card can be skipped, required or not, so its controls are the same from its first draw to its last:
     // nothing waits on the server's gates to appear or go (Steve, 2026-12-21).
     var other: Pair<String, SetupStepAction>? = s(R.string.cloud_chat_step_skip) to SetupStepAction.Skip
     when (card.kind) {
-        // No card of its own ([ComputerStepList], [ComputerStepFoot]): the old screen's scan button, and what it came to.
+        // A handoff offer: Continue on desktop opens the steps over the chat ([ComputerHandoffPage]), which stays until
+        // onboarding is over; Skip passes it by (Steve, 2026-12-21).
         SetupStepCard.Kind.Computer -> {
-            name = s(R.string.cloud_chat_step_computer_title)
-            body = ""
-            primary = s(R.string.onboarding_scan_button)
+            name = s(R.string.cloud_chat_handoff_card_title)
+            body = s(R.string.cloud_chat_handoff_card_body)
+            primary = s(R.string.cloud_chat_handoff_continue)
             busy = s(R.string.cloud_chat_step_computer_busy)
             // Approved here: waiting for it to sign in, then joining, each by its name where the phone knows it.
             val named = card.subject
@@ -190,7 +191,6 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
                 else -> s(R.string.cloud_chat_step_computer_waiting)
             }
             skipped = s(R.string.cloud_chat_step_skipped)
-            other = s(R.string.cloud_chat_step_later) to SetupStepAction.Skip
         }
         SetupStepCard.Kind.Inference -> {
             val claude = card.aiFocus == "claude"
@@ -292,6 +292,18 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             skipped = s(R.string.cloud_chat_step_other_skipped)
         }
     }
+    // The agent's own words over the app's, each where it wrote one; amounts and prices are never among them.
+    val custom = card.custom
+    if (custom != null) {
+        name = custom.title ?: name
+        body = custom.body ?: body
+        if (primary.isNotEmpty()) primary = custom.primaryLabel ?: primary
+        skipped = custom.skippedText ?: skipped
+        custom.skipLabel?.let { label ->
+            if (other?.second == SetupStepAction.Skip) other = label to SetupStepAction.Skip
+            if (extra != null) extra = label
+        }
+    }
     val done = s(R.string.cloud_chat_step_done)
     val linked = card.subject?.takeIf { card.kind == SetupStepCard.Kind.Computer }?.let { stringResource(R.string.cloud_chat_step_computer_linked, it) }
         ?: s(R.string.cloud_chat_step_mobile_done).takeIf { card.kind == SetupStepCard.Kind.MobileApp && (card.phase as? SetupStepCard.Phase.Done)?.label.isNullOrEmpty() }
@@ -309,7 +321,7 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         // Their part is done: the foot says what it waits on.
         SetupStepCard.Phase.Waiting -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_approved), result = "$waiting…")
         SetupStepCard.Phase.Working -> SetupStepWords(name, body, primary, busy, s(R.string.common_cancel), SetupStepAction.Cancel, status = waiting, result = "")
-        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = linked ?: phase.label.ifEmpty { done })
+        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = linked ?: phase.label.ifEmpty { custom?.doneText ?: done })
         SetupStepCard.Phase.Skipped -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_skipped), result = skipped)
         // The earlier of two cards for one step: what it is, and where it went on.
         SetupStepCard.Phase.Continued -> SetupStepWords(

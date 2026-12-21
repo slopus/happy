@@ -197,8 +197,7 @@ final class SetupStepCardView: UIView {
             (UIImage.icon(.ionicons(name), size: 22).withTintColor(UIColor(Palette.startText), renderingMode: .alwaysOriginal), false)
         }
         switch kind {
-        // Written out in its message: no card, so no tile.
-        case .computer: return (nil, false)
+        case .computer: return glyph("desktop-outline")
         case .inference: return glyph("sparkles-outline")
         case .github: return OnboardingToolLogos.image("github").map { ($0, true) } ?? glyph("git-pull-request-outline")
         case .gitlab: return OnboardingToolLogos.image("gitlab").map { ($0, true) } ?? glyph("git-pull-request-outline")

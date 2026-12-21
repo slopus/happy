@@ -6498,4 +6498,10 @@ extension TraditionalChineseText {
     public var native_newTab_handbookDetail: String { "了解這裡的工作方式" }
     public var native_newTab_memoryDetail: String { "查看團隊記住的內容" }
     public var native_newTab_filesDetail: String { "瀏覽團隊的保管庫" }
+    public var native_computerHandoff_cardTitle: String { "在電腦上使用 Happy" }
+    public var native_computerHandoff_cardBody: String { "讓代理直接在你的電腦上處理檔案和應用程式。" }
+    public var native_computerHandoff_continue: String { "在電腦上繼續" }
+    public var native_computerHandoff_screenTitle: String { "在你的電腦上繼續" }
+    public var native_computerHandoff_waitingTitle: String { "正在電腦上繼續" }
+    public var native_computerHandoff_waitingBody: String { "在電腦上完成設定。完成後此畫面會自動繼續。" }
 }

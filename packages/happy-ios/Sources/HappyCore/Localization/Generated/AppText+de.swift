@@ -6498,4 +6498,10 @@ extension GermanText {
     public var native_newTab_handbookDetail: String { "Lies, wie hier gearbeitet wird" }
     public var native_newTab_memoryDetail: String { "Sieh, was dein Team weiß" }
     public var native_newTab_filesDetail: String { "Durchsuche die Tresore deines Teams" }
+    public var native_computerHandoff_cardTitle: String { "Happy auf deinem Computer" }
+    public var native_computerHandoff_cardBody: String { "Lass Agenten direkt auf deinem Computer mit deinen Dateien und Apps arbeiten." }
+    public var native_computerHandoff_continue: String { "Am Computer fortfahren" }
+    public var native_computerHandoff_screenTitle: String { "Weiter auf deinem Computer" }
+    public var native_computerHandoff_waitingTitle: String { "Weiter auf deinem Computer" }
+    public var native_computerHandoff_waitingBody: String { "Schließe die Einrichtung auf deinem Computer ab. Dieser Bildschirm geht danach von selbst weiter." }
 }

@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">En tu ordenador</string>
     <string name="cloud_chat_step_notifications_primary">Activar notificaciones móviles</string>
     <string name="cloud_chat_step_notifications_skipped">Actívalas más tarde en Configuración.</string>
+    <string name="cloud_chat_handoff_card_title">Ten Happy en tu ordenador</string>
+    <string name="cloud_chat_handoff_card_body">Deja que los agentes trabajen con tus archivos y apps, directamente en tu ordenador.</string>
+    <string name="cloud_chat_handoff_continue">Continuar en el ordenador</string>
+    <string name="cloud_chat_handoff_title">Continúa en tu ordenador</string>
+    <string name="cloud_chat_handoff_waiting_title">Continuando en tu ordenador</string>
+    <string name="cloud_chat_handoff_waiting_body">Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes.</string>
 </resources>

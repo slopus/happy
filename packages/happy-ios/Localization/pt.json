@@ -4543,5 +4543,11 @@
   "native.files.policy": "Políticas",
   "native.newTab.handbookDetail": "Leia como o trabalho é feito aqui",
   "native.newTab.memoryDetail": "Veja o que sua equipe lembra",
-  "native.newTab.filesDetail": "Navegue pelos cofres da sua equipe"
+  "native.newTab.filesDetail": "Navegue pelos cofres da sua equipe",
+  "native.computerHandoff.cardTitle": "Tenha o Happy no seu computador",
+  "native.computerHandoff.cardBody": "Deixe os agentes trabalharem nos seus arquivos e apps, direto no seu computador.",
+  "native.computerHandoff.continue": "Continuar no computador",
+  "native.computerHandoff.screenTitle": "Continue no seu computador",
+  "native.computerHandoff.waitingTitle": "Continuando no seu computador",
+  "native.computerHandoff.waitingBody": "Termine a configuração no seu computador. Esta tela avança sozinha quando terminar."
 }

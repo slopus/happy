@@ -4383,5 +4383,11 @@
   "native.files.policy": "정책",
   "native.newTab.handbookDetail": "여기서 일하는 방식 읽기",
   "native.newTab.memoryDetail": "팀이 기억하는 것 보기",
-  "native.newTab.filesDetail": "팀의 볼트 둘러보기"
+  "native.newTab.filesDetail": "팀의 볼트 둘러보기",
+  "native.computerHandoff.cardTitle": "컴퓨터에서 Happy 사용하기",
+  "native.computerHandoff.cardBody": "에이전트가 컴퓨터에서 바로 파일과 앱으로 작업하게 하세요.",
+  "native.computerHandoff.continue": "데스크톱에서 계속",
+  "native.computerHandoff.screenTitle": "컴퓨터에서 계속하기",
+  "native.computerHandoff.waitingTitle": "컴퓨터에서 계속하는 중",
+  "native.computerHandoff.waitingBody": "컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다."
 }

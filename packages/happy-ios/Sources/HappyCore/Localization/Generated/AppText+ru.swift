@@ -6498,4 +6498,10 @@ extension RussianText {
     public var native_newTab_handbookDetail: String { "Узнайте, как здесь работают" }
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
+    public var native_computerHandoff_cardTitle: String { "Happy на вашем компьютере" }
+    public var native_computerHandoff_cardBody: String { "Пусть агенты работают с вашими файлами и приложениями прямо на компьютере." }
+    public var native_computerHandoff_continue: String { "Продолжить на компьютере" }
+    public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
+    public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
+    public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
 }

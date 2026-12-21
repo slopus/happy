@@ -4385,5 +4385,11 @@
   "native.files.policy": "政策",
   "native.newTab.handbookDetail": "了解這裡的工作方式",
   "native.newTab.memoryDetail": "查看團隊記住的內容",
-  "native.newTab.filesDetail": "瀏覽團隊的保管庫"
+  "native.newTab.filesDetail": "瀏覽團隊的保管庫",
+  "native.computerHandoff.cardTitle": "在電腦上使用 Happy",
+  "native.computerHandoff.cardBody": "讓代理直接在你的電腦上處理檔案和應用程式。",
+  "native.computerHandoff.continue": "在電腦上繼續",
+  "native.computerHandoff.screenTitle": "在你的電腦上繼續",
+  "native.computerHandoff.waitingTitle": "正在電腦上繼續",
+  "native.computerHandoff.waitingBody": "在電腦上完成設定。完成後此畫面會自動繼續。"
 }

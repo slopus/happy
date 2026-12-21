@@ -6498,4 +6498,10 @@ extension ItalianText {
     public var native_newTab_handbookDetail: String { "Leggi come si lavora qui" }
     public var native_newTab_memoryDetail: String { "Guarda cosa ricorda il tuo team" }
     public var native_newTab_filesDetail: String { "Sfoglia i vault del tuo team" }
+    public var native_computerHandoff_cardTitle: String { "Happy sul tuo computer" }
+    public var native_computerHandoff_cardBody: String { "Lascia che gli agenti lavorino su file e app, direttamente dal tuo computer." }
+    public var native_computerHandoff_continue: String { "Continua sul computer" }
+    public var native_computerHandoff_screenTitle: String { "Continua sul tuo computer" }
+    public var native_computerHandoff_waitingTitle: String { "Si continua sul tuo computer" }
+    public var native_computerHandoff_waitingBody: String { "Completa la configurazione sul computer. Questa schermata andrà avanti da sola." }
 }

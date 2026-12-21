@@ -4619,5 +4619,11 @@
   "native.files.policy": "Политики",
   "native.newTab.handbookDetail": "Узнайте, как здесь работают",
   "native.newTab.memoryDetail": "Посмотрите, что помнит команда",
-  "native.newTab.filesDetail": "Просматривайте хранилища команды"
+  "native.newTab.filesDetail": "Просматривайте хранилища команды",
+  "native.computerHandoff.cardTitle": "Happy на вашем компьютере",
+  "native.computerHandoff.cardBody": "Пусть агенты работают с вашими файлами и приложениями прямо на компьютере.",
+  "native.computerHandoff.continue": "Продолжить на компьютере",
+  "native.computerHandoff.screenTitle": "Продолжите на компьютере",
+  "native.computerHandoff.waitingTitle": "Продолжение на компьютере",
+  "native.computerHandoff.waitingBody": "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово."
 }

@@ -256,12 +256,9 @@ internal fun OnboardingChatPage(
  *   agent's turns, 8 from it, every agent row starting 36 in so the bubbles
  *   line up. It is part of the row that types, and comes with a fade once
  *   the transcript rests, so it is never seen anywhere but its place.
- * - The computer's step has no card: its message's bubble holds main's
- *   "Continue on your computer" steps under the agent's words, numbered 1.
- *   2. 3. as that screen draws them ([ComputerStepList]) in the message's
- *   own 16/23, a paragraph's gap (18) under the words, and 8 under the bubble stands that screen's rainbow Scan QR code
- *   pill with a quiet Later ([ComputerStepFoot]), 50 tall, turning in place
- *   into what it waits on and what the step came to.
+ * - The computer's step is a handoff offer: its card's Continue on desktop
+ *   opens the steps over the chat ([ComputerHandoffPage]), which waits there
+ *   once the phone approved the computer until onboarding is over.
  * - A setup step's card ([SetupStepCardView]) under the message that offers
  *   it, a run's gap under, for good: it turns into what the step came to in
  *   place, the same size in every state. The server's own item for the step
@@ -309,7 +306,9 @@ internal fun OnboardingChatScreen(
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
     chatMedia.entries = remember(state.items) { chatViewerEntries(state.items, pictureLabel, videoLabel) }
-    androidx.compose.runtime.CompositionLocalProvider(LocalChatMedia provides chatMedia) {
+    // The computer step handed off: its page over the chat until onboarding is over there, or the person skips it.
+    val handoff = rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalChatMedia provides chatMedia, LocalComputerHandoff provides handoff) {
         // A look tried or picked: the whole page, as it was, fades to the page in the new look.
         ThemeFade {
             // One page for every chat, as iOS has: laid out from the top, its first row reading from a third down, so the
@@ -319,7 +318,45 @@ internal fun OnboardingChatScreen(
         // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
         ChatViewerHost(chatMedia)
         ChatDocumentHost(chatMedia)
+        ComputerHandoffHost(handoff, cards, state, steps, onPick, onComplete)
     }
+}
+
+/**
+ * The handed-off computer step's page ([ComputerHandoffPage]) while its card is live: Scan is the card's own action,
+ * Skip closes it and answers the card as skipped, and once the phone approved the computer it waits there for
+ * onboarding to finish, then completes the chat as Complete does.
+ */
+@Composable
+private fun ComputerHandoffHost(
+    handoff: androidx.compose.runtime.MutableState<String?>,
+    cards: Map<String, SetupStepCard>,
+    state: OnboardingChatState,
+    steps: SetupStepHost?,
+    onPick: (ChatOption) -> Unit,
+    onComplete: () -> Unit,
+) {
+    val card = handoff.value?.let(cards::get) ?: return
+    if (card.phase == SetupStepCard.Phase.Skipped || card.phase == SetupStepCard.Phase.Continued) {
+        LaunchedEffect(card.item) { handoff.value = null }
+        return
+    }
+    val continuing = card.phase == SetupStepCard.Phase.Waiting || card.phase is SetupStepCard.Phase.Done
+    val finished = state.status == ChatStatus.Completable || state.status == ChatStatus.Completed
+    if (continuing && finished) LaunchedEffect(card.item) {
+        handoff.value = null
+        onComplete()
+    }
+    ComputerHandoffPage(
+        card,
+        onScan = { steps?.perform(SetupStepAction.Primary, card) },
+        onSkip = {
+            handoff.value = null
+            if (card.item == state.awaiting && state.status == ChatStatus.Waiting && state.pending == null) onPick(ChatOption(SKIP_STEP, "Skip"))
+            else steps?.perform(SetupStepAction.Skip, card)
+        },
+        onClose = { handoff.value = null },
+    )
 }
 
 /** No host: no step is known, nothing acts, and the look is the system's. */
@@ -378,12 +415,13 @@ internal fun ChatRowContent(
             steps?.perform(action, card)
         }
     }
+    val handoff = LocalComputerHandoff.current
     when (row) {
         is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
             AgentBubble(
                 row.text, agentMax, ink, onLink = { com.slopus.happy.ui.gates.openUrl(context, it) }, fromDots = remember { row.key in dotted },
                 // The computer's step: how it is done, in the message itself.
-                under = if (row.computer) ({ ComputerStepList(ink) }) else null,
+                under = null,
             )
         }
         is ChatRow.Attachments -> AgentSide(null, gutter) { ChatAttachments(row.item, row.attachments, agentMax, ink) }
@@ -393,9 +431,15 @@ internal fun ChatRowContent(
             val compact = row.key !in opened
             when {
                 compact -> SetupStepResultLine(row.card, ink)
-                // The computer's step has no card: its scan button stands under its message, across the agent's side.
-                row.card.kind == SetupStepCard.Kind.Computer -> ComputerStepFoot(row.card, ink, onAction = { act(it, row.card) })
-                else -> SetupStepCardView(row.card, ink, onAction = { act(it, row.card) }, onImport = { steps?.import(it) })
+                // The computer's step is a handoff offer: Continue on desktop opens its page over the chat ([ComputerHandoffPage]).
+                else -> SetupStepCardView(
+                    row.card, ink,
+                    onAction = {
+                        if (it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null) handoff.value = row.card.item
+                        else act(it, row.card)
+                    },
+                    onImport = { steps?.import(it) },
+                )
             }
         }
         // Where something was offered it waits for that to fade: never drawn over the options or the field.
@@ -473,7 +517,7 @@ internal sealed interface ChatRow {
     /** A setup step's card, under the message that offers it; the computer's step, its scan button there ([ComputerStepFoot]). */
     data class Card(val card: SetupStepCard) : ChatRow {
         override val key = "card-${card.item}"
-        override val gap = if (card.kind == SetupStepCard.Kind.Computer) OnboardingChatSpec.gapButton else OnboardingChatSpec.gapRun
+        override val gap = OnboardingChatSpec.gapRun
     }
 
     data class User(override val key: String, val text: String, val sending: Boolean, override val gap: Dp) : ChatRow
@@ -535,7 +579,7 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
         when (item.role) {
             ChatRole.Agent -> {
                 val card = cards[item.id]
-                rows += agent(item.text).let { if (card?.kind == SetupStepCard.Kind.Computer) it.copy(computer = true) else it }
+                rows += agent(item.text)
                 if (item.attachments.isNotEmpty()) rows += ChatRow.Attachments(item.id, item.attachments)
                 card?.let { rows += ChatRow.Card(it) }
             }

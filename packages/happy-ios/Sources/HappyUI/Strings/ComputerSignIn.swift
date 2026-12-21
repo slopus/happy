@@ -72,6 +72,14 @@ extension Strings {
             L.native_computerSignIn_text_3(scan: scan),
         ] }
         static var stepControls: [String] { [cloud, L.computerStep_desktopButton, scan] }
+        /// The chat's computer step: a handoff to the computer (Steve, 2026-12-21), the mirror of
+        /// Happy Desktop's Continue on the phone.
+        static var handoffCardTitle: String { L.native_computerHandoff_cardTitle }
+        static var handoffCardBody: String { L.native_computerHandoff_cardBody }
+        static var handoffContinue: String { L.native_computerHandoff_continue }
+        static var handoffTitle: String { L.native_computerHandoff_screenTitle }
+        static var handoffWaitingTitle: String { L.native_computerHandoff_waitingTitle }
+        static var handoffWaitingBody: String { L.native_computerHandoff_waitingBody }
         static var scan: String { Strings.Onboarding.scanButton }
         static var notASignInCode: String { L.native_computerSignIn_notASignInCode }
     }

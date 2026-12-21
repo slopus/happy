@@ -6498,4 +6498,10 @@ extension SimplifiedChineseText {
     public var native_newTab_handbookDetail: String { "了解这里的工作方式" }
     public var native_newTab_memoryDetail: String { "查看团队记住的内容" }
     public var native_newTab_filesDetail: String { "浏览团队的保管库" }
+    public var native_computerHandoff_cardTitle: String { "在电脑上使用 Happy" }
+    public var native_computerHandoff_cardBody: String { "让智能体直接在你的电脑上处理文件和应用。" }
+    public var native_computerHandoff_continue: String { "在电脑上继续" }
+    public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
+    public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
+    public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
 }

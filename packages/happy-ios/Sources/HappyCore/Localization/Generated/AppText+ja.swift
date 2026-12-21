@@ -6498,4 +6498,10 @@ extension JapaneseText {
     public var native_newTab_handbookDetail: String { "ここでの仕事の進め方を読む" }
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }
+    public var native_computerHandoff_cardTitle: String { "コンピューターで Happy を使う" }
+    public var native_computerHandoff_cardBody: String { "エージェントがコンピューター上のファイルやアプリで直接作業できます。" }
+    public var native_computerHandoff_continue: String { "デスクトップで続ける" }
+    public var native_computerHandoff_screenTitle: String { "コンピューターで続ける" }
+    public var native_computerHandoff_waitingTitle: String { "コンピューターで続行中" }
+    public var native_computerHandoff_waitingBody: String { "コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。" }
 }

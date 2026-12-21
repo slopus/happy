@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">No seu computador</string>
     <string name="cloud_chat_step_notifications_primary">Ativar notificações no celular</string>
     <string name="cloud_chat_step_notifications_skipped">Ative depois em Ajustes.</string>
+    <string name="cloud_chat_handoff_card_title">Tenha o Happy no seu computador</string>
+    <string name="cloud_chat_handoff_card_body">Deixe os agentes trabalharem nos seus arquivos e apps, direto no seu computador.</string>
+    <string name="cloud_chat_handoff_continue">Continuar no computador</string>
+    <string name="cloud_chat_handoff_title">Continue no seu computador</string>
+    <string name="cloud_chat_handoff_waiting_title">Continuando no seu computador</string>
+    <string name="cloud_chat_handoff_waiting_body">Termine a configuração no seu computador. Esta tela avança sozinha quando terminar.</string>
 </resources>

@@ -3,6 +3,7 @@ package com.slopus.happy.ui.connection
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatLook
 import com.slopus.happy.connection.ChatRole
+import com.slopus.happy.connection.StepCopy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -35,6 +36,8 @@ data class SetupStepCard(
     val linking: Boolean = false,
     /** The AI step: what a look at the person's own computers found to import, each with its Import. */
     val found: List<FoundSignIn> = emptyList(),
+    /** The agent's own words for it (`offers_copy`), each over the app's own. */
+    val custom: StepCopy? = null,
 ) {
     enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Profile, MobileApp, Notifications, Card, Credit, Other }
 
@@ -200,7 +203,7 @@ fun setupCards(
         }
         val card = SetupStepCard(
             item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,
-            subject = known?.subject, linking = known?.linking ?: false, found = known?.found.orEmpty(),
+            subject = known?.subject, linking = known?.linking ?: false, found = known?.found.orEmpty(), custom = item.offersCopy,
         )
         // The focused provider's finds first; the others stay below.
         cards[item.id] = card.aiFocus?.let { focus -> card.copy(found = card.found.sortedBy { if (it.service == AI_FOCUSES[focus]) 0 else 1 }) } ?: card

@@ -6498,4 +6498,10 @@ extension CatalanText {
     public var native_newTab_handbookDetail: String { "Llegeix com es treballa aquí" }
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
+    public var native_computerHandoff_cardTitle: String { "Tingues Happy a l'ordinador" }
+    public var native_computerHandoff_cardBody: String { "Deixa que els agents treballin amb els teus fitxers i apps, directament a l'ordinador." }
+    public var native_computerHandoff_continue: String { "Continua a l'ordinador" }
+    public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
+    public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
+    public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }
 }

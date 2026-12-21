@@ -87,4 +87,10 @@
     <string name="cloud_chat_found_where_yours">在你的电脑上</string>
     <string name="cloud_chat_step_notifications_primary">开启移动通知</string>
     <string name="cloud_chat_step_notifications_skipped">稍后可在“设置”中开启。</string>
+    <string name="cloud_chat_handoff_card_title">在电脑上使用 Happy</string>
+    <string name="cloud_chat_handoff_card_body">让智能体直接在你的电脑上处理文件和应用。</string>
+    <string name="cloud_chat_handoff_continue">在电脑上继续</string>
+    <string name="cloud_chat_handoff_title">在你的电脑上继续</string>
+    <string name="cloud_chat_handoff_waiting_title">正在电脑上继续</string>
+    <string name="cloud_chat_handoff_waiting_body">在电脑上完成设置。完成后此页面会自动继续。</string>
 </resources>

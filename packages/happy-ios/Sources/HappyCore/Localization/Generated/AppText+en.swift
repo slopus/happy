@@ -6498,4 +6498,10 @@ extension EnglishText {
     public var native_newTab_handbookDetail: String { "Read how work is done here" }
     public var native_newTab_memoryDetail: String { "See what your team remembers" }
     public var native_newTab_filesDetail: String { "Browse your team’s vaults" }
+    public var native_computerHandoff_cardTitle: String { "Get Happy on your computer" }
+    public var native_computerHandoff_cardBody: String { "Let agents work on your files and apps, right from your computer." }
+    public var native_computerHandoff_continue: String { "Continue on desktop" }
+    public var native_computerHandoff_screenTitle: String { "Continue on your computer" }
+    public var native_computerHandoff_waitingTitle: String { "Continuing on your computer" }
+    public var native_computerHandoff_waitingBody: String { "Finish setup on your computer. This screen moves on by itself once it's done." }
 }

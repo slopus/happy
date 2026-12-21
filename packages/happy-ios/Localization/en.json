@@ -9605,5 +9605,11 @@
   "native.newTab.filesDetail": {
     "t": "Browse your team’s vaults",
     "note": "Under the Files card on the New Tab page."
-  }
+  },
+  "native.computerHandoff.cardTitle": "Get Happy on your computer",
+  "native.computerHandoff.cardBody": "Let agents work on your files and apps, right from your computer.",
+  "native.computerHandoff.continue": "Continue on desktop",
+  "native.computerHandoff.screenTitle": "Continue on your computer",
+  "native.computerHandoff.waitingTitle": "Continuing on your computer",
+  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done."
 }

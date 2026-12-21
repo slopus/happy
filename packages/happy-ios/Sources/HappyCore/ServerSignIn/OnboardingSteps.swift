@@ -50,6 +50,8 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     public var found: [FoundSignIn] = []
     /// What the step's one tap pays (Add credit's top-up); nil: nothing.
     public var price: Money?
+    /// The agent's own words for it (`offers_copy`), each over the app's own.
+    public var custom: StepCopy?
     public var id: String { item }
 
     public init(item: String, step: String, focus: String? = nil, phase: Phase = .pending, required: Bool = false, acts: Bool = true) {
@@ -102,10 +104,10 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     /// Still the person's to do or skip.
     public var open: Bool { phase == .pending || phase == .working || phase == .waiting }
 
-    /// The step's instructions are written in the agent's own message (the
-    /// computer's numbered steps): no card under it, only its actions, and
-    /// what it came to in their place.
-    public var instructsInMessage: Bool { kind == .computer }
+    /// The step's instructions are written in the agent's own message: no
+    /// card under it, only its actions. None is now: the computer's step is
+    /// a card handing off to the computer, its steps on the screen it opens.
+    public var instructsInMessage: Bool { false }
 }
 
 /// An AI sign-in or key found on one of the person's computers, on the AI
@@ -212,6 +214,7 @@ extension OnboardingChatState {
             card.note = known?.note
             card.found = known?.found ?? []
             card.price = known?.price
+            card.custom = item.offersCopy
             // What comes first after it: the step's result, or the step offered again.
             let next = items[(index + 1)...].first { ($0.role == .user && $0.step?.id == step) || ($0.role == .agent && $0.offersStep == step) }
             if let next, next.role == .agent {

@@ -4563,5 +4563,11 @@
   "native.files.policy": "Políticas",
   "native.newTab.handbookDetail": "Lee cómo se trabaja aquí",
   "native.newTab.memoryDetail": "Mira lo que recuerda tu equipo",
-  "native.newTab.filesDetail": "Explora las bóvedas de tu equipo"
+  "native.newTab.filesDetail": "Explora las bóvedas de tu equipo",
+  "native.computerHandoff.cardTitle": "Ten Happy en tu ordenador",
+  "native.computerHandoff.cardBody": "Deja que los agentes trabajen con tus archivos y apps, directamente en tu ordenador.",
+  "native.computerHandoff.continue": "Continuar en el ordenador",
+  "native.computerHandoff.screenTitle": "Continúa en tu ordenador",
+  "native.computerHandoff.waitingTitle": "Continuando en tu ordenador",
+  "native.computerHandoff.waitingBody": "Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes."
 }

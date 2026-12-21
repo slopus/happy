@@ -11767,6 +11767,18 @@ public protocol AppText: Sendable {
     /// native.newTab.filesDetail: Browse your team’s vaults
     /// - Note: Under the Files card on the New Tab page.
     var native_newTab_filesDetail: String { get }
+    /// native.computerHandoff.cardTitle: Get Happy on your computer
+    var native_computerHandoff_cardTitle: String { get }
+    /// native.computerHandoff.cardBody: Let agents work on your files and apps, right from your computer.
+    var native_computerHandoff_cardBody: String { get }
+    /// native.computerHandoff.continue: Continue on desktop
+    var native_computerHandoff_continue: String { get }
+    /// native.computerHandoff.screenTitle: Continue on your computer
+    var native_computerHandoff_screenTitle: String { get }
+    /// native.computerHandoff.waitingTitle: Continuing on your computer
+    var native_computerHandoff_waitingTitle: String { get }
+    /// native.computerHandoff.waitingBody: Finish setup on your computer. This screen moves on by itself once it's done.
+    var native_computerHandoff_waitingBody: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -11797,7 +11809,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5137)
+        index.reserveCapacity(5143)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17691,5 +17703,11 @@ extension TranslationCatalog {
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
+        index["native.computerHandoff.cardTitle"] = { text, _ in text.native_computerHandoff_cardTitle }
+        index["native.computerHandoff.cardBody"] = { text, _ in text.native_computerHandoff_cardBody }
+        index["native.computerHandoff.continue"] = { text, _ in text.native_computerHandoff_continue }
+        index["native.computerHandoff.screenTitle"] = { text, _ in text.native_computerHandoff_screenTitle }
+        index["native.computerHandoff.waitingTitle"] = { text, _ in text.native_computerHandoff_waitingTitle }
+        index["native.computerHandoff.waitingBody"] = { text, _ in text.native_computerHandoff_waitingBody }
     }
 }

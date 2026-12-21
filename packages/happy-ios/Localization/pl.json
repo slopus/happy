@@ -4605,5 +4605,11 @@
   "native.files.policy": "Zasady",
   "native.newTab.handbookDetail": "Przeczytaj, jak tu pracujemy",
   "native.newTab.memoryDetail": "Zobacz, co pamięta zespół",
-  "native.newTab.filesDetail": "Przeglądaj skarbce zespołu"
+  "native.newTab.filesDetail": "Przeglądaj skarbce zespołu",
+  "native.computerHandoff.cardTitle": "Happy na Twoim komputerze",
+  "native.computerHandoff.cardBody": "Pozwól agentom pracować na Twoich plikach i aplikacjach, prosto na komputerze.",
+  "native.computerHandoff.continue": "Kontynuuj na komputerze",
+  "native.computerHandoff.screenTitle": "Kontynuuj na komputerze",
+  "native.computerHandoff.waitingTitle": "Kontynuujesz na komputerze",
+  "native.computerHandoff.waitingBody": "Dokończ konfigurację na komputerze. Ten ekran sam przejdzie dalej, gdy skończysz."
 }

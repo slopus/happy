@@ -4387,5 +4387,11 @@
   "native.files.policy": "ポリシー",
   "native.newTab.handbookDetail": "ここでの仕事の進め方を読む",
   "native.newTab.memoryDetail": "チームが覚えていることを見る",
-  "native.newTab.filesDetail": "チームのボールトを見る"
+  "native.newTab.filesDetail": "チームのボールトを見る",
+  "native.computerHandoff.cardTitle": "コンピューターで Happy を使う",
+  "native.computerHandoff.cardBody": "エージェントがコンピューター上のファイルやアプリで直接作業できます。",
+  "native.computerHandoff.continue": "デスクトップで続ける",
+  "native.computerHandoff.screenTitle": "コンピューターで続ける",
+  "native.computerHandoff.waitingTitle": "コンピューターで続行中",
+  "native.computerHandoff.waitingBody": "コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。"
 }

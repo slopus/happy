@@ -6498,4 +6498,10 @@ extension PolishText {
     public var native_newTab_handbookDetail: String { "Przeczytaj, jak tu pracujemy" }
     public var native_newTab_memoryDetail: String { "Zobacz, co pamięta zespół" }
     public var native_newTab_filesDetail: String { "Przeglądaj skarbce zespołu" }
+    public var native_computerHandoff_cardTitle: String { "Happy na Twoim komputerze" }
+    public var native_computerHandoff_cardBody: String { "Pozwól agentom pracować na Twoich plikach i aplikacjach, prosto na komputerze." }
+    public var native_computerHandoff_continue: String { "Kontynuuj na komputerze" }
+    public var native_computerHandoff_screenTitle: String { "Kontynuuj na komputerze" }
+    public var native_computerHandoff_waitingTitle: String { "Kontynuujesz na komputerze" }
+    public var native_computerHandoff_waitingBody: String { "Dokończ konfigurację na komputerze. Ten ekran sam przejdzie dalej, gdy skończysz." }
 }

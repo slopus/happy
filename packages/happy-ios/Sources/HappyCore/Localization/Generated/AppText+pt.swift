@@ -6498,4 +6498,10 @@ extension PortugueseText {
     public var native_newTab_handbookDetail: String { "Leia como o trabalho é feito aqui" }
     public var native_newTab_memoryDetail: String { "Veja o que sua equipe lembra" }
     public var native_newTab_filesDetail: String { "Navegue pelos cofres da sua equipe" }
+    public var native_computerHandoff_cardTitle: String { "Tenha o Happy no seu computador" }
+    public var native_computerHandoff_cardBody: String { "Deixe os agentes trabalharem nos seus arquivos e apps, direto no seu computador." }
+    public var native_computerHandoff_continue: String { "Continuar no computador" }
+    public var native_computerHandoff_screenTitle: String { "Continue no seu computador" }
+    public var native_computerHandoff_waitingTitle: String { "Continuando no seu computador" }
+    public var native_computerHandoff_waitingBody: String { "Termine a configuração no seu computador. Esta tela avança sozinha quando terminar." }
 }

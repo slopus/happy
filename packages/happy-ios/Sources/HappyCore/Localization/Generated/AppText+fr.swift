@@ -6498,4 +6498,10 @@ extension FrenchText {
     public var native_newTab_handbookDetail: String { "Découvrez comment on travaille ici" }
     public var native_newTab_memoryDetail: String { "Voyez ce que votre équipe a retenu" }
     public var native_newTab_filesDetail: String { "Parcourez les coffres de votre équipe" }
+    public var native_computerHandoff_cardTitle: String { "Happy sur votre ordinateur" }
+    public var native_computerHandoff_cardBody: String { "Laissez les agents travailler sur vos fichiers et vos apps, directement sur votre ordinateur." }
+    public var native_computerHandoff_continue: String { "Continuer sur l'ordinateur" }
+    public var native_computerHandoff_screenTitle: String { "Continuez sur votre ordinateur" }
+    public var native_computerHandoff_waitingTitle: String { "Suite sur votre ordinateur" }
+    public var native_computerHandoff_waitingBody: String { "Terminez la configuration sur votre ordinateur. Cet écran passera à la suite tout seul." }
 }

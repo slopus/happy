@@ -4385,5 +4385,11 @@
   "native.files.policy": "策略",
   "native.newTab.handbookDetail": "了解这里的工作方式",
   "native.newTab.memoryDetail": "查看团队记住的内容",
-  "native.newTab.filesDetail": "浏览团队的保管库"
+  "native.newTab.filesDetail": "浏览团队的保管库",
+  "native.computerHandoff.cardTitle": "在电脑上使用 Happy",
+  "native.computerHandoff.cardBody": "让智能体直接在你的电脑上处理文件和应用。",
+  "native.computerHandoff.continue": "在电脑上继续",
+  "native.computerHandoff.screenTitle": "在你的电脑上继续",
+  "native.computerHandoff.waitingTitle": "正在电脑上继续",
+  "native.computerHandoff.waitingBody": "在电脑上完成设置。完成后此页面会自动继续。"
 }

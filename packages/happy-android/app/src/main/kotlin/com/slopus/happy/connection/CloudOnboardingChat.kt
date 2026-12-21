@@ -37,10 +37,27 @@ data class ChatItem(
     val offersStep: String? = null,
     /** That card narrowed to one thing of the step (the `plugins` step's `github`). */
     val offersFocus: String? = null,
+    /** That card's own words, as the agent wrote them (`offers_copy`): each one left out is the app's own. */
+    val offersCopy: StepCopy? = null,
     /** A user's item from several options ticked together: their ids, with their labels joined as [text]. */
     val optionIds: List<String> = emptyList(),
     /** An agent's item's pictures, recordings, links and files, shown under its words (up to 4). */
     val attachments: List<ChatAttachment> = emptyList(),
+)
+
+/**
+ * A step card's words as the agent wrote them (`StepCopy`), every one optional: the app's own string stands for each
+ * left out. [screenTitle] and [screenBody] are the handoff screen's (the computer step on a phone).
+ */
+data class StepCopy(
+    val title: String? = null,
+    val body: String? = null,
+    val primaryLabel: String? = null,
+    val skipLabel: String? = null,
+    val skippedText: String? = null,
+    val doneText: String? = null,
+    val screenTitle: String? = null,
+    val screenBody: String? = null,
 )
 
 /**
@@ -127,7 +144,7 @@ sealed interface ChatInput {
     data class Options(val options: List<ChatOption>, val placeholder: String? = null, val multiple: Boolean = false) : ChatInput
 
     /** The agent waits on the setup step [step]: the server answers it itself once the step is done or skipped. */
-    data class Step(val step: String, val focus: String? = null) : ChatInput
+    data class Step(val step: String, val focus: String? = null, val copy: StepCopy? = null) : ChatInput
 
     /** A look to pick, answered as an option whose id is the look's. */
     data class Theme(val looks: List<ChatLook>) : ChatInput
@@ -337,7 +354,7 @@ internal object OnboardingChatJson {
         null, "none" -> ChatInput.None
         "text" -> ChatInput.Text(input.text("placeholder")?.takeIf { it.isNotBlank() })
         // A step with no id is nothing this app can show a card for: words, as any kind it doesn't know.
-        "step" -> input.text("step")?.let { ChatInput.Step(it, input.text("focus")) } ?: ChatInput.Text(null)
+        "step" -> input.text("step")?.let { ChatInput.Step(it, input.text("focus"), stepCopy(input?.get("copy") as? JsonObject)) } ?: ChatInput.Text(null)
         "theme" -> ChatInput.Theme(
             ChatLook.usable(
                 (input?.get("themes") as? JsonArray).orEmpty().mapNotNull { element ->
@@ -373,9 +390,20 @@ internal object OnboardingChatJson {
         step = (item["step"] as? JsonObject)?.let { step -> step.text("id")?.let { ChatStepResult(it, skipped = step.text("outcome") == "skipped") } },
         offersStep = item.text("offers_step"),
         offersFocus = item.text("offers_focus"),
+        offersCopy = stepCopy(item["offers_copy"] as? JsonObject),
         optionIds = (item["option_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.content },
         attachments = (item["attachments"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::attachment) }.take(MAX_ATTACHMENTS),
     )
+
+    /** `offers_copy`: its non-blank words; null when it says none. */
+    private fun stepCopy(body: JsonObject?): StepCopy? {
+        if (body == null) return null
+        fun word(key: String) = body.text(key)?.takeIf { it.isNotBlank() }
+        return StepCopy(
+            title = word("title"), body = word("body"), primaryLabel = word("primary_label"), skipLabel = word("skip_label"),
+            skippedText = word("skipped_text"), doneText = word("done_text"), screenTitle = word("screen_title"), screenBody = word("screen_body"),
+        ).takeIf { it != StepCopy() }
+    }
 
     /** An attachment of a kind this app knows, with a source it can read (an https URL, or a digest); anything else is left out. */
     private fun attachment(body: JsonObject): ChatAttachment? {

@@ -426,7 +426,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             stepHost = host
             if let (action, card) = queued {
                 queued = nil
-                host.perform(action, on: card, from: self)
+                // The handoff's scan is over its screen, not the chat.
+                host.perform(action, on: card, from: handoff.map { $0.screen as UIViewController } ?? self)
             }
         }
     }
@@ -619,6 +620,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // What the transcript alone says of each: a card the server finished
         // elsewhere before it was ever shown is no card at all.
         let said = state.setupCards()
+        defer { followHandoff() }
         for (id, card) in cards {
             guard let step = steps[id] else { continue }
             card.apply(step, animated: animated)
@@ -881,6 +883,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func act(_ action: SetupStepAction, on card: SetupStepCard) {
         guard !handedOff, !state.completing else { return }
         view.endEditing(true)
+        // Continue on desktop: the handoff screen over the chat, which does the step (`handOff`).
+        if action == .primary, card.kind == .computer { return handOff(card) }
         // Skip answers the card the agent waits on, as Desktop's does: the chat records the gate's skip where the
         // step may be skipped, and the agent goes on either way (`option_id: "skip"`).
         if action == .skip, card.item == state.awaiting, state.status == .waiting, state.sending == nil, let chat {
@@ -893,6 +897,65 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         queued = action == .cancel ? nil : (action, card)
         if action != .cancel { join() }
         redraw()
+    }
+
+    /// The computer's step handed off (Steve, 2026-12-21): its screen over
+    /// the chat, from the card's Continue on desktop. Scan QR code there is
+    /// the step's own; Skip goes back and answers the card as skipped. Once
+    /// the computer is approved it waits for setup there, until the chat
+    /// says onboarding is finished, and then the chat completes.
+    private var handoff: (screen: ComputerHandoffViewController, item: String)?
+
+    private func handOff(_ card: SetupStepCard) {
+        guard handoff == nil else { return }
+        let screen = ComputerHandoffViewController(context: context, copy: card.custom)
+        screen.onScan = { [weak self] screen in
+            guard let self, let card = currentHandoffCard else { return }
+            if let stepHost { return stepHost.perform(.primary, on: card, from: screen) }
+            queued = (.primary, card)
+            join()
+            redraw()
+        }
+        screen.onSkip = { [weak self] in
+            guard let self, let card = currentHandoffCard else { return }
+            closeHandoff {
+                self.act(.skip, on: card)
+            }
+        }
+        handoff = (screen, card.item)
+        present(screen, animated: true)
+        followHandoff()
+    }
+
+    /// The handed-off step's card as it stands now.
+    private var currentHandoffCard: SetupStepCard? {
+        guard let handoff else { return nil }
+        return cards[handoff.item]?.card
+    }
+
+    private func closeHandoff(then: (() -> Void)? = nil) {
+        guard let screen = handoff?.screen else { then?(); return }
+        handoff = nil
+        if screen.presentingViewController != nil, !screen.isBeingDismissed {
+            screen.dismiss(animated: true) { then?() }
+        } else {
+            then?()
+        }
+    }
+
+    /// The handoff screen follows its step and the chat: over once onboarding is finished there (the chat completes,
+    /// as its Complete does), or once the step was skipped or offered again.
+    private func followHandoff() {
+        guard let handoff, let card = currentHandoffCard else { return }
+        handoff.screen.show(card)
+        if state.completable, handoff.screen.continuing {
+            closeHandoff { [weak self] in
+                guard let self, state.status == .completable || state.status == .completed else { return }
+                completeTapped()
+            }
+        } else if card.phase == .skipped || card.phase == .continued {
+            closeHandoff()
+        }
     }
 
     /// The transcript's rows, top to bottom, with their views.

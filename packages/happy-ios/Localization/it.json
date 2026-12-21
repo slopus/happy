@@ -4534,5 +4534,11 @@
   "native.files.policy": "Criteri",
   "native.newTab.handbookDetail": "Leggi come si lavora qui",
   "native.newTab.memoryDetail": "Guarda cosa ricorda il tuo team",
-  "native.newTab.filesDetail": "Sfoglia i vault del tuo team"
+  "native.newTab.filesDetail": "Sfoglia i vault del tuo team",
+  "native.computerHandoff.cardTitle": "Happy sul tuo computer",
+  "native.computerHandoff.cardBody": "Lascia che gli agenti lavorino su file e app, direttamente dal tuo computer.",
+  "native.computerHandoff.continue": "Continua sul computer",
+  "native.computerHandoff.screenTitle": "Continua sul tuo computer",
+  "native.computerHandoff.waitingTitle": "Si continua sul tuo computer",
+  "native.computerHandoff.waitingBody": "Completa la configurazione sul computer. Questa schermata andrà avanti da sola."
 }

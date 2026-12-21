@@ -6498,4 +6498,10 @@ extension SpanishText {
     public var native_newTab_handbookDetail: String { "Lee cómo se trabaja aquí" }
     public var native_newTab_memoryDetail: String { "Mira lo que recuerda tu equipo" }
     public var native_newTab_filesDetail: String { "Explora las bóvedas de tu equipo" }
+    public var native_computerHandoff_cardTitle: String { "Ten Happy en tu ordenador" }
+    public var native_computerHandoff_cardBody: String { "Deja que los agentes trabajen con tus archivos y apps, directamente en tu ordenador." }
+    public var native_computerHandoff_continue: String { "Continuar en el ordenador" }
+    public var native_computerHandoff_screenTitle: String { "Continúa en tu ordenador" }
+    public var native_computerHandoff_waitingTitle: String { "Continuando en tu ordenador" }
+    public var native_computerHandoff_waitingBody: String { "Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes." }
 }
