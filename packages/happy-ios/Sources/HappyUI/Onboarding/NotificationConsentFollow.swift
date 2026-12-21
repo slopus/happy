@@ -14,19 +14,29 @@ import UIKit
 /// computer: allowed is the step done, denied skipped (Steve, 2026-12-21).
 @MainActor
 enum NotificationConsentFollow {
+    private static var following: [String: Task<Void, Never>] = [:]
+
     /// `consent` as already read (an onboarding answer, an event); nil: read now.
     static func follow(connection: String, client: AgentClient, consent: NotificationConsent? = nil) {
-        guard UIApplication.shared.applicationState == .active, let push = SettingsHooks.cloudPush else { return }
-        Task {
+        if let consent, consent != .granted {
+            following[connection]?.cancel()
+            following[connection] = nil
+            return
+        }
+        guard UIApplication.shared.applicationState == .active, let push = SettingsHooks.cloudPush,
+              following[connection] == nil else { return }
+        following[connection] = Task {
+            defer { if !Task.isCancelled { following[connection] = nil } }
             let known: NotificationConsent? = if let consent { consent } else { try? await client.notificationConsent() }
-            guard known == .granted, UIApplication.shared.applicationState == .active else { return }
+            guard known == .granted, !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
             let undecided = await AccountSettingsViewController.systemPermission().status == .undetermined
             _ = try? await NotificationPrompt.$surface.withValue(.onboarding) {
                 try await push.register(connection: connection, client: client, ask: undecided, cloud: true)
             }
             let status = await AccountSettingsViewController.systemPermission().status
-            guard status != .undetermined, let awaited = try? await client.awaitedOnboardingStep(), awaited.step == "notifications" else { return }
-            try? await client.answerOnboardingStep(replyTo: awaited.item, step: "notifications", outcome: status == .denied ? .skipped : .installed)
+            await client.deliverNotificationAnswer(status) {
+                await MainActor.run { UIApplication.shared.applicationState == .active }
+            }
         }
     }
 }

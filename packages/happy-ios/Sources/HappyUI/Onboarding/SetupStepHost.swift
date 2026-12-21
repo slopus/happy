@@ -100,7 +100,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         context.account.agentConnections.reportEnvironment(to: client)
     }
 
-    private lazy var search = OnboardingInferenceSearch(client: client)
+    private lazy var search = OnboardingInferenceSearch(client: client) { [weak self] in await self?.read() }
     private var inferenceCard: String?
     private var watching = false
 
@@ -316,6 +316,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     /// (Claude, API keys, Happy Inference where the server offers it), the
     /// lead left out, each its own provider sheet as the AI step's.
     private func providers(from screen: UIViewController, key: String, first: ProviderRow.Provider?, more: Bool = false) async {
+        let offered = inferenceCard
         begin(key)
         guard let listing = try? await client.cloudProviderListing() else { return end(key) }
         let destinations = CloudProvider.Destination.allCases
@@ -334,6 +335,15 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         if !more, let row = rows.first(where: { $0.provider == first }) { return await open(row, plan: true) }
         guard !rows.isEmpty else { return end(key) }
         let chooser = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        if more, let offered, let computer = OnboardingInferenceSearch.retryComputer(onboarding) {
+            let label = Strings.SetupSteps.retry + " · " + Strings.SetupSteps.words(SetupStepCard(item: offered, step: "computer")).title
+            chooser.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
+                guard let self else { return }
+                end(key)
+                guard watching, inferenceCard == offered, OnboardingInferenceSearch.retryComputer(onboarding) == computer else { return }
+                Task { await self.search.retry(computer: computer, card: offered) }
+            })
+        }
         for row in rows where row.provider != first {
             chooser.addAction(UIAlertAction(title: Strings.CloudOnboarding.Provider.name(row.provider), style: .default) { _ in
                 Task { await open(row, plan: false) }
