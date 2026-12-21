@@ -1,0 +1,74 @@
+package com.slopus.happy.ui.connection
+
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.connection.ChatInput
+import com.slopus.happy.connection.ChatItem
+import com.slopus.happy.connection.ChatLook
+import com.slopus.happy.connection.ChatRole
+import com.slopus.happy.connection.ChatStatus
+import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.OnboardingChat
+import com.slopus.happy.connection.OnboardingChatApi
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.setHappyContent
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+class OnboardingChatRecoveryTest {
+    @get:Rule val rule = createComposeRule()
+    private val server = CloudServer("chat-recovery", "temporary", "https://test.invalid/", onboardingChatOpen = true)
+    private val named = server.copy(name = "named", onboardingChatOpen = false)
+    private val offer = ChatItem("a1", ChatRole.Agent, "Connect AI", null, "t", offersStep = "inference")
+    private val waiting = OnboardingChat(ChatStatus.Waiting, listOf(offer), ChatInput.Step("inference"), server, "one", "a1", steady = true)
+    private val host = object : SetupStepHost {
+        override val live = MutableStateFlow(emptyMap<String, SetupStepLive>())
+        override val acts = MutableStateFlow(true)
+        override val look = MutableStateFlow("system")
+        override fun perform(action: SetupStepAction, card: SetupStepCard) {}
+        override fun show(look: ChatLook) {}
+        override fun keep(look: ChatLook) {}
+        var searches = 0
+        override fun lookForSignIns() { searches++ }
+    }
+
+    @Test fun completionElsewhereLeavesChatWithoutHandoffOrAnotherPost() {
+        val opened = mutableListOf<CloudServer>()
+        var posts = 0
+        val api = object : OnboardingChatApi by FakeOnboardingChat("lost") {
+            override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat =
+                if (after == null) waiting else OnboardingChat(ChatStatus.Completed, emptyList(), ChatInput.None, named, "two")
+            override suspend fun complete(server: String): CloudServer { posts++; return named }
+        }
+        rule.setHappyContent { OnboardingChatPage(api, server, { opened += it }, {}, false) }
+        rule.waitForIdle()
+        assertEquals(listOf(named), opened)
+        assertEquals(0, posts)
+    }
+
+    @Test fun anOldInferenceCardDoesNotStartDiscovery() {
+        val state = OnboardingChatState(items = listOf(offer), status = ChatStatus.Working, steady = true)
+        rule.setHappyContent { OnboardingChatScreen(state, {}, {}, {}, {}, {}, steps = host) }
+        rule.waitForIdle()
+        assertEquals(0, host.searches)
+    }
+
+    @Test fun aMissingInputWithTextOpenOffersTheField() {
+        val state = OnboardingChatState(items = listOf(offer), status = ChatStatus.Waiting, awaiting = "a1", textOpen = true)
+        assertEquals("a1", state.textReplyTo)
+    }
+
+    @Test fun anEmptyChoiceCanRecover() {
+        val state = OnboardingChatState(items = listOf(offer), status = ChatStatus.Waiting, awaiting = "a1", input = ChatInput.Options(emptyList()))
+        assertTrue(state.offersNothing)
+        assertEquals("a1", state.copy(stalled = true).textReplyTo)
+    }
+}
