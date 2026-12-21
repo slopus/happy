@@ -140,6 +140,20 @@ class OnboardingChatV2Shots {
         OnboardingChatState(items = listOf(hello, named, tour), status = ChatStatus.Waiting, input = ChatInput.Text("Ask me anything"), awaiting = "a1", steady = true, textOpen = true, avatar = ChatAvatar.Happy),
     )
 
+    @Test fun videoOnly() = shot(
+        "2c-video-only",
+        OnboardingChatState(
+            items = listOf(
+                hello, named,
+                ChatItem(
+                    "a1", ChatRole.Agent, "Here's your Chief of Staff saying hello.", null, "t",
+                    attachments = listOf(ChatAttachment.Video(ChatImage(null, FixtureMedia.VIDEO, "video/mp4"), "Meet your Chief of Staff")),
+                ),
+            ),
+            status = ChatStatus.Waiting, input = ChatInput.Text("Ask me anything"), awaiting = "a1", steady = true, textOpen = true, avatar = ChatAvatar.Happy,
+        ),
+    )
+
     @Test fun avatarTiles() = shot(
         "3-avatar-tiles",
         OnboardingChatState(
