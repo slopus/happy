@@ -245,7 +245,7 @@ class OnboardingChatMetrics(
         /** Whether [items] hold [answer] as this phone gave it. */
         private fun landed(answer: PendingChatMessage, items: List<ChatItem>): Boolean = items.any { item ->
             item.role == ChatRole.User && item.replyTo == answer.replyTo && when (val message = answer.message) {
-                is ChatMessage.Step -> item.step?.id == message.id && item.step?.skipped == false
+                is ChatMessage.Step -> item.step?.id == message.id && item.step.skipped == false
                 is ChatMessage.Text -> item.step == null && item.text == message.text
                 is ChatMessage.Option -> item.optionId == message.id || message.id == SKIP_STEP && item.step?.skipped == true
                 is ChatMessage.Options -> item.optionIds.toSet() == message.ids.toSet()
