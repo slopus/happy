@@ -150,7 +150,7 @@ export function startDaemonControlServer({
     }
 
     if (workflow) {
-      app.post('/workflow-run', { bodyLimit: 64 * 1024 }, async (request, reply) => {
+      app.post('/workflow-run', { bodyLimit: 384 * 1024 }, async (request, reply) => {
         const { status, result } = await workflow(request.headers.authorization, request.body);
         return reply.code(status).send(result);
       });

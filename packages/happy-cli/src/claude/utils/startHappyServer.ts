@@ -643,7 +643,7 @@ export async function startHappyServer(
         },
         workflowRun: async input => {
             const activeClient = options?.currentDelegationClient?.() ?? client;
-            if (isAutomatedScheduledTurn(activeClient) && input.action !== 'status') {
+            if (isAutomatedScheduledTurn(activeClient) && input.action !== 'status' && input.action !== 'brief') {
                 return workflowToolError(new Error('Workflow mutations are disabled during automated or webhook runs.'));
             }
             const sessionId = options?.currentDelegationSessionId?.() ?? activeClient.sessionId;
@@ -661,6 +661,8 @@ export async function startHappyServer(
                     ...(input.initialOutput ? { initialOutput: input.initialOutput } : {}),
                     ...(input.peerTaskId ? { peerTaskId: input.peerTaskId } : {}),
                     ...(input.batchId ? { batchId: input.batchId } : {}),
+                    ...(input.featurePath ? { featurePath: input.featurePath } : {}),
+                    ...(input.resumeTaskId ? { resumeTaskId: input.resumeTaskId } : {}),
                     ...(input.nodes ? { nodes: input.nodes } : {}),
                 }
                 : input.action === 'step'
@@ -685,17 +687,37 @@ export async function startHappyServer(
                             ...(input.summary !== undefined ? { summary: input.summary } : {}),
                             ...(input.output !== undefined ? { output: input.output } : {}),
                         }
-                        : input.action === 'complete'
+                        : input.action === 'sync'
                             ? {
-                                action: 'complete' as const,
+                                action: 'sync' as const,
                                 sessionId,
-                                status: (input.status ?? 'completed') as 'completed' | 'stopped' | 'failed',
-                                ...(input.summary !== undefined ? { summary: input.summary } : {}),
                             }
-                            : {
-                                action: 'status' as const,
-                                sessionId,
-                            };
+                            : input.action === 'checkpoint'
+                                ? {
+                                    action: 'checkpoint' as const,
+                                    sessionId,
+                                    ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+                                    ...(input.goalTaskId ? { goalTaskId: input.goalTaskId } : {}),
+                                    checkpoint: input.checkpoint!,
+                                }
+                                : input.action === 'brief'
+                                    ? {
+                                        action: 'brief' as const,
+                                        sessionId,
+                                        ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+                                        ...(input.goalTaskId ? { goalTaskId: input.goalTaskId } : {}),
+                                    }
+                                    : input.action === 'complete'
+                                        ? {
+                                            action: 'complete' as const,
+                                            sessionId,
+                                            status: (input.status ?? 'completed') as 'completed' | 'stopped' | 'failed',
+                                            ...(input.summary !== undefined ? { summary: input.summary } : {}),
+                                        }
+                                        : {
+                                            action: 'status' as const,
+                                            sessionId,
+                                        };
             const result = await callDaemonWorkflow(request, proof);
             if (!result.success) {
                 return workflowToolError(new Error(result.error ?? 'Workflow request failed'));

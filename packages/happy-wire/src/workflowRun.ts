@@ -3,16 +3,54 @@ import { z } from 'zod';
 export const WORKFLOW_RUN_VERSION = 1 as const;
 export const WORKFLOW_DEFAULT_MAX_ROUNDS = 2;
 export const WORKFLOW_MAX_ROUNDS_HARD_CAP = 2;
-export const WORKFLOW_MAX_NODES = 16;
+export const WORKFLOW_MAX_NODES = 24;
+export const WORKFLOW_GOAL_MAX_TASKS = 20;
 export const WORKFLOW_NODE_TITLE_MAX_CHARS = 120;
 export const WORKFLOW_NODE_SUMMARY_MAX_CHARS = 240;
 export const WORKFLOW_NODE_OUTPUT_MAX_CHARS = 4_000;
 export const WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS = 2_000;
+export const WORKFLOW_MCP_BRIEF_MAX_CHARS = 16_000;
 export const WORKFLOW_GATE_PROMPT_MAX_CHARS = 400;
 export const WORKFLOW_GATE_NOTE_MAX_CHARS = 2_000;
 
-export const WorkflowModeSchema = z.enum(['handoff', 'council']);
+export const WorkflowModeSchema = z.enum(['handoff', 'council', 'goal']);
 export type WorkflowMode = z.infer<typeof WorkflowModeSchema>;
+
+export const WorkflowGoalTaskStatusSchema = z.enum([
+    'pending',
+    'running',
+    'review',
+    'done',
+    'blocked',
+    'unknown',
+]);
+export type WorkflowGoalTaskStatus = z.infer<typeof WorkflowGoalTaskStatusSchema>;
+
+export const WorkflowGoalBindingV1Schema = z.object({
+    featurePath: z.string().trim().min(1).max(2_048),
+    projectTitle: z.string().trim().min(1).max(160).optional(),
+    featureTitle: z.string().trim().min(1).max(160).optional(),
+    resumedFromTaskId: z.string().trim().min(1).max(64).optional(),
+    truncatedTaskCount: z.number().int().nonnegative().optional(),
+    lastSyncedAt: z.number().int().nonnegative(),
+}).strict();
+export type WorkflowGoalBindingV1 = z.infer<typeof WorkflowGoalBindingV1Schema>;
+
+export const WorkflowRolloverCheckpointInputSchema = z.object({
+    reason: z.string().trim().min(1).max(400),
+    remaining: z.array(z.string().trim().min(1).max(500)).min(1).max(30),
+    completed: z.array(z.string().trim().min(1).max(500)).max(30).optional(),
+    artifacts: z.array(z.string().trim().min(1).max(500)).max(30).optional(),
+    pitfalls: z.array(z.string().trim().min(1).max(500)).max(30).optional(),
+    branch: z.string().trim().min(1).max(200).optional(),
+    nextModel: z.string().trim().min(1).max(120).optional(),
+    authorizationRef: z.string().trim().min(1).max(400).optional(),
+    checkpointId: z.string().trim()
+        .regex(/^[A-Za-z0-9._-]{1,128}$/, 'checkpointId must be 1-128 safe filename characters')
+        .refine(v => !/^\.+$/.test(v), { message: 'checkpointId cannot be only dots' })
+        .optional(),
+}).strict();
+export type WorkflowRolloverCheckpointInput = z.infer<typeof WorkflowRolloverCheckpointInputSchema>;
 
 export const WorkflowCouncilLaneStatusSchema = z.enum([
     'starting',
@@ -136,6 +174,9 @@ export const WorkflowNodeV1Schema = z.object({
     delegatedTaskId: z.string().trim().min(1).max(128).optional(),
     delegationBatchId: z.string().trim().min(1).max(128).optional(),
     council: WorkflowCouncilBatchV1Schema.optional(),
+    goalTaskId: z.string().trim().min(1).max(64).optional(),
+    goalTaskStatus: WorkflowGoalTaskStatusSchema.optional(),
+    goalRolloverCount: z.number().int().nonnegative().optional(),
     error: z.string().trim().max(500).optional(),
     startedAt: z.number().int().nonnegative().optional(),
     finishedAt: z.number().int().nonnegative().optional(),
@@ -155,6 +196,7 @@ export const WorkflowRunV1Schema = z.object({
     primaryAgent: z.string().trim().min(1).max(64).optional(),
     peerAgent: z.string().trim().min(1).max(64).optional(),
     activeNodeId: workflowNodeIdSchema.optional(),
+    goal: WorkflowGoalBindingV1Schema.optional(),
     nodes: z.array(WorkflowNodeV1Schema).min(1).max(WORKFLOW_MAX_NODES),
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative(),
@@ -184,6 +226,8 @@ export const WorkflowMcpRequestSchema = z.discriminatedUnion('action', [
         initialOutput: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
         peerTaskId: z.string().trim().min(1).max(128).optional(),
         batchId: z.string().trim().min(1).max(128).optional(),
+        featurePath: z.string().trim().min(1).max(2_048).optional(),
+        resumeTaskId: z.string().trim().min(1).max(64).optional(),
         nodes: z.array(WorkflowCustomNodeInputSchema)
             .min(2)
             .max(WORKFLOW_MAX_NODES)
@@ -213,6 +257,23 @@ export const WorkflowMcpRequestSchema = z.discriminatedUnion('action', [
         output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
     }).strict(),
     z.object({
+        action: z.literal('sync'),
+        sessionId: z.string().trim().min(1).max(128),
+    }).strict(),
+    z.object({
+        action: z.literal('checkpoint'),
+        sessionId: z.string().trim().min(1).max(128),
+        nodeId: workflowNodeIdSchema.optional(),
+        goalTaskId: z.string().trim().min(1).max(64).optional(),
+        checkpoint: WorkflowRolloverCheckpointInputSchema,
+    }).strict(),
+    z.object({
+        action: z.literal('brief'),
+        sessionId: z.string().trim().min(1).max(128),
+        nodeId: workflowNodeIdSchema.optional(),
+        goalTaskId: z.string().trim().min(1).max(64).optional(),
+    }).strict(),
+    z.object({
         action: z.literal('complete'),
         sessionId: z.string().trim().min(1).max(128),
         status: z.enum(['completed', 'stopped', 'failed']).default('completed'),
@@ -230,6 +291,12 @@ export const WorkflowMcpResponseSchema = z.object({
     run: WorkflowRunV1Schema.nullable().optional(),
     message: z.string().max(1_000).optional(),
     error: z.string().max(1_000).optional(),
+    brief: z.string().max(WORKFLOW_MCP_BRIEF_MAX_CHARS).optional(),
+    checkpointPath: z.string().max(4_096).nullable().optional(),
+    rolloverKey: z.string().max(128).optional(),
+    replayed: z.boolean().optional(),
+    readyForContinuation: z.boolean().optional(),
+    missingRequirements: z.array(z.string().max(128)).max(10).optional(),
 }).strict();
 export type WorkflowMcpResponse = z.infer<typeof WorkflowMcpResponseSchema>;
 
@@ -270,6 +337,144 @@ export const COUNCIL_NODE_IDS = {
     CODE_REVIEW: HANDOFF_NODE_IDS.CODE_REVIEW,
     GATE_FINAL: HANDOFF_NODE_IDS.GATE_FINAL,
 } as const;
+
+export const GOAL_NODE_IDS = {
+    BREAKDOWN: 'goal_breakdown',
+    GATE_BREAKDOWN: 'gate_breakdown',
+    GATE_FINAL: HANDOFF_NODE_IDS.GATE_FINAL,
+} as const;
+
+export function goalTaskNodeId(taskId: string): string {
+    const clean = taskId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    const prefixed = clean.startsWith('gft-')
+        ? `gft_${clean.slice(4)}`
+        : clean.startsWith('gft_')
+            ? clean
+            : `goal_${clean || 'task'}`;
+    return prefixed.slice(0, 64);
+}
+
+export function mapGoalTaskStatusToWorkflowNodeStatus(status: WorkflowGoalTaskStatus): WorkflowNodeStatus {
+    switch (status) {
+        case 'done':
+            return 'done';
+        case 'running':
+        case 'review':
+            return 'running';
+        case 'blocked':
+            return 'failed';
+        case 'pending':
+        case 'unknown':
+        default:
+            return 'pending';
+    }
+}
+
+export interface GoalWorkflowTaskProjection {
+    taskId: string;
+    title: string;
+    status: WorkflowGoalTaskStatus;
+    summary?: string;
+    output?: string;
+    rolloverCount: number;
+    error?: string;
+}
+
+export function buildGoalWorkflowNodes(input: {
+    primaryAgent?: string;
+    tasks: GoalWorkflowTaskProjection[];
+    initialSummary?: string;
+    initialOutput?: string;
+    resumedFromTaskId?: string;
+    totalTaskCount?: number;
+    now?: number;
+}): WorkflowNodeV1[] {
+    const now = input.now ?? Date.now();
+    const { primaryLabel } = resolveHandoffEngineLabels(input.primaryAgent);
+    const totalCount = input.totalTaskCount ?? input.tasks.length;
+    const isResumed = Boolean(input.resumedFromTaskId);
+    const truncatedNotice = totalCount > input.tasks.length
+        ? `（仅展示前 ${input.tasks.length}/${totalCount} 项）`
+        : '';
+
+    const nodes: WorkflowNodeV1[] = [
+        {
+            id: GOAL_NODE_IDS.BREAKDOWN,
+            title: isResumed ? '1. 从文件记忆恢复任务链' : '1. 目标拆解与 GFT 建档',
+            engine: primaryLabel,
+            contextMode: 'hot-handoff',
+            status: 'done',
+            summary: truncateWorkflowText(
+                input.initialSummary
+                    || (isResumed
+                        ? `已从磁盘恢复 ${totalCount} 项 GFT 任务，接续 ${input.resumedFromTaskId}${truncatedNotice}`
+                        : `已落盘 ${totalCount} 项 GFT 任务（problem.md + PROMPT.md）${truncatedNotice}`),
+                WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+            ),
+            ...(input.initialOutput ? { output: input.initialOutput.slice(0, WORKFLOW_NODE_OUTPUT_MAX_CHARS) } : {}),
+            startedAt: now,
+            finishedAt: now,
+        },
+    ];
+
+    if (!isResumed) {
+        nodes.push({
+            id: GOAL_NODE_IDS.GATE_BREAKDOWN,
+            title: '2. 拆解方向拍板',
+            engine: '你',
+            contextMode: 'human-gate',
+            status: 'pending',
+            summary: `确认这 ${totalCount} 项任务拆解无偏后，再逐项推进`,
+        });
+    }
+
+    const baseStep = nodes.length + 1;
+    input.tasks.slice(0, WORKFLOW_GOAL_MAX_TASKS).forEach((task, idx) => {
+        const nodeStatus = mapGoalTaskStatusToWorkflowNodeStatus(task.status);
+        const idTag = /^GFT-[a-z0-9]{8}$/.test(task.taskId) ? ` [${task.taskId}]` : '';
+        const stepTitle = truncateWorkflowText(`${baseStep + idx}. ${task.title}${idTag}`, WORKFLOW_NODE_TITLE_MAX_CHARS)!;
+        const statusPrefix = task.status === 'review'
+            ? '待验收 · '
+            : task.status === 'blocked'
+                ? '已阻塞 · '
+                : '';
+        const rolloverPrefix = task.rolloverCount > 0 ? `文件记忆 ${task.rolloverCount} 次沉淀 · ` : '';
+        const fallbackSummary = task.status === 'done'
+            ? '磁盘档案已标记完成'
+            : task.status === 'running'
+                ? '进行中（磁盘档案驱动）'
+                : task.status === 'review'
+                    ? '待核验交付物'
+                    : task.status === 'blocked'
+                        ? '任务在磁盘档案中标记为 blocked'
+                        : '待推进（靠文件记忆轻装接续）';
+        nodes.push({
+            id: goalTaskNodeId(task.taskId),
+            title: stepTitle,
+            engine: '文件记忆',
+            contextMode: 'isolated-blind',
+            status: nodeStatus,
+            summary: truncateWorkflowText(`${statusPrefix}${rolloverPrefix}${task.summary || fallbackSummary}`, WORKFLOW_NODE_SUMMARY_MAX_CHARS),
+            ...(task.output ? { output: task.output.slice(0, WORKFLOW_NODE_OUTPUT_MAX_CHARS) } : {}),
+            goalTaskId: task.taskId,
+            goalTaskStatus: task.status,
+            ...(task.rolloverCount > 0 ? { goalRolloverCount: task.rolloverCount } : {}),
+            ...(task.error ? { error: truncateWorkflowText(task.error, 500) } : {}),
+            ...(nodeStatus === 'running' ? { startedAt: now } : nodeStatus === 'done' ? { startedAt: now, finishedAt: now } : {}),
+        });
+    });
+
+    nodes.push({
+        id: GOAL_NODE_IDS.GATE_FINAL,
+        title: `${nodes.length + 1}. 最终验收确认`,
+        engine: '你',
+        contextMode: 'human-gate',
+        status: 'pending',
+        summary: '核对全部 GFT 任务产物与文件记忆后由你确认收口',
+    });
+
+    return nodes;
+}
 
 export function resolveHandoffEngineLabels(primaryAgent?: string, peerAgent?: string): {
     primaryLabel: string;
@@ -491,9 +696,12 @@ export function formatWorkflowGateWakePrompt(input: {
         const hasDefaultDevNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
-        const nextInstruction = node.gate?.kind === 'plan' && hasDefaultDevNodes
-            ? `请按已拍板终稿开始执行「开发接力」（节点 ${HANDOFF_NODE_IDS.DEV_RELAY}）：如需搭档引擎写后端或协作，调用 delegate_task(..., attachParentHistory=true) 并把 taskId 绑定到 workflow_run(action="step", nodeId="${HANDOFF_NODE_IDS.DEV_RELAY}", status="running", delegatedTaskId=...)；开发与测试完成后，派发独立只读 Code Review（delegate_task(..., attachParentHistory=false) 并绑定到 nodeId="${HANDOFF_NODE_IDS.CODE_REVIEW}"）；审稿通过后调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 停下来等用户最终确认。`
-            : `用户已通过门禁「${node.title}」。请按当前工作流剩余节点（当前推进至 ${run.activeNodeId ?? '下一节点'}）继续执行，并及时调用 workflow_run 更新状态。`;
+        const isGoalBreakdownGate = run.mode === 'goal' && node.id === GOAL_NODE_IDS.GATE_BREAKDOWN;
+        const nextInstruction = isGoalBreakdownGate
+            ? `用户已拍板通过任务拆解（${run.goal?.featurePath ?? 'goal-first-ops'}）。请严格在已授权的 GFT 任务范围内按依赖顺序推进（当前推进至 ${run.activeNodeId ?? '首项任务'}）；每项任务内部可按需绑定 delegate_task 或 delegation_batch，任务交接或上下文接近上限时调用 workflow_run(action="checkpoint", ...) 写入不可变文件记忆沉淀，全部完成后调用 workflow_run(action="gate", nodeId="${GOAL_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 等待最终确认。`
+            : node.gate?.kind === 'plan' && hasDefaultDevNodes
+                ? `请按已拍板终稿开始执行「开发接力」（节点 ${HANDOFF_NODE_IDS.DEV_RELAY}）：如需搭档引擎写后端或协作，调用 delegate_task(..., attachParentHistory=true) 并把 taskId 绑定到 workflow_run(action="step", nodeId="${HANDOFF_NODE_IDS.DEV_RELAY}", status="running", delegatedTaskId=...)；开发与测试完成后，派发独立只读 Code Review（delegate_task(..., attachParentHistory=false) 并绑定到 nodeId="${HANDOFF_NODE_IDS.CODE_REVIEW}"）；审稿通过后调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 停下来等用户最终确认。`
+                : `用户已通过门禁「${node.title}」。请按当前工作流剩余节点（当前推进至 ${run.activeNodeId ?? '下一节点'}）继续执行，并及时调用 workflow_run 更新状态。`;
         return {
             displayText,
             text: `[Paws Workflow · 人类拍板通过]\n流程：${run.title} (runId=${run.runId}，第 ${run.round}/${run.maxRounds} 轮)\n门禁节点：${node.title} (${node.id})\n决策：approve（确认推进）${noteSection}\n\n下一步：${nextInstruction}`,
@@ -504,6 +712,7 @@ export function formatWorkflowGateWakePrompt(input: {
         const displayText = cleanNote
             ? `打回「${node.title}」进入第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`
             : `打回「${node.title}」，进入第 ${run.round}/${run.maxRounds} 轮复审。`;
+        const isGoalBreakdownGate = run.mode === 'goal' && node.id === GOAL_NODE_IDS.GATE_BREAKDOWN;
         const hasDefaultCouncilNodes = run.nodes.some(n => n.id === COUNCIL_NODE_IDS.COUNCIL_PARALLEL)
             && run.nodes.some(n => n.id === COUNCIL_NODE_IDS.MASTER_FINAL)
             && run.nodes.some(n => n.id === COUNCIL_NODE_IDS.GATE_PLAN);
@@ -513,13 +722,15 @@ export function formatWorkflowGateWakePrompt(input: {
         const hasDefaultFinalNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
-        const nextInstruction = node.gate?.kind === 'final' && hasDefaultFinalNodes
-            ? `用户要求针对最终结果再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${HANDOFF_NODE_IDS.DEV_RELAY} 完成修正并重跑测试与独立只读 Review（${HANDOFF_NODE_IDS.CODE_REVIEW}），完成后再次调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 等待用户确认。`
-            : node.gate?.kind !== 'final' && hasDefaultCouncilNodes
-                ? `用户要求针对多视角方案再议一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见写入新冻结文档，调用 delegation_batch(action="start", mode="parallel-proposals", ...) 发起新一轮并发盲评并绑定到 workflow_run(action="step", nodeId="${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}", status="running", delegationBatchId=...)；原子封口并收到汇总回执后更新 nodeId="${COUNCIL_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${COUNCIL_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
-                : node.gate?.kind !== 'final' && hasDefaultPlanNodes
-                    ? `用户要求针对方案再审一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见带入同一上下文，调用 delegate_task(..., attachParentHistory=true) 交棒给搭档引擎复审并绑定到 nodeId="${HANDOFF_NODE_IDS.PEER_REVIEW}"；收到回执后更新 nodeId="${HANDOFF_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
-                    : `用户要求针对门禁「${node.title}」再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${run.activeNodeId ?? node.id} 完成修正并更新 workflow_run 状态，完成后再次调用 workflow_run(action="gate", nodeId="${node.id}", kind="${node.gate?.kind ?? 'custom'}", prompt=...) 等待用户确认。`;
+        const nextInstruction = isGoalBreakdownGate
+            ? `用户要求调整任务拆解方向（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见更新 goal-first-ops 中的任务草案与 PROMPT.md（${run.goal?.featurePath ?? ''}），完成后调用 workflow_run(action="sync") 从磁盘刷新右侧流程图，再调用 workflow_run(action="gate", nodeId="${GOAL_NODE_IDS.GATE_BREAKDOWN}", kind="plan", prompt=...) 停轮等待用户重新拍板。`
+            : node.gate?.kind === 'final' && hasDefaultFinalNodes
+                ? `用户要求针对最终结果再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${HANDOFF_NODE_IDS.DEV_RELAY} 完成修正并重跑测试与独立只读 Review（${HANDOFF_NODE_IDS.CODE_REVIEW}），完成后再次调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 等待用户确认。`
+                : node.gate?.kind !== 'final' && hasDefaultCouncilNodes
+                    ? `用户要求针对多视角方案再议一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见写入新冻结文档，调用 delegation_batch(action="start", mode="parallel-proposals", ...) 发起新一轮并发盲评并绑定到 workflow_run(action="step", nodeId="${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}", status="running", delegationBatchId=...)；原子封口并收到汇总回执后更新 nodeId="${COUNCIL_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${COUNCIL_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
+                    : node.gate?.kind !== 'final' && hasDefaultPlanNodes
+                        ? `用户要求针对方案再审一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见带入同一上下文，调用 delegate_task(..., attachParentHistory=true) 交棒给搭档引擎复审并绑定到 nodeId="${HANDOFF_NODE_IDS.PEER_REVIEW}"；收到回执后更新 nodeId="${HANDOFF_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
+                        : `用户要求针对门禁「${node.title}」再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${run.activeNodeId ?? node.id} 完成修正并更新 workflow_run 状态，完成后再次调用 workflow_run(action="gate", nodeId="${node.id}", kind="${node.gate?.kind ?? 'custom'}", prompt=...) 等待用户确认。`;
         return {
             displayText,
             text: `[Paws Workflow · 人类要求复审/补改]\n流程：${run.title} (runId=${run.runId}，已进入第 ${run.round}/${run.maxRounds} 轮)\n门禁节点：${node.title} (${node.id})\n决策：revise（退回修改）${noteSection}\n\n下一步：${nextInstruction}`,

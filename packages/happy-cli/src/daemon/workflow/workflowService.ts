@@ -1,22 +1,30 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { watch, type FSWatcher } from 'node:fs';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import {
     buildDefaultCouncilNodes,
     buildDefaultHandoffNodes,
+    buildGoalWorkflowNodes,
     COUNCIL_NODE_IDS,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
+    GOAL_NODE_IDS,
+    goalTaskNodeId,
     HANDOFF_NODE_IDS,
+    mapGoalTaskStatusToWorkflowNodeStatus,
     resolveHandoffEngineLabels,
     truncateWorkflowText,
     WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS,
     WORKFLOW_DEFAULT_MAX_ROUNDS,
     WORKFLOW_GATE_NOTE_MAX_CHARS,
+    WORKFLOW_GOAL_MAX_TASKS,
     WORKFLOW_MAX_ROUNDS_HARD_CAP,
+    WORKFLOW_MCP_BRIEF_MAX_CHARS,
     WORKFLOW_NODE_OUTPUT_MAX_CHARS,
     WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+    WORKFLOW_NODE_TITLE_MAX_CHARS,
     WORKFLOW_RUN_VERSION,
     WorkflowMcpRequestSchema,
     WorkflowResolveGateRpcRequestSchema,
@@ -31,6 +39,11 @@ import {
     type WorkflowRunV1,
 } from '@slopus/happy-wire';
 import type { DelegationTaskEventInfo } from '../delegation/service';
+import {
+    createWorkflowGoalBridge,
+    type GoalWorkflowFeatureSnapshot,
+    type WorkflowGoalBridge,
+} from './workflowGoalBridge';
 
 const CONTROL_AUTH_PREFIX = 'PawsWorkflow ';
 const HEX_SHA256_RE = /^[a-f0-9]{64}$/i;
@@ -133,7 +146,7 @@ export function createWorkflowControlHandler(options: {
                 result: { success: false, error: 'Workflow control is only allowed from an active parent session on this daemon' },
             };
         }
-        if (sessionAuth.scheduledTurnActive && parsed.data.action !== 'status') {
+        if (sessionAuth.scheduledTurnActive && parsed.data.action !== 'status' && parsed.data.action !== 'brief') {
             return {
                 status: 403,
                 result: { success: false, error: 'Workflow mutations are disabled during automated or webhook runs' },
@@ -149,9 +162,11 @@ export interface WorkflowCoordinatorDeps {
     stateFilePath: string;
     now?: () => number;
     resolveSessionFlavor?: (sessionId: string) => string | undefined;
+    resolveSessionDirectory?: (sessionId: string) => string | undefined;
     isWorkerAlive?: (sessionId: string) => boolean;
     resumeSession?: (sessionId: string) => Promise<boolean>;
     readBatchView?: (parentSessionId: string, batchId: string) => DelegationBatch | undefined;
+    goalBridge?: WorkflowGoalBridge;
     publishWorkflowRun: (sessionId: string, run: WorkflowRunV1) => Promise<void>;
     deliverSessionMessage: (input: {
         sessionId: string;
@@ -164,6 +179,7 @@ export interface WorkflowCoordinatorDeps {
 
 export interface WorkflowCoordinator {
     load(): Promise<void>;
+    dispose(): void;
     getRun(sessionId: string): WorkflowRunV1 | undefined;
     getBoundBatchIds(sessionId: string): string[];
     handleMcp(raw: unknown): Promise<WorkflowMcpResponse>;
@@ -335,9 +351,27 @@ function cloneRun(run: WorkflowRunV1): WorkflowRunV1 {
     return structuredClone(run);
 }
 
+function boundWorkflowBrief(
+    brief: string | null | undefined,
+    checkpointPath: string | null | undefined,
+): string | undefined {
+    if (!brief) return undefined;
+    if (brief.length <= WORKFLOW_MCP_BRIEF_MAX_CHARS) return brief;
+    const suffix = checkpointPath
+        ? `\n\n…（完整交接记录已截断，请读取磁盘原件：${checkpointPath}）`
+        : '\n\n…（完整交接记录已截断，请读取磁盘 rollovers/ 原件）';
+    const maxHead = Math.max(0, WORKFLOW_MCP_BRIEF_MAX_CHARS - suffix.length);
+    return `${brief.slice(0, maxHead).trimEnd()}${suffix}`.slice(0, WORKFLOW_MCP_BRIEF_MAX_CHARS);
+}
+
 export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): WorkflowCoordinator {
     const now = deps.now ?? (() => Date.now());
+    const goalBridge = deps.goalBridge ?? createWorkflowGoalBridge();
     const runs = new Map<string, WorkflowRunV1>();
+    const goalWatchers = new Map<string, { watchers: Map<string, FSWatcher>; timer?: ReturnType<typeof setTimeout> }>();
+    const resolvingGateSessions = new Set<string>();
+    const deferredGoalSyncSessions = new Set<string>();
+    let disposed = false;
     let opQueue = Promise.resolve();
 
     const serialize = <T>(fn: () => Promise<T> | T): Promise<T> => {
@@ -441,6 +475,357 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
         return changed;
     };
 
+    const clearGoalWatchers = (sessionId: string): void => {
+        const entry = goalWatchers.get(sessionId);
+        if (!entry) return;
+        if (entry.timer) clearTimeout(entry.timer);
+        for (const watcher of entry.watchers.values()) {
+            try { watcher.close(); } catch { /* ignore */ }
+        }
+        entry.watchers.clear();
+        goalWatchers.delete(sessionId);
+    };
+
+    const scheduleGoalSync = (sessionId: string): void => {
+        if (disposed) return;
+        if (resolvingGateSessions.has(sessionId)) {
+            deferredGoalSyncSessions.add(sessionId);
+            return;
+        }
+        const entry = goalWatchers.get(sessionId);
+        if (!entry) return;
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => {
+            entry.timer = undefined;
+            if (disposed) return;
+            if (resolvingGateSessions.has(sessionId)) {
+                deferredGoalSyncSessions.add(sessionId);
+                return;
+            }
+            void serialize(async () => {
+                if (disposed) return;
+                if (resolvingGateSessions.has(sessionId)) {
+                    deferredGoalSyncSessions.add(sessionId);
+                    return;
+                }
+                const run = runs.get(sessionId);
+                if (!run || !run.goal || isTerminalRunStatus(run.status)) {
+                    clearGoalWatchers(sessionId);
+                    return;
+                }
+                if (run.status === 'failed' && !run.nodes.some(n => Boolean(n.goalTaskId) && n.status === 'failed')) {
+                    clearGoalWatchers(sessionId);
+                    return;
+                }
+                try {
+                    const changed = await syncGoalRunFromDisk(sessionId, run, now());
+                    if (disposed) return;
+                    if (changed) {
+                        await persist();
+                        await publishSafely(sessionId, run);
+                    }
+                } catch {
+                    // Transient disk write or missing archive while user edits; next event or explicit sync recovers.
+                }
+            });
+        }, 150);
+        entry.timer.unref?.();
+    };
+
+    const armGoalWatchers = (sessionId: string, directories: string[]): void => {
+        if (disposed) return;
+        let entry = goalWatchers.get(sessionId);
+        if (!entry) {
+            entry = { watchers: new Map<string, FSWatcher>() };
+            goalWatchers.set(sessionId, entry);
+        }
+        const desired = new Set(directories);
+        for (const [dir, watcher] of entry.watchers) {
+            if (!desired.has(dir)) {
+                try { watcher.close(); } catch { /* ignore */ }
+                entry.watchers.delete(dir);
+            }
+        }
+        for (const dir of desired) {
+            if (entry.watchers.has(dir)) continue;
+            try {
+                const watcher = watch(dir, { persistent: false }, () => {
+                    scheduleGoalSync(sessionId);
+                });
+                watcher.on('error', () => {
+                    try { watcher.close(); } catch { /* ignore */ }
+                    if (entry!.watchers.get(dir) === watcher) entry!.watchers.delete(dir);
+                });
+                entry.watchers.set(dir, watcher);
+            } catch {
+                // Unwatchable directory (e.g. removed mid-sync); explicit sync still works.
+            }
+        }
+    };
+
+    const isGateApproved = (candidate: WorkflowNodeV1): boolean =>
+        candidate.status === 'done' && candidate.gate?.resolution?.decision === 'approve';
+
+    const formatGoalTaskNodeMeta = (
+        task: GoalWorkflowFeatureSnapshot['tasks'][number],
+        stepNumber: number,
+    ): { title: string; summary?: string } => {
+        const idTag = /^GFT-[a-z0-9]{8}$/.test(task.taskId) ? ` [${task.taskId}]` : '';
+        const title = truncateWorkflowText(`${stepNumber}. ${task.title}${idTag}`, WORKFLOW_NODE_TITLE_MAX_CHARS)!;
+        const statusPrefix = task.status === 'review'
+            ? '待验收 · '
+            : task.status === 'blocked'
+                ? '已阻塞 · '
+                : '';
+        const rolloverPrefix = task.rolloverCount > 0 ? `文件记忆 ${task.rolloverCount} 次沉淀 · ` : '';
+        const fallbackSummary = task.status === 'done'
+            ? '磁盘档案已标记完成'
+            : task.status === 'running'
+                ? '进行中（磁盘档案驱动）'
+                : task.status === 'review'
+                    ? '待核验交付物'
+                    : task.status === 'blocked'
+                        ? '任务在磁盘档案中标记为 blocked'
+                        : '待推进（靠文件记忆轻装接续）';
+        const summary = truncateWorkflowText(
+            `${statusPrefix}${rolloverPrefix}${task.summary || fallbackSummary}`,
+            WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+        );
+        return { title, summary };
+    };
+
+    const applyGoalSnapshotToRun = (run: WorkflowRunV1, snapshot: GoalWorkflowFeatureSnapshot, ts: number): boolean => {
+        if (!run.goal) return false;
+        const beforeFingerprint = JSON.stringify({
+            status: run.status,
+            activeNodeId: run.activeNodeId,
+            nodes: run.nodes,
+            projectTitle: run.goal.projectTitle,
+            featureTitle: run.goal.featureTitle,
+            truncatedTaskCount: run.goal.truncatedTaskCount,
+        });
+
+        run.goal.projectTitle = snapshot.projectTitle;
+        run.goal.featureTitle = snapshot.featureTitle;
+        if (snapshot.tasks.length > WORKFLOW_GOAL_MAX_TASKS) {
+            run.goal.truncatedTaskCount = snapshot.tasks.length - WORKFLOW_GOAL_MAX_TASKS;
+        } else {
+            delete run.goal.truncatedTaskCount;
+        }
+
+        const cappedTasks = snapshot.tasks.slice(0, WORKFLOW_GOAL_MAX_TASKS);
+        const gateBreakdown = run.nodes.find(n => n.id === GOAL_NODE_IDS.GATE_BREAKDOWN);
+        const beforeBreakdownApproved = Boolean(gateBreakdown && !isGateApproved(gateBreakdown));
+
+        if (beforeBreakdownApproved) {
+            // Breakdown is still being drafted/revised before approval: rebuild the GFT task slice cleanly from disk,
+            // preserving existing task timestamps so unchanged syncs remain strictly idempotent.
+            const prevByTaskId = new Map(
+                run.nodes.filter(n => Boolean(n.goalTaskId)).map(n => [n.goalTaskId!, n]),
+            );
+            const breakdownNode = run.nodes.find(n => n.id === GOAL_NODE_IDS.BREAKDOWN);
+            const finalGateNode = run.nodes.find(n => n.id === GOAL_NODE_IDS.GATE_FINAL);
+            const freshNodes = buildGoalWorkflowNodes({
+                primaryAgent: run.primaryAgent,
+                tasks: cappedTasks,
+                totalTaskCount: snapshot.tasks.length,
+                now: ts,
+            });
+            const freshTasks = freshNodes.filter(n => Boolean(n.goalTaskId)).map(node => {
+                const prev = node.goalTaskId ? prevByTaskId.get(node.goalTaskId) : undefined;
+                if (!prev) return node;
+                return {
+                    ...node,
+                    ...(node.startedAt !== undefined ? { startedAt: prev.startedAt ?? node.startedAt } : {}),
+                    ...(node.finishedAt !== undefined ? { finishedAt: prev.finishedAt ?? node.finishedAt } : {}),
+                };
+            });
+            const nextNodes: WorkflowNodeV1[] = [];
+            if (breakdownNode) {
+                breakdownNode.summary = truncateWorkflowText(
+                    `已落盘 ${snapshot.tasks.length} 项 GFT 任务（problem.md + PROMPT.md）${snapshot.tasks.length > cappedTasks.length ? `（仅展示前 ${cappedTasks.length}/${snapshot.tasks.length} 项）` : ''}`,
+                    WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+                );
+                nextNodes.push(breakdownNode);
+            } else {
+                nextNodes.push(freshNodes[0]);
+            }
+            if (gateBreakdown) {
+                if (gateBreakdown.status === 'pending') {
+                    gateBreakdown.summary = `确认这 ${snapshot.tasks.length} 项任务拆解无偏后，再逐项推进`;
+                }
+                nextNodes.push(gateBreakdown);
+            }
+            for (const taskNode of freshTasks) nextNodes.push(taskNode);
+            if (finalGateNode) {
+                finalGateNode.title = `${nextNodes.length + 1}. 最终验收确认`;
+                nextNodes.push(finalGateNode);
+            } else {
+                nextNodes.push(freshNodes[freshNodes.length - 1]);
+            }
+            run.nodes = nextNodes;
+        } else {
+            // Breakdown already approved (or resumed run): merge disk state into existing nodes in place
+            // without losing delegatedTaskId / delegationBatchId / council / active step status.
+            const byTaskId = new Map(cappedTasks.map(task => [task.taskId, task]));
+            const seenTaskIds = new Set<string>();
+            const finalGateIdx = run.nodes.findIndex(n => n.id === GOAL_NODE_IDS.GATE_FINAL);
+            let stepIdx = 0;
+
+            for (const node of run.nodes) {
+                stepIdx++;
+                if (!node.goalTaskId) continue;
+                const diskTask = byTaskId.get(node.goalTaskId);
+                if (!diskTask) {
+                    // Archived or removed from active tasks/ on disk. Clear goalTaskStatus so restoration recovers cleanly.
+                    if (node.status !== 'done' && node.status !== 'skipped') {
+                        node.status = 'skipped';
+                        delete node.goalTaskStatus;
+                        node.finishedAt = node.finishedAt ?? ts;
+                        node.summary = '该任务已从磁盘活动列表归档或移除';
+                    }
+                    continue;
+                }
+                seenTaskIds.add(diskTask.taskId);
+                const meta = formatGoalTaskNodeMeta(diskTask, stepIdx);
+                node.title = meta.title;
+                const statusChangedOnDisk = node.goalTaskStatus !== diskTask.status || node.status === 'skipped';
+                const rolloverChanged = (node.goalRolloverCount ?? 0) !== diskTask.rolloverCount;
+
+                node.goalTaskStatus = diskTask.status;
+                if (diskTask.rolloverCount > 0) {
+                    node.goalRolloverCount = diskTask.rolloverCount;
+                } else {
+                    delete node.goalRolloverCount;
+                }
+                if (diskTask.output) {
+                    node.output = diskTask.output;
+                }
+
+                const councilInFlight = Boolean(node.delegationBatchId && node.council && isCouncilBatchInFlight(node.council.batchStatus));
+                if (!councilInFlight && statusChangedOnDisk) {
+                    const mappedStatus = mapGoalTaskStatusToWorkflowNodeStatus(diskTask.status);
+                    node.status = mappedStatus;
+                    if (mappedStatus === 'running') {
+                        node.startedAt = node.startedAt ?? ts;
+                        delete node.finishedAt;
+                    } else if (mappedStatus === 'pending') {
+                        delete node.finishedAt;
+                    } else if (mappedStatus === 'done' || mappedStatus === 'failed') {
+                        node.startedAt = node.startedAt ?? ts;
+                        node.finishedAt = node.finishedAt ?? ts;
+                    }
+                }
+                if (statusChangedOnDisk || rolloverChanged || !node.summary) {
+                    node.summary = meta.summary;
+                }
+                if (diskTask.error) {
+                    node.error = truncateWorkflowText(diskTask.error, 500);
+                } else if (node.status !== 'failed') {
+                    delete node.error;
+                }
+            }
+
+            // Append newly added active tasks on disk before gate_final (respecting WORKFLOW_GOAL_MAX_TASKS).
+            const currentGoalNodes = run.nodes.filter(n => Boolean(n.goalTaskId)).length;
+            let remainingBudget = Math.max(0, WORKFLOW_GOAL_MAX_TASKS - currentGoalNodes);
+            const insertAt = finalGateIdx >= 0 ? finalGateIdx : run.nodes.length;
+            const appended: WorkflowNodeV1[] = [];
+            for (const diskTask of cappedTasks) {
+                if (seenTaskIds.has(diskTask.taskId) || remainingBudget <= 0) continue;
+                const nodeId = goalTaskNodeId(diskTask.taskId);
+                if (run.nodes.some(n => n.id === nodeId)) continue;
+                const mappedStatus = mapGoalTaskStatusToWorkflowNodeStatus(diskTask.status);
+                const meta = formatGoalTaskNodeMeta(diskTask, insertAt + appended.length + 1);
+                appended.push({
+                    id: nodeId,
+                    title: meta.title,
+                    engine: '文件记忆',
+                    contextMode: 'isolated-blind',
+                    status: mappedStatus,
+                    summary: meta.summary,
+                    ...(diskTask.output ? { output: diskTask.output } : {}),
+                    goalTaskId: diskTask.taskId,
+                    goalTaskStatus: diskTask.status,
+                    ...(diskTask.rolloverCount > 0 ? { goalRolloverCount: diskTask.rolloverCount } : {}),
+                    ...(diskTask.error ? { error: truncateWorkflowText(diskTask.error, 500) } : {}),
+                    ...(mappedStatus === 'running' ? { startedAt: ts } : mappedStatus === 'done' ? { startedAt: ts, finishedAt: ts } : {}),
+                });
+                remainingBudget--;
+            }
+            if (appended.length > 0) {
+                run.nodes.splice(insertAt, 0, ...appended);
+                const finalGate = run.nodes.find(n => n.id === GOAL_NODE_IDS.GATE_FINAL);
+                if (finalGate) {
+                    finalGate.title = `${run.nodes.length}. 最终验收确认`;
+                }
+            }
+        }
+
+        updateRunStatusFromNodes(run);
+
+        const afterFingerprint = JSON.stringify({
+            status: run.status,
+            activeNodeId: run.activeNodeId,
+            nodes: run.nodes,
+            projectTitle: run.goal.projectTitle,
+            featureTitle: run.goal.featureTitle,
+            truncatedTaskCount: run.goal.truncatedTaskCount,
+        });
+        run.goal.lastSyncedAt = ts;
+        if (beforeFingerprint === afterFingerprint) return false;
+        run.updatedAt = ts;
+        return true;
+    };
+
+    const isTerminalRunStatus = (status: WorkflowRunV1['status']): boolean =>
+        status === 'stopped' || status === 'completed';
+
+    const syncGoalRunFromDisk = async (sessionId: string, run: WorkflowRunV1, ts: number): Promise<boolean> => {
+        if (!run.goal?.featurePath) return false;
+        if (isTerminalRunStatus(run.status)) {
+            clearGoalWatchers(sessionId);
+            return false;
+        }
+        const snapshot = await goalBridge.readFeature({
+            featurePath: run.goal.featurePath,
+            workingDirectory: deps.resolveSessionDirectory?.(sessionId),
+        });
+        if (disposed) return false;
+        const changed = applyGoalSnapshotToRun(run, snapshot, ts);
+        if (isTerminalRunStatus(run.status)) {
+            clearGoalWatchers(sessionId);
+        } else {
+            armGoalWatchers(sessionId, snapshot.watchDirectories);
+        }
+        return changed;
+    };
+
+    const resolveGoalTaskTarget = (
+        run: WorkflowRunV1,
+        input: { nodeId?: string; goalTaskId?: string },
+    ): { taskId: string; node?: WorkflowNodeV1 } | { error: string } => {
+        if (input.nodeId) {
+            const node = run.nodes.find(n => n.id === input.nodeId);
+            if (!node) return { error: `Unknown workflow nodeId: ${input.nodeId}` };
+            if (!node.goalTaskId) return { error: `Workflow node ${input.nodeId} is not bound to a GFT task.` };
+            if (input.goalTaskId && input.goalTaskId !== node.goalTaskId) {
+                return { error: `nodeId ${input.nodeId} is bound to ${node.goalTaskId}, which does not match goalTaskId ${input.goalTaskId}.` };
+            }
+            return { taskId: node.goalTaskId, node };
+        }
+        if (input.goalTaskId) {
+            const node = run.nodes.find(n => n.goalTaskId === input.goalTaskId);
+            return { taskId: input.goalTaskId, node };
+        }
+        const activeNode = run.nodes.find(n => n.id === run.activeNodeId && Boolean(n.goalTaskId))
+            ?? run.nodes.find(n => n.status === 'running' && Boolean(n.goalTaskId));
+        if (activeNode?.goalTaskId) {
+            return { taskId: activeNode.goalTaskId, node: activeNode };
+        }
+        return { error: 'Specify nodeId or goalTaskId to target a GFT task for file-memory checkpoint/brief.' };
+    };
+
     return {
         async load(): Promise<void> {
             try {
@@ -453,10 +838,27 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         runs.set(sessionId, run);
                     }
                 }
+                for (const [sessionId, run] of runs.entries()) {
+                    if (run.goal && (run.status === 'running' || run.status === 'awaiting-human')) {
+                        try {
+                            const changed = await syncGoalRunFromDisk(sessionId, run, now());
+                            if (changed) await persist();
+                        } catch {
+                            // Keep persisted run; next sync/republish can recover.
+                        }
+                    }
+                }
             } catch (error) {
                 if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
                     // Corrupt store does not crash daemon startup.
                 }
+            }
+        },
+
+        dispose(): void {
+            disposed = true;
+            for (const sessionId of [...goalWatchers.keys()]) {
+                clearGoalWatchers(sessionId);
             }
         },
 
@@ -483,7 +885,13 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             await serialize(async () => {
                 const latest = runs.get(sessionId);
                 if (!latest) return;
-                if (syncRunBoundCouncilNodes(sessionId, latest, now())) {
+                let changed = syncRunBoundCouncilNodes(sessionId, latest, now());
+                if (latest.goal && (latest.status === 'running' || latest.status === 'awaiting-human')) {
+                    try {
+                        if (await syncGoalRunFromDisk(sessionId, latest, now())) changed = true;
+                    } catch { /* ignore transient read error */ }
+                }
+                if (changed) {
                     await persist();
                 }
                 if (deps.isWorkerAlive && !deps.isWorkerAlive(sessionId)) return;
@@ -497,7 +905,13 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 await serialize(async () => {
                     const latest = runs.get(sessionId);
                     if (!latest) return;
-                    if (syncRunBoundCouncilNodes(sessionId, latest, now())) {
+                    let changed = syncRunBoundCouncilNodes(sessionId, latest, now());
+                    if (latest.goal && (latest.status === 'running' || latest.status === 'awaiting-human')) {
+                        try {
+                            if (await syncGoalRunFromDisk(sessionId, latest, now())) changed = true;
+                        } catch { /* ignore transient read error */ }
+                    }
+                    if (changed) {
                         await persist();
                     }
                     if (deps.isWorkerAlive && !deps.isWorkerAlive(sessionId)) return;
@@ -547,6 +961,160 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         return {
                             success: false,
                             error: 'Cannot pass both peerTaskId and batchId in workflow_run start.',
+                        };
+                    }
+
+                    if (req.mode === 'goal') {
+                        if (!req.featurePath) {
+                            return {
+                                success: false,
+                                error: 'featurePath is required when starting a goal-first-ops workflow (mode="goal").',
+                            };
+                        }
+                        if (req.nodes) {
+                            return {
+                                success: false,
+                                error: 'Custom nodes cannot be passed with mode="goal"; tasks are projected directly from the goal-first-ops feature on disk.',
+                            };
+                        }
+                        if (req.peerTaskId || req.batchId) {
+                            return {
+                                success: false,
+                                error: 'Cannot pass peerTaskId or batchId on mode="goal" start; bind tasks or council batches to individual GFT nodes via action="step".',
+                            };
+                        }
+
+                        let snapshot: GoalWorkflowFeatureSnapshot;
+                        try {
+                            snapshot = await goalBridge.readFeature({
+                                featurePath: req.featurePath,
+                                workingDirectory: deps.resolveSessionDirectory?.(req.sessionId),
+                            });
+                        } catch (error) {
+                            return {
+                                success: false,
+                                error: error instanceof Error ? error.message : String(error),
+                            };
+                        }
+
+                        if (snapshot.tasks.length === 0) {
+                            return {
+                                success: false,
+                                error: 'No active GFT tasks found in this featurePath. Create tasks via goal-first-ops first before starting mode="goal".',
+                            };
+                        }
+
+                        let resumedBrief: {
+                            brief: string | null;
+                            checkpointPath: string | null;
+                            readyForContinuation: boolean;
+                            missingRequirements: string[];
+                        } | undefined;
+                        if (req.resumeTaskId) {
+                            const target = snapshot.tasks.find(t => t.taskId === req.resumeTaskId);
+                            if (!target) {
+                                return {
+                                    success: false,
+                                    error: `resumeTaskId ${req.resumeTaskId} was not found among active tasks in ${snapshot.featurePath}.`,
+                                };
+                            }
+                            // Security invariant: require positive disk progress or a verified rollover checkpoint;
+                            // never treat 'unknown' (missing/malformed status) as prior progress.
+                            const hasPriorEvidence = snapshot.tasks.some(t =>
+                                t.status === 'done' || t.status === 'running' || t.status === 'review' || t.hasSubstantiveRollover);
+                            if (!hasPriorEvidence) {
+                                return {
+                                    success: false,
+                                    error: 'Cannot resume an unstarted goal feature without prior task progress or a verified rollover checkpoint; start without resumeTaskId and confirm at gate_breakdown first.',
+                                };
+                            }
+                            try {
+                                const briefRes = await goalBridge.readBrief({
+                                    featurePath: snapshot.featurePath,
+                                    taskId: req.resumeTaskId,
+                                    workingDirectory: deps.resolveSessionDirectory?.(req.sessionId),
+                                });
+                                resumedBrief = {
+                                    brief: briefRes.brief,
+                                    checkpointPath: briefRes.checkpointPath,
+                                    readyForContinuation: briefRes.readyForContinuation,
+                                    missingRequirements: briefRes.missingRequirements,
+                                };
+                            } catch {
+                                // Rollover brief is optional on resume (e.g. resuming a running task before its first checkpoint).
+                            }
+                        }
+
+                        const nodes = buildGoalWorkflowNodes({
+                            primaryAgent: labels.primaryKey,
+                            tasks: snapshot.tasks,
+                            initialSummary: req.initialSummary,
+                            initialOutput: req.initialOutput,
+                            resumedFromTaskId: req.resumeTaskId,
+                            totalTaskCount: snapshot.tasks.length,
+                            now: ts,
+                        });
+                        const run: WorkflowRunV1 = {
+                            version: WORKFLOW_RUN_VERSION,
+                            runId: randomUUID(),
+                            sessionId: req.sessionId,
+                            mode: 'goal',
+                            title: req.title,
+                            status: 'running',
+                            round: 1,
+                            maxRounds,
+                            primaryAgent: labels.primaryLabel,
+                            peerAgent: labels.peerLabel,
+                            goal: {
+                                featurePath: snapshot.featurePath,
+                                ...(snapshot.projectTitle ? { projectTitle: snapshot.projectTitle } : {}),
+                                ...(snapshot.featureTitle ? { featureTitle: snapshot.featureTitle } : {}),
+                                ...(req.resumeTaskId ? { resumedFromTaskId: req.resumeTaskId } : {}),
+                                ...(snapshot.tasks.length > WORKFLOW_GOAL_MAX_TASKS
+                                    ? { truncatedTaskCount: snapshot.tasks.length - WORKFLOW_GOAL_MAX_TASKS }
+                                    : {}),
+                                lastSyncedAt: ts,
+                            },
+                            activeNodeId: req.resumeTaskId
+                                ? goalTaskNodeId(req.resumeTaskId)
+                                : GOAL_NODE_IDS.GATE_BREAKDOWN,
+                            nodes,
+                            createdAt: ts,
+                            updatedAt: ts,
+                        };
+                        updateRunStatusFromNodes(run);
+                        if (req.resumeTaskId) {
+                            const resumedNode = run.nodes.find(n => n.id === goalTaskNodeId(req.resumeTaskId!));
+                            if (resumedNode && resumedNode.status !== 'done' && resumedNode.status !== 'skipped') {
+                                run.activeNodeId = resumedNode.id;
+                            }
+                        }
+
+                        clearGoalWatchers(req.sessionId);
+                        runs.set(req.sessionId, run);
+                        armGoalWatchers(req.sessionId, snapshot.watchDirectories);
+                        await persist();
+                        await publishSafely(req.sessionId, run);
+                        const boundedResumedBrief = boundWorkflowBrief(resumedBrief?.brief, resumedBrief?.checkpointPath);
+                        return {
+                            success: true,
+                            run: cloneRun(run),
+                            ...(boundedResumedBrief ? { brief: boundedResumedBrief } : {}),
+                            ...(resumedBrief ? {
+                                checkpointPath: resumedBrief.checkpointPath,
+                                readyForContinuation: resumedBrief.readyForContinuation,
+                                missingRequirements: resumedBrief.missingRequirements,
+                            } : {}),
+                            message: req.resumeTaskId
+                                ? `Resumed goal-first-ops workflow from ${req.resumeTaskId} (${snapshot.tasks.length} GFT tasks synced from disk).`
+                                : `Goal workflow started (${snapshot.tasks.length} GFT tasks projected from disk). Call workflow_run(action="gate", nodeId="${GOAL_NODE_IDS.GATE_BREAKDOWN}", kind="plan", prompt=...) and yield for human breakdown confirmation before running tasks.`,
+                        };
+                    }
+
+                    if (req.resumeTaskId || req.featurePath) {
+                        return {
+                            success: false,
+                            error: 'featurePath and resumeTaskId are only supported when mode="goal".',
                         };
                     }
 
@@ -636,6 +1204,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     };
                     updateRunStatusFromNodes(run);
 
+                    clearGoalWatchers(req.sessionId);
                     runs.set(req.sessionId, run);
                     await persist();
                     await publishSafely(req.sessionId, run);
@@ -650,6 +1219,42 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 if (!existing) {
                     return { success: false, error: 'No active workflow run in this session. Call workflow_run(action="start", ...) first.' };
                 }
+
+                // Read-only continuation brief is allowed in any run state (including awaiting-human or terminal).
+                if (req.action === 'brief') {
+                    if (!existing.goal?.featurePath) {
+                        return {
+                            success: false,
+                            error: 'No goal-first-ops feature is bound to this workflow run.',
+                        };
+                    }
+                    const target = resolveGoalTaskTarget(existing, { nodeId: req.nodeId, goalTaskId: req.goalTaskId });
+                    if ('error' in target) {
+                        return { success: false, error: target.error };
+                    }
+                    try {
+                        const result = await goalBridge.readBrief({
+                            featurePath: existing.goal.featurePath,
+                            taskId: target.taskId,
+                            workingDirectory: deps.resolveSessionDirectory?.(req.sessionId),
+                        });
+                        const boundedBrief = boundWorkflowBrief(result.brief, result.checkpointPath);
+                        return {
+                            success: true,
+                            run: cloneRun(existing),
+                            checkpointPath: result.checkpointPath,
+                            readyForContinuation: result.readyForContinuation,
+                            missingRequirements: result.missingRequirements,
+                            ...(boundedBrief ? { brief: boundedBrief } : {}),
+                        };
+                    } catch (error) {
+                        return {
+                            success: false,
+                            error: error instanceof Error ? error.message : String(error),
+                        };
+                    }
+                }
+
                 if (existing.status === 'stopped' || existing.status === 'completed') {
                     return {
                         success: false,
@@ -657,8 +1262,117 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     };
                 }
 
-                const isGateApproved = (candidate: WorkflowNodeV1): boolean =>
-                    candidate.status === 'done' && candidate.gate?.resolution?.decision === 'approve';
+                if (req.action === 'sync') {
+                    if (!existing.goal?.featurePath) {
+                        return {
+                            success: false,
+                            error: 'No goal-first-ops feature is bound to this workflow run.',
+                        };
+                    }
+                    try {
+                        const changed = await syncGoalRunFromDisk(req.sessionId, existing, ts);
+                        if (changed) {
+                            await persist();
+                            await publishSafely(req.sessionId, existing);
+                        }
+                        return {
+                            success: true,
+                            run: cloneRun(existing),
+                            message: changed
+                                ? 'Synced goal-first-ops tasks and file-memory rollovers from disk.'
+                                : 'Goal workflow is already up to date with disk.',
+                        };
+                    } catch (error) {
+                        return {
+                            success: false,
+                            error: error instanceof Error ? error.message : String(error),
+                        };
+                    }
+                }
+
+                if (req.action === 'checkpoint') {
+                    if (!existing.goal?.featurePath) {
+                        return {
+                            success: false,
+                            error: 'No goal-first-ops feature is bound to this workflow run.',
+                        };
+                    }
+                    const activeGate = findActiveWorkflowGateNode(existing);
+                    if (activeGate) {
+                        return {
+                            success: false,
+                            error: `Human gate (${activeGate.id}) is awaiting confirmation; yield and wait for the human decision before writing rollover checkpoints.`,
+                        };
+                    }
+                    const target = resolveGoalTaskTarget(existing, { nodeId: req.nodeId, goalTaskId: req.goalTaskId });
+                    if ('error' in target) {
+                        return { success: false, error: target.error };
+                    }
+                    if (target.node) {
+                        const nodeIdx = existing.nodes.findIndex(n => n.id === target.node!.id);
+                        const blockingGate = nodeIdx >= 0
+                            ? existing.nodes.slice(0, nodeIdx).find(item => item.contextMode === 'human-gate' && !isGateApproved(item))
+                            : undefined;
+                        if (blockingGate) {
+                            return {
+                                success: false,
+                                error: `Cannot write rollover checkpoint for ${target.taskId} before earlier human gate (${blockingGate.id}) is approved.`,
+                            };
+                        }
+                    } else {
+                        // Even when goalTaskId is not projected into run.nodes (e.g. >20th task or unsynced disk task),
+                        // NEVER allow writing a rollover checkpoint before any non-final human gate (such as gate_breakdown) is approved.
+                        const unapprovedPlanGate = existing.nodes.find(
+                            item => item.contextMode === 'human-gate' && item.id !== GOAL_NODE_IDS.GATE_FINAL && !isGateApproved(item),
+                        );
+                        if (unapprovedPlanGate) {
+                            return {
+                                success: false,
+                                error: `Cannot write rollover checkpoint for ${target.taskId} before human gate (${unapprovedPlanGate.id}) is approved.`,
+                            };
+                        }
+                    }
+                    try {
+                        const result = await goalBridge.writeCheckpoint({
+                            featurePath: existing.goal.featurePath,
+                            taskId: target.taskId,
+                            checkpoint: req.checkpoint,
+                            workingDirectory: deps.resolveSessionDirectory?.(req.sessionId),
+                            nowIso: new Date(ts).toISOString(),
+                        });
+                        if (target.node) {
+                            target.node.goalRolloverCount = result.rolloverCount;
+                            if (result.nodeOutput) target.node.output = result.nodeOutput;
+                            target.node.summary = truncateWorkflowText(
+                                `文件记忆 ${result.rolloverCount} 次沉淀 · ${req.checkpoint.reason}`,
+                                WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+                            );
+                        }
+                        existing.goal.lastSyncedAt = ts;
+                        existing.updatedAt = ts;
+                        await persist();
+                        await publishSafely(req.sessionId, existing);
+                        const boundedBrief = boundWorkflowBrief(result.brief, result.checkpointPath);
+                        return {
+                            success: true,
+                            run: cloneRun(existing),
+                            checkpointPath: result.checkpointPath,
+                            rolloverKey: result.rolloverKey,
+                            replayed: result.replayed,
+                            readyForContinuation: result.readyForContinuation,
+                            missingRequirements: result.missingRequirements,
+                            ...(boundedBrief ? { brief: boundedBrief } : {}),
+                            message: result.replayed
+                                ? `Replayed existing immutable rollover checkpoint ${result.rolloverKey}.md (index.md untouched).`
+                                : `Saved immutable rollover checkpoint ${result.rolloverKey}.md (index.md untouched).`,
+                        };
+                    } catch (error) {
+                        return {
+                            success: false,
+                            error: error instanceof Error ? error.message : String(error),
+                        };
+                    }
+                }
 
                 if (req.action === 'step') {
                     const activeGate = findActiveWorkflowGateNode(existing);
@@ -791,46 +1505,73 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         };
                     }
 
+                    let syncedFromDisk = false;
+                    if (existing.goal?.featurePath) {
+                        try {
+                            syncedFromDisk = await syncGoalRunFromDisk(req.sessionId, existing, ts);
+                        } catch { /* keep current state if disk temporarily unavailable */ }
+                    }
+
+                    // Re-resolve gateIdx/node after optional goal sync.
+                    const syncedGateIdx = existing.nodes.findIndex(item => item.id === req.nodeId);
+                    const syncedGateNode = syncedGateIdx >= 0 ? existing.nodes[syncedGateIdx] : undefined;
+                    if (!syncedGateNode || syncedGateNode.contextMode !== 'human-gate') {
+                        if (syncedFromDisk) {
+                            await persist();
+                            await publishSafely(req.sessionId, existing);
+                        }
+                        return { success: false, error: `Unknown human-gate nodeId: ${req.nodeId}` };
+                    }
+
                     // Refresh any earlier bound blind-council batches first so sealed outputs & judge synthesis
                     // are never dropped by a race with publishBatches, and reject if any earlier batch is still in progress.
-                    for (let i = 0; i < gateIdx; i++) {
+                    for (let i = 0; i < syncedGateIdx; i++) {
                         const earlier = existing.nodes[i];
                         if (!earlier.delegationBatchId || earlier.status === 'done' || earlier.status === 'skipped') continue;
                         syncBoundCouncilNode(req.sessionId, earlier, ts);
                         const councilInFlight = !earlier.council || isCouncilBatchInFlight(earlier.council.batchStatus);
                         const unsealed = !earlier.council?.sealed;
                         if (councilInFlight || unsealed) {
+                            if (syncedFromDisk) {
+                                await persist();
+                                await publishSafely(req.sessionId, existing);
+                            }
                             return {
                                 success: false,
-                                error: `Cannot activate human gate ${node.id} while blind-council step ${earlier.id} (${earlier.delegationBatchId}) is still running, judging, or unsealed.`,
+                                error: `Cannot activate human gate ${syncedGateNode.id} while blind-council step ${earlier.id} (${earlier.delegationBatchId}) is still running, judging, or unsealed.`,
                             };
                         }
                     }
 
-                    // Mark any earlier running non-gate step done if not already finished.
-                    for (let i = 0; i < gateIdx; i++) {
-                        if (existing.nodes[i].contextMode !== 'human-gate' && existing.nodes[i].status === 'running') {
+                    // Mark any earlier running non-gate step done if not already finished,
+                    // EXCEPT disk-backed GFT task nodes whose authoritative status lives on disk.
+                    for (let i = 0; i < syncedGateIdx; i++) {
+                        if (
+                            existing.nodes[i].contextMode !== 'human-gate'
+                            && !existing.nodes[i].goalTaskId
+                            && existing.nodes[i].status === 'running'
+                        ) {
                             existing.nodes[i].status = 'done';
                             existing.nodes[i].finishedAt = ts;
                         }
                     }
 
                     const inferredKind = req.kind
-                        ?? (node.id === HANDOFF_NODE_IDS.GATE_PLAN ? 'plan'
-                            : node.id === HANDOFF_NODE_IDS.GATE_FINAL ? 'final'
+                        ?? (syncedGateNode.id === HANDOFF_NODE_IDS.GATE_PLAN || syncedGateNode.id === GOAL_NODE_IDS.GATE_BREAKDOWN ? 'plan'
+                            : syncedGateNode.id === HANDOFF_NODE_IDS.GATE_FINAL ? 'final'
                                 : 'custom');
 
-                    node.status = 'awaiting-human';
-                    node.startedAt = node.startedAt ?? ts;
+                    syncedGateNode.status = 'awaiting-human';
+                    syncedGateNode.startedAt = syncedGateNode.startedAt ?? ts;
                     if (req.summary !== undefined) {
-                        node.summary = truncateWorkflowText(req.summary, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
+                        syncedGateNode.summary = truncateWorkflowText(req.summary, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
                     } else {
-                        node.summary = truncateWorkflowText(req.prompt, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
+                        syncedGateNode.summary = truncateWorkflowText(req.prompt, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
                     }
                     if (req.output !== undefined) {
-                        node.output = truncateWorkflowText(req.output, WORKFLOW_NODE_OUTPUT_MAX_CHARS);
+                        syncedGateNode.output = truncateWorkflowText(req.output, WORKFLOW_NODE_OUTPUT_MAX_CHARS);
                     }
-                    node.gate = {
+                    syncedGateNode.gate = {
                         gateId: randomUUID(),
                         kind: inferredKind,
                         prompt: req.prompt,
@@ -840,12 +1581,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     };
 
                     existing.status = 'awaiting-human';
-                    existing.activeNodeId = node.id;
+                    existing.activeNodeId = syncedGateNode.id;
                     existing.updatedAt = ts;
 
                     await persist();
                     await publishSafely(req.sessionId, existing);
-                    deps.onGateWaitingPush?.({ sessionId: req.sessionId, run: cloneRun(existing), node: structuredClone(node) });
+                    deps.onGateWaitingPush?.({ sessionId: req.sessionId, run: cloneRun(existing), node: structuredClone(syncedGateNode) });
 
                     return {
                         success: true,
@@ -880,6 +1621,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     const current = existing.nodes.find(n => n.id === existing.activeNodeId);
                     if (current) current.summary = truncateWorkflowText(req.summary, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
                 }
+                // Release fs.watch handles on every explicit completion/termination (including failed).
+                clearGoalWatchers(req.sessionId);
 
                 await persist();
                 await publishSafely(req.sessionId, existing);
@@ -934,6 +1677,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 }
             }
 
+            resolvingGateSessions.add(req.sessionId);
+            try {
             const outcome = await serialize(async (): Promise<{
                 response: WorkflowResolveGateRpcResponse;
                 previousRun?: WorkflowRunV1;
@@ -979,21 +1724,26 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     };
 
                     const gateIdx = run.nodes.findIndex(n => n.id === gateNode.id);
-                    const nextNode = gateIdx >= 0 ? run.nodes[gateIdx + 1] : undefined;
+                    const nextNode = gateIdx >= 0
+                        ? run.nodes.slice(gateIdx + 1).find(n => n.status !== 'done' && n.status !== 'skipped')
+                        : undefined;
 
                     if (gateKind === 'final' || !nextNode) {
                         gateNode.summary = cleanNote ? `已确认收口：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS) : '已验收通过并收口';
                         run.status = 'completed';
                         run.activeNodeId = gateNode.id;
                         run.updatedAt = ts;
+                        clearGoalWatchers(req.sessionId);
                         await persist();
                         await publishSafely(req.sessionId, run);
                         return { response: { success: true, run: cloneRun(run), wokeSession: false } };
                     }
 
                     gateNode.summary = cleanNote ? `已拍板通过：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS) : '已拍板通过，进入下一阶段';
-                    nextNode.status = 'running';
-                    nextNode.startedAt = ts;
+                    if (nextNode.contextMode !== 'human-gate') {
+                        nextNode.status = 'running';
+                        nextNode.startedAt = nextNode.startedAt ?? ts;
+                    }
                     run.status = 'running';
                     run.activeNodeId = nextNode.id;
                     run.updatedAt = ts;
@@ -1067,6 +1817,24 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         delete gateNode.gate;
                         gateNode.summary = '等待补改与复审完成后再次确认';
                         run.activeNodeId = devNode?.id ?? gateNode.id;
+                    } else if (run.mode === 'goal' && gateNode.id === GOAL_NODE_IDS.GATE_BREAKDOWN) {
+                        const breakdownNode = run.nodes.find(n => n.id === GOAL_NODE_IDS.BREAKDOWN) ?? findFallbackNode();
+                        if (breakdownNode) {
+                            breakdownNode.status = 'running';
+                            breakdownNode.startedAt = ts;
+                            delete breakdownNode.finishedAt;
+                            delete breakdownNode.error;
+                            breakdownNode.summary = cleanNote
+                                ? `第 ${run.round}/${run.maxRounds} 轮调整拆解：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                : `进入第 ${run.round}/${run.maxRounds} 轮任务拆解调整`;
+                        }
+                        gateNode.status = 'pending';
+                        delete gateNode.startedAt;
+                        delete gateNode.finishedAt;
+                        delete gateNode.output;
+                        delete gateNode.gate;
+                        gateNode.summary = '等待调整磁盘任务拆解并 sync 后再次拍板';
+                        run.activeNodeId = breakdownNode?.id ?? gateNode.id;
                     } else {
                         const councilNode = run.nodes.find(n => n.id === COUNCIL_NODE_IDS.COUNCIL_PARALLEL);
                         const peerNode = councilNode ?? run.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW) ?? findFallbackNode();
@@ -1153,6 +1921,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 run.status = 'stopped';
                 run.activeNodeId = gateNode.id;
                 run.updatedAt = ts;
+                clearGoalWatchers(req.sessionId);
                 await persist();
                 await publishSafely(req.sessionId, run);
                 return { response: { success: true, run: cloneRun(run), wokeSession: false } };
@@ -1196,6 +1965,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 ...outcome.response,
                 wokeSession,
             };
+            } finally {
+                resolvingGateSessions.delete(req.sessionId);
+                if (deferredGoalSyncSessions.delete(req.sessionId)) {
+                    scheduleGoalSync(req.sessionId);
+                }
+            }
         },
 
         async onDelegatedTaskEvent(info: DelegationTaskEventInfo): Promise<void> {

@@ -2128,6 +2128,7 @@ export async function startDaemon(): Promise<void> {
     const initializedWorkflowRuntime = createWorkflowCoordinator({
       stateFilePath: join(configuration.happyHomeDir, 'workflows', daemonAccountScope, 'state.json'),
       resolveSessionFlavor: id => findTrackedSessionById(id)?.happySessionMetadataFromLocalWebhook?.flavor,
+      resolveSessionDirectory: id => findTrackedSessionById(id)?.happySessionMetadataFromLocalWebhook?.path,
       isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
       resumeSession: async sessionId => (await resumeManagedSession(sessionId)).type === 'success',
       readBatchView: (parentSessionId, batchId) => delegationBatchRuntime?.getBatchView(parentSessionId, batchId),
@@ -3762,6 +3763,7 @@ export async function startDaemon(): Promise<void> {
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
         delegationBatchRuntime?.dispose();
+        workflowRuntime?.dispose();
         await stewardService?.dispose();
         delegationRuntime?.dispose();
         prWatchRuntime?.dispose();
@@ -3878,6 +3880,7 @@ export async function startDaemon(): Promise<void> {
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
       delegationBatchRuntime?.dispose();
+      workflowRuntime?.dispose();
       await stewardService?.dispose();
       delegationRuntime?.dispose();
       prWatchRuntime?.dispose();

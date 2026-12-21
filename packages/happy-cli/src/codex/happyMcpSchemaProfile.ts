@@ -106,9 +106,9 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
   },
   workflow_run: {
     description:
-      'Drive live handoff/council flowchart & human gates (start|step|gate|complete|status). Yield after gate.',
+      'Drive handoff/council/goal flowchart, human gates & GFT file-memory rollover. Yield after gate.',
     payloadDescription:
-      'JSON: {action,mode?,title?,nodeId?,status?,summary?,output?,delegatedTaskId?,batchId?,delegationBatchId?,kind?,prompt?}.',
+      'JSON: {action,mode?,title?,featurePath?,resumeTaskId?,nodeId?,goalTaskId?,status?,summary?,output?,delegatedTaskId?,batchId?,delegationBatchId?,checkpoint?,kind?,prompt?}.',
   },
 };
 

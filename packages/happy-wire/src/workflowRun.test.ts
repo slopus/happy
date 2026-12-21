@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
     buildDefaultCouncilNodes,
     buildDefaultHandoffNodes,
+    buildGoalWorkflowNodes,
     COUNCIL_NODE_IDS,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
+    GOAL_NODE_IDS,
+    goalTaskNodeId,
     HANDOFF_NODE_IDS,
     isWorkflowAwaitingHuman,
     resolveHandoffEngineLabels,
@@ -199,5 +202,122 @@ describe('workflowRun wire protocol', () => {
             delegationBatchId: 'batch-2',
         });
         expect(stepReq.success).toBe(true);
+    });
+
+    it('builds Phase 2 goal-first-ops workflow nodes, validates sync/checkpoint/brief schemas, and formats breakdown wake prompts', () => {
+        const nodes = buildGoalWorkflowNodes({
+            primaryAgent: 'antigravity',
+            now: 900,
+            tasks: [
+                { taskId: 'GFT-aaa11111', title: '01 · 后端协议', status: 'pending', rolloverCount: 0 },
+                { taskId: 'GFT-bbb22222', title: '02 · 前端验证', status: 'running', summary: '推进中', rolloverCount: 2 },
+            ],
+        });
+        expect(nodes.map(n => n.id)).toEqual([
+            GOAL_NODE_IDS.BREAKDOWN,
+            GOAL_NODE_IDS.GATE_BREAKDOWN,
+            goalTaskNodeId('GFT-aaa11111'),
+            goalTaskNodeId('GFT-bbb22222'),
+            GOAL_NODE_IDS.GATE_FINAL,
+        ]);
+        expect(nodes[1].contextMode).toBe('human-gate');
+        expect(nodes[2].goalTaskId).toBe('GFT-aaa11111');
+        expect(nodes[3].status).toBe('running');
+        expect(nodes[3].goalRolloverCount).toBe(2);
+
+        // Resumed goal workflow omits breakdown gate and keeps final gate
+        const resumedNodes = buildGoalWorkflowNodes({
+            primaryAgent: 'codex',
+            now: 950,
+            resumedFromTaskId: 'GFT-bbb22222',
+            tasks: [
+                { taskId: 'GFT-aaa11111', title: '01 · 后端协议', status: 'done', rolloverCount: 1 },
+                { taskId: 'GFT-bbb22222', title: '02 · 前端验证', status: 'running', rolloverCount: 2 },
+            ],
+        });
+        expect(resumedNodes.map(n => n.id)).toEqual([
+            GOAL_NODE_IDS.BREAKDOWN,
+            'gft_aaa11111',
+            'gft_bbb22222',
+            GOAL_NODE_IDS.GATE_FINAL,
+        ]);
+
+        nodes[1] = {
+            ...nodes[1],
+            status: 'awaiting-human',
+            gate: {
+                gateId: 'gate-bd-1',
+                kind: 'plan',
+                prompt: '请确认这 2 项任务拆解',
+                round: 1,
+                maxRounds: 2,
+                createdAt: 1_000,
+            },
+        };
+        const run = WorkflowRunV1Schema.parse({
+            version: 1,
+            runId: 'wf-goal-1',
+            sessionId: 'sess-1',
+            mode: 'goal',
+            title: '支付模块大重构',
+            status: 'awaiting-human',
+            round: 1,
+            maxRounds: 2,
+            goal: {
+                featurePath: '/tmp/goal/projects/p/features/pay',
+                projectTitle: 'Paws',
+                featureTitle: '支付模块大重构',
+                lastSyncedAt: 1_000,
+            },
+            nodes,
+            createdAt: 900,
+            updatedAt: 1_000,
+        });
+
+        const reviseWake = formatWorkflowGateWakePrompt({
+            run,
+            node: nodes[1],
+            decision: 'revise',
+            note: '把联调拆成独立任务',
+        });
+        expect(reviseWake.text).toContain('workflow_run(action="sync")');
+        expect(reviseWake.text).toContain(GOAL_NODE_IDS.GATE_BREAKDOWN);
+
+        const approveWake = formatWorkflowGateWakePrompt({
+            run: { ...run, activeNodeId: 'gft_aaa11111' },
+            node: nodes[1],
+            decision: 'approve',
+        });
+        expect(approveWake.text).toContain('action="checkpoint"');
+
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'sync',
+            sessionId: 'sess-1',
+        }).success).toBe(true);
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'checkpoint',
+            sessionId: 'sess-1',
+            goalTaskId: 'GFT-aaa11111',
+            checkpoint: {
+                reason: '上下文接近上限，切新会话收尾',
+                remaining: ['补齐单测', '跑 typecheck'],
+                completed: ['完成核心接口'],
+                checkpointId: 'cp-round-1',
+            },
+        }).success).toBe(true);
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'checkpoint',
+            sessionId: 'sess-1',
+            checkpoint: {
+                reason: 'bad checkpointId',
+                remaining: ['step 1'],
+                checkpointId: '..',
+            },
+        }).success).toBe(false);
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'brief',
+            sessionId: 'sess-1',
+            goalTaskId: 'GFT-aaa11111',
+        }).success).toBe(true);
     });
 });

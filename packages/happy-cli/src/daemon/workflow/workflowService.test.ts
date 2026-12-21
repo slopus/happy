@@ -1,8 +1,19 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COUNCIL_NODE_IDS, HANDOFF_NODE_IDS, type DelegatedTask, type DelegationBatch, type WorkflowRunV1 } from '@slopus/happy-wire';
+import {
+    COUNCIL_NODE_IDS,
+    GOAL_NODE_IDS,
+    goalTaskNodeId,
+    HANDOFF_NODE_IDS,
+    WORKFLOW_MCP_BRIEF_MAX_CHARS,
+    WorkflowMcpResponseSchema,
+    type DelegatedTask,
+    type DelegationBatch,
+    type WorkflowRunV1,
+} from '@slopus/happy-wire';
+import { createWorkflowGoalBridge } from './workflowGoalBridge';
 import {
     createWorkflowControlHandler,
     createWorkflowCoordinator,
@@ -865,5 +876,357 @@ describe('workflowService', () => {
         expect(afterLateFail.status).toBe('running');
         expect(afterLateFail.nodes[1].status).toBe('done');
         expect(afterLateFail.activeNodeId).toBe(COUNCIL_NODE_IDS.DEV_RELAY);
+        coordinator.dispose();
+    });
+
+    it('runs Phase 2 goal-first-ops workflow: breakdown gate, revise+sync, disk sync, immutable rollover checkpoint, and clean-session resume', async () => {
+        const homeDir = join(dir, 'goal-home');
+        const projectDir = join(homeDir, '.agents', 'skills', 'goal-first-ops', 'projects', 'paws-demo');
+        const featurePath = join(projectDir, 'features', 'phase2-demo');
+        const task1Dir = join(featurePath, 'tasks', '01-核心后端');
+        const task2Dir = join(featurePath, 'tasks', '02-验收交付');
+        await mkdir(task1Dir, { recursive: true });
+        await mkdir(task2Dir, { recursive: true });
+
+        await writeFile(join(projectDir, 'index.md'), '# Paws Demo\n\n演示目标。\n', 'utf8');
+        await writeFile(
+            join(featurePath, 'index.md'),
+            '# Phase 2 目标拆解\n\n- [01 · 核心后端](tasks/01-核心后端/index.md)\n- [02 · 验收交付](tasks/02-验收交付/index.md)\n',
+            'utf8',
+        );
+        await writeFile(join(featurePath, 'problem.md'), '# 问题确认\n\n大需求拆解与文件记忆接力。\n', 'utf8');
+        await writeFile(join(task1Dir, 'index.md'), '---\ntask_id: GFT-aaa11111\nstatus: pending\n---\n# 01 · 核心后端\n\n目标：落地后端。\n', 'utf8');
+        await writeFile(join(task1Dir, 'PROMPT.md'), '# 01 · 核心后端\n\n完整契约。\n', 'utf8');
+        await writeFile(join(task2Dir, 'index.md'), '---\ntask_id: GFT-bbb22222\nstatus: pending\n---\n# 02 · 验收交付\n\n目标：完成验收。\n', 'utf8');
+        await writeFile(join(task2Dir, 'PROMPT.md'), '# 02 · 验收交付\n\n验收契约。\n', 'utf8');
+
+        const stateFilePath = join(dir, 'goal-state.json');
+        let clock = 50_000;
+        const delivered: Array<{ text: string; displayText: string }> = [];
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 50),
+            resolveSessionFlavor: () => 'antigravity',
+            resolveSessionDirectory: () => dir,
+            goalBridge: createWorkflowGoalBridge({ homeDirectory: homeDir }),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async msg => { delivered.push({ text: msg.text, displayText: msg.displayText }); return true; },
+        });
+        await coordinator.load();
+
+        try {
+            // 1. Reject resumeTaskId on an unstarted feature (cannot bypass gate_breakdown!)
+            const bypassAttempt = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-goal-1',
+                mode: 'goal',
+                title: '试图跳过拆解门禁',
+                featurePath,
+                resumeTaskId: 'GFT-aaa11111',
+            });
+            expect(bypassAttempt.success).toBe(false);
+            expect(bypassAttempt.error).toContain('gate_breakdown');
+
+            // 2. Start goal workflow normally -> projects disk GFT tasks behind gate_breakdown
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-goal-1',
+                mode: 'goal',
+                title: 'Phase 2 目标拆解',
+                featurePath,
+            });
+            expect(started.success).toBe(true);
+            expect(started.run?.mode).toBe('goal');
+            expect(started.run?.goal?.featurePath).toBeTruthy();
+            expect(started.run?.nodes.map(n => n.id)).toEqual([
+                GOAL_NODE_IDS.BREAKDOWN,
+                GOAL_NODE_IDS.GATE_BREAKDOWN,
+                goalTaskNodeId('GFT-aaa11111'),
+                goalTaskNodeId('GFT-bbb22222'),
+                GOAL_NODE_IDS.GATE_FINAL,
+            ]);
+
+            // 3. Before gate_breakdown is approved, step & checkpoint on GFT tasks are hard-blocked
+            const blockedStep = await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-goal-1',
+                nodeId: goalTaskNodeId('GFT-aaa11111'),
+                status: 'running',
+            });
+            expect(blockedStep.success).toBe(false);
+
+            const blockedCheckpoint = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-goal-1',
+                goalTaskId: 'GFT-aaa11111',
+                checkpoint: { reason: '偷跑沉淀', remaining: ['step 1'] },
+            });
+            expect(blockedCheckpoint.success).toBe(false);
+
+            // 4. Activate gate_breakdown -> human clicks revise -> agent adds a 3rd task on disk -> sync refreshes flowchart
+            const gate1 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-goal-1',
+                nodeId: GOAL_NODE_IDS.GATE_BREAKDOWN,
+                prompt: '请确认这 2 项任务拆解方向',
+            });
+            expect(gate1.success).toBe(true);
+            expect(gate1.run?.nodes[1].gate?.kind).toBe('plan');
+
+            const revised = await coordinator.resolveGate({
+                sessionId: 'sess-goal-1',
+                runId: gate1.run!.runId,
+                gateId: gate1.run!.nodes[1].gate!.gateId,
+                decision: 'revise',
+                note: '把回归测试拆成独立第 3 项',
+            });
+            expect(revised.success).toBe(true);
+            expect(revised.run?.round).toBe(2);
+            expect(revised.run?.nodes[0].status).toBe('running');
+            expect(delivered.at(-1)?.text).toContain('workflow_run(action="sync")');
+
+            const task3Dir = join(featurePath, 'tasks', '03-回归测试');
+            await mkdir(task3Dir, { recursive: true });
+            await writeFile(join(task3Dir, 'index.md'), '---\ntask_id: GFT-ccc33333\nstatus: pending\n---\n# 03 · 回归测试\n\n目标：独立回归。\n', 'utf8');
+            await writeFile(join(task3Dir, 'PROMPT.md'), '# 03 · 回归测试\n\n测试契约。\n', 'utf8');
+            await writeFile(
+                join(featurePath, 'index.md'),
+                '# Phase 2 目标拆解\n\n- [01 · 核心后端](tasks/01-核心后端/index.md)\n- [02 · 验收交付](tasks/02-验收交付/index.md)\n- [03 · 回归测试](tasks/03-回归测试/index.md)\n',
+                'utf8',
+            );
+
+            const syncedBreakdown = await coordinator.handleMcp({
+                action: 'sync',
+                sessionId: 'sess-goal-1',
+            });
+            expect(syncedBreakdown.success).toBe(true);
+            expect(syncedBreakdown.run?.nodes.map(n => n.id)).toEqual([
+                GOAL_NODE_IDS.BREAKDOWN,
+                GOAL_NODE_IDS.GATE_BREAKDOWN,
+                goalTaskNodeId('GFT-aaa11111'),
+                goalTaskNodeId('GFT-bbb22222'),
+                goalTaskNodeId('GFT-ccc33333'),
+                GOAL_NODE_IDS.GATE_FINAL,
+            ]);
+
+            // 5. Re-open gate_breakdown -> human approves -> advances to first GFT task
+            const gate2 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-goal-1',
+                nodeId: GOAL_NODE_IDS.GATE_BREAKDOWN,
+                prompt: '已拆成 3 项任务，请确认',
+            });
+            expect(gate2.success).toBe(true);
+
+            const approved = await coordinator.resolveGate({
+                sessionId: 'sess-goal-1',
+                runId: gate2.run!.runId,
+                gateId: gate2.run!.nodes[1].gate!.gateId,
+                decision: 'approve',
+            });
+            expect(approved.success).toBe(true);
+            expect(approved.run?.activeNodeId).toBe(goalTaskNodeId('GFT-aaa11111'));
+            expect(approved.run?.nodes[2].status).toBe('running');
+
+            // 6. Task 1 completes on disk -> sync projects status='done' automatically
+            await writeFile(join(task1Dir, 'index.md'), '---\ntask_id: GFT-aaa11111\nstatus: done\n---\n# 01 · 核心后端\n\n已完成。\n', 'utf8');
+            const syncedDone = await coordinator.handleMcp({
+                action: 'sync',
+                sessionId: 'sess-goal-1',
+            });
+            expect(syncedDone.success).toBe(true);
+            expect(syncedDone.run?.nodes[2].status).toBe('done');
+            expect(syncedDone.run?.nodes[2].goalTaskStatus).toBe('done');
+
+            // 7. Write immutable file-memory rollover checkpoint on Task 2 (index.md untouched!)
+            const origTask2Index = await readFile(join(task2Dir, 'index.md'), 'utf8');
+            const cp = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-goal-1',
+                goalTaskId: 'GFT-bbb22222',
+                checkpoint: {
+                    reason: '上下文达到 75%，换干净会话继续验收',
+                    completed: ['核对 01 后端输出'],
+                    remaining: ['执行端到端验收测试', '补充 03 回归'],
+                    checkpointId: 'cp-handover-1',
+                },
+            });
+            expect(cp.success).toBe(true);
+            expect(cp.replayed).toBe(false);
+            expect(cp.readyForContinuation).toBe(true);
+            expect(cp.brief).toContain('GFT-bbb22222');
+            expect(cp.brief).toContain('执行端到端验收测试');
+            expect(cp.run?.nodes[3].goalRolloverCount).toBe(1);
+            expect(cp.run?.nodes[3].output).toContain('执行端到端验收测试');
+            expect(await readFile(join(task2Dir, 'index.md'), 'utf8')).toBe(origTask2Index);
+
+            // 8. Brand new clean session resumes directly from GFT-bbb22222 using disk file memory (no chat history needed!)
+            const resumed = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-fresh-clean',
+                mode: 'goal',
+                title: '接力完成 Phase 2',
+                featurePath,
+                resumeTaskId: 'GFT-bbb22222',
+            });
+            expect(resumed.success).toBe(true);
+            expect(resumed.run?.goal?.resumedFromTaskId).toBe('GFT-bbb22222');
+            expect(resumed.run?.nodes.map(n => n.id)).toEqual([
+                GOAL_NODE_IDS.BREAKDOWN,
+                goalTaskNodeId('GFT-aaa11111'),
+                goalTaskNodeId('GFT-bbb22222'),
+                goalTaskNodeId('GFT-ccc33333'),
+                GOAL_NODE_IDS.GATE_FINAL,
+            ]);
+            expect(resumed.run?.nodes[1].status).toBe('done');
+            expect(resumed.brief).toContain('执行端到端验收测试');
+
+            // 9. Read-only brief remains accessible via action="brief"
+            const readBrief = await coordinator.handleMcp({
+                action: 'brief',
+                sessionId: 'sess-fresh-clean',
+                nodeId: goalTaskNodeId('GFT-bbb22222'),
+            });
+            expect(readBrief.success).toBe(true);
+            expect(readBrief.readyForContinuation).toBe(true);
+            expect(readBrief.brief).toContain('cp-handover-1.md');
+        } finally {
+            coordinator.dispose();
+        }
+    });
+
+    it('enforces Phase 2 P0/P1 invariants: unsynced checkpoint gate block, active-gate checkpoint block, unknown status resume block, bounded brief, no fake gate_final done, skipped recovery, and failed cleanup', async () => {
+        const homeDir = join(dir, 'goal-p0p1-home');
+        const projectDir = join(homeDir, '.agents', 'skills', 'goal-first-ops', 'projects', 'p0-proj');
+        const featurePath = join(projectDir, 'features', 'p0-feat');
+        const task1Dir = join(featurePath, 'tasks', '01-草案任务');
+        const task2Dir = join(featurePath, 'tasks', '02-执行任务');
+        await mkdir(task1Dir, { recursive: true });
+        await mkdir(task2Dir, { recursive: true });
+
+        await writeFile(join(projectDir, 'index.md'), '# P0 Proj\n\n安全验证。\n', 'utf8');
+        await writeFile(join(featurePath, 'index.md'), '# P0 Feature\n\n- [01 · 草案任务](tasks/01-草案任务/index.md)\n- [02 · 执行任务](tasks/02-执行任务/index.md)\n', 'utf8');
+        await writeFile(join(featurePath, 'problem.md'), '# Problem\n\n守卫验证。\n', 'utf8');
+        // Missing status -> parses as 'unknown' (must NOT count as prior progress for resumeTaskId!)
+        await writeFile(join(task1Dir, 'index.md'), '---\ntask_id: GFT-unk11111\n---\n# 01 · 草案任务\n\n目标：验证未知状态。\n', 'utf8');
+        await writeFile(join(task1Dir, 'PROMPT.md'), '# 01 · 草案任务\n\n契约。\n', 'utf8');
+        await writeFile(join(task2Dir, 'index.md'), '---\ntask_id: GFT-run22222\nstatus: pending\n---\n# 02 · 执行任务\n\n目标：验证守卫。\n', 'utf8');
+        await writeFile(join(task2Dir, 'PROMPT.md'), '# 02 · 执行任务\n\n契约。\n', 'utf8');
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'goal-p0p1-state.json'),
+            now: () => 60_000,
+            resolveSessionFlavor: () => 'antigravity',
+            resolveSessionDirectory: () => dir,
+            goalBridge: createWorkflowGoalBridge({ homeDirectory: homeDir }),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        try {
+            // P1 #3: status='unknown' must NEVER bypass gate_breakdown via resumeTaskId
+            const unknownResume = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-p0',
+                mode: 'goal',
+                title: 'P0 验证',
+                featurePath,
+                resumeTaskId: 'GFT-unk11111',
+            });
+            expect(unknownResume.success).toBe(false);
+
+            // Start normally
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-p0',
+                mode: 'goal',
+                title: 'P0 验证',
+                featurePath,
+            });
+            expect(started.success).toBe(true);
+
+            // P0 #1: creating a new unsynced task on disk BEFORE gate_breakdown approval and calling checkpoint(goalTaskId) MUST fail
+            const unsyncedTaskDir = join(featurePath, 'tasks', '03-未同步偷跑任务');
+            await mkdir(unsyncedTaskDir, { recursive: true });
+            await writeFile(join(unsyncedTaskDir, 'index.md'), '---\ntask_id: GFT-new99999\nstatus: pending\n---\n# 03 · 偷跑\n', 'utf8');
+            await writeFile(join(unsyncedTaskDir, 'PROMPT.md'), '# 03 · 偷跑\n\n契约。\n', 'utf8');
+            const bypassCp = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-p0',
+                goalTaskId: 'GFT-new99999',
+                checkpoint: { reason: '试图绕过 gate_breakdown', remaining: ['step 1'] },
+            });
+            expect(bypassCp.success).toBe(false);
+            expect(bypassCp.error).toContain('gate_breakdown');
+
+            // Approve gate_breakdown
+            const bdGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p0',
+                nodeId: GOAL_NODE_IDS.GATE_BREAKDOWN,
+                prompt: '请确认拆解',
+            });
+            expect(bdGate.success).toBe(true);
+            const approved = await coordinator.resolveGate({
+                sessionId: 'sess-p0',
+                runId: bdGate.run!.runId,
+                gateId: bdGate.run!.nodes[1].gate!.gateId,
+                decision: 'approve',
+            });
+            expect(approved.success).toBe(true);
+
+            // P1 #4: oversized checkpoint brief (> 16,000 chars) is bounded and passes WorkflowMcpResponseSchema
+            const hugeSteps = Array.from({ length: 30 }, (_, idx) => `步骤 ${idx + 1}：` + '详'.repeat(450));
+            const hugeCp = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-p0',
+                goalTaskId: 'GFT-run22222',
+                checkpoint: {
+                    reason: '超大交接记录截断验证',
+                    completed: hugeSteps,
+                    remaining: hugeSteps,
+                    checkpointId: 'cp-huge',
+                },
+            });
+            expect(hugeCp.success).toBe(true);
+            expect(hugeCp.brief).toBeTruthy();
+            expect(hugeCp.brief!.length).toBeLessThanOrEqual(WORKFLOW_MCP_BRIEF_MAX_CHARS);
+            expect(WorkflowMcpResponseSchema.safeParse(hugeCp).success).toBe(true);
+
+            // P1 #6: transiently hiding a task marks it skipped, and restoring it recovers status on next sync
+            await writeFile(join(task2Dir, 'index.md'), '---\ntask_id: GFT-run22222\nstatus: running\n---\n# 02 · 执行任务\n', 'utf8');
+            await coordinator.handleMcp({ action: 'sync', sessionId: 'sess-p0' });
+            const hiddenIndex = join(task2Dir, 'index.md');
+            const savedTask2 = await readFile(hiddenIndex, 'utf8');
+            await rm(hiddenIndex);
+            const afterHide = await coordinator.handleMcp({ action: 'sync', sessionId: 'sess-p0' });
+            expect(afterHide.run?.nodes.find(n => n.goalTaskId === 'GFT-run22222')?.status).toBe('skipped');
+            await writeFile(hiddenIndex, savedTask2, 'utf8');
+            const afterRestore = await coordinator.handleMcp({ action: 'sync', sessionId: 'sess-p0' });
+            expect(afterRestore.run?.nodes.find(n => n.goalTaskId === 'GFT-run22222')?.status).toBe('running');
+
+            // P1 #5: activating gate_final while GFT-run22222 is still running on disk MUST NOT fake it as 'done'
+            const finalGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p0',
+                nodeId: GOAL_NODE_IDS.GATE_FINAL,
+                prompt: '请最终确认',
+            });
+            expect(finalGate.success).toBe(true);
+            expect(finalGate.run?.nodes.find(n => n.goalTaskId === 'GFT-run22222')?.status).toBe('running');
+
+            // P1 #2: calling checkpoint while gate_final is awaiting-human MUST be blocked
+            const cpDuringGate = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-p0',
+                goalTaskId: 'GFT-run22222',
+                checkpoint: { reason: '门禁等待期间写沉淀', remaining: ['step 1'], checkpointId: 'cp-during-gate' },
+            });
+            expect(cpDuringGate.success).toBe(false);
+            expect(cpDuringGate.error).toContain('awaiting confirmation');
+        } finally {
+            coordinator.dispose();
+        }
     });
 });
