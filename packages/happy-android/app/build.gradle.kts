@@ -167,10 +167,20 @@ val translationLintChecks = listOf(
     "StringFormatMatches", "StringFormatInvalid", "StringFormatCount", "SetTextI18n", "HardcodedText",
 )
 
-// Unit test JVMs side by side: happy.testForks, else one per four cores up to four. A build box
-// with the memory for it sets more in its own gradle.properties (tools/warm/build.sh).
-val testForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
+// A build box with the memory for it sets more forks in gradle.properties (tools/warm/build.sh).
+val maxTestForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
     ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+
+// Gradle starts every worker even for one --tests class. Recognize only a single focused
+// task. Leave broader patterns, mixed tasks and explicit -P overrides alone.
+fun focusedTestClasses(): Set<String> {
+    if ("happy.testForks" in gradle.startParameter.projectProperties) return emptySet()
+    val filters = gradle.startParameter.taskNames.drop(1).filterNot { it == "--rerun" }.chunked(2)
+    val namedClass = Regex("""(?:\*\.)?(?:\w+\.)*[A-Z]\w*Test""")
+    if (filters.any { it.size != 2 || it[0] != "--tests" || !namedClass.matches(it[1]) }) return emptySet()
+    return filters.map { it[1].substringAfterLast('.') + ".class" }.toSet()
+}
+val focusedClasses = focusedTestClasses()
 
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
@@ -338,7 +348,15 @@ android {
                 // with the framework's resources, and native text layouts it never frees) is ~400 MB
                 // of the default 512 MB by the end, which left no room for a test's own.
                 it.maxHeapSize = "1g"
-                it.maxParallelForks = testForks
+                it.maxParallelForks = maxTestForks
+                // A name such as *.OnboardingFlowTest exists in multiple packages. Count the
+                // compiled classes, leaving Gradle's test selection entirely unchanged.
+                val names = focusedClasses
+                if (names.isNotEmpty()) it.doFirst {
+                    val test = this as Test
+                    val matches = test.candidateClassFiles.files.count { file -> file.name in names }
+                    if (matches > 0) test.maxParallelForks = minOf(test.maxParallelForks, matches)
+                }
             }
         }
     }
@@ -558,20 +576,26 @@ val callsCore: File = rootDir.resolve("../happy-calls-core")
 val callsCoreSkip = providers.gradleProperty("happy.callsCore").orNull == "skip"
 val cargoPath = listOfNotNull(System.getProperty("user.home") + "/.cargo/bin", System.getenv("PATH")).joinToString(":")
 
-/** `rustc -vV` on the PATH the core builds with, "none" without one: part of the core's cache key. */
-abstract class RustcVersion : ValueSource<String, RustcVersion.Params> {
-    interface Params : ValueSourceParameters { val path: Property<String> }
+/** Identify the toolchain on the build's PATH, including any rustup override in the crate. */
+abstract class CallsToolchain : ValueSource<String, CallsToolchain.Params> {
+    interface Params : ValueSourceParameters {
+        val path: Property<String>
+        val crate: DirectoryProperty
+    }
     @get:Inject abstract val exec: ExecOperations
 
-    override fun obtain(): String = runCatching {
+    override fun obtain(): String {
         val out = ByteArrayOutputStream()
         exec.exec {
-            commandLine("rustc", "-vV")
+            workingDir = parameters.crate.get().asFile
+            // Let the same shell as build-android.sh resolve the tools on the supplied PATH.
+            // Gradle itself searches the parent JVM's PATH, which can lack ~/.cargo/bin.
+            commandLine("bash", "-ec", "\"\${RUSTC:-rustc}\" -vV; cargo -V; cargo ndk --version")
             environment("PATH", parameters.path.get())
             standardOutput = out
         }
-        out.toString().trim()
-    }.getOrDefault("none")
+        return out.toString().trim()
+    }
 }
 
 // The core takes minutes (fat LTO, three ABIs) and is the same for every checkout of the same
@@ -583,15 +607,33 @@ val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
     commandLine("bash", "build-android.sh")
     environment("BINDINGS", "0")
     environment("PATH", cargoPath)
-    // AGP's NDK (ndkVersion above), resolved only when the core is built.
-    val ndk = androidComponents.sdkComponents.ndkDirectory
-    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile.path) }
     inputs.dir(callsCore.resolve("src")).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(callsCore.resolve("Cargo.toml"), callsCore.resolve("Cargo.lock"), callsCore.resolve("build-android.sh"))
+    inputs.files(fileTree(callsCore) {
+        include("Cargo.toml", "Cargo.lock", "build-android.sh", "build.rs", ".cargo/config", ".cargo/config.toml")
+    })
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Exec snapshots its environment at configuration time. Read these here, so changing
+    // them invalidates both that snapshot and the build cache key for the libraries.
+    val cargoOptions = buildMap {
+        for (key in listOf("ABIS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTC", "RUSTUP_TOOLCHAIN")) {
+            providers.environmentVariable(key).orNull?.let { put(key, it) }
+        }
+        putAll(providers.environmentVariablesPrefixedBy("CARGO_PROFILE_RELEASE_").get())
+        putAll(providers.environmentVariablesPrefixedBy("CARGO_TARGET_").get() - "CARGO_TARGET_DIR")
+    }
+    environment(cargoOptions)
+    inputs.property("cargoOptions", cargoOptions)
     inputs.property("ndk", libs.versions.android.ndk.get())
     if (!callsCoreSkip) {
-        inputs.property("rustc", providers.of(RustcVersion::class) { parameters.path.set(cargoPath) })
+        // Configure Exec directly. A doFirst action fingerprints this entire build script,
+        // so even an unrelated change to the app's version invalidates the Rust cache.
+        val ndk = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        environment("ANDROID_NDK_HOME", ndk.path)
+        inputs.file(ndk.resolve("source.properties")).withPathSensitivity(PathSensitivity.NONE)
+        inputs.property("toolchain", providers.of(CallsToolchain::class) {
+            parameters.path.set(cargoPath)
+            parameters.crate.set(callsCore)
+        })
     }
     outputs.dir(callsCore.resolve("dist/android/jniLibs"))
     outputs.cacheIf { true }
