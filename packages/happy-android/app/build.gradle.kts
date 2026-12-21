@@ -612,13 +612,17 @@ val buildCallsCore = tasks.register<Exec>("buildCallsCore") {
         include("Cargo.toml", "Cargo.lock", "build-android.sh", "build.rs", ".cargo/config", ".cargo/config.toml")
     })
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    // Exec's environment is not a Gradle input. These can change which libraries we ship
-    // or the code inside them even with identical sources and tools.
-    for (key in listOf("ABIS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTC")) {
-        inputs.property(key, providers.environmentVariable(key).orElse(""))
+    // Exec snapshots its environment at configuration time. Read these here, so changing
+    // them invalidates both that snapshot and the build cache key for the libraries.
+    val cargoOptions = buildMap {
+        for (key in listOf("ABIS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTC", "RUSTUP_TOOLCHAIN")) {
+            providers.environmentVariable(key).orNull?.let { put(key, it) }
+        }
+        putAll(providers.environmentVariablesPrefixedBy("CARGO_PROFILE_RELEASE_").get())
+        putAll(providers.environmentVariablesPrefixedBy("CARGO_TARGET_").get() - "CARGO_TARGET_DIR")
     }
-    inputs.property("profile", providers.environmentVariablesPrefixedBy("CARGO_PROFILE_RELEASE_"))
-    inputs.property("targetFlags", providers.environmentVariablesPrefixedBy("CARGO_TARGET_").map { it - "CARGO_TARGET_DIR" })
+    environment(cargoOptions)
+    inputs.property("cargoOptions", cargoOptions)
     inputs.property("ndk", libs.versions.android.ndk.get())
     if (!callsCoreSkip) {
         // Configure Exec directly. A doFirst action fingerprints this entire build script,
