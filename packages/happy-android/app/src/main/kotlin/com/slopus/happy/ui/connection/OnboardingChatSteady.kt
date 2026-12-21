@@ -69,8 +69,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /**
- * The chat of a server with setup steps (Kirill, iOS build 199's review): one column, everything the agent says or
- * offers inline in it, top to bottom, and only the field docked under it.
+ * The onboarding chat's page, every server's, as iOS's (Kirill, iOS build 199's review): one column, everything the
+ * agent says or offers inline in it, top to bottom, and only the field docked under it.
  *
  * - What the agent offers (options, the looks) is a row of the transcript under its words, on the agent's side: the
  *   same leading edge as its bubbles after the face, the same trailing edge as the person's bubbles. So are the cards.
@@ -78,7 +78,8 @@ import kotlinx.coroutines.flow.collectLatest
  * - A batch of the agent's (its dots, the words they grow into, a card, what it offers) is brought to read from
  *   [AnchorSpec.SHARE] of the way down the visible column, so what it offers sits near the middle; where the batch is
  *   longer than what is left under that, its foot is brought into view instead, its top never above the column's.
- *   The column gets the room under it that this needs, however little is said.
+ *   The column gets the room under it that this needs, however little is said, and room over its first row
+ *   ([SteadyRoom.lead]), so the agent's first dots, and the words they grow into, come in where every batch does.
  * - Nothing jumps: the column is laid out from the top, so what comes in under a row never moves it; the scroll only
  *   ever glides, and only down the transcript (the words going up); the room under the transcript never shrinks, so
  *   nothing that leaves pulls what is above it down. A reader who scrolled is left where they are until the next batch.
@@ -302,6 +303,11 @@ internal class SteadyRoom {
     var placed = false
     /** The transcript's height, which never shrinks, and the width it was for. */
     var height = 0
+    /**
+     * The room over the first row, so it reads from [AnchorSpec.SHARE] down: measured once for a width, so the keyboard
+     * never moves it (iOS's `OnboardingChatLayout.lead`); -1 until measured.
+     */
+    var lead = -1
     var width = 0
     var viewport = 0
     var scrolled = 0
@@ -316,7 +322,7 @@ internal class SteadyRoom {
 }
 
 /**
- * The rows top to bottom from [top], one node each named by [keys] (the leaving offer, [GHOST], placed where
+ * The rows top to bottom from [top] and the lead over them ([SteadyRoom.lead]), one node each named by [keys] (the leaving offer, [GHOST], placed where
  * [ghostOf] last stood and taking no room). The column is never shorter than it was, than its rows and [under], nor
  * than lets [batch] read from [AnchorSpec.SHARE] down a [viewport]; the scroll target for that is [SteadyRoom.anchor].
  */
@@ -336,9 +342,11 @@ private fun AnchoredTranscript(
         if (room.width != constraints.maxWidth) {
             room.width = constraints.maxWidth
             room.height = 0
+            room.lead = -1
         }
+        if (room.lead < 0 && viewport > 0) room.lead = maxOf(0, (viewport * AnchorSpec.SHARE).roundToInt() - top)
         val tops = HashMap<String, Int>(keys.size)
-        var y = top
+        var y = top + maxOf(0, room.lead)
         placeables.forEachIndexed { index, placeable ->
             val key = keys.getOrNull(index) ?: return@forEachIndexed
             if (key == GHOST) return@forEachIndexed

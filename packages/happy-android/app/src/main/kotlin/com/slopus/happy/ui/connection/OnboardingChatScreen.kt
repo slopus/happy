@@ -3,42 +3,19 @@
 package com.slopus.happy.ui.connection
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -51,14 +28,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -66,13 +39,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -139,7 +107,6 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PortraitOnPhone
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.rememberReduceMotion
-import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -246,8 +213,9 @@ internal fun OnboardingChatPage(
 /**
  * The onboarding chat, full screen, as the next step of Happy Cloud's
  * sign-up: the first screen's Grain Gradient behind everything and one
- * column, Happy Cloud's (at most 440, 20 in), growing from the bottom over
- * the input (a short transcript sits on its foot) and fading 24 at its top.
+ * column, Happy Cloud's (at most 440, 20 in), laid out from the top as
+ * iOS's is ([SteadyChatPage]): its first row, the agent's dots before the
+ * first read included, reads from 30% down, and every batch after it does too.
  * No title and no ⋮ (Steve); back, the Cloud steps' round glass control,
  * only where the account has other servers ([canGoBack]), and otherwise
  * system back stays on the chat.
@@ -259,10 +227,10 @@ internal fun OnboardingChatPage(
  * colour. Bubbles are radius 22, padded 16 by 11, at most 86% of the
  * column; 4 apart in a run, 14 between turns.
  *
- * Under the transcript, floating over its foot, is exactly what the chat's
- * input says: none, nothing; text, a 52 glass capsule with its placeholder
- * and a 40 ink circle with ↑ inside its end; options, stacked 56 glass rows
- * (radius 20) 10 apart, each its label in 17 semibold with a chevron.
+ * What the chat's input says: none, nothing; text, a 52 glass capsule on
+ * the floor with its placeholder and a 40 ink circle with ↑ inside its end;
+ * options, 56 glass rows (radius 20) 10 apart under the agent's words, each
+ * its label in 17 semibold with a chevron.
  * Completable has no input: the steps' primary pill, Complete, at least 280
  * wide and centred, under the last agent message. A problem that needs the
  * person is a glass capsule under it. The answer on its way shows at 70%
@@ -276,19 +244,15 @@ internal fun OnboardingChatPage(
  * - The person's bubble springs up from the input (from 48 lower and 85%,
  *   its bottom end the origin).
  * - Options and Complete fade and slide in a beat after the message.
- * - The list is laid out from the bottom (reverse), so a growing message or
- *   a new row pushes the older ones up, each sliding to its place
- *   ([animateItem]); the input's own height is the transcript's bottom
- *   padding, animated with it, so the input coming and going slides the
- *   transcript rather than jumping it.
+ * - The column is laid out from the top, so what comes in under a row never
+ *   moves it; the scroll only glides down to the next batch.
  * - Everything sits over the keyboard's inset frame by frame
  *   ([WindowInsets.ime]).
  * - A downward drag on the transcript takes the keyboard down under the
  *   finger where the transcript has nothing older to show ([imeNestedScroll]),
  *   else puts it away as the drag starts; a tap on it puts it away too.
  *
- * What a server with setup steps adds (docs/onboarding-chat.md), all of it
- * absent from one before them, whose chat is as above:
+ * What a server with setup steps adds (docs/onboarding-chat.md):
  * - A face ([ChatAvatar]): a 28 disc beside the first bubble of each of the
  *   agent's turns, 8 from it, every agent row starting 36 in so the bubbles
  *   line up. It is part of the row that types, and comes with a fade once
@@ -303,12 +267,7 @@ internal fun OnboardingChatPage(
  *   it, a run's gap under, for good: it turns into what the step came to in
  *   place, the same size in every state. The server's own item for the step
  *   is never a bubble; what the agent says after it starts a new turn.
- * - Its page is [SteadyChatPage] (Kirill's review of iOS build 199): what the agent offers (options, the looks) is a
- *   row of the transcript under its words, on its side, as the cards are, never a tray at the screen's foot; only the
- *   field is docked, on the floor, where the input takes words (a text input, options or a card with `text_open`, or
- *   a wait on nothing this phone can answer that has stalled), the transcript fading out over its top. Each new batch
- *   of the agent's reads from 30% down the column, with the room under it that takes; the column is laid out from the
- *   top and its room never shrinks, so nothing jumps, and the scroll only glides.
+ * - Words beside options or a card (`text_open`), and the field offered on a wait that stalled ([SteadyChatPage]).
  * - A card first shown for a step already over is one line, what it came to ([SetupStepResultLine]).
  * - The theme input ([ChatThemePicker]) inline where options go: a tap tries a
  *   look, the whole page cross-fading to it in 450 ms; its pill keeps it
@@ -338,7 +297,6 @@ internal fun OnboardingChatScreen(
     val draft = rememberSaveable { mutableStateOf("") }
     // Rows there when the transcript first had any don't enter: only what comes while it is watched does.
     val seen = remember { HashSet<String>() }
-    val room = remember { ChatRoom() }
     val live by (steps?.live ?: NoSteps.live).collectAsStateWithLifecycle()
     val acts by (steps?.acts ?: NoSteps.acts).collectAsStateWithLifecycle()
     val trouble by (steps?.trouble ?: NoSteps.acts).collectAsStateWithLifecycle()
@@ -355,22 +313,14 @@ internal fun OnboardingChatScreen(
     androidx.compose.runtime.CompositionLocalProvider(LocalChatMedia provides chatMedia) {
         // A look tried or picked: the whole page, as it was, fades to the page in the new look.
         ThemeFade {
-            if (state.steady) {
-                SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
-            } else {
-                ChatPage(state, cards, look, draft, seen, room, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
-            }
+            // One page for every chat, as iOS has: laid out from the top, its first row reading from a third down, so the
+            // dots before the first read and the words after it stand in one place (Kirill, 2026-12-21).
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
         }
         // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
         ChatViewerHost(chatMedia)
         ChatDocumentHost(chatMedia)
     }
-}
-
-/** What the page before the setup steps knows of its own sizes: one for the chat, so the page a look fades in ([ThemeFade]) starts where the one it fades from stands. */
-private class ChatRoom {
-    /** The whole input, as it animates: the transcript's bottom padding. */
-    var input by mutableIntStateOf(0)
 }
 
 /** No host: no step is known, nothing acts, and the look is the system's. */
@@ -394,158 +344,8 @@ private fun ThemeFade(content: @Composable () -> Unit) {
     }
 }
 
-/** The page itself, in one look, on a server before the setup steps ([SteadyChatPage] for one with them). */
-@Composable
-private fun ChatPage(
-    state: OnboardingChatState,
-    cards: Map<String, SetupStepCard>,
-    look: String,
-    draftState: androidx.compose.runtime.MutableState<String>,
-    seen: HashSet<String>,
-    room: ChatRoom,
-    onSend: (String) -> Unit,
-    onPick: (ChatOption) -> Unit,
-    onPickAll: (List<String>) -> Unit,
-    onComplete: () -> Unit,
-    onRetry: () -> Unit,
-    onBack: () -> Unit,
-    canGoBack: Boolean,
-    steps: SetupStepHost?,
-) {
-    val dark = HappyTheme.colors.dark
-    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-    val list = rememberLazyListState()
-    var draft by draftState
-    val context = LocalContext.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
-    val dismiss = {
-        keyboard?.hide()
-        focus.clearFocus()
-    }
-    // A finger moving down over a transcript that still has older messages to show scrolls it and puts the
-    // keyboard away as the drag starts; with nothing older, what is left of the drag goes to the keyboard,
-    // which follows the finger ([imeNestedScroll], API 30+).
-    val dragDismiss = remember(list) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f && list.canScrollForward) dismiss()
-                return Offset.Zero
-            }
-        }
-    }
-    val rows = chatRows(state, cards)
-    // Newest first, for the list laid out from the bottom.
-    val newestFirst = rows.asReversed()
-    if (seen.isEmpty() && rows.isNotEmpty()) rows.mapTo(seen) { it.key }
-    val density = LocalDensity.current
-    val gutter = if (state.avatar != null) SetupStepCardSpec.face + SetupStepCardSpec.faceGap else 0.dp
-    // Under the list: the input's own height, which slides the transcript.
-    val under = room.input
-    Box(Modifier.fillMaxSize()) {
-        GrainGradient(
-            palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
-            modifier = Modifier.fillMaxSize(),
-            maxRate = OnboardingChatSpec.SKY_RATE,
-            held = { list.isScrollInProgress },
-        )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
-                val bubbleMax = column * OnboardingChatSpec.WIDTH
-                // The agent's bubbles keep the person's width where the face leaves room for it.
-                val agentMax = minOf(bubbleMax, column - gutter)
-                // Under the bar, never behind it: the transcript fades out at its top edge, as a Cloud step's words do.
-                val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
-                LazyColumn(
-                    state = list,
-                    reverseLayout = true,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = bar)
-                        .topFade(OnboardingChatSpec.fade)
-                        .imeNestedScroll()
-                        .nestedScroll(dragDismiss)
-                        .pointerInput(Unit) { detectTapGestures { dismiss() } }
-                        .testTag(OnboardingChatTags.LIST),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = with(density) { under.toDp() } + OnboardingChatSpec.floor),
-                ) {
-                    // The foot: always the first item, so a new row goes in above it, in view, the older ones sliding up for
-                    // it, while a reader scrolled up stays where they are. No scroll call moves the list for a new row.
-                    item(key = "foot") { Spacer(Modifier.fillMaxWidth()) }
-                    items(newestFirst, key = { it.key }) { row ->
-                        val entering = row.key !in seen
-                        SideEffect { seen += row.key }
-                        Column_(
-                            Modifier
-                                .animateItem(
-                                    // The bubbles bring their own entrances; the rest fade in a beat after the message.
-                                    fadeInSpec = if (row is ChatRow.User || row is ChatRow.Agent) null else tween(260, delayMillis = 180),
-                                    placementSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
-                                    fadeOutSpec = tween(160),
-                                )
-                                .padding(top = row.gap),
-                        ) {
-                            ChatRowContent(row, state, gutter, agentMax, bubbleMax, ink, entering, emptySet(), seen, moving = { false }, steps = steps, onComplete = onComplete, onRetry = onRetry)
-                        }
-                    }
-                }
-            }
-            // The input floats over the transcript's foot; its height, as it animates, is the transcript's bottom padding.
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { room.input = it.height }) {
-                val enter = fadeIn(tween(240, delayMillis = 200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
-                val exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 4 }
-                val resize = SizeTransform(clip = false) { _, _ -> spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
-                AnimatedContent(
-                    targetState = state.shownInput.takeUnless { it is ChatInput.Step } ?: ChatInput.None,
-                    transitionSpec = {
-                        ((if (targetState == ChatInput.None) EnterTransition.None else enter) togetherWith (if (initialState == ChatInput.None) ExitTransition.None else exit)) using resize
-                    },
-                    contentAlignment = Alignment.BottomCenter,
-                    label = "input",
-                ) { input ->
-                    when (input) {
-                        is ChatInput.Text -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
-                            TextInput(
-                                draft = draft,
-                                placeholder = input.placeholder ?: stringResource(R.string.cloud_chat_placeholder),
-                                ink = ink,
-                                onDraft = { draft = it },
-                                onSend = {
-                                    onSend(draft)
-                                    draft = ""
-                                },
-                            )
-                        }
-                        is ChatInput.Options -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
-                            ChatOptions(input, state.awaiting, ink, live = true, onPick = onPick, onPickAll = onPickAll)
-                        }
-                        is ChatInput.Theme -> Column_(Modifier.padding(bottom = OnboardingChatSpec.floor)) {
-                            ChatThemePicker(
-                                looks = input.looks,
-                                tried = look,
-                                ink = ink,
-                                onTry = { steps?.show(it) },
-                                onPick = {
-                                    steps?.keep(it)
-                                    onPick(ChatOption(it.id, context.getString(R.string.cloud_chat_theme_picked, it.label)))
-                                },
-                            )
-                        }
-                        else -> Spacer(Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-        // No title and no ⋮ (Steve): only back, and only with somewhere to go back to.
-        if (canGoBack) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { CloudBar(ink = ink, onBack = onBack, end = null) }
-        }
-    }
-}
-
 /**
- * One row's content, on either page: the agent's bubble (its face beside the first of a turn, coming in once [moving]
+ * One row's content: the agent's bubble (its face beside the first of a turn, coming in once [moving]
  * is over), a step's card, the person's bubble ([after]: how long it waits, unseen, for what was offered to fade),
  * Complete, a problem or Reconnecting. A card first shown for a step already over is one line, what it came to:
  * never a whole card for something done.
@@ -607,7 +407,7 @@ internal fun ChatRowContent(
             textAlign = TextAlign.End,
             modifier = Modifier.fillMaxWidth(),
         )
-        // Drawn by the page that has it inline ([SteadyChatPage]).
+        // Drawn by the page ([SteadyChatPage]).
         is ChatRow.Choice -> Unit
     }
 }
@@ -675,7 +475,7 @@ internal sealed interface ChatRow {
         override val gap = OnboardingChatSpec.gapRun
     }
 
-    /** What the agent offers to pick (options, the looks), inline under its words on its side: steady chats only. */
+    /** What the agent offers to pick (options, the looks), inline under its words on its side. */
     data class Choice(val input: ChatInput, val replyTo: String?) : ChatRow {
         override val key = "choice-$replyTo"
         override val gap = OnboardingChatSpec.gapButton
@@ -741,8 +541,8 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
         if (state.reconnecting) rows += ChatRow.Reconnecting
     }
     if (state.pending != null) turn = false
-    // A steady chat offers its options and looks inline, under the agent's words.
-    if (state.steady) state.shownChoice.takeIf { it != ChatInput.None }?.let { rows += ChatRow.Choice(it, state.awaiting) }
+    // The options and looks are offered inline, under the agent's words.
+    state.shownChoice.takeIf { it != ChatInput.None }?.let { rows += ChatRow.Choice(it, state.awaiting) }
     if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += agent(null)
     if (state.status == ChatStatus.Completable && state.pending == null) {
         rows += ChatRow.Complete
