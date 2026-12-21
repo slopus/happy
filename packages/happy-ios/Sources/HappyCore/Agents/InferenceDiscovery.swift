@@ -45,7 +45,7 @@ public struct InferenceDiscovery: Equatable, Sendable {
         }
         let scopes = body["scopes"]
         return InferenceDiscovery(status: body["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .none,
-                                  team: scopes?["team"]?.boolValue != false, personal: scopes?["personal"]?.boolValue != false, items: items)
+                                  team: scopes?["team"]?.boolValue == true, personal: scopes?["personal"]?.boolValue == true, items: items)
     }
 }
 
@@ -63,5 +63,38 @@ extension AgentClient {
         if personal { pick["scope"] = .string("personal") }
         let body = JSONValue.object(["import": .array([.object(pick)])])
         return InferenceDiscovery.read(try await decode(JSONValue.self, "POST", "/v0/computers/\(Self.escape(computer))/inference-discovery", json: body))
+    }
+
+    /// Imports only the selected discovery item, on the computer that found it.
+    /// If the scope read fails, let the person retry instead of guessing team.
+    public func importFoundSignIn(_ found: OnboardingGate.Found) async -> FoundSignIn.State {
+        guard let look = try? await inferenceDiscovery(computer: found.computerId), look.team || look.personal else { return .failed }
+        let personal = !look.team
+        var asked = false
+        // A look that runs now is waited for, a little.
+        for _ in 0..<5 where !asked {
+            do {
+                _ = try await importInference(computer: found.computerId, item: found.itemId, personal: personal)
+                asked = true
+            } catch AgentClientError.status(409, _, _) {
+                guard (try? await Task.sleep(for: .seconds(2))) != nil else { return .failed }
+            } catch {
+                return .failed
+            }
+        }
+        guard asked else { return .failed }
+        let until = ContinuousClock.now + .seconds(90)
+        while ContinuousClock.now < until {
+            guard (try? await Task.sleep(for: .milliseconds(1500))) != nil else { return .failed }
+            guard let look = try? await inferenceDiscovery(computer: found.computerId) else { continue }
+            switch look.items[found.itemId] {
+            case .imported?: return .imported
+            case .failed?, .unsupported?: return .failed
+            default:
+                // Over without it imported: not found again, or not taken.
+                if look.status == .done || look.status == .failed { return .failed }
+            }
+        }
+        return .failed
     }
 }
