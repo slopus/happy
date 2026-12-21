@@ -370,11 +370,11 @@ public struct UsageOverview: Equatable, Sendable {
             for window in ["day", "week", "month"] {
                 for model in (windows[window]?[id] ?? [:]).keys.sorted() where !modelIds.contains(model) { modelIds.append(model) }
             }
-            let models = modelIds.map { model in
+            let lines = modelIds.map { model -> ModelLine in
                 ModelLine(id: model, day: windows["day"]?[id]?[model]?.total ?? 0, week: windows["week"]?[id]?[model]?.total ?? 0, month: windows["month"]?[id]?[model]?.total ?? 0)
             }
-            .filter { $0.day + $0.week + $0.month > 0 }
-            .sorted { $0.month != $1.month ? $0.month > $1.month : $0.id < $1.id }
+            let models = lines.filter { $0.day + $0.week + $0.month > 0 }
+                .sorted { $0.month != $1.month ? $0.month > $1.month : $0.id < $1.id }
             let tokens = historyTokens[id] ?? 0
             guard plan != nil || !models.isEmpty || tokens > 0 else { continue }
             var strip: [UsageActivityDay]?

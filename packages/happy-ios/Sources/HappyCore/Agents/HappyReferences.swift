@@ -331,7 +331,7 @@ public enum HappyReferences {
                     let length = run(line, from: at, of: marker)
                     let info = line[(at + length)...]
                     // `(.*)$` crosses no line terminator; a backtick fence's info has no backtick.
-                    let terminated = info.contains { $0 == cr || $0 == 0x2028 || $0 == 0x2029 }
+                    let terminated = info.contains { (unit: UInt16) in unit == cr || unit == 0x2028 || unit == 0x2029 }
                     if length >= 3, !terminated, !(marker == backtick && info.contains(backtick)) {
                         if let start = blockStart { blocks.append((start, lineStart)) }
                         blockStart = nil
