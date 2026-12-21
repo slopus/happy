@@ -4,7 +4,7 @@ import type { Session } from '@/sync/storageTypes';
 import { getCurrentLanguage } from '@/text';
 import { isDelegationWait } from '@/utils/sessionDelegation';
 import { getSessionStateLabel } from '@/utils/sessionUtils';
-import type { ActivityCategory, SessionActivity } from './sessionActivity';
+import { isPrWatchRunningSnapshot, type ActivityCategory, type SessionActivity } from './sessionActivity';
 
 export interface SessionActivityCopy {
     title: string;
@@ -20,12 +20,15 @@ export interface SessionActivityCopy {
     reviewAndMerge: string;
     openInSplit: string;
     markRead: string;
+    dismiss: string;
     snooze1h: string;
     clearReminder: string;
     unsnooze: string;
     snoozedGroup: string;
     snoozedIndefinite: string;
     scopeGlobal: string;
+    panelExpandedHint: string;
+    railAllClear: string;
     awaiting: string;
     awaitingQuestion: string;
     decisionGate: string;
@@ -60,12 +63,15 @@ export function getSessionActivityCopy(): SessionActivityCopy {
             reviewAndMerge: '去确认合并',
             openInSplit: '右侧分屏',
             markRead: '已读',
+            dismiss: '忽略',
             snooze1h: '稍后 1h',
             clearReminder: '清除提醒',
             unsnooze: '恢复',
             snoozedGroup: '稍后处理',
             snoozedIndefinite: '手动恢复前',
             scopeGlobal: '全局',
+            panelExpandedHint: '（已展开）',
+            railAllClear: '暂无待办',
             awaiting: '等待你授权',
             awaitingQuestion: '等待你回答',
             decisionGate: '委派卡口 · 待拍板',
@@ -97,12 +103,15 @@ export function getSessionActivityCopy(): SessionActivityCopy {
             reviewAndMerge: 'Review & merge',
             openInSplit: 'Split right',
             markRead: 'Mark read',
+            dismiss: 'Dismiss',
             snooze1h: 'Snooze 1h',
             clearReminder: 'Dismiss',
             unsnooze: 'Wake',
             snoozedGroup: 'Snoozed',
             snoozedIndefinite: 'Indefinitely',
             scopeGlobal: 'All',
+            panelExpandedHint: ' (open)',
+            railAllClear: 'All clear',
             awaiting: 'Waiting for approval',
             awaitingQuestion: 'Waiting for your answer',
             decisionGate: 'Decision gate · Needs call',
@@ -388,6 +397,54 @@ export function canQuickSnoozeActivityRow(
         return false;
     }
     return canSnoozeSession(exec);
+}
+
+export function canDismissActivityRow(
+    row: SessionActivity,
+    sessionsById: Readonly<Record<string, Session>>,
+    transportConnected: boolean,
+): boolean {
+    const dismissableAttention = row.category === 'attention' && (
+        row.attentionReason === 'failed'
+        || row.attentionReason === 'auto_resume_exhausted'
+        || row.attentionReason === 'auto_resume_skipped'
+    );
+    const dismissableUnknown = row.category === 'unknown'
+        && transportConnected
+        && !isPrWatchRunningSnapshot(row.prWatch)
+        && row.runningReason !== 'pr_watching'
+        && row.runningReason !== 'pr_fixing'
+        && row.runningReason !== 'auto_resuming';
+    if (!dismissableAttention && !dismissableUnknown) return false;
+    const root = sessionsById[row.session.id];
+    if (!root?.metadata) return false;
+    if (root.metadata.conversationSwitch || root.metadata.conversationDeletePlan) return false;
+    return resolveConversationRootSessionId(sessionsById, root.id) === root.id;
+}
+
+export function formatGlobalSessionsRailLabel(
+    counts: Record<ActivityCategory, number>,
+    isOpen: boolean,
+    words = getSessionActivityCopy(),
+): string {
+    const title = isOpen ? `${words.title}${words.panelExpandedHint}` : words.title;
+    if (counts.attention === 0 && counts.running === 0 && counts.unread === 0 && counts.unknown === 0) {
+        return `${title} · ${words.railAllClear}`;
+    }
+    const parts = [title];
+    if (counts.attention > 0) {
+        parts.push(`${words.labels.attention} ${counts.attention}`);
+    }
+    if (counts.running > 0) {
+        parts.push(`${words.labels.running} ${counts.running}`);
+    }
+    if (counts.unread > 0) {
+        parts.push(`${words.labels.unread} ${counts.unread}`);
+    }
+    if (counts.unknown > 0) {
+        parts.push(`${words.labels.unknown} ${counts.unknown}`);
+    }
+    return parts.join(' · ');
 }
 
 export function getRootSnoozeForRow(

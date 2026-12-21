@@ -3128,6 +3128,7 @@ export function SideChatSplitStage({
     visible = true,
     fuseMainHeader = false,
     canShowFilePanel,
+    canShowPrWatch = false,
     onOpenFiles,
     onOpenCapabilities,
     renderEmbeddedSession,
@@ -5350,6 +5351,26 @@ export function SideChatSplitStage({
                         >
                             <span>{t('sideChat.capabilitiesItem')}</span>
                         </button>
+                        {canShowPrWatch && (
+                            <button
+                                type="button"
+                                role="menuitem"
+                                data-testid={`split-pane-add-pr-watch-${pane.id}`}
+                                onClick={() => {
+                                    setOpenAddMenuPaneId(null);
+                                    if (renderCapabilitiesPane) {
+                                        openCapabilitiesTab(parentRootSessionId, t('sideChat.capabilitiesItem'), pane.id);
+                                    } else {
+                                        onOpenCapabilities();
+                                    }
+                                }}
+                                onMouseEnter={() => setHoveredAction(`add-pr:${pane.id}`)}
+                                onMouseLeave={() => setHoveredAction(curr => (curr === `add-pr:${pane.id}` ? null : curr))}
+                                style={overflowMenuItemStyle(`add-pr:${pane.id}`)}
+                            >
+                                <span>{t('prWatch.splitMenuItem')}</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             role="menuitem"

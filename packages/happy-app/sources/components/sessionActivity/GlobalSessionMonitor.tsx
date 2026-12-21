@@ -22,6 +22,7 @@ import { useSessionActivityNavigationIntentStore } from './sessionActivityNaviga
 import {
     QUICK_SNOOZE_DURATION_MS,
     activityRowColor,
+    canDismissActivityRow,
     canQuickSnoozeActivityRow,
     describeSessionActivity,
     getRootSnoozeForRow,
@@ -200,6 +201,17 @@ export function GlobalSessionMonitor({
             .catch(reportMutationError);
     }, [reportMutationError, sessions]);
 
+    const handleDismiss = React.useCallback((row: SessionActivity) => {
+        void import('@/sync/sync')
+            .then(({ sync }) => sync.dismissSessionActivity(row.session.id, row.activityTimestamp))
+            .then(() => {
+                if (row.hasUnread) {
+                    storage.getState?.().markSessionRead?.(row.session.id);
+                }
+            })
+            .catch(reportMutationError);
+    }, [reportMutationError]);
+
     const originOf = (session: SessionActivity['session']) => (
         (session.metadata?.goalBoard?.featurePath ?? session.metadata?.path)
             ?.replace(/\\/g, '/')
@@ -304,6 +316,7 @@ export function GlobalSessionMonitor({
                                 const presentation = describeSessionActivity(row, words);
                                 const toneColor = activityRowColor(row, theme.colors);
                                 const canSnooze = canQuickSnoozeActivityRow(row, sessions, nowMs);
+                                const canDismiss = canDismissActivityRow(row, sessions, connected);
 
                                 return (
                                     <View
@@ -368,6 +381,19 @@ export function GlobalSessionMonitor({
                                                     >
                                                         <Ionicons name="notifications-off-outline" size={14} color={theme.colors.textSecondary} />
                                                         <Text style={styles.actionChipText}>{words.clearReminder}</Text>
+                                                    </Pressable>
+                                                )}
+                                                {canDismiss && (
+                                                    <Pressable
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel={words.dismiss}
+                                                        hitSlop={6}
+                                                        onPress={() => handleDismiss(row)}
+                                                        style={({ pressed }) => [styles.actionChip, pressed && styles.pressed]}
+                                                        testID={`session-activity-dismiss-${session.id}`}
+                                                    >
+                                                        <Ionicons name="eye-off-outline" size={14} color={theme.colors.textSecondary} />
+                                                        <Text style={styles.actionChipText}>{words.dismiss}</Text>
                                                     </Pressable>
                                                 )}
                                                 {canSnooze && (

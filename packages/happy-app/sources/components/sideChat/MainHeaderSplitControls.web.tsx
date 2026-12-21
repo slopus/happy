@@ -110,6 +110,7 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
     isMaximized,
     isCollapseHost,
     canShowFilePanel,
+    canShowPrWatch = false,
     linkedSideChatCount = 0,
     hasActiveSideChat = false,
     shortcutLabel,
@@ -120,6 +121,7 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
     onAddSideChatInMain,
     onAddFilesInMain,
     onAddCapabilitiesInMain,
+    onOpenPrWatchInMain,
     onAddLinkedInMain,
     onToggleMaximize,
     onCollapseSplit,
@@ -333,6 +335,19 @@ export const MainHeaderSplitControls = React.memo(function MainHeaderSplitContro
                 >
                     <span>{t('sideChat.capabilitiesItem')}</span>
                 </button>
+                {canShowPrWatch && onOpenPrWatchInMain && (
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-testid={`main-header-add-pr-watch-${mainPaneId}`}
+                        onClick={() => { setOpenMenu(null); onOpenPrWatchInMain(); }}
+                        onMouseEnter={() => setHoveredKey('mi-pr')}
+                        onMouseLeave={() => setHoveredKey(curr => (curr === 'mi-pr' ? null : curr))}
+                        style={menuItemStyle('mi-pr')}
+                    >
+                        <span>{t('prWatch.splitMenuItem')}</span>
+                    </button>
+                )}
                 <button
                     type="button"
                     role="menuitem"

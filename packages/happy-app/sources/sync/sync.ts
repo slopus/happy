@@ -3,6 +3,7 @@ import { assertConversationSendAllowed } from './conversationSwitch';
 import { enrollConversationWriteFence } from './conversationWriteFence';
 import { StagedOutboxTransportSchema } from './stagedOutboxTransport';
 import { makeSessionSnooze, readSessionSnooze, sessionWakeTime, withSessionSnooze, type SessionSnooze } from './sessionSnooze';
+import { withSessionActivityDismissed } from './sessionActivityDismiss';
 import { resolveConversationRootSessionId } from './conversationSession';
 import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedMessages } from './roleConfigurationSavedMessages';
 import { isAgyConfigPending } from './agyConfigPending';
@@ -998,6 +999,28 @@ class Sync {
         if (wake !== null && wake <= Date.now()) {
             await this.setSessionSnooze(id, snooze, undefined).catch(() => {});
         }
+    };
+
+    public dismissSessionActivity = async (id: string, activityTimestamp?: number): Promise<void> => {
+        const sessions = storage.getState().sessions;
+        const rootId = resolveConversationRootSessionId(sessions, id);
+        const root = rootId ? sessions[rootId] : undefined;
+        const activeId = root?.metadata?.conversationActiveSessionId ?? rootId;
+        if (!rootId || !root?.metadata || !activeId || !sessions[activeId]
+            || root.metadata.conversationSwitch || root.metadata.conversationDeletePlan) {
+            throw new Error('Conversation unavailable');
+        }
+        const floorTs = typeof activityTimestamp === 'number' && Number.isFinite(activityTimestamp) && activityTimestamp > 0
+            ? Math.floor(activityTimestamp)
+            : 0;
+        const at = floorTs > 0 ? floorTs : Date.now();
+        await this.editSessionMetadata(rootId, metadata => {
+            if ((metadata.conversationActiveSessionId ?? rootId) !== activeId
+                || metadata.conversationSwitch || metadata.conversationDeletePlan) {
+                throw new Error('Conversation changed');
+            }
+            return withSessionActivityDismissed(metadata, at);
+        });
     };
 
     private editSessionMetadata = async (id: string, update: (metadata: Metadata) => Metadata): Promise<void> => {

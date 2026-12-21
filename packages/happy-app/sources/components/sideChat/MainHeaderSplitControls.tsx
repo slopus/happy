@@ -18,6 +18,8 @@ export type MainHeaderSplitControlsProps = {
     isCollapseHost: boolean;
     /** Whether Files / Diff actions are available for this session. */
     canShowFilePanel: boolean;
+    /** Whether PR & CI watch is supported and eligible for this session. */
+    canShowPrWatch?: boolean;
     /** Number of non-archived side chats linked to this parent conversation. */
     linkedSideChatCount?: number;
     /** True when at least one linked side chat is actively running or awaiting input/permission. */
@@ -32,6 +34,7 @@ export type MainHeaderSplitControlsProps = {
     onAddSideChatInMain: () => void;
     onAddFilesInMain: (mode: 'allFiles' | 'changes') => void;
     onAddCapabilitiesInMain: () => void;
+    onOpenPrWatchInMain?: () => void;
     onAddLinkedInMain: () => void;
     onToggleMaximize: () => void;
     onCollapseSplit: () => void;

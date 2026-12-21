@@ -15,6 +15,7 @@ import { readSessionPrWatch } from '@/sync/prWatchStatus';
 import { isRetiredSession } from '@/sync/retiredSessions';
 import { readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
 import { readSessionSnooze, sessionWakeTime } from '@/sync/sessionSnooze';
+import { isActivityDismissedAt, readSessionActivityDismissed } from '@/sync/sessionActivityDismiss';
 import { storage } from '@/sync/storage';
 import type { Machine, Session } from '@/sync/storageTypes';
 import { isMachineOnline } from '@/utils/machineUtils';
@@ -242,9 +243,13 @@ function collectSessionWatchCandidates(
     const autoResume = machine ? readSessionAutoResumeStatus(machine, executionId, turn) : null;
     const activeAutoResume = machineOnline && isAutoResumeActiveStatus(autoResume);
 
+    const dismissed = readSessionActivityDismissed(rawRoot.metadata);
     if (nonPerm.state === 'failed' && isUnread && !activeAutoResume) {
-        const sinceMs = autoResume?.updatedAt || turn?.updatedAt || session.updatedAt || session.activeAt;
-        if (!isActivelySnoozed || (snooze && sinceMs > snooze.at)) {
+        const failureEventAt = Math.max(autoResume?.updatedAt ?? 0, turn?.updatedAt ?? 0);
+        const sinceMs = failureEventAt > 0 ? failureEventAt : (session.activeAt || session.updatedAt);
+        if (isActivityDismissedAt(dismissed, sinceMs)) {
+            // Explicitly dismissed stale failure; resurfaces automatically if a newer failure occurs.
+        } else if (!isActivelySnoozed || (snooze && sinceMs > snooze.at)) {
             const token = turn?.turnId || String(sinceMs);
             candidates.push({
                 reason: 'failed',
@@ -421,8 +426,10 @@ export function buildPeerSessionDigests(params: {
             status = 'running';
             rank = sameProject ? 1 : 3;
         } else if (resolved.state === 'failed' && isUnread) {
-            const failAt = turn?.updatedAt || session.updatedAt || session.activeAt;
-            if (!isActivelySnoozed || (snooze && failAt > snooze.at)) {
+            const failureEventAt = Math.max(autoResume?.updatedAt ?? 0, turn?.updatedAt ?? 0);
+            const failAt = failureEventAt > 0 ? failureEventAt : (session.activeAt || session.updatedAt);
+            const dismissed = readSessionActivityDismissed(rawRoot.metadata);
+            if (!isActivityDismissedAt(dismissed, failAt) && (!isActivelySnoozed || (snooze && failAt > snooze.at))) {
                 status = 'failed';
                 rank = 1;
             } else if (!sameProject) {

@@ -36,6 +36,7 @@ import { DecryptedArtifact } from "./artifactTypes";
 import { FeedItem } from "./feedTypes";
 import { selectAgentSpaceSessions } from '@/utils/agentSpaceIdentity';
 import { readSessionSnooze, sessionWakeTime } from './sessionSnooze';
+import { isActivityDismissedAt, readSessionActivityDismissed } from './sessionActivityDismiss';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 import { compareSessionOrder, getSessionExecutionPriority } from '@/utils/sessionOrdering';
 import { getSessionActivityTime, mergeLastMessageAt, compareSessionActivity } from '@/utils/sessionActivity';
@@ -148,11 +149,24 @@ export interface SessionRowData {
     totalTodosCount: number;
     hasUnread: boolean;
     hasDecisionGate?: boolean;
+    failedDismissed?: boolean;
+    disconnectedDismissed?: boolean;
 }
 
 export function buildSessionRowData(session: ConversationSessionProjection, unreadSessionIds?: Set<string>): SessionRowData {
     const resolved = resolveSessionState(session);
     const hasDecisionGate = Boolean(session.metadata?.delegationGovernanceV1?.tasks?.some(task => task.awaitingDecision));
+    const dismissed = readSessionActivityDismissed(session.metadata);
+    const failAt = session.agentState?.turnStatus?.updatedAt || session.activeAt || session.updatedAt;
+    const failedDismissed = resolved.state === 'failed' && isActivityDismissedAt(dismissed, failAt);
+    const execRunningAt = Math.max(
+        session.agentState?.turnStatus?.updatedAt ?? 0,
+        session.lastMessageAt ?? 0,
+        session.thinkingAt ?? 0,
+        session.activeAt ?? 0,
+    );
+    const runningAt = execRunningAt > 0 ? execRunningAt : session.updatedAt;
+    const disconnectedDismissed = !resolved.isConnected && isActivityDismissedAt(dismissed, runningAt);
 
     return {
         id: session.id,
@@ -182,6 +196,8 @@ export function buildSessionRowData(session: ConversationSessionProjection, unre
         totalTodosCount: session.todos?.length ?? 0,
         hasUnread: (session.conversationSessionIds ?? [session.id]).some(id => unreadSessionIds?.has(id) === true),
         ...(hasDecisionGate ? { hasDecisionGate: true } : {}),
+        ...(failedDismissed ? { failedDismissed: true } : {}),
+        ...(disconnectedDismissed ? { disconnectedDismissed: true } : {}),
     };
 }
 

@@ -2125,11 +2125,21 @@ export const en = {
         unbindConfirmTitle: ({ prNumber }: { prNumber: number }) => `Stop watching PR #${prNumber}?`,
         unbindConfirmBody: 'This cleans up the GitHub event subscription without changing the PR.',
         offlineHint: 'Machine is offline. Actions are disabled until it reconnects.',
+        headerPillWatching: ({ prNumber, passed, total }: { prNumber: number; passed: number; total: number }) => (
+            total > 0 ? `PR #${prNumber} CI ${passed}/${total}` : `PR #${prNumber} CI`
+        ),
+        headerPillCoalescing: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} CI...`,
+        headerPillManual: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} Manual`,
         headerPillReady: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} Ready`,
         headerPillFixing: ({ prNumber, round, maxRounds }: { prNumber: number; round: number; maxRounds: number }) => `PR #${prNumber} Fix ${round}/${maxRounds}`,
         headerPillConflict: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} Conflict`,
         headerPillExhausted: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} Action`,
         headerPillCompact: ({ prNumber }: { prNumber: number }) => `#${prNumber}`,
+        suggestBindPill: ({ prNumber }: { prNumber: number }) => `Watch PR #${prNumber}`,
+        suggestBindCompact: ({ prNumber }: { prNumber: number }) => `Watch #${prNumber}`,
+        suggestBindCard: ({ prNumber }: { prNumber: number }) => `Watch PR #${prNumber}`,
+        suggestBindDismiss: 'Hide PR watch suggestion',
+        splitMenuItem: 'PR & CI',
     },
 
     rightPanelCapabilityHub: {

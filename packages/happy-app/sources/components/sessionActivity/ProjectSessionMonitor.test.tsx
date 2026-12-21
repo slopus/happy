@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalSessionMobileHeaderEntry, GlobalSessionRailEntry, GlobalSessionEntry, ProjectSessionMonitor, ProjectSessionSummary, ProjectTaskSessions } from './ProjectSessionMonitor.web';
 import { useSessionActivityNavigationIntentStore } from './sessionActivityNavigationIntent';
 const Button = 'Button' as any;
-const mocks = vi.hoisted(() => ({ state: {} as any, dimensions: { width: 1600, height: 900 }, push: vi.fn(), markSessionRead: vi.fn(), listeners: new Map<string, Function>(), deleted: new Set<string>(), deletedReads: [] as string[] }));
+const mocks = vi.hoisted(() => ({ state: {} as any, dimensions: { width: 1600, height: 900 }, push: vi.fn(), markSessionRead: vi.fn(), dismissSessionActivity: vi.fn(async () => {}), listeners: new Map<string, Function>(), deleted: new Set<string>(), deletedReads: [] as string[] }));
+vi.mock('@/sync/sync', () => ({ sync: { dismissSessionActivity: mocks.dismissSessionActivity, setSessionSnooze: vi.fn(async () => {}), acknowledgeSessionSnooze: vi.fn(async () => {}) } }));
 vi.mock('react-dom', () => ({ createPortal: (children: any) => children }));
 vi.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput', View: 'View', useWindowDimensions: () => mocks.dimensions }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
@@ -35,16 +36,19 @@ beforeEach(() => { mocks.dimensions = { width: 1600, height: 900 }; });
 beforeEach(()=>{(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;mocks.push.mockClear();mocks.deleted.clear();mocks.listeners.clear();vi.stubGlobal('window',{addEventListener:(k:string,fn:Function)=>mocks.listeners.set(k,fn),removeEventListener:(k:string)=>mocks.listeners.delete(k)});vi.stubGlobal('document', { body: {}, activeElement: null });mocks.state={socketStatus:'connected',unreadSessionIds:new Set(['done']),machines:{},sessions:{one:{id:'one',updatedAt:1,presence:'online',thinking:true,metadata:{machineId:'m1',path:'/p/t1'},agentState:{}},two:{id:'two',updatedAt:2,presence:'online',thinking:true,metadata:{machineId:'m2',path:'/other'},agentState:{}},done:{id:'done',updatedAt:3,presence:'online',thinking:false,metadata:{machineId:'m1',path:'/p/t2'},agentState:{turnStatus:{status:'completed',updatedAt:3}}}}};act(()=>{renderer=TestRenderer.create(app(),{createNodeMock:()=>({focus:vi.fn(),contains:(target:any)=>target==='inside-panel'})})})});
 afterEach(()=>{act(()=>renderer.unmount());vi.unstubAllGlobals()});
 describe('project session monitor',()=>{
-    it('toggles the rail ON badge, closes explicitly, and retains its position after reopening',()=>{
+    it('toggles the rail selected state without a redundant ON badge, closes explicitly, and retains its position after reopening',()=>{
         const render = (props:any) => <Button {...props} testID="rail" />;
         act(()=>renderer.update(<ProjectSessionMonitor><GlobalSessionRailEntry render={render} /></ProjectSessionMonitor>));
         const rail=()=>renderer.root.findAllByType('Button').find((n:any)=>n.props.testID==='rail');
-        expect(rail().props.badge).toBeUndefined();press('rail');expect(rail().props.badge).toBe('ON');
+        expect(rail().props.badge).toBeUndefined();expect(rail().props.selected).toBe(false);
+        expect(rail().props.label).not.toContain('OFF');expect(rail().props.label).not.toContain('ON');
+        press('rail');expect(rail().props.badge).toBeUndefined();expect(rail().props.selected).toBe(true);
+        expect(rail().props.label).toContain('（已展开）');
         const handle=renderer.root.findAllByType('View').find((n:any)=>n.props.testID==='session-activity-drag-handle');
         act(()=>handle.props.onPointerDown({button:0,pointerId:1,clientX:100,clientY:100,target:{closest:()=>null},currentTarget:{setPointerCapture:vi.fn()},preventDefault:vi.fn()}));
         act(()=>handle.props.onPointerMove({pointerId:1,clientX:300,clientY:250}));
         const position=panels()[0].props.style[1];expect(position.left).toBe(284);expect(position.top).toBe(222);
-        act(()=>handle.props.onPointerUp());press('session-activity-close');expect(rail().props.badge).toBeUndefined();
+        act(()=>handle.props.onPointerUp());press('session-activity-close');expect(rail().props.selected).toBe(false);
         press('rail');expect(panels()[0].props.style[1].left).toBe(284);press('rail');expect(panels()).toHaveLength(0);
     });
     it('keeps red notificationCount strictly for Needs You while still opening unviewed results ahead of running sessions',()=>{
@@ -53,8 +57,8 @@ describe('project session monitor',()=>{
         const rail=()=>renderer.root.findAllByType('Button').find((n:any)=>n.props.testID==='rail');
         expect(rail().props.selected).toBe(false);
         expect(rail().props.notificationCount).toBe(0);
-        expect(rail().props.label).toContain('OFF');
-        expect(rail().props.label).toContain('需处理 0 · 待查看 1');
+        expect(rail().props.label).not.toContain('OFF');
+        expect(rail().props.label).toContain('待查看 1');
         expect(rail().props.runningCount).toBe(2);
         expect(rail().props.label).toContain('执行中 2');
         press('rail');expect(items().map((n:any)=>n.props.testID)).toEqual(['session-activity-row-done']);
@@ -216,5 +220,36 @@ describe('project session monitor',()=>{
         press('session-activity-open-done');
         expect(mocks.push).toHaveBeenCalledWith('/session/done');
         expect(panels()).toHaveLength(0);
+    });
+    it('allows one-click dismissing stale failed and disconnected unknown items without offering dismiss on permissions', async () => {
+        mocks.dismissSessionActivity.mockClear();
+        mocks.markSessionRead.mockClear();
+        mocks.state = {
+            ...mocks.state,
+            unreadSessionIds: new Set(['stale-fail']),
+            sessions: {
+                'stale-fail': { id: 'stale-fail', updatedAt: 10, presence: 10, thinking: false, metadata: { machineId: 'm1', path: '/p/t1', name: 'Old fail' }, agentState: { turnStatus: { status: 'failed', updatedAt: 10 } } },
+                'stale-unknown': { id: 'stale-unknown', updatedAt: 11, presence: 11, thinking: true, metadata: { machineId: 'm1', path: '/p/t2', name: 'Old unknown' }, agentState: {} },
+                'live-perm': { id: 'live-perm', updatedAt: 12, presence: 'online', thinking: false, metadata: { machineId: 'm1', path: '/p/t3', name: 'Perm' }, agentState: { requests: { r1: { tool: 'Bash', arguments: {}, createdAt: 12 } } } },
+            },
+        };
+        act(() => renderer.update(app()));
+        press('global-session-entry');
+        expect(renderer.root.findAllByType('Button').find((n: any) => n.props.testID === 'session-activity-dismiss-live-perm')).toBeUndefined();
+        await act(async () => {
+            renderer.root.findAllByType('Button').find((n: any) => n.props.testID === 'session-activity-dismiss-stale-fail').props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mocks.dismissSessionActivity).toHaveBeenCalledWith('stale-fail', 10);
+        expect(mocks.markSessionRead).toHaveBeenCalledWith('stale-fail');
+
+        press('session-activity-tab-unknown');
+        await act(async () => {
+            renderer.root.findAllByType('Button').find((n: any) => n.props.testID === 'session-activity-dismiss-stale-unknown').props.onPress();
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(mocks.dismissSessionActivity).toHaveBeenCalledWith('stale-unknown', 11);
     });
 });

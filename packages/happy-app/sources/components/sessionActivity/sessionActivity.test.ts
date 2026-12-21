@@ -350,4 +350,117 @@ describe('real session activity', () => {
         const exhaustedRow = snapshot.rows.find(r => r.session.id === 'exec-3');
         expect(exhaustedRow).toMatchObject({ category: 'attention', attentionReason: 'auto_resume_exhausted' });
     });
+
+    it('dismisses stale failed and disconnected unknown sessions while resurfacing fresh failures, reconnects, and live permissions', () => {
+        const dismissedFailed = session('stale-fail', {
+            presence: 100,
+            updatedAt: 1000,
+            metadata: {
+                machineId: 'm1',
+                path: '/repo/app',
+                host: 'mac',
+                sessionActivityDismissed: { at: 2000 },
+            } as any,
+            agentState: { turnStatus: { status: 'failed', updatedAt: 1000 } },
+        });
+        const resurfacedFailed = session('fresh-fail', {
+            presence: 100,
+            updatedAt: 3000,
+            metadata: {
+                machineId: 'm1',
+                path: '/repo/app',
+                host: 'mac',
+                sessionActivityDismissed: { at: 2000 },
+            } as any,
+            agentState: { turnStatus: { status: 'failed', updatedAt: 3000 } },
+        });
+        const dismissedUnknown = session('stale-unknown', {
+            presence: 100,
+            thinking: true,
+            updatedAt: 1000,
+            metadata: {
+                machineId: 'm1',
+                path: '/repo/app',
+                host: 'mac',
+                sessionActivityDismissed: { at: 2000 },
+            } as any,
+        });
+        const reconnectedRunning = session('reconnected', {
+            presence: 'online',
+            thinking: true,
+            updatedAt: 1000,
+            metadata: {
+                machineId: 'm1',
+                path: '/repo/app',
+                host: 'mac',
+                sessionActivityDismissed: { at: 2000 },
+            } as any,
+        });
+        const livePerm = session('live-perm', {
+            presence: 'online',
+            updatedAt: 1000,
+            metadata: {
+                machineId: 'm1',
+                path: '/repo/app',
+                host: 'mac',
+                sessionActivityDismissed: { at: 2000 },
+            } as any,
+            agentState: { requests: { r1: { tool: 'Bash', arguments: {}, createdAt: 1000 } } },
+        });
+
+        const snapshot = evaluateSessionActivity(
+            [dismissedFailed, resurfacedFailed, dismissedUnknown, reconnectedRunning, livePerm],
+            new Set(),
+            true,
+            { nowMs: 5000 },
+        );
+        expect(snapshot.rows.map(r => [r.session.id, r.category])).toEqual([
+            ['live-perm', 'attention'],
+            ['fresh-fail', 'attention'],
+            ['reconnected', 'running'],
+        ]);
+
+        // Browser socket loss (transportConnected=false) must NOT hide active running sessions even with an older dismiss watermark.
+        const offlineSnapshot = evaluateSessionActivity([reconnectedRunning], new Set(), false, { nowMs: 5000 });
+        expect(offlineSnapshot.rows.map(r => [r.session.id, r.category])).toEqual([['reconnected', 'unknown']]);
+
+        // Dismissing a stale disconnected turn must still fall through to live daemon PR Watch and unread results.
+        const m1 = makeMachine('m1', {
+            prWatches: {
+                'stale-turn-live-pr': makePrWatch('stale-turn-live-pr', { state: 'watching', prNumber: 1171, updatedAt: 4000 }),
+            },
+        });
+        const staleTurnWithLivePr = session('stale-turn-live-pr', {
+            presence: 100,
+            thinking: true,
+            updatedAt: 1000,
+            metadata: { machineId: 'm1', path: '/repo/app', host: 'mac', sessionActivityDismissed: { at: 2000 } } as any,
+        });
+        const fallthroughSnapshot = evaluateSessionActivity([staleTurnWithLivePr], new Set(), true, { machines: { m1 }, nowMs: 5000 });
+        expect(fallthroughSnapshot.rows.map(r => [r.session.id, r.category, r.runningReason])).toEqual([
+            ['stale-turn-live-pr', 'running', 'pr_watching'],
+        ]);
+
+        // Metadata-only updatedAt bump must NOT un-dismiss a stale unknown session,
+        // while newer real execution activity (lastMessageAt / thinkingAt / activeAt) resurfaces cleanly.
+        const metadataBumpedUnknown = session('metadata-bumped', {
+            presence: 100,
+            thinking: true,
+            activeAt: 1000,
+            updatedAt: 4900,
+            metadata: { machineId: 'm1', path: '/repo/app', host: 'mac', sessionActivityDismissed: { at: 2000 } } as any,
+            agentState: { turnStatus: { status: 'running', updatedAt: 1000 } },
+        });
+        const restartedUnknown = session('restarted-unknown', {
+            presence: 100,
+            thinking: true,
+            activeAt: 1000,
+            lastMessageAt: 4500,
+            updatedAt: 4500,
+            metadata: { machineId: 'm1', path: '/repo/app', host: 'mac', sessionActivityDismissed: { at: 2000 } } as any,
+            agentState: { turnStatus: { status: 'running', updatedAt: 1000 } },
+        });
+        const resurfacedUnknown = evaluateSessionActivity([metadataBumpedUnknown, restartedUnknown], new Set(), true, { nowMs: 5000 });
+        expect(resurfacedUnknown.rows.map(r => [r.session.id, r.category])).toEqual([['restarted-unknown', 'unknown']]);
+    });
 });

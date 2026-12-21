@@ -23,7 +23,10 @@ export function isPrWatchSupportedMachine(machine: Machine | null | undefined): 
     return Boolean(machine && machine.metadata?.prWatch === 1);
 }
 
-export function isPrWatchEligibleSession(session: Session | null | undefined): boolean {
+export function isPrWatchEligibleSession(
+    session: Session | null | undefined,
+    rootSession?: Session | null | undefined,
+): boolean {
     const meta = session?.metadata;
     if (!meta) return false;
     if (meta.delegatedTask || meta.linkedChildSession) return false;
@@ -32,11 +35,21 @@ export function isPrWatchEligibleSession(session: Session | null | undefined): b
     if (meta.lifecycleState === 'archived' || meta.lifecycleState === 'archiveRequested') return false;
     if (meta.conversationSwitch || meta.conversationDeletePlan) return false;
     if (meta.conversationActiveSessionId && meta.conversationActiveSessionId !== session.id) return false;
+    if (rootSession && rootSession.id !== session.id) {
+        const rootMeta = rootSession.metadata;
+        if (!rootMeta) return false;
+        if (rootMeta.delegatedTask || rootMeta.linkedChildSession) return false;
+        if (rootMeta.stewardBot) return false;
+        if (rootMeta.application || rootMeta.sandbox?.enabled) return false;
+        if (rootMeta.lifecycleState === 'archived' || rootMeta.lifecycleState === 'archiveRequested') return false;
+        if (rootMeta.conversationSwitch || rootMeta.conversationDeletePlan) return false;
+        if (rootMeta.conversationActiveSessionId && rootMeta.conversationActiveSessionId !== session.id) return false;
+    }
     return true;
 }
 
 /**
- * Header pill is shown ONLY when the watched PR is in an actionable/attention state.
+ * Actionable/attention PR states (require user decision or actively auto-fixing CI).
  */
 export function isPrWatchAttentionState(snapshot: PrWatchSnapshot | null | undefined): boolean {
     if (!snapshot) return false;
@@ -44,6 +57,15 @@ export function isPrWatchAttentionState(snapshot: PrWatchSnapshot | null | undef
         || snapshot.state === 'fixing'
         || snapshot.state === 'conflict'
         || snapshot.state === 'exhausted';
+}
+
+/**
+ * Header pill is shown for any live watched PR (including watching / coalescing / manual refresh)
+ * so users always have a 1-click anchor to PR & CI even in split view.
+ */
+export function isPrWatchHeaderVisibleState(snapshot: PrWatchSnapshot | null | undefined): boolean {
+    if (!snapshot) return false;
+    return snapshot.state !== 'merged' && snapshot.state !== 'closed';
 }
 
 export function buildDefaultSquashCommitPreview(snapshot: Pick<PrWatchSnapshot, 'prNumber' | 'title'>): {

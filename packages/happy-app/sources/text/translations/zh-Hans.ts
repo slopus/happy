@@ -2062,11 +2062,21 @@ export const zhHans: TranslationStructure = {
         unbindConfirmTitle: ({ prNumber }: { prNumber: number }) => `停止监听 PR #${prNumber}？`,
         unbindConfirmBody: '会清理对应 GitHub 事件订阅，不会关闭或修改 PR 本身。',
         offlineHint: '主机已离线，重连后可操作。',
+        headerPillWatching: ({ prNumber, passed, total }: { prNumber: number; passed: number; total: number }) => (
+            total > 0 ? `PR #${prNumber} 盯 CI ${passed}/${total}` : `PR #${prNumber} 盯 CI`
+        ),
+        headerPillCoalescing: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} 汇合中`,
+        headerPillManual: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} 手动`,
         headerPillReady: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} 可合并`,
         headerPillFixing: ({ prNumber, round, maxRounds }: { prNumber: number; round: number; maxRounds: number }) => `PR #${prNumber} 自修 ${round}/${maxRounds}`,
         headerPillConflict: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} 冲突`,
         headerPillExhausted: ({ prNumber }: { prNumber: number }) => `PR #${prNumber} 需处理`,
         headerPillCompact: ({ prNumber }: { prNumber: number }) => `#${prNumber}`,
+        suggestBindPill: ({ prNumber }: { prNumber: number }) => `监听 PR #${prNumber}`,
+        suggestBindCompact: ({ prNumber }: { prNumber: number }) => `监听 #${prNumber}`,
+        suggestBindCard: ({ prNumber }: { prNumber: number }) => `一键监听 PR #${prNumber}`,
+        suggestBindDismiss: '暂不提示',
+        splitMenuItem: 'PR 与 CI',
     },
 
     rightPanelCapabilityHub: {

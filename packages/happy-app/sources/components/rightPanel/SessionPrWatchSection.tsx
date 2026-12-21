@@ -2,7 +2,7 @@ import * as React from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { parseGithubPrUrl, type PrWatchSnapshot } from '@slopus/happy-wire';
+import { parseGithubPrUrl, type ParsedGithubPrUrl, type PrWatchSnapshot } from '@slopus/happy-wire';
 import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { Modal } from '@/modal';
@@ -12,6 +12,7 @@ import {
     isPrWatchSupportedMachine,
     readSessionPrWatch,
 } from '@/sync/prWatchStatus';
+import { shouldSuggestPrWatch } from '@/sync/prWatchDetect';
 import type { Machine, Session } from '@/sync/storageTypes';
 import { t } from '@/text';
 
@@ -59,10 +60,14 @@ type OptimisticWatchState =
 
 export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
     session,
+    rootSession,
     machine,
+    suggestedPr,
 }: {
     session: Session;
+    rootSession?: Session | null;
     machine: Machine | null | undefined;
+    suggestedPr?: ParsedGithubPrUrl | null;
 }) {
     const { theme } = useUnistyles();
     const daemonWatch = React.useMemo(
@@ -109,7 +114,7 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
     }, [daemonWatch, optimistic, session.id]);
 
     const supported = isPrWatchSupportedMachine(machine);
-    const eligible = isPrWatchEligibleSession(session);
+    const eligible = isPrWatchEligibleSession(session, rootSession);
     const machineOnline = Boolean(machine?.active);
     const machineId = machine?.id ?? session.metadata?.machineId ?? '';
 
@@ -135,9 +140,9 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
         }
     }, [watch]);
 
-    const handleBindSubmit = React.useCallback(async () => {
+    const bindPrUrl = React.useCallback(async (rawUrl: string) => {
         if (!machineId || busyAction) return;
-        const parsed = parseGithubPrUrl(prUrlInput);
+        const parsed = parseGithubPrUrl(rawUrl);
         if (!parsed) {
             setInlineError(t('prWatch.bindInvalidUrl'));
             return;
@@ -164,7 +169,11 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
         } finally {
             if (activeSessionIdRef.current === reqSessionId) setBusyAction(null);
         }
-    }, [busyAction, machineId, prUrlInput, session.id]);
+    }, [busyAction, machineId, session.id]);
+
+    const handleBindSubmit = React.useCallback(async () => {
+        await bindPrUrl(prUrlInput);
+    }, [bindPrUrl, prUrlInput]);
 
     const handleRefresh = React.useCallback(async () => {
         if (!machineId || busyAction || !watch) return;
@@ -304,7 +313,11 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
                         hitSlop={6}
                         onPress={() => {
                             setInlineError(null);
-                            setBindFormOpen(prev => !prev);
+                            const nextOpen = !bindFormOpen;
+                            if (nextOpen && !prUrlInput.trim() && suggestedPr) {
+                                setPrUrlInput(suggestedPr.canonicalUrl);
+                            }
+                            setBindFormOpen(nextOpen);
                         }}
                         style={({ pressed }) => [
                             styles.compactPillButton,
@@ -360,7 +373,37 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
                         {inlineError ? <Text style={styles.errorText}>{inlineError}</Text> : null}
                     </View>
                 ) : (
-                    <Text style={styles.emptyHint}>{machineOnline ? t('prWatch.bindEmptyHint') : t('prWatch.offlineHint')}</Text>
+                    <>
+                        {suggestedPr && machineOnline ? (
+                            <View style={styles.bindForm}>
+                                <Pressable
+                                    accessibilityRole="button"
+                                    disabled={busyAction !== null}
+                                    onPress={() => { void bindPrUrl(suggestedPr.canonicalUrl); }}
+                                    style={({ pressed }) => [
+                                        styles.primaryButton,
+                                        pressed && styles.pressedOpacity,
+                                        busyAction !== null && styles.disabled,
+                                    ]}
+                                    testID="session-pr-watch-quick-bind"
+                                >
+                                    {busyAction === 'bind' ? (
+                                        <ActivityIndicator color={theme.colors.button.primary.tint} size="small" />
+                                    ) : (
+                                        <Text numberOfLines={1} style={styles.primaryButtonText}>
+                                            {t('prWatch.suggestBindCard', { prNumber: suggestedPr.prNumber })}
+                                        </Text>
+                                    )}
+                                </Pressable>
+                                <Text numberOfLines={1} style={styles.emptyHint}>
+                                    {suggestedPr.fullRepo} #{suggestedPr.prNumber}
+                                </Text>
+                                {inlineError ? <Text style={styles.errorText}>{inlineError}</Text> : null}
+                            </View>
+                        ) : (
+                            <Text style={styles.emptyHint}>{machineOnline ? t('prWatch.bindEmptyHint') : t('prWatch.offlineHint')}</Text>
+                        )}
+                    </>
                 )}
             </View>
         );
@@ -370,6 +413,7 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
     const toneColor = resolveToneColor(statusBadge.tone);
     const isTerminal = watch.state === 'merged' || watch.state === 'closed';
     const isReadyToMerge = watch.state === 'ready_to_merge';
+    const nextSuggestedPr = isTerminal ? shouldSuggestPrWatch(suggestedPr, watch) : null;
 
     return (
         <View style={styles.card} testID="session-pr-watch-section">
@@ -546,6 +590,28 @@ export const SessionPrWatchSection = React.memo(function SessionPrWatchSection({
                         </Pressable>
                     </View>
                 </View>
+            ) : null}
+
+            {supported && eligible && nextSuggestedPr && machineOnline ? (
+                <Pressable
+                    accessibilityRole="button"
+                    disabled={busyAction !== null}
+                    onPress={() => { void bindPrUrl(nextSuggestedPr.canonicalUrl); }}
+                    style={({ pressed }) => [
+                        styles.primaryButton,
+                        pressed && styles.pressedOpacity,
+                        busyAction !== null && styles.disabled,
+                    ]}
+                    testID="session-pr-watch-quick-bind-next"
+                >
+                    {busyAction === 'bind' ? (
+                        <ActivityIndicator color={theme.colors.button.primary.tint} size="small" />
+                    ) : (
+                        <Text numberOfLines={1} style={styles.primaryButtonText}>
+                            {t('prWatch.suggestBindCard', { prNumber: nextSuggestedPr.prNumber })}
+                        </Text>
+                    )}
+                </Pressable>
             ) : null}
 
             {!machineOnline ? (

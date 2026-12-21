@@ -4,7 +4,8 @@ import { Ionicons, Octicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
 import { Modal } from '@/modal';
-import { useSession, useSettingMutable, useMachine } from '@/sync/storage';
+import { useSession, useSessionMessages, useSettingMutable, useMachine } from '@/sync/storage';
+import { detectLatestPrFromMessages } from '@/sync/prWatchDetect';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
 import { hapticsLight } from '../haptics';
@@ -80,6 +81,13 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
     const rootPath = props.session.metadata?.path ?? null;
     const homeDir = props.session.metadata?.homeDir ?? null;
     const machine = useMachine(props.session.metadata?.machineId ?? '');
+    const rootSessionId = props.session.metadata?.conversationRootSessionId ?? props.sessionId;
+    const rootSession = useSession(rootSessionId);
+    const { messages: sessionMessages } = useSessionMessages(props.sessionId);
+    const detectedPr = React.useMemo(
+        () => detectLatestPrFromMessages(sessionMessages),
+        [sessionMessages],
+    );
     const tailscaleSupported = Boolean(machine && (machine.metadata?.tailscaleDirect === 1 || machine.daemonState?.tailscaleDirect));
     const tailscaleSnapshot = React.useMemo(() => getMachineTailscaleSnapshot(machine), [machine]);
     const folderCount = useFolderRootCount(props.sessionId, rootPath);
@@ -252,7 +260,7 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
             </View>
 
             <MotionArtifactPanel onCreateProject={createMotionProject} sessionId={sessionId} />
-            <SessionPrWatchSection key={sessionId} machine={machine} session={props.session} />
+            <SessionPrWatchSection key={sessionId} machine={machine} rootSession={rootSession} session={props.session} suggestedPr={detectedPr} />
             <SessionAutomationsSection onNavigateAway={() => panel?.closePanel()} session={props.session} />
             <View style={styles.grid}>
                 {BLOCK_ORDER.map((key) => {

@@ -38,6 +38,7 @@ export type SideChatWorkspaceProps = {
     /** True ONLY when the owning route, right panel, and Side Chat tab are visible and active. */
     active: boolean;
     canShowFilePanel: boolean;
+    canShowPrWatch?: boolean;
     onOpenFiles: (mode: 'allFiles' | 'changes') => void;
     onOpenCapabilities: () => void;
     renderFilesPane?: (

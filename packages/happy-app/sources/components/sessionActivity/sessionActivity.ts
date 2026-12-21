@@ -5,6 +5,7 @@ import { readSessionPrWatch } from '@/sync/prWatchStatus';
 import { isRetiredSession } from '@/sync/retiredSessions';
 import { readSessionAutoResumeStatus } from '@/sync/sessionAutoResumeStatus';
 import { readSessionSnooze, sessionWakeTime, type SessionSnooze } from '@/sync/sessionSnooze';
+import { isActivityDismissedAt, readSessionActivityDismissed } from '@/sync/sessionActivityDismiss';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { isDelegationWait } from '@/utils/sessionDelegation';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
@@ -195,8 +196,9 @@ export function evaluateSessionActivity(
             }
             : session;
 
-        // Snooze always lives on the logical root session metadata; execution state lives on the active worker.
+        // Snooze & dismiss watermarks live on the logical root session metadata; execution state lives on the active worker.
         const snooze = readSessionSnooze(rawRoot.metadata);
+        const dismissed = readSessionActivityDismissed(rawRoot.metadata);
         const snoozeWakeAt = snooze ? sessionWakeTime(snooze, rawExec) : undefined;
         const isActivelySnoozed = Boolean(snooze && (snoozeWakeAt === null || (snoozeWakeAt !== undefined && snoozeWakeAt > nowMs)));
         const isSnoozeDue = Boolean(snooze && snoozeWakeAt !== null && snoozeWakeAt !== undefined && snoozeWakeAt <= nowMs);
@@ -313,10 +315,10 @@ export function evaluateSessionActivity(
                 continue;
             }
             const failAt = Math.max(
-                pickTimestamp(projectedSession.agentState?.turnStatus?.updatedAt, projectedSession.updatedAt, projectedSession.activeAt),
+                pickTimestamp(projectedSession.agentState?.turnStatus?.updatedAt, projectedSession.activeAt, projectedSession.updatedAt),
                 autoResume?.updatedAt ?? 0,
             );
-            if (!isActivelySnoozed || (snooze && failAt > snooze.at)) {
+            if (!isActivityDismissedAt(dismissed, failAt) && (!isActivelySnoozed || (snooze && failAt > snooze.at))) {
                 const attentionReason: SessionAttentionReason = autoResume?.state === 'exhausted'
                     ? 'auto_resume_exhausted'
                     : autoResume?.state === 'skipped'
@@ -341,15 +343,29 @@ export function evaluateSessionActivity(
             || session.agentState?.turnStatus?.status === 'running'
             || (session.agentState?.queuedMessages ?? 0) > 0;
         if (turnUnfinished) {
-            rows.push({
-                ...sharedMeta,
-                category: sessionConnected ? 'running' : 'unknown',
-                state: nonPerm.state,
-                connected: sessionConnected,
-                runningReason: isDelegationWait(nonPerm.state) ? 'delegation_wait' : 'turn_running',
-                activityTimestamp: pickTimestamp(session.agentState?.turnStatus?.updatedAt, session.lastMessageAt, session.updatedAt),
-            });
-            continue;
+            // Exclude session.updatedAt when execution timestamps exist so metadata edits
+            // (such as writing sessionActivityDismissed itself) never un-dismiss a stale session.
+            const execRunningAt = Math.max(
+                session.agentState?.turnStatus?.updatedAt ?? 0,
+                session.lastMessageAt ?? 0,
+                session.thinkingAt ?? 0,
+                session.activeAt ?? 0,
+            );
+            const runningAt = execRunningAt > 0 ? execRunningAt : pickTimestamp(session.updatedAt);
+            const isDismissedDisconnectedTurn = transportConnected
+                && !resolved.isConnected
+                && isActivityDismissedAt(dismissed, runningAt);
+            if (!isDismissedDisconnectedTurn) {
+                rows.push({
+                    ...sharedMeta,
+                    category: sessionConnected ? 'running' : 'unknown',
+                    state: nonPerm.state,
+                    connected: sessionConnected,
+                    runningReason: isDelegationWait(nonPerm.state) ? 'delegation_wait' : 'turn_running',
+                    activityTimestamp: runningAt,
+                });
+                continue;
+            }
         }
 
         // 7. Active daemon-side P1 PR watch (watching / coalescing / auto-fixing CI).

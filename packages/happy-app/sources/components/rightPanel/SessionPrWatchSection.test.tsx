@@ -231,24 +231,97 @@ describe('SessionPrWatchSection & SessionPrWatchHeaderPill', () => {
         });
     });
 
-    it('renders chat header pill ONLY for attention states and invokes onPress', () => {
+    it('renders chat header pill for live watch states, hides for merged/closed, and offers 1-click suggested PR bind + dismiss', () => {
         const onPress = vi.fn();
+        const onBindSuggested = vi.fn();
+        const onDismissSuggested = vi.fn();
+        const suggested = {
+            owner: 'wangjs-jacky',
+            repo: 'happy',
+            fullRepo: 'wangjs-jacky/happy',
+            prNumber: 1201,
+            canonicalUrl: 'https://github.com/wangjs-jacky/happy/pull/1201',
+        };
 
         act(() => {
             renderer = TestRenderer.create(
                 <SessionPrWatchHeaderPill onPress={onPress} watch={makeWatch({ state: 'watching' })} />,
             );
         });
+        const watchingPill = renderer!.root.findByProps({ testID: 'session-pr-watch-header-pill' });
+        act(() => { watchingPill.props.onPress(); });
+        expect(onPress).toHaveBeenCalledTimes(1);
+
+        act(() => {
+            renderer!.update(
+                <SessionPrWatchHeaderPill onPress={onPress} watch={makeWatch({ state: 'merged' })} />,
+            );
+        });
         expect(renderer!.toJSON()).toBeNull();
 
         act(() => {
             renderer!.update(
-                <SessionPrWatchHeaderPill onPress={onPress} watch={makeWatch({ state: 'ready_to_merge' })} />,
+                <SessionPrWatchHeaderPill
+                    onBindSuggested={onBindSuggested}
+                    onDismissSuggested={onDismissSuggested}
+                    onPress={onPress}
+                    suggestedPr={suggested}
+                    watch={makeWatch({ state: 'merged' })}
+                />,
             );
         });
-        const pill = renderer!.root.findByProps({ testID: 'session-pr-watch-header-pill' });
-        act(() => { pill.props.onPress(); });
-        expect(onPress).toHaveBeenCalledTimes(1);
+        const bindBtn = renderer!.root.findByProps({ testID: 'session-pr-watch-suggest-bind' });
+        act(() => { bindBtn.props.onPress(); });
+        expect(onBindSuggested).toHaveBeenCalledWith(suggested);
+
+        const dismissBtn = renderer!.root.findByProps({ testID: 'session-pr-watch-suggest-dismiss' });
+        act(() => { dismissBtn.props.onPress(); });
+        expect(onDismissSuggested).toHaveBeenCalledWith(suggested);
+    });
+
+    it('offers 1-click quick bind in SessionPrWatchSection for detected PRs and after an older PR merges', async () => {
+        const suggested = {
+            owner: 'wangjs-jacky',
+            repo: 'happy',
+            fullRepo: 'wangjs-jacky/happy',
+            prNumber: 1205,
+            canonicalUrl: 'https://github.com/wangjs-jacky/happy/pull/1205',
+        };
+        mockBind.mockResolvedValue({ success: true, snapshot: makeWatch({ prNumber: 1205, prUrl: suggested.canonicalUrl, state: 'watching' }) });
+
+        act(() => {
+            renderer = TestRenderer.create(
+                <SessionPrWatchSection
+                    machine={makeMachine(undefined, true)}
+                    session={makeSession()}
+                    suggestedPr={suggested}
+                />,
+            );
+        });
+        const quickBind = renderer!.root.findByProps({ testID: 'session-pr-watch-quick-bind' });
+        await act(async () => { await quickBind.props.onPress(); });
+        expect(mockBind).toHaveBeenCalledWith('machine-1', {
+            sessionId: 'sess-1',
+            prUrl: suggested.canonicalUrl,
+        });
+
+        // After PR #1200 merges, a newer detected PR #1205 shows a 1-click next bind button.
+        mockBind.mockClear();
+        act(() => {
+            renderer!.update(
+                <SessionPrWatchSection
+                    machine={makeMachine(makeWatch({ prNumber: 1200, state: 'merged' }), true)}
+                    session={makeSession()}
+                    suggestedPr={suggested}
+                />,
+            );
+        });
+        const quickBindNext = renderer!.root.findByProps({ testID: 'session-pr-watch-quick-bind-next' });
+        await act(async () => { await quickBindNext.props.onPress(); });
+        expect(mockBind).toHaveBeenCalledWith('machine-1', {
+            sessionId: 'sess-1',
+            prUrl: suggested.canonicalUrl,
+        });
     });
 
     it('applies optimistic unbind immediately and does not resurrect remotely unbound PRs', async () => {

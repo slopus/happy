@@ -196,11 +196,17 @@ export function projectConversationSessions(sessions: SessionMap): ConversationS
             lastMessageAt: active.lastMessageAt ?? root.lastMessageAt,
             lastUserMessageAt: active.lastUserMessageAt ?? root.lastUserMessageAt,
             metadata: active.metadata
-                ? {
-                    ...active.metadata,
-                    summary: root.metadata?.summary,
-                    ...(root.metadata?.sideChat ? { sideChat: root.metadata.sideChat } : {}),
-                }
+                ? (() => {
+                    const { sessionActivityDismissed: _ignoredDismissed, ...activeRest } = active.metadata as Record<string, unknown>;
+                    return {
+                        ...(activeRest as typeof active.metadata),
+                        summary: root.metadata?.summary,
+                        ...(root.metadata?.sideChat ? { sideChat: root.metadata.sideChat } : {}),
+                        ...(root.metadata && Object.prototype.hasOwnProperty.call(root.metadata, 'sessionActivityDismissed')
+                            ? { sessionActivityDismissed: (root.metadata as Record<string, unknown>).sessionActivityDismissed }
+                            : {}),
+                    };
+                })()
                 : null,
         });
     }

@@ -26,8 +26,10 @@ import {
     QUICK_SNOOZE_DURATION_MS,
     activityCategoryColor,
     activityRowColor,
+    canDismissActivityRow,
     canQuickSnoozeActivityRow,
     describeSessionActivity,
+    formatGlobalSessionsRailLabel,
     getRootSnoozeForRow,
     getSessionActivityCopy,
 } from './sessionActivityPresentation';
@@ -311,6 +313,18 @@ function SessionMonitorRoot({ scope: initialScope, knownScopes: initialScopes = 
             .catch(reportMutationError);
     }, [refocusPanel, reportMutationError, sessions]);
 
+    const handleDismiss = React.useCallback((row: SessionActivity) => {
+        refocusPanel();
+        void import('@/sync/sync')
+            .then(({ sync }) => sync.dismissSessionActivity(row.session.id, row.activityTimestamp))
+            .then(() => {
+                if (row.hasUnread) {
+                    storage.getState?.().markSessionRead?.(row.session.id);
+                }
+            })
+            .catch(reportMutationError);
+    }, [refocusPanel, reportMutationError]);
+
     const point = clamp(position);
 
     return (
@@ -416,6 +430,7 @@ function SessionMonitorRoot({ scope: initialScope, knownScopes: initialScopes = 
                                 && !(session.conversationSessionIds?.includes(activeSplitHostRootId)),
                             );
                             const canSnooze = canQuickSnoozeActivityRow(row, sessions, nowMs);
+                            const canDismiss = canDismissActivityRow(row, sessions, connected);
 
                             return (
                                 <View key={session.id} style={styles.card} testID={`session-activity-row-${session.id}`}>
@@ -461,6 +476,17 @@ function SessionMonitorRoot({ scope: initialScope, knownScopes: initialScopes = 
                                                     testID={`session-activity-clear-snooze-${session.id}`}
                                                 >
                                                     <Ionicons name="notifications-off-outline" size={14} color={theme.colors.textSecondary} />
+                                                </Button>
+                                            )}
+                                            {canDismiss && (
+                                                <Button
+                                                    variant="icon"
+                                                    label={words.dismiss}
+                                                    tooltip={words.dismiss}
+                                                    onPress={() => handleDismiss(row)}
+                                                    testID={`session-activity-dismiss-${session.id}`}
+                                                >
+                                                    <Ionicons name="eye-off-outline" size={14} color={theme.colors.textSecondary} />
                                                 </Button>
                                             )}
                                             {canSnooze && (
@@ -588,12 +614,8 @@ export function GlobalSessionRailEntry({ render, onBeforeOpen }: {
     // Noise-free red badge: only true hard-blocking Needs You items trigger the red count;
     // passive unread items remain visible in tooltip + Unviewed tab without false alarms.
     const notificationCount = counts.attention;
-    const detailCount = counts.attention + counts.unread;
-    const notificationLabel = detailCount > 0
-        ? ` · ${words.labels.attention} ${counts.attention} · ${words.labels.unread} ${counts.unread}`
-        : '';
     return <>{render({
-        label: `${words.title} · ${monitor.isOpen ? 'ON' : 'OFF'} · ${words.labels.running} ${counts.running}${notificationLabel}`,
+        label: formatGlobalSessionsRailLabel(counts, monitor.isOpen, words),
         shortLabel: words.labels.attention,
         selected: monitor.isOpen,
         onPress: () => {
@@ -604,7 +626,6 @@ export function GlobalSessionRailEntry({ render, onBeforeOpen }: {
             onBeforeOpen?.();
             monitor.open(undefined, pickDefaultCategory(counts), { skipFocusRestore: Boolean(onBeforeOpen) });
         },
-        badge: monitor.isOpen ? 'ON' : undefined,
         notificationCount,
         runningCount: counts.running,
     })}</>;
