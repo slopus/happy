@@ -2859,13 +2859,17 @@ extension CatalanText {
     public var native_cloudOnboarding_openSettings: String { "Obre la configuració" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "Aquesta versió de Happy no pot rebre les notificacions d’aquest servidor. Baixa Happy de l’App Store." }
     public var native_cloudOnboarding_notificationsFailed: String { "No s’han pogut activar les notificacions. Torna-ho a provar." }
-    public var native_cloudOnboarding_chiefTitle: String { "Coneix el teu Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "Coneix \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "El teu agent personal." }
     public var native_cloudOnboarding_chiefPoints: String { "Et coneix i aprèn com treballes" }
     public var native_cloudOnboarding_chiefPoints_2: String { "Configura repositoris, ordinadors i eines" }
     public var native_cloudOnboarding_chiefPoints_3: String { "Delega les feines més grans a altres agents" }
     public var native_cloudOnboarding_chiefStart: String { "Comença" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "No s’ha pogut iniciar el teu Chief of Staff. Torna-ho a provar." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "No s’ha pogut iniciar \(name). Torna-ho a provar."
+    }
     public var native_cloudOnboarding_cardTitle: String { "Afegeix una targeta" }
     public var native_cloudOnboarding_cardBody: String { "Amb una targeta registrada, afegir crèdit més endavant és cosa d’un pas. Ara no se’t cobrarà res." }
     public var native_cloudOnboarding_text: String { "IA per als teus agents" }

@@ -227,7 +227,7 @@ final class OnboardingPresenter {
         navigation?.view.isUserInteractionEnabled = true
         let mark = chiefMark(chief)
         if let screen = navigation?.viewControllers.first as? OnboardingChiefViewController { return screen.show(mark) }
-        let screen = OnboardingChiefViewController(context: context, mark: mark, images: session.images)
+        let screen = OnboardingChiefViewController(context: context, mark: mark, images: session.images, chief: session.chiefName)
         screen.start = { [weak self, weak screen] in
             guard let self, let screen else { return }
             await start(from: screen)
@@ -274,7 +274,7 @@ final class OnboardingPresenter {
         let agent: String
         do { agent = try await driver.startChiefOfStaff() }
         catch is CancellationError { return }
-        catch { return screen.say(Strings.CloudOnboarding.chiefStartFailed) }
+        catch { return screen.say(Strings.CloudOnboarding.chiefStartFailed(chief: session.chiefName)) }
         guard driver.presenter === self, let stack = home?.navigationController, navigation?.viewControllers.first === screen else { return }
         land(agent, stack: stack)
         close()

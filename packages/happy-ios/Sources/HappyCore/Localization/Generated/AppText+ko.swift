@@ -2859,13 +2859,17 @@ extension KoreanText {
     public var native_cloudOnboarding_openSettings: String { "설정 열기" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "이 Happy 빌드에서는 이 서버의 알림을 받을 수 없습니다. App Store에서 Happy를 받으십시오." }
     public var native_cloudOnboarding_notificationsFailed: String { "알림을 켤 수 없습니다. 다시 시도하십시오." }
-    public var native_cloudOnboarding_chiefTitle: String { "Chief of Staff를 소개합니다" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "\(name)를 소개합니다"
+    }
     public var native_cloudOnboarding_chiefBody: String { "나만의 에이전트입니다." }
     public var native_cloudOnboarding_chiefPoints: String { "나와 내 작업 방식을 파악합니다" }
     public var native_cloudOnboarding_chiefPoints_2: String { "저장소, 컴퓨터, 도구를 설정합니다" }
     public var native_cloudOnboarding_chiefPoints_3: String { "더 큰 작업을 다른 에이전트에게 맡깁니다" }
     public var native_cloudOnboarding_chiefStart: String { "시작" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Chief of Staff를 시작할 수 없습니다. 다시 시도하십시오." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "\(name) 시작에 실패했습니다. 다시 시도하십시오."
+    }
     public var native_cloudOnboarding_cardTitle: String { "카드 추가" }
     public var native_cloudOnboarding_cardBody: String { "카드를 등록해 두면 나중에 크레딧을 한 번에 추가할 수 있습니다. 지금은 청구되지 않습니다." }
     public var native_cloudOnboarding_text: String { "에이전트를 위한 AI" }

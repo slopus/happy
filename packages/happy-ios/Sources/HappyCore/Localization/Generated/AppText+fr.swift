@@ -2859,13 +2859,17 @@ extension FrenchText {
     public var native_cloudOnboarding_openSettings: String { "Ouvrir Réglages" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "Cette version de Happy ne peut pas recevoir les notifications de ce serveur. Téléchargez Happy depuis l’App Store." }
     public var native_cloudOnboarding_notificationsFailed: String { "Impossible d’activer les notifications. Réessayez." }
-    public var native_cloudOnboarding_chiefTitle: String { "Faites connaissance avec votre Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "Faites connaissance avec \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "Votre agent personnel." }
     public var native_cloudOnboarding_chiefPoints: String { "Apprend à vous connaître et à connaître votre façon de travailler" }
     public var native_cloudOnboarding_chiefPoints_2: String { "Configure dépôts, ordinateurs et outils" }
     public var native_cloudOnboarding_chiefPoints_3: String { "Confie les tâches plus importantes à d’autres agents" }
     public var native_cloudOnboarding_chiefStart: String { "Démarrer" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Impossible de démarrer votre Chief of Staff. Réessayez." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "Impossible de démarrer \(name). Réessayez."
+    }
     public var native_cloudOnboarding_cardTitle: String { "Ajoutez une carte" }
     public var native_cloudOnboarding_cardBody: String { "Avec une carte enregistrée, ajouter des crédits plus tard se fait en une étape. Aucun prélèvement ne sera effectué maintenant." }
     public var native_cloudOnboarding_text: String { "L’IA pour vos agents" }

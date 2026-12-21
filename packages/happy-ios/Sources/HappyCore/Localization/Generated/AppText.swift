@@ -5013,29 +5013,29 @@ public protocol AppText: Sendable {
     var native_cloudOnboarding_notificationsUnsupported: String { get }
     /// native.cloudOnboarding.notificationsFailed: Couldn’t turn on notifications. Try again.
     var native_cloudOnboarding_notificationsFailed: String { get }
-    /// native.cloudOnboarding.chiefTitle: Meet your Chief of Staff
-    /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve
-    var native_cloudOnboarding_chiefTitle: String { get }
+    /// native.cloudOnboarding.chiefTitle: Meet ${name}
+    /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of St
+    func native_cloudOnboarding_chiefTitle(name: String) -> String
     /// native.cloudOnboarding.chiefBody: Your personal agent.
-    /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve
+    /// - Note: The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of St
     var native_cloudOnboarding_chiefBody: String { get }
     /// native.cloudOnboarding.chiefPoints: Gets to know you and how you work
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chi
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
     var native_cloudOnboarding_chiefPoints: String { get }
     /// native.cloudOnboarding.chiefPoints_2: Sets up repos, computers and tools
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chi
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
     var native_cloudOnboarding_chiefPoints_2: String { get }
     /// native.cloudOnboarding.chiefPoints_3: Hands bigger jobs to other agents
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chi
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
     var native_cloudOnboarding_chiefPoints_3: String { get }
     /// native.cloudOnboarding.chiefStart: Start
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chi
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
     var native_cloudOnboarding_chiefStart: String { get }
-    /// native.cloudOnboarding.chiefStartFailed: Couldn’t start your Chief of Staff. Try again.
-    /// - Note: Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chi
-    var native_cloudOnboarding_chiefStartFailed: String { get }
+    /// native.cloudOnboarding.chiefStartFailed: Couldn’t start ${name}. Try again.
+    /// - Note: Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, 
+    func native_cloudOnboarding_chiefStartFailed(name: String) -> String
     /// native.cloudOnboarding.cardTitle: Add a card
-    /// - Note: Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`): Stripe's page in the
+    /// - Note: Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`):
     var native_cloudOnboarding_cardTitle: String { get }
     /// native.cloudOnboarding.cardBody: With a card on file, adding credit later takes one step. You won’t be charged now.
     /// - Note: What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`): Stripe's page in the browser.
@@ -14400,13 +14400,13 @@ extension TranslationCatalog {
         index["native.cloudOnboarding.openSettings"] = { text, _ in text.native_cloudOnboarding_openSettings }
         index["native.cloudOnboarding.notificationsUnsupported"] = { text, _ in text.native_cloudOnboarding_notificationsUnsupported }
         index["native.cloudOnboarding.notificationsFailed"] = { text, _ in text.native_cloudOnboarding_notificationsFailed }
-        index["native.cloudOnboarding.chiefTitle"] = { text, _ in text.native_cloudOnboarding_chiefTitle }
+        index["native.cloudOnboarding.chiefTitle"] = { text, values in text.native_cloudOnboarding_chiefTitle(name: values.text("name")) }
         index["native.cloudOnboarding.chiefBody"] = { text, _ in text.native_cloudOnboarding_chiefBody }
         index["native.cloudOnboarding.chiefPoints"] = { text, _ in text.native_cloudOnboarding_chiefPoints }
         index["native.cloudOnboarding.chiefPoints_2"] = { text, _ in text.native_cloudOnboarding_chiefPoints_2 }
         index["native.cloudOnboarding.chiefPoints_3"] = { text, _ in text.native_cloudOnboarding_chiefPoints_3 }
         index["native.cloudOnboarding.chiefStart"] = { text, _ in text.native_cloudOnboarding_chiefStart }
-        index["native.cloudOnboarding.chiefStartFailed"] = { text, _ in text.native_cloudOnboarding_chiefStartFailed }
+        index["native.cloudOnboarding.chiefStartFailed"] = { text, values in text.native_cloudOnboarding_chiefStartFailed(name: values.text("name")) }
         index["native.cloudOnboarding.cardTitle"] = { text, _ in text.native_cloudOnboarding_cardTitle }
         index["native.cloudOnboarding.cardBody"] = { text, _ in text.native_cloudOnboarding_cardBody }
         index["native.cloudOnboarding.text"] = { text, _ in text.native_cloudOnboarding_text }

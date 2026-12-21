@@ -2859,13 +2859,17 @@ extension ItalianText {
     public var native_cloudOnboarding_openSettings: String { "Apri Impostazioni" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "Questa versione di Happy non può ricevere le notifiche di questo server. Scarica Happy dall’App Store." }
     public var native_cloudOnboarding_notificationsFailed: String { "Impossibile attivare le notifiche. Riprova." }
-    public var native_cloudOnboarding_chiefTitle: String { "Conosci il tuo Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "Conosci \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "Il tuo agente personale." }
     public var native_cloudOnboarding_chiefPoints: String { "Impara a conoscerti e a capire come lavori" }
     public var native_cloudOnboarding_chiefPoints_2: String { "Configura repository, computer e strumenti" }
     public var native_cloudOnboarding_chiefPoints_3: String { "Affida i lavori più grandi ad altri agenti" }
     public var native_cloudOnboarding_chiefStart: String { "Inizia" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Impossibile avviare il tuo Chief of Staff. Riprova." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "Impossibile avviare \(name). Riprova."
+    }
     public var native_cloudOnboarding_cardTitle: String { "Aggiungi una carta" }
     public var native_cloudOnboarding_cardBody: String { "Con una carta registrata, aggiungere credito più avanti richiede un solo passaggio. Ora non ti verrà addebitato nulla." }
     public var native_cloudOnboarding_text: String { "AI per i tuoi agenti" }

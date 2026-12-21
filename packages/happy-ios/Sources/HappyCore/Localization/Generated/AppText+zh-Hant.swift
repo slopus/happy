@@ -2859,13 +2859,17 @@ extension TraditionalChineseText {
     public var native_cloudOnboarding_openSettings: String { "開啟設定" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "此版本的 Happy 無法接收此伺服器的通知。請從 App Store 取得 Happy。" }
     public var native_cloudOnboarding_notificationsFailed: String { "無法開啟通知。請再試一次。" }
-    public var native_cloudOnboarding_chiefTitle: String { "認識你的 Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "認識 \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "你的個人代理。" }
     public var native_cloudOnboarding_chiefPoints: String { "了解你以及你的工作方式" }
     public var native_cloudOnboarding_chiefPoints_2: String { "設定儲存庫、電腦和工具" }
     public var native_cloudOnboarding_chiefPoints_3: String { "將較大的工作交給其他代理" }
     public var native_cloudOnboarding_chiefStart: String { "開始" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "無法啟動你的 Chief of Staff。請再試一次。" }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "無法啟動 \(name)。請再試一次。"
+    }
     public var native_cloudOnboarding_cardTitle: String { "新增付款卡" }
     public var native_cloudOnboarding_cardBody: String { "綁定付款卡後，之後儲值只需一步。現在不會扣款。" }
     public var native_cloudOnboarding_text: String { "為你的代理提供 AI" }
