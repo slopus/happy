@@ -263,7 +263,8 @@ class OnboardingChatCardsTest {
     @Test fun theComputersStepIsTheOldScreensNumberedStepsInItsMessageWithTheScanButtonUnderIt() {
         val asked = mutableListOf<SetupStepAction>()
         val steps = Steps(asked)
-        screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), steps)
+        val picked = mutableListOf<ChatOption>()
+        screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), steps, picked)
         // No card: nothing of its title or of an H to scan.
         rule.onNodeWithText("Your computer").assertDoesNotExist()
         rule.onNodeWithText("colorful H", substring = true).assertDoesNotExist()
@@ -291,7 +292,9 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Scan QR code", useUnmergedTree = true).assertExists()
         rule.node(SetupStepCardTags.PRIMARY).performClick()
         rule.onNodeWithText("Later").performClick()
-        assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.Skip), asked)
+        assertEquals(listOf(SetupStepAction.Primary), asked)
+        // Later on the card the agent waits on answers the chat: it skips the step there, as Desktop's does.
+        assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
 
     @Test fun theScanButtonsPlaceSaysWhatTheStepCameToAndNothingMoves() {
