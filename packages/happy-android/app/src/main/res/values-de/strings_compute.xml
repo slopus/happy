@@ -33,7 +33,7 @@
     <string name="compute_owner_named">Von %1$s</string>
     <string name="compute_owner_member">Von einem Mitglied</string>
     <plurals name="compute_agents_count">
-        <item quantity="one">%1$d von %2$d Agent</item>
+        <item quantity="one">Agenten: %1$d von %2$d</item>
         <item quantity="other">%1$d von %2$d Agenten</item>
     </plurals>
     <plurals name="compute_agents_count_unlimited">

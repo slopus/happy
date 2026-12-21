@@ -3,7 +3,7 @@
     <!-- Settings › Usage on Happy Cloud: each person's activity (ui/connection/TeamActivity.kt), desktop's team activity. -->
     <string name="team_activity_this_week">На этой неделе</string>
     <string name="team_activity_active_days">Активные дни</string>
-    <string name="team_activity_active_this_week">Активны на этой неделе</string>
+    <string name="team_activity_active_this_week">Активность на этой неделе</string>
     <string name="team_activity_of">%1$s из %2$s</string>
     <string name="team_activity_everyone">Все</string>
     <string name="team_activity_messages">Сообщения</string>

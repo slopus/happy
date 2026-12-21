@@ -54,7 +54,6 @@ import com.slopus.happy.plugins.PluginRefusal
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.plugins.SetupGuide
 import com.slopus.happy.plugins.StoreAsset
-import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.components.HappySwitch
 import com.slopus.happy.ui.components.HappyTextField
@@ -248,7 +247,7 @@ fun PluginSetupScreen(
                         }
                     }
                     Text(
-                        pluralResource(R.plurals.plugins_groups_on, storeGroups.size, storeGroups.count { switches[it.id] == true }, storeGroups.size),
+                        stringResource(R.string.plugins_groups_on, storeGroups.count { switches[it.id] == true }, storeGroups.size),
                         style = StoreSpec.note,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(top = 8.dp).testTag(PluginSetupTags.GROUPS_FOOTER),

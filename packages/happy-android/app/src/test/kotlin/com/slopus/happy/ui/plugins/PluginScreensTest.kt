@@ -235,7 +235,7 @@ class PluginScreensTest {
         rule.onAllNodesWithTag(PluginSetupTags.GUIDE, useUnmergedTree = true).assertCountEquals(0)
         rule.node(PluginSetupTags.connect("install")).performClick()
         assertEquals(1, connected)
-        rule.node(PluginSetupTags.GROUPS_FOOTER).assertTextEquals("4 of 6 groups on")
+        rule.node(PluginSetupTags.GROUPS_FOOTER).assertTextEquals("Groups on: 4 of 6")
         rule.node(PluginSetupTags.group("code")).performClick()
         rule.onAllNodesWithText("Done")[0].performClick()
         assertEquals(listOf(Triple<String?, Map<String, String>, List<String>?>(null, emptyMap(), listOf("pulls", "issues", "actions", "code", "access"))), saved)

@@ -23,7 +23,6 @@
     <string name="agent_page_status_running_tools">running tools</string>
     <string name="agent_page_status_working">working</string>
     <string name="agent_page_terminal_running">running</string>
-    <string name="agent_page_tokens">%1$s tokens</string>
     <string name="agent_page_details">Details</string>
     <string name="agent_page_provider">Provider</string>
     <string name="agent_page_parent">Started by</string>

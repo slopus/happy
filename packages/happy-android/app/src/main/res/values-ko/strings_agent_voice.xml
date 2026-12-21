@@ -7,7 +7,9 @@
     <string name="agent_voice_support_manage">구독 관리</string>
     <string name="agent_voice_support_thanks_spoken">Happy를 후원해 주셔서 감사합니다. 구독 관리</string>
     <string name="agent_voice_title">음성</string>
-    <string name="agent_voice_minutes_left">%1$d분 남음</string>
+    <plurals name="agent_voice_minutes_left">
+        <item quantity="other">%1$d분 남음</item>
+    </plurals>
     <string name="agent_voice_used_up">모두 사용함</string>
     <string name="agent_voice_plan">요금제</string>
     <string name="agent_voice_free">무료</string>

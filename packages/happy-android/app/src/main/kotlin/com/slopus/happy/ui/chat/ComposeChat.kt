@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.chat
 
+import com.slopus.happy.text.plural
 import com.slopus.happy.text.words
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -588,9 +589,9 @@ internal fun compactAgo(resources: android.content.res.Resources, activeAt: Long
         minutes < 60 -> resources.getString(R.string.compose_ago_minutes, minutes.toInt())
         hours < 24 -> resources.getString(R.string.compose_ago_hours, hours.toInt())
         days < 7 -> resources.getString(R.string.compose_ago_days, days.toInt())
-        days < 30 -> resources.getString(R.string.compose_ago_weeks, (days / 7).toInt())
-        days < 365 -> resources.getString(R.string.compose_ago_months, (days / 30).toInt())
-        else -> resources.getString(R.string.compose_ago_years, (days / 365).toInt())
+        days < 30 -> (days / 7).toInt().let { resources.plural(R.plurals.compose_ago_weeks, it, it) }
+        days < 365 -> (days / 30).toInt().let { resources.plural(R.plurals.compose_ago_months, it, it) }
+        else -> (days / 365).toInt().let { resources.plural(R.plurals.compose_ago_years, it, it) }
     }
 }
 

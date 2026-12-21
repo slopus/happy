@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">uruchamia narzędzia</string>
     <string name="agent_page_status_working">pracuje</string>
     <string name="agent_page_terminal_running">działa</string>
-    <string name="agent_page_tokens">%1$s tokenów</string>
     <string name="agent_page_details">Szczegóły</string>
     <string name="agent_page_provider">Dostawca</string>
     <string name="agent_page_parent">Uruchomione przez</string>

@@ -64,6 +64,7 @@ import com.slopus.happy.payments.Offers
 import com.slopus.happy.payments.ProMonth
 import com.slopus.happy.payments.RestoreResult
 import com.slopus.happy.payments.Subscription
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.call.CallSheetSpec
 import com.slopus.happy.ui.call.RestoreAlert
 import com.slopus.happy.ui.components.Alert
@@ -221,7 +222,7 @@ fun agentVoiceEntry(summary: AgentVoiceSummary, onClick: () -> Unit) = SettingsE
     target = com.slopus.happy.analytics.Screen.SettingsVoice,
     title = stringResource(R.string.agent_voice_title),
     icon = { SettingsTile(Ionicon.MicOutline, SettingsTiles.orange) },
-    detail = if (summary.minutesLeft > 0) stringResource(R.string.agent_voice_minutes_left, summary.minutesLeft) else stringResource(R.string.agent_voice_used_up),
+    detail = if (summary.minutesLeft > 0) pluralResource(R.plurals.agent_voice_minutes_left, summary.minutesLeft, summary.minutesLeft) else stringResource(R.string.agent_voice_used_up),
     onClick = onClick,
 )
 

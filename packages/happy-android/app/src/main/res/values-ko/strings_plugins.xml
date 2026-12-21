@@ -106,7 +106,5 @@
     </plurals>
     <string name="plugins_discover_empty">모든 플러그인을 설치했습니다.</string>
     <!-- How many of a plugin's %2$d tool groups are on; the plural follows %2$d. -->
-    <plurals name="plugins_groups_on">
-        <item quantity="other">그룹 %2$d개 중 %1$d개 켜짐</item>
-    </plurals>
+    <string name="plugins_groups_on">그룹 %2$d개 중 %1$d개 켜짐</string>
 </resources>

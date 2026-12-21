@@ -123,7 +123,7 @@ class AgentUsageTest {
         rule.node(AgentUsageTags.limit("claude-max", AccountUsage.Window.Kind.Week)).assert(hasAnyDescendant(hasText("27% left")))
         rule.node(AgentUsageTags.limit("claude-max", AccountUsage.Window.Kind.Session)).assert(hasAnyDescendant(hasText("59% left")))
         rule.onNodeWithText("Updated 4 min ago").assertExists()
-        rule.node(AgentUsageTags.model("claude-max", "claude-opus-4-1")).assert(hasAnyDescendant(hasText("day", substring = true)))
+        rule.node(AgentUsageTags.model("claude-max", "claude-opus-4-1")).assert(hasAnyDescendant(hasText("Day:", substring = true)))
         // Bedrock has no plan: its models alone.
         rule.node(AgentUsageTags.limit("bedrock", AccountUsage.Window.Kind.Week)).assertDoesNotExist()
         rule.node(AgentUsageTags.model("bedrock", "anthropic.claude-sonnet-4")).assertExists()

@@ -6,10 +6,12 @@
 <resources>
     <string name="usage_title">사용량</string>
     <string name="usage_activity">활동</string>
-    <string name="usage_tokens_year">지난 1년간 토큰 %1$s</string>
-    <string name="usage_tokens_since">%2$s 이후 토큰 %1$s</string>
-    <string name="usage_tokens_count">토큰 %1$s</string>
-    <string name="usage_one_token">토큰 1개</string>
+    <string name="usage_tokens_year">지난 1년간 %1$s</string>
+    <string name="usage_tokens_since">%2$s 이후 %1$s</string>
+    <plurals name="usage_tokens_count">
+        <item quantity="other">토큰 %1$s개</item>
+    </plurals>
+    <string name="usage_tokens_compact">토큰 %1$s</string>
     <string name="usage_no_usage">사용량 없음</string>
     <string name="usage_left">%1$d%% 남음</string>
     <string name="usage_window_day">1일 %1$s</string>

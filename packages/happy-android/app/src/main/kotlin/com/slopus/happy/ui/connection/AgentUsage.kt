@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +78,7 @@ import com.slopus.happy.agent.decode
 import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.conversation.ModeCatalog
+import com.slopus.happy.text.compactTokenCount
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.ItemGroupSpec
@@ -301,7 +303,7 @@ private fun UsageContent(state: AgentUsageState.Ready, now: Long, today: LocalDa
     val yearTokens = year.sumOf { it.tokens }
     val locale = LocalConfiguration.current.locales[0]
     if (history != null && yearTokens > 0) {
-        val amount = usageTokens(yearTokens, locale)
+        val amount = LocalResources.current.compactTokenCount(yearTokens, usageTokens(yearTokens, locale))
         // A history shorter than the year says where it starts.
         val summary = if (year.first().date == history.since) {
             stringResource(R.string.usage_tokens_since, amount, history.since.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)))
@@ -641,11 +643,8 @@ private fun UsageCallout(day: ActivityDay, locale: Locale) {
     ) {
         Text(date, style = UsageGridSpec.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
         Text(
-            when {
-                day.tokens <= 0 -> stringResource(R.string.usage_no_usage)
-                day.tokens == 1L -> stringResource(R.string.usage_one_token)
-                else -> stringResource(R.string.usage_tokens_count, usageTokens(day.tokens, locale))
-            },
+            if (day.tokens <= 0) stringResource(R.string.usage_no_usage)
+            else LocalResources.current.compactTokenCount(day.tokens, usageTokens(day.tokens, locale)),
             style = UsageGridSpec.callout,
             color = colors.text,
         )

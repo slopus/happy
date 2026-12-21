@@ -101,7 +101,5 @@
         <item quantity="other">%1$d 組</item>
     </plurals>
     <string name="plugins_discover_empty">您已安裝所有外掛程式。</string>
-    <plurals name="plugins_groups_on">
-        <item quantity="other">已開啟 %1$d / %2$d 組</item>
-    </plurals>
+    <string name="plugins_groups_on">已開啟 %1$d / %2$d 組</string>
 </resources>

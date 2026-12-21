@@ -18,7 +18,6 @@
     <string name="agent_page_status_running_tools">도구 실행 중</string>
     <string name="agent_page_status_working">작업 중</string>
     <string name="agent_page_terminal_running">실행 중</string>
-    <string name="agent_page_tokens">토큰 %1$s개</string>
     <string name="agent_page_details">세부 정보</string>
     <string name="agent_page_provider">제공자</string>
     <string name="agent_page_parent">시작한 주체</string>
