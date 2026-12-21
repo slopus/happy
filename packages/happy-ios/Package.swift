@@ -91,16 +91,20 @@ let package = Package(
         ),
         // zlib and Brotli for Linux; Apple's SDK has zlib and Compression.
         .systemLibrary(name: "CDecoders", providers: [.apt(["zlib1g-dev", "libbrotli-dev"])]),
+        // The generated catalogs account for over 100,000 lines of Swift.
+        // Emit them once instead of re-emitting them for each HappyCore edit.
+        .target(name: "HappyLocalization", path: "Sources/HappyCore/Localization"),
         .target(
             name: "HappyCore",
             dependencies: [
-                "HappyCrypto", "HappyWire", "HappyStore",
+                "HappyLocalization", "HappyCrypto", "HappyWire", "HappyStore",
                 // Themes: `CustomTheme` and its roles (Foundation only).
                 "HappyLayout",
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "Tailcat", package: "tailcat-swift"),
                 .target(name: "CDecoders", condition: .when(platforms: [.linux])),
-            ]
+            ],
+            exclude: ["Localization"]
         ),
         .target(
             // Product analytics (docs/analytics-catalog.json), on its own:
