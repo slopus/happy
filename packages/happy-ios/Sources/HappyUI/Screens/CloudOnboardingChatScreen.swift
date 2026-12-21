@@ -207,6 +207,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         self.api = api
         self.store = store
         super.init(nibName: nil, bundle: nil)
+        OnboardingContext.prepare()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -267,13 +268,27 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backgrounded), name: UIApplication.didEnterBackgroundNotification, object: nil)
         update(from: state, animated: false)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.describeDisplay()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeBack()
         keyboard.activate()
+        describeDisplay()
         resume()
+    }
+
+    /// The screen, appearance and text size, for the agent's next read
+    /// (`OnboardingContext`).
+    private func describeDisplay() {
+        guard let screen = view.window?.windowScene?.screen else { return }
+        let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: traitCollection.preferredContentSizeCategory))
+        let defaultBody = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        OnboardingContext.display = .init(width: screen.bounds.width, height: screen.bounds.height, scale: screen.scale,
+                                          dark: traitCollection.userInterfaceStyle == .dark, textScale: body.pointSize / defaultBody.pointSize)
     }
 
     override func viewWillDisappear(_ animated: Bool) {

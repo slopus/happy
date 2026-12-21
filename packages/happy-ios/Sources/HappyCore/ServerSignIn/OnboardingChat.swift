@@ -563,7 +563,8 @@ extension CloudAccount: OnboardingChatAPI {
         // The cursor is opaque: every character but the unreserved ones is
         // percent-encoded, `+` included, which a query would otherwise read as a space.
         let after = cursor.map { "after=" + ($0.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? $0) + "&" } ?? ""
-        return try await chatCall("GET", Self.chatPath(server) + "?" + after + "wait=\(min(max(wait, 0), 25))", as: OnboardingChatRead.self)
+        return try await chatCall("GET", Self.chatPath(server) + "?" + after + "wait=\(min(max(wait, 0), 25))",
+                                  headers: Self.onboardingContextHeaders, as: OnboardingChatRead.self)
     }
 
     public func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead {
@@ -585,8 +586,8 @@ extension CloudAccount: OnboardingChatAPI {
         "/v1/servers/" + (server.addingPercentEncoding(withAllowedCharacters: unreserved) ?? server) + "/onboarding-chat"
     }
 
-    private func chatCall<T: Decodable>(_ method: String, _ path: String, body: Data? = nil, as: T.Type) async throws -> T {
-        let response = try await send(method, url: URL(string: HappyCloud.api + path)!, body: body, refuse: { Self.chatRefusal($0) })
+    private func chatCall<T: Decodable>(_ method: String, _ path: String, body: Data? = nil, headers: [String: String] = [:], as: T.Type) async throws -> T {
+        let response = try await send(method, url: URL(string: HappyCloud.api + path)!, body: body, headers: headers, refuse: { Self.chatRefusal($0) })
         guard let value = try? JSONDecoder().decode(T.self, from: response.body) else { throw CloudAccountError.invalidResponse }
         return value
     }
