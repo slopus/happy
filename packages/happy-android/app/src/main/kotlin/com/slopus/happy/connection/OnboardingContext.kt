@@ -38,9 +38,11 @@ data class OnboardingContext(
     val deviceManufacturer: String? = null,
     val cpuArch: String? = null,
     val cpuCores: Int? = null,
-    val memoryGb: Double? = null,
+    /** Whole GB, 1–4096, as the server takes it. */
+    val memoryGb: Int? = null,
     val appVersion: String? = null,
-    val appBuild: Long? = null,
+    /** The versionCode, as text: the server reads it as a string. */
+    val appBuild: String? = null,
     val screen: String? = null,
     val appearance: String? = null,
     val textScale: Double? = null,
@@ -98,9 +100,9 @@ data class OnboardingContext(
         put("device_manufacturer", deviceManufacturer)
         put("cpu_arch", cpuArch)
         put("cpu_cores", cpuCores?.takeIf { it > 0 })
-        put("memory_gb", memoryGb?.takeIf { it > 0 })
+        put("memory_gb", memoryGb?.takeIf { it in 1..4096 })
         put("app_version", appVersion)
-        put("app_build", appBuild?.takeIf { it > 0 })
+        put("app_build", appBuild)
         put("screen", screen)
         put("appearance", appearance?.takeIf { it in APPEARANCES })
         put("text_scale", textScale?.takeIf { it > 0 })
@@ -157,7 +159,7 @@ data class OnboardingContext(
             return "${Math.round(widthPx / density)}x${Math.round(heightPx / density)}@$scale"
         }
 
-        /** Bytes of memory in GB, to one decimal. */
-        fun gigabytes(bytes: Long): Double? = bytes.takeIf { it > 0 }?.let { Math.round(it / 1e8) / 10.0 }
+        /** Bytes of memory in whole GB, rounded, at least 1. */
+        fun gigabytes(bytes: Long): Int? = bytes.takeIf { it > 0 }?.let { Math.round(it / 1e9).toInt().coerceAtLeast(1) }
     }
 }
