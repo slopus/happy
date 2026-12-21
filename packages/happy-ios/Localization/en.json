@@ -2412,8 +2412,12 @@
     "note": "Your servers: the account's private server, its alone, when it has no name of its own."
   },
   "native.cloudConnect.privateServerSubtitle": {
-    "t": "Private",
+    "t": "Private · only you",
     "note": "Your servers: under the account's private server's name, in place of its generated @handle."
+  },
+  "native.cloudConnect.continueSetup": {
+    "t": "Continue setting up ${name}",
+    "note": "Your servers: a server whose onboarding is still open, to VoiceOver; its button says Continue."
   },
   "native.cloudConnect.useAnotherAccount": {
     "t": "Use another account",
@@ -2697,7 +2701,7 @@
     "note": "The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open."
   },
   "native.cloudOnboardingChat.listedSubtitle": {
-    "t": "Finish setting it up",
+    "t": "Needs onboarding",
     "note": "The typing indicator, to VoiceOver. The theme picker's pill, naming the look tried. A server in Your servers whose chat is still open."
   },
   "native.cloudOnboardingChat.reconnecting": {

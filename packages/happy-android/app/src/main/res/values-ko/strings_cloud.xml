@@ -128,7 +128,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">%1$s을(를) 확인할 수 없습니다. 연결 상태를 확인하세요.</string>
     <string name="cloud_account_waitlist_join_failed">대기자 명단에 등록하지 못해 %1$s은(는) 아직 예약되지 않았습니다. 다시 시도하세요.</string>
     <string name="cloud_server_private_title">개인</string>
-    <string name="cloud_server_private_subtitle">비공개</string>
+    <string name="cloud_server_private_subtitle">비공개 · 나만</string>
     <string name="cloud_server_onboarding_title">새 서버</string>
-    <string name="cloud_server_onboarding_subtitle">설정 마무리하기</string>
+    <string name="cloud_server_onboarding_subtitle">설정 필요</string>
+    <string name="cloud_server_continue_label">%1$s 설정 계속하기</string>
 </resources>

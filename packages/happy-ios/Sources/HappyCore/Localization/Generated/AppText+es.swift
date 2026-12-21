@@ -2592,7 +2592,10 @@ extension SpanishText {
     }
     public var native_cloudConnect_signedIn: String { "Sesión iniciada en Happy Cloud" }
     public var native_cloudConnect_privateServerTitle: String { "Personal" }
-    public var native_cloudConnect_privateServerSubtitle: String { "Privado" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privado · solo tú" }
+    public func native_cloudConnect_continueSetup(name: String) -> String {
+        "Seguir configurando \(name)"
+    }
     public var native_cloudConnect_useAnotherAccount: String { "Usar otra cuenta" }
     public var native_cloudConnect_join: String { "Unirse" }
     public var native_cloudConnect_joined: String { "Unido" }
@@ -2702,7 +2705,7 @@ extension SpanishText {
     }
     public var native_cloudOnboardingChat_tryAgain: String { "Reintentar" }
     public var native_cloudOnboardingChat_listedTitle: String { "Servidor nuevo" }
-    public var native_cloudOnboardingChat_listedSubtitle: String { "Termina de configurarlo" }
+    public var native_cloudOnboardingChat_listedSubtitle: String { "Necesita configuración" }
     public var native_cloudOnboardingChat_reconnecting: String { "Reconectando…" }
     public var native_cloudOnboardingChat_notJoined: String { "No se pudo conectar con tu servidor para este paso. Reintentando…" }
     public var native_cloudOnboardingChat_stalled: String { "Esto está tardando más de lo debido." }

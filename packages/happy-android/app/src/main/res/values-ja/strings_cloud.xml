@@ -132,7 +132,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">%1$s を確認できませんでした。接続を確認してください。</string>
     <string name="cloud_account_waitlist_join_failed">ウェイトリストに登録できなかったため、%1$s はまだ予約されていません。もう一度お試しください。</string>
     <string name="cloud_server_private_title">個人用</string>
-    <string name="cloud_server_private_subtitle">プライベート</string>
+    <string name="cloud_server_private_subtitle">プライベート · 自分のみ</string>
     <string name="cloud_server_onboarding_title">新しいサーバー</string>
-    <string name="cloud_server_onboarding_subtitle">設定を完了してください</string>
+    <string name="cloud_server_onboarding_subtitle">セットアップが必要</string>
+    <string name="cloud_server_continue_label">%1$s のセットアップを続ける</string>
 </resources>

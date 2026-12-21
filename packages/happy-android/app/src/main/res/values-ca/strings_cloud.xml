@@ -132,7 +132,8 @@
     <string name="cloud_account_waitlist_handle_check_failed">No s’ha pogut comprovar %1$s. Comprova la connexió.</string>
     <string name="cloud_account_waitlist_join_failed">No s’ha pogut unir a la llista, així que %1$s encara no està reservat. Torna-ho a provar.</string>
     <string name="cloud_server_private_title">Personal</string>
-    <string name="cloud_server_private_subtitle">Privat</string>
+    <string name="cloud_server_private_subtitle">Privat · només tu</string>
     <string name="cloud_server_onboarding_title">Servidor nou</string>
-    <string name="cloud_server_onboarding_subtitle">Acaba de configurar-lo</string>
+    <string name="cloud_server_onboarding_subtitle">Cal configurar-lo</string>
+    <string name="cloud_server_continue_label">Continua configurant %1$s</string>
 </resources>
