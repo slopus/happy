@@ -29,9 +29,8 @@ rm -rf "$scratch"
 mkdir -p "$scratch/headers/happy_calls_coreFFI"
 trap 'rm -rf "$scratch"' EXIT
 
-for target in aarch64-apple-ios aarch64-apple-ios-sim; do
-    cargo build $flag --lib --target "$target"
-done
+# Schedule both iOS slices in one Cargo build, sharing the host build steps.
+cargo build $flag --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim
 
 # Read UniFFI metadata from the library we just built for the phone. No
 # separate macOS build of the media transport is needed for its interface.
