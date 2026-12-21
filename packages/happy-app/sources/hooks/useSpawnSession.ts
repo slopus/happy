@@ -10,7 +10,7 @@ import { formatBringBackDisplayPrefix, formatBringBackLiteralPrefix, type BringB
 import { sync, type LocalMessageQueueReceipt } from '@/sync/sync';
 import { storage } from '@/sync/storage';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
-import { isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
+import { isTaskPermissionModeSelectable, normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 import { machineSpawnNewSession, machineSpawnConversationSession, machineCancelConversationLaunch, sessionPrepareConversation, sessionSetPermissionMode, type SpawnSessionResult } from '@/sync/ops';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { isMachineOnline } from '@/utils/machineUtils';
@@ -185,8 +185,8 @@ async function configureEmptyAntigravitySession(sessionId: string, args: SpawnSe
         || typeof worker.hostPid !== 'number' || !Number.isSafeInteger(worker.hostPid) || worker.hostPid <= 0) {
         throw new Error('Antigravity launch worker is unavailable');
     }
-    const mode = args.permissionMode
-        ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, 'antigravity').permissionMode;
+    const mode = normalizeTaskPermissionMode('antigravity', args.permissionMode
+        ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, 'antigravity').permissionMode) ?? 'bypassPermissions';
     if (mode !== 'default' && mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity launch permission');
     const identity = [worker.hostPid, worker.machineId, worker.path];
     if (!await sessionSetPermissionMode(sessionId, mode)) throw new Error('Antigravity launch permission was not acknowledged');
@@ -307,7 +307,10 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                         }
                         traceWebStartupStage(startupTrace, 'web.session.hydrated', result.sessionId);
                         if (!mountedRef.current) return { type: 'cancelled' };
-                        configureSpawnedSession(result.sessionId, args);
+                        configureSpawnedSession(result.sessionId, {
+                            ...args,
+                            permissionMode: normalizeTaskPermissionMode(args.agent, args.permissionMode),
+                        });
                         try { await configureEmptyAntigravitySession(result.sessionId, args, () => mountedRef.current); }
                         catch (error) { return { type: 'error', sessionId: result.sessionId,
                             message: error instanceof Error ? error.message : 'Antigravity launch permission failed' }; }
@@ -441,7 +444,8 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                 await pending.handoff?.context?.verifyCurrent?.();
                 if (!isCurrent()) throw new Error('Conversation submission owner changed');
                 const modeMeta: MessageModeMeta = {
-                    permissionMode: (pending.args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, pending.args.agent).permissionMode) as MessageModeMeta['permissionMode'],
+                    permissionMode: normalizeTaskPermissionMode(pending.args.agent,
+                        pending.args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, pending.args.agent).permissionMode) as MessageModeMeta['permissionMode'],
                     permissionModeExplicit: true,
                     model: pending.args.modelMode && pending.args.modelMode !== 'default' ? pending.args.modelMode : null,
                     effort: pending.args.effortLevel && pending.args.effortLevel !== 'default' ? pending.args.effortLevel : null,
@@ -625,7 +629,8 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
         });
         beginSending();
         try {
-            const permissionMode = args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, args.agent).permissionMode;
+            const permissionMode = normalizeTaskPermissionMode(args.agent,
+                args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, args.agent).permissionMode);
             if (!isTaskPermissionModeSelectable(args.agent, permissionMode)) throw new Error(t('agentInput.taskPermission.chooseSupported'));
             if (args.continueInCurrentConversation && !args.continuationSourceSessionId) throw new Error('conversation-source-required');
             let conversationRootId: string | undefined;

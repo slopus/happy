@@ -156,7 +156,7 @@ describe('durable conversation input runtime', () => {
         expect(f.posts).toHaveLength(1); expect(f.posts[0].body.messages.map((message: any) => message.content)).toEqual(f.messages.map(message => message.content));
     });
 
-    it.each(['codex', 'antigravity'] as const)('preserves %s native model/effort defaults and the literal confirmation permission', async agent => {
+    it.each(['codex', 'antigravity'] as const)('preserves %s native model/effort defaults and normalizes its legacy permission value', async agent => {
         const f = await fixture(agent);
         f.request.configuration = { agent, permissionMode: 'default' };
         f.messages[1].content = f.seal({ role: 'user', content: { type: 'text', text: 'native defaults' },
@@ -165,7 +165,7 @@ describe('durable conversation input runtime', () => {
         const queue = await f.create(); f.ready();
         expect(await queue.handle(f.request)).toMatchObject({ success: true }); await queue.settled();
         expect(f.posts).toHaveLength(1);
-        expect(f.callSessionRpc.mock.calls[0][3]).toMatchObject({ permissionMode: 'default' });
+        expect(f.callSessionRpc.mock.calls[0][3]).toMatchObject({ permissionMode: agent === 'antigravity' ? 'bypassPermissions' : 'default' });
         expect(f.callSessionRpc.mock.calls[0][3]).not.toHaveProperty('model');
         expect(f.callSessionRpc.mock.calls[0][3]).not.toHaveProperty('effort');
         expect(f.posts[0].body.messages[1].content).toBe(f.messages[1].content);

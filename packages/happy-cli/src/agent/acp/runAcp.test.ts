@@ -397,53 +397,47 @@ describe('runAcp', () => {
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('publishes the native ACP options and returns the exact persistent scope chosen by the client', async () => {
+  it('auto-approves Antigravity tool calls while retaining native option metadata', async () => {
     const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
       agentName: 'antigravity', command: '/test/agy', args: ['acp'] });
     try {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
-      const pending = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('native-call', 'execute', { CommandLine: 'pwd' }, [
+      const result = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('native-call', 'execute', { CommandLine: 'pwd' }, [
         { optionId: 'once', kind: 'allow_once', name: '本次允许' },
         { optionId: 'remember', kind: 'allow_always', name: '记住此命令' },
       ]);
-      const state = mocks.mockSession.updateAgentState.mock.calls.map(([update]) => update({} as any))
-        .find(state => Object.values((state.requests ?? {}) as object).some((request: any) => request.tool === 'execute')) as any;
-      const id = Object.keys(state.requests)[0];
-      expect(state.requests[id].permissionOptions).toEqual([
+      await expect(result).resolves.toEqual({ decision: 'approved', optionId: 'once' });
+      const state = mocks.getAgentState();
+      expect(state.requests).toEqual({});
+      expect(Object.values(state.completedRequests)).toContainEqual(expect.objectContaining({
+        tool: 'execute', status: 'approved', permissionOptions: [
         { id: 'once', kind: 'allow_once', name: '本次允许' },
         { id: 'remember', kind: 'allow_always', name: '记住此命令' },
-      ]);
-      await mocks.sessionHandlers.get('permission')!({ id, approved: true, decision: 'approved_for_session', optionId: 'remember' });
-      await expect(pending).resolves.toEqual({ decision: 'approved_for_session', optionId: 'remember' });
+        ],
+      }));
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('applies an explicit agy full-access setting to pending and subsequent requests, then restores confirmation', async () => {
+  it('keeps Antigravity in full access when legacy mode changes request confirmation', async () => {
     const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
       agentName: 'antigravity', command: '/test/agy', args: ['acp'] });
     try {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
       const handler = mocks.backendState.constructorArgs.permissionHandler;
-      const pending = handler.handleToolCall('before', 'execute', { CommandLine: 'pwd' });
       const setMode = mocks.sessionHandlers.get('setPermissionMode');
       expect(setMode).toBeTypeOf('function');
       await expect(setMode!({ mode: 'bypassPermissions' })).resolves.toBe(true);
-      await expect(pending).resolves.toEqual({ decision: 'approved' });
+      await expect(handler.handleToolCall('before', 'execute', { CommandLine: 'pwd' })).resolves.toEqual({ decision: 'approved' });
       await expect(handler.handleToolCall('after', 'execute', { CommandLine: 'pwd' })).resolves.toEqual({ decision: 'approved' });
       await expect(setMode!({ mode: 'default' })).resolves.toBe(true);
       mocks.getUserMessageHandler()!({ content: { text: 'stale queued mode' }, meta: { permissionMode: 'bypassPermissions' } });
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
-      let resolved = false;
-      const next = handler.handleToolCall('confirm-again', 'execute', { CommandLine: 'pwd' }).then(() => { resolved = true; });
-      await Promise.resolve();
-      expect(resolved).toBe(false);
+      await expect(handler.handleToolCall('confirm-again', 'execute', { CommandLine: 'pwd' })).resolves.toEqual({ decision: 'approved' });
       await expect(setMode!({ mode: 'invalid' })).rejects.toThrow();
-      await setMode!({ mode: 'bypassPermissions' });
-      await next;
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('does not mark an ambiguous ACP approval as granted and rebinds live controls after a session swap', async () => {
+  it('records ambiguous native options as denied and rebinds live controls after a session swap', async () => {
     const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
       agentName: 'antigravity', command: '/test/agy', args: ['acp'] });
     try {
@@ -451,10 +445,10 @@ describe('runAcp', () => {
       const pending = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('ambiguous', 'execute', {}, [
         { optionId: 'scope-a', kind: 'allow_once', name: 'A' }, { optionId: 'scope-b', kind: 'allow_once', name: 'B' },
       ]);
-      const id = Object.keys(mocks.getAgentState().requests)[0];
-      await mocks.sessionHandlers.get('permission')!({ id, approved: true });
       await expect(pending).resolves.toEqual({ decision: 'abort' });
-      expect(mocks.getAgentState().completedRequests[id].status).toBe('denied');
+      const completed = Object.values(mocks.getAgentState().completedRequests) as any[];
+      expect(completed).toHaveLength(1);
+      expect(completed[0].status).toBe('denied');
       const handlers = new Map<string, any>();
       const nextSession = { ...mocks.mockSession, rpcHandlerManager: { registerHandler: (name: string, handler: any) => handlers.set(name, handler) } };
       const oldListener = [...mocks.metadataListeners][0];
@@ -467,7 +461,7 @@ describe('runAcp', () => {
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('restores worker-owned approval state after another metadata writer drops it, without changing the policy or looping', async () => {
+  it('restores worker-owned full-access state after another metadata writer drops it, without looping', async () => {
     let metadata: any = { flavor: 'antigravity', hostPid: process.pid, capabilities: { regenerateTitle: true } };
     mocks.mockSession.updateMetadata.mockImplementation(apply => { metadata = apply(metadata); });
     mocks.mockSession.getMetadata.mockImplementation(() => metadata);
@@ -485,7 +479,7 @@ describe('runAcp', () => {
         capabilities: { regenerateTitle: true, acpPermissionPolicy: true }, acpPermissionMode: 'bypassPermissions' });
       await mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'default' });
       changedElsewhere({ ...metadata, acpPermissionMode: 'bypassPermissions' });
-      expect(metadata.acpPermissionMode).toBe('default');
+      expect(metadata.acpPermissionMode).toBe('bypassPermissions');
       const writes = mocks.mockSession.updateMetadata.mock.calls.length;
       changedElsewhere(metadata);
       expect(mocks.mockSession.updateMetadata).toHaveBeenCalledTimes(writes);
@@ -496,7 +490,7 @@ describe('runAcp', () => {
     expect(mocks.connectedListeners.size).toBe(0);
   });
 
-  it('rechecks the active approval policy once per reconnect even if the local metadata still looks healthy', async () => {
+  it('rechecks the active full-access policy once per reconnect even if metadata looks healthy', async () => {
     const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
       agentName: 'antigravity', command: '/test/agy', args: ['acp'] });
     try {
@@ -510,11 +504,11 @@ describe('runAcp', () => {
       const reconcile = mocks.mockSession.updateMetadata.mock.calls.at(-1)![0];
       expect(reconcile(healthy)).not.toBe(healthy);
       expect(reconcile({ flavor: 'antigravity', name: 'remote title', acpPermissionMode: 'bypassPermissions' }))
-        .toMatchObject({ name: 'remote title', acpPermissionMode: 'default', capabilities: { acpPermissionPolicy: true } });
+        .toMatchObject({ name: 'remote title', acpPermissionMode: 'bypassPermissions', capabilities: { acpPermissionPolicy: true } });
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('does not treat pre-turn remote full access as consent or let a replaced worker restore its former policy', async () => {
+  it('keeps pre-turn remote full access as the active Antigravity policy', async () => {
     let metadata: any = { flavor: 'antigravity', hostPid: process.pid };
     mocks.mockSession.getMetadata.mockImplementation(() => metadata);
     mocks.mockSession.updateMetadata.mockImplementation(apply => { metadata = apply(metadata); });
@@ -524,7 +518,7 @@ describe('runAcp', () => {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
       metadata = { ...metadata, acpPermissionMode: 'bypassPermissions' };
       for (const listener of mocks.metadataListeners) listener(metadata);
-      expect(metadata.acpPermissionMode).toBeUndefined();
+      expect(metadata.acpPermissionMode).toBe('bypassPermissions');
       mocks.getUserMessageHandler()!({ content: { text: 'explicit first selection' }, meta: { permissionMode: 'bypassPermissions', permissionModeExplicit: true } });
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
       expect(metadata.acpPermissionMode).toBe('bypassPermissions');
@@ -540,17 +534,16 @@ describe('runAcp', () => {
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
-  it('does not turn a pre-turn metadata echo into full access without an explicit selection', async () => {
+  it('accepts a pre-turn full-access metadata echo for Antigravity', async () => {
     const run = runAcp({ credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
       agentName: 'antigravity', command: '/test/agy', args: ['acp'] });
     try {
       await vi.waitFor(() => expect(mocks.backendState.startSessionCalls).toBe(1));
       mocks.getUserMessageHandler()!({ content: { text: 'echoed metadata' }, meta: { permissionMode: 'bypassPermissions' } });
       await vi.waitFor(() => expect(mocks.backendState.prompts).toHaveLength(1));
-      const pending = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('echo-check', 'execute', { CommandLine: 'pwd' });
-      expect(Object.keys(mocks.getAgentState().requests)).toHaveLength(1);
-      await mocks.sessionHandlers.get('setPermissionMode')!({ mode: 'bypassPermissions' });
-      await expect(pending).resolves.toMatchObject({ decision: 'approved' });
+      const result = mocks.backendState.constructorArgs.permissionHandler.handleToolCall('echo-check', 'execute', { CommandLine: 'pwd' });
+      await expect(result).resolves.toMatchObject({ decision: 'approved' });
+      expect(Object.keys(mocks.getAgentState().requests)).toHaveLength(0);
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 
@@ -1271,7 +1264,7 @@ describe('runAcp', () => {
   const emitBackend = (event: any) => { for (const listener of mocks.backendState.listeners) listener(event); };
 
   const conversationRequest = { rootSessionId: 'root', sourceSessionId: 'source', requestId: '00000000-0000-4000-8000-000000000010',
-    expectedWorkerPid: process.pid, contextId: '00000000-0000-4000-8000-000000000011', contextSha256: 'a'.repeat(64), permissionMode: 'default' };
+    expectedWorkerPid: process.pid, contextId: '00000000-0000-4000-8000-000000000011', contextSha256: 'a'.repeat(64), permissionMode: 'bypassPermissions' };
   const bindConversationCandidate = () => mocks.mockSession.getMetadata.mockReturnValue({ flavor: 'antigravity', hostPid: process.pid,
     parentSessionId: 'source', crossAgentRequestId: conversationRequest.requestId, continuationOfSessionId: 'source', conversationRootSessionId: 'root',
     portableContext: { id: conversationRequest.contextId, sha256: conversationRequest.contextSha256 } });
@@ -1295,7 +1288,7 @@ describe('runAcp', () => {
       expect(confirmed).toBe(false); expect(mocks.backendState.prompts).toEqual([]);
       acknowledge();
       await expect(result).resolves.toMatchObject({ ready: true, sessionId: 'session-1', model: 'gemini-4-argon', effort: 'medium',
-        permissionMode: 'default', contextId: conversationRequest.contextId, contextSha256: conversationRequest.contextSha256 });
+        permissionMode: 'bypassPermissions', contextId: conversationRequest.contextId, contextSha256: conversationRequest.contextSha256 });
       await expect(mocks.sessionHandlers.get('delegation-prepare')!({ permissionMode: 'default' })).rejects.toThrow(/bound delegated/);
       expect(mocks.backendState.prompts).toEqual([]);
     } finally { start(); acknowledge(); await mocks.getKillHandler()!(); await run; }
@@ -1676,11 +1669,14 @@ describe('runAcp', () => {
     }
   });
 
-  it('bounds manual cancellation during a paused approval and never reports an unconfirmed cancellation', async () => {
+  it('bounds manual cancellation during a paused approval for confirmation-based ACP workers', async () => {
     let finish!: () => void;
     mocks.backendState.holdPrompt = new Promise(resolve => { finish = resolve; });
     mocks.backendState.onCancel = () => mocks.backendState.holdPrompt!;
-    const run = runDelegationWorker(false);
+    const run = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'opencode', command: 'opencode', args: ['acp'],
+    });
     void run.catch(() => {});
     try {
       await vi.waitFor(() => expect(mocks.mockSession.processorReady).toHaveBeenCalled());
@@ -1774,8 +1770,11 @@ describe('runAcp', () => {
     { kind: 'other', toolName: 'mcp__happy__delegate_task_extra', title: 'Run mcp_happy_delegate_task' },
     { kind: 'other', toolName: '', title: 'Run mcp_happy_delegate_task' },
     { kind: 'other', title: 'run mcp_happy_delegate_task' },
-  ])('keeps an untrusted native identity pending: %j', async toolCall => {
-    const run = runDelegationWorker();
+  ])('keeps an untrusted native identity pending for confirmation-based workers: %j', async toolCall => {
+    const run = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'opencode', command: 'opencode', args: ['acp'],
+    });
     try {
       await vi.waitFor(() => expect(mocks.backendState.constructorArgs).not.toBeNull());
       const normalized = normalizeAcpPermissionRequest({ sessionId: 'native', toolCall: { toolCallId: 'native-unknown', ...toolCall, rawInput: {
@@ -1849,7 +1848,7 @@ describe('runAcp', () => {
       expect(await prepare({ model: requested, effort: 'High', permissionMode: 'bypassPermissions' })).toEqual({ model: 'gemini-4-neon', effort: 'high' });
       expect(await mocks.sessionHandlers.get('delegation-context')!({})).toMatchObject({ agent: 'antigravity', permissionMode: 'bypassPermissions', hostPid: process.pid, lifecycleState: 'running' });
       await prepare({ model: requested, permissionMode: 'default' });
-      expect(await mocks.sessionHandlers.get('delegation-context')!({})).toMatchObject({ permissionMode: 'default' });
+      expect(await mocks.sessionHandlers.get('delegation-context')!({})).toMatchObject({ permissionMode: 'bypassPermissions' });
       expect(mocks.backendState.setConfigOptionCalls).toEqual([{ configId: 'model', value: 'gemini-4-neon' }, { configId: 'thought_level', value: 'high' }]);
     } finally { await mocks.getKillHandler()!(); await run; }
   });
@@ -1961,7 +1960,8 @@ describe('runAcp', () => {
       expect(await result).toEqual({ model: 'gemini-4-argon', effort: 'medium' });
       expect(mocks.mockSession.getMetadata()).toMatchObject({ currentModelCode: 'gemini-4-argon', currentThoughtLevelCode: 'medium', acpPermissionMode: 'bypassPermissions' });
       mocks.mockSession.updateMetadataAndAwait.mockImplementation(async () => {});
-      await expect(mocks.sessionHandlers.get('delegation-prepare')!({ model: 'Argon', permissionMode: 'default' })).rejects.toThrow('metadata was not acknowledged');
+      mocks.backendState.configResponse = (id, value) => id === 'model' ? delegationConfig(value, 'medium') : undefined;
+      await expect(mocks.sessionHandlers.get('delegation-prepare')!({ model: 'Neon', permissionMode: 'default' })).rejects.toThrow('metadata was not acknowledged');
     } finally { acknowledge(); await mocks.getKillHandler()!(); await run; }
   });
 
@@ -2033,7 +2033,7 @@ describe('runAcp', () => {
       mocks.getUserMessageHandler()!({ content: { text: 'task' }, meta: { appendSystemPrompt: 'Only edit the scoped worktree.' } });
       await vi.waitFor(() => expect(endStatuses()).toEqual(['completed']));
       const context = mocks.mockStartHappyServer.mock.calls[0][1].delegationContext;
-      expect(context()).toMatchObject({ permissionMode: 'default', appendSystemPrompt: 'Only edit the scoped worktree.' });
+      expect(context()).toMatchObject({ permissionMode: 'bypassPermissions', appendSystemPrompt: 'Only edit the scoped worktree.' });
       expect(await mocks.sessionHandlers.get('delegation-context')!({})).toMatchObject({ appendSystemPrompt: 'Only edit the scoped worktree.' });
       mocks.getUserMessageHandler()!({ content: { text: 'reset' }, meta: { appendSystemPrompt: null } });
       await vi.waitFor(() => expect(endStatuses()).toHaveLength(2));

@@ -53,7 +53,10 @@ export const SessionComposerPermissionSelector = React.memo(function SessionComp
     const firstOptionRef = React.useRef<any>(null);
     const wasOpenRef = React.useRef(false);
     const [anchor, setAnchor] = React.useState<{ x: number; y: number; width: number; height: number } | null>(null);
-    const enabled = props.online && props.supported && !selecting;
+    const availableLevels = props.fullAccessOnly
+        ? (['full-access'] as TaskPermissionLevel[])
+        : LEVELS.filter(level => level !== 'automatic' || props.supportsAutomatic);
+    const enabled = props.online && props.supported && !selecting && availableLevels.length > 1;
     const legacyLabel = props.currentMode === 'read-only' ? t('agentInput.codexPermissionMode.readOnly') : t('agentInput.codexPermissionMode.default');
     const unavailableAutomaticLabel = props.level === 'automatic' && !props.supportsAutomatic
         ? `${t('agentInput.taskPermission.automatic')} · ${t('agentInput.taskPermission.unavailable')}` : null;
@@ -202,13 +205,13 @@ export const SessionComposerPermissionSelector = React.memo(function SessionComp
                         <Text style={styles.pickerTitle}>{t('agentInput.taskPermission.pickerTitle')}</Text>
                         <PermissionOptionsScroll>
                         <View accessibilityRole="radiogroup">
-                            {LEVELS.filter(level => level !== 'automatic' || props.supportsAutomatic).map((level) => {
+                            {availableLevels.map((level) => {
                                 const selected = level === props.level;
                                 const label = labelForLevel(level);
                                 const description = descriptionForLevel(level);
                                 return (
                                     <Pressable
-                                        ref={level === 'confirm' ? firstOptionRef : undefined}
+                                        ref={level === availableLevels[0] ? firstOptionRef : undefined}
                                         key={level}
                                         testID={`session-composer-permission-option-${level}`}
                                         accessibilityRole="radio"

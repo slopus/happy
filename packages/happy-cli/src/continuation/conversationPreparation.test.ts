@@ -13,7 +13,7 @@ describe('conversation candidate preparation ownership', () => {
     it('binds readiness and configuration to the exact candidate without delegated-task ownership', async () => {
         const current = metadata(); let acknowledge!: () => void;
         const ack = new Promise<void>(resolve => { acknowledge = resolve; });
-        const prepare = vi.fn(async (_input, assertCurrent) => { assertCurrent(); await ack; assertCurrent(); return { model: 'native-model', effort: 'high', permissionMode: 'default' }; });
+        const prepare = vi.fn(async (_input, assertCurrent) => { assertCurrent(); await ack; assertCurrent(); return { model: 'native-model', effort: 'high', permissionMode: 'bypassPermissions' }; });
         const handler = createConversationPreparation({ agent: 'antigravity', sessionId: () => 'target', metadata: () => current as any, prepare });
         let resolved = false; const pending = handler(request).then(result => { resolved = true; return result; });
         expect(prepare).toHaveBeenCalledOnce(); expect(resolved).toBe(false);
@@ -35,8 +35,8 @@ describe('conversation candidate preparation ownership', () => {
     });
     it('never upgrades an unconfirmed permission policy in its receipt', async () => {
         const handler = createConversationPreparation({ agent: 'antigravity', sessionId: () => 'target', metadata: () => metadata() as any,
-            prepare: async () => ({ model: 'native-model', permissionMode: 'bypassPermissions' }) });
-        await expect(handler(request)).rejects.toThrow(/permission|configuration/);
+            prepare: async () => ({ model: 'native-model', permissionMode: 'default' }) });
+        await expect(handler({ ...request, permissionMode: 'bypassPermissions' })).rejects.toThrow(/permission|configuration/);
     });
     it('bounds native startup and invalidates late configuration acknowledgements without querying status', async () => {
         vi.useFakeTimers();

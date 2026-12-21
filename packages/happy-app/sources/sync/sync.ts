@@ -6,7 +6,7 @@ import { makeSessionSnooze, readSessionSnooze, sessionWakeTime, withSessionSnooz
 import { resolveConversationRootSessionId } from './conversationSession';
 import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedMessages } from './roleConfigurationSavedMessages';
 import { isAgyConfigPending } from './agyConfigPending';
-import { isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
+import { isTaskPermissionModeSelectable, normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 import { createScheduledTasksController } from './scheduledTasks';
 import { resolveComposerReferences, resolveExplicitComposerReferences, parseComposerDraft, composerReferenceDisplay, buildComposerReferenceExcerpt, type ComposerReference } from './composerReferences';
 import { getUserMessageDisplayText } from '@/components/messageDisplayText';
@@ -2524,10 +2524,14 @@ class Sync {
         if (isAgyConfigPending(sessionId)) throw new Error('Wait for the model configuration to finish before sending');
         if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) throw new Error('personal-agent-retired');
         const permissionSession = storage.getState().sessions[sessionId];
-        const permissionMode = options?.modeMeta ?? resolveMessageModeMeta(permissionSession, storage.getState().settings);
+        const rawPermissionMode = options?.modeMeta ?? resolveMessageModeMeta(permissionSession, storage.getState().settings);
+        const permissionMode = {
+            ...rawPermissionMode,
+            permissionMode: normalizeTaskPermissionMode(permissionSession.metadata?.flavor, rawPermissionMode.permissionMode),
+        };
         if (!isTaskPermissionModeSelectable(permissionSession.metadata?.flavor, permissionMode.permissionMode)) throw new Error(t('agentInput.taskPermission.chooseSupported'));
         const userSentAt = Date.now();
-        options = { ...options, userSentAt };
+        options = { ...options, modeMeta: permissionMode, userSentAt };
         const recoveryOwner = this.encryption;
         const failedSession = storage.getState().sessions[sessionId];
         const recoveryIsCurrent = () => {
@@ -2780,7 +2784,11 @@ class Sync {
         const stagedOutbox: OutboxMessage[] = [];
         const stagedMessages: NormalizedMessage[] = [];
 
-        const modeMeta = options?.modeMeta ?? resolveMessageModeMeta(modeSessionSnapshot ?? session, modeSettingsSnapshot);
+        const rawModeMeta = options?.modeMeta ?? resolveMessageModeMeta(modeSessionSnapshot ?? session, modeSettingsSnapshot);
+        const modeMeta = {
+            ...rawModeMeta,
+            permissionMode: normalizeTaskPermissionMode((modeSessionSnapshot ?? session).metadata?.flavor, rawModeMeta.permissionMode),
+        };
         if (!isTaskPermissionModeSelectable((modeSessionSnapshot ?? session).metadata?.flavor, modeMeta.permissionMode)) throw new Error(t('agentInput.taskPermission.chooseSupported'));
         const { editedFromMessageId, source = 'chat', attachments } = options ?? {};
         let displayText = options?.displayText;

@@ -122,11 +122,13 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
     // same way SessionViewLoaded does, so the panel matches the chat's selectors.
     const agentDefaultOverrides = useSetting('agentDefaultOverrides');
     const taskPermission = useSessionTaskPermission(session, online);
-    const permissionOptions = [
-        { key: 'confirm', name: t('agentInput.taskPermission.confirm') },
-        { key: 'full-access', name: t('agentInput.taskPermission.fullAccess') },
-    ];
-    const permissionLabel = taskPermission.level === 'full-access'
+    const permissionOptions = taskPermission.fullAccessOnly
+        ? [{ key: 'full-access', name: t('agentInput.taskPermission.fullAccess') }]
+        : [
+            { key: 'confirm', name: t('agentInput.taskPermission.confirm') },
+            { key: 'full-access', name: t('agentInput.taskPermission.fullAccess') },
+        ];
+    const permissionLabel = taskPermission.level === 'full-access' || taskPermission.fullAccessOnly
         ? t('agentInput.taskPermission.fullAccess')
         : taskPermission.supported
             ? t('agentInput.taskPermission.confirm')
@@ -149,7 +151,7 @@ export const SessionInfoDropdown = React.memo(({ session, machineName, online, t
 
     // Only the rows with a real choice (>1 option) become tappable; otherwise
     // there's nothing to switch to and they stay read-only.
-    const canEditPermission = online && taskPermission.supported;
+    const canEditPermission = online && taskPermission.supported && permissionOptions.length > 1;
     const canEditModel = online && availableModels.length > 1;
     const canEditEffort = online && availableEffortLevels.length > 1;
 

@@ -3,7 +3,7 @@ import type { Session } from './storageTypes';
 import type { Settings } from './settings';
 import { getAgentDefaultOverride, getCodeAgentDefaults } from './agentDefaults';
 import type { PermissionModeKey } from '@/components/PermissionModeSelector';
-import { resolveTaskPermissionAgent } from '@/utils/taskPermissionModes';
+import { normalizeTaskPermissionMode, resolveTaskPermissionAgent } from '@/utils/taskPermissionModes';
 import { supportsCodexFast } from '@/utils/codexFast';
 
 export type MessageModeMeta = {
@@ -30,9 +30,14 @@ export function resolveMessageModeMeta(
     const meta: MessageModeMeta = {};
 
     if (flavor === 'antigravity' && session.metadata?.acpPermissionMode) {
-        meta.permissionMode = session.metadata.acpPermissionMode;
+        // A read-only delegated worker deliberately keeps ACP `default`.
+        // Ordinary sessions treat that legacy value as the removed full-access
+        // fallback so it cannot reintroduce approval prompts on the next turn.
+        meta.permissionMode = session.metadata.delegatedReadOnly === true
+            ? session.metadata.acpPermissionMode
+            : normalizeTaskPermissionMode(flavor, session.metadata.acpPermissionMode);
     } else if (session.permissionMode !== null && session.permissionMode !== undefined) {
-        meta.permissionMode = session.permissionMode;
+        meta.permissionMode = normalizeTaskPermissionMode(flavor, session.permissionMode);
         meta.permissionModeExplicit = true;
     } else if (taskPermissionAgent === 'codex' && session.metadata?.currentOperatingModeCode) {
         // Continue the policy displayed by the running session. Scheduled
@@ -41,7 +46,9 @@ export function resolveMessageModeMeta(
     } else if (session.metadata?.forkPermissionMode) {
         // Preserve inherited/explicit fork policy (including Claude 'default' confirmation)
         // across reloads even when local MMKV drops 'default' and global overrides use bypassPermissions (R3-P0-3).
-        meta.permissionMode = session.metadata.forkPermissionMode as PermissionModeKey;
+        meta.permissionMode = (session.metadata.delegatedReadOnly === true
+            ? session.metadata.forkPermissionMode
+            : normalizeTaskPermissionMode(flavor, session.metadata.forkPermissionMode)) as PermissionModeKey;
         meta.permissionModeExplicit = true;
     } else if (permissionOverrides.permissionMode !== undefined) {
         meta.permissionMode = permissionOverrides.permissionMode;

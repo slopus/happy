@@ -133,7 +133,6 @@ export function getOpenCodePermissionModes(translate: Translate): PermissionMode
 export function getKnownPermissionModes(flavor: AgentFlavor, translate: Translate): PermissionMode[] {
     if (isRetiredAgentFlavor(flavor)) return [];
     if (flavor === 'antigravity') return [
-        { key: 'default', name: translate('agentInput.permissionMode.default'), description: null },
         { key: 'bypassPermissions', name: translate('agentInput.permissionMode.bypassPermissions'), description: null },
     ];
     if (flavor === 'codex') {
@@ -222,7 +221,7 @@ export function getAvailablePermissionModes(
     translate: Translate,
 ): PermissionMode[] {
     if (isRetiredAgentFlavor(flavor)) return [];
-    if (flavor === 'claude' || flavor === 'codex' || flavor === 'gemini' || flavor === 'opencode' || flavor === 'openclaw') {
+    if (flavor === 'claude' || flavor === 'codex' || flavor === 'gemini' || flavor === 'opencode' || flavor === 'openclaw' || flavor === 'antigravity') {
         return hackModes(getHardcodedPermissionModes(flavor, translate));
     }
 

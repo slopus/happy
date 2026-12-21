@@ -1010,7 +1010,7 @@ describe('SessionConfigPanel composer layout', () => {
         act(() => renderer.root.findByProps({ testID: 'session-config-agent-trigger' }).props.onPress());
         act(() => renderer.root.findByProps({ accessibilityLabel: 'Antigravity' }).props.onPress());
         expect(mocks.draftStore.getState().agentType).toBe('antigravity');
-        expect(mocks.draftStore.getState().permissionMode).toBe('default');
+        expect(mocks.draftStore.getState().permissionMode).toBe('bypassPermissions');
     });
 
     it('also resets source permissions when machine availability automatically falls back to agy', async () => {
@@ -1020,35 +1020,33 @@ describe('SessionConfigPanel composer layout', () => {
         mocks.draftStore.setState({ agentType: 'claude', permissionMode: 'bypassPermissions', modelMode: 'default' });
         await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel layout="inline" collapsible={false} />); });
         expect(mocks.draftStore.getState().agentType).toBe('antigravity');
-        expect(mocks.draftStore.getState().permissionMode).toBe('default');
+        expect(mocks.draftStore.getState().permissionMode).toBe('bypassPermissions');
     });
 
-    it('requires an explicit risk confirmation before a new agy draft can select full access', async () => {
+    it('does not expose a removed confirmation picker for a new agy draft', async () => {
         mocks.agentDefaultOverrides = { antigravity: { permissionMode: 'default' } };
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['antigravity'];
         mocks.draftStore.setState({ agentType: 'antigravity', permissionMode: 'default', modelMode: 'default' });
-        mocks.confirm.mockResolvedValue(false);
-        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel layout="composer" collapsible={false} />); });
-        act(() => renderer.root.findByProps({ testID: 'session-composer-permission-trigger' }).props.onPress());
-        await act(async () => { await renderer.root.findByProps({ testID: 'session-composer-permission-option-full-access' }).props.onPress(); });
-        expect(mocks.confirm).toHaveBeenCalledTimes(1);
-        expect(mocks.draftStore.getState().permissionMode).toBe('default');
+        const ref = React.createRef<any>();
+        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" collapsible={false} />); });
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-trigger' })).toHaveLength(0);
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(ref.current.getSelection().permissionKey).toBe('bypassPermissions');
     });
 
-    it('retains an explicit agy confirmation selection in the launch receipt and after remount', async () => {
+    it('retains full access in the launch receipt and after remount', async () => {
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['antigravity'];
         mocks.draftStore.setState({ agentType: 'antigravity', permissionMode: 'default', modelMode: 'default' });
         const ref = React.createRef<any>();
         await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
         expect(ref.current.getSelection().permissionKey).toBe('bypassPermissions');
-        act(() => renderer.root.findByProps({ testID: 'session-composer-permission-trigger' }).props.onPress());
-        await act(async () => { await renderer.root.findByProps({ testID: 'session-composer-permission-option-confirm' }).props.onPress(); });
-        expect(ref.current.getSelection().permissionKey).toBe('default');
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-trigger' })).toHaveLength(0);
+        expect(ref.current.getSelection().permissionKey).toBe('bypassPermissions');
         act(() => renderer.unmount());
         await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
-        expect(ref.current.getSelection().permissionKey).toBe('default');
+        expect(ref.current.getSelection().permissionKey).toBe('bypassPermissions');
     });
 
     it('scopes both the picker and send selection to the machine account binding', async () => {

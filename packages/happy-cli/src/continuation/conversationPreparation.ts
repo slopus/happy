@@ -31,15 +31,18 @@ export function createConversationPreparation(deps: {
             }
         };
         assertCurrent();
+        const permissionMode = deps.agent === 'antigravity' && request.permissionMode === 'default'
+            ? 'bypassPermissions'
+            : request.permissionMode;
         try {
             const configuration = await Promise.race([
-                deps.prepare({ model: request.model, effort: request.effort, permissionMode: request.permissionMode }, assertCurrent),
+                deps.prepare({ model: request.model, effort: request.effort, permissionMode }, assertCurrent),
                 new Promise<never>((_resolve, reject) => {
                     timeout = setTimeout(() => { expired = true; reject(new Error('Timed out preparing the conversation runtime')); }, 70_000);
                 }),
             ]);
             assertCurrent();
-            if (configuration.permissionMode !== request.permissionMode) throw new Error('Conversation permission configuration was not confirmed');
+            if (configuration.permissionMode !== permissionMode) throw new Error('Conversation permission configuration was not confirmed');
             return { ready: true, agent: deps.agent, sessionId, hostPid: process.pid,
                 rootSessionId: request.rootSessionId, sourceSessionId: request.sourceSessionId, requestId: request.requestId,
                 contextId: request.contextId, contextSha256: request.contextSha256, ...configuration };

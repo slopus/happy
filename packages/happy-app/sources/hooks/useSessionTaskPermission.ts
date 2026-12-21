@@ -12,6 +12,7 @@ import {
     getAgentPermissionModeForTaskLevel,
     getTaskPermissionLevelForAgentMode,
     resolveTaskPermissionAgent,
+    normalizeTaskPermissionMode,
     supportsTaskPermissionLevel,
     type TaskPermissionLevel,
 } from '@/utils/taskPermissionModes';
@@ -24,6 +25,7 @@ export type SessionTaskPermissionController = {
     online: boolean;
     supported: boolean;
     supportsAutomatic?: boolean;
+    fullAccessOnly?: boolean;
     level: TaskPermissionLevel | null;
     currentMode?: string | null;
     unavailableReason: string | null;
@@ -43,10 +45,10 @@ export function useSessionTaskPermission(
         [agentDefaultOverrides, defaultsFlavor, flavor],
     );
     const currentAgentMode = agent === 'antigravity'
-        ? session.metadata?.acpPermissionMode ?? 'default'
+        ? normalizeTaskPermissionMode(flavor, session.metadata?.acpPermissionMode ?? effectiveDefaults.permissionMode)
         : session.permissionMode ?? session.metadata?.currentOperatingModeCode ?? effectiveDefaults.permissionMode;
-    const level = getTaskPermissionLevelForAgentMode(flavor, currentAgentMode);
     const supported = agent !== null && (agent !== 'antigravity' || session.metadata?.capabilities?.acpPermissionPolicy === true || session.metadata?.acpPermissionMode !== undefined);
+    const level = supported ? getTaskPermissionLevelForAgentMode(flavor, currentAgentMode) : null;
     const unavailableReason = online
         ? (supported ? null : t(agent === 'antigravity' ? 'agentInput.taskPermission.updateCli' : 'agentInput.taskPermission.unsupported'))
         : t('newSession.machineOffline');
@@ -100,6 +102,7 @@ export function useSessionTaskPermission(
         online,
         supported,
         supportsAutomatic: supportsTaskPermissionLevel(flavor, 'automatic'),
+        fullAccessOnly: agent === 'antigravity',
         currentMode: currentAgentMode,
         level,
         unavailableReason,

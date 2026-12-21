@@ -2,6 +2,7 @@ import { agentKeys, resolveAgentDefaultConfig, type AgentDefaultOverrides } from
 import type { NewSessionAgentType } from '@/sync/persistence';
 import { resolveAgentTypeForLaunch, type AgentLauncher } from './launchAgent';
 import { isRetiredAgentFlavor } from '@/sync/retiredSessions';
+import { normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 
 type DraftLaunchConfig = {
     agentType?: unknown;
@@ -41,7 +42,7 @@ export function resolveAgentLaunchConfig(args: {
     return {
         type: 'success',
         agent: agentType,
-        permissionMode: args.agent.permissionMode ?? args.draft.permissionMode ?? defaults.permissionMode,
+        permissionMode: normalizeTaskPermissionMode(agentType, args.agent.permissionMode ?? args.draft.permissionMode ?? defaults.permissionMode) ?? defaults.permissionMode,
         modelMode: args.agent.modelMode ?? args.draft.modelMode ?? defaults.modelMode,
         effortLevel: args.agent.effortLevel !== undefined
             ? args.agent.effortLevel

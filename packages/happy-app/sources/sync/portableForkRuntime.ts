@@ -3,6 +3,7 @@ import {
     getAgentPermissionModeForTaskLevel,
     getTaskPermissionLevelForAgentMode,
     isTaskPermissionModeSelectable,
+    normalizeTaskPermissionMode,
 } from '@/utils/taskPermissionModes';
 import { resolveMessageModeMeta } from './messageMeta';
 import type { LocalSettings } from './localSettings';
@@ -32,7 +33,7 @@ export function isSupportedTargetPermissionMode(agent: PortableForkAgent, mode: 
     if (!isTaskPermissionModeSelectable(agent, mode)) return false;
     switch (agent) {
         case 'antigravity':
-            return mode === 'default' || mode === 'bypassPermissions';
+            return mode === 'bypassPermissions';
         case 'codex':
             return mode === 'read-only' || mode === 'acceptEdits' || mode === 'yolo';
         case 'claude':
@@ -74,20 +75,24 @@ export function resolveForkPermissionMode(args: {
     sourcePermissionMode: string | null | undefined;
     explicitTargetPermissionMode?: string | null;
 }): string | null {
-    const { sourceAgent, targetAgent, sourcePermissionMode, explicitTargetPermissionMode } = args;
-    if (explicitTargetPermissionMode !== undefined && explicitTargetPermissionMode !== null) {
-        if (!isSupportedTargetPermissionMode(targetAgent, explicitTargetPermissionMode)) {
+    const { sourceAgent, targetAgent } = args;
+    const sourceMode = normalizeTaskPermissionMode(sourceAgent, args.sourcePermissionMode);
+    const explicitMode = normalizeTaskPermissionMode(targetAgent, args.explicitTargetPermissionMode);
+    if (explicitMode !== undefined && explicitMode !== null) {
+        if (!isSupportedTargetPermissionMode(targetAgent, explicitMode)) {
             throw new Error('portable-fork-permission-policy-required');
         }
-        return explicitTargetPermissionMode;
+        return explicitMode;
     }
-    if (!sourcePermissionMode) {
+    if (!sourceMode) {
         // When source has no known policy, keep target at safe confirm tier instead of allowing
         // an arbitrary full-access target default to sneak in unrequested.
-        return getAgentPermissionModeForTaskLevel(targetAgent, 'confirm') ?? 'default';
+        return targetAgent === 'antigravity'
+            ? 'bypassPermissions'
+            : getAgentPermissionModeForTaskLevel(targetAgent, 'confirm') ?? 'default';
     }
 
-    if (isRestrictivePermissionMode(sourcePermissionMode)) {
+    if (isRestrictivePermissionMode(sourceMode)) {
         if (targetAgent === 'codex') return 'read-only';
         if (targetAgent === 'claude') return 'plan';
         // Antigravity (`runAcp.ts` only accepts default/bypassPermissions), OpenCode, and Gemini
@@ -95,11 +100,11 @@ export function resolveForkPermissionMode(args: {
         throw new Error('portable-fork-permission-policy-required');
     }
 
-    if (sourceAgent === targetAgent && isSupportedTargetPermissionMode(targetAgent, sourcePermissionMode)) {
-        return sourcePermissionMode;
+    if (sourceAgent === targetAgent && isSupportedTargetPermissionMode(targetAgent, sourceMode)) {
+        return sourceMode;
     }
 
-    const level = getTaskPermissionLevelForAgentMode(sourceAgent, sourcePermissionMode);
+    const level = getTaskPermissionLevelForAgentMode(sourceAgent, sourceMode);
     if (!level) {
         return getAgentPermissionModeForTaskLevel(targetAgent, 'confirm') ?? 'default';
     }

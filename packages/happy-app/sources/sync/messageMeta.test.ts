@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { resolveMessageModeMeta } from './messageMeta';
 
 describe('resolveMessageModeMeta', () => {
-    it('uses the live agy approval policy instead of a stale client override or native operating mode', () => {
+    it('normalizes the legacy agy approval value to full access', () => {
         expect(resolveMessageModeMeta({ permissionMode: 'bypassPermissions',
             metadata: { flavor: 'antigravity', acpPermissionMode: 'default', currentOperatingModeCode: 'auto' },
-        } as any).permissionMode).toBe('default');
+        } as any).permissionMode).toBe('bypassPermissions');
         expect(resolveMessageModeMeta({ permissionMode: 'default',
             metadata: { flavor: 'antigravity', acpPermissionMode: 'bypassPermissions' },
         } as any).permissionMode).toBe('bypassPermissions');

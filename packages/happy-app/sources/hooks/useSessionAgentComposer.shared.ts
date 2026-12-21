@@ -1,5 +1,5 @@
 import { Modal } from '@/modal';
-import { getAgentPermissionModeForTaskLevel, getTaskPermissionLevelForAgentMode, resolveTaskPermissionAgent, supportsTaskPermissionLevel, isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
+import { getAgentPermissionModeForTaskLevel, getTaskPermissionLevelForAgentMode, normalizeTaskPermissionMode, resolveTaskPermissionAgent, supportsTaskPermissionLevel, isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
 import * as React from 'react';
 import { useAllSessions, useMachine, useSetting } from '@/sync/storage';
 import { enabledCodingAgents } from '@/utils/codingAgentSelection';
@@ -159,7 +159,11 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         const targetModels = target === 'codex' && (accountProfile === undefined || !targetMetadata?.models?.length)
             ? [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }]
             : getSuggestedModelModes(target, targetMetadata, t);
-        const targetSelection = relay ? resolveNewSessionModeSelection({ agent: target, permissionMode: undefined, modelMode: undefined, effortLevel: undefined, agentDefaultOverrides: defaults, modelOptions: targetModels, effortMetadata: targetMetadata }) : { ...selection };
+        const targetSelectionRaw = relay ? resolveNewSessionModeSelection({ agent: target, permissionMode: undefined, modelMode: undefined, effortLevel: undefined, agentDefaultOverrides: defaults, modelOptions: targetModels, effortMetadata: targetMetadata }) : { ...selection };
+        const targetSelection = {
+            ...targetSelectionRaw,
+            permissionMode: normalizeTaskPermissionMode(target, targetSelectionRaw.permissionMode) ?? resolveAgentDefaultConfig(defaults, target).permissionMode,
+        };
         if (target === 'antigravity' && (relay || !antigravity.verified)) {
             const configured = resolveAgentDefaultConfig(defaults, target);
             // Optimistic labels must not turn a different project's native default into an explicit launch setting.
@@ -378,7 +382,8 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         } : undefined,
         permissionSelector: pending ? {
             online: effectiveOnline && !busy, supported: resolveTaskPermissionAgent(selected) !== null,
-            supportsAutomatic: supportsTaskPermissionLevel(selected, 'automatic'), currentMode: selection.permissionMode,
+            supportsAutomatic: supportsTaskPermissionLevel(selected, 'automatic'), currentMode: normalizeTaskPermissionMode(selected, selection.permissionMode),
+            fullAccessOnly: selected === 'antigravity',
             level: getTaskPermissionLevelForAgentMode(selected, selection.permissionMode), unavailableReason: null,
             onLevelChange: async level => {
                 const mode = getAgentPermissionModeForTaskLevel(selected, level);

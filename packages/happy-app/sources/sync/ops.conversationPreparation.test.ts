@@ -14,10 +14,10 @@ import { sessionPrepareConversation } from './ops';
 
 const record = { rootId: 'root', sourceId: 'source', targetId: 'target', requestId: '00000000-0000-4000-8000-000000000010' };
 const contextId = '00000000-0000-4000-8000-000000000011';
-const configuration = { agent: 'antigravity' as const, permissionMode: 'default', modelMode: 'native-model', effortLevel: 'high' };
+const configuration = { agent: 'antigravity' as const, permissionMode: 'bypassPermissions', modelMode: 'native-model', effortLevel: 'high' };
 const receipt = () => ({ ready: true, agent: 'antigravity', sessionId: record.targetId, hostPid: 321,
     rootSessionId: record.rootId, sourceSessionId: record.sourceId, requestId: record.requestId,
-    contextId, contextSha256: 'a'.repeat(64), model: 'native-model', effort: 'high', permissionMode: 'default' });
+    contextId, contextSha256: 'a'.repeat(64), model: 'native-model', effort: 'high', permissionMode: 'bypassPermissions' });
 
 beforeEach(() => {
     vi.resetAllMocks();
@@ -27,7 +27,7 @@ beforeEach(() => {
         source: { permissionMode: 'yolo', metadata: { currentOperatingModeCode: 'yolo' } },
         target: { permissionMode: 'bypassPermissions', metadata: { hostPid: 321, flavor: 'antigravity',
             parentSessionId: 'source', crossAgentRequestId: record.requestId,
-            currentModelCode: 'native-model', currentThoughtLevelCode: 'high', acpPermissionMode: 'default',
+            currentModelCode: 'native-model', currentThoughtLevelCode: 'high', acpPermissionMode: 'bypassPermissions',
             conversationRootSessionId: 'root', continuationOfSessionId: 'source', portableContext: { id: contextId, sha256: 'a'.repeat(64) } } },
     };
     mocks.refresh.mockResolvedValue(true);
@@ -56,9 +56,9 @@ describe('conversation native preparation RPC', () => {
         expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('target', 'conversation-prepare', {
             rootSessionId: 'root', sourceSessionId: 'source', requestId: record.requestId,
             expectedWorkerPid: 321, contextId, contextSha256: 'a'.repeat(64),
-            model: 'native-model', effort: 'high', permissionMode: 'default',
+            model: 'native-model', effort: 'high', permissionMode: 'bypassPermissions',
         }, { timeoutMs: 75_000, overallTimeoutMs: 75_000, isCurrent: expect.any(Function) });
-        expect(mocks.permission).toHaveBeenCalledWith('target', 'default');
+        expect(mocks.permission).toHaveBeenCalledWith('target', 'bypassPermissions');
         expect(mocks.model).toHaveBeenCalledWith('target', 'native-model');
         expect(mocks.effort).toHaveBeenCalledWith('target', 'high');
         const isCurrent = mocks.rpc.mock.calls[0][3].isCurrent;
@@ -69,7 +69,7 @@ describe('conversation native preparation RPC', () => {
 
     it.each([undefined, null])('uses target defaults for absent permission (%s), preserving source full access', async permissionMode => {
         await sessionPrepareConversation(record, { agent: 'antigravity', permissionMode });
-        expect(mocks.rpc.mock.calls[0][2]).toMatchObject({ permissionMode: 'default' });
+        expect(mocks.rpc.mock.calls[0][2]).toMatchObject({ permissionMode: 'bypassPermissions' });
         expect(mocks.rpc.mock.calls[0][2]).not.toHaveProperty('model');
         expect(mocks.rpc.mock.calls[0][2]).not.toHaveProperty('effort');
         expect(mocks.sessions.source.permissionMode).toBe('yolo');

@@ -410,15 +410,15 @@ export async function sessionPrepareConversation(record: { rootId: string; sourc
     const { storage } = await import('./storage');
     const { assertAccountRuntime } = await import('@/auth/accountRuntime');
     const { resolveAgentDefaultConfig } = await import('./agentDefaults');
-    const { isTaskPermissionModeSelectable } = await import('@/utils/taskPermissionModes');
+    const { isTaskPermissionModeSelectable, normalizeTaskPermissionMode } = await import('@/utils/taskPermissionModes');
     assertAccountRuntime();
     if (!await sync.refreshConversationSession(record.rootId) || !await sync.refreshConversationSession(record.targetId)) {
         throw new Error('Conversation preparation target is unavailable');
     }
     assertAccountRuntime();
     const target = storage.getState().sessions[record.targetId]?.metadata;
-    const permissionMode = configuration.permissionMode
-        ?? resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, configuration.agent).permissionMode;
+    const permissionMode = normalizeTaskPermissionMode(configuration.agent, configuration.permissionMode
+        ?? resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, configuration.agent).permissionMode);
     if (!isTaskPermissionModeSelectable(configuration.agent, permissionMode)) {
         const { t } = await import('@/text');
         throw new Error(t('agentInput.taskPermission.chooseSupported'));

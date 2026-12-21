@@ -101,7 +101,7 @@ describe('same-conversation handoff lifetimes', () => {
         expect(await controller.spawn({ ...args, modelMode: 'selected-model', effortLevel: 'high', permissionMode: 'default' })).toBe(true);
         expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'target' }));
         expect(mocks.send).toHaveBeenCalledWith('target', args.prompt, expect.objectContaining({ deferSending: true,
-            modeMeta: { model: 'selected-model', effort: 'high', permissionMode: 'default', permissionModeExplicit: true, fast: false } }));
+            modeMeta: { model: 'selected-model', effort: 'high', permissionMode: 'bypassPermissions', permissionModeExplicit: true, fast: false } }));
         expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ receipt: expect.objectContaining({ transportEnvelope: 'sealed-input', localIds: ['frozen-input'] }) }));
         expect(mocks.prepareRuntime).not.toHaveBeenCalled(); expect(mocks.confirmDelivery).not.toHaveBeenCalled(); expect(mocks.commit).not.toHaveBeenCalled();
         controller.dispose();
@@ -146,10 +146,10 @@ describe('same-conversation handoff lifetimes', () => {
         const hook = renderHook(); let operation!: Promise<boolean>;
         await act(async () => { operation = hook.current().spawn({ ...args, prompt: '', continueInCurrentConversation: false,
             continuationSourceSessionId: undefined, permissionMode }); });
-        expect(mocks.setPermission).toHaveBeenCalledExactlyOnceWith('target', permissionMode);
+        expect(mocks.setPermission).toHaveBeenCalledExactlyOnceWith('target', 'bypassPermissions');
         expect(mocks.navigate).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
         await act(async () => { ack.resolve(true); expect(await operation).toBe(true); });
-        expect(mocks.sessions.target.metadata.acpPermissionMode).toBe(permissionMode);
+        expect(mocks.sessions.target.metadata.acpPermissionMode).toBe('bypassPermissions');
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('target');
         expect(mocks.send).not.toHaveBeenCalled(); hook.unmount();
     });

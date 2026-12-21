@@ -16,6 +16,7 @@ import {
 import { storage } from '@/sync/storage';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import type { PermissionModeKey } from '@/components/PermissionModeSelector';
+import { normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 
 export interface NewSessionDraftState {
     input: string;
@@ -70,12 +71,14 @@ export function newSessionDraftSnapshot(state: NewSessionDraftState): NewSession
  * replacing another new-session draft or its explicit model choices. */
 export function createNewSessionDraftStore(initial: NewSessionDraft | null, save: (draft: NewSessionDraft) => void = saveNewSessionDraft) {
     const persist = (state: NewSessionDraftState) => save(newSessionDraftSnapshot(state));
+    const initialAgentType = initial?.agentType ?? 'codex';
+    const initialPermissionMode = normalizeTaskPermissionMode(initialAgentType, initial?.permissionMode ?? 'default') ?? 'default';
     return create<NewSessionDraftState>()((set, get) => ({
     input: initial?.input ?? '',
     selectedMachineId: initial?.selectedMachineId ?? null,
     selectedPath: initial?.selectedPath ?? null,
-    agentType: initial?.agentType ?? 'codex',
-    permissionMode: initial?.permissionMode ?? 'default',
+    agentType: initialAgentType,
+    permissionMode: initialPermissionMode,
     modelMode: initial?.modelMode ?? 'default',
     useMagpie: initial?.useMagpie,
     effortLevel: initial?.effortLevel ?? null,
@@ -97,9 +100,8 @@ export function createNewSessionDraftStore(initial: NewSessionDraft | null, save
     setPermissionMode: (mode) => {
         const agent = get().agentType;
         const defaults = resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, agent);
-        // Antigravity's literal `default` is a confirmation policy, while a
-        // legacy unmarked draft still means follow the configured default.
-        set({ permissionMode: mode, permissionSelection: agent === 'antigravity' ? { agent, defaultValue: defaults.permissionMode } : undefined });
+        const normalizedMode = normalizeTaskPermissionMode(agent, mode) as PermissionModeKey;
+        set({ permissionMode: normalizedMode, permissionSelection: agent === 'antigravity' ? { agent, defaultValue: defaults.permissionMode } : undefined });
         persist(get());
     },
     setModelMode: (mode, useMagpie) => {

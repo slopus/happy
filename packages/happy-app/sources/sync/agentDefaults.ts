@@ -64,7 +64,8 @@ function normalizeAgentDefaultOverride(
         return {};
     }
 
-    if (normalizeAgentKey(flavor) !== 'codex' || override.permissionMode !== 'default') {
+    const key = normalizeAgentKey(flavor);
+    if ((key !== 'codex' && key !== 'antigravity') || override.permissionMode !== 'default') {
         return override;
     }
 
@@ -118,7 +119,8 @@ export function setAgentDefaultOverride(
     const next: AgentDefaultOverrides = { ...(overrides ?? {}) };
     const current: AgentDefaultOverride = { ...(next[key] ?? {}) };
 
-    if (value === null || value === undefined || (key === 'codex' && field === 'permissionMode' && value === 'default')) {
+    if (value === null || value === undefined
+        || ((key === 'codex' || key === 'antigravity') && field === 'permissionMode' && value === 'default')) {
         delete current[field];
     } else {
         current[field] = value;

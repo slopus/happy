@@ -51,6 +51,7 @@ import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import {
     getAgentPermissionModeForTaskLevel,
     getTaskPermissionLevelForAgentMode,
+    normalizeTaskPermissionMode,
     resolveTaskPermissionAgent,
     supportsTaskPermissionLevel,
 } from '@/utils/taskPermissionModes';
@@ -599,13 +600,17 @@ function SideChatDraftView({
                 resolvedMode = sourceEffectivePermission;
             }
         }
-        const effectiveMode = resolvedMode ?? resolveAgentDefaultConfig(agentDefaultOverrides, tab.agent).permissionMode;
+        const effectiveMode = normalizeTaskPermissionMode(
+            tab.agent,
+            resolvedMode ?? resolveAgentDefaultConfig(agentDefaultOverrides, tab.agent).permissionMode,
+        );
         const currentLevel = getTaskPermissionLevelForAgentMode(tab.agent, effectiveMode);
         const canEditPermission = machineOnline && active && !launchLocked;
         return {
             online: canEditPermission,
             supported: true,
             supportsAutomatic: supportsTaskPermissionLevel(tab.agent, 'automatic'),
+            fullAccessOnly: tab.agent === 'antigravity',
             currentMode: effectiveMode,
             level: currentLevel,
             unavailableReason: machineOnline ? null : t('newSession.machineOffline'),

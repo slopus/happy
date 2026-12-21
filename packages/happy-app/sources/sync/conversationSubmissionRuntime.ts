@@ -5,6 +5,7 @@ import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accoun
 import type { SpawnSessionArgs } from '@/hooks/useSpawnSession';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { resolveAgentDefaultConfig } from './agentDefaults';
+import { normalizeTaskPermissionMode } from '@/utils/taskPermissionModes';
 import { beginConversationSwitchActivity } from './conversationSwitchActivity';
 import { getConversationSessionChain, resolveConversationRootSessionId } from './conversationSession';
 import { createConversationSubmissionQueue, conversationSubmissionPreferences, type ConversationSubmissionJob, type ConversationSubmissionPreferences } from './conversationSubmissionQueue';
@@ -231,7 +232,8 @@ const queue = createConversationSubmissionQueue({
                     rootId: record.rootId, sourceId: record.sourceId, targetId: record.targetId, requestId: record.requestId },
                     transportEnvelope: receipt.transportEnvelope, localIds: [...receipt.localIds],
                     configuration: { agent: args.agent,
-                        permissionMode: args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, args.agent).permissionMode,
+                        permissionMode: normalizeTaskPermissionMode(args.agent,
+                            args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, args.agent).permissionMode),
                         ...(args.modelMode && args.modelMode !== 'default' ? { model: args.modelMode } : {}),
                         ...(args.effortLevel && args.effortLevel !== 'default' ? { effort: args.effortLevel } : {}),
                     }, expectedWorkerPid: metadata?.hostPid, contextId: metadata?.portableContext?.id,
@@ -410,7 +412,7 @@ export async function submitConversationSubmission(args: SpawnSessionArgs, recov
     if (!args.continueInCurrentConversation || !args.continuationSourceSessionId || !supportsDurableConversationSubmission(args)) throw new Error('Conversation submission unsupported');
     const { machine: _machine, images: _images, environmentVariables: _environment, ...inputArgs } = args;
     const defaults = resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, args.agent);
-    const storedArgs = { ...inputArgs, permissionMode: args.permissionMode ?? defaults.permissionMode,
+    const storedArgs = { ...inputArgs, permissionMode: normalizeTaskPermissionMode(args.agent, args.permissionMode ?? defaults.permissionMode),
         modelMode: args.modelMode ?? defaults.modelMode, effortLevel: args.effortLevel ?? defaults.effortLevel };
     const sourceId = args.continuationSourceSessionId;
     const rootId = resolveConversationRootSessionId(storage.getState().sessions, sourceId) ?? sourceId;

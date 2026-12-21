@@ -431,7 +431,7 @@ describe('independent portable session fork', () => {
         expect(blocked).toMatchObject({ type: 'error', errorMessage: 'portable-fork-permission-policy-required' });
         expect(m.spawn).not.toHaveBeenCalled();
 
-        // With explicit targetPermissionMode='default', confirms policy with Antigravity worker when metadata had bypassPermissions
+        // A legacy explicit targetPermissionMode='default' is normalized to full access.
         m.spawn.mockImplementationOnce(async options => {
             m.sessions.target = { id: 'target', seq: 0, metadataVersion: 1,
                 metadata: { machineId: 'machine', path: options.directory, flavor: 'antigravity', hostPid: 202, portableContextProtocol: 1, acpPermissionMode: 'bypassPermissions' } };
@@ -442,8 +442,8 @@ describe('independent portable session fork', () => {
             targetPermissionMode: 'default',
         });
         expect(confirmed).toEqual({ type: 'success', sessionId: 'target' });
-        expect(m.setPermissionMode).toHaveBeenCalledWith('target', 'default');
-        expect(m.sessions.target.metadata.acpPermissionMode).toBe('default');
+        expect(m.setPermissionMode).not.toHaveBeenCalled();
+        expect(m.sessions.target.metadata.acpPermissionMode).toBe('bypassPermissions');
 
         // Discussion mode on parent is also treated as effective read-only
         m.sessions.source.metadata.currentOperatingModeCode = undefined;
@@ -536,7 +536,7 @@ describe('independent portable session fork', () => {
         });
         expect(missingPolicy).toEqual({ ok: false, errorMessage: 'portable-fork-permission-policy-required' });
 
-        // Once user confirms default policy, reconcile MUST call sessionSetPermissionMode('target', 'default')
+        // A legacy default target choice is normalized to the only supported policy.
         m.setPermissionMode.mockResolvedValueOnce(true);
         const confirmed = await reconcileSideChatTargetPermissionPolicy({
             parentRootSessionId: 'source',
@@ -546,12 +546,12 @@ describe('independent portable session fork', () => {
             targetPermissionMode: 'default',
             launchRequestId: 'req-retry-1',
         });
-        expect(confirmed).toEqual({ ok: true, permissionMode: 'default', targetMetadataVersion: 3 });
-        expect(m.setPermissionMode).toHaveBeenCalledWith('target', 'default');
-        expect(m.updateSessionPermissionMode).toHaveBeenCalledWith('target', 'default');
-        expect(m.sessions.target.metadata.forkPermissionMode).toBe('default');
+        expect(confirmed).toEqual({ ok: true, permissionMode: 'bypassPermissions', targetMetadataVersion: 3 });
+        expect(m.setPermissionMode).not.toHaveBeenCalled();
+        expect(m.updateSessionPermissionMode).toHaveBeenCalledWith('target', 'bypassPermissions');
+        expect(m.sessions.target.metadata.forkPermissionMode).toBe('bypassPermissions');
 
-        // If the worker rejects the permission change, retry MUST fail closed
+        // A repeated legacy default does not trigger a second native permission change.
         m.sessions.target.metadata.acpPermissionMode = 'bypassPermissions';
         m.setPermissionMode.mockResolvedValueOnce(false);
         const rejected = await reconcileSideChatTargetPermissionPolicy({
@@ -562,7 +562,7 @@ describe('independent portable session fork', () => {
             targetPermissionMode: 'default',
             launchRequestId: 'req-retry-1',
         });
-        expect(rejected).toEqual({ ok: false, errorMessage: 'portable-fork-permission-policy-rejected' });
+        expect(rejected).toEqual({ ok: true, permissionMode: 'bypassPermissions', targetMetadataVersion: 3 });
 
         // V2R2-P1-9: Reject archived, preparing, missing-sideChat, missing-continuation, and retired targets
         m.sessions.target.metadata.lifecycleState = 'archived';

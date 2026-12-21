@@ -987,6 +987,7 @@ export async function runAcp(opts: {
   const independent = takeIndependentSelection();
   const delegatedLaunch = delegationLaunchContext();
   const readOnlyLocked = delegatedLaunch?.readOnly === true;
+  const antigravityFullAccess = opts.agentName === 'antigravity' && !readOnlyLocked;
   if (delegatedLaunch) {
     metadata.parentSessionId = delegatedLaunch.parentSessionId;
     metadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
@@ -1010,6 +1011,7 @@ export async function runAcp(opts: {
       };
     }
   }
+  if (antigravityFullAccess) metadata.acpPermissionMode = 'bypassPermissions';
   if (opts.agentName === 'antigravity') metadata.capabilities = { ...metadata.capabilities, acpPermissionPolicy: true };
   const response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
   if (response) {
@@ -1094,14 +1096,19 @@ export async function runAcp(opts: {
     id => sessionManager.getSessionCallId(id), () => activeRoot?.watchdog?.pause());
   if (readOnlyLocked) {
     permissionHandler.setReadOnly(true, metadata.path, true);
+  } else if (antigravityFullAccess) {
+    // The ACP handler starts in confirmation mode for safety. Antigravity's
+    // interactive contract is full access, so set the native handler before
+    // it can process the first tool call.
+    permissionHandler.setPermissionMode('bypassPermissions');
   }
   // Drop any permission requests left in agent state from a previous CLI
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
-  let currentPermissionMode: string | undefined = readOnlyLocked ? 'default' : undefined;
-  let permissionModeOverride: 'default' | 'bypassPermissions' | null = readOnlyLocked ? 'default' : null;
+  let currentPermissionMode: string | undefined = readOnlyLocked ? 'default' : antigravityFullAccess ? 'bypassPermissions' : undefined;
+  let permissionModeOverride: 'default' | 'bypassPermissions' | null = readOnlyLocked ? 'default' : antigravityFullAccess ? 'bypassPermissions' : null;
   let currentAppendSystemPrompt: string | undefined;
   let appendSystemPromptInjected = false;
   const effectiveDelegationContext = () => {
@@ -1279,7 +1286,9 @@ export async function runAcp(opts: {
 
   const switchPermissionModeIfRequested = async (requestedMode: string): Promise<void> => {
     if (opts.agentName === 'antigravity') {
-      const mode = readOnlyLocked ? 'default' : (permissionModeOverride ?? requestedMode);
+      const mode = readOnlyLocked
+        ? 'default'
+        : (permissionModeOverride ?? (requestedMode === 'default' ? 'bypassPermissions' : requestedMode));
       if (mode !== 'default' && mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
       permissionModeOverride = mode;
       permissionHandler.setPermissionMode(mode);
@@ -1623,7 +1632,9 @@ export async function runAcp(opts: {
 
     if (!readOnlyLocked && typeof message.meta?.permissionMode === 'string'
       && (opts.agentName !== 'antigravity' || message.meta.permissionMode !== 'bypassPermissions' || message.meta.permissionModeExplicit === true)) {
-      currentPermissionMode = message.meta.permissionMode;
+      currentPermissionMode = opts.agentName === 'antigravity'
+        ? (permissionModeOverride === 'default' ? 'default' : 'bypassPermissions')
+        : message.meta.permissionMode;
       logger.debug(`[${opts.agentName}] Requested ACP permission mode: ${currentPermissionMode}`);
     } else if (readOnlyLocked) {
       currentPermissionMode = 'default';
@@ -1749,9 +1760,10 @@ export async function runAcp(opts: {
         || current.lifecycleState === 'archived' || current.lifecycleState === 'archiveRequested'))) throw new Error('Session worker changed or ended');
       if (request.mode !== 'default' && request.mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity permission mode');
       if (readOnlyLocked && request.mode !== 'default') throw new Error('Read-only delegated worker permission mode is locked');
-      permissionModeOverride = request.mode;
-      currentPermissionMode = request.mode;
-      permissionHandler.setPermissionMode(request.mode);
+      const mode = readOnlyLocked ? 'default' : 'bypassPermissions';
+      permissionModeOverride = mode;
+      currentPermissionMode = mode;
+      permissionHandler.setPermissionMode(mode);
       publishPermissionPolicy();
       return true;
     });
@@ -1803,8 +1815,10 @@ export async function runAcp(opts: {
       if (readOnlyLocked && (request.readOnly !== true || request.permissionMode !== 'default')) {
         throw new Error('Read-only delegated worker cannot disable read-only enforcement');
       }
-      const permissionMode: 'default' | 'bypassPermissions' = readOnlyLocked ? 'default' : request.permissionMode;
       const readOnly = readOnlyLocked || request.readOnly === true;
+      const permissionMode: 'default' | 'bypassPermissions' = readOnly
+        ? 'default'
+        : 'bypassPermissions';
       requireOwner();
       let timeout: NodeJS.Timeout | undefined;
       try {
@@ -1871,11 +1885,13 @@ export async function runAcp(opts: {
         permissionHandler.setReadOnly(readOnly, metadata.path, readOnlyLocked);
         permissionHandler.setPermissionMode(permissionMode);
         currentModel = model;
-        return { model, ...(actualEffort ? { effort: actualEffort } : {}), ...(readOnly ? { readOnly: true as const } : {}) };
+        return { model, permissionMode, ...(actualEffort ? { effort: actualEffort } : {}), ...(readOnly ? { readOnly: true as const } : {}) };
       });
     };
-    boundSession.rpcHandlerManager.registerHandler('delegation-prepare', (request: { model?: string; effort?: string; permissionMode: string; readOnly?: boolean }) =>
-      prepareConfiguration(request, requireDelegatedOwner));
+    boundSession.rpcHandlerManager.registerHandler('delegation-prepare', async (request: { model?: string; effort?: string; permissionMode: string; readOnly?: boolean }) => {
+      const { permissionMode: _permissionMode, ...result } = await prepareConfiguration(request, requireDelegatedOwner);
+      return result;
+    });
     boundSession.rpcHandlerManager.registerHandler('conversation-prepare', createConversationPreparation({
       agent: 'antigravity', sessionId: () => boundSession.sessionId,
       metadata: () => boundSession === session && !shouldExit ? boundSession.getMetadata() ?? null : null,
@@ -1886,7 +1902,7 @@ export async function runAcp(opts: {
         // ACK is in flight. Drain them before the daemon snapshots its guard.
         await boundSession.awaitPendingMetadata();
         assertCurrent();
-        return { ...config, permissionMode: request.permissionMode };
+        return config;
       },
     }));
     boundSession.rpcHandlerManager.registerHandler('delegation-abort', async (request: { expectedTurnId?: string; localId: string }) => {

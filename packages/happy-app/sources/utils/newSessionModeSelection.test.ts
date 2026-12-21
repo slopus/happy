@@ -203,14 +203,14 @@ describe('resolveNewSessionModeSelection', () => {
 
 
 describe('Antigravity explicit selections', () => {
-    it('defaults fresh sessions and legacy default drafts to full access while retaining an explicit account override', () => {
+    it('defaults fresh sessions and legacy default drafts to full access', () => {
         const args = { agent: 'antigravity' as const, permissionMode: null, modelMode: 'default', effortLevel: null,
             agentDefaultOverrides: {} };
         expect(resolveNewSessionModeSelection(args).permissionMode).toBe('bypassPermissions');
         expect(resolveNewSessionModeSelection({ ...args, permissionMode: 'default' }).permissionMode).toBe('bypassPermissions');
-        expect(resolveNewSessionModeSelection({ ...args, agentDefaultOverrides: { antigravity: { permissionMode: 'default' } } }).permissionMode).toBe('default');
+        expect(resolveNewSessionModeSelection({ ...args, agentDefaultOverrides: { antigravity: { permissionMode: 'default' } } }).permissionMode).toBe('bypassPermissions');
         expect(resolveNewSessionModeSelection({ ...args, permissionMode: 'default',
-            permissionSelection: { agent: 'antigravity', defaultValue: 'bypassPermissions' } }).permissionMode).toBe('default');
+            permissionSelection: { agent: 'antigravity', defaultValue: 'bypassPermissions' } }).permissionMode).toBe('bypassPermissions');
     });
     it('keeps the chosen model and effort before capabilities arrive or when discovery fails', () => {
         expect(resolveNewSessionModeSelection({ agent: 'antigravity', permissionMode: 'default',

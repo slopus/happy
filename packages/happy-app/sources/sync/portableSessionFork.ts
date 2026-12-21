@@ -463,8 +463,7 @@ export async function reconcileSideChatTargetPermissionPolicy(args: {
             && (resolvedPermissionMode === 'default' || resolvedPermissionMode === 'bypassPermissions')) {
             const currentAcpMode = targetSession?.metadata?.acpPermissionMode;
             if ((currentAcpMode && currentAcpMode !== resolvedPermissionMode)
-                || (isRestrictivePermissionMode(effectiveSourcePermission) && currentAcpMode !== resolvedPermissionMode)
-                || (args.targetPermissionMode === 'default' && currentAcpMode !== 'default')) {
+                || (isRestrictivePermissionMode(effectiveSourcePermission) && currentAcpMode !== resolvedPermissionMode)) {
                 if (!await sessionSetPermissionMode(args.targetSessionId, resolvedPermissionMode)) {
                     return { ok: false, errorMessage: 'portable-fork-permission-policy-rejected' };
                 }

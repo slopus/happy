@@ -23,6 +23,11 @@ describe('modelModeOptions', () => {
         expect(getAvailablePermissionModes('codex', null, translate).map(mode => mode.key)).not.toContain('safe-yolo');
         expect(getAvailablePermissionModes('codex', null, translate).map(mode => mode.key)).toEqual(['default', 'read-only', 'acceptEdits', 'yolo']);
     });
+    it('keeps Antigravity on its only supported full-access policy', () => {
+        expect(getAvailablePermissionModes('antigravity', {
+            operatingModes: [{ code: 'default', value: 'Ask every time' }],
+        } as any, translate).map(mode => mode.key)).toEqual(['bypassPermissions']);
+    });
     it('resets stale Claude effort to a supported level or CLI default on the next send', () => {
         const metadata = { models: [{ code: 'small', value: 'Small', supportedEffortLevels: ['low'] }, { code: 'none', value: 'None', supportedEffortLevels: [] }] } as any;
         expect(normalizeModelEffortKey('claude', 'small', 'max', metadata)).toBe('low');

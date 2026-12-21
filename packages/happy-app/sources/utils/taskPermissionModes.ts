@@ -17,7 +17,10 @@ const TASK_PERMISSION_MAPPINGS: Record<TaskPermissionAgent, TaskPermissionMappin
         confirm: 'default',
         'full-access': 'yolo',
     },
-    antigravity: { confirm: 'default', 'full-access': 'bypassPermissions' },
+    // Antigravity's ACP worker has no user-facing confirmation policy. Its
+    // historical `default` value is normalized to full access below so old
+    // sessions cannot reintroduce the removed picker option.
+    antigravity: { 'full-access': 'bypassPermissions' },
 };
 
 /**
@@ -47,13 +50,27 @@ export function getAgentPermissionModeForTaskLevel(
     return agent ? TASK_PERMISSION_MAPPINGS[agent][level] ?? null : null;
 }
 
+/** Antigravity kept `default` in persisted metadata for older workers. It now
+ * means the only supported interactive policy, full access. */
+export function normalizeTaskPermissionMode(
+    flavor: string | null | undefined,
+    mode: string | null | undefined,
+): string | undefined {
+    if (mode == null) return undefined;
+    return resolveTaskPermissionAgent(flavor) === 'antigravity' && (mode === 'default' || mode === 'yolo')
+        ? 'bypassPermissions'
+        : mode;
+}
+
 export function supportsTaskPermissionLevel(flavor: string | null | undefined, level: TaskPermissionLevel): boolean {
     return getAgentPermissionModeForTaskLevel(flavor, level) !== null;
 }
 
 /** Keep historical policies readable, but never submit a policy the current native contract removed. */
 export function isTaskPermissionModeSelectable(flavor: string | null | undefined, mode: string | null | undefined): boolean {
-    return !(resolveTaskPermissionAgent(flavor) === 'codex' && mode === 'safe-yolo');
+    const agent = resolveTaskPermissionAgent(flavor);
+    if (agent === 'antigravity') return mode === 'bypassPermissions';
+    return !(agent === 'codex' && mode === 'safe-yolo');
 }
 
 /**
@@ -66,13 +83,14 @@ export function getTaskPermissionLevelForAgentMode(
     mode: string | null | undefined,
 ): TaskPermissionLevel | null {
     const agent = resolveTaskPermissionAgent(flavor);
-    if (!agent || !mode) {
+    const normalizedMode = normalizeTaskPermissionMode(flavor, mode);
+    if (!agent || !normalizedMode) {
         return null;
     }
 
-    if (agent === 'codex' && (mode === 'default' || mode === 'read-only')) return null;
-    if (agent === 'codex' && mode === 'safe-yolo') return 'automatic';
-    return mode === 'yolo' || mode === 'bypassPermissions'
+    if (agent === 'codex' && (normalizedMode === 'default' || normalizedMode === 'read-only')) return null;
+    if (agent === 'codex' && normalizedMode === 'safe-yolo') return 'automatic';
+    return normalizedMode === 'yolo' || normalizedMode === 'bypassPermissions'
         ? 'full-access'
         : 'confirm';
 }
