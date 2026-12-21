@@ -1256,9 +1256,9 @@ internal fun CloudBar(
     ink: Color,
     onBack: (() -> Unit)?,
     leadingClose: CloudAction? = null,
-    end: (@Composable RowScope.() -> Unit)?,
     /** Back or close on the agent's bubble's ground ([agentBubble]) instead of glass: over a transcript passing under it. */
     solid: Boolean = false,
+    end: (@Composable RowScope.() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
