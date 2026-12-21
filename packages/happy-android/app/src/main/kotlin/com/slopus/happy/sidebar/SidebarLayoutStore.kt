@@ -314,6 +314,7 @@ class SidebarLayoutStore(
     fun pin(item: String, kind: SidebarWidgetKind) {
         val space = shownSpace()
         if (kind == SidebarWidgetKind.Avatars && !space.pinsAsAvatar(item)) return
+        if (kind == SidebarWidgetKind.Icons && SidebarItem.isSplit(item)) return
         val widgetId = space.widgets.firstOrNull { it.kind == kind }?.id
             ?: (SidebarOp.LOCAL + newId()).takeIf { enqueue(SidebarOp.CreateWidget(space.id, it, kind)) }
             ?: return

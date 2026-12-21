@@ -76,14 +76,18 @@ enum class SidebarWidgetKind(val wire: String) { List("list"), Icons("icons"), A
 
 @Immutable
 data class SidebarWidget(val id: String, val kind: SidebarWidgetKind, val items: List<String>) {
-    /** [item] may come in: an avatars widget takes bots alone, and no more once full; anything else takes all. */
-    fun admits(item: String): Boolean =
-        kind != SidebarWidgetKind.Avatars || (SidebarItem.isBot(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS))
+    /** [item] may come in: an avatars widget takes bots alone, and no more once full; icons anything but a split; a list all. */
+    fun admits(item: String): Boolean = when (kind) {
+        SidebarWidgetKind.List -> true
+        SidebarWidgetKind.Icons -> !SidebarItem.isSplit(item)
+        SidebarWidgetKind.Avatars -> SidebarItem.isBot(item) && (item in items || items.size < SidebarLayout.LIMIT_AVATARS)
+    }
 }
 
 /**
  * Split tabs: two items of one space standing as one entry, `split:<id>`, made
- * on desktop, which shows them side by side. The phone draws them as one row
+ * on desktop, which shows them side by side. It stands in a list widget or
+ * the recents, never among icons or avatars. The phone draws them as one row
  * of two halves and opens the half tapped. Neither has an entry of its own
  * meanwhile. [ratio] is the leading pane's share of desktop's width.
  */
@@ -208,7 +212,7 @@ data class SidebarLayout(val spaces: List<SidebarSpace>, val revision: Long) {
                 if (op.item == op.onto || SidebarItem.isSplit(op.item) || SidebarItem.isSplit(op.onto)) return@change null
                 val space = before.released(op.item).without(op.item)
                 val widget = space.widgetOf(op.onto)
-                if (widget == null && op.onto !in space.recents || widget?.kind == SidebarWidgetKind.Avatars) return@change null
+                if (widget == null && op.onto !in space.recents || (widget != null && widget.kind != SidebarWidgetKind.List)) return@change null
                 val split = SidebarSplit(op.splitId, op.onto, op.item)
                 space.replaced(op.onto, listOf(split.key)).copy(splits = space.splits + split, hidden = space.hidden - op.item)
             }

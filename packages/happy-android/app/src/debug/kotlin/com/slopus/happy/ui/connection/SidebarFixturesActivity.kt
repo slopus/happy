@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.SidebarFixturesActivity`;
  * `--es sidebar.space work` opens on Work, `--ez sidebar.empty true` with
  * nothing pinned on Home, `--ez sidebar.split true` with split tabs in the
- * pinned list, among the icons and in the recents. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
+ * pinned list and in the recents. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
  * is new activity in an entry, `--ez sidebar.offline true|false` drops or
  * restores the connection (a change waits, shown, and goes once it is back),
  * `--ei sidebar.latency 1500` holds every answer back.
@@ -141,12 +141,11 @@ class SidebarFixturesActivity : ComponentActivity() {
             "home", "Home",
             listOf(
                 SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "split:pins", "nav:artifacts")),
-                SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("split:icons", "bot:notes")),
+                SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("nav:pipelines", "channel:dm1", "bot:notes")),
             ),
             listOf("task:t3", "split:recents", "task:t4"),
             splits = listOf(
                 SidebarSplit("pins", "bot:chief", "task:t2"),
-                SidebarSplit("icons", "nav:pipelines", "channel:dm1"),
                 SidebarSplit("recents", "task:t1", "channel:general"),
             ),
         )

@@ -59,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -367,7 +366,7 @@ internal fun LayoutTilesCard(item: AgentHomeItem.Tiles, layout: HomeLayout, open
         Layout(
             content = {
                 for (row in item.rows) key(row.key) {
-                    LayoutTile(row, layout, openers, selected != null && (if (row is AgentFeedRow.Split) row.halves else listOf(row)).any { it.panelKey() == selected }, large)
+                    LayoutTile(row, layout, openers, selected != null && row.asTile().panelKey() == selected, large)
                 }
             },
             modifier = Modifier
@@ -462,7 +461,7 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
     DisposableEffect(layout, row.key) {
         onDispose { layout.blocks.keyOfRow[row.key]?.let(layout.tiles::remove) }
     }
-    val label = tileLabel(row)
+    val label = tileLabel(row.asTile())
     val shared = LocalSharedRowActions.current
     val hold = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -475,19 +474,12 @@ private fun LayoutTile(row: AgentFeedRow, layout: HomeLayout, openers: HomeRowOp
             .graphicsLayer { alpha = if (layout.hides(row.key)) 0f else 1f }
             .clip(shape)
             .background(if (selected) colors.surfaceSelected else colors.surfaceHigh)
-            // A split's tile is two buttons, one a half ([SplitTileFace]).
-            .then(
-                if (row is AgentFeedRow.Split) Modifier
-                else Modifier
-                    .combinedClickable(role = Role.Button, onLongClick = hold) { openers.open(row, shared) }
-                    .semantics { contentDescription = label },
-            )
+            .combinedClickable(role = Role.Button, onLongClick = hold) { openers.open(row.asTile(), shared) }
+            .semantics { contentDescription = label }
             .testTag(HomeLayoutTags.tile(row.key)),
         contentAlignment = Alignment.Center,
     ) {
-        if (large) AvatarTileFace(row, label) else TileFace(row) { half ->
-            Modifier.combinedClickable(role = Role.Button, onLongClick = hold) { openers.open(half, shared) }
-        }
+        if (large) AvatarTileFace(row, label) else TileFace(row.asTile())
         ActionMenu(menu, remember(menu) { if (menu) layout.holdActions(row.key) else emptyList() }) { menu = false }
     }
 }
@@ -523,11 +515,13 @@ private fun BoxScope.AvatarTileFace(row: AgentFeedRow, name: String) {
     TileStatus(row)
 }
 
-/** A tile's face, also carried: the row's mark and its status; a split's two, side by side, each half wearing [half]. */
+/** What a tile shows of this row: a split stands only in lists, so one the server still sent among tiles is its leading tab alone. */
+private fun AgentFeedRow.asTile(): AgentFeedRow = (this as? AgentFeedRow.Split)?.leading ?: this
+
+/** A tile's face, also carried: the row's mark and its status. */
 @Composable
-private fun BoxScope.TileFace(row: AgentFeedRow, half: @Composable (AgentFeedRow) -> Modifier = { Modifier }) {
+private fun BoxScope.TileFace(row: AgentFeedRow) {
     if (row is AgentFeedRow.Widget) return WidgetTileFace(row)
-    if (row is AgentFeedRow.Split) return SplitTileFace(row, half)
     EntryMark(row)
     TileStatus(row)
 }
@@ -553,24 +547,6 @@ private fun EntryMark(row: AgentFeedRow) {
             }
             is AgentFeedRow.Shared -> SharedMark(row.item)
             else -> PlaceMark(row)
-        }
-    }
-}
-
-/** A split among icons: its two marks side by side in one tile, a hairline between them. */
-@Composable
-private fun SplitTileFace(row: AgentFeedRow.Split, half: @Composable (AgentFeedRow) -> Modifier) {
-    Row(Modifier.fillMaxSize()) {
-        row.halves.forEachIndexed { index, entry ->
-            if (index > 0) SplitDivider()
-            val label = tileLabel(entry)
-            Box(
-                Modifier.weight(1f).fillMaxHeight().then(half(entry)).semantics { contentDescription = label }.testTag(HomeLayoutTags.half(entry.key)),
-                contentAlignment = Alignment.Center,
-            ) {
-                EntryMark(entry)
-                TileStatus(entry, 4.dp)
-            }
         }
     }
 }
@@ -646,13 +622,13 @@ private fun EntryDot(row: AgentFeedRow, modifier: Modifier) {
 
 /** A tile's dot at its top end, [inset] in: waiting (blocked) or unread. */
 @Composable
-private fun BoxScope.TileStatus(row: AgentFeedRow, inset: Dp = 8.dp) {
+private fun BoxScope.TileStatus(row: AgentFeedRow) {
     val (blocked, unread) = entryStatus(row)
     if (blocked || unread) {
         StatusDot(
             color = if (blocked) BlockedDotColor else UnreadDotColor,
             size = AgentHomeSpec.dot,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = inset, end = inset),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
         )
     }
 }
@@ -711,7 +687,7 @@ internal fun BoxScope.CarriedEntry(layout: HomeLayout, render: @Composable (Agen
                     .clip(shape)
                     .background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center,
-            ) { if (large) AvatarTileFace(carry.row, tileLabel(carry.row)) else TileFace(carry.row) }
+            ) { if (large) AvatarTileFace(carry.row, tileLabel(carry.row.asTile())) else TileFace(carry.row.asTile()) }
         } else {
             Box(Modifier.width(with(density) { size.width.toDp() })) {
                 Box(

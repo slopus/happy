@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarSplit
 import com.slopus.happy.sidebar.SidebarWidgetKind
@@ -156,7 +157,7 @@ class HomeLayout internal constructor(
             if (widget != null) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
             else {
                 add(HoldAction(words.pin, Ionicon.PinOutline) { store.pin(key, SidebarWidgetKind.List) })
-                add(HoldAction(words.pinIcon, Ionicon.AppsOutline) { store.pin(key, SidebarWidgetKind.Icons) })
+                if (!SidebarItem.isSplit(key)) add(HoldAction(words.pinIcon, Ionicon.AppsOutline) { store.pin(key, SidebarWidgetKind.Icons) })
             }
             if (avatar) add(HoldAction(words.pinAvatar, Ionicon.PersonCircleOutline) { store.pin(key, SidebarWidgetKind.Avatars) })
             add(HoldAction(words.remove, Ionicon.RemoveCircleOutline) { this@HomeLayout.remove(key) })

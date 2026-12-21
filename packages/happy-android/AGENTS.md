@@ -4438,9 +4438,11 @@ above. With it, home and the phone's drawer draw the server's layout.
 - **Split tabs:** an entry `split:<id>` with its two items in the read's
   `splits` (`SidebarSplit`), made on desktop, which shows them side by side.
   The phone never does: `AgentFeedRow.Split` is one 48 row in two equal
-  halves (`SplitRow`: mark, 15/20 name, dot, a hairline between), or among
-  icons one tile of two marks, and a tap on a half opens that entry as its
-  own row would. Subtasks under the two aren't drawn. A hold on either half
+  halves (`SplitRow`: mark, 15/20 name, dot, a hairline between), and a tap
+  on a half opens that entry as its own row would. It stands in list widgets
+  and the recents alone (Steve, 2026-12-21): icons and avatars refuse one
+  (`SidebarWidget.admits`), its hold offers no Pin as icon, and one the
+  server still sent among icons is its leading item's plain tile. Subtasks under the two aren't drawn. A hold on either half
   is the split's: Separate tabs first (`DELETE splits/{id}`, only where
   health says `capabilities.sidebarSplits`,
   `AgentSession.sidebarSplitsAvailable`), then pins and Remove, which hides
@@ -4454,7 +4456,7 @@ above. With it, home and the phone's drawer draw the server's layout.
   `sidebar.latency`. It logs the server's layout after each write under the
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
   tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
-  shows split tabs in all three places.
+  shows split tabs in the pinned list and the recents.
 
 ### Handbook, Memory and Files
 

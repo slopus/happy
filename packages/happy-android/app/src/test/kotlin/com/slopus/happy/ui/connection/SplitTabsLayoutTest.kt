@@ -48,7 +48,8 @@ import java.io.File
 
 /**
  * Split tabs on home ([SplitRow]): one 48 row in two equal halves, each opening its own entry on a
- * tap, a hold on either offering Separate tabs; among icons one 4-column tile in two halves.
+ * tap, a hold on either offering Separate tabs. It never stands among icons: one the server still
+ * sent there is its leading tab's tile alone.
  * Written as pictures too when HAPPY_SHOTS_DIR is set.
  */
 @RunWith(AndroidJUnit4::class)
@@ -58,25 +59,25 @@ class SplitTabsLayoutTest {
     @get:Rule val rule = createComposeRule()
 
     private val opened = ArrayList<String>()
-    private val server = SidebarFixtureServer(emptyList()).apply {
+    private var icons = listOf("nav:pipelines", "channel:dm1", "bot:notes")
+    private val server by lazy { SidebarFixtureServer(emptyList()).apply { seed() } }
+
+    private fun SidebarFixtureServer.seed() =
         seed(
             listOf(
                 SidebarSpace(
                     "home", "Home",
                     listOf(
                         SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "split:pins", "nav:artifacts")),
-                        SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("split:icons", "bot:notes")),
+                        SidebarWidget("w-icons", SidebarWidgetKind.Icons, icons),
                     ),
                     listOf("task:t3", "split:recents", "task:t4"),
-                    splits = listOf(
-                        SidebarSplit("pins", "bot:chief", "task:t2"),
-                        SidebarSplit("icons", "nav:pipelines", "channel:dm1"),
-                        SidebarSplit("recents", "task:t1", "channel:general"),
-                    ),
+                    splits = listOf(SidebarSplit("pins", "bot:chief", "task:t2"), SidebarSplit("recents", "task:t1", "channel:general")) +
+                        if ("split:icons" in icons) listOf(SidebarSplit("icons", "nav:pipelines", "channel:dm1")) else emptyList(),
                 ),
             ),
         )
-    }
+
     private val feed = AgentFeed(
         loaded = true,
         rows = listOf(
@@ -142,21 +143,25 @@ class SplitTabsLayoutTest {
         half(rowKey("task:t2")).performClick()
         half(rowKey("bot:chief")).performClick()
         half(rowKey("channel:general")).performClick()
-        half(rowKey("nav:pipelines")).performClick()
-        half(rowKey("channel:dm1")).performClick()
-        assertEquals(listOf("a-t2", "a-chief", "general", "pipelines", "dm1"), opened)
+        assertEquals(listOf("a-t2", "a-chief", "general"), opened)
     }
 
-    @Test fun amongIconsItIsOneTileOfTwoHalves() {
-        rule.setHappyContent(dark = true) { Home() }
+    @Test fun amongIconsOneIsItsLeadingTabsTileAlone() {
+        icons = listOf("split:icons", "bot:notes")
+        rule.setHappyContent { Home() }
         rule.waitForIdle()
-        val left = half(rowKey("nav:pipelines")).bounds
-        val right = half(rowKey("channel:dm1")).bounds
-        val tile = rule.node(HomeLayoutTags.tile("split-icons")).bounds
+        val tile = rule.node(HomeLayoutTags.tile("split-icons"))
         val plain = rule.node(HomeLayoutTags.tile(rowKey("bot:notes"))).bounds
-        assertDp("a tile like any other", plain.width, tile.width)
-        assertDp("height", plain.height, left.height)
-        assertTrue("both inside", left.left >= tile.left && right.right <= tile.right && right.left >= left.right)
+        assertDp("a tile like any other", plain.width, tile.bounds.width)
+        assertDp("height", plain.height, tile.bounds.height)
+        half(rowKey("nav:pipelines")).assertDoesNotExist()
+        half(rowKey("channel:dm1")).assertDoesNotExist()
+        tile.performClick()
+        assertEquals(listOf("pipelines"), opened)
+    }
+
+    @Test fun darkLooks() {
+        rule.setHappyContent(dark = true) { Home() }
         shot("android-split-dark")
     }
 
@@ -166,6 +171,7 @@ class SplitTabsLayoutTest {
         half(rowKey("channel:general")).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText("Separate tabs").assertExists()
+        rule.onNodeWithText("Pin as icon").assertDoesNotExist()
         shot("android-split-menu")
         rule.onNodeWithText("Separate tabs").performClick()
         rule.waitForIdle()

@@ -166,6 +166,9 @@ class SidebarLayoutTest {
         assertEquals(listOf("nav:activity", "bot:a"), one.widgets[0].items)
         assertEquals(listOf("channel:c"), one.hidden)
         assertSame(start, start.apply(SidebarOp.OpenItem("s1", "bot:a")))
+        // Icons and avatars never hold one.
+        val icons = start.apply(SidebarOp.CreateWidget("s1", "w2", SidebarWidgetKind.Icons, null))
+        assertSame(icons, icons.apply(SidebarOp.MoveItem("s1", "split:x", "w2")))
     }
 
     @Test fun theLastSpaceStaysAndLimitsHold() {
