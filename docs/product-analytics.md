@@ -490,7 +490,9 @@ Definitions:
 - Happy Cloud's onboarding chat (`CloudOnboardingChatScreen`, the step
   `interview`): one `OnboardingChatReport` per opening of the screen
   sends `onboarding_step_viewed` with the chat's first page, and the four
-  `onboarding_chat_*` events. It follows the chat's state after each
+  `onboarding_chat_*` events. Its `surface` is read once, as the chat
+  opens: the phone connects to the chat's server partway. `wait` counts from
+  the tap of the last accepted answer. It follows the chat's state after each
   update and keeps, in memory only, the prompts shown (by the agent item
   that asked), the taps and the failures on screen. A prompt or failure
   counts only with nothing over the chat; under a sheet or the computer's

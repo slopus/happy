@@ -28,13 +28,16 @@ public final class OnboardingChatReport {
     private var finishes: [String: Date] = [:]
     /// The chat's first request, for the first prompt's wait.
     private var asked: Date?
-    /// The last answer the server took.
+    /// When the person gave the last answer the server took: their tap, not the server's word.
     private var accepted: Date?
     private var takenNumber = 0
     private var arrived: Date?
     private var failing: Set<AnalyticsEvent.ChatAction> = []
     private var completed = false
     private var avatar: InterviewAvatar?
+    /// Read once per opening: the phone connects to the chat's server
+    /// partway, which must not turn a first launch into one more account.
+    private var openedSurface: AnalyticsEvent.OnboardingSurface?
 
     public init(analytics: Analytics = .shared) {
         self.analytics = analytics
@@ -45,7 +48,7 @@ public final class OnboardingChatReport {
     private func records() -> Bool {
         if generation != analytics.generation {
             generation = analytics.generation
-            prompts = [:]; taps = [:]; finishes = [:]; asked = nil; accepted = nil; arrived = nil; failing = []
+            prompts = [:]; taps = [:]; finishes = [:]; asked = nil; accepted = nil; arrived = nil; failing = []; openedSurface = nil
         }
         return analytics.isRecording
     }
@@ -54,6 +57,7 @@ public final class OnboardingChatReport {
     public func opened() {
         guard records(), asked == nil, prompts.isEmpty else { return }
         asked = analytics.now()
+        _ = surface
     }
 
     /// The chat's first page came: `onboarding_step_viewed`, `interview`.
@@ -136,8 +140,8 @@ public final class OnboardingChatReport {
         guard let taken = state.taken, taken.number != takenNumber else { return }
         takenNumber = taken.number
         guard records() else { return }
-        let item = taken.answer.replyTo, now = analytics.now()
-        accepted = now
+        let item = taken.answer.replyTo
+        if let given = taken.answer.reply.isInstalled ? finishes[item] : taps[item] { accepted = given }
         // One kept from before the app quit answers a prompt this opening never showed: nothing of it is known.
         guard let prompt = prompts[item] else { return }
         let reply: AnalyticsEvent.ChatReply, at: Date?
@@ -164,7 +168,7 @@ public final class OnboardingChatReport {
     /// decided and the server took it (`AgentClient.deliverNotificationAnswer`).
     public func notificationsAnswered(_ answer: OnboardingStepAnswer, at: Date) {
         guard records() else { return }
-        accepted = analytics.now()
+        accepted = at
         guard let prompt = prompts.values.filter({ $0.words.step == .notifications }).max(by: { $0.index < $1.index }) else { return }
         answered(prompt, answer == .installed ? .stepDone : .stepSkipped, at: at)
     }
@@ -210,7 +214,11 @@ public final class OnboardingChatReport {
     // MARK: Sending
 
     private var surface: AnalyticsEvent.OnboardingSurface {
-        analytics.stepSurfaces[.interview] ?? analytics.cloudFlowSurface ?? analytics.surface(.cloudAccount)
+        if let openedSurface { return openedSurface }
+        // The step's own once it arrived: never an earlier opening's.
+        let read = (arrived == nil ? nil : analytics.stepSurfaces[.interview]) ?? analytics.cloudFlowSurface ?? analytics.surface(.cloudAccount)
+        openedSurface = read
+        return read
     }
 
     private func send(_ event: AnalyticsEvent) { analytics.log(event, in: analytics.stepAccounts[.interview] ?? .cloudAccount) }
@@ -239,4 +247,8 @@ extension Analytics {
 extension AnalyticsEvent.ErrorCode {
     /// Why the chat's server didn't connect, by its error's type and status alone.
     public init(chat error: any Error) { self.init(OnboardingChat.cause(error)) }
+}
+
+private extension OnboardingChatReply {
+    var isInstalled: Bool { if case .installed = self { true } else { false } }
 }
