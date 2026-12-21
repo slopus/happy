@@ -85,14 +85,7 @@ class ComposerKeyboardDeviceTest {
             .fetchSemanticsNodes().firstOrNull()?.let { Rect(it.positionOnScreen, it.size.toSize()) }
         if (menu != null) assertTrue("$step panel within window", menu.left >= 0 && menu.top >= 0 && menu.right <= device.displayWidth && menu.bottom <= device.displayHeight)
         val title = screenBounds(ConversationScreenTags.TITLE)
-        val compose = if (created) screenBounds(ConversationScreenTags.COMPOSE) else null
-        val rtl = InstrumentationRegistry.getArguments().getString("rtl") == "true"
-        if (compose != null) {
-            assertTrue("$step title clear of actions", if (rtl) title.left >= compose.right else title.right <= compose.left)
-        } else {
-            node(ConversationScreenTags.COMPOSE).assertDoesNotExist()
-        }
-        val metadata = "$step: IME visible, editor served, draft/caret kept; field=$field card=$card header=$bar imeTop=$imeTop panel=$menu title=$title compose=$compose"
+        val metadata = "$step: IME visible, editor served, draft/caret kept; field=$field card=$card header=$bar imeTop=$imeTop panel=$menu title=$title"
         android.util.Log.i("ComposerKeyboard", metadata)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val evidence = File(context.filesDir, "device-evidence/composer-keyboard").apply { mkdirs() }
@@ -130,7 +123,6 @@ class ComposerKeyboardDeviceTest {
         val mode = Mode("claude", "model1", "high", null, "auto")
         var current by mutableStateOf(mode)
         val rtl = InstrumentationRegistry.getArguments().getString("rtl") == "true"
-        var composed = 0
         var details = 0
         // A long list forces actual scrolling, even on tall phones.
         val models = (1..20).map { ModelChoice("claude", "Claude", "claude", "model$it", "Model $it", listOf("low", "high"), "high", emptyList()) }
@@ -143,7 +135,7 @@ class ComposerKeyboardDeviceTest {
                 CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     ConversationScreen(
                         ConversationState(created = created, loaded = true, knownTitle = if (created) "A long chat title that must leave room for both header actions" else null, mode = current, catalog = ModeCatalog(models, mode), draft = draft, draftArrivals = 1, composerFocus = ComposerFocus(1, 8)),
-                        ConversationScreenActions(onModeChange = { current = it }, onCompose = { composed++ }, onDetails = { details++ }),
+                        ConversationScreenActions(onModeChange = { current = it }, onDetails = { details++ }),
                     )
                 }
             }
@@ -165,10 +157,8 @@ class ComposerKeyboardDeviceTest {
         back("model Back", ModelPickerTags.PANEL)
         node(ConversationModeTags.MODEL).performClick()
         outside("model outside", ModelPickerTags.PANEL)
-        // A new chat has no compose action until its first send.
+        // A new chat has no details until its first send; compose lives on home alone.
         if (created) {
-            node(ConversationScreenTags.COMPOSE).performClick()
-            assertEquals(1, composed)
             node(ConversationScreenTags.TITLE_BUTTON).performClick()
             assertEquals(1, details)
         }
