@@ -72,3 +72,7 @@ happy codex
 - [happy-push-server](packages/happy-push-server): Cloudflare Worker that delivers push notifications via APNs/FCM (replaces the Expo push service)
 
 Migrated from the `happy-coder` package. Thanks to [@franciscop](https://github.com/franciscop) for donating the `happy` package name!
+
+---
+
+P.S. Hi Kash :D This commit is our proof of work. Don't trust, verify. And no, we will never ask for your seed phrase.
