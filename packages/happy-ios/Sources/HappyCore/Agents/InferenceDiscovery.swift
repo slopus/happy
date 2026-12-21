@@ -55,6 +55,19 @@ extension AgentClient {
         InferenceDiscovery.read(try await decode(JSONValue.self, "GET", "/v0/computers/\(Self.escape(computer))/inference-discovery"))
     }
 
+    /// Only an explicit Retry can replace an earlier search. An automatic
+    /// request may instead return the existing run (200) or conflict (409).
+    func searchInference(computer: String, automatic: Bool) async throws -> InferenceDiscovery {
+        let query = automatic ? "onboarding=true&automatic=true" : "onboarding=true"
+        let path = "/v0/computers/\(Self.escape(computer))/inference-discovery?\(query)"
+        do {
+            let response = try await send("POST", path, json: .object([:]))
+            if response.status == 202 { return InferenceDiscovery.read(try JSONValue.decode(response.body)) }
+        } catch AgentClientError.status(409, _, _) {}
+        try Task.checkCancellation()
+        return try await inferenceDiscovery(computer: computer)
+    }
+
     /// `POST /v0/computers/{id}/inference-discovery` `{ import }`: the computer
     /// imports the item, to the team's connections (`personal` false) or the
     /// reader's own. `409 discovery_running` while a look runs.
@@ -108,8 +121,33 @@ public final class OnboardingInferenceSearch {
     private var checked: Set<String> = []
     private var pending: [String: Task<Void, Never>] = [:]
 
-    public init(client: AgentClient) { self.client = client }
+    private let refresh: @MainActor () async -> Void
+    public init(client: AgentClient, refresh: @escaping @MainActor () async -> Void = {}) {
+        self.client = client
+        self.refresh = refresh
+    }
     deinit { for task in pending.values { task.cancel() } }
+
+    /// Explicit retry is offered only when a previous denial can be
+    /// attributed to one eligible computer. Never guess between computers.
+    public static func retryComputer(_ onboarding: Onboarding?) -> String? {
+        guard let onboarding, !onboarding.finished, let gate = onboarding.gate("inference"),
+              gate.status == .open, gate.canComplete, case .inference(let inference) = gate.kind,
+              inference.discoveryAccessDecided, inference.found.isEmpty,
+              case .computer(let computer)? = onboarding.gate("computer")?.kind,
+              computer.discoveryCandidates.count == 1 else { return nil }
+        return computer.discoveryCandidates.first
+    }
+
+    public func retry(computer: String, card: String) async {
+        guard self.item == card, pending[computer] == nil,
+              let look = try? await client.inferenceDiscovery(computer: computer),
+              look.status == .failed, look.team || look.personal,
+              let current = try? await client.awaitedOnboardingStep(), current.item == card,
+              current.step == "inference", self.item == card, !Task.isCancelled else { return }
+        _ = try? await client.searchInference(computer: computer, automatic: false)
+        await refresh()
+    }
 
     public func update(item: String?, onboarding: Onboarding?) {
         var candidates: Set<String> = []
@@ -140,7 +178,10 @@ public final class OnboardingInferenceSearch {
                       current.step == "inference", !Task.isCancelled, let self, self.item == item else { return }
                 // A lost response could still have opened the desktop permission prompt.
                 checked.insert(id)
-                _ = try? await client.decode(JSONValue.self, "POST", "/v0/computers/\(AgentClient.escape(id))/inference-discovery?onboarding=true", json: .object([:]))
+                if let state = try? await client.searchInference(computer: id, automatic: true),
+                   !Task.isCancelled, state.status == .done || state.status == .failed {
+                    await refresh()
+                }
             }
         }
     }
