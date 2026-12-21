@@ -137,6 +137,8 @@ final class OnboardingChoicesView: UIView {
             button.accessibilityTraits = on ? [.button, .selected] : .button
         }
         confirm?.isEnabled = !ticked.isEmpty
+        // RoundButton's traits are its own, so VoiceOver hears it dimmed only when told.
+        confirm?.accessibilityTraits = ticked.isEmpty ? [.button, .notEnabled] : .button
         guard animated, !UIAccessibility.isReduceMotionEnabled else { return change() }
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: change)
     }
