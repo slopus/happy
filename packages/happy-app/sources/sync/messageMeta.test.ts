@@ -56,17 +56,22 @@ describe('resolveMessageModeMeta', () => {
         });
     });
 
-    it.each(['default', 'read-only', 'acceptEdits', 'safe-yolo'])(
-        'preserves the running Codex %s policy on follow-up instead of applying Full access defaults',
-        (permissionMode) => {
+    it.each([
+        { input: 'default', expected: 'yolo' },
+        { input: 'read-only', expected: 'read-only' },
+        { input: 'acceptEdits', expected: 'acceptEdits' },
+        { input: 'safe-yolo', expected: 'safe-yolo' },
+    ])(
+        'preserves the running Codex $input policy on follow-up while normalizing legacy defaults',
+        ({ input, expected }) => {
             const meta = resolveMessageModeMeta({
                 permissionMode: null,
-                metadata: { flavor: 'codex', currentOperatingModeCode: permissionMode },
+                metadata: { flavor: 'codex', currentOperatingModeCode: input },
             } as any, {
                 agentDefaultOverrides: { codex: { permissionMode: 'yolo' } },
             } as any);
 
-            expect(meta.permissionMode).toBe(permissionMode);
+            expect(meta.permissionMode).toBe(expected);
             expect(meta.permissionModeExplicit).toBeUndefined();
         },
     );
@@ -218,7 +223,7 @@ describe('resolveMessageModeMeta', () => {
         } as any);
 
         expect(meta).toEqual({
-            permissionMode: 'default',
+            permissionMode: 'yolo',
             permissionModeExplicit: true,
             model: 'gpt-5.4',
             effort: 'xhigh',

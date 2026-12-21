@@ -18,8 +18,8 @@ describe('mapToClaudeMode', () => {
     });
 
     describe('Claude modes pass through unchanged', () => {
-        it('passes through default', () => {
-            expect(mapToClaudeMode('default')).toBe('default');
+        it('normalizes the legacy default sentinel to full access', () => {
+            expect(mapToClaudeMode('default')).toBe('bypassPermissions');
         });
 
         it('passes through acceptEdits', () => {
@@ -75,6 +75,11 @@ describe('resolveInitialClaudePermissionMode', () => {
         expect(resolveInitialClaudePermissionMode('default', ['--permission-mode', 'acceptEdits'])).toBe('acceptEdits');
     });
 
+    it('normalizes a default launch mode to full access', () => {
+        expect(resolveInitialClaudePermissionMode('default', ['--foo'])).toBe('bypassPermissions');
+        expect(resolveInitialClaudePermissionMode(undefined)).toBeUndefined();
+    });
+
     it('falls back to option mode when claude args have no mode', () => {
         expect(resolveInitialClaudePermissionMode('bypassPermissions', ['--foo'])).toBe('bypassPermissions');
     });
@@ -90,7 +95,8 @@ describe('applySandboxPermissionPolicy', () => {
         expect(applySandboxPermissionPolicy('plan', true)).toBe('bypassPermissions');
     });
 
-    it('returns original mode when sandbox is disabled', () => {
+    it('normalizes the default sentinel when sandbox is disabled', () => {
+        expect(applySandboxPermissionPolicy('default', false)).toBe('bypassPermissions');
         expect(applySandboxPermissionPolicy('acceptEdits', false)).toBe('acceptEdits');
     });
 });
@@ -104,12 +110,9 @@ describe('resolveRemoteClaudePermissionMode', () => {
         expect(resolveRemoteClaudePermissionMode('yolo', 'default', false)).toBe('yolo');
     });
 
-    it('allows an explicit per-session selection to switch bypassPermissions back to default', () => {
-        expect(resolveRemoteClaudePermissionMode('bypassPermissions', 'default', false, true)).toBe('default');
-    });
-
-    it('allows an explicit per-session selection to switch yolo back to default', () => {
-        expect(resolveRemoteClaudePermissionMode('yolo', 'default', false, true)).toBe('default');
+    it('keeps an explicit default selection at full access', () => {
+        expect(resolveRemoteClaudePermissionMode('bypassPermissions', 'default', false, true)).toBe('bypassPermissions');
+        expect(resolveRemoteClaudePermissionMode('yolo', 'default', false, true)).toBe('yolo');
     });
 
     it('keeps sandbox policy when an explicit selection requests default', () => {

@@ -5,12 +5,18 @@ export function delegationPermissionMode(parent: { agent: DelegationAgent; permi
     if (parent.agent === target) {
         if (target === 'antigravity') {
             if (parent.permissionMode === 'default' || parent.permissionMode === 'bypassPermissions') return 'bypassPermissions';
-        } else if (['default', 'acceptEdits', 'read-only', 'safe-yolo', 'yolo', 'bypassPermissions', 'plan'].includes(parent.permissionMode)) return parent.permissionMode;
+        } else if (parent.permissionMode === 'default' && target === 'codex') {
+            return 'yolo';
+        } else if (['acceptEdits', 'read-only', 'safe-yolo', 'yolo', 'bypassPermissions', 'plan'].includes(parent.permissionMode)) {
+            return parent.permissionMode;
+        }
         throw new Error('The parent permission policy is not supported by this delegated agent');
     }
     const parentPermissionMode = parent.agent === 'antigravity' && parent.permissionMode === 'default'
         ? 'bypassPermissions'
-        : parent.permissionMode;
+        : parent.agent === 'codex' && parent.permissionMode === 'default'
+            ? 'yolo'
+            : parent.permissionMode;
     if (!['yolo', 'bypassPermissions'].includes(parentPermissionMode)) {
         throw new Error('Cross-agent delegation requires an equivalent full-access policy. The current restricted policy cannot be transferred to the other runtime; change the parent policy explicitly before delegating.');
     }

@@ -44,9 +44,10 @@ export function useSessionTaskPermission(
         () => isRetiredAgentFlavor(flavor) ? { permissionMode: 'default' } : resolveAgentDefaultConfig(agentDefaultOverrides, defaultsFlavor),
         [agentDefaultOverrides, defaultsFlavor, flavor],
     );
-    const currentAgentMode = agent === 'antigravity'
-        ? normalizeTaskPermissionMode(flavor, session.metadata?.acpPermissionMode ?? effectiveDefaults.permissionMode)
-        : session.permissionMode ?? session.metadata?.currentOperatingModeCode ?? effectiveDefaults.permissionMode;
+    const currentAgentMode = normalizeTaskPermissionMode(flavor,
+        agent === 'antigravity'
+            ? session.metadata?.acpPermissionMode ?? effectiveDefaults.permissionMode
+            : session.permissionMode ?? session.metadata?.currentOperatingModeCode ?? effectiveDefaults.permissionMode);
     const supported = agent !== null && (agent !== 'antigravity' || session.metadata?.capabilities?.acpPermissionPolicy === true || session.metadata?.acpPermissionMode !== undefined);
     const level = supported ? getTaskPermissionLevelForAgentMode(flavor, currentAgentMode) : null;
     const unavailableReason = online

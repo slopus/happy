@@ -43,13 +43,13 @@ describe('Native composer Agent switch entry', () => {
   expect(value.modeSelector.agentSwitcher.id).toBe('codex');
   act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
   expect(value.pendingAgent).toBe('claude');
-  expect(value.permissionSelector.currentMode).toBe('default');
+  expect(value.permissionSelector.currentMode).toBe('bypassPermissions');
   expect(value.modeSelector.modelOptions.map((model: any) => model.key)).toEqual(['sonnet-native']);
   expect(mocks.update).not.toHaveBeenCalled();
   expect(mocks.spawn).not.toHaveBeenCalled();
   await act(async () => { await value.submitInChat(); });
   expect(mocks.preserve).toHaveBeenCalledExactlyOnceWith('s', expect.objectContaining({ prompt: 'keep this draft' }));
-  expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ agent: 'claude', permissionMode: 'default',
+  expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ agent: 'claude', permissionMode: 'bypassPermissions',
    modelMode: 'sonnet-native', continuationSourceSessionId: 's', continueInCurrentConversation: true }), false, expect.any(Function));
   expect(mocks.flush).not.toHaveBeenCalled();
  });

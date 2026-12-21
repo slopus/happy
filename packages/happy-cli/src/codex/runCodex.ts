@@ -54,7 +54,7 @@ import { connectionState } from '@/utils/serverConnectionErrors';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import type { PermissionMode } from '@/api/types';
 import type { ApiSessionClient } from '@/api/apiSession';
-import { isRemoteCodexPermissionMode, resolveCodexExecutionPolicy } from './executionPolicy';
+import { isRemoteCodexPermissionMode, normalizeCodexPermissionMode, resolveCodexExecutionPolicy } from './executionPolicy';
 import { scheduledLaunchPermission, assertScheduledRuntimeSupported } from '@/daemon/scheduledTasks/permissions';
 import {
     isTerminalCodexTurn,
@@ -123,9 +123,10 @@ const DEFAULT_CODEX_PERMISSION_MODE: PermissionMode = 'yolo';
 export function applyCodexRpcPermissionMode(mode: unknown, sandboxManagedByHappy: boolean,
     apply: (mode: PermissionMode) => void): boolean {
     if (typeof mode !== 'string' || !isRemoteCodexPermissionMode(mode)) return false;
+    const normalizedMode = normalizeCodexPermissionMode(mode as PermissionMode)!;
     // Validation must precede both in-memory policy and metadata mutation.
-    resolveCodexExecutionPolicy(mode, sandboxManagedByHappy);
-    apply(mode);
+    resolveCodexExecutionPolicy(normalizedMode, sandboxManagedByHappy);
+    apply(normalizedMode);
     return true;
 }
 
@@ -531,7 +532,8 @@ export async function runCodex(opts: {
     const readOnlyLocked = delegatedLaunch?.readOnly === true;
     const initialPermissionMode: PermissionMode = readOnlyLocked
         ? 'read-only'
-        : (scheduledPermission ?? boundMode?.permissionMode ?? opts.permissionMode ?? DEFAULT_CODEX_PERMISSION_MODE);
+        : (normalizeCodexPermissionMode(scheduledPermission ?? boundMode?.permissionMode ?? opts.permissionMode)
+            ?? DEFAULT_CODEX_PERMISSION_MODE);
     let discoveredSkills: string[] = [];
     try {
         discoveredSkills = applicationPolicy ? [] : await discoverCodexSkillNames({ cwd: process.cwd() });
@@ -905,7 +907,7 @@ export async function runCodex(opts: {
             } else if (message.meta?.permissionMode) {
                 const incoming = message.meta.permissionMode as PermissionMode;
                 if (isRemoteCodexPermissionMode(incoming)) {
-                    messagePermissionMode = incoming;
+                    messagePermissionMode = normalizeCodexPermissionMode(incoming)!;
                     if (!isScheduledMessage) {
                         applyPermissionMode(messagePermissionMode, 'user message');
                     }

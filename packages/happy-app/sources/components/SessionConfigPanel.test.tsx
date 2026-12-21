@@ -980,8 +980,9 @@ describe('SessionConfigPanel composer layout', () => {
         act(() => renderer.root.findByProps({ testID: 'session-composer-mode-picker-scrim' }).props.onPress());
         act(() => renderer.root.findByProps({ testID: 'session-composer-permission-trigger' }).props.onPress());
         expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-option-automatic' })).toHaveLength(0);
-        await act(async () => renderer.root.findByProps({ testID: 'session-composer-permission-option-confirm' }).props.onPress());
-        expect(mocks.setPermissionMode).toHaveBeenCalledWith('acceptEdits');
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-option-confirm' })).toHaveLength(0);
+        expect(renderer.root.findByProps({ testID: 'session-composer-permission-trigger-label' }).props.children).toBe('agentInput.taskPermission.fullAccessShort');
+        expect(ref.current.getSelection().permissionKey).toBe('yolo');
         expect(renderer.root.findAllByProps({ testID: 'session-composer-permission-more' })).toHaveLength(0);
 
 

@@ -1765,9 +1765,10 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
 
             </View>;
             const permissionControl = <>{
-!isOffline && showPermission && (selectedAgent === 'codex' || selectedAgent === 'antigravity' ? (
+!isOffline && showPermission && (selectedAgent === 'claude' || selectedAgent === 'codex' || selectedAgent === 'antigravity' ? (
                                 <SessionComposerPermissionSelector
                                     online supported supportsAutomatic={supportsTaskPermissionLevel(selectedAgent, 'automatic')}
+                                    fullAccessOnly
                                     level={getTaskPermissionLevelForAgentMode(selectedAgent, currentPermission?.key)}
                                     currentMode={currentPermission?.key}
                                     unavailableReason={null}

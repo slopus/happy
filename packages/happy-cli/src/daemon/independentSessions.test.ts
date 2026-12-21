@@ -164,9 +164,9 @@ describe('independent sessions', () => {
         expect(deps.send).toHaveBeenCalledTimes(2);
     });
 
-    it('explicitly downgrades a newly started Claude child from yolo to the parent default', () => {
+    it('keeps a newly started Claude child at full access when the parent sends the legacy default', () => {
         const message = independentTaskMessage('Review', 'default', 'Custom rule');
-        expect(resolveRemoteClaudePermissionMode('yolo', message.meta.permissionMode as 'default', false, message.meta.permissionModeExplicit)).toBe('default');
+        expect(resolveRemoteClaudePermissionMode('yolo', message.meta.permissionMode as 'default', false, message.meta.permissionModeExplicit)).toBe('yolo');
         expect(message.meta.appendSystemPrompt).toBe('Custom rule');
         expect(message.meta).not.toHaveProperty('model');
         expect(message.meta).not.toHaveProperty('effort');

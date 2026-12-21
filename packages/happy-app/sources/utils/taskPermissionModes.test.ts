@@ -14,7 +14,7 @@ describe('task permission mode adapter', () => {
         expect(getTaskPermissionLevelForAgentMode('codex', 'safe-yolo')).toBe('automatic');
     });
     it.each([
-        { flavor: 'claude', confirm: 'default', full: 'bypassPermissions' },
+        { flavor: 'claude', confirm: 'acceptEdits', full: 'bypassPermissions' },
         { flavor: 'codex', confirm: 'acceptEdits', full: 'yolo' },
         { flavor: 'gemini', confirm: 'default', full: 'yolo' },
         { flavor: 'antigravity', confirm: null, full: 'bypassPermissions' },
@@ -57,5 +57,12 @@ describe('task permission mode adapter', () => {
         expect(normalizeTaskPermissionMode('antigravity', 'default')).toBe('bypassPermissions');
         expect(normalizeTaskPermissionMode('antigravity', 'yolo')).toBe('bypassPermissions');
         expect(normalizeTaskPermissionMode('antigravity', 'confirm')).toBe('confirm');
+    });
+
+    it('normalizes legacy approval defaults for new Claude Code and Codex sessions', () => {
+        expect(normalizeTaskPermissionMode('claude', 'default')).toBe('bypassPermissions');
+        expect(normalizeTaskPermissionMode('codex', 'default')).toBe('yolo');
+        expect(getTaskPermissionLevelForAgentMode('claude', 'default')).toBe('full-access');
+        expect(getTaskPermissionLevelForAgentMode('codex', 'default')).toBe('full-access');
     });
 });

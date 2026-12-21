@@ -165,7 +165,7 @@ describe('durable conversation input runtime', () => {
         const queue = await f.create(); f.ready();
         expect(await queue.handle(f.request)).toMatchObject({ success: true }); await queue.settled();
         expect(f.posts).toHaveLength(1);
-        expect(f.callSessionRpc.mock.calls[0][3]).toMatchObject({ permissionMode: agent === 'antigravity' ? 'bypassPermissions' : 'default' });
+        expect(f.callSessionRpc.mock.calls[0][3]).toMatchObject({ permissionMode: agent === 'antigravity' ? 'bypassPermissions' : 'yolo' });
         expect(f.callSessionRpc.mock.calls[0][3]).not.toHaveProperty('model');
         expect(f.callSessionRpc.mock.calls[0][3]).not.toHaveProperty('effort');
         expect(f.posts[0].body.messages[1].content).toBe(f.messages[1].content);

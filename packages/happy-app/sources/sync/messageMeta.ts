@@ -42,10 +42,10 @@ export function resolveMessageModeMeta(
     } else if (taskPermissionAgent === 'codex' && session.metadata?.currentOperatingModeCode) {
         // Continue the policy displayed by the running session. Scheduled
         // sessions can use a different policy from the app's new-chat defaults.
-        meta.permissionMode = session.metadata.currentOperatingModeCode;
+        meta.permissionMode = normalizeTaskPermissionMode(flavor, session.metadata.currentOperatingModeCode);
     } else if (session.metadata?.forkPermissionMode) {
-        // Preserve inherited/explicit fork policy (including Claude 'default' confirmation)
-        // across reloads even when local MMKV drops 'default' and global overrides use bypassPermissions (R3-P0-3).
+        // Preserve inherited/explicit fork policy across reloads even when local
+        // MMKV drops the local value and global overrides use another policy (R3-P0-3).
         meta.permissionMode = (session.metadata.delegatedReadOnly === true
             ? session.metadata.forkPermissionMode
             : normalizeTaskPermissionMode(flavor, session.metadata.forkPermissionMode)) as PermissionModeKey;

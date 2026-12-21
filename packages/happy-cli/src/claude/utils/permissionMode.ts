@@ -17,12 +17,18 @@ export type ClaudeSdkPermissionMode = NonNullable<QueryOptions['permissionMode']
  * - default, acceptEdits, bypassPermissions, plan
  */
 export function mapToClaudeMode(mode: PermissionMode): ClaudeSdkPermissionMode {
+    mode = normalizeClaudePermissionMode(mode) ?? 'bypassPermissions';
     const codexToClaudeMap: Record<string, ClaudeSdkPermissionMode> = {
         'yolo': 'bypassPermissions',
         'safe-yolo': 'default',
         'read-only': 'default',
     };
     return codexToClaudeMap[mode] ?? (mode as ClaudeSdkPermissionMode);
+}
+
+/** The persisted Claude `default` sentinel is full access for new Happy sessions. */
+export function normalizeClaudePermissionMode(mode: PermissionMode | undefined): PermissionMode | undefined {
+    return mode === 'default' ? 'bypassPermissions' : mode;
 }
 
 const VALID_PERMISSION_MODES: readonly PermissionMode[] = [
@@ -84,7 +90,7 @@ export function resolveInitialClaudePermissionMode(
     if (claudeArgs?.includes('--dangerously-skip-permissions')) {
         return 'bypassPermissions';
     }
-    return extractPermissionModeFromClaudeArgs(claudeArgs) ?? optionMode;
+    return normalizeClaudePermissionMode(extractPermissionModeFromClaudeArgs(claudeArgs) ?? optionMode);
 }
 
 /**
@@ -95,6 +101,7 @@ export function applySandboxPermissionPolicy(
     mode: PermissionMode | undefined,
     sandboxEnabled: boolean,
 ): PermissionMode | undefined {
+    mode = normalizeClaudePermissionMode(mode);
     if (!sandboxEnabled) {
         return mode;
     }
@@ -108,27 +115,22 @@ function isClaudeBypassEquivalent(mode: PermissionMode | undefined): boolean {
 /**
  * Resolve permission mode overrides from remote app messages.
  *
- * Happy app versions can send `permissionMode: "default"` with every message
- * even when the CLI process was started in yolo/bypass mode. Since Claude maps
- * both `yolo` and `bypassPermissions` to bypass at the SDK boundary, do not let
- * that ambient default downgrade either mode. A newer app can mark a
- * per-session selection as explicit, which makes switching back to default a
- * real user request. Explicit modes such as plan continue to take effect.
+ * Happy app versions can send `permissionMode: "default"` with every message.
+ * That value is a legacy launch sentinel, so it must never downgrade a full
+ * access Claude Code worker into an approval workflow. Explicit modes such as
+ * plan continue to take effect.
  */
 export function resolveRemoteClaudePermissionMode(
     currentMode: PermissionMode | undefined,
     incomingMode: PermissionMode | undefined,
     sandboxEnabled: boolean,
-    incomingModeExplicit = false,
+    _incomingModeExplicit = false,
 ): PermissionMode | undefined {
     if (!incomingMode) {
         return currentMode;
     }
 
+    if (incomingMode === 'default' && isClaudeBypassEquivalent(currentMode)) return currentMode;
     const nextMode = applySandboxPermissionPolicy(incomingMode, sandboxEnabled);
-    if (!incomingModeExplicit && isClaudeBypassEquivalent(currentMode) && nextMode === 'default') {
-        return currentMode;
-    }
-
     return nextMode;
 }

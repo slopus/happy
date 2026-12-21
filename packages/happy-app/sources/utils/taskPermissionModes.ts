@@ -6,7 +6,7 @@ type TaskPermissionMapping = Partial<Record<TaskPermissionLevel, string>>;
 
 const TASK_PERMISSION_MAPPINGS: Record<TaskPermissionAgent, TaskPermissionMapping> = {
     claude: {
-        confirm: 'default',
+        confirm: 'acceptEdits',
         'full-access': 'bypassPermissions',
     },
     codex: {
@@ -50,16 +50,23 @@ export function getAgentPermissionModeForTaskLevel(
     return agent ? TASK_PERMISSION_MAPPINGS[agent][level] ?? null : null;
 }
 
-/** Antigravity kept `default` in persisted metadata for older workers. It now
- * means the only supported interactive policy, full access. */
+/**
+ * New coding sessions run with full access by default. Older app versions
+ * persisted the native `default` sentinel, which would otherwise put Claude
+ * Code or Codex back into an approval workflow after hydration or delegation.
+ * Keep explicitly restrictive policies readable, while normalizing that
+ * ambient sentinel at every app boundary.
+ */
 export function normalizeTaskPermissionMode(
     flavor: string | null | undefined,
     mode: string | null | undefined,
 ): string | undefined {
     if (mode == null) return undefined;
-    return resolveTaskPermissionAgent(flavor) === 'antigravity' && (mode === 'default' || mode === 'yolo')
-        ? 'bypassPermissions'
-        : mode;
+    const agent = resolveTaskPermissionAgent(flavor);
+    if (agent === 'antigravity' && (mode === 'default' || mode === 'yolo')) return 'bypassPermissions';
+    if (agent === 'codex' && mode === 'default') return 'yolo';
+    if (agent === 'claude' && mode === 'default') return 'bypassPermissions';
+    return mode;
 }
 
 export function supportsTaskPermissionLevel(flavor: string | null | undefined, level: TaskPermissionLevel): boolean {

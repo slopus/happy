@@ -485,7 +485,7 @@ describe('independent portable session fork', () => {
         expect(m.rpc).not.toHaveBeenCalled();
     });
 
-    it('persists inherited Claude default confirmation policy in forkPermissionMode metadata so reload never reverts to bypassPermissions (R3-P0-3)', async () => {
+    it('persists inherited Claude confirmation policy in forkPermissionMode metadata so reload does not fall back to full access (R3-P0-3)', async () => {
         const { forkPortableSession } = await import('./portableSessionFork');
         const { resolveMessageModeMeta } = await import('./messageMeta');
         m.sessions.source.metadata.flavor = 'codex';
@@ -493,9 +493,9 @@ describe('independent portable session fork', () => {
 
         const result = await forkPortableSession({ ...source, kind: 'codex' }, { targetAgent: 'claude' });
         expect(result).toEqual({ type: 'success', sessionId: 'target' });
-        expect(m.sessions.target.metadata.forkPermissionMode).toBe('default');
+        expect(m.sessions.target.metadata.forkPermissionMode).toBe('acceptEdits');
 
-        // Simulate reload where local MMKV drops 'default' (session.permissionMode becomes null)
+        // Simulate reload where local MMKV drops the local permission value
         // while user's global Claude override is 'bypassPermissions'
         const reloadedTarget = {
             ...m.sessions.target,
@@ -504,7 +504,7 @@ describe('independent portable session fork', () => {
         const resolvedAfterReload = resolveMessageModeMeta(reloadedTarget, {
             agentDefaultOverrides: { claude: { permissionMode: 'bypassPermissions' } },
         });
-        expect(resolvedAfterReload.permissionMode).toBe('default');
+        expect(resolvedAfterReload.permissionMode).toBe('acceptEdits');
         expect(resolvedAfterReload.permissionModeExplicit).toBe(true);
     });
 

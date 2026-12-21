@@ -14,10 +14,16 @@ export function isRemoteCodexPermissionMode(value: string | null | undefined): v
         && REMOTE_CODEX_PERMISSION_MODES.includes(value as PermissionMode);
 }
 
+/** The app's legacy `default` sentinel now means the normal full-access launch. */
+export function normalizeCodexPermissionMode(mode: PermissionMode | undefined): PermissionMode | undefined {
+    return mode === 'default' ? 'yolo' : mode;
+}
+
 export function resolveCodexExecutionPolicy(
     permissionMode: PermissionMode,
     sandboxManagedByHappy: boolean,
 ): { approvalPolicy?: ApprovalPolicy; sandbox?: SandboxMode } {
+    permissionMode = normalizeCodexPermissionMode(permissionMode) ?? 'yolo';
     // The current native protocol no longer accepts on-failure. Keep the
     // legacy mode recognizable, but never silently replace its permission tier.
     if (permissionMode === 'safe-yolo') {
@@ -29,10 +35,6 @@ export function resolveCodexExecutionPolicy(
             approvalPolicy: 'never',
             sandbox: 'danger-full-access',
         };
-    }
-
-    if (permissionMode === 'default') {
-        return {};
     }
 
     const approvalPolicy: ApprovalPolicy = (() => {

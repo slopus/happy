@@ -11,10 +11,10 @@ describe('resolveCodexExecutionPolicy', () => {
         });
     });
 
-    it('lets Codex resolve default approval and sandbox from official config without managed sandbox', () => {
+    it('normalizes the default sentinel to full access without managed sandbox', () => {
         const policy = resolveCodexExecutionPolicy('default', false);
 
-        expect(policy).toEqual({});
+        expect(policy).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access' });
     });
 
     it('maps read-only mode to never + read-only without managed sandbox', () => {

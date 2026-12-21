@@ -1,10 +1,10 @@
 import axios from 'axios';
 import { ConversationSubmissionTransportSchema, ConversationPrepareResponseSchema, portableNativeSourceIdentity,
     type QueueConversationInputRequest, type ConversationSubmissionState, type ConversationPrepareResponse } from '@slopus/happy-wire';
-import { FileEventMessageSchema, UserMessageSchema, type Metadata, type AgentState } from '@/api/types';
+import { FileEventMessageSchema, UserMessageSchema, type Metadata, type AgentState, type PermissionMode } from '@/api/types';
 import { decodeBase64, decrypt } from '@/api/encryption';
 import { isReasoningEffort } from '@/codex/reasoningEffort';
-import { isRemoteCodexPermissionMode } from '@/codex/executionPolicy';
+import { isRemoteCodexPermissionMode, normalizeCodexPermissionMode } from '@/codex/executionPolicy';
 import { assertConversationLaunchIdle } from './conversationSessionLaunch';
 import { createConversationSubmissionJournal, type ConversationSubmissionJournalEntry as Entry } from './conversationSubmissionJournal';
 import { createConversationSubmissionController, ConversationSubmissionFailure } from './conversationSubmissionController';
@@ -21,10 +21,15 @@ const ended = (m: ConversationMetadata) => m.conversationDeletePlan || ['archive
 const normalizeAntigravityPermissionMode = (agent: string, mode: string | undefined): string | undefined => (
     agent === 'antigravity' && (mode === 'default' || mode === 'yolo') ? 'bypassPermissions' : mode
 );
+const normalizeConversationPermissionMode = (agent: string, mode: string | undefined): string | undefined => (
+    agent === 'codex'
+        ? normalizeCodexPermissionMode(mode as PermissionMode)
+        : normalizeAntigravityPermissionMode(agent, mode)
+);
 const normalizeConversationRequest = (request: QueueConversationInputRequest): QueueConversationInputRequest => (
-    request.configuration.agent === 'antigravity'
+    request.configuration.agent === 'antigravity' || request.configuration.agent === 'codex'
         ? { ...request, configuration: { ...request.configuration,
-            permissionMode: normalizeAntigravityPermissionMode(request.configuration.agent, request.configuration.permissionMode)! } }
+            permissionMode: normalizeConversationPermissionMode(request.configuration.agent, request.configuration.permissionMode)! } }
         : request
 );
 
@@ -67,7 +72,7 @@ export async function createDaemonConversationSubmissionRuntime(input: {
             const user = UserMessageSchema.safeParse(raw);
             if (user.success) {
                 const metadata = user.data.meta;
-                const messagePermissionMode = normalizeAntigravityPermissionMode(config.agent, metadata?.permissionMode);
+                const messagePermissionMode = normalizeConversationPermissionMode(config.agent, metadata?.permissionMode);
                 const contextSource = (raw as { meta?: { continuationContextSourceId?: unknown } }).meta?.continuationContextSourceId;
                 if (++textCount !== 1 || index !== transport.messages.length - 1
                     || messagePermissionMode !== config.permissionMode

@@ -1,5 +1,6 @@
 import { ConversationPrepareRequestSchema, type ConversationPrepareRequest, type ConversationPrepareResponse } from '@slopus/happy-wire';
-import type { Metadata } from '@/api/types';
+import type { Metadata, PermissionMode } from '@/api/types';
+import { normalizeCodexPermissionMode } from '@/codex/executionPolicy';
 
 type CandidateMetadata = Metadata & { conversationRootSessionId?: string; continuationOfSessionId?: string };
 type Configuration = Pick<ConversationPrepareResponse, 'model' | 'effort' | 'permissionMode'>;
@@ -33,7 +34,9 @@ export function createConversationPreparation(deps: {
         assertCurrent();
         const permissionMode = deps.agent === 'antigravity' && request.permissionMode === 'default'
             ? 'bypassPermissions'
-            : request.permissionMode;
+            : deps.agent === 'codex'
+                ? normalizeCodexPermissionMode(request.permissionMode as PermissionMode)!
+                : request.permissionMode;
         try {
             const configuration = await Promise.race([
                 deps.prepare({ model: request.model, effort: request.effort, permissionMode }, assertCurrent),

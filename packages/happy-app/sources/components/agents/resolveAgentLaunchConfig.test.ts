@@ -83,7 +83,7 @@ describe('resolveAgentLaunchConfig', () => {
         })).toEqual({
             type: 'success',
             agent: 'codex',
-            permissionMode: 'default',
+            permissionMode: 'yolo',
             modelMode: 'draft-model',
             effortLevel: 'high',
         });

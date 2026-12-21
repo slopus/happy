@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Metadata, PermissionMode } from '@/api/types';
 import { resolveDelegationModel } from '@/daemon/delegationModel';
 import type { Model, ReasoningEffort } from './codexAppServerTypes';
-import { isRemoteCodexPermissionMode } from './executionPolicy';
+import { isRemoteCodexPermissionMode, normalizeCodexPermissionMode } from './executionPolicy';
 import { isReasoningEffort } from './reasoningEffort';
 
 const requestSchema = z.object({
@@ -107,7 +107,7 @@ export function createCodexDelegationPreparation(deps: {
                 await deps.apply({
                     model: model.model,
                     effort,
-                    permissionMode: request.permissionMode as PermissionMode,
+                    permissionMode: normalizeCodexPermissionMode(request.permissionMode as PermissionMode)!,
                     ...(effectiveReadOnly ? { readOnly: true as const } : {}),
                 }, () => assertIdle(authorizeConversation));
                 assertIdle(authorizeConversation);
