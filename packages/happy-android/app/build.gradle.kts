@@ -167,10 +167,22 @@ val translationLintChecks = listOf(
     "StringFormatMatches", "StringFormatInvalid", "StringFormatCount", "SetTextI18n", "HardcodedText",
 )
 
-// Unit test JVMs side by side: happy.testForks, else one per four cores up to four. A build box
-// with the memory for it sets more in its own gradle.properties (tools/warm/build.sh).
-val testForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
+// A build box with the memory for it sets more forks in gradle.properties (tools/warm/build.sh).
+val maxTestForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
     ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+
+// Gradle starts every worker even for one --tests class. For a single focused task, cap
+// workers at the number of named classes. Leave broader patterns and explicit -P overrides
+// alone. Gradle still does all test selection.
+fun focusedTestForks(): Int {
+    if ("happy.testForks" in gradle.startParameter.projectProperties) return maxTestForks
+    val filters = gradle.startParameter.taskNames.drop(1).filterNot { it == "--rerun" }.chunked(2)
+    if (filters.isEmpty()) return maxTestForks
+    val namedClass = Regex("""(?:\*\.)?(?:\w+\.)*[A-Z]\w*Test""")
+    if (filters.any { it.size != 2 || it[0] != "--tests" || !namedClass.matches(it[1]) }) return maxTestForks
+    return minOf(maxTestForks, filters.size)
+}
+val testForks = focusedTestForks()
 
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
