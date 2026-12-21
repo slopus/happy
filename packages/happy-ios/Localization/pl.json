@@ -73,7 +73,7 @@
   "native.compute.noInstall": "Brak polecenia instalacji",
   "native.compute.installTitle": "Instalacja",
   "native.compute.installShared": "Uruchom to na komputerze, z którego będą korzystać agenci serwera. Instaluje Happy supervisor i dołącza komputer jako współdzielony.",
-  "native.compute.installPrivate": "Uruchom to na własnym komputerze, zalogowany na swoje konto. Instaluje Happy supervisor i dołącza komputer jako Twój.",
+  "native.compute.installPrivate": "Zaloguj się na swoje konto na własnym komputerze i uruchom to polecenie. Zainstaluje ono Happy supervisor i doda komputer jako Twój.",
   "native.compute.commandNote": "Polecenie działa raz i zawiera sekret, więc nikomu go nie pokazuj.",
   "native.compute.expiresAt": "Wygasa o ${time}.",
   "native.compute.expired": "Już wygasło.",
@@ -227,8 +227,18 @@
   "native.genuiForm.check": "Sprawdź zaznaczone pola",
   "native.genuiForm.required": "Wymagane",
   "native.genuiForm.mustAccept": "Włącz, aby kontynuować",
-  "native.genuiForm.tooShort": "Co najmniej ${count} znaków",
-  "native.genuiForm.tooLong": "Najwyżej ${count} znaków",
+  "native.genuiForm.tooShort": {
+    "one": "Co najmniej ${count} znak",
+    "few": "Co najmniej ${count} znaki",
+    "many": "Co najmniej ${count} znaków",
+    "other": "Co najmniej ${count} znaku"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Najwyżej ${count} znak",
+    "few": "Najwyżej ${count} znaki",
+    "many": "Najwyżej ${count} znaków",
+    "other": "Najwyżej ${count} znaku"
+  },
   "native.genuiForm.email": "Wpisz adres e-mail",
   "native.genuiForm.url": "Wpisz adres strony",
   "native.genuiForm.number": "Wpisz liczbę",
@@ -2306,8 +2316,12 @@
   "native.monitor.noMatches": "Brak pasujących procesów",
   "native.monitor.noProcesses": "Nie zgłoszono procesów",
   "native.monitor.lastSample": "Ostatni pomiar",
-  "native.monitor.processes_2": "Procesy: ${total}",
-  "native.monitor.processes_3": "${processes} · wątki: ${count}",
+  "native.monitor.processes_2": {
+    "one": "${total} proces",
+    "few": "${total} procesy",
+    "many": "${total} procesów",
+    "other": "${total} procesu"
+  },
   "native.monitor.column.name": "Nazwa",
   "native.monitor.column.user": "Użytkownik",
   "native.monitor.column.memory": "Pamięć",
@@ -2320,7 +2334,12 @@
     "other": "${threads} wątku"
   },
   "native.monitor.shown": "${count} z ${total} próbek · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s",
-  "native.monitor.activity": "Aktywność: ${value} s",
+  "native.monitor.activity": {
+    "one": "Aktywność: ${value} s",
+    "few": "Aktywność: ${value} s",
+    "many": "Aktywność: ${value} s",
+    "other": "Aktywność: ${value} s"
+  },
   "native.monitor.activity_2": "Zbieranie historii aktywności",
   "native.monitor.sampled": "Oczekiwanie na pierwszy pomiar",
   "native.monitor.sampled_2": "Pomiar: ${time} · Co ${interval} s",

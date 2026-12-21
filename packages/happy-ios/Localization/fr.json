@@ -49,9 +49,9 @@
   "native.compute.owner": "De ${name}",
   "native.compute.ownerUnknown": "D’un membre",
   "native.compute.agents": {
-    "one": "${count} agent sur ${total}",
-    "many": "${count} agents sur ${total}",
-    "other": "${count} agents sur ${total}"
+    "one": "Agents : ${count} sur ${total}",
+    "many": "Agents : ${count} sur ${total}",
+    "other": "Agents : ${count} sur ${total}"
   },
   "native.compute.agentsUnlimited": {
     "one": "${count} agent · Sans limite",
@@ -219,8 +219,16 @@
   "native.genuiForm.check": "Vérifiez les champs signalés",
   "native.genuiForm.required": "Obligatoire",
   "native.genuiForm.mustAccept": "Activez cette option pour continuer",
-  "native.genuiForm.tooShort": "Au moins ${count} caractères",
-  "native.genuiForm.tooLong": "Au plus ${count} caractères",
+  "native.genuiForm.tooShort": {
+    "one": "Au moins ${count} caractère",
+    "many": "Au moins ${count} de caractères",
+    "other": "Au moins ${count} caractères"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Au maximum ${count} caractère",
+    "many": "Au maximum ${count} de caractères",
+    "other": "Au maximum ${count} caractères"
+  },
   "native.genuiForm.email": "Saisissez une adresse e-mail",
   "native.genuiForm.url": "Saisissez une adresse web",
   "native.genuiForm.number": "Saisissez un nombre",
@@ -876,7 +884,12 @@
   "native.agentVoice.sheetThanks": "Merci pour votre soutien !",
   "native.agentVoice.sheetPreviewMessage": "Les engagements ne sont pas encore ouverts. Rien n’a été acheté ni facturé.",
   "native.agentVoice.title": "Voix",
-  "native.agentVoice.minutesLeft": "${minutes} min restantes",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "${minutes} min restante",
+    "many": "${minutes} min restantes",
+    "other": "${minutes} min restantes"
+  },
   "native.agentVoice.usedUp": "Épuisé",
   "native.agentVoice.plan": "Formule",
   "native.agentVoice.free": "Gratuit",
@@ -1696,7 +1709,7 @@
   "native.detail.activityStatus_4": "exécution d’outils",
   "native.detail.activityStatus_5": "en cours",
   "native.detail.terminalRunning": "en cours d’exécution",
-  "native.detail.tokenCount": "${count} tokens",
+  "native.detail.tokenCount": "Tokens : ${count}",
   "native.devices.title": "Appareils",
   "native.devices.footer": "Tous les appareils connectés à votre compte Happy, les plus récemment utilisés en premier.",
   "native.devices.loading": "Lecture de vos appareils…",
@@ -2291,8 +2304,11 @@
   "native.monitor.noMatches": "Aucun processus correspondant",
   "native.monitor.noProcesses": "Aucun processus signalé",
   "native.monitor.lastSample": "Dernier échantillon",
-  "native.monitor.processes_2": "${total} processus",
-  "native.monitor.processes_3": "${processes} · ${count} threads",
+  "native.monitor.processes_2": {
+    "one": "${total} processus",
+    "many": "${total} de processus",
+    "other": "${total} processus"
+  },
   "native.monitor.column.name": "Nom",
   "native.monitor.column.user": "Utilisateur",
   "native.monitor.column.memory": "Mémoire",
@@ -2304,7 +2320,11 @@
     "other": "${threads} threads"
   },
   "native.monitor.shown": "${count} sur ${total} échantillonnés · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s",
-  "native.monitor.activity": "${value} secondes d’activité",
+  "native.monitor.activity": {
+    "one": "${value} seconde d’activité",
+    "many": "${value} de secondes d’activité",
+    "other": "${value} secondes d’activité"
+  },
   "native.monitor.activity_2": "Collecte de l’historique d’activité",
   "native.monitor.sampled": "En attente du premier échantillon",
   "native.monitor.sampled_2": "Échantillonné à ${time} · Toutes les ${interval} s",
@@ -2765,7 +2785,7 @@
   "native.plugins.enterFields": "Saisissez ${label}",
   "native.plugins.connected": "Connexion établie",
   "native.plugins.howToGet": "Comment l’obtenir",
-  "native.plugins.groupsOn": "${on} sur ${total} groupes activés",
+  "native.plugins.groupsOn": "Groupes activés : ${on} sur ${total}",
   "native.plugins.groupsFailed": "Impossible de modifier ce que les agents peuvent faire",
   "native.plugins.groupsNeedSetup": "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire.",
   "native.plugins.done": "OK",

@@ -219,8 +219,16 @@
   "native.genuiForm.check": "Confira os campos marcados",
   "native.genuiForm.required": "Obrigatório",
   "native.genuiForm.mustAccept": "Ative para continuar",
-  "native.genuiForm.tooShort": "Pelo menos ${count} caracteres",
-  "native.genuiForm.tooLong": "No máximo ${count} caracteres",
+  "native.genuiForm.tooShort": {
+    "one": "Pelo menos ${count} caractere",
+    "many": "Pelo menos ${count} de caracteres",
+    "other": "Pelo menos ${count} caracteres"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "No máximo ${count} caractere",
+    "many": "No máximo ${count} de caracteres",
+    "other": "No máximo ${count} caracteres"
+  },
   "native.genuiForm.email": "Digite um e-mail",
   "native.genuiForm.url": "Digite um endereço web",
   "native.genuiForm.number": "Digite um número",
@@ -871,7 +879,12 @@
   "native.agentVoice.sheetThanks": "Obrigado pelo seu apoio!",
   "native.agentVoice.sheetPreviewMessage": "Os apoios ainda não estão abertos. Nada foi comprado nem cobrado.",
   "native.agentVoice.title": "Voz",
-  "native.agentVoice.minutesLeft": "${minutes} min restantes",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "${minutes} min restante",
+    "many": "${minutes} min restantes",
+    "other": "${minutes} min restantes"
+  },
   "native.agentVoice.usedUp": "Esgotado",
   "native.agentVoice.plan": "Plano",
   "native.agentVoice.free": "Grátis",
@@ -1686,7 +1699,7 @@
   "native.detail.activityStatus_4": "executando ferramentas",
   "native.detail.activityStatus_5": "trabalhando",
   "native.detail.terminalRunning": "em execução",
-  "native.detail.tokenCount": "${count} tokens",
+  "native.detail.tokenCount": "Tokens: ${count}",
   "native.devices.title": "Dispositivos",
   "native.devices.footer": "Todos os dispositivos conectados à sua conta do Happy, o usado mais recentemente primeiro.",
   "native.devices.loading": "Lendo seus dispositivos…",
@@ -2270,8 +2283,11 @@
   "native.monitor.noMatches": "Nenhum processo correspondente",
   "native.monitor.noProcesses": "Nenhum processo informado",
   "native.monitor.lastSample": "Última amostra",
-  "native.monitor.processes_2": "${total} processos",
-  "native.monitor.processes_3": "${processes} · ${count} threads",
+  "native.monitor.processes_2": {
+    "one": "${total} processo",
+    "many": "${total} de processos",
+    "other": "${total} processos"
+  },
   "native.monitor.column.name": "Nome",
   "native.monitor.column.user": "Usuário",
   "native.monitor.column.memory": "Memória",
@@ -2283,7 +2299,11 @@
     "other": "${threads} threads"
   },
   "native.monitor.shown": "${count} de ${total} amostrados · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s",
-  "native.monitor.activity": "${value} segundos de atividade",
+  "native.monitor.activity": {
+    "one": "${value} segundo de atividade",
+    "many": "${value} de segundos de atividade",
+    "other": "${value} segundos de atividade"
+  },
   "native.monitor.activity_2": "Coletando histórico de atividade",
   "native.monitor.sampled": "Aguardando a primeira amostra",
   "native.monitor.sampled_2": "Amostrado ${time} · A cada ${interval} s",
@@ -2744,7 +2764,7 @@
   "native.plugins.enterFields": "Informe ${label}",
   "native.plugins.connected": "Conectado",
   "native.plugins.howToGet": "Como obter",
-  "native.plugins.groupsOn": "${on} de ${total} grupos ativados",
+  "native.plugins.groupsOn": "Grupos ativos: ${on} de ${total}",
   "native.plugins.groupsFailed": "Não foi possível mudar o que os agentes podem fazer",
   "native.plugins.groupsNeedSetup": "Conecte primeiro e depois escolha o que os agentes podem fazer.",
   "native.plugins.done": "Concluído",

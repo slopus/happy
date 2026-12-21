@@ -1371,11 +1371,11 @@ extension RussianText {
     public var native_genuiForm_check: String { "Проверьте отмеченные поля" }
     public var native_genuiForm_required: String { "Обязательное поле" }
     public var native_genuiForm_mustAccept: String { "Включите, чтобы продолжить" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "Не меньше \(count) символов"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.russian(count, one: "Минимум \(TextNumber.format(count, "ru")) символ", few: "Минимум \(TextNumber.format(count, "ru")) символа", many: "Минимум \(TextNumber.format(count, "ru")) символов", other: "Минимум \(TextNumber.format(count, "ru")) символа")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "Не больше \(count) символов"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.russian(count, one: "Максимум \(TextNumber.format(count, "ru")) символ", few: "Максимум \(TextNumber.format(count, "ru")) символа", many: "Максимум \(TextNumber.format(count, "ru")) символов", other: "Максимум \(TextNumber.format(count, "ru")) символа")
     }
     public var native_genuiForm_email: String { "Введите адрес почты" }
     public var native_genuiForm_url: String { "Введите веб-адрес" }
@@ -3183,7 +3183,7 @@ extension RussianText {
     public var native_detail_subtask: String { "Подзадача" }
     public var native_detail_conversation: String { "Разговор" }
     public func native_detail_createdBy(name: String) -> String {
-        "Создал(а): \(name)"
+        "Автор: \(name)"
     }
     public func native_detail_started_today(formatted: String) -> String {
         "Сегодня, \(formatted)"
@@ -3215,7 +3215,7 @@ extension RussianText {
     public var native_detail_activityStatus_5: String { "работает" }
     public var native_detail_terminalRunning: String { "работает" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) токенов"
+        "Токены: \(count)"
     }
     public var native_devices_title: String { "Устройства" }
     public var native_devices_footer: String { "Все устройства, на которых выполнен вход в ваш аккаунт Happy; недавно использованные — первыми." }
@@ -3916,11 +3916,8 @@ extension RussianText {
     public var native_monitor_noMatches: String { "Нет подходящих процессов" }
     public var native_monitor_noProcesses: String { "Нет данных о процессах" }
     public var native_monitor_lastSample: String { "Последний замер" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) процессов"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · потоков: \(count)"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.russian(total, one: "\(TextNumber.format(total, "ru")) процесс", few: "\(TextNumber.format(total, "ru")) процесса", many: "\(TextNumber.format(total, "ru")) процессов", other: "\(TextNumber.format(total, "ru")) процесса")
     }
     public var native_monitor_column_name: String { "Имя" }
     public var native_monitor_column_user: String { "Пользователь" }
@@ -3933,8 +3930,8 @@ extension RussianText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "Показано \(TextNumber.format(count, "ru")) из \(TextNumber.format(total, "ru")) замеров · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "Активность за \(value) с"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.russian(value, one: "Активность за \(TextNumber.format(value, "ru")) с", few: "Активность за \(TextNumber.format(value, "ru")) с", many: "Активность за \(TextNumber.format(value, "ru")) с", other: "Активность за \(TextNumber.format(value, "ru")) с")
     }
     public var native_monitor_activity_2: String { "Собираем историю активности" }
     public var native_monitor_sampled: String { "Ожидание первого замера" }

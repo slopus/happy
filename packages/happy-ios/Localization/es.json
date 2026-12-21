@@ -219,8 +219,16 @@
   "native.genuiForm.check": "Revisa los campos marcados",
   "native.genuiForm.required": "Obligatorio",
   "native.genuiForm.mustAccept": "Actívalo para continuar",
-  "native.genuiForm.tooShort": "Al menos ${count} caracteres",
-  "native.genuiForm.tooLong": "Como máximo ${count} caracteres",
+  "native.genuiForm.tooShort": {
+    "one": "Al menos ${count} carácter",
+    "many": "Al menos ${count} de caracteres",
+    "other": "Al menos ${count} caracteres"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Como máximo ${count} carácter",
+    "many": "Como máximo ${count} de caracteres",
+    "other": "Como máximo ${count} caracteres"
+  },
   "native.genuiForm.email": "Escribe un correo electrónico",
   "native.genuiForm.url": "Escribe una dirección web",
   "native.genuiForm.number": "Escribe un número",
@@ -866,12 +874,17 @@
   "native.agentVoice.sheetBody": "Happy es de código abierto. Apóyanos enviándonos té de burbujas y consigue ${voiceHours} horas de llamadas con agentes",
   "native.agentVoice.sheetPrice": "Aportar ${price}/mes",
   "native.agentVoice.sheetNotYet": "Las aportaciones aún no están abiertas.",
-  "native.agentVoice.sheetSubscribed": "Estás suscrito con ${price}/mes.",
-  "native.agentVoice.sheetSubscribedNoPrice": "Estás suscrito.",
+  "native.agentVoice.sheetSubscribed": "Tienes una suscripción de ${price}/mes.",
+  "native.agentVoice.sheetSubscribedNoPrice": "Tienes una suscripción activa.",
   "native.agentVoice.sheetThanks": "¡Gracias por tu apoyo!",
   "native.agentVoice.sheetPreviewMessage": "Las aportaciones aún no están abiertas. No se compró ni se cobró nada.",
   "native.agentVoice.title": "Voz",
-  "native.agentVoice.minutesLeft": "Quedan ${minutes} min",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "Queda ${minutes} min",
+    "many": "Quedan ${minutes} min",
+    "other": "Quedan ${minutes} min"
+  },
   "native.agentVoice.usedUp": "Agotado",
   "native.agentVoice.plan": "Plan",
   "native.agentVoice.free": "Gratis",
@@ -1691,7 +1704,7 @@
   "native.detail.activityStatus_4": "ejecutando herramientas",
   "native.detail.activityStatus_5": "trabajando",
   "native.detail.terminalRunning": "en ejecución",
-  "native.detail.tokenCount": "${count} tokens",
+  "native.detail.tokenCount": "Tokens: ${count}",
   "native.devices.title": "Dispositivos",
   "native.devices.footer": "Todos los dispositivos con la sesión iniciada en tu cuenta de Happy, empezando por el más reciente.",
   "native.devices.loading": "Leyendo tus dispositivos…",
@@ -2290,8 +2303,11 @@
   "native.monitor.noMatches": "No hay procesos coincidentes",
   "native.monitor.noProcesses": "No se informó de ningún proceso",
   "native.monitor.lastSample": "Última muestra",
-  "native.monitor.processes_2": "${total} procesos",
-  "native.monitor.processes_3": "${processes} · ${count} hilos",
+  "native.monitor.processes_2": {
+    "one": "${total} proceso",
+    "many": "${total} de procesos",
+    "other": "${total} procesos"
+  },
   "native.monitor.column.name": "Nombre",
   "native.monitor.column.user": "Usuario",
   "native.monitor.column.memory": "Memoria",
@@ -2303,7 +2319,11 @@
     "other": "${threads} hilos"
   },
   "native.monitor.shown": "${count} de ${total} muestreados · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s",
-  "native.monitor.activity": "${value} segundos de actividad",
+  "native.monitor.activity": {
+    "one": "${value} segundo de actividad",
+    "many": "${value} de segundos de actividad",
+    "other": "${value} segundos de actividad"
+  },
   "native.monitor.activity_2": "Recopilando historial de actividad",
   "native.monitor.sampled": "Esperando la primera muestra",
   "native.monitor.sampled_2": "Muestreado ${time} · Cada ${interval} s",
@@ -2764,7 +2784,7 @@
   "native.plugins.enterFields": "Introduce ${label}",
   "native.plugins.connected": "Conectado",
   "native.plugins.howToGet": "Cómo obtenerlo",
-  "native.plugins.groupsOn": "${on} de ${total} grupos activados",
+  "native.plugins.groupsOn": "Grupos activos: ${on} de ${total}",
   "native.plugins.groupsFailed": "No se pudo cambiar lo que pueden hacer los agentes",
   "native.plugins.groupsNeedSetup": "Conecta primero y luego elige lo que pueden hacer los agentes.",
   "native.plugins.done": "Listo",

@@ -203,8 +203,12 @@
   "native.genuiForm.check": "표시된 필드를 확인하십시오",
   "native.genuiForm.required": "필수",
   "native.genuiForm.mustAccept": "계속하려면 켜십시오",
-  "native.genuiForm.tooShort": "${count}자 이상",
-  "native.genuiForm.tooLong": "${count}자 이하",
+  "native.genuiForm.tooShort": {
+    "other": "${count}자 이상"
+  },
+  "native.genuiForm.tooLong": {
+    "other": "${count}자 이하"
+  },
   "native.genuiForm.email": "이메일 주소를 입력하십시오",
   "native.genuiForm.url": "웹 주소를 입력하십시오",
   "native.genuiForm.number": "숫자를 입력하십시오",
@@ -2213,8 +2217,9 @@
   "native.monitor.noMatches": "일치하는 프로세스 없음",
   "native.monitor.noProcesses": "보고된 프로세스 없음",
   "native.monitor.lastSample": "마지막 샘플",
-  "native.monitor.processes_2": "프로세스 ${total}개",
-  "native.monitor.processes_3": "${processes} · 스레드 ${count}개",
+  "native.monitor.processes_2": {
+    "other": "프로세스 ${total}개"
+  },
   "native.monitor.column.name": "이름",
   "native.monitor.column.user": "사용자",
   "native.monitor.column.memory": "메모리",
@@ -2224,7 +2229,9 @@
     "other": "스레드 ${threads}개"
   },
   "native.monitor.shown": "샘플 ${total}개 중 ${count}개 · CPU 및 메모리 사용량 상위 항목 · CPU는 컴퓨터 전체 대비 비율 · 5초마다 순서 업데이트",
-  "native.monitor.activity": "${value}초 동안의 활동",
+  "native.monitor.activity": {
+    "other": "${value}초 동안의 활동"
+  },
   "native.monitor.activity_2": "활동 기록을 수집하는 중",
   "native.monitor.sampled": "첫 번째 샘플을 기다리는 중",
   "native.monitor.sampled_2": "${time} 샘플링 · ${interval}초마다",

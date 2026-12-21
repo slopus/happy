@@ -219,8 +219,16 @@
   "native.genuiForm.check": "Controlla i campi segnati",
   "native.genuiForm.required": "Obbligatorio",
   "native.genuiForm.mustAccept": "Attivalo per continuare",
-  "native.genuiForm.tooShort": "Almeno ${count} caratteri",
-  "native.genuiForm.tooLong": "Al massimo ${count} caratteri",
+  "native.genuiForm.tooShort": {
+    "one": "Almeno ${count} carattere",
+    "many": "Almeno ${count} di caratteri",
+    "other": "Almeno ${count} caratteri"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Al massimo ${count} carattere",
+    "many": "Al massimo ${count} di caratteri",
+    "other": "Al massimo ${count} caratteri"
+  },
   "native.genuiForm.email": "Inserisci un indirizzo email",
   "native.genuiForm.url": "Inserisci un indirizzo web",
   "native.genuiForm.number": "Inserisci un numero",
@@ -866,12 +874,17 @@
   "native.agentVoice.sheetBody": "Happy è open source. Supportaci mandandoci boba e ottieni ${voiceHours} ore di chiamate con gli agenti",
   "native.agentVoice.sheetPrice": "Contribuisci con ${price}/mese",
   "native.agentVoice.sheetNotYet": "Le donazioni non sono ancora aperte.",
-  "native.agentVoice.sheetSubscribed": "Sei abbonato a ${price}/mese.",
-  "native.agentVoice.sheetSubscribedNoPrice": "Sei abbonato.",
+  "native.agentVoice.sheetSubscribed": "Abbonamento attivo: ${price}/mese.",
+  "native.agentVoice.sheetSubscribedNoPrice": "Abbonamento attivo.",
   "native.agentVoice.sheetThanks": "Grazie per il tuo supporto!",
   "native.agentVoice.sheetPreviewMessage": "Le donazioni non sono ancora aperte. Non è stato acquistato né addebitato nulla.",
   "native.agentVoice.title": "Voce",
-  "native.agentVoice.minutesLeft": "${minutes} min rimasti",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "${minutes} min rimasto",
+    "many": "${minutes} min rimasti",
+    "other": "${minutes} min rimasti"
+  },
   "native.agentVoice.usedUp": "Esaurito",
   "native.agentVoice.plan": "Piano",
   "native.agentVoice.free": "Gratis",
@@ -2271,8 +2284,11 @@
   "native.monitor.noMatches": "Nessun processo corrispondente",
   "native.monitor.noProcesses": "Nessun processo segnalato",
   "native.monitor.lastSample": "Ultimo campione",
-  "native.monitor.processes_2": "${total} processi",
-  "native.monitor.processes_3": "${processes} · ${count} thread",
+  "native.monitor.processes_2": {
+    "one": "${total} processo",
+    "many": "${total} di processi",
+    "other": "${total} processi"
+  },
   "native.monitor.column.name": "Nome",
   "native.monitor.column.user": "Utente",
   "native.monitor.column.memory": "Memoria",
@@ -2284,7 +2300,11 @@
     "other": "${threads} thread"
   },
   "native.monitor.shown": "${count} di ${total} campionati · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s",
-  "native.monitor.activity": "${value} secondi di attività",
+  "native.monitor.activity": {
+    "one": "${value} secondo di attività",
+    "many": "${value} di secondi di attività",
+    "other": "${value} secondi di attività"
+  },
   "native.monitor.activity_2": "Raccolta della cronologia delle attività",
   "native.monitor.sampled": "In attesa del primo campione",
   "native.monitor.sampled_2": "Campionato ${time} · Ogni ${interval} s",
@@ -2745,13 +2765,7 @@
   "native.plugins.enterFields": "Inserisci ${label}",
   "native.plugins.connected": "Collegato",
   "native.plugins.howToGet": "Come ottenerlo",
-  "native.plugins.groupsOn": {
-    "plural": "on",
-    "one": "${on} gruppo su ${total} attivo",
-    "many": "${on} gruppi su ${total} attivi",
-    "other": "${on} gruppi su ${total} attivi",
-    "=1": "${on} gruppo su ${total} attivo"
-  },
+  "native.plugins.groupsOn": "Gruppi attivi: ${on} su ${total}",
   "native.plugins.groupsFailed": "Impossibile cambiare cosa possono fare gli agenti",
   "native.plugins.groupsNeedSetup": "Prima collega, poi scegli cosa possono fare gli agenti.",
   "native.plugins.done": "Fatto",

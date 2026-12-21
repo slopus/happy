@@ -642,6 +642,7 @@
     <plurals name="diff_show_more_lines">
         <item quantity="other">さらに%1$d行を表示</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">さらに0行を表示</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="other">%1$d行の変更 — タップして展開</item>
     </plurals>

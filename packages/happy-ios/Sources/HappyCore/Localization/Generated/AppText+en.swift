@@ -200,7 +200,7 @@ extension EnglishText {
     public var diff_imageBefore: String { "Before" }
     public var diff_noChanges: String { "No changes" }
     public func diff_showMoreLines(count: Int) -> String {
-        "Show \(count) more lines"
+        Plural.shared(.oneOther, count, one: "Show \(count) more line", other: "Show \(count) more lines")
     }
     public func diff_tapToExpand(count: Int) -> String {
         "\(count) changed lines — tap to expand"
@@ -1371,11 +1371,11 @@ extension EnglishText {
     public var native_genuiForm_check: String { "Check the marked fields" }
     public var native_genuiForm_required: String { "Required" }
     public var native_genuiForm_mustAccept: String { "Turn this on to go on" }
-    public func native_genuiForm_tooShort(count: String) -> String {
-        "At least \(count) characters"
+    public func native_genuiForm_tooShort(count: Int) -> String {
+        Plural.english(count, one: "At least \(TextNumber.format(count, "en")) character", other: "At least \(TextNumber.format(count, "en")) characters")
     }
-    public func native_genuiForm_tooLong(count: String) -> String {
-        "At most \(count) characters"
+    public func native_genuiForm_tooLong(count: Int) -> String {
+        Plural.english(count, one: "At most \(TextNumber.format(count, "en")) character", other: "At most \(TextNumber.format(count, "en")) characters")
     }
     public var native_genuiForm_email: String { "Enter an email address" }
     public var native_genuiForm_url: String { "Enter a web address" }
@@ -3215,7 +3215,7 @@ extension EnglishText {
     public var native_detail_activityStatus_5: String { "working" }
     public var native_detail_terminalRunning: String { "running" }
     public func native_detail_tokenCount(count: String) -> String {
-        "\(count) tokens"
+        "Tokens: \(count)"
     }
     public var native_devices_title: String { "Devices" }
     public var native_devices_footer: String { "Every device signed in to your Happy account, the most recently used first." }
@@ -3916,11 +3916,8 @@ extension EnglishText {
     public var native_monitor_noMatches: String { "No matching processes" }
     public var native_monitor_noProcesses: String { "No processes reported" }
     public var native_monitor_lastSample: String { "Last sample" }
-    public func native_monitor_processes_2(total: String) -> String {
-        "\(total) processes"
-    }
-    public func native_monitor_processes_3(processes: String, count: String) -> String {
-        "\(processes) · \(count) threads"
+    public func native_monitor_processes_2(total: Int) -> String {
+        Plural.english(total, one: "\(TextNumber.format(total, "en")) process", other: "\(TextNumber.format(total, "en")) processes")
     }
     public var native_monitor_column_name: String { "Name" }
     public var native_monitor_column_user: String { "User" }
@@ -3933,8 +3930,8 @@ extension EnglishText {
     public func native_monitor_shown(count: Int, total: Int) -> String {
         "\(TextNumber.format(count, "en")) of \(TextNumber.format(total, "en")) sampled · Top CPU and memory consumers · CPU is a share of the whole machine · Order updates every 5s"
     }
-    public func native_monitor_activity(value: String) -> String {
-        "\(value) seconds of activity"
+    public func native_monitor_activity(value: Int) -> String {
+        Plural.english(value, one: "\(TextNumber.format(value, "en")) second of activity", other: "\(TextNumber.format(value, "en")) seconds of activity")
     }
     public var native_monitor_activity_2: String { "Collecting activity history" }
     public var native_monitor_sampled: String { "Waiting for the first sample" }
@@ -4485,7 +4482,7 @@ extension EnglishText {
     public var native_plugins_connected: String { "Connected" }
     public var native_plugins_howToGet: String { "How to get it" }
     public func native_plugins_groupsOn(on: Int, total: Int) -> String {
-        "\(TextNumber.format(on, "en")) of \(TextNumber.format(total, "en")) groups on"
+        "Groups enabled: \(TextNumber.format(on, "en")) of \(TextNumber.format(total, "en"))"
     }
     public var native_plugins_groupsFailed: String { "Couldn’t change what agents may do" }
     public var native_plugins_groupsNeedSetup: String { "Connect first, then choose what agents may do." }

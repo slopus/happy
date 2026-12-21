@@ -227,8 +227,18 @@
   "native.genuiForm.check": "Проверьте отмеченные поля",
   "native.genuiForm.required": "Обязательное поле",
   "native.genuiForm.mustAccept": "Включите, чтобы продолжить",
-  "native.genuiForm.tooShort": "Не меньше ${count} символов",
-  "native.genuiForm.tooLong": "Не больше ${count} символов",
+  "native.genuiForm.tooShort": {
+    "one": "Минимум ${count} символ",
+    "few": "Минимум ${count} символа",
+    "many": "Минимум ${count} символов",
+    "other": "Минимум ${count} символа"
+  },
+  "native.genuiForm.tooLong": {
+    "one": "Максимум ${count} символ",
+    "few": "Максимум ${count} символа",
+    "many": "Максимум ${count} символов",
+    "other": "Максимум ${count} символа"
+  },
   "native.genuiForm.email": "Введите адрес почты",
   "native.genuiForm.url": "Введите веб-адрес",
   "native.genuiForm.number": "Введите число",
@@ -1680,7 +1690,7 @@
   "native.detail.task": "Задача",
   "native.detail.subtask": "Подзадача",
   "native.detail.conversation": "Разговор",
-  "native.detail.createdBy": "Создал(а): ${name}",
+  "native.detail.createdBy": "Автор: ${name}",
   "native.detail.started.today": "Сегодня, ${formatted}",
   "native.detail.started.yesterday": "Вчера, ${formatted}",
   "native.detail.sharedVideo": "Видео",
@@ -1716,7 +1726,7 @@
   "native.detail.activityStatus_4": "запускает инструменты",
   "native.detail.activityStatus_5": "работает",
   "native.detail.terminalRunning": "работает",
-  "native.detail.tokenCount": "${count} токенов",
+  "native.detail.tokenCount": "Токены: ${count}",
   "native.devices.title": "Устройства",
   "native.devices.footer": "Все устройства, на которых выполнен вход в ваш аккаунт Happy; недавно использованные — первыми.",
   "native.devices.loading": "Читаем список устройств…",
@@ -2313,8 +2323,12 @@
   "native.monitor.noMatches": "Нет подходящих процессов",
   "native.monitor.noProcesses": "Нет данных о процессах",
   "native.monitor.lastSample": "Последний замер",
-  "native.monitor.processes_2": "${total} процессов",
-  "native.monitor.processes_3": "${processes} · потоков: ${count}",
+  "native.monitor.processes_2": {
+    "one": "${total} процесс",
+    "few": "${total} процесса",
+    "many": "${total} процессов",
+    "other": "${total} процесса"
+  },
   "native.monitor.column.name": "Имя",
   "native.monitor.column.user": "Пользователь",
   "native.monitor.column.memory": "Память",
@@ -2327,7 +2341,12 @@
     "other": "${threads} потока"
   },
   "native.monitor.shown": "Показано ${count} из ${total} замеров · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с",
-  "native.monitor.activity": "Активность за ${value} с",
+  "native.monitor.activity": {
+    "one": "Активность за ${value} с",
+    "few": "Активность за ${value} с",
+    "many": "Активность за ${value} с",
+    "other": "Активность за ${value} с"
+  },
   "native.monitor.activity_2": "Собираем историю активности",
   "native.monitor.sampled": "Ожидание первого замера",
   "native.monitor.sampled_2": "Замер: ${time} · каждые ${interval} с",

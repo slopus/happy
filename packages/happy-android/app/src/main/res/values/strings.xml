@@ -657,9 +657,10 @@
     <string name="files_overwrite">Overwrite</string>
 
     <plurals name="diff_show_more_lines">
-        <item quantity="one">Show %1$d more lines</item>
+        <item quantity="one">Show %1$d more line</item>
         <item quantity="other">Show %1$d more lines</item>
     </plurals>
+    <string name="diff_show_more_lines_n0">Show 0 more lines</string>
     <plurals name="diff_tap_to_expand">
         <item quantity="one">%1$d changed lines — tap to expand</item>
         <item quantity="other">%1$d changed lines — tap to expand</item>
