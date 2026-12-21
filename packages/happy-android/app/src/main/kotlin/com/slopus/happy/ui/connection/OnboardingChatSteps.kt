@@ -200,6 +200,11 @@ fun setupCards(
         }.let {
             // This phone is the app the mobileApp step asks for: done here, whatever the server has heard yet.
             if (step == "mobileApp" && (it == SetupStepCard.Phase.Pending || it == SetupStepCard.Phase.Working || it == SetupStepCard.Phase.Waiting)) SetupStepCard.Phase.Done() else it
+        }.let {
+            // Only one card or form is live, the one the agent waits on: a later one of any step or kind supersedes
+            // this, which goes on below (Steve, 2026-12-21).
+            val superseded = awaiting != null && awaiting != item.id && items.subList(index + 1, items.size).any { later -> later.id == awaiting }
+            if (superseded && (it == SetupStepCard.Phase.Pending || it == SetupStepCard.Phase.Working)) SetupStepCard.Phase.Continued else it
         }
         val card = SetupStepCard(
             item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,

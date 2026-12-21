@@ -222,6 +222,12 @@ extension OnboardingChatState {
             } else if let outcome = next?.step?.outcome {
                 card.phase = outcome == .skipped ? .skipped : .done(next?.text ?? "")
             }
+            // Only one card or form is live, the one the agent waits on: a later one of any step or kind
+            // supersedes this, which goes on below (Steve, 2026-12-21).
+            if card.phase == .pending || card.phase == .working, let awaiting, awaiting != item.id,
+               items[(index + 1)...].contains(where: { $0.id == awaiting }) {
+                card.phase = .continued
+            }
             cards[item.id] = card
         }
         return cards
