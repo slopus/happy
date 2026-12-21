@@ -247,7 +247,7 @@ final class MessageStatusLayoutTests: XCTestCase {
                 let status = MessageStatusLayout(time: CGSize(width: width * scale, height: 13 * scale), scale: scale)
                 let placed = status.pill(over: CGRect(x: 100, y: 0, width: 260, height: 200))
                 let mark = status.mark.offsetBy(dx: placed.frame.minX, dy: placed.frame.minY)
-                XCTAssertTrue(placed.pill.insetBy(dx: -0.001, dy: -0.001).contains(mark), "\(name) at \(scale): \(mark) leaves \(placed.pill)")
+                XCTAssertTrue(containsFrame(placed.pill.insetBy(dx: -0.001, dy: -0.001), mark), "\(name) at \(scale): \(mark) leaves \(placed.pill)")
             }
         }
     }
