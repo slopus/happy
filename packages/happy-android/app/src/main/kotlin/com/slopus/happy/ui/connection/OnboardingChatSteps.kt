@@ -278,6 +278,9 @@ interface SetupStepHost {
 
     fun stopLookingForSignIns() {}
 
+    /** A new notification card while Android has already decided. */
+    fun notificationCard(item: String) {}
+
     /** Imports [found] from its computer. */
     fun import(found: FoundSignIn) {}
 

@@ -313,6 +313,9 @@ internal fun OnboardingChatScreen(
         state.pending == null && state.problem == null &&
         awaitedCard.kind !in setOf(SetupStepCard.Kind.Computer, SetupStepCard.Kind.MobileApp, SetupStepCard.Kind.Notifications, SetupStepCard.Kind.Other)
     ) LaunchedEffect(steps, awaitedCard.item) { onInstalled(awaitedCard) }
+    if (steps != null && acts && awaitedCard?.kind == SetupStepCard.Kind.Notifications) {
+        LaunchedEffect(steps, awaitedCard.item) { steps.notificationCard(awaitedCard.item) }
+    }
     // Only the active AI card follows the person's computers. Imports require a separate tap.
     if (steps != null && awaitedCard?.kind == SetupStepCard.Kind.Inference && awaitedCard.open) {
         DisposableEffect(steps, awaitedCard.item) {

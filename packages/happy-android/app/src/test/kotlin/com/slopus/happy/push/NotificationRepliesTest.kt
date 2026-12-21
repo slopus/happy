@@ -1,0 +1,43 @@
+package com.slopus.happy.push
+
+import com.slopus.happy.model.settings.PushPermissionStatus
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class NotificationRepliesTest {
+    private val replies = NotificationReplies()
+    private val card = "a1" to "notifications"
+
+    @Test fun identicalItemIdsOnSeparateConnectionsAndRetryAfterFailure() = runTest {
+        val delivered = mutableListOf<Pair<String, Boolean>>()
+        var attempts = 0
+        for (id in listOf("one", "two", "one")) {
+            val permission = if (id == "one") PushPermissionStatus.Granted else PushPermissionStatus.Denied
+            replies.deliver(id, { true }, { permission }, { card }) { _, installed ->
+                if (++attempts == 1) error("offline")
+                delivered += id to installed
+            }
+        }
+        assertEquals(3, attempts)
+        assertEquals(listOf("one" to true, "two" to false), delivered)
+    }
+
+    @Test fun noReplyWithoutConsentOrDecisionOrAfterTheCardChanged() = runTest {
+        var consent = false
+        val granted = { PushPermissionStatus.Granted }
+        val unexpected: suspend (String, Boolean) -> Unit = { _, _ -> throw AssertionError("unexpected reply") }
+        replies.deliver("one", { consent }, granted, { throw AssertionError("unexpected read") }, unexpected)
+        consent = true
+        replies.deliver("one", { consent }, granted, { consent = false; card }, unexpected)
+        replies.deliver("one", { true }, { PushPermissionStatus.Undetermined }, { card }, unexpected)
+        var reads = 0
+        var attempts = 0
+        replies.deliver("one", { true }, granted, { if (++reads == 1) card else "a2" to "profile" }) { _, _ ->
+            attempts++
+            error("response lost")
+        }
+        assertEquals(1, attempts)
+        assertEquals(2, reads)
+    }
+}

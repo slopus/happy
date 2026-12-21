@@ -2,6 +2,10 @@ package com.slopus.happy.ui.connection
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.connection.ChatAnswer
+import com.slopus.happy.connection.ChatMessage
+import com.slopus.happy.connection.ChatOutcome
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatLook
@@ -52,6 +56,23 @@ class OnboardingChatRecoveryTest {
         rule.waitForIdle()
         assertEquals(listOf(named), opened)
         assertEquals(0, posts)
+    }
+
+    @Test fun aFailedInstallationReplyRetriesTheSameHiddenMessage() {
+        val sent = mutableListOf<Pair<String, ChatMessage>>()
+        host.live.value = mapOf("inference" to SetupStepLive(SetupStepCard.Phase.Done()))
+        val api = object : OnboardingChatApi by FakeOnboardingChat("lost") {
+            override suspend fun read(server: String, after: String?, wait: Int) = if (after == null) waiting else awaitCancellation()
+            override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
+                sent += replyTo to message
+                if (sent.size == 1) throw CloudException(CloudException.Reason.Unreachable)
+                return ChatAnswer(OnboardingChat(ChatStatus.Working, emptyList(), ChatInput.None, named, "two"), ChatOutcome.Accepted(null))
+            }
+        }
+        rule.setHappyContent { OnboardingChatPage(api, server, {}, {}, false, steps = host) }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(List(2) { "a1" to ChatMessage.Step("inference") }, sent)
     }
 
     @Test fun anOldInferenceCardDoesNotStartDiscovery() {
