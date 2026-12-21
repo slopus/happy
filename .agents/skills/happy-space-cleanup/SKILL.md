@@ -64,7 +64,7 @@ Never automatically delete or modify:
 - root `node_modules`, Happy CLI `dist`, or anything used by the daemon;
 - Time Machine/APFS snapshots.
 
-Never run `happy daemon stop/start/restart` during cleanup. If daemon work is separately required, use `/Users/jacky/.local/bin/happy-daemon-rc` and perform every mandated health check from the repository instructions.
+Never run `happy daemon stop/start/restart` during cleanup. If daemon work is separately required, follow the launchd-managed `/Users/jacky/.local/bin/paws-daemon-launchd` (`com.jacky.paws.daemon` -> `~/.local/share/paws-cli/current`) procedure in `CLAUDE.md` and `happy-ops` `update-cli`, and perform every mandated health check from the repository instructions.
 
 ## Orphan process handling
 

@@ -259,60 +259,51 @@ gh run list --repo wangjs-jacky/happy --commit <merge-sha> \
 
 ## 六、构建与本机运行说明
 
-- **构建单个包**：`cd packages/happy-cli && pnpm run build`（`tsc --noEmit && pkgroll`，产物在 `dist/`，已被 `.gitignore` 忽略）。
-- **本机为 dev-link 模式**：全局 `paws`（以及兼容 alias `happy`）通过 `npm link` 指向 `packages/happy-cli`。因此**改源码 → `pnpm run build` 重建 `dist/` 即对新会话生效，无需发布 npm 包**。
-  - daemon 给每个新会话 spawn 全新进程读取 `dist/`，**重建后不必重启 daemon**；但**已在运行的会话**仍是旧代码（已加载进内存），需新开会话才用上新代码。
-- 只有当你想让**其他机器 / 其他人**用上改动，或想从 dev-link 切回干净的 npm 安装版时，才需要走「发 npm 包」流程。
+- **构建单个包**：`cd packages/happy-cli && pnpm run build`（`node scripts/build-atomic.cjs`，产物在 `dist/`，已被 `.gitignore` 忽略）。
+- **Mac mini 为内置盘不可变 release 模式**：全局 `paws`（以及兼容 alias `happy`，位于 `/Users/jacky/.nvm/versions/node/v24.20.0/bin/`）指向 `/Users/jacky/.local/share/paws-cli/current/bin/happy.mjs`，`current` 指向内置盘 `/Users/jacky/Deployments/paws-cli/releases/<release>/packages/happy-cli`（并保留 `previous` 回滚软链），不再 dev-link 到开发仓库。
+  - 因此在开发仓库单独执行 `pnpm run build` **不会**直接切换本机正式 `paws` 或常驻 daemon；升级本机运行时须按 `happy-ops` 的 `update-cli` 流程从活动 release 克隆隔离候选、构建并受控切换 `current`。
+  - daemon 给每个新会话 spawn 全新进程读取 `current/dist/`；**已在运行的存量会话**保留各自原进程与原代码（不热加载、不批量杀旧 worker），新开会话自动使用新版本。
+- 只有当你想让**其他机器 / 其他人**用上改动时，才需要走「发 npm 包」流程。
 
 
 ## 六补充、Mac mini 上 Paws daemon / CLI 切换规范
 
-> 本节只针对 Mac mini 这台远端执行机。它解决的是 Paws App 能看到机器在线，但新建 Codex 会话失败、daemon 日志出现 `Session webhook timeout` 的反复问题。
+> 本节只针对 Mac mini 这台执行机。它规定正式常驻 daemon 的唯一受控入口，避免因错误 Node、外置盘 cwd 或绕过 launchd 导致新建会话失败（如 `Session webhook timeout`）或误伤存量运行会话。
 
 ### 背景
 
-Mac mini 的 Paws daemon 是手机 Paws 远程拉起 Codex/OpenCode/Claude 会话的入口。它不仅要运行，还必须从稳定环境启动：
+Mac mini 的正式 Paws daemon 由 launchd 服务 `com.jacky.paws.daemon`（`~/Library/LaunchAgents/com.jacky.paws.daemon.plist`，`KeepAlive: true`、`ProcessType: Interactive`）托管，实际入口脚本为 `/Users/jacky/.local/bin/paws-daemon-launchd`，它固定从稳定环境启动 `$HOME/.local/share/paws-cli/current/dist/index.mjs daemon start-sync`：
 
-- Node 固定使用 `/Users/jacky/.nvm/versions/node/v24.14.0/bin/node`
-- 工作目录固定为 `/Users/jacky`
-- `HAPPY_SERVER_URL=http://47.115.228.20:3005`
-- `HAPPY_CODEX_PROXY_URL=http://127.0.0.1:10802`
-- `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 指向 `http://127.0.0.1:10802`
-- 需要时继承 `NODE_EXTRA_CA_CERTS=$HOME/.reclaude/ca.pem`
+- Node 固定使用 `/Users/jacky/.nvm/versions/node/v24.20.0/bin/node`（`v24.20.0`）
+- 工作目录固定为 `/Users/jacky/.local/share/paws-cli`（留在内置盘，不依赖外置盘开发仓库）
+- `HAPPY_SERVER_URL=http://127.0.0.1:3305`、`HAPPY_WEBAPP_URL=https://47.115.228.20:8443`
+- `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 指向 `http://127.0.0.1:10802`；`10802` 可用时设置 `HAPPY_CODEX_PROXY_URL=http://127.0.0.1:10802`（代理由 `com.jacky.paws.proxy` 托管）
+- 显式 `unset SSL_CERT_FILE SSL_CERT_DIR`，使用系统信任库校验代理 TLS
 
-历史故障模式：某个 Paws/Codex 会话从 repo 目录或 Homebrew Node 环境重启了 daemon，导致 daemon 进程变成 `/opt/homebrew/Cellar/node/.../bin/node`、`PWD` 变成 `~/jacky-github/happy/packages/happy-cli`。之后 App 新建 Codex 会话时，子进程 `happy codex --started-by daemon` 3-4 秒内退出，daemon 侧最终报 `Session webhook timeout`。
+历史故障模式：某个会话从外置盘 repo 目录或 Homebrew Node 环境直接重启了 daemon，导致 daemon 进程变成 `/opt/homebrew/Cellar/node/.../bin/node`、`PWD` 落在 `packages/happy-cli` 并脱离 launchd 托管，随后新建会话子进程异常退出、daemon 报 `Session webhook timeout`。
 
 ### 硬约束
 
-1. 在 Mac mini 上不要直接运行裸 `happy daemon start`、`happy daemon restart` 或从 `packages/happy-cli` 目录启动 daemon。
-2. 不要依赖 `happy` shebang 的 `/usr/bin/env node` 启动 daemon；不同上下文会解析到 Homebrew Node。
-3. 需要重启 daemon 时，一律使用稳定入口：
+1. 在 Mac mini 上不要直接运行裸 `happy daemon start`、`happy daemon restart`、`happy daemon stop`，也不要从外置盘 `packages/happy-cli` 目录启动 daemon；禁止为版本对齐批量杀存量 worker。
+2. 不要依赖 `happy` shebang 的 `/usr/bin/env node` 启动 daemon；不同上下文可能解析到 Homebrew Node。
+3. Mac mini 正式 daemon 始终通过 launchd 托管的唯一入口运行（原历史脚本 `happy-daemon-rc` 已废弃移除）：
 
-```bash
-/Users/jacky/.local/bin/happy-daemon-rc
+```text
+launchd (com.jacky.paws.daemon)
+  -> /Users/jacky/.local/bin/paws-daemon-launchd
+  -> /Users/jacky/.nvm/versions/node/v24.20.0/bin/node \
+       /Users/jacky/.local/share/paws-cli/current/dist/index.mjs daemon start-sync
 ```
 
-4. 如果必须手动等价执行，必须显式固定目录、Node 和环境：
-
-```bash
-cd /Users/jacky
-export PATH="/Users/jacky/.nvm/versions/node/v24.14.0/bin:/opt/homebrew/bin:/Users/jacky/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-export HAPPY_SERVER_URL="http://47.115.228.20:3005"
-export HAPPY_CODEX_PROXY_URL="http://127.0.0.1:10802"
-export HTTP_PROXY="http://127.0.0.1:10802"
-export HTTPS_PROXY="http://127.0.0.1:10802"
-export ALL_PROXY="http://127.0.0.1:10802"
-export NO_PROXY="localhost,127.0.0.1,::1,47.115.228.20"
-[ -f "$HOME/.reclaude/ca.pem" ] && export NODE_EXTRA_CA_CERTS="$HOME/.reclaude/ca.pem"
-/Users/jacky/.nvm/versions/node/v24.14.0/bin/node --no-warnings --no-deprecation /Users/jacky/jacky-github/happy/packages/happy-cli/dist/index.mjs daemon start
-```
+4. 升级 CLI 或受控切换 daemon 时，严格遵循 `happy-ops` `update-cli` 流程：在内置盘 `/Users/jacky/Deployments/paws-cli/releases/<release>` 从当前活动版克隆候选并保留既有叠层 → 原子构建、定向回归与可达分片符号校验 → 预检所有存量 worker 与原生 provider 均不与旧 daemon 共享 `pgid` → 原子切换 `~/.local/share/paws-cli/current`（同步维护 `previous`）→ 向旧 daemon 控制端口发送单次精确 `POST /stop`，由 launchd 自动按 `/Users/jacky/.local/bin/paws-daemon-launchd` 拉起新 daemon。不要手工脱离 launchd 运行 `daemon start`。
 
 ### 切换后的必检项
 
-每次切换 CLI、更新 `packages/happy-cli/dist/`、修改 npm link、切 agent，或任何动作触发 daemon 重启后，必须检查：
+每次受控切换 `~/.local/share/paws-cli/current` 或触发 launchd 重启 daemon 后，必须检查：
 
 ```bash
-happy daemon status
+readlink /Users/jacky/.local/share/paws-cli/current /Users/jacky/.local/share/paws-cli/previous
+launchctl print "gui/$(id -u)/com.jacky.paws.daemon" | grep -E "pid =|state =|path =|paws-daemon-launchd"
 LOG=$(ls -t ~/.happy/logs/*-daemon.log | head -1)
 sed -n '1,60p' "$LOG"
 lsof -nP -iTCP:10802 -sTCP:LISTEN
@@ -320,12 +311,14 @@ lsof -nP -iTCP:10802 -sTCP:LISTEN
 
 通过标准：
 
-- daemon log 里的 `processArgv[0]` 是 `/Users/jacky/.nvm/versions/node/v24.14.0/bin/node`
-- `nodeVersion` 是 `v24.14.0`
-- `PWD` / `workingDirectory` 是 `/Users/jacky`
-- `serverUrl` 是 `http://47.115.228.20:3005`
-- 日志出现 `Machine registered` 和 `Connected to server`
+- `~/.local/share/paws-cli/current` 指向目标不可变 release 的 `packages/happy-cli`，`previous` 指向前一活动版
+- daemon log 里的 `processArgv[0]` 是 `/Users/jacky/.nvm/versions/node/v24.20.0/bin/node`，`processArgv[1]` 是 `/Users/jacky/.local/share/paws-cli/current/dist/index.mjs`
+- `nodeVersion` 是 `v24.20.0`
+- `PWD` / `workingDirectory` 是 `/Users/jacky/.local/share/paws-cli`
+- `serverUrl` 是 `http://127.0.0.1:3305`
+- 日志出现 `Machine registered` 和 `Connected to server`，新 daemon 控制端口 `/list` 返回 HTTP `200`
 - `127.0.0.1:10802` 有 `v2ray` 监听
+- 切换前后的全部存量 CLI worker 与原生 provider 进程身份 100% 保持（`missing: []`、`changed: []`）
 
 ### 新会话 smoke check
 
@@ -345,9 +338,9 @@ lsof -nP -iTCP:10802 -sTCP:LISTEN
 ### 排查顺序
 
 1. `ssh macmini` 是否通，先排除整机/Tailscale 问题。
-2. `lsof -nP -iTCP:10802 -sTCP:LISTEN`，确认代理还在。
-3. `happy daemon status` 和最新 daemon log，确认 daemon 连接的是阿里云中继。
-4. 如果失败发生在 `spawn-happy-session` 后，重点查 daemon 的 Node、`PATH`、`PWD`，以及是否绕过了 `happy-daemon-rc`。
+2. `lsof -nP -iTCP:10802 -sTCP:LISTEN`，确认代理还在（或检查 `com.jacky.paws.proxy`）。
+3. `launchctl print "gui/$(id -u)/com.jacky.paws.daemon"` 和最新 `~/.happy/logs/*-daemon.log`，确认 daemon 由 launchd 托管、已连接本机服务（`http://127.0.0.1:3305`）并完成注册。
+4. 如果失败发生在 `spawn-happy-session` 后，重点查 daemon 的 Node（`v24.20.0`）、`PATH`、`PWD`（`~/.local/share/paws-cli`），以及是否绕过了 launchd（`com.jacky.paws.daemon` / `paws-daemon-launchd`）或 `~/.local/share/paws-cli/current` 入口。
 
 ## 七、提交信息规范
 
