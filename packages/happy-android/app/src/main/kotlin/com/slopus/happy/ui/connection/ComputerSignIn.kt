@@ -42,6 +42,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.Control
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.ClaimSecret
@@ -389,14 +391,29 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
             leave()
         }
     }
-    BackHandler(onBack = close)
+    // Told only where the page has a place: opened from the signup chat ([com.slopus.happy.analytics.ScreenViews]).
+    val back = {
+        Analytics.control(Control.Back)
+        close()
+    }
+    BackHandler(onBack = back)
     ComputerSignInScreen(
         step,
         server = target?.handle,
-        onConfirm = request::confirm,
-        onReject = close,
-        onRetry = request::retry,
+        onConfirm = {
+            Analytics.control(Control.PairEmojiMatch)
+            request.confirm()
+        },
+        onReject = {
+            Analytics.control(Control.PairEmojiMismatch)
+            close()
+        },
+        onRetry = {
+            Analytics.control(Control.Retry)
+            request.retry()
+        },
         onClose = close,
+        onBack = back,
         onboarding = route.onboarding,
     )
 }
@@ -438,6 +455,7 @@ internal fun ComputerSignInScreen(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     onboarding: Boolean,
+    onBack: () -> Unit = onClose,
 ) {
     val ink = heroText()
     val secondaryInk = heroText(secondary = true)
@@ -514,10 +532,10 @@ internal fun ComputerSignInScreen(
                     HeroActionsTop()
                     RoundButton(stringResource(R.string.team_server_try_again), onRetry, Modifier.testTag(ComputerSignInTags.RETRY))
                     Spacer(Modifier.height(PairingSpec.actionGap))
-                    NeutralAction(stringResource(R.string.common_cancel), onClose, ink)
+                    NeutralAction(stringResource(R.string.common_cancel), { Analytics.control(Control.Cancel); onClose() }, ink)
                 }
             } else {
-                { HeroActionsTop(); RoundButton(stringResource(R.string.common_ok), onClose, Modifier.testTag(ComputerSignInTags.DONE)) }
+                { HeroActionsTop(); RoundButton(stringResource(R.string.common_ok), { Analytics.control(Control.Close); onClose() }, Modifier.testTag(ComputerSignInTags.DONE)) }
             }
         }
     }
@@ -527,7 +545,7 @@ internal fun ComputerSignInScreen(
         if (!onboarding && step !is ComputerStep.Finished) {
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
             Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                CloudBar(ink = ink, onBack = onClose, end = null)
+                CloudBar(ink = ink, onBack = onBack, end = null)
             }
         }
     }

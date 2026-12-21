@@ -1397,7 +1397,7 @@ internal object ChiefIntroSpec {
 }
 
 /** A provider on the inference gate as `provider_kind`. */
-private fun inferenceKind(provider: AiProvider): com.slopus.happy.analytics.ProviderKind = when (provider) {
+internal fun inferenceKind(provider: AiProvider): com.slopus.happy.analytics.ProviderKind = when (provider) {
     AiProvider.ChatGpt -> com.slopus.happy.analytics.ProviderKind.OpenAi
     AiProvider.Claude -> com.slopus.happy.analytics.ProviderKind.Claude
     AiProvider.Xai -> com.slopus.happy.analytics.ProviderKind.Grok

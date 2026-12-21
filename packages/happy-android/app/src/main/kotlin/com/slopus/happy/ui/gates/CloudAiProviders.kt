@@ -382,7 +382,16 @@ private fun AiProviderRow(provider: AiProvider, accounts: Int, onOpen: () -> Uni
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: String, onDismiss: () -> Unit) {
+internal fun AiProviderSheet(
+    provider: AiProvider,
+    host: InferenceHost,
+    server: String,
+    /** For analytics, from the signup chat's card: whose sheet it is, the setup step it is for, and whether its arrival is [told] already. */
+    account: (() -> com.slopus.happy.analytics.AnalyticsAccount)? = null,
+    gate: com.slopus.happy.analytics.OnboardingGateId? = null,
+    told: Boolean = false,
+    onDismiss: () -> Unit,
+) {
     var busy by remember { mutableStateOf(false) }
     val locked by rememberUpdatedState(busy)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !locked })
@@ -390,7 +399,7 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
     val close = {
         if (!busy) scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() }
     }
-    com.slopus.happy.analytics.OverlayShown(if (provider == AiProvider.Custom) com.slopus.happy.analytics.Screen.ProviderCustom else com.slopus.happy.analytics.Screen.ProviderAdd)
+    if (!told) com.slopus.happy.analytics.OverlayShown(if (provider == AiProvider.Custom) com.slopus.happy.analytics.Screen.ProviderCustom else com.slopus.happy.analytics.Screen.ProviderAdd, account, gate)
     ModalBottomSheet(
         onDismissRequest = { if (!busy) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SwipeDismiss); onDismiss() } },
         sheetState = sheet,

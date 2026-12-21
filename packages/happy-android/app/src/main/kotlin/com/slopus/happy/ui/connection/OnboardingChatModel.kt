@@ -3,6 +3,8 @@ package com.slopus.happy.ui.connection
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.slopus.happy.analytics.ChatFailedAction
+import com.slopus.happy.analytics.OnboardingChatMetrics
 import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
 import com.slopus.happy.connection.ChatItem
@@ -89,6 +91,8 @@ data class OnboardingChatState(
      * do): the field is offered, so the chat is never stuck. Cleared by anything new.
      */
     val stalled: Boolean = false,
+    /** The fixed subject the server put on what it asks now ([OnboardingChat.topic]): for analytics alone. */
+    val topic: String? = null,
 )
 
 /** What goes under the transcript now: nothing while an answer is on its way, the chat is completing, or something failed for good that isn't the answer's. */
@@ -212,6 +216,8 @@ class OnboardingChatModel(
     private val server: String,
     private val answers: PendingAnswers,
     private val random: Random = Random.Default,
+    /** What analytics keeps of this chat; null where none is told. */
+    val metrics: OnboardingChatMetrics? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(OnboardingChatState(pending = answers.load(server)))
     val state: StateFlow<OnboardingChatState> = mutableState.asStateFlow()
@@ -257,6 +263,7 @@ class OnboardingChatModel(
     /** On screen: reading starts, and an answer or Complete under way goes on. */
     fun show() {
         shown = true
+        metrics?.opened()
         poll()
         deliver()
         if (state.value.completing) completing = finish()
@@ -276,7 +283,7 @@ class OnboardingChatModel(
      * Tries [call] until it answers or fails for good: a [transient] failure
      * waits and tries again, saying so after a few; anything else is thrown.
      */
-    private suspend fun <T> persistently(call: suspend () -> T): T {
+    private suspend fun <T> persistently(what: ChatFailedAction, call: suspend () -> T): T {
         var tries = 0
         while (true) {
             try {
@@ -284,6 +291,7 @@ class OnboardingChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                metrics?.failing(what, e)
                 if (!transient(e)) throw e
                 tries++
                 if (tries >= RECONNECTING_AFTER) mutableState.update { it.copy(reconnecting = true) }
@@ -319,7 +327,7 @@ class OnboardingChatModel(
                 val before = state.value
                 val answer = try {
                     // The first read answers at once, so the transcript shows; then each waits for what comes next.
-                    persistently { api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0) }
+                    persistently(ChatFailedAction.Read) { api.read(server, cursor, if (read) CloudOnboardingChat.MAX_WAIT else 0) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -331,6 +339,7 @@ class OnboardingChatModel(
                     // There is no safe reply target. Offer a fresh read instead of inventing an id.
                     cursor = null
                     read = false
+                    metrics?.failing(ChatFailedAction.Read, kotlinx.serialization.SerializationException("no awaiting"))
                     mutableState.update { it.copy(problem = ChatProblem.Read) }
                     return@launch
                 }
@@ -355,7 +364,7 @@ class OnboardingChatModel(
             state.copy(
                 items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
                 textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
-                wokenByStep = answer.wokenByStep,
+                wokenByStep = answer.wokenByStep, topic = answer.topic,
                 completedServer = answer.server.takeIf { answer.status == ChatStatus.Completed },
                 problem = state.problem.takeIf { answer.status != ChatStatus.Completed && answer.awaiting == state.awaiting },
             )
@@ -364,6 +373,7 @@ class OnboardingChatModel(
         // Dropped here, the answer has nothing left to deliver: the delivery still trying stops. (Its own response clears
         // the answer before it gets here, so it never stops itself.)
         if (sending && state.value.pending == null) {
+            metrics?.settled(state.value.items)
             delivering?.cancel()
             delivering = null
             mutableState.update { it.copy(reconnecting = false) }
@@ -428,6 +438,7 @@ class OnboardingChatModel(
         if (replyTo == null || current.pending != null) return
         val pending = PendingChatMessage(replyTo, message, label)
         answers.save(server, pending)
+        metrics?.answering(pending)
         mutableState.update { it.copy(pending = pending, problem = it.problem.takeIf { p -> p == ChatProblem.Read }) }
         deliver()
     }
@@ -438,12 +449,13 @@ class OnboardingChatModel(
         val pending = state.value.pending ?: return
         delivering = viewModelScope.launch {
             val answer = try {
-                persistently { api.send(server, pending.replyTo, pending.message) }
+                persistently(ChatFailedAction.Answer) { api.send(server, pending.replyTo, pending.message) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Final: the answer goes, and the page says why; the input comes back where it can help.
                 answers.clear(server)
+                metrics?.dropped()
                 val problem = if (pending.message is ChatMessage.Step) ChatProblem.Step else when ((e as? OnboardingChatException)?.reason) {
                     OnboardingChatException.Reason.Limited -> ChatProblem.Limited
                     OnboardingChatException.Reason.InvalidAnswer -> ChatProblem.Invalid
@@ -457,11 +469,13 @@ class OnboardingChatModel(
             when (val outcome = answer.outcome) {
                 // Its bubble becomes the server's item, in the same place.
                 is ChatOutcome.Accepted -> {
+                    metrics?.accepted()
                     mutableState.update { it.copy(pending = null) }
                     apply(answer.chat, outcome.item)
                 }
                 // The agent moved on: the answer goes, and what is asked now shows.
                 ChatOutcome.Superseded -> {
+                    metrics?.dropped()
                     mutableState.update { it.copy(pending = null) }
                     apply(answer.chat)
                 }
@@ -483,13 +497,14 @@ class OnboardingChatModel(
 
     private fun finish() = viewModelScope.launch {
         val named = try {
-            persistently { api.complete(server) }
+            persistently(ChatFailedAction.Complete) { api.complete(server) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             mutableState.update { it.copy(completing = false, problem = ChatProblem.Complete) }
             return@launch
         }
+        metrics?.completed()
         done?.invoke(named)
     }
 

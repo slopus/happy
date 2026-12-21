@@ -4,9 +4,11 @@ import com.slopus.happy.connection.ChatItem
 import com.slopus.happy.connection.ChatLook
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.StepCopy
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 
 /*
  * The onboarding chat's setup steps (happy-cluster docs/onboarding-chat.md,
@@ -259,6 +261,15 @@ interface SetupStepHost {
     /** Getting ready failed (and is tried again by itself): the cards say so and offer [retry]. */
     val trouble: StateFlow<Boolean> get() = NoTrouble
 
+    /** Why getting ready last failed, where something said; for analytics alone. */
+    val troubleCause: Throwable? get() = null
+
+    /**
+     * The step cards this phone answered itself, outside the chat (the notifications step, once Android decided), by
+     * agent item; for analytics alone.
+     */
+    val answeredHere: Flow<StepAnsweredHere> get() = emptyFlow()
+
     /** Try getting ready again now. */
     fun retry() {}
 
@@ -290,6 +301,9 @@ interface SetupStepHost {
     /** Keeps [look] as the account's synced theme setting (`ui.theme`), so every device follows. */
     fun keep(look: ChatLook)
 }
+
+/** The card of [item] answered by the phone itself at [at] (since boot): [done], or skipped. */
+data class StepAnsweredHere(val item: String, val done: Boolean, val at: Long)
 
 private val NoTrouble: StateFlow<Boolean> = MutableStateFlow(false)
 

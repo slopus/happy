@@ -770,6 +770,32 @@ can stay or go:
   menu, Settings' accounts, Your servers), once it shows. A task is made
   only from a new chat, opened from home (or the tablet's sidebar, home
   there): `task_created` is `home`, or `voice` for a call's.
+- The signup chat (`OnboardingChatMetrics`, kept with the chat's model),
+  as Happy Cloud with no ids. One opening lasts until the person leaves
+  the chat: a rotation, the background, a page over it and a new read tell
+  nothing again. `surface` is read once as it opens, since the chat's own
+  sign-in to its server would turn it into `add_account`. A prompt is known
+  by the agent item it awaits, in memory only, and told as it is drawn with
+  the page in front; a step that was over before its card showed (this
+  phone is the mobile app) asks nothing, and neither does its automatic
+  answer. The field offered on a stalled wait is a `text` prompt. An answer
+  is told as its response, or the read that has it first, says the server
+  took it, timed to the tap; one restored after the process died is told
+  nothing, as its prompt is gone. The notifications card is answered by
+  the phone once Android decided (`NotificationConsentPromptEffect`):
+  allowed is `step_done`, denied `step_skipped`. `read`, `answer` and
+  `complete` failures are told as their capsule or "Reconnecting…" shows
+  (reads alone never say it), `connect` as a card says it is offline until
+  the phone is signed in to the chat's server, `agent_stalled` as the
+  stalled field is offered. Its cards' buttons are `chat.*` controls with
+  `step` (`chatControl`); Try again is `retry`, and the AI card's Other
+  `more`. What a card changes is a `config_*` on `step_interview`, or on
+  the page or sheet it opened, whose `gate` is the card's step: the QR
+  scanner (`computer_add`), the computer's approval (`pairing_confirm`),
+  the AI providers (`provider_add`, `provider_custom`), the plugin pages,
+  and a gate's own page (`payment_method_add`, `credit_purchase`,
+  `settings_profile`). System back on those pages isn't told, as on any
+  page. Closing a sheet or page over a step is never `onboarding_left`.
 - `cloud_waitlist_notice_*`: Home's admission notice
   (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
   opened or closed from it, as Happy Cloud with no ids.
@@ -861,7 +887,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
    `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
-   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`),
+   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`,
+   `OnboardingChatMetrics.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -950,6 +977,22 @@ app code calls `Analytics` and its typed events, and maps its own types in
    - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
      `joinCloudServer`; `CloudStepShown` and its two calls (the email
      steps'); the invite's `OnboardingStepShown(…)`.
+   - The signup chat. `ui/connection/OnboardingChatModel.kt`: the
+     `metrics` parameter with its calls, `persistently`'s `what`, and
+     `topic` (with `connection/CloudOnboardingChat.kt`'s).
+     `ui/connection/OnboardingChatScreen.kt`: the `surface` and `metrics`
+     parameters, the `DisposableEffect` and the `LaunchedEffect`s that call
+     `metrics`, `chatControl` and `cardControl` with their calls (also in
+     `ComputerHandoff.kt`, `OnboardingChatMedia.kt` and
+     `OnboardingChatYouTube.kt`, there with `onPlay`, `played` and the
+     player's `onStateChange`). `ui/connection/OnboardingChatSteps.kt` and
+     `CloudSetupSteps.kt`: `troubleCause`, `answeredHere`, `imports`,
+     `payment`, `close` and `followPayment`; the `Analytics`, `ScreenViews`
+     and `OverlayShown` lines; and unwrap each `configuring(…) { … }`.
+     `push/NotificationConsents.kt`: `answered` and `gave`.
+     `ui/gates/ChatGatePage.kt` and `ui/connection/ComputerSignIn.kt`:
+     `Analytics.control(…)` and `configuring`. `AiProviderSheet`'s
+     `account`, `gate` and `told`.
    - `ui/connection/CloudFlowNetwork.kt`: `made`, with the lines that add
      to and read it and the `joinedVia = …` argument; unwrap
      `AnalyticsReasons.creatingCloudServer { … }` (both forms then call

@@ -65,6 +65,8 @@ internal fun ChatYouTubeEmbed(video: ChatAttachment.Video, youtube: ChatAttachme
     val shape = RoundedCornerShape(ConversationMediaSpec.radius)
     val failed by rememberUpdatedState(onFailed)
     var loaded by remember(youtube) { mutableStateOf(false) }
+    // Told once a player: it says it plays again after each pause, seek and wait.
+    val played = remember(youtube) { booleanArrayOf(false) }
     var fullscreen by remember { mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null) }
     val label = video.title ?: "YouTube"
     Box(
@@ -79,7 +81,12 @@ internal fun ChatYouTubeEmbed(video: ChatAttachment.Video, youtube: ChatAttachme
         val dark = colors.dark
         val web = remember(youtube) {
             try {
-                youTubeWebView(context, dark, youtube, onLoaded = { loaded = true }, onFailed = { failed() }, onOpen = { openCustomTab(context, it, dark) }) { view, callback ->
+                youTubeWebView(context, dark, youtube, onLoaded = { loaded = true }, onFailed = { failed() }, onPlay = {
+                    if (!played[0]) {
+                        played[0] = true
+                        chatControl(Control.ChatPlayVideo)
+                    }
+                }, onOpen = { chatControl(Control.ChatOpenLink); openCustomTab(context, it, dark) }) { view, callback ->
                     fullscreen = if (view == null) null else view to callback!!
                 }
             } catch (_: Exception) {
@@ -135,7 +142,7 @@ internal fun youTubePage(youtube: ChatAttachment.YouTube): String {
     return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
 <body><iframe id="player" src="$src" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
-<script>function onYouTubeIframeAPIReady(){new YT.Player('player',{events:{onReady:function(){HappyYouTube.ready()},onError:function(e){HappyYouTube.failed(String(e.data))}}})}</script>
+<script>function onYouTubeIframeAPIReady(){new YT.Player('player',{events:{onReady:function(){HappyYouTube.ready()},onStateChange:function(e){if(e.data===1)HappyYouTube.playing()},onError:function(e){HappyYouTube.failed(String(e.data))}}})}</script>
 <script src="https://www.youtube.com/iframe_api"></script></body></html>"""
 }
 
@@ -150,6 +157,7 @@ private fun youTubeWebView(
     youtube: ChatAttachment.YouTube,
     onLoaded: () -> Unit,
     onFailed: () -> Unit,
+    onPlay: () -> Unit,
     onOpen: (String) -> Unit,
     onFullscreen: (View?, WebChromeClient.CustomViewCallback?) -> Unit,
 ): WebView = themedWebView(context, Color.Black, dark) {
@@ -163,6 +171,10 @@ private fun youTubeWebView(
         object {
             @JavascriptInterface fun ready() {
                 main.post(onLoaded)
+            }
+
+            @JavascriptInterface fun playing() {
+                main.post(onPlay)
             }
 
             @JavascriptInterface fun failed(@Suppress("UNUSED_PARAMETER") code: String) {
