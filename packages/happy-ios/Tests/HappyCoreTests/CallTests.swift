@@ -811,9 +811,11 @@ final class CallContextTests: XCTestCase {
         XCTAssertNil(read["olderTurns"])
         XCTAssertEqual(read["note"] as? String, CallContext.refreshingEmptyNote)
         await targets.releaseRefreshes()
-        await waitFor { await readings.all.count == 1 }
-        try? await Task.sleep(for: .milliseconds(1500))
-        let update = try contextObject(await readings.all.last)
+        // CallContext saves the refreshed state before delivering the update.
+        await waitFor { await !readings.all.isEmpty }
+        let first = await readings.all
+        XCTAssertEqual(first.count, 1)
+        let update = try contextObject(first.first)
         XCTAssertEqual(update["event"] as? String, "conversation_update")
         XCTAssertEqual((update["turns"] as? [[String: Any]])?.count, 3)
         XCTAssertEqual((update["pendingUserMessage"] as? [String: Any])?["text"] as? String, "still waiting")
@@ -822,9 +824,10 @@ final class CallContextTests: XCTestCase {
         XCTAssertEqual(again["refreshing"] as? Bool, true)
         XCTAssertEqual((again["turns"] as? [[String: Any]])?.count, 3)
         XCTAssertNotNil(again["checked"])
-        await waitFor { await readings.all.count == 2 }
-        let last = await readings.all.last
-        XCTAssertEqual(try contextObject(last)["event"] as? String, "conversation_current")
+        await waitFor { await readings.all.count >= 2 }
+        let all = await readings.all
+        XCTAssertEqual(all.count, 2)
+        XCTAssertEqual(try contextObject(all.last)["event"] as? String, "conversation_current")
         await context.close()
     }
 

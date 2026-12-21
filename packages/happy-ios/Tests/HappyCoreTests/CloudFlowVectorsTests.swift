@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -14,7 +15,7 @@ final class CloudFlowVectorsTests: XCTestCase {
     private typealias Model = CloudFlow<Int, Int, Int, Never>
 
     /// JSON as it is written, a `true` never taken for a `1`.
-    private indirect enum JSON: Decodable, Equatable, CustomStringConvertible, ExpressibleByStringLiteral {
+    private indirect enum JSON: Equatable, CustomStringConvertible, ExpressibleByStringLiteral {
         case null
         case bool(Bool)
         case number(Int)
@@ -24,14 +25,25 @@ final class CloudFlowVectorsTests: XCTestCase {
 
         init(stringLiteral value: String) { self = .string(value) }
 
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            if container.decodeNil() { self = .null }
-            else if let value = try? container.decode(Bool.self) { self = .bool(value) }
-            else if let value = try? container.decode(Int.self) { self = .number(value) }
-            else if let value = try? container.decode(String.self) { self = .string(value) }
-            else if let value = try? container.decode([JSON].self) { self = .array(value) }
-            else { self = .object(try container.decode([String: JSON].self)) }
+        // Dispatch on the parsed value once. Trying every Decodable type in
+        // turn used to throw several errors per object in the 10,000+ steps.
+        init(_ value: Any) throws {
+            switch value {
+            case let fields as [String: Any]: self = .object(try fields.mapValues(JSON.init))
+            case let items as [Any]: self = .array(try items.map(JSON.init))
+            case let text as String: self = .string(text)
+            // Foundation bridges booleans and numbers to NSNumber.
+            case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID(): self = .bool(number.boolValue)
+            case let number as NSNumber:
+                guard let integer = Int(exactly: number) else { throw Unreadable("expected integer", .string(number.stringValue)) }
+                self = .number(integer)
+            case is NSNull: self = .null
+            default: throw Unreadable("unsupported JSON value", nil)
+            }
+        }
+
+        static func parse(_ data: Data) throws -> JSON {
+            try JSON(JSONSerialization.jsonObject(with: data))
         }
 
         subscript(key: String) -> JSON? {
@@ -66,7 +78,13 @@ final class CloudFlowVectorsTests: XCTestCase {
         let packages = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let url = packages.appendingPathComponent("happy-cloud-flow/vectors/cloud_flow.json")
-        return try JSONDecoder().decode(JSON.self, from: Data(contentsOf: url))
+        return try JSON.parse(Data(contentsOf: url))
+    }
+
+    func testVectorsDistinguishFlagsFromTickets() throws {
+        let values = try JSON.parse(Data(#"[true,1,false,0,"1",null]"#.utf8))
+        XCTAssertEqual(values, .array([.bool(true), .number(1), .bool(false), .number(0), .string("1"), .null]))
+        XCTAssertThrowsError(try JSON.parse(Data("[1.5]".utf8)))
     }
 
     // MARK: Reading the vectors' events (Vectors.lean's `eventJson`)
@@ -262,12 +280,12 @@ final class CloudFlowVectorsTests: XCTestCase {
             try Self.fields(step, ["event", "effects", "flow"])
             let event = try Self.event(step["event"])
             let (next, effects) = Model.step(flow, event)
-            let at = "\(name), step \(index): \(step["event"]!)"
+            func at() -> String { "\(name), step \(index): \(step["event"]!)" }
             guard JSON.array(effects.map { Self.json($0) }) == step["effects"] else {
-                return XCTFail("\(at)\n  effects \(effects.map { Self.json($0) })\n  model   \(step["effects"]!)")
+                return XCTFail("\(at())\n  effects \(effects.map { Self.json($0) })\n  model   \(step["effects"]!)")
             }
             guard Self.json(next) == step["flow"] else {
-                return XCTFail("\(at)\n  flow  \(Self.json(next))\n  model \(step["flow"]!)")
+                return XCTFail("\(at())\n  flow  \(Self.json(next))\n  model \(step["flow"]!)")
             }
             flow = next
             seen.steps += 1
