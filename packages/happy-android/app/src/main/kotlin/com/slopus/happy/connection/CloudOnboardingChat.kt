@@ -217,14 +217,18 @@ interface OnboardingChatApi {
     suspend fun media(server: String, digest: String): ByteArray? = null
 }
 
-/** [OnboardingChatApi] at Happy Cloud's API, as [account]. */
-class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi {
+/**
+ * [OnboardingChatApi] at Happy Cloud's API, as [account]. Each read carries [context], what this device tells the
+ * agent about its person ([OnboardingContext.header]), when it has any.
+ */
+class CloudOnboardingChat(private val account: CloudAccount, private val context: () -> String? = { null }) : OnboardingChatApi {
     override suspend fun create(): CloudServer =
         server(answer(account.request("POST", "/v1/servers", JsonObject(mapOf("onboarding_chat" to JsonPrimitive(true))))))
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         val query = listOfNotNull(after?.let { "after=${encode(it)}" }, "wait=${wait.coerceIn(0, MAX_WAIT)}").joinToString("&")
-        return chat(answer(account.request("GET", "${path(server)}?$query")))
+        val headers = context()?.let { mapOf(CONTEXT_HEADER to it) }.orEmpty()
+        return chat(answer(account.request("GET", "${path(server)}?$query", headers = headers)))
     }
 
     override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
@@ -290,6 +294,9 @@ class CloudOnboardingChat(private val account: CloudAccount) : OnboardingChatApi
     companion object {
         /** The longest a read may wait, in seconds: the contract's, and under the API client's 30 s read timeout. */
         const val MAX_WAIT = 25
+
+        /** The header a read tells the agent this device's [OnboardingContext] in. */
+        const val CONTEXT_HEADER = "Happy-Onboarding-Context"
     }
 }
 
