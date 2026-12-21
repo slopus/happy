@@ -311,6 +311,26 @@ Onboarding, accounts, Settings and configuration (version 11):
   deletes everything at once. `invite_created` is kept for continuity
   beside `config_ended`'s `ok` for `invite_link_create` and
   `invite_email_send`.
+- The signup chat (step `interview`, version 14) says what it asked and
+  what the person did:
+  - `onboarding_chat_prompt_shown`: a question, a setup step's card, the
+    theme picker or Complete came on screen, once per question. `wait` is
+    how long the agent kept the person waiting for it.
+  - `onboarding_chat_prompt_answered`: the server accepted this app's
+    answer: which button (`answer`, `option_index`), theme, typed text
+    (that it was, never what), or a step's card done or skipped, and how
+    long it took.
+  - `onboarding_chat_failed`: a failure or a stalled agent the person saw,
+    once per episode.
+  - `onboarding_chat_completed`: Complete went through. Servers on the wait
+    list count here, long before `onboarding_completed`.
+  - `control_used` with a `chat.*` control and `step`: the other buttons,
+    such as a card's main button. Answers are never sent twice.
+
+  The agent writes its questions and buttons freely, so their words are
+  never sent. `topic` is the fixed subject the server puts on a question,
+  and `answer` is an option's ID only when it is in the catalog's
+  `chat_answer` list, else `unlisted`.
 - `onboarding_left`: a step (`step`) or a gate (`gate`) was left
   unfinished: `back`, `close`, `swipe_dismiss`, `signed_out` (the
   account being onboarded was signed out or removed) or
