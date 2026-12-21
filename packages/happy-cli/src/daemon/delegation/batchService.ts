@@ -1786,6 +1786,11 @@ export async function createDelegationBatchService(options: {
             // Any unbound or unknown taskId (including a judge task before adoption) fails closed!
             return false;
         },
+        getBatchView(parentSessionId: string, batchId: string): DelegationBatch | undefined {
+            const batch = batches.get(batchId);
+            if (!batch || batch.parentSessionId !== parentSessionId) return undefined;
+            return fullView(batch);
+        },
         onTaskEvent(info: DelegationTaskEventInfo): void {
             if (!info.batchId || disposed) return;
             runBackground('apply-task-update', () => applyTaskUpdate(info));

@@ -660,6 +660,7 @@ export async function startHappyServer(
                     ...(input.initialSummary ? { initialSummary: input.initialSummary } : {}),
                     ...(input.initialOutput ? { initialOutput: input.initialOutput } : {}),
                     ...(input.peerTaskId ? { peerTaskId: input.peerTaskId } : {}),
+                    ...(input.batchId ? { batchId: input.batchId } : {}),
                     ...(input.nodes ? { nodes: input.nodes } : {}),
                 }
                 : input.action === 'step'
@@ -671,6 +672,7 @@ export async function startHappyServer(
                         ...(input.summary !== undefined ? { summary: input.summary } : {}),
                         ...(input.output !== undefined ? { output: input.output } : {}),
                         ...(input.delegatedTaskId !== undefined ? { delegatedTaskId: input.delegatedTaskId } : {}),
+                        ...(input.delegationBatchId !== undefined ? { delegationBatchId: input.delegationBatchId } : {}),
                         ...(input.error !== undefined ? { error: input.error } : {}),
                     }
                     : input.action === 'gate'

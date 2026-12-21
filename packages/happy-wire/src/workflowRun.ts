@@ -7,11 +7,70 @@ export const WORKFLOW_MAX_NODES = 16;
 export const WORKFLOW_NODE_TITLE_MAX_CHARS = 120;
 export const WORKFLOW_NODE_SUMMARY_MAX_CHARS = 240;
 export const WORKFLOW_NODE_OUTPUT_MAX_CHARS = 4_000;
+export const WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS = 2_000;
 export const WORKFLOW_GATE_PROMPT_MAX_CHARS = 400;
 export const WORKFLOW_GATE_NOTE_MAX_CHARS = 2_000;
 
-export const WorkflowModeSchema = z.enum(['handoff']);
+export const WorkflowModeSchema = z.enum(['handoff', 'council']);
 export type WorkflowMode = z.infer<typeof WorkflowModeSchema>;
+
+export const WorkflowCouncilLaneStatusSchema = z.enum([
+    'starting',
+    'running',
+    'completed',
+    'waiting-for-input',
+    'failed',
+    'cancelled',
+    'timed-out',
+]);
+export type WorkflowCouncilLaneStatus = z.infer<typeof WorkflowCouncilLaneStatusSchema>;
+
+export const WorkflowCouncilLaneV1Schema = z.object({
+    slotId: z.string().trim().min(1).max(32),
+    label: z.string().trim().min(1).max(120),
+    agent: z.string().trim().min(1).max(64),
+    status: WorkflowCouncilLaneStatusSchema,
+    includedInSeal: z.boolean().optional(),
+    output: z.string().max(WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS).optional(),
+    error: z.string().trim().max(400).optional(),
+}).strict();
+export type WorkflowCouncilLaneV1 = z.infer<typeof WorkflowCouncilLaneV1Schema>;
+
+export const WorkflowCouncilJudgeV1Schema = z.object({
+    label: z.string().trim().min(1).max(120),
+    agent: z.string().trim().min(1).max(64),
+    status: z.enum([
+        'starting',
+        'running',
+        'waiting-for-input',
+        'completed',
+        'failed',
+        'cancelled',
+        'interrupted',
+    ]),
+    output: z.string().max(WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS).optional(),
+    error: z.string().trim().max(400).optional(),
+}).strict();
+export type WorkflowCouncilJudgeV1 = z.infer<typeof WorkflowCouncilJudgeV1Schema>;
+
+export const WorkflowCouncilBatchV1Schema = z.object({
+    batchId: z.string().trim().min(1).max(128),
+    batchMode: z.enum(['blind-review', 'parallel-proposals']),
+    batchStatus: z.enum([
+        'running',
+        'sealed',
+        'judging',
+        'completed',
+        'sealed-no-judge',
+        'failed',
+        'cancelled',
+    ]),
+    sealed: z.boolean(),
+    sealedRevision: z.number().int().nonnegative(),
+    lanes: z.array(WorkflowCouncilLaneV1Schema).min(1).max(5),
+    judge: WorkflowCouncilJudgeV1Schema.optional(),
+}).strict();
+export type WorkflowCouncilBatchV1 = z.infer<typeof WorkflowCouncilBatchV1Schema>;
 
 export const WorkflowNodeContextModeSchema = z.enum([
     'hot-handoff',
@@ -75,6 +134,8 @@ export const WorkflowNodeV1Schema = z.object({
     summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
     output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
     delegatedTaskId: z.string().trim().min(1).max(128).optional(),
+    delegationBatchId: z.string().trim().min(1).max(128).optional(),
+    council: WorkflowCouncilBatchV1Schema.optional(),
     error: z.string().trim().max(500).optional(),
     startedAt: z.number().int().nonnegative().optional(),
     finishedAt: z.number().int().nonnegative().optional(),
@@ -122,6 +183,7 @@ export const WorkflowMcpRequestSchema = z.discriminatedUnion('action', [
         initialSummary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
         initialOutput: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
         peerTaskId: z.string().trim().min(1).max(128).optional(),
+        batchId: z.string().trim().min(1).max(128).optional(),
         nodes: z.array(WorkflowCustomNodeInputSchema)
             .min(2)
             .max(WORKFLOW_MAX_NODES)
@@ -138,6 +200,7 @@ export const WorkflowMcpRequestSchema = z.discriminatedUnion('action', [
         summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
         output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
         delegatedTaskId: z.string().trim().min(1).max(128).optional(),
+        delegationBatchId: z.string().trim().min(1).max(128).optional(),
         error: z.string().trim().max(500).optional(),
     }).strict(),
     z.object({
@@ -196,6 +259,16 @@ export const HANDOFF_NODE_IDS = {
     DEV_RELAY: 'dev_relay',
     CODE_REVIEW: 'code_review',
     GATE_FINAL: 'gate_final',
+} as const;
+
+export const COUNCIL_NODE_IDS = {
+    CLARIFY: HANDOFF_NODE_IDS.CLARIFY,
+    COUNCIL_PARALLEL: 'council_parallel',
+    MASTER_FINAL: HANDOFF_NODE_IDS.MASTER_FINAL,
+    GATE_PLAN: HANDOFF_NODE_IDS.GATE_PLAN,
+    DEV_RELAY: HANDOFF_NODE_IDS.DEV_RELAY,
+    CODE_REVIEW: HANDOFF_NODE_IDS.CODE_REVIEW,
+    GATE_FINAL: HANDOFF_NODE_IDS.GATE_FINAL,
 } as const;
 
 export function resolveHandoffEngineLabels(primaryAgent?: string, peerAgent?: string): {
@@ -305,6 +378,83 @@ export function buildDefaultHandoffNodes(input?: {
     ];
 }
 
+export function buildDefaultCouncilNodes(input?: {
+    primaryAgent?: string;
+    peerAgent?: string;
+    initialSummary?: string;
+    initialOutput?: string;
+    now?: number;
+}): WorkflowNodeV1[] {
+    const now = input?.now ?? Date.now();
+    const { primaryLabel, peerLabel } = resolveHandoffEngineLabels(input?.primaryAgent, input?.peerAgent);
+    const relayLabel = primaryLabel === 'Codex'
+        ? `${primaryLabel} 后端 → ${peerLabel} 前端`
+        : `${peerLabel} 后端 → ${primaryLabel} 前端`;
+
+    return [
+        {
+            id: COUNCIL_NODE_IDS.CLARIFY,
+            title: '1. 议题拆解与文档冻结',
+            engine: primaryLabel,
+            contextMode: 'hot-handoff',
+            status: 'done',
+            summary: input?.initialSummary?.trim() || `${primaryLabel} 已冻结统一议题文档与多路盲评焦点`,
+            ...(input?.initialOutput ? { output: input.initialOutput.slice(0, WORKFLOW_NODE_OUTPUT_MAX_CHARS) } : {}),
+            startedAt: now,
+            finishedAt: now,
+        },
+        {
+            id: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            title: '2. 多视角并发盲评讨论',
+            engine: '多路并行',
+            contextMode: 'isolated-blind',
+            status: 'running',
+            summary: '多路视角正在空白沙箱并行思考（封口前互不可见）',
+            startedAt: now,
+        },
+        {
+            id: COUNCIL_NODE_IDS.MASTER_FINAL,
+            title: `3. ${primaryLabel} 汇总分歧出终稿`,
+            engine: primaryLabel,
+            contextMode: 'hot-handoff',
+            status: 'pending',
+            summary: '等待各路原子封口后自动汇总共识、分歧与终稿',
+        },
+        {
+            id: COUNCIL_NODE_IDS.GATE_PLAN,
+            title: '4. 方案拍板',
+            engine: '你',
+            contextMode: 'human-gate',
+            status: 'pending',
+            summary: '确认综合终稿后才启动开发实施',
+        },
+        {
+            id: COUNCIL_NODE_IDS.DEV_RELAY,
+            title: `5. 开发接力 · ${relayLabel}`,
+            engine: `${peerLabel} → ${primaryLabel}`,
+            contextMode: 'hot-handoff',
+            status: 'pending',
+            summary: '拍板后按分工接力实现并跑通测试',
+        },
+        {
+            id: COUNCIL_NODE_IDS.CODE_REVIEW,
+            title: '6. 独立只读 Code Review',
+            engine: `${peerLabel} 只读`,
+            contextMode: 'isolated-blind',
+            status: 'pending',
+            summary: '空白视角只读审查 Diff 与测试，防开发偏见',
+        },
+        {
+            id: COUNCIL_NODE_IDS.GATE_FINAL,
+            title: '7. 最终交付确认',
+            engine: '你',
+            contextMode: 'human-gate',
+            status: 'pending',
+            summary: '核对盲审结果后由你确认收口',
+        },
+    ];
+}
+
 export function findActiveWorkflowGateNode(run: WorkflowRunV1 | null | undefined): WorkflowNodeV1 | undefined {
     if (!run || run.status !== 'awaiting-human') return undefined;
     return run.nodes.find(node => node.status === 'awaiting-human' && Boolean(node.gate && !node.gate.resolution));
@@ -354,6 +504,9 @@ export function formatWorkflowGateWakePrompt(input: {
         const displayText = cleanNote
             ? `打回「${node.title}」进入第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`
             : `打回「${node.title}」，进入第 ${run.round}/${run.maxRounds} 轮复审。`;
+        const hasDefaultCouncilNodes = run.nodes.some(n => n.id === COUNCIL_NODE_IDS.COUNCIL_PARALLEL)
+            && run.nodes.some(n => n.id === COUNCIL_NODE_IDS.MASTER_FINAL)
+            && run.nodes.some(n => n.id === COUNCIL_NODE_IDS.GATE_PLAN);
         const hasDefaultPlanNodes = run.nodes.some(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.MASTER_FINAL)
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN);
@@ -362,9 +515,11 @@ export function formatWorkflowGateWakePrompt(input: {
             && run.nodes.some(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
         const nextInstruction = node.gate?.kind === 'final' && hasDefaultFinalNodes
             ? `用户要求针对最终结果再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${HANDOFF_NODE_IDS.DEV_RELAY} 完成修正并重跑测试与独立只读 Review（${HANDOFF_NODE_IDS.CODE_REVIEW}），完成后再次调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_FINAL}", kind="final", prompt=...) 等待用户确认。`
-            : node.gate?.kind !== 'final' && hasDefaultPlanNodes
-                ? `用户要求针对方案再审一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见带入同一上下文，调用 delegate_task(..., attachParentHistory=true) 交棒给搭档引擎复审并绑定到 nodeId="${HANDOFF_NODE_IDS.PEER_REVIEW}"；收到回执后更新 nodeId="${HANDOFF_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
-                : `用户要求针对门禁「${node.title}」再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${run.activeNodeId ?? node.id} 完成修正并更新 workflow_run 状态，完成后再次调用 workflow_run(action="gate", nodeId="${node.id}", kind="${node.gate?.kind ?? 'custom'}", prompt=...) 等待用户确认。`;
+            : node.gate?.kind !== 'final' && hasDefaultCouncilNodes
+                ? `用户要求针对多视角方案再议一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见写入新冻结文档，调用 delegation_batch(action="start", mode="parallel-proposals", ...) 发起新一轮并发盲评并绑定到 workflow_run(action="step", nodeId="${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}", status="running", delegationBatchId=...)；原子封口并收到汇总回执后更新 nodeId="${COUNCIL_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${COUNCIL_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
+                : node.gate?.kind !== 'final' && hasDefaultPlanNodes
+                    ? `用户要求针对方案再审一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请把用户意见带入同一上下文，调用 delegate_task(..., attachParentHistory=true) 交棒给搭档引擎复审并绑定到 nodeId="${HANDOFF_NODE_IDS.PEER_REVIEW}"；收到回执后更新 nodeId="${HANDOFF_NODE_IDS.MASTER_FINAL}" 为 done，再调用 workflow_run(action="gate", nodeId="${HANDOFF_NODE_IDS.GATE_PLAN}", kind="plan", prompt=...) 停轮等待用户拍板。`
+                    : `用户要求针对门禁「${node.title}」再补改一轮（当前第 ${run.round}/${run.maxRounds} 轮）。请结合用户意见在节点 ${run.activeNodeId ?? node.id} 完成修正并更新 workflow_run 状态，完成后再次调用 workflow_run(action="gate", nodeId="${node.id}", kind="${node.gate?.kind ?? 'custom'}", prompt=...) 等待用户确认。`;
         return {
             displayText,
             text: `[Paws Workflow · 人类要求复审/补改]\n流程：${run.title} (runId=${run.runId}，已进入第 ${run.round}/${run.maxRounds} 轮)\n门禁节点：${node.title} (${node.id})\n决策：revise（退回修改）${noteSection}\n\n下一步：${nextInstruction}`,

@@ -3,12 +3,15 @@ import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import {
+    buildDefaultCouncilNodes,
     buildDefaultHandoffNodes,
+    COUNCIL_NODE_IDS,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
     HANDOFF_NODE_IDS,
     resolveHandoffEngineLabels,
     truncateWorkflowText,
+    WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS,
     WORKFLOW_DEFAULT_MAX_ROUNDS,
     WORKFLOW_GATE_NOTE_MAX_CHARS,
     WORKFLOW_MAX_ROUNDS_HARD_CAP,
@@ -18,6 +21,8 @@ import {
     WorkflowMcpRequestSchema,
     WorkflowResolveGateRpcRequestSchema,
     WorkflowRunV1Schema,
+    type DelegationBatch,
+    type WorkflowCouncilBatchV1,
     type WorkflowMcpRequest,
     type WorkflowMcpResponse,
     type WorkflowNodeV1,
@@ -146,6 +151,7 @@ export interface WorkflowCoordinatorDeps {
     resolveSessionFlavor?: (sessionId: string) => string | undefined;
     isWorkerAlive?: (sessionId: string) => boolean;
     resumeSession?: (sessionId: string) => Promise<boolean>;
+    readBatchView?: (parentSessionId: string, batchId: string) => DelegationBatch | undefined;
     publishWorkflowRun: (sessionId: string, run: WorkflowRunV1) => Promise<void>;
     deliverSessionMessage: (input: {
         sessionId: string;
@@ -159,11 +165,136 @@ export interface WorkflowCoordinatorDeps {
 export interface WorkflowCoordinator {
     load(): Promise<void>;
     getRun(sessionId: string): WorkflowRunV1 | undefined;
+    getBoundBatchIds(sessionId: string): string[];
     handleMcp(raw: unknown): Promise<WorkflowMcpResponse>;
     resolveGate(raw: unknown): Promise<WorkflowResolveGateRpcResponse>;
     onDelegatedTaskEvent(info: DelegationTaskEventInfo): Promise<void>;
+    onDelegationBatchUpdated(batch: DelegationBatch): Promise<void>;
     republishSession(sessionId: string): Promise<void>;
     republishAll(): Promise<void>;
+}
+
+function isCouncilBatchInFlight(status: DelegationBatch['status']): boolean {
+    return status === 'running' || status === 'sealed' || status === 'judging';
+}
+
+function projectCouncilBatch(batch: DelegationBatch): {
+    council: WorkflowCouncilBatchV1;
+    nodeStatus: 'running' | 'done' | 'failed';
+    summary: string;
+    error?: string;
+} {
+    // Defense-in-depth anti-anchoring guard: NEVER expose member proposal bodies before atomic seal.
+    const sealed = batch.sealedRevision > 0;
+    const exposeJudgeOutput = batch.status === 'completed' && batch.judge?.status === 'completed';
+
+    const lanes = batch.members.map(member => {
+        const label = (member.label?.trim() || `${member.anonymousLabel} · ${member.roleName}`).slice(0, 120);
+        const output = sealed && member.includedInSeal
+            ? truncateWorkflowText(member.result?.text, WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS)
+            : undefined;
+        const error = member.error ? truncateWorkflowText(member.error, 400) : undefined;
+        return {
+            slotId: member.slotId,
+            label,
+            agent: member.agent,
+            status: member.status,
+            ...(member.includedInSeal ? { includedInSeal: true } : {}),
+            ...(output ? { output } : {}),
+            ...(error ? { error } : {}),
+        };
+    });
+
+    const judge = batch.judge
+        ? {
+            label: batch.judge.roleName.slice(0, 120),
+            agent: batch.judge.agent,
+            status: batch.judge.status,
+            ...(exposeJudgeOutput && batch.judge.result?.text
+                ? { output: truncateWorkflowText(batch.judge.result.text, WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS) }
+                : {}),
+            ...(batch.judge.error ? { error: truncateWorkflowText(batch.judge.error, 400) } : {}),
+        }
+        : undefined;
+
+    const council: WorkflowCouncilBatchV1 = {
+        batchId: batch.id,
+        batchMode: batch.mode,
+        batchStatus: batch.status,
+        sealed,
+        sealedRevision: batch.sealedRevision,
+        lanes,
+        ...(judge ? { judge } : {}),
+    };
+
+    const total = lanes.length;
+    const completedCount = lanes.filter(l => l.status === 'completed').length;
+    const activeCount = lanes.filter(l => l.status === 'starting' || l.status === 'running' || l.status === 'waiting-for-input').length;
+    const sealedCount = lanes.filter(l => l.includedInSeal).length;
+
+    if (batch.status === 'completed' || batch.status === 'sealed-no-judge') {
+        const summary = batch.judge?.status === 'completed'
+            ? `${sealedCount}/${total} 已原子封口 · 匿名裁判已汇合`
+            : `${sealedCount}/${total} 已原子封口 · 点下方泳道对比`;
+        return { council, nodeStatus: 'done', summary };
+    }
+
+    if (batch.status === 'failed' || batch.status === 'cancelled') {
+        const error = truncateWorkflowText(batch.error?.trim() || `并发盲审批次未完成（${batch.status}）`, 500)!;
+        return {
+            council,
+            nodeStatus: 'failed',
+            summary: truncateWorkflowText(error, WORKFLOW_NODE_SUMMARY_MAX_CHARS)!,
+            error,
+        };
+    }
+
+    if (batch.status === 'sealed' || batch.status === 'judging') {
+        const summary = batch.judge
+            ? `${sealedCount}/${total} 已原子封口 · 匿名裁判汇合中…`
+            : `${sealedCount}/${total} 已原子封口 · 整理结果中`;
+        return { council, nodeStatus: 'running', summary };
+    }
+
+    const summary = completedCount > 0
+        ? `${completedCount}/${total} 已交卷（盲锁中）· ${activeCount} 路思考中`
+        : `${total} 路正在空白沙箱并行思考（封口前互不可见）`;
+    return { council, nodeStatus: 'running', summary };
+}
+
+function applyCouncilBatchToNode(node: WorkflowNodeV1, batch: DelegationBatch, ts: number): boolean {
+    const projected = projectCouncilBatch(batch);
+    const beforeFingerprint = JSON.stringify({
+        status: node.status,
+        summary: node.summary,
+        error: node.error,
+        council: node.council,
+    });
+
+    node.delegationBatchId = batch.id;
+    node.council = projected.council;
+    node.status = projected.nodeStatus;
+    node.summary = projected.summary;
+    if (projected.error) {
+        node.error = projected.error;
+    } else {
+        delete node.error;
+    }
+    if (projected.nodeStatus === 'running') {
+        node.startedAt = node.startedAt ?? ts;
+        delete node.finishedAt;
+    } else {
+        node.startedAt = node.startedAt ?? ts;
+        node.finishedAt = node.finishedAt ?? ts;
+    }
+
+    const afterFingerprint = JSON.stringify({
+        status: node.status,
+        summary: node.summary,
+        error: node.error,
+        council: node.council,
+    });
+    return beforeFingerprint !== afterFingerprint;
 }
 
 function summarizeTaskOutput(info: DelegationTaskEventInfo): { summary?: string; output?: string; error?: string } {
@@ -279,6 +410,37 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
         run.activeNodeId = nextPending?.id;
     }
 
+    const hasResolvedLaterGate = (run: WorkflowRunV1, nodeIdx: number): boolean =>
+        run.nodes
+            .slice(nodeIdx + 1)
+            .some(n => n.contextMode === 'human-gate' && (n.status === 'done' || Boolean(n.gate?.resolution)));
+
+    const syncBoundCouncilNode = (sessionId: string, node: WorkflowNodeV1, ts: number): boolean => {
+        if (!node.delegationBatchId || !deps.readBatchView) return false;
+        if (node.status === 'done' || node.status === 'skipped') return false;
+        const latest = deps.readBatchView(sessionId, node.delegationBatchId);
+        if (!latest) return false;
+        return applyCouncilBatchToNode(node, latest, ts);
+    };
+
+    const syncRunBoundCouncilNodes = (sessionId: string, run: WorkflowRunV1, ts: number): boolean => {
+        if (run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return false;
+        let changed = false;
+        for (let idx = 0; idx < run.nodes.length; idx++) {
+            const node = run.nodes[idx];
+            if (!node.delegationBatchId || node.contextMode === 'human-gate') continue;
+            if (hasResolvedLaterGate(run, idx)) continue;
+            if (syncBoundCouncilNode(sessionId, node, ts)) {
+                changed = true;
+            }
+        }
+        if (changed) {
+            run.updatedAt = ts;
+            updateRunStatusFromNodes(run);
+        }
+        return changed;
+    };
+
     return {
         async load(): Promise<void> {
             try {
@@ -303,10 +465,27 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             return existing ? cloneRun(existing) : undefined;
         },
 
+        getBoundBatchIds(sessionId: string): string[] {
+            const existing = runs.get(sessionId);
+            if (!existing || existing.status === 'stopped' || existing.status === 'completed') return [];
+            const ids: string[] = [];
+            for (let idx = 0; idx < existing.nodes.length; idx++) {
+                const n = existing.nodes[idx];
+                if (!n.delegationBatchId || n.status === 'done' || n.status === 'skipped') continue;
+                if (n.status === 'failed' && n.council && !isCouncilBatchInFlight(n.council.batchStatus)) continue;
+                if (hasResolvedLaterGate(existing, idx)) continue;
+                ids.push(n.delegationBatchId);
+            }
+            return ids;
+        },
+
         async republishSession(sessionId: string): Promise<void> {
             await serialize(async () => {
                 const latest = runs.get(sessionId);
                 if (!latest) return;
+                if (syncRunBoundCouncilNodes(sessionId, latest, now())) {
+                    await persist();
+                }
                 if (deps.isWorkerAlive && !deps.isWorkerAlive(sessionId)) return;
                 await publishSafely(sessionId, latest);
             });
@@ -318,6 +497,9 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 await serialize(async () => {
                     const latest = runs.get(sessionId);
                     if (!latest) return;
+                    if (syncRunBoundCouncilNodes(sessionId, latest, now())) {
+                        await persist();
+                    }
                     if (deps.isWorkerAlive && !deps.isWorkerAlive(sessionId)) return;
                     await publishSafely(sessionId, latest);
                 });
@@ -361,6 +543,24 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         }
                     }
 
+                    if (req.peerTaskId && req.batchId) {
+                        return {
+                            success: false,
+                            error: 'Cannot pass both peerTaskId and batchId in workflow_run start.',
+                        };
+                    }
+
+                    let initialBatchView: DelegationBatch | undefined;
+                    if (req.batchId && deps.readBatchView) {
+                        initialBatchView = deps.readBatchView(req.sessionId, req.batchId);
+                        if (!initialBatchView) {
+                            return {
+                                success: false,
+                                error: `Delegation batch ${req.batchId} was not found for this session.`,
+                            };
+                        }
+                    }
+
                     const nodes: WorkflowNodeV1[] = req.nodes
                         ? req.nodes.map((node, index) => {
                             const status = index === 0
@@ -378,13 +578,21 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                                 ...(status === 'done' ? { startedAt: ts, finishedAt: ts } : status === 'running' ? { startedAt: ts } : {}),
                             };
                         })
-                        : buildDefaultHandoffNodes({
-                            primaryAgent: labels.primaryKey,
-                            peerAgent: labels.peerKey,
-                            initialSummary: req.initialSummary,
-                            initialOutput: req.initialOutput,
-                            now: ts,
-                        });
+                        : req.mode === 'council'
+                            ? buildDefaultCouncilNodes({
+                                primaryAgent: labels.primaryKey,
+                                peerAgent: labels.peerKey,
+                                initialSummary: req.initialSummary,
+                                initialOutput: req.initialOutput,
+                                now: ts,
+                            })
+                            : buildDefaultHandoffNodes({
+                                primaryAgent: labels.primaryKey,
+                                peerAgent: labels.peerKey,
+                                initialSummary: req.initialSummary,
+                                initialOutput: req.initialOutput,
+                                now: ts,
+                            });
 
                     if (req.peerTaskId) {
                         const target = nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW && n.contextMode !== 'human-gate')
@@ -393,6 +601,20 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             target.delegatedTaskId = req.peerTaskId;
                             target.status = 'running';
                             target.startedAt = ts;
+                        }
+                    }
+
+                    if (req.batchId) {
+                        const target = nodes.find(n => n.id === COUNCIL_NODE_IDS.COUNCIL_PARALLEL && n.contextMode !== 'human-gate')
+                            ?? nodes.find((n, idx) => idx > 0 && n.contextMode !== 'human-gate');
+                        if (target) {
+                            target.delegationBatchId = req.batchId;
+                            if (initialBatchView) {
+                                applyCouncilBatchToNode(target, initialBatchView, ts);
+                            } else {
+                                target.status = 'running';
+                                target.startedAt = ts;
+                            }
                         }
                     }
 
@@ -412,6 +634,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         createdAt: ts,
                         updatedAt: ts,
                     };
+                    updateRunStatusFromNodes(run);
 
                     runs.set(req.sessionId, run);
                     await persist();
@@ -467,16 +690,66 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         };
                     }
 
+                    if (req.delegatedTaskId !== undefined && req.delegationBatchId !== undefined) {
+                        return {
+                            success: false,
+                            error: 'Cannot bind both delegatedTaskId and delegationBatchId to the same workflow node.',
+                        };
+                    }
+
+                    // Security invariant: cannot manually finish or skip a blind-council step while its batch is still in progress or has no sealed proposals.
+                    if (req.delegationBatchId === undefined && node.delegationBatchId) {
+                        syncBoundCouncilNode(req.sessionId, node, ts);
+                        const councilInFlight = !node.council || isCouncilBatchInFlight(node.council.batchStatus);
+                        const hasSealedProposals = Boolean(node.council?.sealed && node.council.lanes.some(l => l.includedInSeal));
+                        if ((req.status === 'done' || req.status === 'skipped') && councilInFlight) {
+                            return {
+                                success: false,
+                                error: `Cannot mark blind-council step ${node.id} ${req.status} while delegation batch (${node.delegationBatchId}) is still running, judging, or unsealed.`,
+                            };
+                        }
+                        if (req.status === 'done' && !hasSealedProposals) {
+                            return {
+                                success: false,
+                                error: `Cannot mark blind-council step ${node.id} done because delegation batch (${node.delegationBatchId}) has no sealed proposals.`,
+                            };
+                        }
+                    }
+
+                    let boundBatchView: DelegationBatch | undefined;
+                    if (req.delegationBatchId !== undefined && deps.readBatchView) {
+                        boundBatchView = deps.readBatchView(req.sessionId, req.delegationBatchId);
+                        if (!boundBatchView) {
+                            return {
+                                success: false,
+                                error: `Delegation batch ${req.delegationBatchId} was not found for this session.`,
+                            };
+                        }
+                    }
+
                     node.status = req.status;
                     if (req.summary !== undefined) node.summary = truncateWorkflowText(req.summary, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
                     if (req.output !== undefined) node.output = truncateWorkflowText(req.output, WORKFLOW_NODE_OUTPUT_MAX_CHARS);
-                    if (req.delegatedTaskId !== undefined) node.delegatedTaskId = req.delegatedTaskId;
+                    if (req.delegatedTaskId !== undefined) {
+                        node.delegatedTaskId = req.delegatedTaskId;
+                        delete node.delegationBatchId;
+                        delete node.council;
+                    }
+                    if (req.delegationBatchId !== undefined) {
+                        delete node.delegatedTaskId;
+                        node.delegationBatchId = req.delegationBatchId;
+                        if (boundBatchView) {
+                            applyCouncilBatchToNode(node, boundBatchView, ts);
+                        } else {
+                            delete node.council;
+                        }
+                    }
                     if (req.error !== undefined) node.error = truncateWorkflowText(req.error, 500);
-                    else if (req.status !== 'failed') delete node.error;
+                    else if (node.status !== 'failed') delete node.error;
 
-                    if (req.status === 'running' && !node.startedAt) node.startedAt = ts;
-                    if (req.status === 'done' || req.status === 'failed' || req.status === 'skipped') {
-                        node.finishedAt = ts;
+                    if (node.status === 'running' && !node.startedAt) node.startedAt = ts;
+                    if (node.status === 'done' || node.status === 'failed' || node.status === 'skipped') {
+                        node.finishedAt = node.finishedAt ?? ts;
                     }
 
                     existing.updatedAt = ts;
@@ -516,6 +789,22 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             success: false,
                             error: `Cannot activate gate ${node.id} before earlier human gate (${earlierUnapprovedGate.id}) is approved.`,
                         };
+                    }
+
+                    // Refresh any earlier bound blind-council batches first so sealed outputs & judge synthesis
+                    // are never dropped by a race with publishBatches, and reject if any earlier batch is still in progress.
+                    for (let i = 0; i < gateIdx; i++) {
+                        const earlier = existing.nodes[i];
+                        if (!earlier.delegationBatchId || earlier.status === 'done' || earlier.status === 'skipped') continue;
+                        syncBoundCouncilNode(req.sessionId, earlier, ts);
+                        const councilInFlight = !earlier.council || isCouncilBatchInFlight(earlier.council.batchStatus);
+                        const unsealed = !earlier.council?.sealed;
+                        if (councilInFlight || unsealed) {
+                            return {
+                                success: false,
+                                error: `Cannot activate human gate ${node.id} while blind-council step ${earlier.id} (${earlier.delegationBatchId}) is still running, judging, or unsealed.`,
+                            };
+                        }
                     }
 
                     // Mark any earlier running non-gate step done if not already finished.
@@ -753,6 +1042,9 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             devNode.startedAt = ts;
                             delete devNode.finishedAt;
                             delete devNode.delegatedTaskId;
+                            delete devNode.delegationBatchId;
+                            delete devNode.council;
+                            delete devNode.output;
                             delete devNode.error;
                             devNode.summary = cleanNote
                                 ? `按你的意见补改（第 ${run.round}/${run.maxRounds} 轮）：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
@@ -763,34 +1055,56 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete revNode.startedAt;
                             delete revNode.finishedAt;
                             delete revNode.delegatedTaskId;
+                            delete revNode.delegationBatchId;
+                            delete revNode.council;
+                            delete revNode.output;
                             delete revNode.error;
                         }
                         gateNode.status = 'pending';
+                        delete gateNode.startedAt;
+                        delete gateNode.finishedAt;
+                        delete gateNode.output;
                         delete gateNode.gate;
                         gateNode.summary = '等待补改与复审完成后再次确认';
                         run.activeNodeId = devNode?.id ?? gateNode.id;
                     } else {
-                        const peerNode = run.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW) ?? findFallbackNode();
+                        const councilNode = run.nodes.find(n => n.id === COUNCIL_NODE_IDS.COUNCIL_PARALLEL);
+                        const peerNode = councilNode ?? run.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW) ?? findFallbackNode();
                         const masterNode = run.nodes.find(n => n.id === HANDOFF_NODE_IDS.MASTER_FINAL);
                         if (peerNode) {
                             peerNode.status = 'running';
                             peerNode.startedAt = ts;
                             delete peerNode.finishedAt;
                             delete peerNode.delegatedTaskId;
+                            delete peerNode.delegationBatchId;
+                            delete peerNode.council;
+                            delete peerNode.output;
                             delete peerNode.error;
-                            peerNode.summary = cleanNote
-                                ? `第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
-                                : `正在进行第 ${run.round}/${run.maxRounds} 轮工程复审`;
+                            peerNode.summary = councilNode
+                                ? (cleanNote
+                                    ? `第 ${run.round}/${run.maxRounds} 轮多视角复议：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                    : `正在启动第 ${run.round}/${run.maxRounds} 轮多视角并发盲评`)
+                                : (cleanNote
+                                    ? `第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                    : `正在进行第 ${run.round}/${run.maxRounds} 轮工程复审`);
                         }
                         if (masterNode && masterNode.id !== peerNode?.id) {
                             masterNode.status = 'pending';
                             delete masterNode.startedAt;
                             delete masterNode.finishedAt;
                             delete masterNode.delegatedTaskId;
+                            delete masterNode.delegationBatchId;
+                            delete masterNode.council;
+                            delete masterNode.output;
                             delete masterNode.error;
-                            masterNode.summary = `等待第 ${run.round}/${run.maxRounds} 轮审校意见回传`;
+                            masterNode.summary = councilNode
+                                ? `等待第 ${run.round}/${run.maxRounds} 轮并发盲评封口后汇总`
+                                : `等待第 ${run.round}/${run.maxRounds} 轮审校意见回传`;
                         }
                         gateNode.status = 'pending';
+                        delete gateNode.startedAt;
+                        delete gateNode.finishedAt;
+                        delete gateNode.output;
                         delete gateNode.gate;
                         gateNode.summary = '等待新一轮终稿后再次拍板';
                         run.activeNodeId = peerNode?.id ?? gateNode.id;
@@ -923,6 +1237,30 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     changed = true;
                 }
 
+                if (!changed) return;
+
+                run.updatedAt = ts;
+                updateRunStatusFromNodes(run);
+                await persist();
+                await publishSafely(parentSessionId, run);
+            });
+        },
+
+        async onDelegationBatchUpdated(batch: DelegationBatch): Promise<void> {
+            await serialize(async () => {
+                const parentSessionId = batch.parentSessionId;
+                const run = runs.get(parentSessionId);
+                if (!run || run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return;
+
+                const boundNodeIdx = run.nodes.findIndex(node => node.delegationBatchId === batch.id);
+                if (boundNodeIdx < 0) return;
+                const boundNode = run.nodes[boundNodeIdx];
+                if (boundNode.contextMode === 'human-gate') return;
+                if (boundNode.status === 'done' || boundNode.status === 'skipped') return;
+                if (hasResolvedLaterGate(run, boundNodeIdx)) return;
+
+                const ts = now();
+                const changed = applyCouncilBatchToNode(boundNode, batch, ts);
                 if (!changed) return;
 
                 run.updatedAt = ts;

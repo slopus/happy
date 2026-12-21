@@ -2130,6 +2130,7 @@ export async function startDaemon(): Promise<void> {
       resolveSessionFlavor: id => findTrackedSessionById(id)?.happySessionMetadataFromLocalWebhook?.flavor,
       isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
       resumeSession: async sessionId => (await resumeManagedSession(sessionId)).type === 'success',
+      readBatchView: (parentSessionId, batchId) => delegationBatchRuntime?.getBatchView(parentSessionId, batchId),
       publishWorkflowRun: async (sessionId, run) => {
         const tracked = findTrackedSessionById(sessionId);
         if (!tracked?.encryption) return;
@@ -2280,7 +2281,18 @@ export async function startDaemon(): Promise<void> {
         readBatchTask: (parentId, taskId) => delegationRuntime!.readBatchTask(parentId, taskId),
         cancelBatchTask: (parentId, taskId) => delegationRuntime!.cancelBatchTask(parentId, taskId),
         isChildProcessAlive: childId => delegationRuntime!.isChildProcessAlive(childId),
-        publishBatches: (parentId, batches) => delegationRuntime!.publishBatches(parentId, batches),
+        publishBatches: async (parentId, batches) => {
+          const boundBatchIds = workflowRuntime?.getBoundBatchIds(parentId) ?? [];
+          for (const batchId of boundBatchIds) {
+            const view = delegationBatchRuntime?.getBatchView(parentId, batchId);
+            if (view) {
+              void workflowRuntime?.onDelegationBatchUpdated(view).catch(error => {
+                logger.debug('[WORKFLOW] Failed syncing delegation batch to workflow:', error);
+              });
+            }
+          }
+          await delegationRuntime!.publishBatches(parentId, batches);
+        },
         deliverBatchSummary: input => sessionMailboxRuntime!.deliverBatchSummary(input),
       },
     });

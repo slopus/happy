@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HANDOFF_NODE_IDS, type DelegatedTask, type WorkflowRunV1 } from '@slopus/happy-wire';
+import { COUNCIL_NODE_IDS, HANDOFF_NODE_IDS, type DelegatedTask, type DelegationBatch, type WorkflowRunV1 } from '@slopus/happy-wire';
 import {
     createWorkflowControlHandler,
     createWorkflowCoordinator,
@@ -471,5 +471,399 @@ describe('workflowService', () => {
         expect(failedDeliver.run?.round).toBe(1);
         expect(failedDeliver.run?.status).toBe('awaiting-human');
         expect(coordinator.getRun('sess-offline')?.nodes[3].gate?.gateId).toBe(gateId);
+    });
+
+    it('runs Phase 1B council workflow with blind-lock anti-anchoring, atomic seal unlock, judge, and round-2 reset', async () => {
+        const stateFilePath = join(dir, 'council-state.json');
+        let clock = 30_000;
+        const published: WorkflowRunV1[] = [];
+        const delivered: Array<{ text: string; displayText: string }> = [];
+
+        const makeBatch = (overrides?: Partial<DelegationBatch>): DelegationBatch => ({
+            id: 'batch-council-1',
+            parentSessionId: 'sess-council',
+            title: '会员页多视角盲评',
+            mode: 'parallel-proposals',
+            status: 'running',
+            round: 1,
+            artifact: {
+                kind: 'document',
+                bundleId: '11111111-1111-4111-8111-111111111111',
+                sha256: 'a'.repeat(64),
+            },
+            deadlineAt: 90_000,
+            minCompleted: 2,
+            sealedRevision: 0,
+            createdAt: 30_000,
+            updatedAt: 30_000,
+            members: [
+                {
+                    slotId: 'reviewer-A',
+                    anonymousLabel: 'Reviewer A',
+                    taskId: 't-a',
+                    version: 1,
+                    roleName: 'Gemini 产品视角',
+                    agent: 'antigravity',
+                    label: '视角 A · 产品体验',
+                    status: 'completed',
+                    startedAt: 30_000,
+                    updatedAt: 30_100,
+                    includedInSeal: false,
+                    // Even if raw result text somehow existed pre-seal, coordinator MUST strip it!
+                    result: { text: 'SECRET PRE-SEAL PROPOSAL A' },
+                },
+                {
+                    slotId: 'reviewer-B',
+                    anonymousLabel: 'Reviewer B',
+                    taskId: 't-b',
+                    version: 1,
+                    roleName: 'Codex 架构视角',
+                    agent: 'codex',
+                    label: '视角 B · 工程架构',
+                    status: 'running',
+                    startedAt: 30_000,
+                    updatedAt: 30_100,
+                    includedInSeal: false,
+                },
+            ],
+            sealedMemberSlots: [],
+            lateArrivalSlots: [],
+            ...overrides,
+        });
+
+        let activeBatch: DelegationBatch | undefined = makeBatch();
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 50),
+            resolveSessionFlavor: () => 'antigravity',
+            readBatchView: (sid, bid) => (sid === 'sess-council' && bid === activeBatch?.id ? activeBatch : undefined),
+            publishWorkflowRun: async (_sid, run) => { published.push(run); },
+            deliverSessionMessage: async msg => { delivered.push({ text: msg.text, displayText: msg.displayText }); return true; },
+        });
+        await coordinator.load();
+
+        // 1. Unknown/cross-session batchId is rejected on start
+        const badStart = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-council',
+            mode: 'council',
+            title: '会员页重构讨论',
+            batchId: 'other-session-batch',
+        });
+        expect(badStart.success).toBe(false);
+
+        // 2. Valid council start immediately hydrates parallel lanes while keeping outputs BLIND-LOCKED
+        const started = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-council',
+            mode: 'council',
+            title: '会员页重构讨论',
+            batchId: 'batch-council-1',
+        });
+        expect(started.success).toBe(true);
+        expect(started.run?.mode).toBe('council');
+        expect(started.run?.nodes[1].id).toBe(COUNCIL_NODE_IDS.COUNCIL_PARALLEL);
+        expect(started.run?.nodes[1].status).toBe('running');
+        expect(started.run?.nodes[1].council?.sealed).toBe(false);
+        expect(started.run?.nodes[1].council?.lanes).toHaveLength(2);
+        // Critical anti-anchoring check: completed member output MUST NOT leak pre-seal!
+        expect(started.run?.nodes[1].council?.lanes[0].output).toBeUndefined();
+        expect(coordinator.getBoundBatchIds('sess-council')).toEqual(['batch-council-1']);
+
+        // 3. Agent cannot prematurely force council_parallel to done while batch is unsealed
+        const forcedDone = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-council',
+            nodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            status: 'done',
+        });
+        expect(forcedDone.success).toBe(false);
+
+        // 4. Duplicate unsealed update is an idempotent no-op (zero extra publishes)
+        const pubCountBeforeDup = published.length;
+        await coordinator.onDelegationBatchUpdated(activeBatch!);
+        expect(published.length).toBe(pubCountBeforeDup);
+
+        // 5. Atomic seal + anonymous judge completion unlocks all lane outputs and completes step 2
+        activeBatch = makeBatch({
+            status: 'completed',
+            sealedRevision: 1,
+            sealedAt: 31_000,
+            members: [
+                {
+                    slotId: 'reviewer-A',
+                    anonymousLabel: 'Reviewer A',
+                    taskId: 't-a',
+                    version: 1,
+                    roleName: 'Gemini 产品视角',
+                    agent: 'antigravity',
+                    label: '视角 A · 产品体验',
+                    status: 'completed',
+                    startedAt: 30_000,
+                    updatedAt: 31_000,
+                    finishedAt: 30_800,
+                    includedInSeal: true,
+                    result: { text: '方案 A：首屏月/年双卡' },
+                },
+                {
+                    slotId: 'reviewer-B',
+                    anonymousLabel: 'Reviewer B',
+                    taskId: 't-b',
+                    version: 1,
+                    roleName: 'Codex 架构视角',
+                    agent: 'codex',
+                    label: '视角 B · 工程架构',
+                    status: 'completed',
+                    startedAt: 30_000,
+                    updatedAt: 31_000,
+                    finishedAt: 30_900,
+                    includedInSeal: true,
+                    result: { text: '方案 B：服务端单源配置化权益表' },
+                },
+            ],
+            judge: {
+                taskId: 't-judge',
+                version: 1,
+                roleName: '匿名裁判',
+                agent: 'codex',
+                status: 'completed',
+                sealedRevision: 1,
+                startedAt: 31_000,
+                updatedAt: 31_500,
+                finishedAt: 31_500,
+                resultAvailable: true,
+                result: { text: '裁判裁决：采纳 A 交互 + B 单源计费' },
+            },
+            sealedMemberSlots: ['reviewer-A', 'reviewer-B'],
+        });
+        await coordinator.onDelegationBatchUpdated(activeBatch);
+
+        const afterSeal = coordinator.getRun('sess-council')!;
+        expect(afterSeal.nodes[1].status).toBe('done');
+        expect(afterSeal.nodes[1].council?.sealed).toBe(true);
+        expect(afterSeal.nodes[1].council?.lanes[0].output).toContain('方案 A');
+        expect(afterSeal.nodes[1].council?.lanes[1].output).toContain('方案 B');
+        expect(afterSeal.nodes[1].council?.judge?.output).toContain('裁判裁决');
+        expect(afterSeal.activeNodeId).toBe(COUNCIL_NODE_IDS.MASTER_FINAL);
+
+        // 6. Human revises at gate_plan -> clears old batch snapshot & stale Round-1 outputs, wakes with council delegation_batch prompt
+        await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-council',
+            nodeId: COUNCIL_NODE_IDS.MASTER_FINAL,
+            status: 'done',
+            summary: '综合终稿 v1',
+            output: 'ROUND1_MASTER_OUTPUT',
+        });
+        const gated = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-council',
+            nodeId: COUNCIL_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板多视角终稿',
+            output: 'ROUND1_GATE_OUTPUT',
+        });
+        const revised = await coordinator.resolveGate({
+            sessionId: 'sess-council',
+            runId: gated.run!.runId,
+            gateId: gated.run!.nodes[3].gate!.gateId,
+            decision: 'revise',
+            note: '补充降级退款规则',
+        });
+        expect(revised.success).toBe(true);
+        expect(revised.run?.round).toBe(2);
+        expect(revised.run?.nodes[1].status).toBe('running');
+        expect(revised.run?.nodes[1].delegationBatchId).toBeUndefined();
+        expect(revised.run?.nodes[1].council).toBeUndefined();
+        expect(revised.run?.nodes[2].output).toBeUndefined();
+        expect(revised.run?.nodes[3].output).toBeUndefined();
+        expect(delivered.at(-1)?.text).toContain('delegation_batch');
+    });
+
+    it('enforces P1 council guards: blocks gate/step while judging, refreshes sealed outputs on gate race, and ignores stale post-gate batch updates', async () => {
+        const stateFilePath = join(dir, 'council-guards.json');
+        let clock = 40_000;
+        let currentBatch: DelegationBatch = {
+            id: 'batch-guard-1',
+            parentSessionId: 'sess-guard',
+            title: '并发守卫回归',
+            mode: 'parallel-proposals',
+            status: 'running',
+            round: 1,
+            artifact: {
+                kind: 'document',
+                bundleId: '22222222-2222-4222-8222-222222222222',
+                sha256: 'b'.repeat(64),
+            },
+            deadlineAt: 90_000,
+            minCompleted: 2,
+            sealedRevision: 0,
+            createdAt: 40_000,
+            updatedAt: 40_000,
+            members: [
+                {
+                    slotId: 'reviewer-A',
+                    anonymousLabel: 'Reviewer A',
+                    taskId: 'tg-a',
+                    version: 1,
+                    roleName: 'A',
+                    agent: 'antigravity',
+                    status: 'running',
+                    startedAt: 40_000,
+                    updatedAt: 40_000,
+                    includedInSeal: false,
+                },
+                {
+                    slotId: 'reviewer-B',
+                    anonymousLabel: 'Reviewer B',
+                    taskId: 'tg-b',
+                    version: 1,
+                    roleName: 'B',
+                    agent: 'codex',
+                    status: 'running',
+                    startedAt: 40_000,
+                    updatedAt: 40_000,
+                    includedInSeal: false,
+                },
+            ],
+            sealedMemberSlots: [],
+            lateArrivalSlots: [],
+        };
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => (clock += 50),
+            resolveSessionFlavor: () => 'antigravity',
+            readBatchView: (sid, bid) => (sid === 'sess-guard' && bid === currentBatch.id ? currentBatch : undefined),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        // Reject simultaneous peerTaskId + batchId on start
+        const conflictStart = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-guard',
+            mode: 'council',
+            title: '冲突测试',
+            peerTaskId: 't-1',
+            batchId: 'batch-guard-1',
+        });
+        expect(conflictStart.success).toBe(false);
+
+        const started = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-guard',
+            mode: 'council',
+            title: '并发守卫回归',
+            batchId: 'batch-guard-1',
+        });
+        expect(started.success).toBe(true);
+
+        // 1. Pre-seal: step(skipped) AND gate(gate_plan) are BOTH blocked
+        const skipRunning = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-guard',
+            nodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            status: 'skipped',
+        });
+        expect(skipRunning.success).toBe(false);
+
+        const gateRunning = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-guard',
+            nodeId: COUNCIL_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '试图绕过盲锁',
+        });
+        expect(gateRunning.success).toBe(false);
+
+        // 2. While batch is sealed & judging: step(done), step(skipped), and gate(gate_plan) stay blocked
+        currentBatch = {
+            ...currentBatch,
+            status: 'judging',
+            sealedRevision: 1,
+            sealedAt: 41_000,
+            members: currentBatch.members.map(m => ({
+                ...m,
+                status: 'completed',
+                includedInSeal: true,
+                result: { text: `PROPOSAL_${m.slotId}` },
+            })),
+            sealedMemberSlots: ['reviewer-A', 'reviewer-B'],
+            judge: {
+                taskId: 'tg-judge',
+                version: 1,
+                roleName: '匿名裁判',
+                agent: 'codex',
+                status: 'running',
+                sealedRevision: 1,
+                startedAt: 41_000,
+                updatedAt: 41_000,
+                resultAvailable: false,
+            },
+        };
+        await coordinator.onDelegationBatchUpdated(currentBatch);
+
+        const doneJudging = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-guard',
+            nodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            status: 'done',
+        });
+        expect(doneJudging.success).toBe(false);
+
+        const gateJudging = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-guard',
+            nodeId: COUNCIL_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '试图跳过正在运行的裁判',
+        });
+        expect(gateJudging.success).toBe(false);
+
+        // 3. Async race test: batch completes in readBatchView BEFORE onDelegationBatchUpdated arrives;
+        // calling gate() must synchronously refresh council_parallel so sealed outputs & judge synthesis are NEVER dropped!
+        currentBatch = {
+            ...currentBatch,
+            status: 'completed',
+            judge: {
+                ...currentBatch.judge!,
+                status: 'completed',
+                resultAvailable: true,
+                result: { text: 'FINAL_JUDGE_SYNTHESIS' },
+            },
+        };
+        const gateAfterRace = await coordinator.handleMcp({
+            action: 'gate',
+            sessionId: 'sess-guard',
+            nodeId: COUNCIL_NODE_IDS.GATE_PLAN,
+            kind: 'plan',
+            prompt: '请拍板',
+        });
+        expect(gateAfterRace.success).toBe(true);
+        expect(gateAfterRace.run?.nodes[1].status).toBe('done');
+        expect(gateAfterRace.run?.nodes[1].council?.lanes[0].output).toBe('PROPOSAL_reviewer-A');
+        expect(gateAfterRace.run?.nodes[1].council?.judge?.output).toBe('FINAL_JUDGE_SYNTHESIS');
+
+        // 4. After human approves gate_plan and workflow advances, a stale/late failed batch event MUST NOT revert council_parallel
+        const approved = await coordinator.resolveGate({
+            sessionId: 'sess-guard',
+            runId: gateAfterRace.run!.runId,
+            gateId: gateAfterRace.run!.nodes[3].gate!.gateId,
+            decision: 'approve',
+        });
+        expect(approved.success).toBe(true);
+        expect(coordinator.getBoundBatchIds('sess-guard')).toEqual([]);
+
+        await coordinator.onDelegationBatchUpdated({
+            ...currentBatch,
+            status: 'failed',
+            error: 'stale replay failure',
+        });
+        const afterLateFail = coordinator.getRun('sess-guard')!;
+        expect(afterLateFail.status).toBe('running');
+        expect(afterLateFail.nodes[1].status).toBe('done');
+        expect(afterLateFail.activeNodeId).toBe(COUNCIL_NODE_IDS.DEV_RELAY);
     });
 });

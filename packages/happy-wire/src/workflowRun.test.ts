@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+    buildDefaultCouncilNodes,
     buildDefaultHandoffNodes,
+    COUNCIL_NODE_IDS,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
     HANDOFF_NODE_IDS,
@@ -116,5 +118,86 @@ describe('workflowRun wire protocol', () => {
         expect(wake.displayText).toContain('请补充库存回滚逻辑');
         expect(wake.text).toContain('<<<USER_NOTE>>>');
         expect(wake.text).toContain(HANDOFF_NODE_IDS.PEER_REVIEW);
+    });
+
+    it('builds council 7-step template, validates council batch snapshot & council revise wake prompt', () => {
+        const nodes = buildDefaultCouncilNodes({ primaryAgent: 'antigravity', now: 500 });
+        expect(nodes).toHaveLength(7);
+        expect(nodes[1].id).toBe(COUNCIL_NODE_IDS.COUNCIL_PARALLEL);
+        expect(nodes[1].contextMode).toBe('isolated-blind');
+        expect(nodes[1].status).toBe('running');
+
+        nodes[1] = {
+            ...nodes[1],
+            delegationBatchId: 'batch-1',
+            council: {
+                batchId: 'batch-1',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'running',
+                sealed: false,
+                sealedRevision: 0,
+                lanes: [
+                    { slotId: 'reviewer-A', label: '视角 A · 产品', agent: 'antigravity', status: 'completed' },
+                    { slotId: 'reviewer-B', label: '视角 B · 架构', agent: 'codex', status: 'running' },
+                ],
+            },
+        };
+        nodes[3] = {
+            ...nodes[3],
+            status: 'awaiting-human',
+            gate: {
+                gateId: 'gate-c1',
+                kind: 'plan',
+                prompt: '请确认 3 路盲评综合终稿',
+                round: 1,
+                maxRounds: 2,
+                createdAt: 600,
+            },
+        };
+
+        const run = WorkflowRunV1Schema.parse({
+            version: 1,
+            runId: 'wf-council-1',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '会员页多视角讨论',
+            status: 'awaiting-human',
+            round: 1,
+            maxRounds: 2,
+            nodes,
+            createdAt: 500,
+            updatedAt: 600,
+        });
+
+        expect(run.mode).toBe('council');
+        expect(run.nodes[1].council?.lanes).toHaveLength(2);
+        expect(run.nodes[1].council?.sealed).toBe(false);
+
+        const wake = formatWorkflowGateWakePrompt({
+            run,
+            node: nodes[3],
+            decision: 'revise',
+            note: '加上降级边界讨论',
+        });
+        expect(wake.text).toContain('delegation_batch');
+        expect(wake.text).toContain(COUNCIL_NODE_IDS.COUNCIL_PARALLEL);
+
+        const startReq = WorkflowMcpRequestSchema.safeParse({
+            action: 'start',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '会员页改版',
+            batchId: 'batch-1',
+        });
+        expect(startReq.success).toBe(true);
+
+        const stepReq = WorkflowMcpRequestSchema.safeParse({
+            action: 'step',
+            sessionId: 'sess-1',
+            nodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            status: 'running',
+            delegationBatchId: 'batch-2',
+        });
+        expect(stepReq.success).toBe(true);
     });
 });

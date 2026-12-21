@@ -106,9 +106,9 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
   },
   workflow_run: {
     description:
-      'Drive live handoff flowchart & human gates (start|step|gate|complete|status). Yield after gate.',
+      'Drive live handoff/council flowchart & human gates (start|step|gate|complete|status). Yield after gate.',
     payloadDescription:
-      'JSON: {action,title?,nodeId?,status?,summary?,output?,delegatedTaskId?,kind?,prompt?,peerAgent?,peerTaskId?}.',
+      'JSON: {action,mode?,title?,nodeId?,status?,summary?,output?,delegatedTaskId?,batchId?,delegationBatchId?,kind?,prompt?}.',
   },
 };
 

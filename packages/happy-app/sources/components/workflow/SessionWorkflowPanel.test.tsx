@@ -3,7 +3,13 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer lacks bundled TS declarations in this workspace.
 import renderer from 'react-test-renderer';
-import { buildDefaultHandoffNodes, HANDOFF_NODE_IDS, type WorkflowRunV1 } from '@slopus/happy-wire';
+import {
+    buildDefaultCouncilNodes,
+    buildDefaultHandoffNodes,
+    COUNCIL_NODE_IDS,
+    HANDOFF_NODE_IDS,
+    type WorkflowRunV1,
+} from '@slopus/happy-wire';
 import { appThemes } from '@/themePacks';
 
 const mocks = vi.hoisted(() => ({
@@ -277,5 +283,299 @@ describe('SessionWorkflowPanel & ginghamDark theme', () => {
         const errorNode = tree.root.findByProps({ testID: 'workflow-gate-error' });
         expect(errorNode.props.children).toBe('主会话离线，未消耗轮次');
         expect(tree.root.findByProps({ testID: 'workflow-gate-approve' })).toBeTruthy();
+    });
+
+    it('renders unsealed Phase 1B council lanes with strict blind lock (never revealing unsealed outputs)', async () => {
+        const nodes = buildDefaultCouncilNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        nodes[1] = {
+            ...nodes[1],
+            status: 'running',
+            delegationBatchId: 'batch-1',
+            summary: '1/3 已交卷（盲锁中）· 2 路思考中',
+            council: {
+                batchId: 'batch-1',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'running',
+                sealed: false,
+                sealedRevision: 0,
+                lanes: [
+                    {
+                        slotId: 'reviewer-A',
+                        label: '视角 A · 架构保守派',
+                        agent: 'codex',
+                        status: 'completed',
+                        // Even if a buggy payload included output before seal, UI must NOT display it.
+                        output: 'SECRET_UNSEALED_PROPOSAL_A',
+                    },
+                    {
+                        slotId: 'reviewer-B',
+                        label: '视角 B · 体验激进派',
+                        agent: 'antigravity',
+                        status: 'running',
+                    },
+                ],
+                judge: {
+                    label: '匿名裁判',
+                    agent: 'codex',
+                    status: 'starting',
+                    output: 'SECRET_UNSEALED_JUDGE',
+                },
+            },
+        };
+        const run: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-council-1',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '并发讨论检索方案',
+            status: 'running',
+            round: 1,
+            maxRounds: 2,
+            activeNodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            nodes,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+        };
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run, machineId: 'machine-1' }),
+            );
+        });
+
+        expect(tree.root.findByProps({ testID: `workflow-council-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: `workflow-council-seal-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` })).toBeTruthy();
+
+        // Clicking completed lane while unsealed must show locked tip, NEVER output
+        await act(async () => {
+            tree.root.findByProps({ testID: 'workflow-council-lane-reviewer-A' }).props.onPress();
+        });
+        const lockedBox = tree.root.findByProps({ testID: 'workflow-council-lane-locked-reviewer-A' });
+        const lockedText = lockedBox.findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(lockedText).toContain('workflow.councilLaneLockedTip');
+        expect(lockedText).not.toContain('SECRET_UNSEALED_PROPOSAL_A');
+        expect(tree.root.findAllByProps({ testID: 'workflow-council-lane-output-reviewer-A' })).toHaveLength(0);
+
+        // Judge row is disabled before seal + completion and never renders secret judge text
+        const judgeBtn = tree.root.findByProps({ testID: `workflow-council-judge-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` });
+        expect(judgeBtn.props.disabled).toBe(true);
+        expect(JSON.stringify(tree.toJSON())).not.toContain('SECRET_UNSEALED_JUDGE');
+    });
+
+    it('unlocks sealed council lane outputs and anonymous judge synthesis under ginghamDark', async () => {
+        const nodes = buildDefaultCouncilNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        nodes[1] = {
+            ...nodes[1],
+            status: 'done',
+            delegationBatchId: 'batch-2',
+            summary: '2/2 已原子封口 · 匿名裁判已汇合',
+            council: {
+                batchId: 'batch-2',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'completed',
+                sealed: true,
+                sealedRevision: 1,
+                lanes: [
+                    {
+                        slotId: 'reviewer-A',
+                        label: '视角 A · 架构保守派',
+                        agent: 'codex',
+                        status: 'completed',
+                        includedInSeal: true,
+                        output: '方案 A：复用现有队列 + 最小变更',
+                    },
+                    {
+                        slotId: 'reviewer-B',
+                        label: '视角 B · 体验激进派',
+                        agent: 'antigravity',
+                        status: 'completed',
+                        includedInSeal: true,
+                        output: '方案 B：引入本地增量索引',
+                    },
+                ],
+                judge: {
+                    label: '匿名裁判',
+                    agent: 'codex',
+                    status: 'completed',
+                    output: '裁决：A 与 B 结合，首版落 A 的稳态接口并预留 B 扩展点。',
+                },
+            },
+        };
+        const run: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-council-2',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '并发讨论检索方案',
+            status: 'running',
+            round: 1,
+            maxRounds: 2,
+            activeNodeId: COUNCIL_NODE_IDS.MASTER_FINAL,
+            nodes,
+            createdAt: 1_000,
+            updatedAt: 3_000,
+        };
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run, machineId: 'machine-1' }),
+            );
+        });
+
+        await act(async () => {
+            tree.root.findByProps({ testID: 'workflow-council-lane-reviewer-B' }).props.onPress();
+        });
+        const laneOutput = tree.root.findByProps({ testID: 'workflow-council-lane-output-reviewer-B' });
+        const laneText = laneOutput.findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(laneText).toContain('方案 B：引入本地增量索引');
+
+        await act(async () => {
+            tree.root.findByProps({ testID: `workflow-council-judge-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` }).props.onPress();
+        });
+        const judgeOutput = tree.root.findByProps({ testID: `workflow-council-judge-output-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` });
+        const judgeText = judgeOutput.findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(judgeText).toContain('首版落 A 的稳态接口并预留 B 扩展点');
+
+        // Confirm ginghamDark surface token is preserved on council panel
+        const scrollView = tree.root.findByProps({ testID: 'session-workflow-scroll' });
+        const flatStyle = Array.isArray(scrollView.props.style)
+            ? Object.assign({}, ...scrollView.props.style.filter(Boolean))
+            : scrollView.props.style;
+        expect(flatStyle.backgroundColor).toBe(appThemes.ginghamDark.colors.surface);
+    });
+
+    it('renders non-misleading seal banners and lane messages on failed-quorum and cancelled council batches', async () => {
+        // 1. Failed quorum (sealed=true with 0 includedInSeal) must show councilSealFailed (NOT green unlocked) and hide excluded lane output
+        const failedNodes = buildDefaultCouncilNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        failedNodes[1] = {
+            ...failedNodes[1],
+            status: 'failed',
+            delegationBatchId: 'batch-failed',
+            council: {
+                batchId: 'batch-failed',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'failed',
+                sealed: true,
+                sealedRevision: 1,
+                lanes: [
+                    {
+                        slotId: 'reviewer-A',
+                        label: '视角 A',
+                        agent: 'codex',
+                        status: 'completed',
+                        includedInSeal: false,
+                        output: 'EXCLUDED_SECRET_OUTPUT',
+                    },
+                    {
+                        slotId: 'reviewer-B',
+                        label: '视角 B',
+                        agent: 'antigravity',
+                        status: 'timed-out',
+                    },
+                ],
+            },
+        };
+        const failedRun: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-failed',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '失败批次',
+            status: 'failed',
+            round: 1,
+            maxRounds: 2,
+            activeNodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            nodes: failedNodes,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+        };
+
+        let failedTree!: any;
+        await act(async () => {
+            failedTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: failedRun, machineId: 'machine-1' }),
+            );
+        });
+        const failedBannerText = failedTree.root
+            .findByProps({ testID: `workflow-council-seal-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` })
+            .findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(failedBannerText).toContain('workflow.councilSealFailed');
+        expect(failedBannerText).not.toContain('workflow.councilSealUnlocked');
+
+        await act(async () => {
+            failedTree.root.findByProps({ testID: 'workflow-council-lane-reviewer-A' }).props.onPress();
+        });
+        expect(JSON.stringify(failedTree.toJSON())).not.toContain('EXCLUDED_SECRET_OUTPUT');
+
+        // 2. Cancelled pre-seal batch shows councilSealCancelled and cancelled lane does NOT show "Thinking…" tip
+        const cancelledNodes = buildDefaultCouncilNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        cancelledNodes[1] = {
+            ...cancelledNodes[1],
+            status: 'failed',
+            delegationBatchId: 'batch-cancelled',
+            council: {
+                batchId: 'batch-cancelled',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'cancelled',
+                sealed: false,
+                sealedRevision: 0,
+                lanes: [
+                    {
+                        slotId: 'reviewer-A',
+                        label: '视角 A',
+                        agent: 'codex',
+                        status: 'cancelled',
+                    },
+                ],
+            },
+        };
+        const cancelledRun: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-cancelled',
+            sessionId: 'sess-1',
+            mode: 'council',
+            title: '已取消批次',
+            status: 'failed',
+            round: 1,
+            maxRounds: 2,
+            activeNodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+            nodes: cancelledNodes,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+        };
+
+        let cancelledTree!: any;
+        await act(async () => {
+            cancelledTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: cancelledRun, machineId: 'machine-1' }),
+            );
+        });
+        const cancelledBannerText = cancelledTree.root
+            .findByProps({ testID: `workflow-council-seal-${COUNCIL_NODE_IDS.COUNCIL_PARALLEL}` })
+            .findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(cancelledBannerText).toContain('workflow.councilSealCancelled');
+
+        await act(async () => {
+            cancelledTree.root.findByProps({ testID: 'workflow-council-lane-reviewer-A' }).props.onPress();
+        });
+        const cancelledLaneText = cancelledTree.root
+            .findByProps({ testID: 'workflow-council-lane-locked-reviewer-A' })
+            .findAll((node: any) => typeof node.props?.children === 'string')
+            .map((node: any) => node.props.children)
+            .join('\n');
+        expect(cancelledLaneText).toContain('workflow.councilLaneCancelled');
+        expect(cancelledLaneText).not.toContain('workflow.councilLaneRunningTip');
     });
 });

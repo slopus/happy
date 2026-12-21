@@ -115,6 +115,8 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
 
     const [localRun, setLocalRun] = React.useState<WorkflowRunV1>(run);
     const [expandedNodeId, setExpandedNodeId] = React.useState<string | null>(null);
+    const [expandedLaneKey, setExpandedLaneKey] = React.useState<string | null>(null);
+    const [expandedJudgeNodeId, setExpandedJudgeNodeId] = React.useState<string | null>(null);
     const [note, setNote] = React.useState('');
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
@@ -139,6 +141,8 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
 
     React.useEffect(() => {
         setExpandedNodeId(null);
+        setExpandedLaneKey(null);
+        setExpandedJudgeNodeId(null);
         setError(null);
         setNote('');
     }, [run.sessionId, run.runId]);
@@ -207,10 +211,10 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
             <View style={styles.summaryHeader}>
                 <View style={styles.summaryCopy}>
                     <Text numberOfLines={1} style={styles.summaryTitle}>
-                        {localRun.title || t('workflow.headerTitle')}
+                        {localRun.title || (localRun.mode === 'council' ? t('workflow.councilHeaderTitle') : t('workflow.headerTitle'))}
                     </Text>
                     <Text numberOfLines={1} style={styles.summarySub}>
-                        {t('workflow.headerSub')}
+                        {localRun.mode === 'council' ? t('workflow.councilHeaderSub') : t('workflow.headerSub')}
                     </Text>
                 </View>
                 <View style={styles.roundPill}>
@@ -224,8 +228,12 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                 {localRun.nodes.map((node, index) => {
                     const glyph = statusGlyph(node.status);
                     const isGateWaiting = node.status === 'awaiting-human' && Boolean(node.gate && !node.gate.resolution);
-                    const isExpanded = expandedNodeId === node.id && !isGateWaiting;
-                    const badgeLabel = contextBadgeLabel(node.contextMode);
+                    const hasCouncil = Boolean(node.council && node.council.lanes.length > 0);
+                    const canToggleNode = !isGateWaiting && (!hasCouncil || Boolean(node.output));
+                    const isExpanded = expandedNodeId === node.id && canToggleNode;
+                    const badgeLabel = hasCouncil
+                        ? t('workflow.contextCouncil', { count: node.council!.lanes.length })
+                        : contextBadgeLabel(node.contextMode);
                     const canRevise = localRun.round < localRun.maxRounds;
 
                     const connectorColor = node.status === 'done'
@@ -245,7 +253,7 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                     : theme.colors.textSecondary;
 
                     const toggleExpand = () => {
-                        if (isGateWaiting) return;
+                        if (!canToggleNode) return;
                         setExpandedNodeId(current => (current === node.id ? null : node.id));
                     };
 
@@ -272,11 +280,11 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                     accessibilityLabel={node.title}
                                     accessibilityRole="button"
                                     accessibilityState={{ expanded: isExpanded }}
-                                    disabled={isGateWaiting}
+                                    disabled={!canToggleNode}
                                     onPress={toggleExpand}
                                     style={({ pressed }) => [
                                         styles.nodeHeaderPressable,
-                                        !isGateWaiting && pressed && styles.nodePressed,
+                                        canToggleNode && pressed && styles.nodePressed,
                                     ]}
                                     testID={`workflow-node-toggle-${node.id}`}
                                 >
@@ -304,7 +312,7 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                                     numberOfLines={1}
                                                     style={[
                                                         styles.ctxTagText,
-                                                        node.contextMode === 'hot-handoff' && { color: theme.colors.textLink },
+                                                        node.contextMode === 'hot-handoff' && { color: theme.colors.textLink ?? theme.colors.accent },
                                                     ]}
                                                 >
                                                     {badgeLabel}
@@ -326,6 +334,226 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                         </Text>
                                     ) : null}
                                 </Pressable>
+
+                                {hasCouncil && node.council ? (() => {
+                                    const council = node.council!;
+                                    const sealedCount = council.lanes.filter(l => l.includedInSeal).length;
+                                    const sealUnlocked = council.sealed && sealedCount > 0;
+                                    const batchCancelled = council.batchStatus === 'cancelled';
+                                    const batchFailedWithoutSeal = council.batchStatus === 'failed' && sealedCount === 0;
+                                    const bannerIcon: React.ComponentProps<typeof Ionicons>['name'] = sealUnlocked
+                                        ? 'checkmark-circle-outline'
+                                        : batchCancelled
+                                            ? 'close-circle-outline'
+                                            : batchFailedWithoutSeal
+                                                ? 'alert-circle-outline'
+                                                : 'lock-closed-outline';
+                                    const bannerColor = sealUnlocked
+                                        ? (theme.colors.success ?? theme.colors.text)
+                                        : batchFailedWithoutSeal
+                                            ? (theme.colors.textDestructive ?? theme.colors.text)
+                                            : theme.colors.textSecondary;
+                                    const bannerText = sealUnlocked
+                                        ? t('workflow.councilSealUnlocked', { count: sealedCount })
+                                        : batchCancelled
+                                            ? t('workflow.councilSealCancelled')
+                                            : batchFailedWithoutSeal
+                                                ? t('workflow.councilSealFailed')
+                                                : t('workflow.councilSealLocked');
+
+                                    return (
+                                    <View style={styles.councilWrap} testID={`workflow-council-${node.id}`}>
+                                        <View
+                                            style={[
+                                                styles.sealBanner,
+                                                sealUnlocked && styles.sealBannerUnlocked,
+                                                batchFailedWithoutSeal && styles.sealBannerFailed,
+                                            ]}
+                                            testID={`workflow-council-seal-${node.id}`}
+                                        >
+                                            <Ionicons
+                                                color={bannerColor}
+                                                name={bannerIcon}
+                                                size={12}
+                                            />
+                                            <Text
+                                                numberOfLines={2}
+                                                style={[
+                                                    styles.sealBannerText,
+                                                    (sealUnlocked || batchFailedWithoutSeal) && { color: bannerColor },
+                                                ]}
+                                            >
+                                                {bannerText}
+                                            </Text>
+                                        </View>
+
+                                        {council.lanes.map(lane => {
+                                            const laneKey = `${node.id}:${council.batchId}:${lane.slotId}`;
+                                            const laneExpanded = expandedLaneKey === laneKey;
+                                            const isSealed = council.sealed;
+                                            const laneRevealed = isSealed && Boolean(lane.includedInSeal);
+                                            const laneOutput = laneRevealed ? lane.output : undefined;
+                                            const isLaneErrorStatus = lane.status === 'failed' || lane.status === 'timed-out' || lane.status === 'cancelled';
+                                            const laneStatusText = lane.status === 'completed'
+                                                ? (laneRevealed
+                                                    ? t('workflow.councilLaneDone')
+                                                    : isSealed
+                                                        ? t('workflow.councilLaneExcluded')
+                                                        : t('workflow.councilLaneLocked'))
+                                                : lane.status === 'timed-out'
+                                                    ? t('workflow.councilLaneTimedOut')
+                                                    : lane.status === 'cancelled'
+                                                        ? t('workflow.councilLaneCancelled')
+                                                        : lane.status === 'failed'
+                                                            ? t('workflow.councilLaneFailed')
+                                                            : t('workflow.councilLaneRunning');
+                                            const laneDotColor = lane.status === 'completed'
+                                                ? (laneRevealed
+                                                    ? (theme.colors.success ?? theme.colors.text)
+                                                    : (theme.colors.box?.warning?.text ?? theme.colors.textSecondary))
+                                                : lane.status === 'failed' || lane.status === 'timed-out'
+                                                    ? (theme.colors.textDestructive ?? theme.colors.text)
+                                                    : lane.status === 'cancelled'
+                                                        ? theme.colors.textSecondary
+                                                        : (theme.colors.textLink ?? theme.colors.accent);
+
+                                            return (
+                                                <View
+                                                    key={lane.slotId}
+                                                    style={[styles.laneCard, laneExpanded && styles.laneCardExpanded]}
+                                                >
+                                                    <Pressable
+                                                        accessibilityLabel={lane.label}
+                                                        accessibilityRole="button"
+                                                        accessibilityState={{ expanded: laneExpanded }}
+                                                        onPress={() => setExpandedLaneKey(curr => (curr === laneKey ? null : laneKey))}
+                                                        style={({ pressed }) => [
+                                                            styles.laneRow,
+                                                            pressed && styles.nodePressed,
+                                                        ]}
+                                                        testID={`workflow-council-lane-${lane.slotId}`}
+                                                    >
+                                                        <View style={styles.laneLeft}>
+                                                            <View style={[styles.laneDot, { backgroundColor: laneDotColor }]} />
+                                                            <Text numberOfLines={1} style={styles.laneName}>
+                                                                {lane.label}
+                                                            </Text>
+                                                        </View>
+                                                        <Text
+                                                            numberOfLines={1}
+                                                            style={[styles.laneStatus, { color: laneDotColor }]}
+                                                        >
+                                                            {laneStatusText}
+                                                        </Text>
+                                                    </Pressable>
+
+                                                    {laneExpanded ? (
+                                                        !isSealed ? (
+                                                            <View
+                                                                style={styles.laneLockedBox}
+                                                                testID={`workflow-council-lane-locked-${lane.slotId}`}
+                                                            >
+                                                                <Text
+                                                                    style={isLaneErrorStatus && lane.status !== 'cancelled' ? styles.laneErrorText : styles.laneLockedText}
+                                                                >
+                                                                    {isLaneErrorStatus
+                                                                        ? (lane.error || laneStatusText)
+                                                                        : lane.status === 'completed'
+                                                                            ? t('workflow.councilLaneLockedTip')
+                                                                            : t('workflow.councilLaneRunningTip')}
+                                                                </Text>
+                                                            </View>
+                                                        ) : (laneOutput || lane.error) ? (
+                                                            <View
+                                                                style={styles.laneOutputBox}
+                                                                testID={`workflow-council-lane-output-${lane.slotId}`}
+                                                            >
+                                                                <Text
+                                                                    selectable
+                                                                    style={lane.error && !laneOutput ? styles.laneErrorText : styles.outputText}
+                                                                >
+                                                                    {laneOutput ?? lane.error}
+                                                                </Text>
+                                                            </View>
+                                                        ) : !lane.includedInSeal ? (
+                                                            <View
+                                                                style={styles.laneLockedBox}
+                                                                testID={`workflow-council-lane-locked-${lane.slotId}`}
+                                                            >
+                                                                <Text style={styles.laneLockedText}>
+                                                                    {laneStatusText}
+                                                                </Text>
+                                                            </View>
+                                                        ) : null
+                                                    ) : null}
+                                                </View>
+                                            );
+                                        })}
+
+                                        {council.judge ? (() => {
+                                            const judge = council.judge!;
+                                            const judgeKey = `${node.id}:${council.batchId}`;
+                                            const judgeExpanded = expandedJudgeNodeId === judgeKey;
+                                            const judgeDone = judge.status === 'completed';
+                                            const judgeFailed = judge.status === 'failed' || judge.status === 'cancelled' || judge.status === 'interrupted';
+                                            // UI defense-in-depth: never render judge synthesis unless batch is sealed and judge completed.
+                                            const judgeOutput = council.sealed && judgeDone ? judge.output : undefined;
+                                            const judgeError = judgeFailed ? judge.error : undefined;
+                                            const hasJudgeDetail = Boolean(judgeOutput || judgeError);
+                                            const judgeColor = judgeDone
+                                                ? (theme.colors.success ?? theme.colors.text)
+                                                : judgeFailed
+                                                    ? (theme.colors.textDestructive ?? theme.colors.text)
+                                                    : (theme.colors.box?.warning?.text ?? theme.colors.textSecondary);
+                                            const judgeStatusLabel = judgeDone
+                                                ? t('workflow.councilJudgeDone')
+                                                : judgeFailed
+                                                    ? t('workflow.councilJudgeFailed')
+                                                    : t('workflow.councilJudgeRunning');
+
+                                            return (
+                                                <View style={styles.judgeCard}>
+                                                    <Pressable
+                                                        accessibilityLabel={t('workflow.councilJudgeTitle', { label: judge.label })}
+                                                        accessibilityRole="button"
+                                                        accessibilityState={{ expanded: judgeExpanded }}
+                                                        disabled={!hasJudgeDetail}
+                                                        onPress={() => setExpandedJudgeNodeId(curr => (curr === judgeKey ? null : judgeKey))}
+                                                        style={({ pressed }) => [
+                                                            styles.laneRow,
+                                                            hasJudgeDetail && pressed && styles.nodePressed,
+                                                        ]}
+                                                        testID={`workflow-council-judge-${node.id}`}
+                                                    >
+                                                        <View style={styles.laneLeft}>
+                                                            <View style={[styles.laneDot, { backgroundColor: judgeColor }]} />
+                                                            <Text numberOfLines={1} style={styles.laneName}>
+                                                                {t('workflow.councilJudgeTitle', { label: judge.label })}
+                                                            </Text>
+                                                        </View>
+                                                        <Text numberOfLines={1} style={[styles.laneStatus, { color: judgeColor }]}>
+                                                            {judgeStatusLabel}
+                                                        </Text>
+                                                    </Pressable>
+                                                    {judgeExpanded && hasJudgeDetail ? (
+                                                        <View
+                                                            style={styles.laneOutputBox}
+                                                            testID={`workflow-council-judge-output-${node.id}`}
+                                                        >
+                                                            <Text
+                                                                selectable
+                                                                style={judgeError && !judgeOutput ? styles.laneErrorText : styles.outputText}
+                                                            >
+                                                                {judgeOutput ?? judgeError}
+                                                            </Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
+                                            );
+                                        })() : null}
+                                    </View>
+                                    );
+                                })() : null}
 
                                 {isExpanded && node.output ? (
                                     <View style={styles.outputBox} testID={`workflow-node-output-${node.id}`}>
@@ -594,6 +822,122 @@ const styles = StyleSheet.create(theme => ({
         lineHeight: 17,
         color: theme.colors.text,
         ...Typography.default(),
+    },
+    councilWrap: {
+        paddingHorizontal: 10,
+        paddingBottom: 9,
+        gap: 6,
+    },
+    sealBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
+    },
+    sealBannerUnlocked: {
+        borderStyle: 'solid',
+        borderColor: theme.colors.success ?? theme.colors.divider,
+    },
+    sealBannerFailed: {
+        borderColor: theme.colors.box?.error?.border ?? theme.colors.textDestructive ?? theme.colors.divider,
+    },
+    laneErrorText: {
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textDestructive ?? theme.colors.text,
+        ...Typography.default(),
+    },
+    sealBannerText: {
+        flex: 1,
+        fontSize: 10.5,
+        lineHeight: 14,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    laneCard: {
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
+        overflow: 'hidden',
+    },
+    laneCardExpanded: {
+        borderColor: theme.colors.textLink ?? theme.colors.accent,
+        backgroundColor: theme.colors.surface,
+    },
+    judgeCard: {
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.box?.warning?.border ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.warning?.background ?? theme.colors.surfaceHigh,
+        overflow: 'hidden',
+    },
+    laneRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        paddingHorizontal: 8,
+        paddingVertical: 7,
+    },
+    laneLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flex: 1,
+        minWidth: 0,
+    },
+    laneDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        flexShrink: 0,
+    },
+    laneName: {
+        flex: 1,
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.text,
+        ...Typography.default('semiBold'),
+    },
+    laneStatus: {
+        fontSize: 10.5,
+        lineHeight: 14,
+        flexShrink: 0,
+        ...Typography.default('semiBold'),
+    },
+    laneLockedBox: {
+        marginHorizontal: 8,
+        marginBottom: 7,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    laneLockedText: {
+        fontSize: 11,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    laneOutputBox: {
+        marginHorizontal: 8,
+        marginBottom: 7,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
     },
     gateSection: {
         paddingHorizontal: 10,
