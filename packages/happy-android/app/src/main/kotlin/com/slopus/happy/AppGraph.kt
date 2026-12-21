@@ -932,6 +932,9 @@ class AppGraph(
     private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
         agentSessions.session(id)?.onboarding?.flow?.value?.onboarding?.interviewAvatar
 
+    /** The Happy Cloud servers whose person consented to notifications, which this phone follows. */
+    val notificationConsents = com.slopus.happy.push.NotificationConsents()
+
     val agentSessions = AgentSessions(
         onUserMessage = reviewStamps::messageSent,
         connections = agentConnections,
@@ -951,6 +954,7 @@ class AppGraph(
         callAudio = { com.slopus.happy.calls.AndroidCallAudio(appContext) },
         sessionChanged = { connectionId, session -> callsFollow(connectionId, session) },
         onboardingCache = cloudOnboardingMarks,
+        notificationConsent = { connectionId, consent -> notificationConsents.take(connectionId, consent) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
         onboardingCompleted = { connectionId, landing ->
             onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis(), interviewAvatar(connectionId))

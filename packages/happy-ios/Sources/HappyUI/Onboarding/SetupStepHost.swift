@@ -84,8 +84,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     /// The AI step's finds as its card shows them, and each import asked for here, by `FoundSignIn.id`.
     private var found: [FoundSignIn] = []
     private var imports: [String: FoundSignIn.State] = [:]
-    /// This phone's push registration was taken here: the notifications step, once done, says so.
-    private var pushOn = false
     /// One per host, so a repeated Add credit answers the same top-up and page.
     private let visit = UUID().uuidString.lowercased()
 
@@ -104,6 +102,8 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
 
     func setWatching(_ watching: Bool) {
         if watching { watch?.start() } else { watch?.stop() }
+        // The chat in front again: consent given meanwhile, on any device, is followed now.
+        if watching, let connection { NotificationConsentFollow.follow(connection: connection, client: client) }
     }
 
     /// A plugin card follows its plugin; any other step (the AI step named for a provider too) its gate.
@@ -115,7 +115,15 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     }
 
     private func take(_ answer: Onboarding?) {
-        if let answer { onboarding = answer }
+        if let answer {
+            // Consent given on another device while the chat shows: followed as it lands.
+            if case .notifications(let gate)? = answer.gate("notifications")?.kind, gate.consent == .granted,
+               onboarding.map({ if case .notifications(let was)? = $0.gate("notifications")?.kind { was.consent != .granted } else { true } }) ?? true,
+               let connection {
+                NotificationConsentFollow.follow(connection: connection, client: client, consent: .granted)
+            }
+            onboarding = answer
+        }
         // What the server sees done is waited on no more.
         waiting = waiting.filter { key in onboarding?.gates.first { $0.id == key }.map { $0.status != .done && $0.status != .skipped } ?? true }
         var next = onboarding?.setupLive(started: started, waiting: waiting) ?? [:]
@@ -149,8 +157,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         case .done(let label)? where label.isEmpty: next["mobileApp"]?.phase = .done(Strings.SetupSteps.appOnThisPhone)
         default: break
         }
-        // Once this phone takes notifications, so says their step.
-        if pushOn, case .done(let label)? = next["notifications"]?.phase, label.isEmpty { next["notifications"]?.phase = .done(Strings.SetupSteps.onThisPhone) }
         // A step done while its page is open over the chat: the page goes, as the gate screens' do.
         if let browser, case .done? = next[browser.key]?.phase, browser.page.presentingViewController != nil, !browser.page.isBeingDismissed {
             self.browser = nil
@@ -468,32 +474,18 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         Self.top(screen).present(alert, animated: true)
     }
 
-    /// Notifications for this phone, from the step's card and nowhere else:
-    /// iOS asks (allowed before, it doesn't ask again), the phone registers
-    /// with the server, then completes the step there. Nothing else does,
-    /// a quiet registration included (Steve, 2026-12-21). Turned off for
-    /// Happy, Settings opens.
+    /// Turn on mobile notifications: the person's consent on this server,
+    /// recorded, which is the step done, the same on every platform. The
+    /// card asks iOS nothing itself: the consent is followed as any is
+    /// while the app shows (`NotificationConsentFollow`), so the prompt
+    /// comes after the tap, and the person stays in the chat.
     private func notifications(from screen: UIViewController, key: String) async {
-        typealias Text = Strings.CloudOnboarding
-        guard let push = SettingsHooks.cloudPush, let connection else { return Self.tell(Text.notificationsUnsupported, from: screen) }
         begin(key)
         defer { end(key) }
-        let outcome = try? await NotificationPrompt.$surface.withValue(.onboarding) {
-            try await push.register(connection: connection, client: client, ask: true, cloud: true)
+        guard (try? await client.setNotificationConsent(.granted)) != nil else {
+            return Self.tell(Strings.CloudOnboarding.notificationsFailed, from: screen)
         }
-        if outcome == .registered || outcome == .current {
-            if let answer = try? await client.completeNotificationsGate() {
-                pushOn = true
-                return take(answer)
-            }
-            return Self.tell(Text.notificationsFailed, from: screen)
-        }
-        switch outcome {
-        case .denied?: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
-        case .unsupported?: Self.tell(Text.notificationsUnsupported, from: screen)
-        case nil: Self.tell(Text.notificationsFailed, from: screen)
-        default: break
-        }
+        if let connection { NotificationConsentFollow.follow(connection: connection, client: client, consent: .granted) }
         await read()
     }
 

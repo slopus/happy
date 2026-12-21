@@ -149,8 +149,8 @@ data class OnboardingGate(
          * signs in, so a phone passes it over ([OnboardingPlan.passesOver]). The stores' pages, where the server names them.
          */
         data class MobileApp(val appStoreUrl: String?, val playStoreUrl: String?) : Kind
-        /** Turn on notifications: done by a live push registration from one of the person's phones ([registered]). */
-        data class Notifications(val registered: Boolean) : Kind
+        /** Turn on notifications: done once the person consents ([consent]), on any of their devices. */
+        data class Notifications(val registered: Boolean, val consent: NotificationConsent = NotificationConsent.Unasked) : Kind
         /**
          * A card on file for the server (`hasPaymentMethod`), added on Stripe's
          * page; only an owner (`payments.manage`) can. Any credit for it is the
@@ -254,7 +254,7 @@ data class OnboardingGate(
             )
             "teammates" -> Kind.Teammates(data["invited"].bool ?: false, data["members"].num?.toInt() ?: 1)
             "mobileApp" -> Kind.MobileApp(data["appStoreUrl"].str, data["playStoreUrl"].str)
-            "notifications" -> Kind.Notifications(data["registered"].bool ?: false)
+            "notifications" -> Kind.Notifications(data["registered"].bool ?: false, NotificationConsent.parse(data["consent"].str))
             "paymentMethod" -> Kind.PaymentMethod
             "payment" -> Kind.Payment(
                 amounts = data["amounts"].arr.orEmpty().mapNotNull { it.long }
@@ -436,3 +436,24 @@ data class OnboardingPlan(
         }
     }
 }
+
+/**
+ * Whether the person wants notifications on a server: one value per server and member, shared by every device of
+ * theirs. Given on any of them (the onboarding chat's notifications card, on a computer too), each phone asks its OS
+ * for permission the next time it shows ([com.slopus.happy.push.NotificationConsentPromptEffect]).
+ */
+enum class NotificationConsent(val wire: String) {
+    Granted("granted"), Declined("declined"), Unasked("unasked");
+
+    companion object {
+        /** Its change, as the server publishes it to the person. */
+        const val EVENT = "notifications.consent.updated"
+
+        /** A value this build doesn't know reads as not asked. */
+        fun parse(wire: String?): NotificationConsent = entries.firstOrNull { it.wire == wire } ?: Unasked
+    }
+}
+
+/** The person's consent as [this] says it, from its notifications gate; null where it has none. */
+val CloudOnboarding.notificationConsent: NotificationConsent?
+    get() = (gate("notifications")?.kind as? OnboardingGate.Kind.Notifications)?.consent

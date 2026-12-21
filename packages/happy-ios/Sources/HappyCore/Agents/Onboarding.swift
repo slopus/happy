@@ -180,8 +180,8 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// (`PUT /v0/environment`): this phone does as it signs in, so a
         /// phone passes it over (`OnboardingPlan.passesOver`).
         case mobileApp(MobileApp)
-        /// Turn on notifications: done by a live push registration from one
-        /// of the person's phones.
+        /// Turn on notifications: done once the person consents
+        /// (`NotificationConsent`), on any device.
         case notifications(Notifications)
         /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
         /// a card. Only owners (`payments.manage`) can complete it.
@@ -440,10 +440,14 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
     /// `registered`: this person has a live push registration from a phone.
     public struct Notifications: Decodable, Equatable, Sendable {
         public var registered: Bool
-        enum CodingKeys: String, CodingKey { case registered }
-        public init(registered: Bool = false) { self.registered = registered }
+        /// The person's consent on this server, which is what completes the gate.
+        public var consent: NotificationConsent
+        enum CodingKeys: String, CodingKey { case registered, consent }
+        public init(registered: Bool = false, consent: NotificationConsent = .unasked) { self.registered = registered; self.consent = consent }
         public init(from decoder: Decoder) throws {
-            registered = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .registered)) ?? false
+            let c = try? decoder.container(keyedBy: CodingKeys.self)
+            registered = (try? c?.decodeIfPresent(Bool.self, forKey: .registered)) ?? false
+            consent = (try? c?.decodeIfPresent(NotificationConsent.self, forKey: .consent)) ?? .unasked
         }
     }
 
@@ -574,12 +578,19 @@ extension AgentClient {
         try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding))
     }
 
-    /// The notifications step done, as the person turned them on from its
-    /// card: the server counts it while this phone's push registration
-    /// lives (`409 push_not_registered` without one). A registration alone
-    /// never completes it. Answers what onboarding is now.
-    public func completeNotificationsGate(sessionBinding: String? = nil) async throws -> Onboarding {
-        try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/notifications/complete", json: Self.onboardingBody(sessionBinding))
+    /// The person's consent to notifications on this server, shared by all
+    /// their devices (`GET /v0/notifications/consent`).
+    public func notificationConsent() async throws -> NotificationConsent {
+        try await decode(NotificationConsent.Answer.self, "GET", "/v0/notifications/consent").consent
+    }
+
+    /// Records it (`PUT /v0/notifications/consent`): the notifications
+    /// card's Turn on mobile notifications grants it, which is the step
+    /// done. Each of the person's phones then asks its OS when it next
+    /// shows (`NotificationConsent.follow`).
+    @discardableResult
+    public func setNotificationConsent(_ consent: NotificationConsent) async throws -> NotificationConsent {
+        try await decode(NotificationConsent.Answer.self, "PUT", "/v0/notifications/consent", json: .object(["consent": .string(consent.rawValue)])).consent
     }
 
     private static func onboardingBody(_ sessionBinding: String?) -> JSONValue {
@@ -629,4 +640,22 @@ extension AgentClient {
         guard response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" else { return nil }
         return OnboardingIncomplete(blocking: body["blocking"]?.arrayValue?.compactMap(\.stringValue) ?? [])
     }
+}
+
+/// Whether the person wants notifications on a server: one value per
+/// server and member, shared by every device of theirs. Given on any of
+/// them (the onboarding chat's notifications card, on a computer too), each
+/// phone asks its OS for permission the next time it shows.
+public enum NotificationConsent: String, Codable, Equatable, Sendable {
+    case granted, declined, unasked
+
+    /// A value this build doesn't know reads as not asked.
+    public init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unasked
+    }
+
+    /// Its change, as the server publishes it to the person.
+    public static let event = "notifications.consent.updated"
+
+    struct Answer: Decodable { var consent: NotificationConsent }
 }

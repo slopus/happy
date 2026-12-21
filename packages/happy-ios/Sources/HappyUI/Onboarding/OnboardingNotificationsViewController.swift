@@ -6,9 +6,8 @@ import UIKit
 
 /// The notifications gate, on the phone, where it holds the person (the
 /// walk otherwise leaves it to the chat's card, `Onboarding.notificationsInChat`).
-/// Turn On Notifications asks iOS, registers (`CloudPush`), then completes
-/// the gate (`completeNotificationsGate`): a registration alone, quiet or
-/// not, never does. Turned off for Happy, it opens Settings. A build the
+/// Turn On Notifications records the person's consent, which completes the
+/// gate; iOS is asked as the consent is followed (`NotificationConsentFollow`). Turned off for Happy, it opens Settings. A build the
 /// relay doesn't take offers the App Store's. Skip for Now while optional.
 /// Shown turned off, it opens with Open Settings, so its action never
 /// changes untapped.
@@ -55,25 +54,18 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         }
     }
 
+    /// The person's consent, recorded: the gate done, as the chat's card
+    /// does it. iOS is asked as consent is followed while the app shows
+    /// (`NotificationConsentFollow`), never from here.
     func turnOn() async {
         typealias Text = Strings.CloudOnboarding
         say(nil)
         secondary?.isEnabled = false
         defer { secondary?.isEnabled = true }
-        guard let push = SettingsHooks.cloudPush else { return show(.appStore, note: Text.notificationsUnsupported) }
         do {
-            // iOS's prompt, if it shows, is onboarding's.
-            let outcome = try await NotificationPrompt.$surface.withValue(.onboarding) {
-                try await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud)
-            }
-            switch outcome {
-            case .registered, .current:
-                _ = try await session.client.completeNotificationsGate()
-                try? await session.onboarding.read()
-            case .unserved, .leaving: try? await session.onboarding.read()
-            case .denied: show(.settings, note: Text.notificationsOff)
-            case .unsupported: show(.appStore, note: Text.notificationsUnsupported)
-            }
+            try await session.client.setNotificationConsent(.granted)
+            NotificationConsentFollow.follow(connection: session.accountID, client: session.client, consent: .granted)
+            try? await session.onboarding.read()
         } catch {
             say(Text.notificationsFailed)
         }

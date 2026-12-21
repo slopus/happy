@@ -71,8 +71,6 @@ extension Strings {
         /// The AI step's name for what it imported before the chat says more.
         static func importedResult(_ found: OnboardingGate.Found) -> String { L.native_setupSteps_importedResult + Self.found(found) }
 
-        /// The phone's own step done: the app is here, notifications on.
-        static var onThisPhone: String { L.native_setupSteps_onThisPhone }
         static var appOnThisPhone: String { L.native_setupSteps_appOnThisPhone }
         /// The person's name saved.
         static func named(_ name: String) -> String { L.native_setupSteps_named(name: name) }

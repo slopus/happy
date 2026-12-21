@@ -38,7 +38,7 @@ import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingGate
-import com.slopus.happy.ui.gates.PushOutcome
+import com.slopus.happy.onboarding.NotificationConsent
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.InstallationStatus
@@ -188,8 +188,6 @@ internal class CloudSetupSteps(
     var page: Page? = null
     var sheet by mutableStateOf<Sheet?>(null)
 
-    /** Turns on notifications for the chat's server, once the phone is in: the notifications card's one tap. */
-    var notifications: com.slopus.happy.ui.gates.NotificationsHost? = null
 
     /** The connection to the chat's server, once this phone is signed in to it. */
     val connection = MutableStateFlow<String?>(null)
@@ -485,17 +483,13 @@ internal class CloudSetupSteps(
                     }
                 }
                 SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
-                // Asked here, in the chat, never on a page of its own (Steve, 2026-12-21): Android's prompt where it can
-                // still ask, the registration, then the step completed; the card works until the server says it is done.
+                // The person's consent, recorded: the step done, the same card on every platform (Steve, 2026-12-21).
+                // Android is asked nothing from here: consent is followed while the app shows
+                // ([com.slopus.happy.push.NotificationConsentPromptEffect]), so its prompt follows the tap over the chat.
                 SetupStepCard.Kind.Notifications -> run(card) {
-                    val host = notifications ?: return@run
-                    when (host.turnOn()) {
-                        PushOutcome.Registered -> withTimeoutOrNull(PATIENCE_MS) {
-                            session.onboarding?.answered?.first { it?.gate(card.step)?.status == OnboardingGate.Status.Done }
-                        }
-                        PushOutcome.Denied -> Unit
-                        PushOutcome.Unsupported -> host.store()
-                    }
+                    val consent = OnboardingApi.setConsent(session.onboardingClient(graph.agentConnections.grant(session.connectionId)), NotificationConsent.Granted)
+                    graph.notificationConsents.take(session.connectionId, consent)
+                    refresh(session)
                 }
                 // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
                 SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit ->
@@ -588,7 +582,6 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
         onDispose { host.page = null }
     }
     val connection by host.connection.collectAsStateWithLifecycle()
-    host.notifications = connection?.let { com.slopus.happy.ui.gates.rememberNotificationsHost(graph, it, null) }
     // While the chat is on screen its server's live link runs, as an open server's does: the cards hear of their gates
     // as they turn (`onboarding.updated`), and the gates are read once each time the page comes back in front (from
     // the browser, the scanner, a plugin's page), as the link starts. Nothing reads them on a timer.
