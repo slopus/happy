@@ -1,7 +1,7 @@
 #!/bin/bash
 # Warm iOS builds on a Mac kept for them: the SwiftPM packages, DerivedData,
 # Xcode's compilation cache and the calls core outlive every workspace, so a
-# build compiles only what changed. Nothing signs or uploads. See
+# build compiles only what changed. Archives are unsigned. See
 # docs/FAST-BUILDS.md for the numbers and how to schedule refresh.
 #
 #   fast-build.sh refresh                       bring the warm main to origin/main and build it (schedule this)
@@ -21,7 +21,7 @@
 #   slots/<n>/          checkouts at fixed paths, made from main
 #   packages/<hash>/    SwiftPM checkouts for one Package.resolved; packages/cache, shared
 #   cas/                Xcode's compilation cache, for archives
-#   derived/<name>      DerivedData for one checkout folder
+#   derived/<name>      DerivedData per checkout, with a -without-calls variant
 #   calls-core/<key>    HappyCallsCoreFFI.xcframework for one happy-calls-core tree and rustc
 #   cargo/              CARGO_TARGET_DIR for those builds
 set -euo pipefail
