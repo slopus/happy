@@ -376,14 +376,6 @@ export async function machineSpawnNewSession(options: SpawnSessionOptions): Prom
     }, options.expectedCodexAccountProfileId);
 }
 
-/** Create a linked session with converted native history; the machine resolves the source. */
-export async function machineContinueWithAgent(options: {
-    machineId: string; sourceSessionId: string; targetAgent: 'claude' | 'codex'; requestId: string;
-}): Promise<SpawnSessionResult> {
-    const { machineId, ...request } = options;
-    return machineStartSession(machineId, 'continue-with-agent', options.targetAgent === 'codex', request);
-}
-
 /** The daemon chooses native identity from the reserved, verified conversation. */
 export async function machineSpawnConversationSession(options: {
     machineId: string; rootSessionId: string; sourceSessionId: string; requestId: string;
@@ -898,7 +890,7 @@ export async function machineWriteStewardBotThreadContext(
 /** Every final process launch goes through here; grants never enter persisted App state. */
 async function machineStartSession(
     machineId: string,
-    method: 'continue-with-agent' | 'spawn-conversation-session' | 'spawn-happy-session' | 'resume-happy-session' | 'goalTaskLaunch' | 'previewGoalTaskLaunch' | 'goalProjectAuthor' | 'goalProjectStewardAuthor',
+    method: 'spawn-conversation-session' | 'spawn-happy-session' | 'resume-happy-session' | 'goalTaskLaunch' | 'previewGoalTaskLaunch' | 'goalProjectAuthor' | 'goalProjectStewardAuthor',
     isCodex: boolean,
     parameters: Record<string, unknown>,
     expectedCodexAccountProfileId?: string | null,

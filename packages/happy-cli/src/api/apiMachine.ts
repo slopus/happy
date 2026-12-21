@@ -1,6 +1,5 @@
 import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
 import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityModelCatalog';
-import type { CrossAgentRequest } from '@/continuation/coordinator';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
 import { validConversationCodexConfiguration } from '@/daemon/conversationSessionLaunch';
 import { ConversationSubmissionRequestSchema, extractSessionHistoryDependencies, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
@@ -180,7 +179,6 @@ type MachineRpcHandlers = {
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
     conversationInputConnected?: () => void;
     spawnSession: (options: TracedSpawnSessionOptions) => Promise<SpawnSessionResult>;
-    continueWithAgent?: (request: CrossAgentRequest) => Promise<SpawnSessionResult>;
     spawnConversationSession?: (request: ConversationSessionLaunchRequest) => Promise<SpawnSessionResult>;
     cancelConversationLaunch?: (request: ConversationSessionCancelRequest) => Promise<ConversationSessionCancelResult>;
     readConversationToolResult?: (request: { sourceSessionId: string; toolCallId: string; textOffset?: number }) => Promise<({ success: true } & NativeToolResultPage) | { success: false; error: string }>;
@@ -207,7 +205,6 @@ function requireNonEmptyString(value: unknown, name: string): string {
 export class ApiMachineClient {
     private scheduledRunner: { wake(): Promise<void>; stop(): void } | null = null;
     setScheduledTaskRunner(runner: { wake(): Promise<void>; stop(): void }): void { this.scheduledRunner = runner; }
-    private crossAgentContinuationAvailable = false;
     private delegationAvailable = false;
     private delegationRolesAvailable = false;
     private stewardAvailable = false;
@@ -346,7 +343,6 @@ export class ApiMachineClient {
         queueConversationInput,
         conversationInputConnected,
         spawnSession,
-        continueWithAgent,
         spawnConversationSession,
         cancelConversationLaunch,
         readConversationToolResult,
@@ -460,13 +456,6 @@ export class ApiMachineClient {
             this.conversationInputConnected?.();
         }
         this.resumeSessionHandler = resumeSession ?? null;
-        this.crossAgentContinuationAvailable = !!continueWithAgent;
-        if (continueWithAgent) this.rpcHandlerManager.registerHandler('continue-with-agent', async (params: any) => {
-            const sourceSessionId = requireNonEmptyString(params?.sourceSessionId, 'sourceSessionId');
-            if (!UUID_RE.test(params?.requestId ?? '') || !['claude', 'codex'].includes(params?.targetAgent)) throw new Error('Invalid continuation request');
-            return continueWithAgent({ sourceSessionId, targetAgent: params.targetAgent, requestId: params.requestId,
-                ...(params.targetAgent === 'codex' && params.codexSessionGrant ? { codexSessionGrant: params.codexSessionGrant } : {}) });
-        });
         if (spawnConversationSession) this.rpcHandlerManager.registerHandler('spawn-conversation-session', async (params: any) => {
             const rootSessionId = requireNonEmptyString(params?.rootSessionId, 'rootSessionId');
             const sourceSessionId = requireNonEmptyString(params?.sourceSessionId, 'sourceSessionId');
@@ -1213,16 +1202,21 @@ export class ApiMachineClient {
             || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
             || (this.sessionAutoResumeAvailable !== (this.machine.metadata?.sessionAutoResume === 1))
             || (this.prWatchAvailable !== (this.machine.metadata?.prWatch === 1))
-            || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
-            void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
-                ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
-                ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
-                steward: this.stewardAvailable ? 1 as const : undefined,
-                stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
-                sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
-                prWatch: this.prWatchAvailable ? 1 as const : undefined,
-                conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
-            }))
+            || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))
+            || this.machine.metadata?.crossAgentContinuation !== undefined) {
+            void this.updateMachineMetadata(metadata => {
+                const { crossAgentContinuation: _retired, ...rest } = (metadata ?? this.machine.metadata ?? {}) as MachineMetadata;
+                return {
+                    ...rest,
+                    ...(this.delegationAvailable ? { delegation: 1 as const, delegationGovernance: 1 as const } : {}),
+                    ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
+                    steward: this.stewardAvailable ? 1 as const : undefined,
+                    stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
+                    sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
+                    prWatch: this.prWatchAvailable ? 1 as const : undefined,
+                    conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
+                };
+            })
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));
         }
     }
@@ -1413,14 +1407,16 @@ export class ApiMachineClient {
             if (cliAvailabilityChanged || resumeSupportChanged) {
                 this.lastKnownCLIAvailability = newAvailability;
                 this.lastKnownResumeSupport = newResumeSupport;
-                this.updateMachineMetadata((metadata) => ({
-                    ...(metadata || {} as any),
-                    crossAgentContinuation: this.crossAgentContinuationAvailable ? 1 : undefined,
-                    magpieModelCatalog: 1,
-                    ...(this.rpcHandlerManager.hasHandler('codex-model-catalog') ? { codexModelCatalog: 1 as const } : {}),
-                    cliAvailability: newAvailability,
-                    resumeSupport: { ...newResumeSupport, rpcAvailable: !!this.resumeSessionHandler },
-                })).catch((err) => {
+                this.updateMachineMetadata((metadata) => {
+                    const { crossAgentContinuation: _retired, ...rest } = metadata || ({} as any);
+                    return {
+                        ...rest,
+                        magpieModelCatalog: 1,
+                        ...(this.rpcHandlerManager.hasHandler('codex-model-catalog') ? { codexModelCatalog: 1 as const } : {}),
+                        cliAvailability: newAvailability,
+                        resumeSupport: { ...newResumeSupport, rpcAvailable: !!this.resumeSessionHandler },
+                    };
+                }).catch((err) => {
                     logger.debug('[API MACHINE] Failed to update machine capabilities:', err);
                 });
             }

@@ -1,5 +1,3 @@
-import { getCrossAgentTarget } from '@/utils/crossAgentContinuation';
-import { createCrossAgentContinuation } from '@/sync/crossAgentContinuation';
 import * as React from 'react';
 import { isRetiredSession } from '@/sync/retiredSessions';
 import { createSessionContinuation } from '@/sync/sessionContinuation';
@@ -239,14 +237,6 @@ export function useSessionQuickActions(
         && isMachineOnline(machine),
     );
     const canRegenerateTitle = executionReady && canRegenerateSessionTitle(session);
-    const crossAgentTarget = executionReady ? getCrossAgentTarget(session, machine) : null;
-    const [continuingWithAgent, performContinueWithAgent] = useHappyAction(async () => {
-        if (!crossAgentTarget) throw new HappyError(t('session.crossAgentUnavailable'), false);
-        const current = requireExecutionSession();
-        const id = await createCrossAgentContinuation(current.id, crossAgentTarget);
-        hapticsSuccess(); navigateToSession(id);
-    });
-    const continueWithAgent = React.useCallback(() => { performContinueWithAgent(); }, [performContinueWithAgent]);
 
     const quickActionsAliveRef = React.useRef(true);
     React.useEffect(() => {
@@ -678,7 +668,6 @@ export function useSessionQuickActions(
                 unpin: t('sessionInfo.unpinSession'),
                 details: t('profile.details'),
                 resume: t('sessionInfo.resumeSession'),
-                continueWithAgent: continuingWithAgent ? t('session.crossAgentCreating') : crossAgentTarget === 'claude' ? t('session.continueWithClaude') : t('session.continueWithCodex'),
                 continueFresh: continuingSession ? t('session.continueCreating') : session.metadata?.continuedBySessionId ? t('session.continueOpen') : t('session.continueFresh'),
                 rename: t('sessionInfo.renameSession'),
                 regenerateTitle: t('sessionInfo.regenerateTitle'),
@@ -698,7 +687,6 @@ export function useSessionQuickActions(
                 openDetails,
                 resumeSession,
                 continueSession,
-                continueWithAgent,
                 renameSession,
                 regenerateTitle,
                 forkSession,
@@ -713,7 +701,6 @@ export function useSessionQuickActions(
             canHandoffToStewardBot,
             canShowResume: resumeAvailability.canShowResume,
             canContinue,
-            canContinueWithAgent: !!crossAgentTarget,
             canRegenerateTitle,
             canFork,
             canCopySessionMetadata,
@@ -728,9 +715,6 @@ export function useSessionQuickActions(
         canHandoffToStewardBot,
         handingOffToStewardBot,
         handoffToStewardBot,
-        crossAgentTarget,
-        continuingWithAgent,
-        continueWithAgent,
         archiveSession,
         canCopySessionMetadata,
         canRegenerateTitle,
@@ -777,9 +761,6 @@ export function useSessionQuickActions(
         actionItems,
         groupActionFailure,
         canRetryConversationDelete,
-        crossAgentTarget,
-        continuingWithAgent,
-        continueWithAgent,
         canContinue,
         continueSession,
         continuingSession,

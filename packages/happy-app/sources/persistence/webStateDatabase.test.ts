@@ -258,4 +258,15 @@ describe('real multi-tab boot convergence', () => {
         expect(after.get(k1)).toBe('{"items":[2]}');
         expect(after.get(k2)).toBe('{"items":[99,1]}');
     });
+    it('skips migrating retired cross-agent-continuations keys while still purging them on account logout', async () => {
+        const retiredKey = 'cross-agent-continuations-account-acct1\\s1:codex';
+        const otherAccountKey = 'cross-agent-continuations-account-acct2\\s2:claude';
+        const idb = new IDBFactory(), source = legacy({ [retiredKey]: '{"requestId":"r1"}', [otherAccountKey]: '{"requestId":"r2"}' });
+        const db = new WebStateDatabase(idb, source);
+        await db.initialize();
+        expect(db.get(retiredKey)).toBeUndefined();
+        await db.purgeAccount('acct1');
+        expect(source.getItem(retiredKey)).toBeNull();
+        expect(source.getItem(otherAccountKey)).toBe('{"requestId":"r2"}');
+    });
 });

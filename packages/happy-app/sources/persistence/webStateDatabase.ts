@@ -7,8 +7,9 @@ export class BatchValidationAbortedError extends Error { name = 'BatchValidation
 export const isRebuildableWebKey = (key: string) => /^(session-warm-cache|session-history-pages-v1)(-account-[^\\]+)?\\/.test(key)
     || /\\project-workspace-cache-v1$/.test(key);
 // Preserve existing physical namespace: importing another account never adopts it.
-export const isMigratableWebKey = (key: string) => /^(mmkv.default|default(?:-account-[^\\]+|-signed-out)|compose-draft(?:-account-[^\\]+|-signed-out)?|message-staging-(?:index|[^\\]+)|public-session-share-queue[^\\]*|session-warm-cache[^\\]*|session-history-pages[^\\]*|session-continuations[^\\]*|cross-agent-continuations[^\\]*|first-submission-v1|changelog[^\\]*)\\/.test(key)
+export const isMigratableWebKey = (key: string) => /^(mmkv.default|default(?:-account-[^\\]+|-signed-out)|compose-draft(?:-account-[^\\]+|-signed-out)?|message-staging-(?:index|[^\\]+)|public-session-share-queue[^\\]*|session-warm-cache[^\\]*|session-history-pages[^\\]*|session-continuations[^\\]*|first-submission-v1|changelog[^\\]*)\\/.test(key)
     || key.startsWith('first-submission-v1:');
+const isRetiredPurgeableWebKey = (key: string) => /^cross-agent-continuations[^\\]*\\/.test(key);
 const complete = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve(); tx.onabort = () => reject(tx.error ?? new Error('Storage transaction aborted'));
     tx.onerror = () => { /* onabort is the authoritative failure */ };
@@ -373,7 +374,7 @@ export class WebStateDatabase {
             const oldKeys = Array.from({ length: this.source.length }, (_, i) => this.source.key(i)).filter((key): key is string => !!key);
             for (const key of oldKeys) {
                 const normalized = key.startsWith('first-submission-v1:') ? `first-submission-v1\\${key.slice('first-submission-v1:'.length)}` : key;
-                if (isMigratableWebKey(key) && matches(normalized)) this.source.removeItem(key);
+                if ((isMigratableWebKey(key) || isRetiredPurgeableWebKey(key)) && matches(normalized)) this.source.removeItem(key);
             }
         });
         this.tail = operation.catch(() => {}); return operation;

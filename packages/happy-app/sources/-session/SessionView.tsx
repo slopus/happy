@@ -3820,9 +3820,6 @@ function SessionViewLoaded({
         canContinue,
         continueSession,
         continuingSession,
-        crossAgentTarget,
-        continueWithAgent,
-        continuingWithAgent,
     } = useSessionQuickActions(session);
     const isDisconnected = !sessionStatus.isConnected;
     const associations = useSessionAssociationControls({
@@ -4760,16 +4757,6 @@ function SessionViewLoaded({
                 continueFailedHistoryBehind={failedHistoryBehind}
                 unavailableMessage={resumeSessionSubtitle}
                 autoResumeStatus={autoResumeStatus}
-                crossAgentTarget={crossAgentTarget}
-                onContinueWithAgent={
-                    autoResumeStatus
-                    && (autoResumeStatus.state === 'exhausted' || autoResumeStatus.state === 'skipped')
-                    && crossAgentTarget
-                    && typeof continueWithAgent === 'function'
-                        ? continueWithAgent
-                        : undefined
-                }
-                continuingWithAgent={continuingWithAgent}
             />
         </CenteredInputWidth>
     ) : null;
@@ -5099,9 +5086,6 @@ export function InactiveArchivedHint(props: {
     continueFailedHistoryError?: boolean;
     unavailableMessage?: string;
     autoResumeStatus?: SessionAutoResumeStatus | null;
-    crossAgentTarget?: 'codex' | 'claude' | null;
-    onContinueWithAgent?: () => void;
-    continuingWithAgent?: boolean;
 }) {
     const { theme } = useUnistyles();
     const hintTextStyle = {
@@ -5156,11 +5140,6 @@ export function InactiveArchivedHint(props: {
     const showAutoResumeReason = Boolean(
         autoResume?.reason && (autoResume.state === 'exhausted' || autoResume.state === 'skipped'),
     );
-    const crossAgentLabel = props.continuingWithAgent
-        ? t('session.crossAgentCreating')
-        : props.crossAgentTarget === 'claude'
-            ? t('session.continueWithClaude')
-            : t('session.continueWithCodex');
 
     return (
         <View style={{
@@ -5246,31 +5225,6 @@ export function InactiveArchivedHint(props: {
             ) : props.resumeCommandBlock && (
                 <ResumeCommandCopyBlock resumeCommandBlock={props.resumeCommandBlock} />
             )}
-            {props.onContinueWithAgent && props.crossAgentTarget ? (
-                <Pressable
-                    testID="auto-resume-switch-agent-button"
-                    accessibilityRole="button"
-                    accessibilityLabel={crossAgentLabel}
-                    onPress={props.onContinueWithAgent}
-                    disabled={props.continuingWithAgent}
-                    style={({ pressed }) => ({
-                        minHeight: 40,
-                        paddingHorizontal: 12,
-                        paddingVertical: props.compact ? 8 : 12,
-                        marginHorizontal: props.compact ? 0 : 8,
-                        borderRadius: 10,
-                        ...(props.compact ? { flexGrow: 1, flexBasis: '45%', minWidth: 120 } : {}),
-                        backgroundColor: pressed ? theme.colors.surfacePressed : theme.colors.surface,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        opacity: props.continuingWithAgent ? 0.6 : 1,
-                    })}
-                >
-                    <Text numberOfLines={props.compact ? 2 : undefined} style={{ color: theme.colors.text, fontWeight: '600', fontSize: props.compact ? 12 : undefined }}>
-                        {crossAgentLabel}
-                    </Text>
-                </Pressable>
-            ) : null}
             {props.onContinue && <Pressable accessibilityRole="button" accessibilityLabel={t('session.continueFresh')}
                 onPress={props.onContinue} disabled={props.continuing}
                 style={({ pressed }) => ({ padding: 12, marginHorizontal: props.compact ? 0 : 8, borderRadius: 10,

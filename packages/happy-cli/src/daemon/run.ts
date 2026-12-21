@@ -1,4 +1,3 @@
-import { createCrossAgentContinuation } from '@/continuation/coordinator';
 import { createConversationSessionLauncher, assertConversationLaunchIdle, type ConversationNativeCandidate, type ConversationLaunchSnapshot } from './conversationSessionLaunch';
 import { createDaemonConversationSubmissionRuntime } from './conversationSubmissionRuntime';
 import { ConversationSubmissionFailure } from './conversationSubmissionController';
@@ -11,8 +10,6 @@ import { readNativeToolResult } from '@/continuation/recoverToolResult';
 import { PortableContextStore, PORTABLE_CONTEXT_DIRECTORY_NAME } from '@/continuation/portableContextStore';
 import { getProjectPath } from '@/claude/utils/path';
 import { readClaudeModelCatalog } from '@/claude/modelCatalog';
-import { exportNativeConversation, importClaudeConversation, importCodexConversation } from '@/continuation/nativeHistory';
-import type { ConversationItem } from '@/continuation/history';
 import { ExecutionBindingSchema, PortableContextDescriptorSchema } from '@slopus/happy-wire';
 import { NativeLaunchPolicyStore, NATIVE_POLICY_ENV, type NativeLaunchPolicy } from './appDelegation/nativeLaunchPolicy';
 import { createOwnerNativeSessionHooks } from './appDelegation/ownerNativeSessionHooks';
@@ -128,7 +125,7 @@ import {
   type StartupTraceWriter,
 } from './sessionStartupTrace';
 
-type TracedSpawnSessionOptions = SpawnSessionOptions & { traceId?: string; nativeApplicationPolicy?: NativeLaunchPolicy; nativeReconnectEnvironment?: Record<string, string>; crossAgentHistory?: ConversationItem[]; crossAgentRequestId?: string;
+type TracedSpawnSessionOptions = SpawnSessionOptions & { traceId?: string; nativeApplicationPolicy?: NativeLaunchPolicy; nativeReconnectEnvironment?: Record<string, string>; crossAgentRequestId?: string;
   conversationPermissionMode?: string;
   conversationNative?: ConversationNativeCandidate; beforeConversationSpawn?: (launch: CodexAccountLaunch | undefined) => Promise<void> };
 
@@ -561,7 +558,7 @@ export async function startDaemon(): Promise<void> {
       }
 
       // Prevent bypassing native fork restrictions via raw spawn-happy-session + resumeCodexThreadId/resumeClaudeSessionId on a Steward Bot.
-      if ((options.resumeCodexThreadId || options.resumeClaudeSessionId) && !options.crossAgentHistory && !options.conversationNative) {
+      if ((options.resumeCodexThreadId || options.resumeClaudeSessionId) && !options.conversationNative) {
         const parentMeta = options.parentSessionId
           ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook
           : undefined;
@@ -587,15 +584,6 @@ export async function startDaemon(): Promise<void> {
       const launchResult = await withCodexAccountLaunch(options, api, machineId, async (codexLaunch) => {
       try {
         await options.beforeConversationSpawn?.(codexLaunch);
-        // Convert only inside the selected target account home. This option is
-        // daemon-internal and never accepted by the generic spawn RPC.
-        if (options.crossAgentHistory) {
-          const importedHistory = options.crossAgentHistory;
-          options = { ...options };
-          if (options.agent === 'claude') options.resumeClaudeSessionId = await importClaudeConversation(importedHistory, directory);
-          else if (options.agent === 'codex') options.resumeCodexThreadId = await importCodexConversation(importedHistory, directory, codexLaunch ? codexLaunch.environment(process.env) : process.env);
-          else throw new Error('Unsupported continuation target');
-        }
 
         // Build environment variables for session spawning
         // Authentication tokens are resolved here
@@ -647,8 +635,7 @@ export async function startDaemon(): Promise<void> {
             : undefined;
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent
           ?? (!options.beforeConversationSpawn && options.parentSessionId ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.crossAgentSourceAgent : undefined);
-        if (options.crossAgentHistory || inheritedSourceAgent) extraEnv.HAPPY_CROSS_AGENT_SOURCE_AGENT = options.crossAgentHistory
-          ? (options.agent === 'claude' ? 'codex' : 'claude') : inheritedSourceAgent!;
+        if (inheritedSourceAgent) extraEnv.HAPPY_CROSS_AGENT_SOURCE_AGENT = inheritedSourceAgent;
         if (options.parentSessionId) {
           extraEnv.HAPPY_FORKED_FROM_SESSION_ID = options.parentSessionId;
         }
@@ -1002,7 +989,7 @@ export async function startDaemon(): Promise<void> {
         };
       }
       }, {
-        sourceSessionId: options.conversationNative?.source.id ?? (!options.crossAgentHistory && options.resumeCodexThreadId ? options.parentSessionId : undefined), sourceThreadId: options.crossAgentHistory ? undefined : options.resumeCodexThreadId,
+        sourceSessionId: options.conversationNative?.source.id ?? (options.resumeCodexThreadId ? options.parentSessionId : undefined), sourceThreadId: options.resumeCodexThreadId,
         inheritConfiguration: !options.nativeApplicationPolicy,
         sourceProfileId: options.nativeApplicationPolicy?.binding.engine === 'codex' ? options.nativeApplicationPolicy.binding.accountRef.id : options.expectedCodexAccountProfileId,
         // Only a new session created from a native fork may use the selected
@@ -1023,7 +1010,7 @@ export async function startDaemon(): Promise<void> {
           scopePath: canonicalScope,
         }).catch(() => undefined);
       }
-      return (options.crossAgentHistory || options.beforeConversationSpawn) && launchResult.type === 'error' && !continuationWorkerDispatched
+      return options.beforeConversationSpawn && launchResult.type === 'error' && !continuationWorkerDispatched
         ? { ...launchResult, notDispatched: true } : launchResult;
     };
 
@@ -3076,52 +3063,6 @@ export async function startDaemon(): Promise<void> {
       return run;
     };
 
-    const continueWithAgent = createCrossAgentContinuation({
-      root: join(configuration.happyHomeDir, 'cross-agent-continuations', machineId),
-      findCreated: async request => {
-        for (const tracked of [...pidToTrackedSession.values(), ...sessionIdToFinishedSession.values()]) {
-          const meta = tracked.happySessionMetadataFromLocalWebhook;
-          if (tracked.happySessionId && meta?.crossAgentRequestId === request.requestId
-            && meta.parentSessionId === request.sourceSessionId && meta.flavor === request.targetAgent) return tracked.happySessionId;
-        }
-        return undefined;
-      },
-      resolveSource: async (id) => {
-        const tracked = findTrackedSessionById(id);
-        if (!tracked?.encryption) throw new Error('Source session is not retained by this machine');
-        const snapshot = await fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true);
-        if (!snapshot || snapshot.metadata.machineId !== machineId) throw new Error('Cannot verify source session ownership');
-        const metadata = snapshot.metadata;
-        const agent = metadata.flavor;
-        if (agent !== 'claude' && agent !== 'codex') throw new Error('Only Claude and Codex sessions can be converted');
-        const nativeId = agent === 'claude' ? metadata.claudeSessionId : metadata.codexThreadId;
-        if (!nativeId || !metadata.path) throw new Error('Source session has no native history');
-        if (await isRecordedStewardBotIdentity({
-          sessionId: id,
-          codexThreadId: agent === 'codex' ? nativeId : undefined,
-          claudeSessionId: agent === 'claude' ? nativeId : undefined,
-        })) {
-          throw new Error('Steward Bot sessions cannot be converted to another agent via native history export.');
-        }
-        const state = snapshot.agentState;
-        // Relay presence can expire while the local worker is still executing.
-        // Only ESRCH proves that a persisted thinking flag belongs to an exited
-        // worker. Permission errors and missing PIDs remain unknown, not idle.
-        let workerStopped = false;
-        if (agent === 'claude' && Number.isSafeInteger(metadata.hostPid) && metadata.hostPid! > 0) {
-          try { process.kill(metadata.hostPid!, 0); }
-          catch (error) { workerStopped = (error as NodeJS.ErrnoException).code === 'ESRCH'; }
-        }
-        return { id, agent, nativeId, directory: metadata.path, application: !!metadata.application,
-          accountProfileId: metadata.codexAccountProfileId, requiresImportedHistory: !!metadata.crossAgentSourceAgent, revision: snapshot.seq, stateVersion: snapshot.agentStateVersion,
-          running: (agent === 'claude' && !workerStopped && (state?.claudeThinking === true || (snapshot.active && state?.claudeThinking !== false)))
-            || (!workerStopped && state?.turnStatus?.status === 'running')
-            || !!Object.keys(state?.requests ?? {}).length || (state?.queuedMessages ?? 0) > 0 };
-      },
-      exportHistory: exportNativeConversation,
-      spawn: spawnSession,
-    });
-
     const readConversationSnapshot = async (id: string): Promise<ConversationLaunchSnapshot> => {
         const tracked = findTrackedSessionById(id);
         if (!tracked?.encryption) throw new Error('The complete conversation is not retained by this machine.');
@@ -3428,7 +3369,6 @@ export async function startDaemon(): Promise<void> {
       },
       queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
       conversationInputConnected: () => conversationSubmissions?.recover(),
-      continueWithAgent,
       spawnConversationSession,
       cancelConversationLaunch: request => conversationSubmissions
         ? conversationSubmissions.protectCandidateCancellation(request, () => spawnConversationSession.cancel(request))

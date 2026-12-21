@@ -315,7 +315,7 @@ describe('ApiMachineClient socket reconnection', () => {
         vi.useFakeTimers();
         const machine = makeMachine();
         delete machine.metadata.antigravityModelCatalog;
-        const saved = { ...machine.metadata, displayName: 'My Mac', crossAgentContinuation: 1 as const };
+        const saved = { ...machine.metadata, displayName: 'My Mac', tailscaleDirect: 1 as const };
         machine.metadata = saved;
         machine.metadataVersion = 7;
         const concurrent = { ...saved, displayName: 'Renamed in App', homeDir: '/updated/home' };
@@ -580,7 +580,7 @@ describe('ApiMachineClient socket reconnection', () => {
     it('advertises scheduling on an existing machine immediately and preserves concurrent metadata edits', async () => {
         vi.useFakeTimers();
         const machine = makeMachine();
-        const saved = { ...machine.metadata, displayName: 'My Mac', crossAgentContinuation: 1 as const };
+        const saved = { ...machine.metadata, displayName: 'My Mac', tailscaleDirect: 1 as const };
         machine.metadata = saved;
         machine.metadataVersion = 7;
         const concurrent = { ...saved, displayName: 'Renamed in App', homeDir: '/updated/home' };
@@ -980,5 +980,34 @@ describe('ApiMachineClient socket reconnection', () => {
         await expect(client.updateDaemonState(updater)).resolves.toBeUndefined();
         expect(updater).toHaveBeenCalledTimes(2);
         client.shutdown();
+    });
+
+    it('clears stale persisted crossAgentContinuation capability on connect', async () => {
+        const machine = makeMachine();
+        const saved = { ...machine.metadata, displayName: 'My Mac', crossAgentContinuation: 1 as const };
+        machine.metadata = saved;
+        machine.metadataVersion = 4;
+        const sent: Array<{ expectedVersion: number; metadata: unknown }> = [];
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: { expectedVersion: number; metadata: string }) => {
+            expect(event).toBe('machine-update-metadata');
+            sent.push({
+                expectedVersion: payload.expectedVersion,
+                metadata: decrypt(machine.encryptionKey, machine.encryptionVariant, decodeBase64(payload.metadata)),
+            });
+            return { result: 'success', version: 5, metadata: payload.metadata };
+        });
+        const client = new ApiMachineClient('fake-token', machine);
+        vi.spyOn(client, 'updateDaemonState').mockResolvedValue(undefined);
+        client.connect();
+        try {
+            emitSocketEvent('connect');
+            await vi.waitFor(() => expect(sent).toHaveLength(1));
+            expect(sent[0].expectedVersion).toBe(4);
+            expect(sent[0].metadata).toMatchObject({ displayName: 'My Mac' });
+            expect(sent[0].metadata).not.toHaveProperty('crossAgentContinuation');
+            expect(machine.metadata).not.toHaveProperty('crossAgentContinuation');
+        } finally {
+            client.shutdown();
+        }
     });
 });

@@ -9,9 +9,11 @@ vi.mock('expo-crypto', () => ({
     },
 }));
 
-// Mock the libsodium.lib import to use the Node.js libsodium-wrappers
-vi.mock('@/encryption/libsodium.lib', () => {
-    const s = require('libsodium-wrappers');
+// Mock the libsodium.lib import to use the same Node.js libsodium-wrappers instance and await WASM readiness
+vi.mock('@/encryption/libsodium.lib', async () => {
+    const mod = await import('libsodium-wrappers');
+    const s = mod.default ?? mod;
+    await s.ready;
     return { default: s };
 });
 

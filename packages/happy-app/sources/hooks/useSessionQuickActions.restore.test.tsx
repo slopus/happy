@@ -83,7 +83,6 @@ vi.mock('@/sync/retainDependentHistory', () => ({
     retainDependentHistory: mocks.retainHistory,
     releaseGroupedDeletePlan: vi.fn(async () => ({ kind: 'released', releasedCount: 0 })),
 }));
-vi.mock('@/sync/crossAgentContinuation', () => ({ createCrossAgentContinuation: vi.fn() }));
 vi.mock('@/sync/sessionContinuation', () => ({ createSessionContinuation: vi.fn() }));
 vi.mock('@/utils/copySessionMetadataToClipboard', () => ({}));
 vi.mock('@/utils/sessionFork', () => ({ getSessionForkSource: () => null }));

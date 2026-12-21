@@ -1,13 +1,12 @@
 import { mkdir, open, readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { configuration } from '@/configuration';
-import type { ConversationItem } from './history';
 const directory = () => join(configuration.happyHomeDir, 'cross-agent-context');
 const pathFor = (id: string) => {
     if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error('Invalid imported thread ID');
     return join(directory(), `${id}.json`);
 };
-export type ImportPrefix = { directory: string; history: ConversationItem[]; turnIds?: string[] };
+export type ImportPrefix = { directory: string; history: unknown[]; turnIds?: string[] };
 export async function readImportPrefix(id: string, required = false): Promise<ImportPrefix | undefined> {
     if (!/^[a-f0-9-]{36}$/i.test(id)) {
         if (required) throw new Error('Invalid imported thread ID');

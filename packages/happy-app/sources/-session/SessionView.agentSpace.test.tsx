@@ -3202,9 +3202,8 @@ describe('reply relay screen ownership', () => {
 });
 
 describe('InactiveArchivedHint auto-resume status', () => {
-    it('renders scheduled, resuming, skipped, and exhausted states with cross-agent switch button', async () => {
+    it('renders scheduled, resuming, skipped, and exhausted states without legacy cross-agent button', async () => {
         const onResume = vi.fn();
-        const onContinueWithAgent = vi.fn();
         let renderer: any;
 
         await act(async () => {
@@ -3272,15 +3271,11 @@ describe('InactiveArchivedHint auto-resume status', () => {
                         reason: 'ECONNRESET',
                         retryable: true,
                     }}
-                    crossAgentTarget="codex"
-                    onContinueWithAgent={onContinueWithAgent}
                 />,
             );
         });
         expect(renderer.root.findByProps({ testID: 'auto-resume-status-exhausted' })).toBeTruthy();
-        const switchButton = renderer.root.findByProps({ testID: 'auto-resume-switch-agent-button' });
-        act(() => { switchButton.props.onPress(); });
-        expect(onContinueWithAgent).toHaveBeenCalledTimes(1);
+        expect(renderer.root.findAllByProps({ testID: 'auto-resume-switch-agent-button' })).toHaveLength(0);
 
         await act(async () => {
             renderer.update(

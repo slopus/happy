@@ -132,9 +132,6 @@ function SessionInfoContent({ session, rootSession }: { session: Session; rootSe
     const leaveRemovedSession = useCallback(() => { router.back(); router.back(); }, [router]);
     const {
         canShowResume,
-        crossAgentTarget,
-        continuingWithAgent,
-        continueWithAgent,
         canFork,
         canRegenerateTitle,
         forking,
@@ -328,15 +325,6 @@ function SessionInfoContent({ session, rootSession }: { session: Session; rootSe
                             icon={<Ionicons name="refresh-outline" size={29} color={theme.colors.accent} />}
                             onPress={regenerateTitle}
                             loading={regeneratingTitle}
-                        />
-                    )}
-                    {crossAgentTarget && (
-                        <Item
-                            title={continuingWithAgent ? t('session.crossAgentCreating') : crossAgentTarget === 'claude' ? t('session.continueWithClaude') : t('session.continueWithCodex')}
-                            subtitle={t('session.crossAgentSubtitle')}
-                            icon={<Ionicons name="swap-horizontal-outline" size={29} color={theme.colors.accent} />}
-                            onPress={continueWithAgent}
-                            loading={continuingWithAgent}
                         />
                     )}
                     {canFork && (
