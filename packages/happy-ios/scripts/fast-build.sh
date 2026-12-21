@@ -30,7 +30,7 @@ here=$(cd "$(dirname "$0")/../../.." && pwd)
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 mkdir -p "$warm"
 # Xcode names /private/var paths /var, and prefix maps must match its spelling.
-real() { local p; p=$(cd "$1" && pwd -P); printf '%s' "${p#/private}"; }
+real() { local p; p=$(cd "$1" && pwd -P) || return 1; printf '%s' "${p#/private}"; }
 warm=$(real "$warm")
 
 usage() { sed -n '7,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -148,6 +148,14 @@ build() {
     dd=${HAPPY_IOS_DERIVED:-$(derived "$repo")}
     mkdir -p "$warm/derived"
     calls_core "$repo" "$([[ $kind == archive ]] && echo yes || echo no)"
+    if [[ $kind == debug ]]; then
+        # Package.swift probes the filesystem to decide whether to link calls.
+        # Include that otherwise invisible input in SwiftPM's environment key.
+        local -x HAPPY_IOS_CALLS_CORE_PRESENT=no
+        if [[ -e $repo/packages/happy-calls-core/dist/HappyCallsCoreFFI.xcframework ]]; then
+            HAPPY_IOS_CALLS_CORE_PRESENT=yes
+        fi
+    fi
     (cd "$ios" && xcodegen generate --quiet)
     mkdir -p "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
     cp "$ios/Package.resolved" "$ios/Happy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/"
