@@ -4435,13 +4435,26 @@ above. With it, home and the phone's drawer draw the server's layout.
   of the section under it. A drop sends `entries/move`, with `afterItem`
   the nearest item above that the server placed. The dropped order holds
   until the server's matches it (at most 1.5 s), so nothing jumps.
+- **Split tabs:** an entry `split:<id>` with its two items in the read's
+  `splits` (`SidebarSplit`), made on desktop, which shows them side by side.
+  The phone never does: `AgentFeedRow.Split` is one 48 row in two equal
+  halves (`SplitRow`: mark, 15/20 name, dot, a hairline between), or among
+  icons one tile of two marks, and a tap on a half opens that entry as its
+  own row would. Subtasks under the two aren't drawn. A hold on either half
+  is the split's: Separate tabs first (`DELETE splits/{id}`, only where
+  health says `capabilities.sidebarSplits`,
+  `AgentSession.sidebarSplitsAvailable`), then pins and Remove, which hides
+  both. It is carried as one. With only one of the two in the feed, that
+  row stands alone. A split can't be made here; Undo of a removed one is
+  the only `POST splits` (the halves come back equal).
 - **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
   real store over `SidebarFixtureServer` (in memory, the server's
   refusals included), with extras `sidebar.space`, `sidebar.empty`,
   `sidebar.raise` (an item the server adds), `sidebar.offline` and
   `sidebar.latency`. It logs the server's layout after each write under the
   tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
-  tests are `SidebarLayoutTest`.
+  tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
+  shows split tabs in all three places.
 
 ### Handbook, Memory and Files
 
