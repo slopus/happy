@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import HappyWire
 @testable import HappyCore
 
 /// `POST /v1/servers` carries the create's `idempotency_key` on every
