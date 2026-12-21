@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -27,6 +28,7 @@ import com.slopus.happy.ui.conversation.ConversationMediaTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -171,5 +173,56 @@ class OnboardingChatV2Test {
         val pending = PendingChatMessage("a1", com.slopus.happy.connection.ChatMessage.Options(listOf("a", "c")), "Research, Operations")
         answers.save("srv", pending)
         assertEquals(pending, answers.load("srv"))
+    }
+
+    private val tour = ChatAttachment.Video(
+        ChatImage("https://www.youtube.com/watch?v=aqz-KE-bpKQ", null), "Big Buck Bunny", ChatAttachment.YouTube("aqz-KE-bpKQ"),
+    )
+
+    @Test fun aLoneYouTubeVideoIsItsOwnPlayerAtTheMessagesWidthIn16By9AndNeverOurs() {
+        val probed = mutableListOf<Any>()
+        val media = ChatMedia(load = { null }, fetch = { null }, probe = { probed += it; null })
+        val items = listOf(ChatItem("a1", ChatRole.Agent, "Here's a short film.", null, "t", attachments = listOf(tour)))
+        val state = OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Text(null), awaiting = "a1", steady = true, textOpen = true, avatar = ChatAvatar.Happy)
+        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {}, media = media) }
+        val words = rule.onNodeWithText("Here's a short film.", useUnmergedTree = true).bounds
+        val embed = rule.node(ChatYouTubeTags.EMBED).bounds
+        // The message's width: from the bubble's leading edge to where a bubble may end, and 16:9.
+        val bubbleStart = words.left - OnboardingChatSpec.paddingHorizontal
+        assertDp("starts where the bubble does", bubbleStart, embed.left)
+        val column = 411.dp.coerceAtMost(OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
+        val message = minOf(column * OnboardingChatSpec.WIDTH, column - SetupStepCardSpec.face - SetupStepCardSpec.faceGap)
+        assertDp("the message's width", message, embed.width)
+        assertDp("16:9", embed.width * 9f / 16f, embed.height)
+        // YouTube's still until it has loaded; none of our play circle, length or overlays.
+        rule.node(ChatYouTubeTags.THUMBNAIL).assertExists()
+        rule.node(ConversationMediaTags.PLAY).assertDoesNotExist()
+        rule.node(ConversationMediaTags.DURATION).assertDoesNotExist()
+        // Never ours to play: not in the viewer, and nothing of it read for a poster.
+        assertEquals(emptyList<ChatViewerEntry>(), media.entries)
+        rule.waitForIdle()
+        assertEquals(emptyList<Any>(), probed)
+    }
+
+    @Test fun aYouTubePlayerThatFailsIsItsLink() {
+        val media = ChatMedia(load = { null }, fetch = { null })
+        val items = listOf(ChatItem("a1", ChatRole.Agent, "Here's a short film.", null, "t", attachments = listOf(tour)))
+        val state = OnboardingChatState(items = items, status = ChatStatus.Waiting, input = ChatInput.Text(null), awaiting = "a1", steady = true, textOpen = true, avatar = ChatAvatar.Happy)
+        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {}, media = media) }
+        rule.node(ChatYouTubeTags.EMBED).assertExists()
+        rule.runOnIdle { media.youtubeFailed += attachmentKey("a1", 0) }
+        rule.waitForIdle()
+        rule.node(ChatYouTubeTags.EMBED).assertDoesNotExist()
+        rule.node(ChatMediaTags.LINK).assertExists()
+        rule.onNodeWithText("Big Buck Bunny", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("youtube.com", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun thePlayersPageIsTheOfficialEmbedWithItsBrandingUntouched() {
+        val page = youTubePage(ChatAttachment.YouTube("aqz-KE-bpKQ", 30))
+        assertTrue(page.contains("src=\"https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?rel=0&start=30&enablejsapi=1&origin=https%3A%2F%2Fhappy.engineering\""))
+        assertTrue(page.contains("allowfullscreen"))
+        assertFalse(page.contains("modestbranding"))
+        assertFalse(page.contains("controls=0"))
     }
 }

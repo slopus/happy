@@ -150,6 +150,9 @@ internal class ChatMedia(
     /** The page the viewer is open on, if it is. */
     var viewing by mutableStateOf<Int?>(null)
 
+    /** The YouTube videos whose player failed, by attachment key: each shows as its link instead. */
+    val youtubeFailed = androidx.compose.runtime.mutableStateListOf<String>()
+
     /** The document shown in the app's preview, and the address being read for it. */
     var document by mutableStateOf<ChatDocument?>(null)
     var reading by mutableStateOf<String?>(null)
@@ -251,7 +254,8 @@ internal fun chatViewerEntries(items: List<ChatItem>, pictureLabel: String, vide
                 ViewerItem(key, pictureLabel, width = attachment.image.width?.toFloat(), height = attachment.image.height?.toFloat()),
                 attachment.image,
             )
-            is ChatAttachment.Video -> ChatViewerEntry(ViewerItem(key, attachment.title ?: videoLabel, isVideo = true), attachment.source)
+            // A YouTube video plays only in YouTube's own player, in its message: never in the viewer's.
+            is ChatAttachment.Video -> if (attachment.youtube != null) null else ChatViewerEntry(ViewerItem(key, attachment.title ?: videoLabel, isVideo = true), attachment.source)
             is ChatAttachment.Link -> null
         }
     }
@@ -331,8 +335,16 @@ internal fun ChatImageView(image: ChatImage, cacheKey: String, label: String?, m
 @Composable
 internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, max: Dp, ink: Color) {
     val media = LocalChatMedia.current
-    val visual = attachments.withIndex().filter { it.value !is ChatAttachment.Link }
-    val links = attachments.filterIsInstance<ChatAttachment.Link>()
+    // A YouTube video whose player failed is its link, with the others.
+    fun failed(index: Int) = media != null && attachmentKey(item, index) in media.youtubeFailed
+    val visual = attachments.withIndex().filter { (index, it) -> it !is ChatAttachment.Link && !(it is ChatAttachment.Video && it.youtube != null && failed(index)) }
+    val links = attachments.withIndex().mapNotNull { (index, it) ->
+        when {
+            it is ChatAttachment.Link -> it
+            it is ChatAttachment.Video && it.youtube != null && failed(index) -> it.source.url?.let { url -> ChatAttachment.Link(url, it.title ?: "YouTube") }
+            else -> null
+        }
+    }
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
     Column(Modifier.widthIn(max = max).fillMaxWidth().testTag(ChatMediaTags.ATTACHMENTS), verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
@@ -340,7 +352,8 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
             val pictures = visual.map { (index, attachment) -> key(index) { (attachment as? ChatAttachment.Image)?.let { rememberChatPicture(it.image) } } }
             val posters = visual.map { (index, attachment) ->
                 key(index) {
-                    val video = attachment as? ChatAttachment.Video
+                    // Nothing of a YouTube video is read but YouTube's player's own.
+                    val video = (attachment as? ChatAttachment.Video)?.takeIf { it.youtube == null }
                     produceState<VideoPoster?>(null, video?.source?.key, media) { value = video?.let { media?.poster(it.source) } }.value
                 }
             }
@@ -351,7 +364,9 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                         false,
                         attachment.image.width?.let { MediaFlow.Image(it.toFloat(), attachment.image.height?.toFloat()) } ?: pictures[at]?.getOrNull()?.second ?: MediaFlow.Image(),
                     )
-                    is ChatAttachment.Video -> MediaFlow.Item(true, MediaFlow.Image(posters[at]?.width, posters[at]?.height))
+                    // YouTube's player is 16:9, a lone one the message's width, as any recording of that shape.
+                    is ChatAttachment.Video -> if (attachment.youtube != null) MediaFlow.Item(true, MediaFlow.Image(YOUTUBE_WIDTH, YOUTUBE_HEIGHT))
+                    else MediaFlow.Item(true, MediaFlow.Image(posters[at]?.width, posters[at]?.height))
                     is ChatAttachment.Link -> MediaFlow.Item(false, MediaFlow.Image())
                 }
             }
@@ -360,7 +375,9 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                 val key = attachmentKey(item, index)
                 when (attachment) {
                     is ChatAttachment.Image -> ChatImageView(attachment.image, key, pictureLabel, Modifier.fillMaxSize(), onClick = { media?.open(key) })
-                    is ChatAttachment.Video -> {
+                    is ChatAttachment.Video -> if (attachment.youtube != null) {
+                        ChatYouTubeEmbed(attachment, attachment.youtube, onFailed = { media?.youtubeFailed?.let { if (key !in it) it += key } }, modifier = Modifier.fillMaxSize())
+                    } else {
                         val poster = posters[at]
                         val still = remember(poster) { poster?.frame?.asImageBitmap() }
                         MediaTile(
@@ -382,6 +399,10 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
         links.forEach { link -> ChatLinkRow(link, ink) }
     }
 }
+
+/** The box YouTube's player is planned at: 16:9, wider than any message, so it takes the message's width. */
+private const val YOUTUBE_WIDTH = 1280f
+private const val YOUTUBE_HEIGHT = 720f
 
 /** A link's host, as a row names it under its title. */
 internal fun hostOf(url: String): String = runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.")?.takeIf { it.isNotEmpty() } ?: url

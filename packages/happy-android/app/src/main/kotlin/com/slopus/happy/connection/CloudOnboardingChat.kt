@@ -60,8 +60,26 @@ data class ChatImage(val url: String?, val media: String?, val mime: String? = n
 sealed interface ChatAttachment {
     data class Image(val image: ChatImage) : ChatAttachment
 
-    /** A recording at [source] (a URL or the chat's media, as a picture's), [title] its name. */
-    data class Video(val source: ChatImage, val title: String? = null) : ChatAttachment
+    /**
+     * A recording at [source] (a URL or the chat's media, as a picture's), [title] its name. [youtube]: a YouTube
+     * video, played only in YouTube's own embedded player; its [source] URL is never given to a player of ours.
+     */
+    data class Video(val source: ChatImage, val title: String? = null, val youtube: YouTube? = null) : ChatAttachment
+
+    /** A YouTube video by its 11-character [id], from [start] seconds in when given. */
+    data class YouTube(val id: String, val start: Int? = null) {
+        /** YouTube's own embedded player, its privacy-enhanced host, with no related videos from other channels. */
+        val embed: String get() = "https://www.youtube-nocookie.com/embed/$id?rel=0" + (start?.let { "&start=$it" } ?: "")
+
+        /** Its still until the player has loaded: YouTube's 4:3 one, cropped to the tile's 16:9. */
+        val thumbnail: String get() = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+
+        companion object {
+            private val ID = Regex("[A-Za-z0-9_-]{11}")
+
+            fun isId(value: String) = ID.matches(value)
+        }
+    }
 
     /** A page or a file at [url], opened in the app; [file]: a document (a PDF), not a page. */
     data class Link(val url: String, val title: String? = null, val file: Boolean = false) : ChatAttachment
@@ -358,11 +376,28 @@ internal object OnboardingChatJson {
         val title = body.text("title")?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         return when (body.text("kind")) {
             "image" -> image(body)?.let(ChatAttachment::Image)
-            "video" -> image(body)?.let { ChatAttachment.Video(it, title) }
+            "video" -> image(body)?.let { source ->
+                val youtube = youtube(body["youtube"] as? JsonObject)
+                // YouTube's own player only: a YouTube address without an ID this app can embed is its link, never a recording to play.
+                if (youtube == null && source.url?.let(::isYouTube) == true) ChatAttachment.Link(source.url, title)
+                else ChatAttachment.Video(source, title, youtube)
+            }
             // Rows open a page: only a URL.
             "link", "file" -> body.text("url")?.takeIf(::isHttps)?.let { ChatAttachment.Link(it, title, file = body.text("kind") == "file") }
             else -> null
         }
+    }
+
+    /** An address on YouTube's own hosts. */
+    private fun isYouTube(url: String): Boolean {
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return false
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com")
+    }
+
+    /** A video's `youtube`: its ID, exactly 11 of `[A-Za-z0-9_-]`, and a start in whole seconds; anything else isn't one. */
+    private fun youtube(body: JsonObject?): ChatAttachment.YouTube? {
+        val id = body?.text("id")?.takeIf(ChatAttachment.YouTube::isId) ?: return null
+        return ChatAttachment.YouTube(id, body.int("start"))
     }
 
     /** An option's picture: `{url}` or `{media, mime, width?, height?}`. */
