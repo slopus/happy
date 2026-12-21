@@ -2,6 +2,7 @@
 <resources>
     <string name="call_start">Iniciar llamada de voz</string>
     <string name="call_voice_call">Llamada de voz</string>
+    <string name="call_in_progress">Llamada de voz en curso</string>
     <string name="call_muted">Silenciado</string>
     <string name="call_mute">Silenciar micrófono</string>
     <string name="call_unmute">Activar micrófono</string>
