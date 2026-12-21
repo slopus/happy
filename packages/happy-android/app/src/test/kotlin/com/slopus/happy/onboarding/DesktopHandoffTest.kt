@@ -25,7 +25,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DesktopHandoffTest {
     private val blocked = OnboardingGate("inference", requirement = Requirement.Required, kind = Kind.Inference(listOf("openai"), false))
-    private val mobile = OnboardingGate("notifications", kind = Kind.Notifications(false))
+    // Any optional gate the walk shows (notifications is the chat's alone).
+    private val mobile = OnboardingGate("plugins", kind = Kind.Plugins(emptyList(), emptyList()))
     private val gates = listOf(blocked, OnboardingGate("teammates", kind = Kind.Teammates(false, 1)), mobile)
     private val required = CloudOnboarding(false, gates = gates, desktopHandoff = DesktopHandoff(State.None, true))
     private val optional = required.copy(gates = listOf(mobile), desktopHandoff = DesktopHandoff(State.None, false))
@@ -43,7 +44,7 @@ class DesktopHandoffTest {
         driver.send(Event.Shown(Top.Home))
         runCurrent()
         assertEquals(Screen.Walking, driver.flow.value.screen)
-        assertEquals("notifications", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertEquals(0, calls)
     }
 
@@ -52,13 +53,13 @@ class DesktopHandoffTest {
         val driver = OnboardingDriver({ snapshot }, { null }, MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
         driver.send(Event.Shown(Top.Home))
         runCurrent()
-        driver.skip("notifications") { request ->
+        driver.skip("plugins") { request ->
             assertEquals(binding, request.binding)
             snapshot = snapshot.copy(desktopHandoff = snapshot.desktopHandoff!!.copy(sessionBinding = "b".repeat(43)))
             snapshot
         }
         runCurrent()
-        assertEquals("notifications", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertTrue(driver.flow.value.passed.isEmpty())
     }
 
@@ -161,7 +162,7 @@ class DesktopHandoffTest {
             MutableSharedFlow(), MutableStateFlow(true), backgroundScope, generation = { generation })
         driver.send(Event.Shown(Top.Home))
         runCurrent()
-        driver.send(Event.Leave("notifications"))
+        driver.send(Event.Leave("plugins"))
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
         runCurrent()
         assertEquals(1, calls)
@@ -201,9 +202,9 @@ class DesktopHandoffTest {
         driver.send(Event.Leave("inference"))
         assertEquals("teammates", driver.flow.value.pinned)
         driver.send(Event.Leave("teammates"))
-        assertEquals("notifications", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         snapshot = required.copy(gates = gates.dropLast(1) + mobile.copy(status = Status.Skipped))
-        driver.skip("notifications") { snapshot }
+        driver.skip("plugins") { snapshot }
         assertEquals(CONTINUE_ON_COMPUTER, driver.flow.value.pinned)
         assertFalse(driver.flow.value.plan!!.skippable)
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
@@ -267,7 +268,7 @@ class DesktopHandoffTest {
         runCurrent()
         snapshot = optional.copy(finished = true, gates = listOf(mobile.copy(status = Status.Done)))
         driver.check()
-        driver.send(Event.Leave("notifications"))
+        driver.send(Event.Leave("plugins"))
         assertTrue(driver.flow.value.plan!!.skippable)
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
@@ -293,7 +294,7 @@ class DesktopHandoffTest {
         old.complete(waiting)
         runCurrent()
         assertEquals(State.None, driver.answered.value!!.desktopHandoff!!.state)
-        assertEquals("notifications", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertNull(driver.answered.value!!.desktopHandoff!!.handoffId)
     }
 
