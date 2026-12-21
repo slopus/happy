@@ -37,7 +37,8 @@ done
 # separate macOS build of the media transport is needed for its interface.
 device_lib="$target_dir/aarch64-apple-ios/$profile/libhappy_calls_core.a"
 # UniFFI otherwise runs swift-format without --in-place and discards its output.
-cargo run $flag --features bindgen --bin uniffi-bindgen -- \
+# The generator runs only here. Keep release optimization for the iOS libraries.
+CARGO_PROFILE_DEV_DEBUG=0 cargo run --features bindgen --bin uniffi-bindgen -- \
     generate --no-format --library "$device_lib" --language swift --out-dir "$scratch/swift"
 
 cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/happy_calls_coreFFI/"
