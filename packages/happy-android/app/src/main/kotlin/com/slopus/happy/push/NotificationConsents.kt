@@ -11,11 +11,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.AppGraph
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.analytics.PermissionSurface
+import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.model.settings.PushPermissionStatus
 import com.slopus.happy.onboarding.NotificationConsent
 import com.slopus.happy.onboarding.OnboardingApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +48,8 @@ class NotificationConsents {
 
 /** Transcript ids are local to one connection. Remember a reply only after the server took it. */
 internal class NotificationReplies {
-    private val sent = mutableMapOf<String, String>()
+    private val sent = mutableSetOf<Pair<String, String>>()
+    private val sending = mutableSetOf<Pair<String, String>>()
 
     suspend fun deliver(
         connection: String,
@@ -53,25 +58,42 @@ internal class NotificationReplies {
         awaiting: suspend () -> Pair<String, String>?,
         answer: suspend (String, Boolean) -> Unit,
     ) {
-        // A lost response may already have advanced this chat. Read again before every retry.
-        repeat(4) { attempt ->
-            if (!consented()) return
+        val decision = status()
+        val installed = when (decision) {
+            PushPermissionStatus.Granted -> true
+            PushPermissionStatus.Denied -> false
+            else -> return
+        }
+        var target: String? = null
+        var backoff = 1_000L
+        // repeatOnLifecycle cancels this loop on pause. Always re-read before retrying a lost response.
+        while (consented() && status() == decision) {
             try {
                 val (item, step) = awaiting() ?: return
-                if (step != "notifications" || sent[connection] == item || !consented()) return
-                val installed = when (status()) {
-                    PushPermissionStatus.Granted -> true
-                    PushPermissionStatus.Denied -> false
-                    else -> return
+                if (step != "notifications" || target != null && target != item) return
+                target = item
+                currentCoroutineContext().ensureActive()
+                if (!consented() || status() != decision) return
+                val key = connection to item
+                if (key in sent || !sending.add(key)) return
+                try {
+                    answer(item, installed)
+                    sent += key
+                } finally {
+                    sending -= key
                 }
-                answer(item, installed)
-                sent[connection] = item
                 return
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Still eligible on the next resume even if this burst runs out.
-                if (attempt < 3) delay(1_000L shl attempt)
+            } catch (e: Exception) {
+                val transient = when (e) {
+                    is AgentApiException -> e.status == 408 || e.status == 429 || e.status in 500..599
+                    is AgentConnectionException -> e.reason == AgentConnectionException.Reason.Unavailable
+                    else -> e is java.io.IOException
+                }
+                if (!transient) return
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(30_000L)
             }
         }
     }

@@ -423,7 +423,7 @@ internal class CloudSetupSteps(
                     if (!looking.value || computerId !in mine.value) return
                     asked = true
                     try {
-                        apply(computerId, InferenceDiscovery.search(session.client, computerId, onboarding = true))
+                        apply(computerId, InferenceDiscovery.search(session.client, computerId, onboarding = true, automatic = true))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {

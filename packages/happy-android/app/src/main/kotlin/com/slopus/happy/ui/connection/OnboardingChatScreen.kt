@@ -203,6 +203,7 @@ internal fun OnboardingChatPage(
         state = state,
         onSend = model::send,
         onInstalled = model::installed,
+        onSkip = model::skip,
         onPick = { model.pick(it.id, it.label) },
         onPickAll = model::pickAll,
         media = media,
@@ -290,6 +291,7 @@ internal fun OnboardingChatScreen(
     /** Where the chat's pictures, recordings and documents are read; null: public addresses only. */
     media: ChatMedia? = null,
     onInstalled: (SetupStepCard) -> Unit = {},
+    onSkip: (SetupStepCard) -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
@@ -334,12 +336,12 @@ internal fun OnboardingChatScreen(
         ThemeFade {
             // One page for every chat, as iOS has: laid out from the top, its first row reading from a third down, so the
             // dots before the first read and the words after it stand in one place (Kirill, 2026-12-21).
-            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onComplete, onRetry, onBack, canGoBack, steps)
+            SteadyChatPage(state, cards, look, draft, seen, steadyRoom, onSend, onPick, onPickAll, onSkip, onComplete, onRetry, onBack, canGoBack, steps)
         }
         // The chat's pictures and recordings whole, and a document in the app's preview, over the page.
         ChatViewerHost(chatMedia)
         ChatDocumentHost(chatMedia)
-        ComputerHandoffHost(handoff, cards, state, steps, onPick, onComplete)
+        ComputerHandoffHost(handoff, cards, state, steps, onSkip, onComplete)
     }
 }
 
@@ -354,7 +356,7 @@ private fun ComputerHandoffHost(
     cards: Map<String, SetupStepCard>,
     state: OnboardingChatState,
     steps: SetupStepHost?,
-    onPick: (ChatOption) -> Unit,
+    onSkip: (SetupStepCard) -> Unit,
     onComplete: () -> Unit,
 ) {
     val card = handoff.value?.let(cards::get) ?: return
@@ -373,7 +375,7 @@ private fun ComputerHandoffHost(
         onScan = { if (active) steps?.perform(SetupStepAction.Primary, card) },
         onSkip = {
             handoff.value = null
-            if (active) onPick(ChatOption(SKIP_STEP, "Skip"))
+            if (active) onSkip(card)
         },
         onClose = { handoff.value = null },
     )
@@ -423,7 +425,7 @@ internal fun ChatRowContent(
     onComplete: () -> Unit,
     onRetry: () -> Unit,
     after: Int = 0,
-    onPick: (ChatOption) -> Unit = {},
+    onSkip: (SetupStepCard) -> Unit = {},
 ) {
     val context = LocalContext.current
     val handoff = LocalComputerHandoff.current
@@ -449,7 +451,7 @@ internal fun ChatRowContent(
                     onAction = {
                         if (active) when {
                             it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null -> handoff.value = row.card.item
-                            it == SetupStepAction.Skip -> onPick(ChatOption(SKIP_STEP, "Skip"))
+                            it == SetupStepAction.Skip -> onSkip(row.card)
                             else -> steps?.perform(it, row.card)
                         }
                     },

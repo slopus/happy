@@ -33,12 +33,14 @@ class InferenceDiscoveryTest {
         InferenceDiscovery.read(client, id)
         InferenceDiscovery.search(client, id)
         InferenceDiscovery.search(client, id, onboarding = true)
+        InferenceDiscovery.search(client, id, onboarding = true, automatic = true)
         InferenceDiscovery.import(client, id, "one", searched.scope)
         assertEquals(
             listOf(
                 "GET $path" to null,
                 "POST $path" to "{}",
                 "POST $path?onboarding=true" to "{}",
+                "POST $path?onboarding=true&automatic=true" to "{}",
                 "POST $path" to """{"import":[{"itemId":"one","scope":"personal"}]}""",
             ),
             requests,

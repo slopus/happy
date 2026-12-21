@@ -113,9 +113,13 @@ data class InferenceDiscovery(
             parse(client.decode<JsonObject>("GET", path(computerId)), computerId)
 
         /** Looks at [computerId] now: the computer reads its own files, and nothing is kept. */
-        suspend fun search(client: AgentClient, computerId: String, onboarding: Boolean = false): InferenceDiscovery {
+        suspend fun search(client: AgentClient, computerId: String, onboarding: Boolean = false, automatic: Boolean = false): InferenceDiscovery {
             // Only searches requested by the onboarding chat report their outcomes to its model.
-            val route = path(computerId) + if (onboarding) "?onboarding=true" else ""
+            val route = path(computerId) + when {
+                onboarding && automatic -> "?onboarding=true&automatic=true"
+                onboarding -> "?onboarding=true"
+                else -> ""
+            }
             return parse(client.decode<JsonObject>("POST", route, buildJsonObject {}), computerId)
         }
 

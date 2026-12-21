@@ -125,7 +125,7 @@ class OnboardingChatGateChangeTest {
         val api = object : OnboardingChatApi by WaitingChat() {
             override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
                 sent += replyTo
-                return awaitCancellation()
+                awaitCancellation()
             }
             override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
                 if (after != null) awaitCancellation()
@@ -134,10 +134,10 @@ class OnboardingChatGateChangeTest {
         }
         val model = OnboardingChatModel(api, SERVER.id, answers)
         val old = SetupStepCard("a1", "computer")
-        val delayed = { model.pick(SKIP_STEP, "Skip") }
+        val delayed = { model.skip(old) }
         launch(main) { model.show() }.join()
         until { model.state.value.awaiting == "a2" }
-        launch(main) { delayed() }.join()
+        launch(main) { delayed(); model.skip(SetupStepCard("a2", "plugins")) }.join()
         launch(main) { model.hide() }.join()
         assertEquals(emptyList<String>(), sent.toList())
     }
