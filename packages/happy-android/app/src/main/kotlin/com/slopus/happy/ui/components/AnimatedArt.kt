@@ -37,25 +37,40 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.slopus.happy.R
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The New Tab's and new work's pictures as animated WebP (Steve: Lottie was
- * slow to load and draw there): each state animation rendered once, with
- * alpha, at 3x its largest box, the same bytes iOS ships. A Lottie file
- * `res/raw/<name>.json` has its render at `res/raw/<name>_anim.webp`; a picture
- * without one is still drawn by Lottie ([SceneAnimation]).
+ * slow to load and draw there): each state animation rendered once by iOS's
+ * `scripts/render-scenes.sh`, with alpha, at 60 fps, played once, the same
+ * bytes iOS ships (`app/src/main/scenes/PROVENANCE.md`). A card's 30 is 90 px, new
+ * work's 128 is 384 px; a box takes the smallest render that is at least 3x
+ * it, else the largest. A picture with no render here is drawn by Lottie
+ * ([SceneAnimation]). Named here, not looked up by name, so resource
+ * shrinking keeps them.
  */
 object AnimatedArt {
-    private val found = ConcurrentHashMap<Int, Int>()
+    /** A Lottie file's renders, by their side in pixels. */
+    private val renders: Map<Int, List<Pair<Int, Int>>> = mapOf(
+        R.raw.state_robot to listOf(90 to R.raw.state_robot_anim_90, 384 to R.raw.state_robot_anim_384),
+        R.raw.state_magic_wand to listOf(90 to R.raw.state_magic_wand_anim_90, 384 to R.raw.state_magic_wand_anim_384),
+        R.raw.state_monkey_hear_no_evil to listOf(384 to R.raw.state_monkey_hear_no_evil_anim_384),
+        R.raw.state_mirror_ball to listOf(90 to R.raw.state_mirror_ball_anim_90),
+        R.raw.state_open_hands to listOf(90 to R.raw.state_open_hands_anim_90),
+        R.raw.state_sparkles to listOf(90 to R.raw.state_sparkles_anim_90),
+        R.raw.state_owl to listOf(90 to R.raw.state_owl_anim_90),
+        R.raw.state_tickets to listOf(90 to R.raw.state_tickets_anim_90),
+        R.raw.state_cloud_variation to listOf(90 to R.raw.state_cloud_variation_anim_90),
+        R.raw.state_llama to listOf(90 to R.raw.state_llama_anim_90),
+        R.raw.state_alien_monster to listOf(90 to R.raw.state_alien_monster_anim_90),
+        R.raw.state_closed_lock to listOf(90 to R.raw.state_closed_lock_anim_90),
+    )
 
-    /** [lottie]'s rendered WebP in `res/raw`, or null where none ships. */
-    fun webp(context: Context, @RawRes lottie: Int): Int? = found.getOrPut(lottie) {
-        val resources = context.resources
-        val name = resources.getResourceEntryName(lottie)
-        @Suppress("DiscouragedApi")
-        resources.getIdentifier("${name}_anim", "raw", context.packageName)
-    }.takeIf { it != 0 }
+    /** [lottie]'s render for a box of [size], or null where none ships. */
+    fun webp(@RawRes lottie: Int, size: Dp): Int? {
+        val sizes = renders[lottie] ?: return null
+        val wanted = size.value * 3 - 6
+        return (sizes.firstOrNull { it.first >= wanted } ?: sizes.last()).second
+    }
 }
 
 /**
@@ -78,7 +93,7 @@ fun AnimatedArtImage(
     restsOnFirstFrame: Boolean = false,
 ) {
     val context = LocalContext.current
-    val webp = remember(lottie) { AnimatedArt.webp(context, lottie) }
+    val webp = remember(lottie, size) { AnimatedArt.webp(lottie, size) }
     if (webp == null) {
         SceneAnimation(lottie, requested, onReplay, modifier, size, restsOnFirstFrame, immediate = true)
         return
