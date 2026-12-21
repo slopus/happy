@@ -188,6 +188,9 @@ data class ChatAnswer(val chat: OnboardingChat, val outcome: ChatOutcome)
 
 /** What the person sends: words, an option's id, or the ids of several ticked together. */
 sealed interface ChatMessage {
+    /** A non-presence gate that finished while its card was awaited. */
+    data class Step(val id: String) : ChatMessage
+
     data class Text(val text: String) : ChatMessage
 
     data class Option(val id: String) : ChatMessage
@@ -261,6 +264,10 @@ class CloudOnboardingChat(private val account: CloudAccount, private val context
 
     override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
         val body = when (message) {
+            is ChatMessage.Step -> mapOf(
+                "reply_to" to JsonPrimitive(replyTo),
+                "step" to JsonObject(mapOf("id" to JsonPrimitive(message.id), "outcome" to JsonPrimitive("installed"))),
+            )
             is ChatMessage.Text -> mapOf("reply_to" to JsonPrimitive(replyTo), "text" to JsonPrimitive(message.text))
             is ChatMessage.Option -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_id" to JsonPrimitive(message.id))
             is ChatMessage.Options -> mapOf("reply_to" to JsonPrimitive(replyTo), "option_ids" to JsonArray(message.ids.map(::JsonPrimitive)))

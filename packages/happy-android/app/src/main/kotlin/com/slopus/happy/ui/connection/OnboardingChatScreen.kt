@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -193,12 +194,15 @@ internal fun OnboardingChatPage(
     // A step's gate turned, as the server said: the chat reads again at once, and its own item for the step comes.
     if (steps != null) LaunchedEffect(model, steps) { steps.eachGateChange(model::gateChanged) }
     val state by model.state.collectAsStateWithLifecycle()
+    // Another device may finish from any turn, including while Complete is on screen.
+    state.completedServer?.let { named -> LaunchedEffect(model, named) { onCompleted(named) } }
     if (state.items.isNotEmpty()) onRead(state.avatar)
     // The chat's own media is read as the chat is, at its own route.
     val media = remember(api, server.id) { ChatMedia(load = { image -> image.media?.let { api.media(server.id, it) } }) }
     OnboardingChatScreen(
         state = state,
         onSend = model::send,
+        onInstalled = model::installed,
         onPick = { model.pick(it.id, it.label) },
         onPickAll = model::pickAll,
         media = media,
@@ -285,6 +289,7 @@ internal fun OnboardingChatScreen(
     onPickAll: (List<String>) -> Unit = {},
     /** Where the chat's pictures, recordings and documents are read; null: public addresses only. */
     media: ChatMedia? = null,
+    onInstalled: (SetupStepCard) -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright.
     PortraitOnPhone()
@@ -303,13 +308,18 @@ internal fun OnboardingChatScreen(
     // The card the agent waits on, its step done here: answered with it (`installed`), as the server never answers a
     // card from its gates. Not the computer's or the app's, which the device's presence answers, nor notifications,
     // which Android's decision answers ([com.slopus.happy.push.NotificationConsentPromptEffect]).
-    val answered = remember { HashSet<String>() }
-    val awaitedCard = state.awaiting?.takeIf { state.status == ChatStatus.Waiting }?.let(cards::get)
+    val awaitedCard = state.awaiting?.let(cards::get)?.takeIf { it.step == state.awaitedStep?.step }
     if (steps != null && awaitedCard != null && awaitedCard.phase is SetupStepCard.Phase.Done &&
-        awaitedCard.kind !in setOf(SetupStepCard.Kind.Computer, SetupStepCard.Kind.MobileApp, SetupStepCard.Kind.Notifications)
-    ) LaunchedEffect(awaitedCard.item) { if (answered.add(awaitedCard.item)) steps.answer(awaitedCard, installed = true) }
-    // The AI step offered and still open: the person's own computers are looked on for sign-ins to import, as Desktop does.
-    if (steps != null && cards.values.any { it.kind == SetupStepCard.Kind.Inference && it.open }) LaunchedEffect(steps) { steps.lookForSignIns() }
+        state.pending == null && state.problem == null &&
+        awaitedCard.kind !in setOf(SetupStepCard.Kind.Computer, SetupStepCard.Kind.MobileApp, SetupStepCard.Kind.Notifications, SetupStepCard.Kind.Other)
+    ) LaunchedEffect(steps, awaitedCard.item) { onInstalled(awaitedCard) }
+    // Only the active AI card follows the person's computers. Imports require a separate tap.
+    if (steps != null && awaitedCard?.kind == SetupStepCard.Kind.Inference && awaitedCard.open) {
+        DisposableEffect(steps, awaitedCard.item) {
+            steps.lookForSignIns()
+            onDispose { steps.stopLookingForSignIns() }
+        }
+    }
     val chatMedia = media ?: remember { ChatMedia(load = { null }) }
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
@@ -345,23 +355,22 @@ private fun ComputerHandoffHost(
     onComplete: () -> Unit,
 ) {
     val card = handoff.value?.let(cards::get) ?: return
-    if (card.phase == SetupStepCard.Phase.Skipped || card.phase == SetupStepCard.Phase.Continued) {
+    val continuing = card.phase == SetupStepCard.Phase.Waiting || card.phase is SetupStepCard.Phase.Done
+    val active = state.awaiting == card.item && state.awaitedStep?.step == "computer" && state.pending == null
+    if (state.status == ChatStatus.Completed || !continuing && !active || card.phase == SetupStepCard.Phase.Skipped || card.phase == SetupStepCard.Phase.Continued) {
         LaunchedEffect(card.item) { handoff.value = null }
         return
     }
-    val continuing = card.phase == SetupStepCard.Phase.Waiting || card.phase is SetupStepCard.Phase.Done
-    val finished = state.status == ChatStatus.Completable || state.status == ChatStatus.Completed
-    if (continuing && finished) LaunchedEffect(card.item) {
+    if (continuing && state.status == ChatStatus.Completable) LaunchedEffect(card.item) {
         handoff.value = null
         onComplete()
     }
     ComputerHandoffPage(
         card,
-        onScan = { steps?.perform(SetupStepAction.Primary, card) },
+        onScan = { if (active) steps?.perform(SetupStepAction.Primary, card) },
         onSkip = {
             handoff.value = null
-            if (card.item == state.awaiting && state.status == ChatStatus.Waiting && state.pending == null) onPick(ChatOption(SKIP_STEP, "Skip"))
-            else steps?.perform(SetupStepAction.Skip, card)
+            if (active) onPick(ChatOption(SKIP_STEP, "Skip"))
         },
         onClose = { handoff.value = null },
     )
@@ -414,15 +423,6 @@ internal fun ChatRowContent(
     onPick: (ChatOption) -> Unit = {},
 ) {
     val context = LocalContext.current
-    // Skip answers the card the agent waits on, as Desktop's does (`option_id: "skip"`): the chat records the gate's
-    // skip where the step may be skipped, and the agent goes on either way. Anything else is the step's own.
-    val act = { action: SetupStepAction, card: SetupStepCard ->
-        if (action == SetupStepAction.Skip && card.item == state.awaiting && state.status == ChatStatus.Waiting && state.pending == null) {
-            onPick(ChatOption(SKIP_STEP, "Skip"))
-        } else {
-            steps?.perform(action, card)
-        }
-    }
     val handoff = LocalComputerHandoff.current
     when (row) {
         is ChatRow.Agent -> AgentSide(state.avatar.takeIf { row.face }, gutter, comes = entering, moving = moving) {
@@ -437,16 +437,20 @@ internal fun ChatRowContent(
             // Over already when it first showed: one line, what it came to. One seen open stays a card, on either look's page.
             if (row.card.open) opened += row.key
             val compact = row.key !in opened
+            val active = row.card.item == state.awaiting && row.card.step == state.awaitedStep?.step && state.pending == null
             when {
                 compact -> SetupStepResultLine(row.card, ink)
                 // The computer's step is a handoff offer: Continue on desktop opens its page over the chat ([ComputerHandoffPage]).
                 else -> SetupStepCardView(
                     row.card, ink,
                     onAction = {
-                        if (it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null) handoff.value = row.card.item
-                        else act(it, row.card)
+                        if (active) when {
+                            it == SetupStepAction.Primary && row.card.kind == SetupStepCard.Kind.Computer && handoff != null -> handoff.value = row.card.item
+                            it == SetupStepAction.Skip -> onPick(ChatOption(SKIP_STEP, "Skip"))
+                            else -> steps?.perform(it, row.card)
+                        }
                     },
-                    onImport = { steps?.import(it) },
+                    onImport = { if (active) steps?.import(it) },
                 )
             }
         }
@@ -598,8 +602,10 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
         }
     }
     // A card's Skip is said by its card, never a bubble.
-    state.pending?.takeIf { (it.message as? ChatMessage.Option)?.id != SKIP_STEP }?.let { pending ->
-        rows += ChatRow.User("user-$users", pending.label, sending = true, gap = gap(ChatRole.User))
+    state.pending?.let { pending ->
+        if (pending.message !is ChatMessage.Step && (pending.message as? ChatMessage.Option)?.id != SKIP_STEP) {
+            rows += ChatRow.User("user-$users", pending.label, sending = true, gap = gap(ChatRole.User))
+        }
         if (state.reconnecting) rows += ChatRow.Reconnecting
     }
     if (state.pending != null) turn = false
@@ -865,6 +871,7 @@ internal fun OptionRow(label: String, ink: Color, enabled: Boolean = true, ticke
 private fun ProblemCapsule(problem: ChatProblem, ink: Color, onRetry: () -> Unit) {
     val words = stringResource(
         when (problem) {
+            ChatProblem.Step -> R.string.forms_send_failed
             ChatProblem.Read -> R.string.cloud_chat_read_failed
             ChatProblem.Complete -> R.string.cloud_chat_complete_failed
             ChatProblem.Limited -> R.string.cloud_chat_limited
@@ -873,7 +880,7 @@ private fun ProblemCapsule(problem: ChatProblem, ink: Color, onRetry: () -> Unit
             ChatProblem.TooLong -> R.string.cloud_chat_too_long
         },
     )
-    val retries = problem == ChatProblem.Read || problem == ChatProblem.Complete
+    val retries = problem == ChatProblem.Step || problem == ChatProblem.Read || problem == ChatProblem.Complete
     Box(Modifier.fillMaxWidth().testTag(OnboardingChatTags.PROBLEM), contentAlignment = Alignment.Center) {
         Row(
             Modifier

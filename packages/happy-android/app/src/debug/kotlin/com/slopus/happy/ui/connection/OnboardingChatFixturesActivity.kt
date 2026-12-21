@@ -134,6 +134,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         if (current.items.none { it.id == replyTo }) throw OnboardingChatException(OnboardingChatException.Reason.UnknownMessage)
         if (current.awaiting != replyTo) return ChatAnswer(answer(current, 0), ChatOutcome.Superseded)
         val text = when (message) {
+            is ChatMessage.Step -> error("This fixture has no installable step")
             is ChatMessage.Text -> message.text
             is ChatMessage.Option -> (current.input as? ChatInput.Options)?.options?.firstOrNull { it.id == message.id }?.label
                 ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)

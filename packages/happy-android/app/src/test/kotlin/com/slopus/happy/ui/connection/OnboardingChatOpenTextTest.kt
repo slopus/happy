@@ -226,6 +226,7 @@ class OnboardingChatOpenTextTest {
             val now = said.value
             if (now.working || now.items.last { it.role == ChatRole.Agent }.id != replyTo) throw CloudException(CloudException.Reason.Failed)
             val text = when (message) {
+                is ChatMessage.Step -> error("This fixture has no installable step")
                 is ChatMessage.Text -> message.text
                 is ChatMessage.Option -> when (val input = turns[now.turn].input) {
                     is ChatInput.Options -> input.options.first { it.id == message.id }.label

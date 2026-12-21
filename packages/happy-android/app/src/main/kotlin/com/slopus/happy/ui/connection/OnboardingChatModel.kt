@@ -42,6 +42,9 @@ enum class ChatProblem {
     /** Complete was refused: Try again completes again. */
     Complete,
 
+    /** A step result was refused. Try again only while the same card is live. */
+    Step,
+
     /** `429`: past the chat's limits. */
     Limited,
 
@@ -66,6 +69,7 @@ data class OnboardingChatState(
     val pending: PendingChatMessage? = null,
     val problem: ChatProblem? = null,
     val completing: Boolean = false,
+    val completedServer: CloudServer? = null,
     /** Several tries in a row didn't reach the server: a quiet "Reconnecting…". */
     val reconnecting: Boolean = false,
     /** The agent's input takes words now (`text_open`): a text input, or options or a step's card that offer them too. */
@@ -92,12 +96,13 @@ val OnboardingChatState.shownInput: ChatInput
     get() = when {
         pending != null || completing || status != ChatStatus.Waiting || awaiting == null -> ChatInput.None
         problem == ChatProblem.Read || problem == ChatProblem.Limited -> ChatInput.None
+        input.emptyChoice -> ChatInput.None
         else -> input
     }
 
 /** Whether nothing more can be said here: the chat is finishing, or failed in a way words can't help. */
 private val OnboardingChatState.closed: Boolean
-    get() = completing || status == ChatStatus.Completed || problem == ChatProblem.Read || problem == ChatProblem.Limited
+    get() = pending != null || completing || status != ChatStatus.Waiting || problem == ChatProblem.Read || problem == ChatProblem.Limited
 
 /**
  * The agent item words answer now, or null where none are taken: the field is the agent's to offer, with a text input,
@@ -106,7 +111,7 @@ private val OnboardingChatState.closed: Boolean
  */
 val OnboardingChatState.textReplyTo: String?
     get() = when (val input = shownInput) {
-        ChatInput.None -> awaiting.takeIf { stalled }
+        ChatInput.None -> awaiting.takeIf { textOpen || stalled }
         is ChatInput.Step -> awaiting.takeIf { textOpen || stalled && !input.doneHere }
         is ChatInput.Text -> awaiting
         else -> awaiting.takeIf { textOpen }
@@ -121,10 +126,13 @@ private val PHONE_STEPS = setOf("computer", "inference", "plugins", "teammates",
 /** Whether this phone's card can do the step: the others are done elsewhere, and waiting on one would never end here. */
 val ChatInput.Step.doneHere: Boolean get() = step in PHONE_STEPS
 
+private val ChatInput.emptyChoice: Boolean
+    get() = this is ChatInput.Options && options.isEmpty() || this is ChatInput.Theme && looks.isEmpty()
+
 /** Whether nothing the agent offers can be answered on this phone, so a wait on it would never end ([OnboardingChatState.stalled]). */
 internal val OnboardingChatState.offersNothing: Boolean
     get() = status == ChatStatus.Waiting && pending == null && !completing && problem == null && awaiting != null && !textOpen &&
-        (input == ChatInput.None || (input as? ChatInput.Step)?.doneHere == false)
+        (input == ChatInput.None || input.emptyChoice || (input as? ChatInput.Step)?.doneHere == false)
 
 /** The field shows: only while the agent's input offers words. */
 val OnboardingChatState.textShown: Boolean get() = textReplyTo != null
@@ -165,7 +173,8 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
         fun text(key: String) = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val replyTo = text("reply_to") ?: return null
         val ids = (json["option_ids"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { id -> id.isString }?.contentOrNull }
-        val message = ids?.takeIf { it.isNotEmpty() }?.let { ChatMessage.Options(it) }
+        val message = text("step")?.let { ChatMessage.Step(it) }
+            ?: ids?.takeIf { it.isNotEmpty() }?.let { ChatMessage.Options(it) }
             ?: text("option_id")?.let { ChatMessage.Option(it) } ?: text("text")?.let { ChatMessage.Text(it) } ?: return null
         return PendingChatMessage(replyTo, message, text("label") ?: (message as? ChatMessage.Text)?.text.orEmpty())
     }
@@ -173,6 +182,7 @@ class PrefsPendingAnswers(private val prefs: SharedPreferences) : PendingAnswers
     override fun save(server: String, pending: PendingChatMessage) {
         val fields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("reply_to" to JsonPrimitive(pending.replyTo), "label" to JsonPrimitive(pending.label))
         when (val message = pending.message) {
+            is ChatMessage.Step -> fields["step"] = JsonPrimitive(message.id)
             is ChatMessage.Text -> fields["text"] = JsonPrimitive(message.text)
             is ChatMessage.Option -> fields["option_id"] = JsonPrimitive(message.id)
             is ChatMessage.Options -> fields["option_ids"] = kotlinx.serialization.json.JsonArray(message.ids.map(::JsonPrimitive))
@@ -219,9 +229,9 @@ class OnboardingChatModel(
         // Never stuck: a wait on nothing this phone can answer offers the field after a while, and the agent at work for
         // long with nothing new has the chat read again from the cursor.
         watching = viewModelScope.launch {
-            var last: Pair<Int, ChatStatus>? = null
+            var last: List<Any?>? = null
             state.collect { s ->
-                val now = s.items.size to s.status
+                val now = listOf(s.items.size, s.status, s.awaiting, s.input, s.textOpen, s.pending, s.problem)
                 if (now == last) return@collect
                 last = now
                 if (s.stalled) mutableState.update { it.copy(stalled = false) }
@@ -305,7 +315,7 @@ class OnboardingChatModel(
         polling?.cancel()
         if (!shown || state.value.problem == ChatProblem.Read) return
         polling = viewModelScope.launch {
-            while (isActive && state.value.status.speaks) {
+            while (isActive && state.value.status != ChatStatus.Completed && !state.value.completing) {
                 val before = state.value
                 val answer = try {
                     // The first read answers at once, so the transcript shows; then each waits for what comes next.
@@ -313,6 +323,14 @@ class OnboardingChatModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    mutableState.update { it.copy(problem = ChatProblem.Read) }
+                    return@launch
+                }
+                if (!isActive) return@launch
+                if (answer.status == ChatStatus.Waiting && answer.awaiting.isNullOrBlank()) {
+                    // There is no safe reply target. Offer a fresh read instead of inventing an id.
+                    cursor = null
+                    read = false
                     mutableState.update { it.copy(problem = ChatProblem.Read) }
                     return@launch
                 }
@@ -338,6 +356,8 @@ class OnboardingChatModel(
                 items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
                 textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
                 wokenByStep = answer.wokenByStep,
+                completedServer = answer.server.takeIf { answer.status == ChatStatus.Completed },
+                problem = state.problem.takeIf { answer.status != ChatStatus.Completed && answer.awaiting == state.awaiting },
             )
         }
         if (state.value.pending == null) answers.clear(server)
@@ -357,11 +377,23 @@ class OnboardingChatModel(
      * this read ([known]: the ids before it), say this one landed.
      */
     private fun settled(p: PendingChatMessage, answer: OnboardingChat, items: List<ChatItem>, known: Set<String>, steady: Boolean): Boolean {
+        if (answer.status == ChatStatus.Completed || answer.status == ChatStatus.Completable) return true
+        if (p.message is ChatMessage.Step) {
+            return answer.awaiting != p.replyTo || (answer.input as? ChatInput.Step)?.step != p.message.id ||
+                items.any { it.replyTo == p.replyTo && it.step?.id == p.message.id }
+        }
         val words = (p.message as? ChatMessage.Text)?.text
         if (steady && words != null) {
             return items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo && (it.text == words || it.id !in known) }
         }
         return answer.awaiting != p.replyTo || items.any { it.role == ChatRole.User && it.step == null && it.replyTo == p.replyTo }
+    }
+
+    /** A finished gate still needs its own hidden chat reply. Only answer the exact card still waiting. */
+    fun installed(card: SetupStepCard) {
+        val current = state.value
+        if (current.awaiting != card.item || current.awaitedStep?.step != card.step || current.problem != null) return
+        send(ChatMessage.Step(card.step), "", card.item)
     }
 
     /** Sends [text] typed in the field. */
@@ -405,7 +437,7 @@ class OnboardingChatModel(
             } catch (e: Exception) {
                 // Final: the answer goes, and the page says why; the input comes back where it can help.
                 answers.clear(server)
-                val problem = when ((e as? OnboardingChatException)?.reason) {
+                val problem = if (pending.message is ChatMessage.Step) ChatProblem.Step else when ((e as? OnboardingChatException)?.reason) {
                     OnboardingChatException.Reason.Limited -> ChatProblem.Limited
                     OnboardingChatException.Reason.InvalidAnswer -> ChatProblem.Invalid
                     OnboardingChatException.Reason.TooLarge -> ChatProblem.TooLong
@@ -414,6 +446,7 @@ class OnboardingChatModel(
                 mutableState.update { it.copy(pending = null, problem = problem) }
                 return@launch
             }
+            if (!isActive) return@launch
             when (val outcome = answer.outcome) {
                 // Its bubble becomes the server's item, in the same place.
                 is ChatOutcome.Accepted -> {
@@ -435,7 +468,8 @@ class OnboardingChatModel(
     /** Complete: [done] with the server under its real name, tried until the server answers. */
     fun complete(done: (CloudServer) -> Unit) {
         this.done = done
-        if (state.value.completing) return
+        if (state.value.completing || state.value.status == ChatStatus.Completed) return
+        polling?.cancel()
         mutableState.update { it.copy(completing = true, problem = null) }
         if (shown) completing = finish()
     }
@@ -459,12 +493,11 @@ class OnboardingChatModel(
                 mutableState.update { it.copy(problem = null) }
                 poll()
             }
+            ChatProblem.Step -> mutableState.update { it.copy(problem = null) }
             ChatProblem.Complete -> complete(done)
             else -> Unit
         }
     }
-
-    private val ChatStatus.speaks: Boolean get() = this == ChatStatus.Working || this == ChatStatus.Waiting
 
     companion object {
         private const val EMPTY_READ_PAUSE_MS = 1_000L
