@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import com.slopus.happy.connection.nameFromEmail
+import com.slopus.happy.connection.newIdempotencyKey
 
 import android.os.SystemClock
 import androidx.activity.result.ActivityResultLauncher
@@ -606,10 +607,11 @@ class CloudAnswer(
 /** The flow's effects, each one call; [open] is false when the server is the one open already. */
 interface CloudFlowNetwork {
     suspend fun load(): CloudAnswer
-    suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer
+    /** [key] is this create's idempotency key, made as it started ([CloudFlowDriver]) and sent on every retry of it. */
+    suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?, key: String): CloudAnswer
 
-    /** A temporary server for the onboarding chat ([Effect.CreateChat]); without the chat, refused quietly, so the name form comes. */
-    suspend fun createChat(): CloudAnswer = CloudAnswer(Result.Rejected(Problem.Refused), quiet = true)
+    /** A temporary server for the onboarding chat ([Effect.CreateChat]) under [key], as [create]'s; without the chat, refused quietly, so the name form comes. */
+    suspend fun createChat(key: String): CloudAnswer = CloudAnswer(Result.Rejected(Problem.Refused), quiet = true)
     suspend fun ask(server: CloudServer): CloudAnswer
     fun enter(server: CloudServer, pass: CloudPass): SignInSteps
     suspend fun keep(server: CloudServer, pass: CloudPass): CloudAnswer
@@ -656,8 +658,12 @@ class CloudFlowDriver(
     private fun perform(effect: Effect<CloudServer, NewServer, CloudPass>) {
         when (effect) {
             is Effect.Load -> ticketed(effect.t) { network.load() }
-            is Effect.Create -> (flow.value.screen.form ?: Form.Create).let { form -> ticketed(effect.t) { network.create(effect.name.name, form, effect.name.picture) } }
-            is Effect.CreateChat -> ticketed(effect.t) { network.createChat() }
+            // A create the person asked for starts here: its idempotency key, the same for every retry within it.
+            is Effect.Create -> (flow.value.screen.form ?: Form.Create).let { form ->
+                val key = newIdempotencyKey()
+                ticketed(effect.t) { network.create(effect.name.name, form, effect.name.picture, key) }
+            }
+            is Effect.CreateChat -> newIdempotencyKey().let { key -> ticketed(effect.t) { network.createChat(key) } }
             is Effect.Ask -> ticketed(effect.t) { network.ask(effect.server) }
             is Effect.Keep -> ticketed(effect.t) { network.keep(effect.server, effect.pass) }
             is Effect.Enter -> enter(effect.t, network.enter(effect.server, effect.pass))
@@ -780,8 +786,8 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         }
     }
 
-    override suspend fun createChat(): CloudAnswer = try {
-        CloudAnswer(Result.Created(chat.create()))
+    override suspend fun createChat(key: String): CloudAnswer = try {
+        CloudAnswer(Result.Created(chat.create(key)))
     } catch (e: OnboardingChatException) {
         // The chat off: the name form, with nothing to say.
         CloudAnswer(Result.Rejected(Problem.Refused), quiet = e.reason == OnboardingChatException.Reason.Unavailable)
@@ -799,9 +805,9 @@ internal class AppCloudFlowNetwork(private val graph: AppGraph, private val acco
         if (e.reason == CloudException.Reason.SignInRequired) expired else CloudAnswer(Result.Failed, cloud = e.reason)
     }
 
-    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer = try {
+    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?, key: String): CloudAnswer = try {
         // Reserved on the waitlist, it is told once it lets its creator in; made outright, now.
-        val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name) } else account.create(name)
+        val server = if (form == Form.Create) AnalyticsReasons.creatingCloudServer { account.create(name, key) } else account.create(name, key)
         server.origin?.let { origin ->
             made += origin
             // Its picture, for once its creator's profile is saved.

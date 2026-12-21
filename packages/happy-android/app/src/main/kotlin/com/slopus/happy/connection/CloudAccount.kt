@@ -82,6 +82,12 @@ data class CloudMe(
     val email: String?,
 )
 
+/**
+ * A fresh key for one server create the person asked for (`POST /v1/servers`'s `idempotency_key`): a UUID v4,
+ * made once as the create starts and sent on every retry of it, never again for another.
+ */
+fun newIdempotencyKey(): String = java.util.UUID.randomUUID().toString()
+
 /** What `GET /v1/servers/availability` says of a name. */
 enum class CloudName { Available, Taken, Reserved, Invalid }
 
@@ -658,8 +664,11 @@ class CloudAccount(
     /**
      * A new server named [name], the person its owner. While Happy Cloud has
      * a waitlist an account holds one server at most: another is [CloudException.Reason.Limit].
+     * [idempotencyKey] is the create's own ([newIdempotencyKey]), the same on every retry of it:
+     * the API answers the server that key made rather than making another.
      */
-    suspend fun create(name: String): CloudServer = server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name)))).second)
+    suspend fun create(name: String, idempotencyKey: String): CloudServer =
+        server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name), "idempotency_key" to JsonPrimitive(idempotencyKey)))).second)
 
     /**
      * What [invite] opens (`POST /v1/invites/preview`, no session, so it

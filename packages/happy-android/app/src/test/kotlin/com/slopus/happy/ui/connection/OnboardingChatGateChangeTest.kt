@@ -83,7 +83,7 @@ class OnboardingChatGateChangeTest {
         private val done = ChatItem("u1", ChatRole.User, "Paired Sam's MacBook Pro", null, "t", "a1", step = ChatStepResult("computer", skipped = false))
         private val next = ChatItem("a2", ChatRole.Agent, "Paired. What should your agents start on?", null, "t")
 
-        override suspend fun create(): CloudServer = SERVER
+        override suspend fun create(idempotencyKey: String): CloudServer = SERVER
 
         override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
             reads += after to wait

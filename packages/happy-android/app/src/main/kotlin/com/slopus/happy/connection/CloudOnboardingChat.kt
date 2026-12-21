@@ -198,8 +198,11 @@ class OnboardingChatException(val reason: Reason) : Exception(reason.name) {
 
 /** The chat's calls, one each; a fake in debug fixtures. */
 interface OnboardingChatApi {
-    /** `POST /v1/servers {onboarding_chat: true}`: a temporary server whose chat is open, or the account's own one. */
-    suspend fun create(): CloudServer
+    /**
+     * `POST /v1/servers {onboarding_chat: true}`: a temporary server whose chat is open, or the account's own one.
+     * [idempotencyKey] is this create's own, the same on every retry of it ([CloudAccount.create]).
+     */
+    suspend fun create(idempotencyKey: String): CloudServer
 
     /** `GET /v1/servers/{id}/onboarding-chat?after&wait`: waits up to [wait] seconds for something after [after]. The first read starts the chat. */
     suspend fun read(server: String, after: String?, wait: Int): OnboardingChat
@@ -222,8 +225,9 @@ interface OnboardingChatApi {
  * agent about its person ([OnboardingContext.header]), when it has any.
  */
 class CloudOnboardingChat(private val account: CloudAccount, private val context: () -> String? = { null }) : OnboardingChatApi {
-    override suspend fun create(): CloudServer =
-        server(answer(account.request("POST", "/v1/servers", JsonObject(mapOf("onboarding_chat" to JsonPrimitive(true))))))
+    override suspend fun create(idempotencyKey: String): CloudServer = server(
+        answer(account.request("POST", "/v1/servers", JsonObject(mapOf("onboarding_chat" to JsonPrimitive(true), "idempotency_key" to JsonPrimitive(idempotencyKey))))),
+    )
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         val query = listOfNotNull(after?.let { "after=${encode(it)}" }, "wait=${wait.coerceIn(0, MAX_WAIT)}").joinToString("&")
