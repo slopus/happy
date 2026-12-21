@@ -584,18 +584,18 @@ abstract class CallsToolchain : ValueSource<String, CallsToolchain.Params> {
     }
     @get:Inject abstract val exec: ExecOperations
 
-    private fun version(vararg command: String): String = runCatching {
+    override fun obtain(): String {
         val out = ByteArrayOutputStream()
         exec.exec {
             workingDir = parameters.crate.get().asFile
-            commandLine(*command)
+            // Let the same shell as build-android.sh resolve the tools on the supplied PATH.
+            // Gradle itself searches the parent JVM's PATH, which can lack ~/.cargo/bin.
+            commandLine("bash", "-ec", "\"\${RUSTC:-rustc}\" -vV; cargo -V; cargo ndk --version")
             environment("PATH", parameters.path.get())
             standardOutput = out
         }
-        out.toString().trim()
-    }.getOrDefault("none")
-
-    override fun obtain() = listOf(version("rustc", "-vV"), version("cargo", "-V"), version("cargo", "ndk", "--version")).joinToString("\n")
+        return out.toString().trim()
+    }
 }
 
 // The core takes minutes (fat LTO, three ABIs) and is the same for every checkout of the same
