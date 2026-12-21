@@ -1586,7 +1586,7 @@
       "minutes": "Int"
     }
   },
-  "native.agentVoice.back": "More from",
+  "native.agentVoice.back": "More minutes available",
   "native.agentVoice.about": "Voice uses ElevenLabs to help you talk to your agents. The microphone is on only during a call.",
   "native.agentVoice.subscribe": "Get ${voiceHours} hrs of voice",
   "native.agentVoice.perMonth": "${price}/month",
@@ -3100,11 +3100,11 @@
     "note": "Follows the credit amount: Get $5 free credit, valid for 30 days."
   },
   "native.cloudOnboarding.cardBonus": {
-    "t": "Get ${amount} free credit",
+    "t": "Get ${amount} in free credit",
     "note": "Use the available reward's amount and expiry, not the server headline."
   },
   "native.cloudOnboarding.cardBonus_2": {
-    "t": "Add a card to claim${valid}. You won’t be charged now.",
+    "t": "Add a card to claim your credit${valid}. You won’t be charged now.",
     "note": "Use the available reward's amount and expiry, not the server headline."
   },
   "native.cloudOnboarding.addCard": "Add card",
@@ -3515,7 +3515,7 @@
     "note": "The computer and what it runs, as its request names them."
   },
   "native.computerSignIn.failed.forbidden": {
-    "t": "Your account on ${server} isn’t allowed to sign in computers. Ask an owner of the server.",
+    "t": "Your account on ${server} can’t authorize a computer to sign in. Ask a server owner for help.",
     "note": "The computer and what it runs, as its request names them."
   },
   "native.computerSignIn.failed.ineligible": {
@@ -3544,20 +3544,12 @@
     "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
   },
   "native.computerSignIn.text_3": {
-    "t": "Tap the rainbow Scan QR code button below and scan the code your computer shows.",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
+    "t": "Tap the rainbow ${scan} button below and scan the code your computer shows.",
+    "note": "${scan} is the exact localized label on the phone’s QR button. The app highlights it in this instruction."
   },
   "native.computerSignIn.stepControls": {
     "t": "Continue mobile onboarding",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
-  },
-  "native.computerSignIn.stepControls_2": {
-    "t": "Scan QR code",
-    "note": "labels them (its welcome's Happy Cloud toggle and rainbow Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
-  },
-  "native.computerSignIn.scan": {
-    "t": "Scan QR code",
-    "note": "Continue mobile onboarding) and this step's own rainbow Scan QR code; each of `stepControls` is drawn bold where it appears."
+    "note": "Button on the computer. Quote its desktop label exactly in the preceding instruction."
   },
   "native.computerSignIn.notASignInCode": {
     "t": "That isn’t your computer’s sign-in code. Scan the QR code Happy shows on your computer.",
@@ -5041,7 +5033,7 @@
   "native.offer.failedTitle": "Purchase failed",
   "native.offer.failedMessage": "The App Store couldn’t complete it. Please try again.",
   "native.offer.unconfirmedTitle": "Purchase received",
-  "native.offer.unconfirmedMessage": "We couldn’t confirm it yet. It’s tried again next time you open Happy.",
+  "native.offer.unconfirmedMessage": "We couldn’t confirm your purchase yet. We’ll check again the next time you open Happy.",
   "native.offer.restoredTitle": "Purchases restored",
   "native.offer.nothingTitle": "Nothing to restore",
   "native.offer.nothingMessage": "No subscription was found for this Apple Account.",
@@ -6891,7 +6883,7 @@
     "note": "The account switcher's one way to add an account or a connection: Self Hosted or Happy Cloud, or a scanned code. The bar's switcher, to VoiceOver."
   },
   "native.accountSwitcher.signOutMadeForComputer": {
-    "t": "Sign out of ${name}? Its key is only on this phone, so once you sign out no phone can open this account again.",
+    "t": "Sign out of ${name}? This phone holds the only account key. If you sign out, you won’t be able to open this account again on any phone.",
     "note": "The bar's switcher, to VoiceOver. An account made for a computer has no key to back up: its secret is on this phone only (the computer got its content key)."
   },
   "native.accountSwitcher.switchFailed": {
@@ -8571,18 +8563,14 @@
   "native.agentDefaults.auto": "Auto",
   "native.agentDefaults.asksWhenUnsure": "asks when unsure",
   "native.agentDefaults.edits": "Edits",
-  "native.agentDefaults.editsNoAsking": "edits, no asking",
   "native.agentDefaults.plan": "Plan",
   "native.agentDefaults.planFirst": "plan first",
-  "native.agentDefaults.neverAsks": "never asks",
   "native.agentDefaults.default": "Default",
   "native.agentDefaults.harnessSetting": "harness setting",
   "native.agentDefaults.workspace": "Workspace",
-  "native.agentDefaults.sandboxedCanEscalate": "sandboxed, can escalate",
   "native.agentDefaults.read": "Read",
   "native.agentDefaults.noWrites": "no writes",
   "native.agentDefaults.fullAccess": "full access",
-  "native.agentDefaults.codexSetting": "codex setting",
   "native.agentDefaults.notApplied": "not applied",
   "native.agentDefaults.agySandbox": "agy sandbox",
   "native.agentDefaults.mostCapable": "most capable",

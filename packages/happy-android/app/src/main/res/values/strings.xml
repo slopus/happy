@@ -445,10 +445,10 @@
     <string name="agent_input_permission_mode_default">harness setting</string>
     <string name="agent_input_permission_mode_agy_default">agy sandbox</string>
     <string name="agent_input_permission_mode_openclaw_inert">not applied</string>
-    <string name="agent_input_permission_mode_accept_edits">edits, no asking</string>
+    <string name="agent_input_permission_mode_accept_edits">Edits without asking</string>
     <string name="agent_input_permission_mode_plan">plan first</string>
     <string name="agent_input_permission_mode_dont_ask">don\'t ask</string>
-    <string name="agent_input_permission_mode_bypass_permissions">never asks</string>
+    <string name="agent_input_permission_mode_bypass_permissions">Never asks for approval</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">accept all edits</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">yolo</string>
     <string name="agent_input_permission_mode_badge_plan_mode">plan mode</string>
@@ -464,10 +464,10 @@
     <string name="agent_input_codex_permission_mode_read_only">read-only</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">safe yolo</string>
     <string name="agent_input_codex_permission_mode_yolo">yolo</string>
-    <string name="agent_input_codex_permission_mode_default_description">codex setting</string>
+    <string name="agent_input_codex_permission_mode_default_description">Uses your Codex settings</string>
     <string name="agent_input_codex_permission_mode_auto_description">asks when unsure</string>
     <string name="agent_input_codex_permission_mode_read_only_description">no writes</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">sandboxed, can escalate</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">Runs in a sandbox and can request more access</string>
     <string name="agent_input_codex_permission_mode_yolo_description">full access</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">read-only</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">safe yolo</string>

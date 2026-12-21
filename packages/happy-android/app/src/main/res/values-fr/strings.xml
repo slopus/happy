@@ -354,8 +354,8 @@
     <string name="server_not_valid_happy_server">Ce n’est pas un serveur Happy valide</string>
     <string name="server_change_server">Changer de serveur</string>
     <string name="server_continue_with_server">Continuer avec ce serveur ?</string>
-    <string name="server_reset_to_default">Rétablir par défaut</string>
-    <string name="server_reset_server_default">Rétablir le serveur par défaut ?</string>
+    <string name="server_reset_to_default">Rétablir le serveur par défaut</string>
+    <string name="server_reset_server_default">Voulez-vous revenir au serveur par défaut\u202F?</string>
     <string name="server_validating">Vérification…</string>
     <string name="server_validating_server">Vérification du serveur…</string>
     <string name="server_server_returned_error">Le serveur a renvoyé une erreur</string>
@@ -450,14 +450,14 @@
     <string name="components_agent_goal_bar_edit_goal">Modifier l’objectif</string>
 
     <string name="agent_input_permission_mode_title">MODE D’AUTORISATION</string>
-    <string name="agent_input_permission_mode_auto">demande en cas de doute</string>
-    <string name="agent_input_permission_mode_default">réglage du harnais</string>
-    <string name="agent_input_permission_mode_agy_default">sandbox agy</string>
-    <string name="agent_input_permission_mode_openclaw_inert">non appliqué</string>
-    <string name="agent_input_permission_mode_accept_edits">modifie sans demander</string>
-    <string name="agent_input_permission_mode_plan">planifie d’abord</string>
+    <string name="agent_input_permission_mode_auto">Demande en cas de doute</string>
+    <string name="agent_input_permission_mode_default">Utilise les réglages du moteur</string>
+    <string name="agent_input_permission_mode_agy_default">Environnement isolé d’agy</string>
+    <string name="agent_input_permission_mode_openclaw_inert">Ne s’applique pas</string>
+    <string name="agent_input_permission_mode_accept_edits">Modifie sans demander</string>
+    <string name="agent_input_permission_mode_plan">Planifie d’abord</string>
     <string name="agent_input_permission_mode_dont_ask">ne pas demander</string>
-    <string name="agent_input_permission_mode_bypass_permissions">ne demande jamais</string>
+    <string name="agent_input_permission_mode_bypass_permissions">Ne demande jamais d’autorisation</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">accepte les modifications</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">yolo</string>
     <string name="agent_input_permission_mode_badge_plan_mode">mode plan</string>
@@ -473,11 +473,11 @@
     <string name="agent_input_codex_permission_mode_read_only">lecture seule</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">yolo sécurisé</string>
     <string name="agent_input_codex_permission_mode_yolo">yolo</string>
-    <string name="agent_input_codex_permission_mode_default_description">réglage de Codex</string>
-    <string name="agent_input_codex_permission_mode_auto_description">demande en cas de doute</string>
-    <string name="agent_input_codex_permission_mode_read_only_description">aucune écriture</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">en sandbox, peut élever ses droits</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">accès complet</string>
+    <string name="agent_input_codex_permission_mode_default_description">Utilise vos réglages Codex</string>
+    <string name="agent_input_codex_permission_mode_auto_description">Demande en cas de doute</string>
+    <string name="agent_input_codex_permission_mode_read_only_description">Ne peut pas écrire dans les fichiers</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">S’exécute dans un environnement isolé et peut demander plus de droits</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">Accès complet</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">lecture seule</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">yolo sécurisé</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">yolo</string>
@@ -490,9 +490,9 @@
     <string name="agent_input_codex_model_gpt5_medium">GPT-5 Medium</string>
     <string name="agent_input_codex_model_gpt5_high">GPT-5 High</string>
     <string name="agent_input_gemini_permission_mode_title">MODE D’AUTORISATION GEMINI</string>
-    <string name="agent_input_gemini_permission_mode_default">demande avant chaque outil</string>
+    <string name="agent_input_gemini_permission_mode_default">Demande l’autorisation avant d’utiliser chaque outil</string>
     <string name="agent_input_gemini_permission_mode_auto_edit">accepte les modifications de fichiers</string>
-    <string name="agent_input_gemini_permission_mode_yolo">ne demande jamais, accès complet</string>
+    <string name="agent_input_gemini_permission_mode_yolo">Accès complet sans demander d’autorisation</string>
     <string name="agent_input_gemini_permission_mode_plan">lecture seule, planifie d’abord</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">modif. auto</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">yolo</string>
@@ -768,7 +768,7 @@
     <string name="settings_account_danger_zone">Zone dangereuse</string>
     <string name="settings_account_logout">Se déconnecter</string>
     <string name="settings_account_logout_subtitle">Se déconnecter et effacer les données locales</string>
-    <string name="settings_account_logout_confirm">Voulez-vous vraiment vous déconnecter ? Vérifiez d’abord que vous avez sauvegardé votre clé secrète !</string>
+    <string name="settings_account_logout_confirm">Voulez-vous vous déconnecter\u202F? Vérifiez d’abord que vous avez sauvegardé votre clé secrète.</string>
 
     <string name="settings_language_title">Langue</string>
     <string name="settings_language_description">Choisissez la langue de l’interface de l’app. Ce réglage est synchronisé sur tous vos appareils.</string>
@@ -973,7 +973,7 @@
     <string name="message_unknown_time">heure inconnue</string>
     <string name="message_media_position">%1$d sur %2$d</string>
 
-    <string name="codex_permissions_yes_for_session">Oui, et ne plus demander pendant la session</string>
+    <string name="codex_permissions_yes_for_session">Oui, ne plus demander pendant cette session</string>
     <string name="codex_permissions_stop_and_explain">Arrêter et expliquer quoi faire</string>
 
     <string name="claude_permissions_yes_allow_all_edits">Oui, autoriser toutes les modifications pendant cette session</string>

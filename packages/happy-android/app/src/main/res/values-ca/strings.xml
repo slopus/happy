@@ -35,7 +35,7 @@
     <string name="common_back">Enrere</string>
     <string name="common_create">Crear</string>
     <string name="common_rename">Reanomena</string>
-    <string name="common_reset">Reinicia</string>
+    <string name="common_reset">Restableix</string>
     <string name="common_logout">Tanca la sessió</string>
     <string name="common_yes">Sí</string>
     <string name="common_no">No</string>
@@ -354,8 +354,8 @@
     <string name="server_not_valid_happy_server">No és un servidor Happy vàlid</string>
     <string name="server_change_server">Canvia el servidor</string>
     <string name="server_continue_with_server">Continuar amb aquest servidor?</string>
-    <string name="server_reset_to_default">Reinicia per defecte</string>
-    <string name="server_reset_server_default">Reiniciar el servidor per defecte?</string>
+    <string name="server_reset_to_default">Restableix el servidor per defecte</string>
+    <string name="server_reset_server_default">Vols tornar a fer servir el servidor per defecte?</string>
     <string name="server_validating">Validant...</string>
     <string name="server_validating_server">Validant el servidor...</string>
     <string name="server_server_returned_error">El servidor ha retornat un error</string>
@@ -450,14 +450,14 @@
     <string name="components_agent_goal_bar_edit_goal">Edita objectiu</string>
 
     <string name="agent_input_permission_mode_title">MODE DE PERMISOS</string>
-    <string name="agent_input_permission_mode_auto">decideix pel seu compte, pregunta si dubta</string>
-    <string name="agent_input_permission_mode_default">Per defecte</string>
-    <string name="agent_input_permission_mode_agy_default">sandbox d\'agy, sense preguntes</string>
-    <string name="agent_input_permission_mode_openclaw_inert">no s\'aplica a openclaw</string>
-    <string name="agent_input_permission_mode_accept_edits">Accepta edicions</string>
-    <string name="agent_input_permission_mode_plan">Mode de planificació</string>
+    <string name="agent_input_permission_mode_auto">Pregunta si té dubtes</string>
+    <string name="agent_input_permission_mode_default">Fa servir la configuració de l’entorn d’execució</string>
+    <string name="agent_input_permission_mode_agy_default">Entorn aïllat d’agy</string>
+    <string name="agent_input_permission_mode_openclaw_inert">No s’aplica</string>
+    <string name="agent_input_permission_mode_accept_edits">Edita sense preguntar</string>
+    <string name="agent_input_permission_mode_plan">Primer planifica</string>
     <string name="agent_input_permission_mode_dont_ask">No preguntis</string>
-    <string name="agent_input_permission_mode_bypass_permissions">Mode Yolo</string>
+    <string name="agent_input_permission_mode_bypass_permissions">No demana mai aprovació</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">Accepta totes les edicions</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">Omet tots els permisos</string>
     <string name="agent_input_permission_mode_badge_plan_mode">Mode de planificació</string>
@@ -469,16 +469,16 @@
     <string name="agent_input_model_configure_in_cli">Configura els models a la configuració del CLI</string>
     <string name="agent_input_effort_title">ESFORÇ</string>
     <string name="agent_input_codex_permission_mode_title">MODE DE PERMISOS CODEX</string>
-    <string name="agent_input_codex_permission_mode_default">Configuració del CLI</string>
-    <string name="agent_input_codex_permission_mode_read_only">Read Only Mode</string>
+    <string name="agent_input_codex_permission_mode_default">Permisos per defecte</string>
+    <string name="agent_input_codex_permission_mode_read_only">Només lectura</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">Safe YOLO</string>
     <string name="agent_input_codex_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_codex_permission_mode_default_description">pregunta abans d\'ordres no fiables</string>
-    <string name="agent_input_codex_permission_mode_auto_description">decideix pel seu compte, pregunta si dubta</string>
-    <string name="agent_input_codex_permission_mode_read_only_description">sense escriptura</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">sense preguntes, sandbox de l\'espai de treball</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">sense preguntes, accés complet</string>
-    <string name="agent_input_codex_permission_mode_badge_read_only">Read Only Mode</string>
+    <string name="agent_input_codex_permission_mode_default_description">Fa servir la teva configuració de Codex</string>
+    <string name="agent_input_codex_permission_mode_auto_description">Pregunta si té dubtes</string>
+    <string name="agent_input_codex_permission_mode_read_only_description">No pot escriure fitxers</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">S’executa en un entorn aïllat i pot demanar més permisos</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">Accés complet</string>
+    <string name="agent_input_codex_permission_mode_badge_read_only">Només lectura</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">Safe YOLO</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">YOLO</string>
     <string name="agent_input_codex_model_title">CODEX MODEL</string>
@@ -490,10 +490,10 @@
     <string name="agent_input_codex_model_gpt5_medium">GPT-5 Medium</string>
     <string name="agent_input_codex_model_gpt5_high">GPT-5 High</string>
     <string name="agent_input_gemini_permission_mode_title">MODE DE PERMISOS GEMINI</string>
-    <string name="agent_input_gemini_permission_mode_default">Per defecte</string>
-    <string name="agent_input_gemini_permission_mode_auto_edit">Edició automàtica</string>
-    <string name="agent_input_gemini_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_gemini_permission_mode_plan">Planificació</string>
+    <string name="agent_input_gemini_permission_mode_default">Demana permís abans de fer servir cada eina</string>
+    <string name="agent_input_gemini_permission_mode_auto_edit">Accepta els canvis als fitxers</string>
+    <string name="agent_input_gemini_permission_mode_yolo">Accés complet sense demanar permís</string>
+    <string name="agent_input_gemini_permission_mode_plan">Només lectura, primer planifica</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">Edició automàtica</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">YOLO</string>
     <string name="agent_input_gemini_permission_mode_badge_plan">Planificació</string>
@@ -768,7 +768,7 @@
     <string name="settings_account_danger_zone">Zona de perill</string>
     <string name="settings_account_logout">Tanca la sessió</string>
     <string name="settings_account_logout_subtitle">Tanca la sessió i esborra les dades locals</string>
-    <string name="settings_account_logout_confirm">Segur que vols tancar la sessió? Assegura\'t d\'haver fet una còpia de seguretat de la teva clau secreta!</string>
+    <string name="settings_account_logout_confirm">Vols tancar la sessió? Abans de continuar, comprova que tens una còpia de seguretat de la clau secreta.</string>
 
     <string name="settings_language_title">Idioma</string>
     <string name="settings_language_description">Tria el teu idioma preferit per a la interfície de l\'app. Això se sincronitzarà a tots els teus dispositius.</string>
@@ -973,8 +973,8 @@
     <string name="message_unknown_time">temps desconegut</string>
     <string name="message_media_position">%1$d de %2$d</string>
 
-    <string name="codex_permissions_yes_for_session">Sí, i no preguntar per aquesta sessió</string>
-    <string name="codex_permissions_stop_and_explain">Atura, i explica què fer</string>
+    <string name="codex_permissions_yes_for_session">Sí, no m’ho tornis a preguntar durant aquesta sessió</string>
+    <string name="codex_permissions_stop_and_explain">Atura i explica què cal fer</string>
 
     <string name="claude_permissions_yes_allow_all_edits">Sí, permet totes les edicions durant aquesta sessió</string>
     <string name="claude_permissions_yes_allow_everything">Sí, permet-ho tot durant aquesta sessió</string>

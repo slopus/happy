@@ -25,11 +25,11 @@ extension GermanText {
     public var agentInput_codexPermissionMode_badgeSafeYolo: String { "safe yolo" }
     public var agentInput_codexPermissionMode_badgeYolo: String { "yolo" }
     public var agentInput_codexPermissionMode_default: String { "Standardberechtigungen" }
-    public var agentInput_codexPermissionMode_defaultDescription: String { "Codex-Einstellung" }
+    public var agentInput_codexPermissionMode_defaultDescription: String { "Verwendet deine Codex-Einstellungen" }
     public var agentInput_codexPermissionMode_readOnly: String { "nur lesen" }
     public var agentInput_codexPermissionMode_readOnlyDescription: String { "kein Schreiben" }
     public var agentInput_codexPermissionMode_safeYolo: String { "safe yolo" }
-    public var agentInput_codexPermissionMode_safeYoloDescription: String { "Sandbox, kann eskalieren" }
+    public var agentInput_codexPermissionMode_safeYoloDescription: String { "Läuft in einer Sandbox und kann weitere Zugriffsrechte anfordern" }
     public var agentInput_codexPermissionMode_title: String { "CODEX-BERECHTIGUNGSMODUS" }
     public var agentInput_codexPermissionMode_yolo: String { "yolo" }
     public var agentInput_codexPermissionMode_yoloDescription: String { "voller Zugriff" }
@@ -54,13 +54,13 @@ extension GermanText {
     public var agentInput_model_configureInCli: String { "Modelle in den CLI-Einstellungen konfigurieren" }
     public var agentInput_model_title: String { "MODELL" }
     public var agentInput_noMachinesAvailable: String { "Keine Maschinen" }
-    public var agentInput_permissionMode_acceptEdits: String { "Änderungen ohne Nachfrage" }
+    public var agentInput_permissionMode_acceptEdits: String { "Bearbeitet Dateien ohne Nachfrage" }
     public var agentInput_permissionMode_agyDefault: String { "agy-Sandbox" }
     public var agentInput_permissionMode_auto: String { "fragt im Zweifel" }
     public var agentInput_permissionMode_badgeAcceptAllEdits: String { "alle Änderungen annehmen" }
     public var agentInput_permissionMode_badgeBypassAllPermissions: String { "yolo" }
     public var agentInput_permissionMode_badgePlanMode: String { "Planmodus" }
-    public var agentInput_permissionMode_bypassPermissions: String { "fragt nie" }
+    public var agentInput_permissionMode_bypassPermissions: String { "Fragt nie nach einer Genehmigung" }
     public var agentInput_permissionMode_default: String { "Harness-Einstellung" }
     public var agentInput_permissionMode_dontAsk: String { "nicht fragen" }
     public var agentInput_permissionMode_openclawInert: String { "nicht angewendet" }
@@ -1901,7 +1901,7 @@ extension GermanText {
     public var native_agents_permissionName: String { "Auto" }
     public var native_agents_permissionName_2: String { "Vollzugriff" }
     public var native_agents_permissionDetail: String { "Alles außerhalb des Workspace wird zuerst geprüft." }
-    public var native_agents_permissionDetail_2: String { "Handelt auf dem ganzen Computer, ohne zu fragen." }
+    public var native_agents_permissionDetail_2: String { "Kann ohne Nachfrage auf dem gesamten Computer arbeiten." }
     public var native_agents_provider: String { "Anbieter" }
     public var native_agents_effort: String { "Aufwand" }
     public var native_agents_speed: String { "Geschwindigkeit" }
@@ -2148,18 +2148,18 @@ extension GermanText {
     public var native_turns_answerNotSent: String { "Antwort nicht gesendet" }
     public var native_agentVoice_supportTitle: String { "Happy ist Open Source" }
     public func native_agentVoice_supportLine(voiceHours: String) -> String {
-        "Unterstütze uns mit Boba und erhalte \(voiceHours) Stunden Anrufe mit Agents"
+        "Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
     }
     public func native_agentVoice_supportSpoken(voiceHours: String) -> String {
-        "Happy ist Open Source. Unterstütze uns mit Boba und erhalte \(voiceHours) Stunden Anrufe mit Agents"
+        "Happy ist Open Source. Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
     }
     public var native_agentVoice_supportThanksTitle: String { "Danke, dass du Happy unterstützt" }
     public var native_agentVoice_supportManage: String { "Dein Abo verwalten" }
     public var native_agentVoice_supportThanksSpoken: String { "Danke, dass du Happy unterstützt. Dein Abo verwalten" }
     public var native_agentVoice_sheetTitle: String { "Happy Open Source unterstützen" }
-    public var native_agentVoice_sheetReplay: String { "Boba noch einmal abspielen" }
+    public var native_agentVoice_sheetReplay: String { "Bubble-Tea-Animation erneut abspielen" }
     public func native_agentVoice_sheetBody(voiceHours: String) -> String {
-        "Happy ist Open Source. Unterstütze uns mit Boba und erhalte \(voiceHours) Stunden Anrufe mit Agents"
+        "Happy ist Open Source. Spendiere uns einen Bubble Tea und erhalte \(voiceHours) Stunden für Gespräche mit Agenten"
     }
     public func native_agentVoice_sheetPrice(price: String) -> String {
         "Mit \(price)/Monat unterstützen"
@@ -2184,7 +2184,7 @@ extension GermanText {
     public func native_agentVoice_minutes(minutes: Int) -> String {
         "\(TextNumber.format(minutes, "de")) Min."
     }
-    public var native_agentVoice_back: String { "Mehr von" }
+    public var native_agentVoice_back: String { "Neue Minuten ab" }
     public var native_agentVoice_about: String { "Sprachchat nutzt ElevenLabs, damit du mit deinen Agents sprechen kannst. Das Mikrofon ist nur während eines Anrufs an." }
     public func native_agentVoice_subscribe(voiceHours: String) -> String {
         "\(voiceHours) Std. Sprachchat holen"
@@ -2430,19 +2430,19 @@ extension GermanText {
     public var native_call_notSetUp: String { "Sprachchat ist für diese Verbindung noch nicht eingerichtet" }
     public var native_call_microphone: String { "Mikrofonzugriff ist aus" }
     public var native_call_subscription: String { "Sprachchat erfordert ein Abo" }
-    public var native_call_limit: String { "Kostenlose Sprachzeit aufgebraucht: 20 Min. pro 30 Tage" }
+    public var native_call_limit: String { "Kostenlose Gesprächsminuten aufgebraucht (20 Min. in 30 Tagen)" }
     public var native_call_authentication: String { "Melde dich erneut an, um den Sprachchat zu nutzen" }
     public var native_call_connection: String { "Anruf beendet: Verbindung verloren" }
     public var native_call_welcomeTitle: String { "Sprich mit deinen Agents" }
-    public var native_call_micReplay: String { "Mikrofon noch einmal abspielen" }
+    public var native_call_micReplay: String { "Mikrofonanimation erneut abspielen" }
     public var native_call_welcomeAsk: String { "Frag, wie deine Arbeit läuft" }
     public var native_call_welcomeAct: String { "Per Sprache öffnen und senden" }
     public var native_call_welcomeFree: String { "20 kostenlose Minuten" }
     public var native_call_startSession: String { "Sprachchat starten" }
     public func native_call_usedNote(when: String) -> String {
-        "Deine kostenlose Sprachzeit ist aufgebraucht. \(when) gibt es wieder mehr."
+        "Deine kostenlosen Gesprächsminuten sind aufgebraucht. Du erhältst \(when) wieder Freiminuten."
     }
-    public var native_call_usedNoteLater: String { "Deine kostenlose Sprachzeit ist aufgebraucht. Sie kommt zurück, sobald ältere Anrufe 30 Tage zurückliegen." }
+    public var native_call_usedNoteLater: String { "Deine kostenlosen Gesprächsminuten sind aufgebraucht. Sobald ein Anruf 30 Tage zurückliegt, stehen dir die dafür genutzten Minuten wieder zur Verfügung." }
     public func native_call_at(value: String, time: String) -> String {
         "\(value) um \(time)"
     }
@@ -3035,7 +3035,7 @@ extension GermanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Dein Computer kann sich jetzt bei \(server) anmelden. Bestätige dort den Account, um den Vorgang abzuschließen."
     }
-    public var native_computerSignIn_rejectedTitle: String { "Es wurde nichts angemeldet" }
+    public var native_computerSignIn_rejectedTitle: String { "Kein Gerät wurde angemeldet" }
     public var native_computerSignIn_rejected: String { "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren." }
     public var native_computerSignIn_failedTitle: String { "Computer konnte nicht angemeldet werden" }
     public var native_computerSignIn_noServer: String { "Öffne auf diesem iPhone den Happy Cloud-Server, dem dein Computer beitreten soll, und scanne den Code dann erneut." }
@@ -3065,10 +3065,10 @@ extension GermanText {
     }
     public var native_computerSignIn_text: String { "Lade Happy von happy.engineering auf deinen Computer herunter und öffne es." }
     public var native_computerSignIn_text_2: String { "Wechsle oben zu Happy Cloud und klicke dann auf den regenbogenfarbenen Button Continue mobile onboarding." }
-    public var native_computerSignIn_text_3: String { "Tippe unten auf den regenbogenfarbenen Button Scan QR code und scanne den Code, den dein Computer anzeigt." }
+    public func native_computerSignIn_text_3(scan: String) -> String {
+        "Tippe unten auf die regenbogenfarbene Taste „\(scan)“ und scanne den Code auf deinem Computer."
+    }
     public var native_computerSignIn_stepControls: String { "Continue mobile onboarding" }
-    public var native_computerSignIn_stepControls_2: String { "Scan QR code" }
-    public var native_computerSignIn_scan: String { "Scan QR code" }
     public var native_computerSignIn_notASignInCode: String { "Das ist nicht der Anmeldecode deines Computers. Scanne den QR-Code, den Happy auf deinem Computer anzeigt." }
     public var native_compute_platforms: String { "Windows (PowerShell)" }
     public var native_connection_title: String { "Verbindung" }
@@ -3951,19 +3951,19 @@ extension GermanText {
     public func native_offer_voiceFooter(voiceHours: String) -> String {
         "\(voiceHours) Stunden Echtzeit-Sprachchat pro Monat – und du unterstützt Happy."
     }
-    public var native_offer_unconfirmedNote: String { "Dein Kauf wird gerade bestätigt. Die Sprachstunden kommen, sobald er bestätigt ist." }
+    public var native_offer_unconfirmedNote: String { "Dein Kauf wird gerade bestätigt. Danach steht dir dein Zeitguthaben für den Sprachchat zur Verfügung." }
     public func native_offer_paidUsedNote(voiceHours: String) -> String {
-        "Deine \(voiceHours) Sprachstunden in diesem Monat sind aufgebraucht."
+        "Deine \(voiceHours) Stunden Sprachchat für diesen Monat sind aufgebraucht."
     }
     public func native_offer_paidUsedNote_2(voiceHours: String, when: String) -> String {
-        "Deine \(voiceHours) Sprachstunden in diesem Monat sind aufgebraucht. Weitere kommen \(when)."
+        "Deine \(voiceHours) Stunden Sprachchat für diesen Monat sind aufgebraucht. Du erhältst \(when) wieder Gesprächsminuten."
     }
     public var native_offer_pendingTitle: String { "Kauf ausstehend" }
-    public var native_offer_pendingMessage: String { "Er braucht zuerst eine Genehmigung. Sobald er genehmigt ist, startet dein Abo von selbst." }
+    public var native_offer_pendingMessage: String { "Dein Kauf muss zuerst genehmigt werden. Danach beginnt dein Abo automatisch." }
     public var native_offer_failedTitle: String { "Kauf fehlgeschlagen" }
     public var native_offer_failedMessage: String { "Der App Store konnte den Kauf nicht abschließen. Bitte versuche es erneut." }
     public var native_offer_unconfirmedTitle: String { "Kauf eingegangen" }
-    public var native_offer_unconfirmedMessage: String { "Wir konnten ihn noch nicht bestätigen. Beim nächsten Öffnen von Happy wird es erneut versucht." }
+    public var native_offer_unconfirmedMessage: String { "Wir haben deinen Kauf erhalten, konnten ihn aber noch nicht bestätigen. Wenn du Happy das nächste Mal öffnest, prüfen wir den Kauf erneut." }
     public var native_offer_restoredTitle: String { "Käufe wiederhergestellt" }
     public var native_offer_nothingTitle: String { "Nichts wiederherzustellen" }
     public var native_offer_nothingMessage: String { "Für diesen Apple Account wurde kein Abo gefunden." }
@@ -4773,7 +4773,7 @@ extension GermanText {
     public var native_sessionDetail_client: String { "Client" }
     public var native_sessionDetail_model: String { "Modell" }
     public var native_sessionDetail_sandbox: String { "Sandbox" }
-    public var native_sessionDetail_dangerouslySkipPermissions: String { "Berechtigungen riskant überspringen" }
+    public var native_sessionDetail_dangerouslySkipPermissions: String { "Berechtigungsprüfungen überspringen (riskant)" }
     public var native_sessionDetail_copyMetadataAndLogs: String { "\n& Client-Logs" }
     public var native_sessionDetail_subagents: String { "Subagents" }
     public var native_sessionDetail_workflows: String { "Workflows" }
@@ -4841,7 +4841,7 @@ extension GermanText {
     public var native_serverSignIn_signsInAt: String { "Anmeldung bei" }
     public var native_serverSignIn_signOut: String { "Abmelden" }
     public var native_serverSignIn_signOutTitle: String { "Von diesem Server abmelden?" }
-    public var native_serverSignIn_signOutDetail: String { "Dieses iPhone vergisst den Server und deine Anmeldung. Du kannst dich später wieder anmelden." }
+    public var native_serverSignIn_signOutDetail: String { "Der Server und deine Anmeldedaten werden von diesem iPhone entfernt. Du kannst dich später wieder anmelden." }
     public var native_serverSignIn_needsSignIn: String { "Erneut anmelden" }
     public func native_serverSignIn_signedOutTitle(server: String) -> String {
         "Von \(server) abgemeldet"
@@ -4893,7 +4893,7 @@ extension GermanText {
         "Von \(name) abmelden? Die Daten des Kontos werden von diesem iPhone entfernt. Stelle sicher, dass du seinen geheimen Schlüssel gesichert hast!"
     }
     public func native_accountSwitcher_signOutMadeForComputer(name: String) -> String {
-        "Von \(name) abmelden? Der Schlüssel des Kontos liegt nur auf diesem iPhone, daher kann nach dem Abmelden kein iPhone dieses Konto mehr öffnen."
+        "Von \(name) abmelden? Der Schlüssel für dieses Konto ist nur auf diesem iPhone gespeichert. Nach der Abmeldung kannst du auf keinem Smartphone mehr auf dieses Konto zugreifen."
     }
     public var native_accountSwitcher_switchFailed: String { "Das Konto konnte nicht gewechselt werden. Versuche es erneut." }
     public var native_accountSwitcher_signOutFailed: String { "Die Abmeldung von diesem Konto ist fehlgeschlagen. Versuche es erneut." }
@@ -5081,21 +5081,21 @@ extension GermanText {
     public var native_spaces_published: String { "Veröffentlicht" }
     public var native_spaces_upstream: String { "Original-Space öffnen" }
     public var native_spaces_publishPrompt: String { "Personen mit Zugriff sehen diese Version. Beim Veröffentlichen werden die App-Daten und Memory-Berechtigungen der Vorschau nicht kopiert." }
-    public var native_spaces_memoryAllow: String { "Schreiben erlauben" }
-    public var native_spaces_memoryRevoke: String { "Schreiben widerrufen" }
+    public var native_spaces_memoryAllow: String { "Schreibzugriff erlauben" }
+    public var native_spaces_memoryRevoke: String { "Schreibzugriff entziehen" }
     public var native_spaces_memoryUnavailable: String { "Memory ist für diesen Space nicht verfügbar." }
     public var native_spaces_memory: String { "Memory-Zugriff · Vorschau" }
     public var native_spaces_memory_2: String { "Memory-Zugriff · Live" }
     public var native_spaces_current: String { "Dieser Space kann das Memory deines Teams in deinem Namen lesen und ändern." }
     public var native_spaces_current_2: String { "Dieser Space hat Schreibberechtigung, aber Team-Richtlinien oder Verfügbarkeit schränken den Zugriff derzeit ein." }
-    public var native_spaces_memoryPrompt: String { " Wenn du das Schreiben widerrufst, gilt wieder der normale Lesezugriff, sofern erlaubt. Frühere Änderungen werden nicht rückgängig gemacht." }
+    public var native_spaces_memoryPrompt: String { " Wenn du den Schreibzugriff entziehst, gilt wieder der reguläre Lesezugriff, sofern er erlaubt ist. Bisherige Änderungen bleiben bestehen." }
     public var native_spaces_memoryPrompt_2: String { "Dieser Space kann Memory lesen. Dein Team erlaubt dir nicht, ihm Schreibzugriff zu geben." }
     public var native_spaces_warning: String { "Schreibzugriffe aus der Vorschau ändern das echte Memory deines Teams." }
     public var native_spaces_warning_2: String { "Schreibzugriffe ändern das Memory deines Teams." }
     public var native_spaces_scope: String { "die aktuellen und künftigen Vorschauen dieses Spaces" }
     public var native_spaces_scope_2: String { "die aktuellen und künftigen veröffentlichten Versionen dieses Spaces" }
     public func native_spaces_memoryPrompt_3(scope: String) -> String {
-        " Dieser Space kann Memory bereits lesen. Soll \(scope) in deinem Namen Änderungen vornehmen dürfen, bis du den Zugriff widerrufst?"
+        " Dieser Space kann Memory bereits lesen. Dürfen \(scope) in deinem Namen Änderungen vornehmen, bis du den Zugriff widerrufst?"
     }
     public var native_spaces_discardPrompt: String { "Dadurch wird der aktuelle Entwurf entfernt. Das kann nicht rückgängig gemacht werden." }
     public var native_spaces_serverPrompt: String { "Alle auf diesem Server haben Zugriff auf diesen Space und seine Entwürfe." }
@@ -5871,18 +5871,14 @@ extension GermanText {
     public var native_agentDefaults_auto: String { "Auto" }
     public var native_agentDefaults_asksWhenUnsure: String { "fragt bei Unsicherheit nach" }
     public var native_agentDefaults_edits: String { "Bearbeiten" }
-    public var native_agentDefaults_editsNoAsking: String { "bearbeitet ohne Nachfrage" }
     public var native_agentDefaults_plan: String { "Plan" }
     public var native_agentDefaults_planFirst: String { "erst planen" }
-    public var native_agentDefaults_neverAsks: String { "fragt nie nach" }
     public var native_agentDefaults_default: String { "Standard" }
     public var native_agentDefaults_harnessSetting: String { "Harness-Einstellung" }
     public var native_agentDefaults_workspace: String { "Workspace" }
-    public var native_agentDefaults_sandboxedCanEscalate: String { "in der Sandbox, kann Rechte erweitern" }
     public var native_agentDefaults_read: String { "Lesen" }
     public var native_agentDefaults_noWrites: String { "keine Schreibzugriffe" }
     public var native_agentDefaults_fullAccess: String { "Vollzugriff" }
-    public var native_agentDefaults_codexSetting: String { "Codex-Einstellung" }
     public var native_agentDefaults_notApplied: String { "nicht angewendet" }
     public var native_agentDefaults_agySandbox: String { "agy-Sandbox" }
     public var native_agentDefaults_mostCapable: String { "am leistungsfähigsten" }

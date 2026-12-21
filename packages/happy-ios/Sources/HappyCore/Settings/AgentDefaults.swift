@@ -186,22 +186,22 @@ public enum AgentDefaults {
         case .claude:
             [
                 Option("auto", L.native_agentDefaults_auto, L.native_agentDefaults_asksWhenUnsure),
-                Option("acceptEdits", L.native_agentDefaults_edits, L.native_agentDefaults_editsNoAsking),
+                Option("acceptEdits", L.native_agentDefaults_edits, L.agentInput_permissionMode_acceptEdits),
                 Option("plan", L.native_agentDefaults_plan, L.native_agentDefaults_planFirst),
-                Option("bypassPermissions", "Yolo", L.native_agentDefaults_neverAsks),
+                Option("bypassPermissions", "Yolo", L.agentInput_permissionMode_bypassPermissions),
                 Option("default", L.native_agentDefaults_default, L.native_agentDefaults_harnessSetting),
             ]
         case .codex:
             [
                 Option("auto", L.native_agentDefaults_auto, L.native_agentDefaults_asksWhenUnsure),
-                Option("safe-yolo", L.native_agentDefaults_workspace, L.native_agentDefaults_sandboxedCanEscalate),
+                Option("safe-yolo", L.native_agentDefaults_workspace, L.agentInput_codexPermissionMode_safeYoloDescription),
                 Option("read-only", L.native_agentDefaults_read, L.native_agentDefaults_noWrites),
                 Option("yolo", "Yolo", L.native_agentDefaults_fullAccess),
-                Option("default", L.native_agentDefaults_default, L.native_agentDefaults_codexSetting),
+                Option("default", L.native_agentDefaults_default, L.agentInput_codexPermissionMode_defaultDescription),
             ]
         case .gemini:
             [
-                Option("yolo", "Yolo", L.native_agentDefaults_neverAsks),
+                Option("yolo", "Yolo", L.agentInput_permissionMode_bypassPermissions),
                 Option("default", L.native_agentDefaults_default, L.native_agentDefaults_harnessSetting),
             ]
         case .openclaw:
@@ -212,7 +212,7 @@ public enum AgentDefaults {
         case .agy:
             [
                 Option("default", L.native_agentDefaults_default, L.native_agentDefaults_agySandbox),
-                Option("bypassPermissions", "Yolo", L.native_agentDefaults_neverAsks),
+                Option("bypassPermissions", "Yolo", L.agentInput_permissionMode_bypassPermissions),
             ]
         }
     }

@@ -433,13 +433,13 @@
 
     <string name="agent_input_permission_mode_title">權限模式</string>
     <string name="agent_input_permission_mode_auto">自行判斷，不確定時詢問</string>
-    <string name="agent_input_permission_mode_default">預設</string>
-    <string name="agent_input_permission_mode_agy_default">agy 沙箱，不詢問</string>
+    <string name="agent_input_permission_mode_default">使用 Harness 設定</string>
+    <string name="agent_input_permission_mode_agy_default">agy 沙箱</string>
     <string name="agent_input_permission_mode_openclaw_inert">openclaw 不使用此設定</string>
-    <string name="agent_input_permission_mode_accept_edits">接受編輯</string>
-    <string name="agent_input_permission_mode_plan">計畫模式</string>
+    <string name="agent_input_permission_mode_accept_edits">編輯時無須確認</string>
+    <string name="agent_input_permission_mode_plan">先擬定計畫</string>
     <string name="agent_input_permission_mode_dont_ask">不再詢問</string>
-    <string name="agent_input_permission_mode_bypass_permissions">Yolo 模式</string>
+    <string name="agent_input_permission_mode_bypass_permissions">從不要求核准</string>
     <string name="agent_input_permission_mode_badge_accept_all_edits">接受所有編輯</string>
     <string name="agent_input_permission_mode_badge_bypass_all_permissions">繞過所有權限</string>
     <string name="agent_input_permission_mode_badge_plan_mode">計畫模式</string>
@@ -451,15 +451,15 @@
     <string name="agent_input_model_configure_in_cli">在 CLI 設定中配置模型</string>
     <string name="agent_input_effort_title">工作量</string>
     <string name="agent_input_codex_permission_mode_title">CODEX 權限模式</string>
-    <string name="agent_input_codex_permission_mode_default">CLI 設定</string>
+    <string name="agent_input_codex_permission_mode_default">預設權限</string>
     <string name="agent_input_codex_permission_mode_read_only">唯讀模式</string>
     <string name="agent_input_codex_permission_mode_safe_yolo">安全 YOLO</string>
     <string name="agent_input_codex_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_codex_permission_mode_default_description">不受信任的命令前詢問</string>
+    <string name="agent_input_codex_permission_mode_default_description">使用你的 Codex 設定</string>
     <string name="agent_input_codex_permission_mode_auto_description">自行判斷，不確定時詢問</string>
     <string name="agent_input_codex_permission_mode_read_only_description">禁止寫入</string>
-    <string name="agent_input_codex_permission_mode_safe_yolo_description">無需確認，工作區沙盒</string>
-    <string name="agent_input_codex_permission_mode_yolo_description">無需確認，完全存取</string>
+    <string name="agent_input_codex_permission_mode_safe_yolo_description">在沙箱中執行，可申請更多權限</string>
+    <string name="agent_input_codex_permission_mode_yolo_description">完整存取權限</string>
     <string name="agent_input_codex_permission_mode_badge_read_only">唯讀模式</string>
     <string name="agent_input_codex_permission_mode_badge_safe_yolo">安全 YOLO</string>
     <string name="agent_input_codex_permission_mode_badge_yolo">YOLO</string>
@@ -472,10 +472,10 @@
     <string name="agent_input_codex_model_gpt5_medium">GPT-5 中</string>
     <string name="agent_input_codex_model_gpt5_high">GPT-5 高</string>
     <string name="agent_input_gemini_permission_mode_title">GEMINI 權限模式</string>
-    <string name="agent_input_gemini_permission_mode_default">預設</string>
-    <string name="agent_input_gemini_permission_mode_auto_edit">自動編輯</string>
-    <string name="agent_input_gemini_permission_mode_yolo">YOLO</string>
-    <string name="agent_input_gemini_permission_mode_plan">計畫</string>
+    <string name="agent_input_gemini_permission_mode_default">每次使用工具前都會詢問</string>
+    <string name="agent_input_gemini_permission_mode_auto_edit">允許編輯檔案</string>
+    <string name="agent_input_gemini_permission_mode_yolo">無須確認，擁有完整存取權限</string>
+    <string name="agent_input_gemini_permission_mode_plan">唯讀，先擬定計畫</string>
     <string name="agent_input_gemini_permission_mode_badge_auto_edit">自動編輯</string>
     <string name="agent_input_gemini_permission_mode_badge_yolo">YOLO</string>
     <string name="agent_input_gemini_permission_mode_badge_plan">計畫</string>
@@ -773,7 +773,7 @@
     <string name="terminal_link_processed_locally">連結在瀏覽器中本機處理</string>
     <string name="terminal_link_processed_on_device">連結在裝置上本機處理</string>
 
-    <string name="modals_authenticate_terminal">驗證終端</string>
+    <string name="modals_authenticate_terminal">驗證終端機</string>
     <string name="modals_paste_url_from_terminal">貼上來自您終端的驗證 URL</string>
     <string name="modals_device_linked_successfully">裝置連結成功</string>
     <string name="modals_terminal_connected_successfully">終端連線成功</string>
@@ -888,7 +888,7 @@
 
     <string name="machine_launch_new_session_in_directory">在目錄中啟動新工作階段</string>
     <string name="machine_offline_unable_to_spawn">裝置離線時無法啟動</string>
-    <string name="machine_offline_help">• 確保您的電腦已連上網路</string>
+    <string name="machine_offline_help">• 在電腦上執行 `happy daemon start`\n• 確認電腦已連上網路\n• 執行 `happy daemon status` 診斷問題\n• CLI 是最新版本嗎？執行 `npm install -g happy@latest` 即可升級</string>
     <string name="machine_daemon">守護程序</string>
     <string name="machine_status">狀態</string>
     <string name="machine_stop_daemon">停止守護程序</string>
