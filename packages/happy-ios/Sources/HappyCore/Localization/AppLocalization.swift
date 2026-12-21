@@ -75,6 +75,3 @@ public enum AppLocalization {
         return mondayFirst ? Array(symbols[1...] + symbols[..<1]) : symbols
     }
 }
-
-/// The screens' words, as `AppLocalization.text` says them: any thread.
-var L: any AppText { AppLocalization.text }
