@@ -16,6 +16,7 @@ import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.chat.MarkdownSpec
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -87,7 +88,8 @@ class OnboardingChatAnchorTest {
         // The first read: the dots grow into its words, where they stood.
         state = OnboardingChatState(items = listOf(asked), status = ChatStatus.Waiting, input = options, awaiting = "q", steady = true, avatar = ChatAvatar.Founder)
         rule.waitForIdle()
+        // The words' bubble: their paragraph's own margin and the bubble's padding over them.
         val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
-        assertEquals(dots.top.value, (words.top - 11.dp).value, 2f)
+        assertEquals(dots.top.value, (words.top - MarkdownSpec.textMarginTop - OnboardingChatSpec.paddingVertical).value, 1f)
     }
 }
