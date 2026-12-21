@@ -126,7 +126,7 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Other").performClick()
         card = SetupStepCard("a1", "teammates")
         rule.onNodeWithText("Share invite link").performClick()
-        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
+        rule.onNodeWithText("Skip").performClick()
         card = SetupStepCard("a1", "teammates", phase = SetupStepCard.Phase.Working)
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(listOf(SetupStepAction.Primary, SetupStepAction.More, SetupStepAction.Primary, SetupStepAction.Skip, SetupStepAction.Cancel), asked)
@@ -136,10 +136,10 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Share invite link").assertDoesNotExist()
         // Every card has Skip, required or not, from its first draw: nothing waits on the gates to show or hide it.
         card = SetupStepCard("a1", "plugins", "github", required = true)
-        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
+        rule.onNodeWithText("Skip").performClick()
         // The AI step: Skip beside Other.
         card = SetupStepCard("a1", "inference", required = true)
-        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
+        rule.onNodeWithText("Skip").performClick()
         assertEquals(listOf(SetupStepAction.Skip, SetupStepAction.Skip), asked.takeLast(2))
     }
 
