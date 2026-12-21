@@ -33,12 +33,12 @@ for target in aarch64-apple-ios aarch64-apple-ios-sim; do
     cargo build $flag --lib --target "$target"
 done
 
-# Bindings come from the host build's metadata: the same crate, the same interface.
-cargo build $flag --lib
-host_lib="$target_dir/$profile/libhappy_calls_core.dylib"
+# Read UniFFI metadata from the library we just built for the phone. No
+# separate macOS build of the media transport is needed for its interface.
+device_lib="$target_dir/aarch64-apple-ios/$profile/libhappy_calls_core.a"
 # UniFFI otherwise runs swift-format without --in-place and discards its output.
 cargo run $flag --features bindgen --bin uniffi-bindgen -- \
-    generate --no-format --library "$host_lib" --language swift --out-dir "$scratch/swift"
+    generate --no-format --library "$device_lib" --language swift --out-dir "$scratch/swift"
 
 cp "$scratch/swift/happy_calls_coreFFI.h" "$scratch/headers/happy_calls_coreFFI/"
 # The C module the Swift bindings import, in a folder of its own: Xcode copies every
@@ -52,7 +52,7 @@ EOF
 
 rm -rf dist/HappyCallsCoreFFI.xcframework
 xcodebuild -create-xcframework \
-    -library "$target_dir/aarch64-apple-ios/$profile/libhappy_calls_core.a" -headers "$scratch/headers" \
+    -library "$device_lib" -headers "$scratch/headers" \
     -library "$target_dir/aarch64-apple-ios-sim/$profile/libhappy_calls_core.a" -headers "$scratch/headers" \
     -output dist/HappyCallsCoreFFI.xcframework >/dev/null
 
