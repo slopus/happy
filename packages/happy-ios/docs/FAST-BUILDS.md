@@ -133,6 +133,39 @@ recompiled Swift and the changed symbols disappeared and returned in
 changes other environment values. The first unchanged build in a new command
 took 10.8–11.6 s. The script leaves those settings intact.
 
+### Swift edits in fresh commands
+
+`HappyLocalization` owns the generated catalogs and their support code.
+`HappyCore` re-exports the public names so clients can keep importing it.
+The generator still writes the same files under `Sources/HappyCore/Localization/Generated`.
+The SwiftPM target boundary keeps those 100,000 lines out of `HappyCore`'s
+module emission. On the simulator its `.swiftmodule` shrank from 51 to 15 MB.
+
+On happy-mac-2 with Xcode 27.2, each `fast-build.sh debug` below ran in a
+fresh farm command in the same warm slot. Times are seconds of wall time,
+including package loading. The baseline already had the stable scratch path
+above. For the API edit, the order was baseline, split, split, baseline, each
+time reverting and reapplying the three Swift files from `b920815`. Each
+layout was warmed before measuring.
+
+| Debug build | Before | With separate catalogs |
+| --- | ---: | ---: |
+| HappyCore API and two UI callers | 44.01, 41.62, 38.47, 36.64 | 31.17, 29.29, 28.55, 31.41 |
+| RoundButton (`4db4c5e`) | 25.06, 27.99 | 23.02, 22.07 |
+| No edit | 13.71, 11.39 | 10.68, 11.00 |
+
+The API edit took a median 30.23 s, down from 40.05 s. Both layouts compiled
+the same 131 files. The time from the start of HappyCore's Swift driver to
+the start of HappyAnalytics' fell from 10.9 to 5.4 s. The UI and no-edit
+samples are regression checks. Machine load and package resolution vary.
+Switching the package layout itself causes a one-time rebuild (51 s on a
+return to the split layout). These figures cover incremental Debug builds.
+
+To check the other direction, changing one English string and regenerating
+the catalogs rebuilt only two Swift files in `HappyLocalization`. The new
+text appeared in `Happy.debug.dylib`, and reverting it restored the original
+binary hash. No generated files changed from the target split alone.
+
 ### The calls core's Rust profile
 
 The store profile (`lto = true`, `codegen-units = 1`, `opt-level = "s"`) is
