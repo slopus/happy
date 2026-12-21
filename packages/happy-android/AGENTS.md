@@ -54,7 +54,14 @@ Preserve credential and push compatibility on upgrades.
   `LocalWindowLayout` stays put (`CallBarLayoutTest`).
   A full-screen dialog goes through `PageDialog` or `WindowDialog` so that it
   carries the bar.
-  It ends when the app leaves the foreground or another account opens. For launch it connects to a public agent by its ID
+  A live call goes on in the background and with the screen locked: once it
+  is live with the microphone allowed, `CallHoldService`, a microphone
+  foreground service started while the app is on screen, holds it up with
+  an ongoing notification (its clock, End call) and keeps the open agent
+  connection's link running (`AppGraph`'s `linksRun`) for the call's reads
+  and sends. A call the service couldn't hold, and an ended call's bar, end
+  when the app leaves the foreground, as iOS's do; any call ends when another
+  account opens. For launch it connects to a public agent by its ID
   (`PublicAgentCallGrants`), a connection mechanism and not authentication;
   the ID comes from `HAPPY_CALL_AGENT_V3_ID`, `-Phappy.callAgentV3Id` or the
   ignored `local.properties` (`happy.callAgentV3Id`) into

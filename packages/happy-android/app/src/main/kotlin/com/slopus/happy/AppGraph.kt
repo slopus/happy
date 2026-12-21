@@ -922,6 +922,7 @@ class AppGraph(
         val was = foreground.value
         if (!was && started > 0) agentSessions.returning()
         foreground.value = started > 0
+        linksRun.value = foreground.value || callHeld
         if (!was && foreground.value) {
             Timing.foreground()
             agentSessions.foregrounded()
@@ -931,6 +932,11 @@ class AppGraph(
             agentSessions.backgrounded()
         }
     }
+
+    /** A live call is held up with the app off screen ([com.slopus.happy.call.CallHoldService]): the open connection's link runs on for its reads and sends. Main thread. */
+    private var callHeld = false
+    /** When the open agent connection's link runs: in the foreground, or through a held call. */
+    private val linksRun = MutableStateFlow(false)
 
     /** Each agent connection's live link and cached home (AgentSessions). */
     private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
@@ -953,7 +959,7 @@ class AppGraph(
         cacheDir = File(appContext.noBackupFilesDir, "agent-connections"),
         stagedFiles = File(appContext.cacheDir, com.slopus.happy.conversation.MediaFiles.DIRECTORY),
         openId = openAgentId,
-        foreground = isForeground,
+        foreground = linksRun.asStateFlow(),
         network = appContext.defaultNetwork(),
         validated = appContext.networkSnapshots().validations(),
         chime = CompletionChime(appContext)::play,
@@ -1151,6 +1157,10 @@ class AppGraph(
             cli = cliCalls,
             subscription = subscription,
             offers = offers,
+            keepLinks = { held ->
+                callHeld = held
+                linksRun.value = foreground.value || held
+            },
         )
     }
 

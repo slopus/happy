@@ -6,6 +6,7 @@
 <resources>
     <string name="call_start">Sprachanruf starten</string>
     <string name="call_voice_call">Sprachanruf</string>
+    <string name="call_in_progress">Sprachanruf läuft</string>
     <string name="call_muted">Stummgeschaltet</string>
     <string name="call_mute">Mikrofon stummschalten</string>
     <string name="call_unmute">Mikrofon einschalten</string>
