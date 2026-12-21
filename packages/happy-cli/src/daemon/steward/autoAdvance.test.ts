@@ -15,6 +15,7 @@ import {
 } from './autoAdvance';
 import { StewardJudgeError, type StewardJudgeExecutor } from './judgeRunner';
 import { createStewardService } from './service';
+import { isLiveHappyWorkerProcess } from '../scheduledTasks/workerPresence';
 
 const tempDirs: string[] = [];
 
@@ -69,6 +70,7 @@ function makeHarness(opts: {
     hasNewHumanAfter?: () => boolean;
     prWatch?: () => PrWatchSnapshot | null;
     workerAlive?: () => boolean;
+    recoverLiveWorker?: (sessionId: string, snapshot?: AutoAdvanceServerSnapshot | null) => Promise<boolean>;
 }) {
     let nowMs = 1_000_000;
     const replies = [...(opts.judgeReplies ?? [
@@ -116,6 +118,7 @@ function makeHarness(opts: {
         playbookPath: join(opts.dir, 'nonexistent-playbook.md'),
         findSession: id => (id === 'sess-1' ? tracked : undefined),
         isWorkerAlive: id => (id === 'sess-1' ? (opts.workerAlive ? opts.workerAlive() : true) : false),
+        recoverLiveWorker: opts.recoverLiveWorker,
         getPrWatch: id => (id === 'sess-1' && opts.prWatch ? opts.prWatch() : null),
         fetchSnapshot: async id => {
             if (id !== 'sess-1' || opts.snapshotNull) return null;
@@ -602,5 +605,57 @@ describe('steward auto-advance', () => {
         expect(summary).not.toContain('/Users/private');
         expect(hErr.pushes[0]?.summary).not.toContain('sk-secret-token');
         await hErr.coordinator.dispose();
+    });
+
+    it('recovers a surviving pre-restart persisted worker on enable and turn completion', async () => {
+        const dir = await makeTempDir();
+        let recovered = false;
+        const h = makeHarness({
+            dir,
+            countdownMs: 30,
+            workerAlive: () => recovered,
+            recoverLiveWorker: async id => {
+                if (id !== 'sess-1') return false;
+                recovered = true;
+                return true;
+            },
+        });
+        await h.coordinator.load();
+        const enabled = await h.coordinator.setSessionEnabled({ sessionId: 'sess-1', enabled: true, language: 'zh-Hans' });
+        expect(enabled.ok).toBe(true);
+        expect(recovered).toBe(true);
+
+        await vi.waitFor(() => {
+            expect(h.delivered).toHaveLength(1);
+        }, { timeout: 1000 });
+        await h.coordinator.dispose();
+    });
+
+    it('isLiveHappyWorkerProcess validates worker command lines and rejects daemons or unrelated PIDs', () => {
+        expect(isLiveHappyWorkerProcess(38413, {
+            platform: 'darwin',
+            probeAlive: () => true,
+            readCommand: () => '/Users/tester/.nvm/versions/node/v24.20.0/bin/node /Users/tester/Deployments/paws-cli/releases/r1/packages/happy-cli/dist/index.mjs acp antigravity --started-by daemon',
+        })).toBe(true);
+        expect(isLiveHappyWorkerProcess(17206, {
+            platform: 'darwin',
+            probeAlive: () => true,
+            readCommand: () => '/usr/bin/node /opt/paws/dist/codexWorkerEntry.mjs codex --started-by daemon',
+        })).toBe(true);
+        expect(isLiveHappyWorkerProcess(46330, {
+            platform: 'darwin',
+            probeAlive: () => true,
+            readCommand: () => '/Users/tester/.nvm/versions/node/v24.20.0/bin/node /Users/tester/.local/share/paws-cli/current/dist/index.mjs daemon start-sync',
+        })).toBe(false);
+        expect(isLiveHappyWorkerProcess(99999, {
+            platform: 'darwin',
+            probeAlive: () => true,
+            readCommand: () => '/usr/bin/python3 -m http.server 8000',
+        })).toBe(false);
+        expect(isLiveHappyWorkerProcess(99999, {
+            platform: 'darwin',
+            probeAlive: () => { throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' }); },
+            readCommand: () => '/opt/happy-cli/dist/index.mjs codex',
+        })).toBe(false);
     });
 });

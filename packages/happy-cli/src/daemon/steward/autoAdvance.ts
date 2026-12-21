@@ -119,6 +119,7 @@ export interface StewardAutoAdvanceCoordinatorOptions {
     findSession: (sessionId: string) => TrackedSession | undefined;
     isLinkedChild?: (sessionId: string) => boolean;
     isWorkerAlive: (sessionId: string) => boolean;
+    recoverLiveWorker?: (sessionId: string, snapshot?: AutoAdvanceServerSnapshot | null) => Promise<boolean>;
     getPrWatch?: (sessionId: string) => PrWatchSnapshot | null | undefined;
     fetchSnapshot: (sessionId: string, tracked: TrackedSession) => Promise<AutoAdvanceServerSnapshot | null>;
     fetchTranscript: (
@@ -884,10 +885,15 @@ export function createStewardAutoAdvanceCoordinator(options: StewardAutoAdvanceC
         const rec = getRecord(sessionId);
         if (!rec || !rec.enabled) return;
 
-        const tracked = options.findSession(sessionId);
-        if (!tracked || !options.isWorkerAlive(sessionId)) return;
+        let tracked = options.findSession(sessionId);
+        if (!tracked) return;
         const isChild = Boolean(options.isLinkedChild?.(sessionId));
         const snapshot = await options.fetchSnapshot(sessionId, tracked).catch(() => null);
+        if (!options.isWorkerAlive(sessionId)) {
+            await options.recoverLiveWorker?.(sessionId, snapshot).catch(() => false);
+            tracked = options.findSession(sessionId);
+        }
+        if (!tracked || !options.isWorkerAlive(sessionId)) return;
         const metadata = snapshot?.metadata ?? tracked.happySessionMetadataFromLocalWebhook;
         if (!snapshot || !isEligibleSessionMetadata(sessionId, metadata, tracked, options.machineId, isChild)) return;
         if (!isAgentIdleAndReady(snapshot.agentState)) return;
@@ -1233,11 +1239,15 @@ export function createStewardAutoAdvanceCoordinator(options: StewardAutoAdvanceC
                 const maxSteps = stewardConfig?.autoAdvanceMaxSteps ?? DEFAULT_STEWARD_AUTO_ADVANCE_MAX_STEPS;
 
                 if (input.enabled) {
-                    const tracked = options.findSession(input.sessionId);
+                    let tracked = options.findSession(input.sessionId);
                     const isChild = Boolean(options.isLinkedChild?.(input.sessionId));
                     const snapshot = tracked
                         ? await options.fetchSnapshot(input.sessionId, tracked).catch(() => null)
                         : null;
+                    if (tracked && !options.isWorkerAlive(input.sessionId)) {
+                        await options.recoverLiveWorker?.(input.sessionId, snapshot).catch(() => false);
+                        tracked = options.findSession(input.sessionId);
+                    }
                     const metadata = snapshot?.metadata ?? tracked?.happySessionMetadataFromLocalWebhook;
                     if (!tracked || !options.isWorkerAlive(input.sessionId)) {
                         return { ok: false, error: 'Session must be online to enable auto-advance' };
@@ -1342,9 +1352,12 @@ export function createStewardAutoAdvanceCoordinator(options: StewardAutoAdvanceC
 
         async onTurnCompleted(payload: SessionTurnCompletedNotification): Promise<void> {
             if (!isSafeSessionKey(payload.sessionId) || disposed) return;
-            if (!isAuthorizedWorkerForSession(payload.sessionId, payload.workerPid)) return;
             const rec = getRecord(payload.sessionId);
             if (!rec?.enabled) return;
+            if (!options.isWorkerAlive(payload.sessionId)) {
+                await options.recoverLiveWorker?.(payload.sessionId).catch(() => false);
+            }
+            if (!isAuthorizedWorkerForSession(payload.sessionId, payload.workerPid)) return;
             // Cancel any stale countdown or judge immediately when a newer turn finishes.
             const epoch = bumpEpoch(payload.sessionId);
             clearPendingTimer(payload.sessionId);

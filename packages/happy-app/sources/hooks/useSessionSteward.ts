@@ -71,6 +71,7 @@ export interface UseSessionStewardParams {
     hasDraft: () => boolean;
     onPrefillPrompt: (text: string, targetAgent?: StewardTargetAgent) => boolean;
     onOpenSideChat: (prefillText?: string) => boolean;
+    onAutoAdvanceError?: (message: string) => void;
 }
 
 export interface SessionStewardController {
@@ -177,6 +178,7 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
         hasDraft,
         onPrefillPrompt,
         onOpenSideChat,
+        onAutoAdvanceError,
     } = params;
 
     const connectionReady = useSocketStatus().status === 'connected';
@@ -729,12 +731,18 @@ export function useSessionSteward(params: UseSessionStewardParams): SessionStewa
                 applyStewardSnapshot(machineId, res.state, sessionId);
             }
             return true;
-        } catch {
+        } catch (error) {
+            if (mountedRef.current) {
+                const msg = error instanceof Error && error.message.trim()
+                    ? error.message.trim()
+                    : 'Auto-Advance request failed';
+                onAutoAdvanceError?.(msg);
+            }
             return false;
         } finally {
             if (mountedRef.current) setAutoAdvanceBusy(false);
         }
-    }, [machineId, supported, autoAdvanceBusy, sessionId, candidate?.id, execution]);
+    }, [machineId, supported, autoAdvanceBusy, sessionId, candidate?.id, execution, onAutoAdvanceError]);
 
     const toggleAutoAdvance = React.useCallback(async () => {
         await setAutoAdvanceEnabled(!autoAdvanceEnabled);

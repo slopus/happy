@@ -78,7 +78,7 @@ import {
   type ScheduledRuntimeIpcPayload,
 } from './scheduledTasks/attestation';
 import { DELEGATION_REPORTER_ENV } from './delegation/journal';
-import { readProcessStartTime } from './scheduledTasks/workerPresence';
+import { isLiveHappyWorkerProcess, readProcessStartTime } from './scheduledTasks/workerPresence';
 import { LAUNCH_ENV_FILE_ENV, writeLaunchEnvFile } from '@/utils/launchEnvFile';
 import { unlinkSync } from 'node:fs';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
@@ -2272,6 +2272,68 @@ export async function startDaemon(): Promise<void> {
       baseDir: join(configuration.happyHomeDir, 'steward', daemonAccountScope),
       hasStewardAssignment: (sessionId, logId) => delegationRuntime!.hasStewardAssignment(sessionId, logId),
     });
+    const recoverLivePersistedWorker = async (
+      sessionId: string,
+      preFetchedSnapshot?: { metadata: Metadata; active: boolean } | null,
+    ): Promise<boolean> => {
+      if (Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId)) {
+        return true;
+      }
+      const retained = sessionIdToFinishedSession.get(sessionId);
+      if (!retained || retained.startedBy !== 'persisted' || retained.pid !== 0 || !retained.encryption) {
+        return false;
+      }
+      const retainedMeta = retained.happySessionMetadataFromLocalWebhook;
+      const hostPid = retainedMeta?.hostPid;
+      if (!retainedMeta || retainedMeta.machineId !== machineId || !Number.isSafeInteger(hostPid) || !hostPid || hostPid <= 0) {
+        return false;
+      }
+      if (!isLiveHappyWorkerProcess(hostPid)) {
+        return false;
+      }
+      const sameKey = (other: TrackedSession) => Boolean(
+        other.encryption
+        && other.encryption.encryptionVariant === retained.encryption!.encryptionVariant
+        && Buffer.from(other.encryption.encryptionKey).equals(Buffer.from(retained.encryption!.encryptionKey)),
+      );
+      const existingAtPid = pidToTrackedSession.get(hostPid);
+      if (existingAtPid) {
+        return existingAtPid.happySessionId === sessionId && sameKey(existingAtPid);
+      }
+      const snapshot = preFetchedSnapshot ?? await fetchServerSessionSnapshot(
+        sessionId,
+        retained.encryption.encryptionKey,
+        retained.encryption.encryptionVariant,
+        true,
+      ).catch(() => null);
+      if (
+        !snapshot
+        || snapshot.active !== true
+        || snapshot.metadata.machineId !== machineId
+        || snapshot.metadata.hostPid !== hostPid
+        || snapshot.metadata.flavor !== retainedMeta.flavor
+        || ['archived', 'archiveRequested'].includes(snapshot.metadata.lifecycleState ?? '')
+      ) {
+        return false;
+      }
+      // Re-verify post-await so concurrent recovery or PID claim never collides.
+      if (sessionIdToFinishedSession.get(sessionId) !== retained || !isLiveHappyWorkerProcess(hostPid)) {
+        return false;
+      }
+      const concurrentAtPid = pidToTrackedSession.get(hostPid);
+      if (concurrentAtPid) {
+        return concurrentAtPid.happySessionId === sessionId && sameKey(concurrentAtPid);
+      }
+      pidToTrackedSession.set(hostPid, {
+        ...retained,
+        happySessionMetadataFromLocalWebhook: snapshot.metadata,
+        pid: hostPid,
+        verifiedOwner: { processStartTime: readProcessStartTime(hostPid) },
+      });
+      sessionIdToFinishedSession.delete(sessionId);
+      logger.debug(`[STEWARD AUTO-ADVANCE] Recovered live persisted worker for session ${sessionId} (PID ${hostPid})`);
+      return true;
+    };
     stewardAutoAdvanceRuntime = createStewardAutoAdvanceCoordinator({
       stateFilePath: join(configuration.happyHomeDir, 'steward', daemonAccountScope, 'auto-advance-state.json'),
       machineId,
@@ -2280,6 +2342,7 @@ export async function startDaemon(): Promise<void> {
       findSession: findTrackedSessionById,
       isLinkedChild: id => Boolean(sessionMailboxRuntime?.isLinkedChild(id)),
       isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
+      recoverLiveWorker: recoverLivePersistedWorker,
       getPrWatch: sessionId => prWatchRuntime?.getSnapshot(sessionId) ?? null,
       fetchSnapshot: (id, tracked) => tracked.encryption
         ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)

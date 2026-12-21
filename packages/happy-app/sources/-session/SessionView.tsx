@@ -4456,6 +4456,10 @@ function SessionViewLoaded({
         return Boolean(onOpenSideChat(prefillText));
     }, [canOpenSideChat, onOpenSideChat]);
 
+    const handleAutoAdvanceError = React.useCallback((message: string) => {
+        Modal.alert(t('common.error'), message);
+    }, []);
+
     const rawTurnStatus = session.agentState?.turnStatus?.status;
     // Exclude cancelled/aborted/failed/running turns, result-sync gaps, and queued/staged/outbox replies (P2-1).
     const stewardTurnCompleted = !isSyncingResults
@@ -4501,6 +4505,7 @@ function SessionViewLoaded({
         hasDraft: stewardHasDraft,
         onPrefillPrompt: handleStewardPrefillPrompt,
         onOpenSideChat: handleStewardOpenSideChat,
+        onAutoAdvanceError: handleAutoAdvanceError,
     });
 
     const stewardNotifySentRef = React.useRef(steward.notifyUserSent);
