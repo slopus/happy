@@ -141,24 +141,15 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         guard let stepHost, settled.take(stepHost.live, awaited: awaited), let chat else { return }
         Task { await chat.readAgain() }
     }
-    /// The awaited cards this phone answered (`answerAwaited`).
-    private var answered: Set<String> = []
-
-    /// The card the agent waits on, its step done here: answered with it
-    /// (`installed`), as the server never answers a card from its gates.
-    /// Not the computer's or the app's, which the device's presence answers,
-    /// nor notifications, which iOS's decision answers
-    /// (`NotificationConsentFollow`).
+    /// A gate may settle here or on another device. Send its hidden answer
+    /// through the same persistent, retrying queue as a typed reply. The
+    /// chat rechecks the item when this task runs, including after a race
+    /// with Skip or a newer read.
     private func answerAwaited() {
-        guard let stepHost, let item = state.awaiting, state.awaitedStep != nil, !answered.contains(item),
-              let card = state.setupCards(live: stepHost.live)[item], case .done = card.phase else { return }
-        switch card.kind {
-        case .computer, .mobileApp, .notifications: return
-        default: break
-        }
-        answered.insert(item)
-        stepHost.answer(card, .installed)
+        guard let chat, let stepHost, let card = state.installedCard(live: stepHost.live) else { return }
+        Task { await chat.send(.installed(card.step), replyingTo: card.item) }
     }
+
     /// The chat is on screen and in front, as its reads are (`resume`, `pause`).
     private var inFront = false
     /// The host hears of the server's gates while the chat is in front and
@@ -314,7 +305,9 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         super.viewWillDisappear(animated)
         if keyboard.isDriving { keyboard.dismissImmediately() }
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-        pause()
+        // The full-screen computer handoff is part of this chat. Its
+        // progress and dismissal both depend on reads continuing underneath.
+        if handoff == nil || isBeingDismissed || navigationController?.isBeingDismissed == true { pause() }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -334,7 +327,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
     /// Read while on screen and in front: never under another screen.
     private func resume() {
-        guard let chat, viewIfLoaded?.window != nil, navigationController?.topViewController === self else { return }
+        guard let chat, !handedOff, navigationController?.topViewController === self,
+              viewIfLoaded?.window != nil || handoff?.screen.presentingViewController != nil else { return }
         inFront = true
         watchSteps()
         if joining == .failed { join() }
@@ -461,28 +455,23 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         var status: OnboardingChatStatus?
         var input: OnboardingChatInput
         var sending: Bool
+        var awaiting: String?
+        var blocked: Bool
     }
     private var moment: Moment?
     static var stallRead: Duration = .seconds(40)
     static var stallSay: Duration = .seconds(50)
 
     private func watchStall(_ state: OnboardingChatState) {
-        let now = Moment(items: state.items.count, status: state.status, input: state.input, sending: state.sending != nil)
+        let now = Moment(items: state.items.count, status: state.status, input: state.input, sending: state.sending != nil,
+                         awaiting: state.awaiting, blocked: state.waitingWithoutAction)
         guard now != moment else { return }
         moment = now
         stall?.cancel()
         if stalled { stalled = false }
         // Only where nothing here can move the chat on: the agent writing, or
         // waiting with nothing to give it (no input, or a step this app can't do).
-        var waitsOnServer = state.typing
-        if state.status == .waiting, !state.textShown, state.sending == nil {
-            switch state.input {
-            case .none: waitsOnServer = true
-            case .step(let id, let focus): if case .other = SetupStepCard(item: "", step: id, focus: focus).kind { waitsOnServer = true }
-            default: break
-            }
-        }
-        guard waitsOnServer, state.problem == nil, !state.signedOut else { return }
+        guard now.blocked else { return }
         stall = Task { [weak self] in
             try? await Task.sleep(for: Self.stallRead)
             guard !Task.isCancelled, let chat = self?.chat else { return }
@@ -709,7 +698,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         }
         var launched: (ChatBubble, CGRect)?
         // A card's Skip is said by its card, never a bubble.
-        if let sending = state.sending, pending == nil, sending.reply != .skipStep {
+        if let sending = state.sending, pending == nil, !sending.reply.hidden {
             let bubble = ChatBubble(role: .user)
             bubble.set(sending.reply.text)
             bubble.accessibilityIdentifier = "cloud-chat-pending"
@@ -911,7 +900,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         // step may be skipped, and the agent goes on either way (`option_id: "skip"`).
         if action == .skip, card.item == state.awaiting, state.status == .waiting, state.sending == nil, let chat {
             queued = nil
-            Task { await chat.send(.skipStep) }
+            Task { await chat.send(.skipStep, replyingTo: card.item) }
             return
         }
         if let stepHost { return stepHost.perform(action, on: card, from: self) }
@@ -941,6 +930,8 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         screen.onSkip = { [weak self] in
             guard let self, let card = currentHandoffCard else { return }
             closeHandoff {
+                // A desktop that already connected has moved past this card.
+                guard self.state.awaiting == card.item else { return }
                 self.act(.skip, on: card)
             }
         }
@@ -970,12 +961,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private func followHandoff() {
         guard let handoff, let card = currentHandoffCard else { return }
         handoff.screen.show(card)
-        if state.completable, handoff.screen.continuing {
+        if state.status == .completed {
             closeHandoff { [weak self] in
-                guard let self, state.status == .completable || state.status == .completed else { return }
+                guard let self, state.status == .completed else { return }
                 completeTapped()
             }
-        } else if card.phase == .skipped || card.phase == .continued {
+        } else if card.phase == .skipped || card.phase == .continued || state.problem != nil {
             closeHandoff()
         }
     }

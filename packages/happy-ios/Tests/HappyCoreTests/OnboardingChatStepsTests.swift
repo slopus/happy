@@ -245,7 +245,7 @@ final class OnboardingChatStepsTests: XCTestCase {
         for phase in [SetupStepCard.Phase.working, .waiting, .done(""), .skipped] {
             cards = offered.setupCards(live: ["computer": SetupStepLive(phase: phase, required: true)])
             XCTAssertEqual(cards["0"]?.phase, .continued)
-            XCTAssertEqual(cards["2"]?.phase, phase)
+            XCTAssertEqual(cards["2"]?.phase, phase == .skipped ? .pending : phase, "a reoffered step reopens its earlier skip")
         }
         // And so does what the step came to.
         let done = try state(#""status":"working","items":[\#(twice),\#(user("3", replyTo: "2", "Paired Sam's MacBook Pro", #","step":{"id":"computer","outcome":"done"}"#))],"input":{"kind":"none"},"awaiting":null,"text_open":true"#)
@@ -257,11 +257,11 @@ final class OnboardingChatStepsTests: XCTestCase {
         cards = again.setupCards(live: ["teammates": SetupStepLive(phase: .pending)])
         XCTAssertEqual(cards["0"]?.phase, .skipped)
         XCTAssertEqual(cards["2"]?.phase, .pending)
-        // Another step's card in between changes nothing for either.
+        // Only the newest card can act, even across different steps.
         let mixed = try state(#""status":"waiting","items":[\#(agent("0", #","offers_step":"computer""#)),\#(agent("1", #","offers_step":"inference""#)),\#(agent("2", #","offers_step":"computer""#))],"input":{"kind":"step","step":"computer"},"awaiting":"2","text_open":true"#)
         cards = mixed.setupCards()
         XCTAssertEqual(cards["0"]?.phase, .continued)
-        XCTAssertEqual(cards["1"]?.phase, .pending)
+        XCTAssertEqual(cards["1"]?.phase, .continued)
         XCTAssertEqual(cards["2"]?.phase, .pending)
     }
 
@@ -279,10 +279,10 @@ final class OnboardingChatStepsTests: XCTestCase {
         XCTAssertEqual(SetupStepCard(item: "9", step: "someNewGate").kind, .other("someNewGate"))
     }
 
-    /// The computer's step is written out in the agent's message, numbered; every other step has its card.
-    func testOnlyTheComputersStepIsWrittenInItsMessage() {
-        XCTAssertTrue(SetupStepCard(item: "0", step: "computer").instructsInMessage)
-        XCTAssertTrue(SetupStepCard(item: "0", step: "computer", phase: .continued).instructsInMessage)
+    /// The computer's instructions now live on the handoff screen.
+    func testComputerInstructionsStayOnTheHandoffScreen() {
+        XCTAssertFalse(SetupStepCard(item: "0", step: "computer").instructsInMessage)
+        XCTAssertFalse(SetupStepCard(item: "0", step: "computer", phase: .continued).instructsInMessage)
         for (step, focus) in [("inference", nil), ("plugins", "github"), ("plugins", "gitlab"), ("plugins", nil), ("teammates", nil), ("payment", nil)] as [(String, String?)] {
             XCTAssertFalse(SetupStepCard(item: "0", step: step, focus: focus).instructsInMessage, step)
         }

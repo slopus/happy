@@ -233,6 +233,33 @@ extension OnboardingChatState {
         return cards
     }
 
+    /// The server answers presence itself. Notification consent alone
+    /// cannot answer its card: the phone must hear from iOS first.
+    public func installedCard(live: [String: SetupStepLive]) -> SetupStepCard? {
+        guard sending == nil, problem == nil, !signedOut, let awaiting, let step = awaitedStep,
+              let card = setupCards(live: live)[awaiting], card.step == step.id,
+              case .done = card.phase else { return nil }
+        switch card.kind {
+        case .computer, .mobileApp, .notifications: return nil
+        default: return card
+        }
+    }
+
+    /// Arm the stall recovery timer only while the person has no usable
+    /// input. A read error already has its own retry action.
+    public var waitingWithoutAction: Bool {
+        guard sending == nil, problem == nil, !signedOut else { return false }
+        guard status == .waiting else { return typing }
+        guard !textShown else { return false }
+        switch shownInput {
+        case .none: return true
+        case .step(let id, let focus):
+            if case .other = SetupStepCard(item: "", step: id, focus: focus).kind { return true }
+            return false
+        default: return false
+        }
+    }
+
     /// The step the agent waits on now, if its input is a step's card.
     public var awaitedStep: (id: String, focus: String?)? {
         guard status == .waiting, case .step(let id, let focus) = input else { return nil }

@@ -5,8 +5,7 @@ import UIKit
 
 /// Does the onboarding chat's setup steps for its cards, on the server the
 /// person is setting up, and says where each stands between the chat's
-/// reads. The chat sends nothing for a step: the host completes or skips
-/// its gate the usual way, and the chat's next read says what became of it.
+/// reads. The chat sends the awaited card's answer through its own outbox.
 @MainActor
 protocol SetupStepHost: AnyObject {
     /// Each known step now, by its gate's ID: working once the person
@@ -22,16 +21,11 @@ protocol SetupStepHost: AnyObject {
     /// The chat is on screen and in front (`true`), or it no longer is:
     /// the host hears of the server's gates only in between.
     func setWatching(_ watching: Bool)
-    /// Answers the awaited `card` with what its step came to here
-    /// (`OnboardingStepAnswer`): the server never answers a card from its
-    /// gates, so the app that did the step says so.
-    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer)
 }
 
 extension SetupStepHost {
     func keep(_ look: OnboardingChatInput.Look) {}
     func setWatching(_ watching: Bool) {}
-    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer) {}
 }
 
 extension CloudScreens {
@@ -56,8 +50,7 @@ import SafariServices
 /// when the server says a gate changed (`OnboardingWatch`: its own event
 /// stream to the server, open while the chat is on screen), so a step
 /// finished on another device turns done here too, and after each action
-/// here; never on a timer. It tells the chat nothing: the chat's server
-/// sees the same gates and writes the person's item itself.
+/// here; while waiting for a computer it also rechecks on a timer.
 @MainActor
 final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewControllerDelegate {
     private(set) var live: [String: SetupStepLive] = [:]
@@ -206,11 +199,6 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     func keep(_ look: OnboardingChatInput.Look) {
         guard let engine else { return }
         ThemeController.choose(look.choice, onlyThisDevice: nil, engine: engine, in: context)
-    }
-
-    func answer(_ card: SetupStepCard, _ outcome: OnboardingStepAnswer) {
-        let client = client
-        Task { try? await client.answerOnboardingStep(replyTo: card.item, step: card.step, outcome: outcome) }
     }
 
     func perform(_ action: SetupStepAction, on card: SetupStepCard, from screen: UIViewController) {

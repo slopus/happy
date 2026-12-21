@@ -82,6 +82,12 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         guard status == .waiting, replyTo == awaiting else { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .superseded)) }
         let item: OnboardingChatItem
         switch reply {
+        case .installed(let step):
+            var result = say(.user, "", replyTo: replyTo)
+            result.step = .init(id: step, outcome: .done)
+            result.hidden = true
+            items[items.count - 1] = result
+            item = result
         case .text(let text): item = say(.user, text, replyTo: replyTo)
         case .option(let option): item = say(.user, option.label, option: option.id, replyTo: replyTo)
         case .options(let options): item = say(.user, reply.text, options: options.map(\.id), replyTo: replyTo)
@@ -175,7 +181,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case .text(let text):
             say(.agent, "Nice to meet *\(text)*. How many people will use it?")
             set(.waiting, Self.sizes)
-        case .option, .options:
+        case .option, .options, .installed:
             say(.agent, Self.done(named))
             set(.completable)
         }

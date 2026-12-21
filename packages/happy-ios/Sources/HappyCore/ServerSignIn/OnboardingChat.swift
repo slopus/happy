@@ -555,6 +555,14 @@ public enum OnboardingChatReply: Codable, Equatable, Sendable {
     case option(OnboardingChatInput.Option)
     case options([OnboardingChatInput.Option])
 
+    /// The person finished a gate. Only the chat's hidden answer advances its card.
+    case installed(String)
+
+    public var hidden: Bool {
+        if case .installed = self { return true }
+        return self == .skipStep
+    }
+
     /// A setup step's card skipped (`option_id: "skip"` answering the card's
     /// item): the chat records the gate's skip where it may, and answers the
     /// card as skipped. The card says so; it is never a bubble of its own.
@@ -565,6 +573,7 @@ public enum OnboardingChatReply: Codable, Equatable, Sendable {
         switch self {
         case .text(let text): text
         case .option(let option): option.label
+        case .installed: ""
         case .options(let options): options.map(\.label).joined(separator: ", ")
         }
     }
@@ -674,23 +683,25 @@ extension CloudAccount: OnboardingChatAPI {
     }
 }
 
-/// `POST …/messages`'s body: exactly one of `text`, `option_id` or `option_ids`.
+/// `POST …/messages`'s body: exactly one of `text`, `option_id`, `option_ids` or `step`.
 struct OnboardingChatAnswerBody: Encodable, Equatable {
     var replyTo: String
     var text: String?
     var optionId: String?
     var optionIds: [String]?
+    var step: [String: String]?
 
     init(replyTo: String, reply: OnboardingChatReply) {
         self.replyTo = replyTo
         switch reply {
+        case .installed(let id): step = ["id": id, "outcome": "installed"]
         case .text(let text): self.text = text
         case .option(let option): optionId = option.id
         case .options(let options): optionIds = options.map(\.id)
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", text, optionId = "option_id", optionIds = "option_ids" }
+    private enum CodingKeys: String, CodingKey { case replyTo = "reply_to", step, text, optionId = "option_id", optionIds = "option_ids" }
 }
 
 /// The answer on its way, kept on the phone until the server has said what
@@ -867,10 +878,16 @@ public struct OnboardingChatState: Equatable, Sendable {
         // before): only words of theirs to that item, the same or new with
         // this read, say this one landed.
         if steady || read.textOpen != nil, case .text(let words) = pending.reply {
-            let own = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo && item.step == nil }
+            let own = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo && item.step == nil && !item.hidden }
             let known = Set(items.map(\.id))
             let came = read.items + [read.answer?.item].compactMap { $0 }
             return came.contains { own($0) && ($0.text == words || !known.contains($0.id)) } || items.contains { own($0) && $0.text == words }
+        }
+        // Words alongside a card don't acknowledge a hidden answer. A read
+        // must show this step's result or that the card was superseded.
+        if pending.reply.hidden {
+            if read.status != .waiting || read.awaiting != pending.replyTo { return true }
+            return read.items.contains { $0.role == .user && $0.replyTo == pending.replyTo && $0.step != nil }
         }
         let answered = { (item: OnboardingChatItem) in item.role == .user && item.replyTo == pending.replyTo }
         if read.items.contains(where: answered) || items.contains(where: answered) { return true }
@@ -956,15 +973,19 @@ public actor OnboardingChat {
     }
 
     /// The person's words, or an option, answering the item the agent waits on.
-    public func send(_ reply: OnboardingChatReply) {
+    public func send(_ reply: OnboardingChatReply, replyingTo item: String? = nil) {
         guard state.sending == nil else { return }
         let target: String?
         switch reply {
+        case .installed(let step):
+            guard let item, item == state.awaiting, state.awaitedStep?.id == step,
+                  state.problem == nil, !state.signedOut else { return }
+            target = item
         case .text: target = state.textReplyTo
         // A look picked answers as an option does.
         case .option, .options: target = state.status == .waiting ? state.awaiting : nil
         }
-        guard let awaiting = target else { return }
+        guard let awaiting = target, item == nil || item == awaiting else { return }
         let pending = OnboardingChatPendingStore.Pending(replyTo: awaiting, reply: reply)
         store.save(server, pending)
         if case .send? = state.problem { state.problem = nil }
@@ -1021,7 +1042,7 @@ public actor OnboardingChat {
             work = Task { [weak self] in await self?.deliver(pending, current) }
         } else if wantsComplete {
             work = Task { [weak self] in await self?.completing(current) }
-        } else if !readFailed {
+        } else if !readFailed, state.status != .completed {
             reading = true
             work = Task { [weak self] in await self?.reads(current) }
         }
@@ -1081,6 +1102,8 @@ public actor OnboardingChat {
             switch await tried(current, { try await api.onboardingChat(server, after: after, wait: seconds) }) {
             case .success(let read)?:
                 take(read)
+                // Completed chats always return immediately, even with a cursor.
+                if read.status == .completed { return finished(current) }
                 wait = Self.wait
             case .failure(let error)?:
                 if case CloudAccountError.signInRequired = error { return ended() }
@@ -1112,7 +1135,10 @@ public actor OnboardingChat {
                     var next = state
                     next.sending = nil
                     next.reconnecting = false
-                    next.problem = .send(.init(error))
+                    // A finished card has no input to give back. Offer Retry,
+                    // which checks the transcript again before answering it.
+                    if case .installed = pending.reply { next.problem = .read(.init(error)) }
+                    else { next.problem = .send(.init(error)) }
                     if case .text(let words) = pending.reply { next.returned = words }
                     state = next
                     return finished(current)
