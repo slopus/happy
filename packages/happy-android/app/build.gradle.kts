@@ -171,18 +171,16 @@ val translationLintChecks = listOf(
 val maxTestForks = providers.gradleProperty("happy.testForks").orNull?.toInt()
     ?: (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
 
-// Gradle starts every worker even for one --tests class. For a single focused task, cap
-// workers at the number of named classes. Leave broader patterns and explicit -P overrides
-// alone. Gradle still does all test selection.
-fun focusedTestForks(): Int {
-    if ("happy.testForks" in gradle.startParameter.projectProperties) return maxTestForks
+// Gradle starts every worker even for one --tests class. Recognize only a single focused
+// task. Leave broader patterns, mixed tasks and explicit -P overrides alone.
+fun focusedTestClasses(): Set<String> {
+    if ("happy.testForks" in gradle.startParameter.projectProperties) return emptySet()
     val filters = gradle.startParameter.taskNames.drop(1).filterNot { it == "--rerun" }.chunked(2)
-    if (filters.isEmpty()) return maxTestForks
     val namedClass = Regex("""(?:\*\.)?(?:\w+\.)*[A-Z]\w*Test""")
-    if (filters.any { it.size != 2 || it[0] != "--tests" || !namedClass.matches(it[1]) }) return maxTestForks
-    return minOf(maxTestForks, filters.size)
+    if (filters.any { it.size != 2 || it[0] != "--tests" || !namedClass.matches(it[1]) }) return emptySet()
+    return filters.map { it[1].substringAfterLast('.') + ".class" }.toSet()
 }
-val testForks = focusedTestForks()
+val focusedClasses = focusedTestClasses()
 
 val releaseKey = signingKey("release")
 val previewKey = signingKey("preview")
@@ -350,7 +348,15 @@ android {
                 // with the framework's resources, and native text layouts it never frees) is ~400 MB
                 // of the default 512 MB by the end, which left no room for a test's own.
                 it.maxHeapSize = "1g"
-                it.maxParallelForks = testForks
+                it.maxParallelForks = maxTestForks
+                // A name such as *.OnboardingFlowTest exists in multiple packages. Count the
+                // compiled classes, leaving Gradle's test selection entirely unchanged.
+                val names = focusedClasses
+                if (names.isNotEmpty()) it.doFirst {
+                    val test = this as Test
+                    val matches = test.candidateClassFiles.files.count { file -> file.name in names }
+                    if (matches > 0) test.maxParallelForks = minOf(test.maxParallelForks, matches)
+                }
             }
         }
     }
