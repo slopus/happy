@@ -470,7 +470,8 @@ public final class ShellViewController: UIViewController {
             width: width,
             isRegularWidth: traitCollection.horizontalSizeClass == .regular,
             isRegularHeight: traitCollection.verticalSizeClass != .compact,
-            showsHome: Self.isHome(stack.first)
+            // A place an iPhone's drawer made the root has its home behind it.
+            showsHome: Self.isHome(stack.first) || agentHome != nil
         )
         let forcedCompact = split.traitOverrides.contains(UITraitHorizontalSizeClass.self)
         if wanted == forcedCompact {
@@ -510,6 +511,7 @@ public final class ShellViewController: UIViewController {
             leave(sidebar, main)
         }
         phone.setViewControllers(stack, animated: false)
+        (stack.first as? AgentHomeViewController)?.updateDrawer()
         placeToggle()
         updateTopEdges()
         (stack.first as? MainPanelFollowing)?.mainPanelDidShow(nil)
@@ -520,13 +522,14 @@ public final class ShellViewController: UIViewController {
         guard !isExpanded else { return }
         rewriting = true
         defer { rewriting = false }
-        let columns = SplitStack.expanded(phone.viewControllers, placeholder: placeholder)
+        let columns = SplitStack.expanded(PhoneDrawer.release(phone), placeholder: placeholder)
         isExpanded = true
         ScreenMoves.perform(in: view) {
             phone.setViewControllers([], animated: false)
             leave(phone)
         }
         sidebar.setViewControllers(columns.sidebar, animated: false)
+        (columns.sidebar.first as? AgentHomeViewController)?.updateDrawer()
         main.setViewControllers(columns.main, animated: false)
         followMainPanel()
         setNeedsStatusBarAppearanceUpdate()
