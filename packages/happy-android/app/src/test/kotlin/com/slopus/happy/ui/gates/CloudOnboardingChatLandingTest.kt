@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
@@ -35,7 +36,9 @@ import com.slopus.happy.ui.conversation.ConversationRoute
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -178,6 +181,34 @@ class CloudOnboardingChatLandingTest {
         rule.waitForIdle()
         assertTrue(inTheChief)
         shot("chat-landing-4-chief")
+    }
+
+    /**
+     * What happy-cluster answers once the chat's Complete was taken (`finish_from_chat`, then `onboarding_handoff::status`):
+     * the finish recorded for every sign-in, `desktopHandoff` complete, the first prompt left to the client.
+     */
+    private fun finishedByTheServer() {
+        tenant.resources["/v0/onboarding"] = AgentClient.json.parseToJsonElement(
+            """{"finished":true,"blocking":[],"gates":[],"steps":{"chiefOfStaff":{"agentId":"ab","canTalk":true,"started":false}},
+            "desktopHandoff":{"state":"complete","required":false,"desktop":false,"sessionBinding":"${"a".repeat(43)}"}}""",
+        ) as JsonObject
+    }
+
+    /** Reported 2026-12-21: "after onboarding chat completed on android, chief of staff bot did not open / start conversation automatically". */
+    @Test
+    fun aFinishTheServerRecordedOpensAndStartsTheChiefOfStaff() {
+        finishedByTheServer()
+        answers.complete(Unit)
+        starts.complete(200)
+        openedFromTheChat()
+        launch()
+        frames(each = underTheChat) { inTheChief }
+        assertTrue("its first prompt was sent", starting)
+        assertEquals("ab", nav!!.currentBackStackEntry!!.toRoute<ConversationRoute>().agentId)
+        assertNull("the server's finish isn't completed again", completed)
+        frames(each = underTheChat) { !exists(CloudOnboardingTags.COVER) }
+        assertTrue(inTheChief)
+        assertEquals(1, tenant.calls.count { "chief/start" in it })
     }
 
     /** The first prompt didn't go: Meet your Chief of Staff, with its Start, comes in under the gradient; never home. */

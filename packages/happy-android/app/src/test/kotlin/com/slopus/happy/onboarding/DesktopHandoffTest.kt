@@ -310,4 +310,17 @@ class DesktopHandoffTest {
             assertEquals(0, count)
         }
     }
+
+    /** The kept answer is from before the sign-in's handoff: the first live one starts the flow over, still from the chat. */
+    @Test fun theFirstLiveAnswerKeepsThatTheServerOpenedFromItsChat() = runTest {
+        val owed = completed.copy(finished = true, gates = emptyList(), chiefOfStaff = CloudOnboarding.ChiefOfStaff("chief", canTalk = true, started = false))
+        val driver = OnboardingDriver({ owed }, { error("the server finished already") }, MutableSharedFlow(), MutableStateFlow(true),
+            backgroundScope, initial = CloudOnboarding(finished = false))
+        driver.send(Event.Opened(joined = true, chatted = true))
+        driver.send(Event.Shown(Top.Home))
+        runCurrent()
+        assertTrue(driver.flow.value.startsChief)
+        driver.startChief { "chief" }
+        assertEquals(Screen.Landing("chief"), driver.flow.value.screen)
+    }
 }

@@ -379,4 +379,52 @@ class OnboardingFlowTest {
         val nothing = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Read(nothingLeft)).flow
         assertFalse(step(nothing, Event.Completed((nothing.screen as Screen.Finishing).ticket, null)).flow.covered)
     }
+
+    /** What the server says once the chat's Complete was taken: its own finish is durable, the first prompt still owed. */
+    private val chatFinished = chiefOwed.copy(gates = emptyList(), desktopHandoff = DesktopHandoff(DesktopHandoff.State.Complete, required = false))
+
+    /** Reported 2026-12-21: after the onboarding chat the Chief of Staff neither opened nor started. */
+    @Test
+    fun fromTheChatAFinishTheServerRecordedStillStartsTheChiefOfStaff() {
+        // Read after the server opened, and before it (its onboarding.updated came while the chat was up).
+        val after = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Settled, Event.Read(chatFinished))
+        val before = run(OnboardingFlow(), Event.Read(chatFinished), Event.Opened(joined = true, chatted = true), Event.Settled, Event.Shown(Top.Home))
+        for (next in listOf(after, before)) {
+            assertEquals(Screen.Intro, next.flow.screen)
+            assertTrue(next.flow.startsChief)
+            underTheChat(next.flow)
+            assertEquals("the server's finish is never completed again", null, next.complete)
+            val landing = step(next.flow, Event.Started("chief")).flow
+            assertEquals(Screen.Landing("chief"), landing.screen)
+            val landed = run(landing, Event.Shown(Top.Other), Event.Landed, Event.Settled, Event.Read(chatFinished.copy(chiefOfStaff = chiefOwed.chiefOfStaff!!.copy(started = true))), Event.Shown(Top.Home)).flow
+            assertEquals(Screen.Away, landed.screen)
+            assertFalse(landed.covered)
+        }
+    }
+
+    /** An answer from before the chat's end put a step up, or a completion under way: the finish read next still starts it by itself. */
+    @Test
+    fun fromTheChatAStaleAnswerDoesNotLoseTheChiefOfStaff() {
+        val stale = walk.copy(desktopHandoff = DesktopHandoff(DesktopHandoff.State.None, required = false))
+        val walking = run(OnboardingFlow(onboarding = stale), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Shown(Top.Walk), Event.Settled).flow
+        assertEquals(Screen.Walking, walking.screen)
+        val read = step(walking, Event.Read(chatFinished)).flow
+        assertTrue(read.startsChief)
+        underTheChat(read)
+        // The driver sends no completion once the finish is read, and answers it with nothing.
+        val finishing = run(OnboardingFlow(), Event.Opened(joined = true, chatted = true), Event.Shown(Top.Home), Event.Read(nothingLeft), Event.Read(chatFinished)).flow
+        val answered = step(finishing, Event.Completed((finishing.screen as Screen.Finishing).ticket, null)).flow
+        assertTrue(answered.startsChief)
+        underTheChat(answered)
+    }
+
+    /** The app gone before the first prompt went: the next launch still owes it, on the intro with its Start. */
+    @Test
+    fun aRecordedFinishWithTheFirstPromptOwedShowsTheIntroOnTheNextLaunch() {
+        val launched = run(OnboardingFlow(), Event.Opened(), Event.Shown(Top.Home), Event.Read(chatFinished)).flow
+        assertEquals(Screen.Intro, launched.screen)
+        assertTrue(launched.stepping)
+        val closed = step(launched, Event.Exit).flow
+        assertEquals(Screen.Away, run(closed, Event.Shown(Top.Home), Event.Read(chatFinished)).flow.screen)
+    }
 }
