@@ -79,7 +79,7 @@ class DeviceOnboardingContext(context: Context, private val appLanguage: () -> S
                 ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }.totalMem
             }.getOrNull()?.let(OnboardingContext::gigabytes),
             appVersion = BuildConfig.VERSION_NAME,
-            appBuild = BuildConfig.VERSION_CODE.toLong(),
+            appBuild = BuildConfig.VERSION_CODE.toString(),
             screen = OnboardingContext.screen(metrics.widthPixels, metrics.heightPixels, metrics.density),
             appearance = if (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) "dark" else "light",
             textScale = configuration.fontScale.toDouble().takeIf { it > 0 }?.let { Math.round(it * 100) / 100.0 },

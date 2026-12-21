@@ -22,8 +22,8 @@ class OnboardingContextTest {
         timeZone = "America/Los_Angeles", utcOffsetMinutes = -480, hourCycle = "h12", firstDayOfWeek = "sunday",
         calendar = "gregory", measurementSystem = "us", currency = "USD", store = "play", storeCountry = "US",
         simCountry = "us", networkCountry = "us", osVersion = "16", osBuild = "BP2A.250605.031", androidSdk = 36,
-        deviceModel = "Pixel 9 Pro", deviceManufacturer = "Google", cpuArch = "arm64-v8a", cpuCores = 8, memoryGb = 15.6,
-        appVersion = "2026.12.5", appBuild = 482, screen = "411x914@2.625", appearance = "dark", textScale = 1.15,
+        deviceModel = "Pixel 9 Pro", deviceManufacturer = "Google", cpuArch = "arm64-v8a", cpuCores = 8, memoryGb = 16,
+        appVersion = "2026.12.5", appBuild = "482", screen = "411x914@2.625", appearance = "dark", textScale = 1.15,
     )
 
     @Test fun everyKnownFieldIsSentInSnakeCase() {
@@ -35,8 +35,8 @@ class OnboardingContextTest {
         assertEquals(JsonArray(listOf(JsonPrimitive("en-US"), JsonPrimitive("de-DE"))), body["preferred_languages"])
         assertEquals(JsonPrimitive(-480), body["utc_offset_minutes"])
         assertEquals("US", body["sim_country"]?.jsonPrimitive?.content)
-        assertEquals(JsonPrimitive(15.6), body["memory_gb"])
-        assertEquals(JsonPrimitive(482L), body["app_build"])
+        assertEquals(JsonPrimitive(16), body["memory_gb"])
+        assertEquals(JsonPrimitive("482"), body["app_build"])
         assertEquals("411x914@2.625", body["screen"]?.jsonPrimitive?.content)
         assertEquals(29, body.size)
     }
@@ -99,6 +99,9 @@ class OnboardingContextTest {
         assertEquals("411x891@3", OnboardingContext.screen(1233, 2673, 3f))
         assertEquals("411x914@2.625", OnboardingContext.screen(1080, 2400, 2.625f))
         assertNull(OnboardingContext.screen(0, 2400, 2.625f))
-        assertEquals(7.5, OnboardingContext.gigabytes(7_512_345_678)!!, 0.0)
+        assertEquals(8, OnboardingContext.gigabytes(7_512_345_678))
+        assertEquals(1, OnboardingContext.gigabytes(400_000_000))
+        assertNull(OnboardingContext.gigabytes(0))
+        assertNull(decode(OnboardingContext(memoryGb = 5000).header())["memory_gb"])
     }
 }
