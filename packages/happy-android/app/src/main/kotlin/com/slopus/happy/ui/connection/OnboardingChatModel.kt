@@ -78,6 +78,8 @@ data class OnboardingChatState(
     val steady: Boolean = false,
     /** Whose face the agent's turns have; null from a server before the faces: no face, the transcript as it was. */
     val avatar: ChatAvatar? = null,
+    /** The agent works on a step that changed while the chat waits (the server's `typing`): the dots, its card still live. */
+    val wokenByStep: Boolean = false,
     /**
      * The agent has waited a while on something the person can't answer here (no input, or a step this phone doesn't
      * do): the field is offered, so the chat is never stuck. Cleared by anything new.
@@ -140,6 +142,10 @@ val OnboardingChatState.placeholder: String?
     }
 
 /** The setup step the agent waits on now, if its input is a step's card. */
+/** The agent is at work: the typing dots. While working, and while waiting on a step that changed (the server's `typing`). */
+val OnboardingChatState.typing: Boolean
+    get() = status == ChatStatus.Working || (status == ChatStatus.Waiting && wokenByStep)
+
 val OnboardingChatState.awaitedStep: ChatInput.Step? get() = (input as? ChatInput.Step)?.takeIf { status == ChatStatus.Waiting }
 
 /** Where the answer on its way is kept, so it outlives the process and goes on when the chat opens again. */
@@ -331,6 +337,7 @@ class OnboardingChatModel(
             state.copy(
                 items = items, status = answer.status, input = answer.input, awaiting = answer.awaiting, pending = pending,
                 textOpen = answer.textOpen, steady = state.steady || answer.steady, avatar = answer.avatar ?: state.avatar,
+                wokenByStep = answer.wokenByStep,
             )
         }
         if (state.value.pending == null) answers.clear(server)

@@ -169,6 +169,11 @@ data class OnboardingChat(
     val steady: Boolean = false,
     /** Null from a server before the faces. */
     val avatar: ChatAvatar? = null,
+    /**
+     * `typing` while [ChatStatus.Waiting]: the agent's turn is open on what the person never sees (a step that changed:
+     * consent given, a device present), its card still live. False from a server that doesn't say.
+     */
+    val wokenByStep: Boolean = false,
 )
 
 /** What became of an answer: [Accepted] as [item], or [Superseded], the agent having moved past what it answered. */
@@ -348,6 +353,7 @@ internal object OnboardingChatJson {
             textOpen = (body["text_open"] as? JsonPrimitive)?.booleanOrNull == true,
             steady = (body["text_open"] as? JsonPrimitive)?.booleanOrNull != null || ChatAvatar.from(body.text("avatar")) != null,
             avatar = ChatAvatar.from(body.text("avatar")),
+            wokenByStep = waiting && (body["typing"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     }
 

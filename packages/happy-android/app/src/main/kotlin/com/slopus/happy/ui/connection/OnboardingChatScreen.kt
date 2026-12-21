@@ -605,7 +605,7 @@ internal fun chatRows(state: OnboardingChatState, cards: Map<String, SetupStepCa
     if (state.pending != null) turn = false
     // The options and looks are offered inline, under the agent's words.
     state.shownChoice.takeIf { it != ChatInput.None }?.let { rows += ChatRow.Choice(it, state.awaiting) }
-    if (state.status == ChatStatus.Working && state.problem != ChatProblem.Read) rows += agent(null)
+    if (state.typing && state.problem != ChatProblem.Read) rows += agent(null)
     if (state.status == ChatStatus.Completable && state.pending == null) {
         rows += ChatRow.Complete
         if (state.completing && state.reconnecting) rows += ChatRow.Reconnecting

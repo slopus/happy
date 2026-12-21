@@ -528,16 +528,22 @@ public struct OnboardingChatRead: Decodable, Equatable, Sendable {
     /// The agent's input takes words too, beside what it offers
     /// (`text_open`); nil from a server that doesn't say.
     public var textOpen: Bool?
+    /// The agent is at work (`typing`): while `working`, and while
+    /// `waiting` with its turn open on what the person never sees (a step
+    /// that changed: consent given, a device present), its card still
+    /// live. nil from a server that doesn't say.
+    public var typing: Bool?
     /// nil from a server that doesn't say: no face is shown.
     public var avatar: InterviewAvatar?
 
-    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", avatar }
+    private enum CodingKeys: String, CodingKey { case status, items, input, awaiting, server, cursor, answer, textOpen = "text_open", typing, avatar }
 
     public init(status: OnboardingChatStatus, items: [OnboardingChatItem], input: OnboardingChatInput, awaiting: String?, server: CloudServer,
-                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, avatar: InterviewAvatar? = nil) {
+                cursor: String, answer: OnboardingChatAnswer? = nil, textOpen: Bool? = nil, typing: Bool? = nil, avatar: InterviewAvatar? = nil) {
         self.status = status; self.items = items; self.input = input; self.awaiting = awaiting; self.server = server; self.cursor = cursor
         self.answer = answer
         self.textOpen = textOpen
+        self.typing = typing
         self.avatar = avatar
     }
 }
@@ -782,6 +788,9 @@ public struct OnboardingChatState: Equatable, Sendable {
     /// What the agent waits for takes words too, beside the options or the
     /// card it offers (`text_open`): the text bar shows with them.
     public private(set) var textOpen = false
+    /// The agent works on something the person never sees while the chat
+    /// waits (`typing` while `waiting`): a step that changed woke it.
+    public private(set) var wokenByStep = false
     /// The server is one with setup steps (it says `text_open`, or whose
     /// face the agent has): under the transcript is one steady lane, where
     /// an input coming or going moves nothing. One before them keeps the
@@ -810,7 +819,7 @@ public struct OnboardingChatState: Equatable, Sendable {
     public var typing: Bool {
         guard sending == nil, !signedOut else { return false }
         if case .read? = problem { return false }
-        return status == nil || status == .working
+        return status == nil || status == .working || (status == .waiting && wokenByStep)
     }
 
     /// What goes under the transcript: exactly what `input` says, only
@@ -875,6 +884,7 @@ public struct OnboardingChatState: Equatable, Sendable {
         if let item = read.answer?.item, known.insert(item.id).inserted { items.append(item) }
         status = read.status
         textOpen = read.textOpen ?? false
+        wokenByStep = read.status == .waiting && read.typing == true
         if read.textOpen != nil || read.avatar != nil { steady = true }
         if let face = read.avatar { avatar = face }
         input = read.status == .waiting ? read.input : .none
