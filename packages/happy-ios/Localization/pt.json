@@ -1209,6 +1209,8 @@
   "native.cloudConnect.pasteLinkMessage": "Cole um link de convite ou o link que o Happy Desktop mostra.",
   "native.cloudConnect.signedInAs": "Conectado como ${email}",
   "native.cloudConnect.signedIn": "Conectado ao Happy Cloud",
+  "native.cloudConnect.privateServerTitle": "Pessoal",
+  "native.cloudConnect.privateServerSubtitle": "Privado",
   "native.cloudConnect.useAnotherAccount": "Usar outra conta",
   "native.cloudConnect.join": "Entrar",
   "native.cloudConnect.joined": "Entrou",

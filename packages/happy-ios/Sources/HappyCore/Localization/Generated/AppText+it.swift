@@ -2591,6 +2591,8 @@ extension ItalianText {
         "Accesso come \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Accesso a Happy Cloud effettuato" }
+    public var native_cloudConnect_privateServerTitle: String { "Personale" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privato" }
     public var native_cloudConnect_useAnotherAccount: String { "Usa un altro account" }
     public var native_cloudConnect_join: String { "Unisciti" }
     public var native_cloudConnect_joined: String { "Unito" }

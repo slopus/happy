@@ -2591,6 +2591,8 @@ extension JapaneseText {
         "\(email) でサインイン中"
     }
     public var native_cloudConnect_signedIn: String { "Happy Cloud にサインイン済み" }
+    public var native_cloudConnect_privateServerTitle: String { "個人用" }
+    public var native_cloudConnect_privateServerSubtitle: String { "プライベート" }
     public var native_cloudConnect_useAnotherAccount: String { "別のアカウントを使う" }
     public var native_cloudConnect_join: String { "参加" }
     public var native_cloudConnect_joined: String { "参加済み" }

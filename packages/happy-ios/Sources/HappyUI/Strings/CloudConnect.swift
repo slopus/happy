@@ -47,6 +47,11 @@ extension Strings {
         static func signedInAs(_ email: String) -> String { L.native_cloudConnect_signedInAs(email: email) }
         static var signedIn: String { L.native_cloudConnect_signedIn }
         static var useAnotherAccount: String { L.native_cloudConnect_useAnotherAccount }
+        /// Your servers: the account's private server, its alone, without a
+        /// name of its own; and under its name, in place of its generated
+        /// `@handle`.
+        static var privateServerTitle: String { L.native_cloudConnect_privateServerTitle }
+        static var privateServerSubtitle: String { L.native_cloudConnect_privateServerSubtitle }
         static var join: String { L.native_cloudConnect_join }
         static var joined: String { L.native_cloudConnect_joined }
         /// The bar's +, to VoiceOver.

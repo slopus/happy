@@ -2591,6 +2591,8 @@ extension GermanText {
         "Angemeldet als \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Bei Happy Cloud angemeldet" }
+    public var native_cloudConnect_privateServerTitle: String { "Persönlich" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privat" }
     public var native_cloudConnect_useAnotherAccount: String { "Anderen Account verwenden" }
     public var native_cloudConnect_join: String { "Beitreten" }
     public var native_cloudConnect_joined: String { "Beigetreten" }

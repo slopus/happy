@@ -1209,6 +1209,8 @@
   "native.cloudConnect.pasteLinkMessage": "Enganxa un enllaç d’invitació o l’enllaç que mostra Happy Desktop.",
   "native.cloudConnect.signedInAs": "Sessió iniciada com a ${email}",
   "native.cloudConnect.signedIn": "Sessió iniciada a Happy Cloud",
+  "native.cloudConnect.privateServerTitle": "Personal",
+  "native.cloudConnect.privateServerSubtitle": "Privat",
   "native.cloudConnect.useAnotherAccount": "Fes servir un altre compte",
   "native.cloudConnect.join": "Uneix-t’hi",
   "native.cloudConnect.joined": "T’hi has unit",

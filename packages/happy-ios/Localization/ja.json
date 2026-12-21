@@ -1178,6 +1178,8 @@
   "native.cloudConnect.pasteLinkMessage": "招待リンク、または Happy Desktop に表示されるリンクを貼り付けてください。",
   "native.cloudConnect.signedInAs": "${email} でサインイン中",
   "native.cloudConnect.signedIn": "Happy Cloud にサインイン済み",
+  "native.cloudConnect.privateServerTitle": "個人用",
+  "native.cloudConnect.privateServerSubtitle": "プライベート",
   "native.cloudConnect.useAnotherAccount": "別のアカウントを使う",
   "native.cloudConnect.join": "参加",
   "native.cloudConnect.joined": "参加済み",

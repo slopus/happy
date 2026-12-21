@@ -1983,6 +1983,8 @@ final class CloudServersViewController: CloudStageViewController {
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
         var here: [String] = []
         var joinable: [String] = []
+        // The account's private server above the rest; otherwise as listed.
+        var mine: [String] = []
         for listed in listed {
             let server = listed.server
             // Already on this phone (and not signed out there): listed first.
@@ -1990,8 +1992,12 @@ final class CloudServersViewController: CloudStageViewController {
             let row = rows[server.id] ?? CloudServerRow()
             // A temporary server whose chat is open has no real name yet.
             let chatting = server.onboardingChatOpen == true
-            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle : server.title
-            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle : HappyCloud.handle(server.name)
+            // A private server's generated `@handle` means nothing to its person.
+            let isPrivate = server.isPrivate == true
+            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle
+                : isPrivate ? server.ownDisplayName ?? Strings.CloudConnect.privateServerTitle : server.title
+            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
+                : isPrivate ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
@@ -2004,9 +2010,9 @@ final class CloudServersViewController: CloudStageViewController {
             if row.state != .opens { row.state = .opens }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if isHere { here.append(server.id) } else { joinable.append(server.id) }
+            if isPrivate { mine.append(server.id) } else if isHere { here.append(server.id) } else { joinable.append(server.id) }
         }
-        order = here + joinable
+        order = mine + here + joinable
         primary.isHidden = state != .failed
         // Nothing to make a server under until the list says how.
         create.isEnabled = state != .loading && state != .failed

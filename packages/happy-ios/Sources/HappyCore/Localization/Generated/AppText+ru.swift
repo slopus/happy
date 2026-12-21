@@ -2591,6 +2591,8 @@ extension RussianText {
         "Вы вошли как \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Вход в Happy Cloud выполнен" }
+    public var native_cloudConnect_privateServerTitle: String { "Личный" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Приватный" }
     public var native_cloudConnect_useAnotherAccount: String { "Использовать другую учётную запись" }
     public var native_cloudConnect_join: String { "Присоединиться" }
     public var native_cloudConnect_joined: String { "Присоединено" }

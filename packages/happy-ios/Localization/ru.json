@@ -1232,6 +1232,8 @@
   "native.cloudConnect.pasteLinkMessage": "Вставьте ссылку-приглашение или ссылку, которую показывает Happy Desktop.",
   "native.cloudConnect.signedInAs": "Вы вошли как ${email}",
   "native.cloudConnect.signedIn": "Вход в Happy Cloud выполнен",
+  "native.cloudConnect.privateServerTitle": "Личный",
+  "native.cloudConnect.privateServerSubtitle": "Приватный",
   "native.cloudConnect.useAnotherAccount": "Использовать другую учётную запись",
   "native.cloudConnect.join": "Присоединиться",
   "native.cloudConnect.joined": "Присоединено",

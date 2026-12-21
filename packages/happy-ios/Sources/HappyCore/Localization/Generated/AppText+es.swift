@@ -2591,6 +2591,8 @@ extension SpanishText {
         "Sesión iniciada como \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Sesión iniciada en Happy Cloud" }
+    public var native_cloudConnect_privateServerTitle: String { "Personal" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Privado" }
     public var native_cloudConnect_useAnotherAccount: String { "Usar otra cuenta" }
     public var native_cloudConnect_join: String { "Unirse" }
     public var native_cloudConnect_joined: String { "Unido" }

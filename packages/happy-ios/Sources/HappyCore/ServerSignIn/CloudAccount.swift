@@ -56,15 +56,24 @@ public struct CloudServer: Codable, Equatable, Sendable {
     /// A temporary server whose onboarding chat is still open: a tap opens
     /// the chat, not the server (docs/onboarding-chat.md in happy-cluster).
     public var onboardingChatOpen: Bool?
+    /// The account's private server, its alone (`"private": true`; absent
+    /// on a team's). An account has at most one; it is listed first, and
+    /// without a display name it is "Personal" (docs/private-servers.md in
+    /// happy-cluster).
+    public var isPrivate: Bool?
 
-    private enum CodingKeys: String, CodingKey { case id, name, url, role, displayName, image, onboardingChatOpen = "onboarding_chat_open" }
+    private enum CodingKeys: String, CodingKey { case id, name, url, role, displayName, image, onboardingChatOpen = "onboarding_chat_open", isPrivate = "private" }
 
-    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil, onboardingChatOpen: Bool? = nil) {
+    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil, onboardingChatOpen: Bool? = nil, isPrivate: Bool? = nil) {
         self.id = id; self.name = name; self.url = url; self.role = role; self.displayName = displayName; self.image = image
         self.onboardingChatOpen = onboardingChatOpen
+        self.isPrivate = isPrivate
     }
 
     public var title: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+
+    /// Its display name, if it has one of its own (not just its `name`).
+    public var ownDisplayName: String? { displayName.flatMap { $0.isEmpty || $0 == name ? nil : $0 } }
 
     /// The origin the app signs in to: built from the name and the app's
     /// own base, never taken from `url`, so the accounts service can't

@@ -2591,6 +2591,8 @@ extension PolishText {
         "Zalogowano jako \(email)"
     }
     public var native_cloudConnect_signedIn: String { "Zalogowano do Happy Cloud" }
+    public var native_cloudConnect_privateServerTitle: String { "Osobisty" }
+    public var native_cloudConnect_privateServerSubtitle: String { "Prywatny" }
     public var native_cloudConnect_useAnotherAccount: String { "Użyj innego konta" }
     public var native_cloudConnect_join: String { "Dołącz" }
     public var native_cloudConnect_joined: String { "Dołączono" }

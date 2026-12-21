@@ -1178,6 +1178,8 @@
   "native.cloudConnect.pasteLinkMessage": "粘贴邀请链接，或 Happy Desktop 显示的链接。",
   "native.cloudConnect.signedInAs": "已登录：${email}",
   "native.cloudConnect.signedIn": "已登录 Happy Cloud",
+  "native.cloudConnect.privateServerTitle": "个人",
+  "native.cloudConnect.privateServerSubtitle": "私有",
   "native.cloudConnect.useAnotherAccount": "使用其他账户",
   "native.cloudConnect.join": "加入",
   "native.cloudConnect.joined": "已加入",

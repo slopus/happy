@@ -131,4 +131,8 @@
     <string name="cloud_account_waitlist_handle_rules">請使用 3–32 個小寫字母、數字或連字號。</string>
     <string name="cloud_account_waitlist_handle_check_failed">無法檢查 %1$s，請檢查網路連線。</string>
     <string name="cloud_account_waitlist_join_failed">無法加入候補名單，%1$s 尚未預留。請重試。</string>
+    <string name="cloud_server_private_title">個人</string>
+    <string name="cloud_server_private_subtitle">私人</string>
+    <string name="cloud_server_onboarding_title">新伺服器</string>
+    <string name="cloud_server_onboarding_subtitle">完成設定</string>
 </resources>

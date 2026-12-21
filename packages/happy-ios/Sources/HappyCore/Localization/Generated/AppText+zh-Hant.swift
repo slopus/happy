@@ -2591,6 +2591,8 @@ extension TraditionalChineseText {
         "已登入：\(email)"
     }
     public var native_cloudConnect_signedIn: String { "已登入 Happy Cloud" }
+    public var native_cloudConnect_privateServerTitle: String { "個人" }
+    public var native_cloudConnect_privateServerSubtitle: String { "私人" }
     public var native_cloudConnect_useAnotherAccount: String { "使用其他帳戶" }
     public var native_cloudConnect_join: String { "加入" }
     public var native_cloudConnect_joined: String { "已加入" }
