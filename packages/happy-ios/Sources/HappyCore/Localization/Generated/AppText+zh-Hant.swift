@@ -1118,8 +1118,12 @@ extension TraditionalChineseText {
     public var native_automations_title: String { "Automations" }
     public var native_automations_loading: String { "正在載入自動化…" }
     public var native_automations_empty: String { "還沒有自動化" }
-    public var native_automations_emptyDetail: String { "自動化是一個自行運作的代理，可以依排程執行，也可以在事情發生時執行。請 Chief of Staff 幫你設定一個。" }
-    public var native_automations_ask: String { "詢問 Chief of Staff" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "自動化是一個自行運作的代理，可以依排程執行，也可以在事情發生時執行。請 \(name) 幫你設定一個。"
+    }
+    public func native_automations_ask(name: String) -> String {
+        "詢問 \(name)"
+    }
     public var native_automations_ongoing: String { "進行中" }
     public var native_automations_blocked: String { "受阻" }
     public var native_automations_paused: String { "已暫停" }
@@ -1750,7 +1754,9 @@ extension TraditionalChineseText {
     public var native_agents_readOnlyConversation: String { "你可以閱讀此對話，但沒有傳送訊息的權限。" }
     public var native_agents_taskArchivedLocked: String { "此任務已封存。只有其擁有者或團隊擁有者可以將它恢復。" }
     public var native_agents_taskBeingArchived: String { "正在封存…" }
-    public var native_agents_botRefusal: String { "Chief of Staff 無法被封存、刪除或降為非管理員。你仍可以重新命名它或更換它的圖片。" }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) 無法被封存、刪除或降為非管理員。你仍可以重新命名它或更換它的圖片。"
+    }
     public var native_agents_botRefusal_2: String { "這是最後一個管理員機器人，必須保持管理員身分。請先將另一個機器人設為管理員。" }
     public var native_agents_archiveSubtask: String { "封存子任務" }
     public var native_agents_deleteSection: String { "刪除區段" }
@@ -6402,11 +6408,17 @@ extension TraditionalChineseText {
     public var native_newTab_notAvailable: String { "此伺服器不提供" }
     public var native_newTab_picturesInThreads: String { "圖片目前只能在對話中傳送。請移除圖片後再傳送到這裡，或選擇「對話」。" }
     public var native_newTab_sendFailed: String { "無法傳送" }
-    public var native_botAsks_picture: String { "請 Chief of Staff 換一張新圖片" }
-    public var native_botAsks_rename: String { "請 Chief of Staff 重新命名" }
+    public func native_botAsks_picture(name: String) -> String {
+        "請 \(name) 換一張新圖片"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "請 \(name) 重新命名"
+    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "建立 Widget" }
-    public var native_widgets_createDetail: String { "請你的 Chief of Staff 製作 Widget：一張可即時查看任何你想關注內容的卡片" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "請 \(name) 製作 Widget：一張可即時查看任何你想關注內容的卡片"
+    }
     public var native_widgets_addToSidebar: String { "加入側邊欄" }
     public var native_widgets_removeFromSidebar: String { "從側邊欄移除" }
     public var native_widgets_delete: String { "刪除" }

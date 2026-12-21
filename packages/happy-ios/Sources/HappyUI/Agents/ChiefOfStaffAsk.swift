@@ -22,7 +22,7 @@ enum ChiefOfStaffAsk {
         return ChatViewController(
             session: session,
             agentId: agentId,
-            title: row?.label ?? Strings.Start.logo,
+            title: row?.label ?? session.chiefName,
             spaceId: row?.spaceId,
             intro: nil,
             prefill: ask
@@ -44,8 +44,8 @@ enum ChiefOfStaffAsk {
         guard row.targetKind == "bot", let agentId = row.agentId, session.gate.allowsSending(toChiefOfStaff: true),
               Self.agentId(session: session, snapshot: session.snapshot) != nil else { return [] }
         return [
-            ("bot-ask-picture", Strings.BotAsks.picture, "image-outline", row.isHappy ? .agentAvatar : .botPicture(agentId: agentId, name: row.label)),
-            ("bot-ask-rename", Strings.BotAsks.rename, "pencil", row.isHappy ? .agentName : .botRename(agentId: agentId, name: row.label)),
+            ("bot-ask-picture", Strings.BotAsks.picture(chief: session.chiefName), "image-outline", row.isHappy ? .agentAvatar : .botPicture(agentId: agentId, name: row.label)),
+            ("bot-ask-rename", Strings.BotAsks.rename(chief: session.chiefName), "pencil", row.isHappy ? .agentName : .botRename(agentId: agentId, name: row.label)),
         ]
     }
 

@@ -1118,8 +1118,12 @@ extension KoreanText {
     public var native_automations_title: String { "자동화" }
     public var native_automations_loading: String { "자동화 불러오는 중…" }
     public var native_automations_empty: String { "아직 자동화가 없습니다" }
-    public var native_automations_emptyDetail: String { "자동화는 일정에 따라 또는 어떤 일이 일어날 때마다 스스로 계속 일하는 에이전트입니다. Chief of Staff에게 설정을 요청해 보십시오." }
-    public var native_automations_ask: String { "Chief of Staff에게 요청" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "자동화는 일정에 따라 또는 어떤 일이 일어날 때마다 스스로 계속 일하는 에이전트입니다. \(name)에게 설정을 요청해 보십시오."
+    }
+    public func native_automations_ask(name: String) -> String {
+        "\(name)에게 요청"
+    }
     public var native_automations_ongoing: String { "진행 중" }
     public var native_automations_blocked: String { "막힘" }
     public var native_automations_paused: String { "일시 중지됨" }
@@ -1750,7 +1754,9 @@ extension KoreanText {
     public var native_agents_readOnlyConversation: String { "이 대화를 읽을 수는 있지만 메시지를 보낼 권한이 없습니다." }
     public var native_agents_taskArchivedLocked: String { "이 작업은 보관되었습니다. 작업의 소유자 또는 팀 소유자만 복원할 수 있습니다." }
     public var native_agents_taskBeingArchived: String { "보관하는 중…" }
-    public var native_agents_botRefusal: String { "Chief of Staff는 보관하거나 삭제할 수 없으며 관리자 권한을 해제할 수 없습니다. 이름이나 사진은 변경할 수 있습니다." }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) 봇은 보관하거나 삭제할 수 없으며 관리자 권한을 해제할 수 없습니다. 이름이나 사진은 변경할 수 있습니다."
+    }
     public var native_agents_botRefusal_2: String { "마지막 관리자 봇이므로 관리자 권한을 유지해야 합니다. 먼저 다른 봇을 관리자로 지정하십시오." }
     public var native_agents_archiveSubtask: String { "하위 작업 보관" }
     public var native_agents_deleteSection: String { "섹션 삭제" }
@@ -6402,11 +6408,17 @@ extension KoreanText {
     public var native_newTab_notAvailable: String { "이 서버에서는 사용할 수 없어요" }
     public var native_newTab_picturesInThreads: String { "사진은 지금은 스레드에서만 보낼 수 있어요. 사진을 제거하고 여기서 보내거나 스레드를 선택하세요." }
     public var native_newTab_sendFailed: String { "보내지 못했어요" }
-    public var native_botAsks_picture: String { "Chief of Staff에게 새 사진 요청" }
-    public var native_botAsks_rename: String { "Chief of Staff에게 이름 변경 요청" }
+    public func native_botAsks_picture(name: String) -> String {
+        "\(name)에게 새 사진 요청"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "\(name)에게 이름 변경 요청"
+    }
     public var native_widgets_title: String { "위젯" }
     public var native_widgets_create: String { "위젯 만들기" }
-    public var native_widgets_createDetail: String { "Chief of Staff에게 위젯을 만들어 달라고 요청하세요. 계속 확인하고 싶은 모든 것을 보여 주는 실시간 카드예요" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "\(name)에게 위젯을 만들어 달라고 요청하세요. 계속 확인하고 싶은 모든 것을 보여 주는 실시간 카드예요"
+    }
     public var native_widgets_addToSidebar: String { "사이드바에 추가" }
     public var native_widgets_removeFromSidebar: String { "사이드바에서 제거" }
     public var native_widgets_delete: String { "삭제" }

@@ -5,7 +5,8 @@ extension Strings {
     enum Widgets {
         static var title: String { L.native_widgets_title }
         static var create: String { L.native_widgets_create }
-        static var createDetail: String { L.native_widgets_createDetail }
+        /// `chief`: the name the Chief of Staff goes by (`Session.chiefName`).
+        static func createDetail(chief: String) -> String { L.native_widgets_createDetail(name: chief) }
         static var addToSidebar: String { L.native_widgets_addToSidebar }
         static var removeFromSidebar: String { L.native_widgets_removeFromSidebar }
         static var delete: String { L.native_widgets_delete }

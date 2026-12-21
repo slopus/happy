@@ -43,7 +43,7 @@ final class AutomationsViewController: UIViewController {
     init(session: Session) {
         self.session = session
         super.init(nibName: nil, bundle: nil)
-        title = AutomationWords.screens.title
+        title = AutomationWords.screens().title
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -91,7 +91,7 @@ final class AutomationsViewController: UIViewController {
             self.updateInput()
         }
         headerWatch = session.watchHeader { [weak self] state in
-            self?.navigationItem.title = Strings.HeaderStatus.title(state) ?? AutomationWords.screens.title
+            self?.navigationItem.title = Strings.HeaderStatus.title(state) ?? AutomationWords.screens().title
         }
     }
 
@@ -124,7 +124,7 @@ final class AutomationsViewController: UIViewController {
         var input = AutomationListInput()
         input.automata = session.home.automataListed
         input.canAsk = session.gate.allowsSending(toChiefOfStaff: true)
-        input.words = AutomationWords.screens
+        input.words = AutomationWords.screens(chief: session.chiefName)
         input.width = list.contentWidth
         input.height = max(0, list.bounds.height - list.contentInsets.top - list.contentInsets.bottom)
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1

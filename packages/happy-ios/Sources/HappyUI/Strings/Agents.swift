@@ -50,10 +50,11 @@ extension Strings {
     public static var remove: String { L.native_agents_remove }
     /// What a Happy Cloud server refused because of the person's role
     /// (`403 forbidden`), or a bot it won't let go (`botRefusal`), in our
-    /// words, never the server's; nil for any other error.
-    public static func refusal(_ error: Error) -> String? {
+    /// words, never the server's; nil for any other error. `chief`: the
+    /// name the Chief of Staff goes by (`Session.chiefName`), where known.
+    public static func refusal(_ error: Error, chief: String? = nil) -> String? {
         if (error as? AgentClientError)?.isForbidden == true { return forbidden }
-        return botRefusal(error)
+        return botRefusal(error, chief: chief)
     }
     public static var forbidden: String { L.native_agents_forbidden }
     /// In the composer's place where the person's role can't write.
@@ -67,10 +68,10 @@ extension Strings {
     /// A Happy Cloud server's refusals to take a bot away
     /// (`409 system_bot_protected`, `409 last_admin_bot`), plainly; nil
     /// for any other error.
-    public static func botRefusal(_ error: Error) -> String? {
+    public static func botRefusal(_ error: Error, chief: String? = nil) -> String? {
         guard case .status(409, let code?, _) = error as? AgentClientError else { return nil }
         switch code {
-        case "system_bot_protected": return L.native_agents_botRefusal
+        case "system_bot_protected": return L.native_agents_botRefusal(name: chief ?? CloudOnboarding.chiefOfStaff)
         case "last_admin_bot": return L.native_agents_botRefusal_2
         default: return nil
         }

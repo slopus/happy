@@ -1118,8 +1118,12 @@ extension EnglishText {
     public var native_automations_title: String { "Automations" }
     public var native_automations_loading: String { "Loading automations…" }
     public var native_automations_empty: String { "No automations yet" }
-    public var native_automations_emptyDetail: String { "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask the Chief of Staff to set one up." }
-    public var native_automations_ask: String { "Ask the Chief of Staff" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "An automation is an agent that keeps working on its own, on a schedule or as things happen. Ask \(name) to set one up."
+    }
+    public func native_automations_ask(name: String) -> String {
+        "Ask \(name)"
+    }
     public var native_automations_ongoing: String { "Ongoing" }
     public var native_automations_blocked: String { "Blocked" }
     public var native_automations_paused: String { "Paused" }
@@ -1750,7 +1754,9 @@ extension EnglishText {
     public var native_agents_readOnlyConversation: String { "You can read this conversation, but you don’t have permission to send messages." }
     public var native_agents_taskArchivedLocked: String { "This task is archived. Only its owner or a team owner can bring it back." }
     public var native_agents_taskBeingArchived: String { "Being archived…" }
-    public var native_agents_botRefusal: String { "The Chief of Staff can’t be archived, deleted or made a non-admin. You can still rename it or change its picture." }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) can’t be archived, deleted or made a non-admin. You can still rename it or change its picture."
+    }
     public var native_agents_botRefusal_2: String { "This is the last admin bot, so it has to stay an admin. Make another bot an admin first." }
     public var native_agents_archiveSubtask: String { "Archive subtask" }
     public var native_agents_deleteSection: String { "Delete section" }
@@ -6402,11 +6408,17 @@ extension EnglishText {
     public var native_newTab_notAvailable: String { "Not available on this server" }
     public var native_newTab_picturesInThreads: String { "Pictures go in a thread for now. Remove them to send here, or pick Thread." }
     public var native_newTab_sendFailed: String { "Couldn’t send" }
-    public var native_botAsks_picture: String { "Ask Chief of Staff for a new picture" }
-    public var native_botAsks_rename: String { "Ask Chief of Staff to rename" }
+    public func native_botAsks_picture(name: String) -> String {
+        "Ask \(name) for a new picture"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "Ask \(name) to rename"
+    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Create a widget" }
-    public var native_widgets_createDetail: String { "Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "Ask \(name) to make a widget: a live card for anything you want to keep an eye on"
+    }
     public var native_widgets_addToSidebar: String { "Add to sidebar" }
     public var native_widgets_removeFromSidebar: String { "Remove from sidebar" }
     public var native_widgets_delete: String { "Delete" }

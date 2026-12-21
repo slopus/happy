@@ -65,6 +65,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The same automata in the server's order, for the Automations screen;
     /// nil until a read of them succeeds, as on a server that has none.
     public var automataListed: [Automaton]?
+    /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
+    /// nil until a bootstrap names it.
+    public var chiefOfStaffName: String?
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -914,6 +917,13 @@ public actor SyncEngine {
                     // laid over the held bootstrap, it is read again only when a
                     // version was missed (`AgentUpdate`).
                     if event["type"] == .string("conversation.read.updated") { readNews(event["payload"] ?? .null) }
+                    // The Chief of Staff renamed: said everywhere at once,
+                    // ahead of the bootstrap read again for the rest of it.
+                    if event["type"] == .string("bot.updated"), (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false,
+                       desktop?.renameChiefOfStaff(event["payload"] ?? .null) == true {
+                        if let id = frame.id { appliedNews.append((id, event)) }
+                        deriveSoon()
+                    }
                     if let type = event["type"]?.stringValue, desktop?.inboxOn == true { inboxNews(type, event["payload"] ?? .null) }
                     if event["type"] == .string("agent.updated"), desktop != nil {
                         if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
@@ -1205,7 +1215,9 @@ public actor SyncEngine {
         covered = max(covered, asOf)
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
         appliedNews.removeAll { $0.id <= desktop.cursor }
-        for news in appliedNews { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+        for news in appliedNews {
+            if news.event["type"] == .string("bot.updated") { _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null) } else { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+        }
         agentIndex = nil
         cursor = desktop.cursor
         await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
@@ -1523,6 +1535,7 @@ public actor SyncEngine {
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
+            snapshot.chiefOfStaffName = desktop.chiefOfStaffName
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown

@@ -1118,8 +1118,12 @@ extension CatalanText {
     public var native_automations_title: String { "Automations" }
     public var native_automations_loading: String { "S’estan carregant les automatitzacions…" }
     public var native_automations_empty: String { "Encara no hi ha automatitzacions" }
-    public var native_automations_emptyDetail: String { "Una automatització és un agent que treballa pel seu compte, amb un horari o quan passen coses. Demana al Chief of Staff que en configuri una." }
-    public var native_automations_ask: String { "Pregunta al Chief of Staff" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "Una automatització és un agent que treballa pel seu compte, amb un horari o quan passen coses. Demana a \(name) que en configuri una."
+    }
+    public func native_automations_ask(name: String) -> String {
+        "Pregunta a \(name)"
+    }
     public var native_automations_ongoing: String { "En curs" }
     public var native_automations_blocked: String { "Bloquejada" }
     public var native_automations_paused: String { "En pausa" }
@@ -1750,7 +1754,9 @@ extension CatalanText {
     public var native_agents_readOnlyConversation: String { "Pots llegir aquesta conversa, però no tens permís per enviar missatges." }
     public var native_agents_taskArchivedLocked: String { "Aquesta tasca està arxivada. Només la pot recuperar la persona propietària o una persona propietària de l’equip." }
     public var native_agents_taskBeingArchived: String { "S’està arxivant…" }
-    public var native_agents_botRefusal: String { "El Chief of Staff no es pot arxivar, esborrar ni deixar de ser administrador. Sí que pots canviar-ne el nom o la imatge." }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) no es pot arxivar, esborrar ni deixar de ser administrador. Sí que pots canviar-ne el nom o la imatge."
+    }
     public var native_agents_botRefusal_2: String { "Aquest és l’últim bot administrador, així que ha de continuar sent-ho. Primer fes administrador un altre bot." }
     public var native_agents_archiveSubtask: String { "Arxiva la subtasca" }
     public var native_agents_deleteSection: String { "Esborra la secció" }
@@ -6402,11 +6408,17 @@ extension CatalanText {
     public var native_newTab_notAvailable: String { "No disponible en aquest servidor" }
     public var native_newTab_picturesInThreads: String { "De moment, les imatges van en un fil. Treu-les per enviar aquí o tria Fil." }
     public var native_newTab_sendFailed: String { "No s’ha pogut enviar" }
-    public var native_botAsks_picture: String { "Demana al Chief of Staff una imatge nova" }
-    public var native_botAsks_rename: String { "Demana al Chief of Staff que el reanomeni" }
+    public func native_botAsks_picture(name: String) -> String {
+        "Demana a \(name) una imatge nova"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "Demana a \(name) que el reanomeni"
+    }
     public var native_widgets_title: String { "Ginys" }
     public var native_widgets_create: String { "Crea un giny" }
-    public var native_widgets_createDetail: String { "Demana al teu Chief of Staff que faci un giny: una targeta en directe per a tot allò que vulguis tenir controlat" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "Demana a \(name) que faci un giny: una targeta en directe per a tot allò que vulguis tenir controlat"
+    }
     public var native_widgets_addToSidebar: String { "Afegeix a la barra lateral" }
     public var native_widgets_removeFromSidebar: String { "Treu de la barra lateral" }
     public var native_widgets_delete: String { "Esborra" }

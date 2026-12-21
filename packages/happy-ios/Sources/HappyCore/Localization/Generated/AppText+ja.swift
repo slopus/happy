@@ -1118,8 +1118,12 @@ extension JapaneseText {
     public var native_automations_title: String { "Automations" }
     public var native_automations_loading: String { "オートメーションを読み込み中…" }
     public var native_automations_empty: String { "オートメーションはまだありません" }
-    public var native_automations_emptyDetail: String { "オートメーションは、スケジュールどおりに、または何かが起きたときに自分で動き続けるエージェントです。Chief of Staff に設定を頼んでください。" }
-    public var native_automations_ask: String { "Chief of Staff に聞く" }
+    public func native_automations_emptyDetail(name: String) -> String {
+        "オートメーションは、スケジュールどおりに、または何かが起きたときに自分で動き続けるエージェントです。\(name) に設定を頼んでください。"
+    }
+    public func native_automations_ask(name: String) -> String {
+        "\(name) に聞く"
+    }
     public var native_automations_ongoing: String { "実行中" }
     public var native_automations_blocked: String { "ブロック中" }
     public var native_automations_paused: String { "一時停止中" }
@@ -1750,7 +1754,9 @@ extension JapaneseText {
     public var native_agents_readOnlyConversation: String { "この会話は読めますが、メッセージを送信する権限がありません。" }
     public var native_agents_taskArchivedLocked: String { "このタスクはアーカイブされています。元に戻せるのは、所有者かチームのオーナーだけです。" }
     public var native_agents_taskBeingArchived: String { "アーカイブ中…" }
-    public var native_agents_botRefusal: String { "Chief of Staff は、アーカイブ、削除、管理者以外への変更ができません。名前や画像の変更は可能です。" }
+    public func native_agents_botRefusal(name: String) -> String {
+        "\(name) は、アーカイブ、削除、管理者以外への変更ができません。名前や画像の変更は可能です。"
+    }
     public var native_agents_botRefusal_2: String { "これは最後の管理者ボットのため、管理者のままにする必要があります。先に別のボットを管理者にしてください。" }
     public var native_agents_archiveSubtask: String { "サブタスクをアーカイブ" }
     public var native_agents_deleteSection: String { "セクションを削除" }
@@ -6402,11 +6408,17 @@ extension JapaneseText {
     public var native_newTab_notAvailable: String { "このサーバーでは利用できません" }
     public var native_newTab_picturesInThreads: String { "画像は今のところスレッドで送れます。ここで送るには画像を外すか、スレッドを選んでください。" }
     public var native_newTab_sendFailed: String { "送信できませんでした" }
-    public var native_botAsks_picture: String { "Chief of Staff に新しい画像を頼む" }
-    public var native_botAsks_rename: String { "Chief of Staff に名前の変更を頼む" }
+    public func native_botAsks_picture(name: String) -> String {
+        "\(name) に新しい画像を頼む"
+    }
+    public func native_botAsks_rename(name: String) -> String {
+        "\(name) に名前の変更を頼む"
+    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Widget を作成" }
-    public var native_widgets_createDetail: String { "Chief of Staff に Widget を作ってもらいましょう。気になることを見守れるライブカードです" }
+    public func native_widgets_createDetail(name: String) -> String {
+        "\(name) に Widget を作ってもらいましょう。気になることを見守れるライブカードです"
+    }
     public var native_widgets_addToSidebar: String { "サイドバーに追加" }
     public var native_widgets_removeFromSidebar: String { "サイドバーから外す" }
     public var native_widgets_delete: String { "削除" }
