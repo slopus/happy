@@ -2874,13 +2874,17 @@ extension RussianText {
     public var native_cloudOnboarding_openSettings: String { "Открыть настройки" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "Эта сборка Happy не может получать уведомления этого сервера. Установите Happy из App Store." }
     public var native_cloudOnboarding_notificationsFailed: String { "Не удалось включить уведомления. Повторите попытку." }
-    public var native_cloudOnboarding_chiefTitle: String { "Знакомьтесь: ваш Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "Знакомьтесь: \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "Ваш личный агент." }
     public var native_cloudOnboarding_chiefPoints: String { "Узнаёт вас и то, как вы работаете" }
     public var native_cloudOnboarding_chiefPoints_2: String { "Настраивает репозитории, компьютеры и инструменты" }
     public var native_cloudOnboarding_chiefPoints_3: String { "Передаёт большие задачи другим агентам" }
     public var native_cloudOnboarding_chiefStart: String { "Начать" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Не удалось запустить вашего Chief of Staff. Повторите попытку." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "Не удалось запустить \(name). Повторите попытку."
+    }
     public var native_cloudOnboarding_cardTitle: String { "Добавьте карту" }
     public var native_cloudOnboarding_cardBody: String { "Если карта сохранена, пополнить баланс позже можно в один шаг. Сейчас деньги не списываются." }
     public var native_cloudOnboarding_text: String { "ИИ для ваших агентов" }

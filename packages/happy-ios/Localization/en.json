@@ -3024,36 +3024,36 @@
   },
   "native.cloudOnboarding.notificationsFailed": "Couldn’t turn on notifications. Try again.",
   "native.cloudOnboarding.chiefTitle": {
-    "t": "Meet your Chief of Staff",
-    "note": "The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16)."
+    "t": "Meet ${name}",
+    "note": "The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.cloudOnboarding.chiefBody": {
     "t": "Your personal agent.",
-    "note": "The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16)."
+    "note": "The walk's last page, for everyone: who the Chief of Staff is. Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21)."
   },
   "native.cloudOnboarding.chiefPoints": {
     "t": "Gets to know you and how you work",
-    "note": "Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`)."
+    "note": "Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`)."
   },
   "native.cloudOnboarding.chiefPoints_2": {
     "t": "Sets up repos, computers and tools",
-    "note": "Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`)."
+    "note": "Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`)."
   },
   "native.cloudOnboarding.chiefPoints_3": {
     "t": "Hands bigger jobs to other agents",
-    "note": "Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`)."
+    "note": "Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`)."
   },
   "native.cloudOnboarding.chiefStart": {
     "t": "Start",
-    "note": "Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`)."
+    "note": "Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`)."
   },
   "native.cloudOnboarding.chiefStartFailed": {
-    "t": "Couldn’t start your Chief of Staff. Try again.",
-    "note": "Its Start sends it its first prompt, then opens its conversation. Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`)."
+    "t": "Couldn’t start ${name}. Try again.",
+    "note": "Its Start sends it its first prompt, then opens its conversation. Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`). name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
   },
   "native.cloudOnboarding.cardTitle": {
     "t": "Add a card",
-    "note": "Never the bot's own name (Steve, 2026-12-16). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`): Stripe's page in the browser."
+    "note": "Onboarding uses the Chief of Staff’s own name (Steve, 2026-12-21). What it does, a line each, beside its icon (`chiefPointIcons`). Add a card (`paymentMethod`): Stripe's page in the browser."
   },
   "native.cloudOnboarding.cardBody": {
     "t": "With a card on file, adding credit later takes one step. You won’t be charged now.",

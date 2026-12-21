@@ -2874,13 +2874,17 @@ extension PolishText {
     public var native_cloudOnboarding_openSettings: String { "Otwórz Ustawienia" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "Ta wersja Happy nie może odbierać powiadomień z tego serwera. Pobierz Happy z App Store." }
     public var native_cloudOnboarding_notificationsFailed: String { "Nie udało się włączyć powiadomień. Spróbuj ponownie." }
-    public var native_cloudOnboarding_chiefTitle: String { "Poznaj swojego Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "Poznaj: \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "Twój osobisty agent." }
     public var native_cloudOnboarding_chiefPoints: String { "Poznaje Ciebie i Twój sposób pracy" }
     public var native_cloudOnboarding_chiefPoints_2: String { "Konfiguruje repozytoria, komputery i narzędzia" }
     public var native_cloudOnboarding_chiefPoints_3: String { "Przekazuje większe zadania innym agentom" }
     public var native_cloudOnboarding_chiefStart: String { "Start" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Nie udało się uruchomić Chief of Staff. Spróbuj ponownie." }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "Nie udało się uruchomić \(name). Spróbuj ponownie."
+    }
     public var native_cloudOnboarding_cardTitle: String { "Dodaj kartę" }
     public var native_cloudOnboarding_cardBody: String { "Przy zapisanej karcie późniejsze doładowanie to jeden krok. Teraz nic nie zostanie pobrane." }
     public var native_cloudOnboarding_text: String { "AI dla Twoich agentów" }

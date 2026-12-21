@@ -2874,13 +2874,17 @@ extension SimplifiedChineseText {
     public var native_cloudOnboarding_openSettings: String { "打开设置" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "此版本的 Happy 无法接收此服务器的通知。请从 App Store 获取 Happy。" }
     public var native_cloudOnboarding_notificationsFailed: String { "无法开启通知。请重试。" }
-    public var native_cloudOnboarding_chiefTitle: String { "认识你的 Chief of Staff" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "认识 \(name)"
+    }
     public var native_cloudOnboarding_chiefBody: String { "你的专属智能体。" }
     public var native_cloudOnboarding_chiefPoints: String { "了解你和你的工作方式" }
     public var native_cloudOnboarding_chiefPoints_2: String { "设置仓库、电脑和工具" }
     public var native_cloudOnboarding_chiefPoints_3: String { "把较大的工作交给其他智能体" }
     public var native_cloudOnboarding_chiefStart: String { "开始" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "无法启动你的 Chief of Staff。请重试。" }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "无法启动 \(name)。请重试。"
+    }
     public var native_cloudOnboarding_cardTitle: String { "添加银行卡" }
     public var native_cloudOnboarding_cardBody: String { "绑定银行卡后，日后充值只需一步。现在不会扣费。" }
     public var native_cloudOnboarding_text: String { "为你的智能体提供 AI" }

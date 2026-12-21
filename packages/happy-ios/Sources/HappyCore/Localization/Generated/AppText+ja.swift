@@ -2874,13 +2874,17 @@ extension JapaneseText {
     public var native_cloudOnboarding_openSettings: String { "設定を開く" }
     public var native_cloudOnboarding_notificationsUnsupported: String { "このビルドの Happy では、このサーバーの通知を受け取れません。App Store から Happy を入手してください。" }
     public var native_cloudOnboarding_notificationsFailed: String { "通知をオンにできませんでした。もう一度お試しください。" }
-    public var native_cloudOnboarding_chiefTitle: String { "Chief of Staff を紹介します" }
+    public func native_cloudOnboarding_chiefTitle(name: String) -> String {
+        "\(name) を紹介します"
+    }
     public var native_cloudOnboarding_chiefBody: String { "あなた専属のエージェントです。" }
     public var native_cloudOnboarding_chiefPoints: String { "あなたと仕事の進め方を理解します" }
     public var native_cloudOnboarding_chiefPoints_2: String { "リポジトリ、コンピューター、ツールを設定します" }
     public var native_cloudOnboarding_chiefPoints_3: String { "大きな仕事を他のエージェントに任せます" }
     public var native_cloudOnboarding_chiefStart: String { "開始" }
-    public var native_cloudOnboarding_chiefStartFailed: String { "Chief of Staff を開始できませんでした。もう一度お試しください。" }
+    public func native_cloudOnboarding_chiefStartFailed(name: String) -> String {
+        "\(name) を開始できませんでした。もう一度お試しください。"
+    }
     public var native_cloudOnboarding_cardTitle: String { "カードを追加" }
     public var native_cloudOnboarding_cardBody: String { "カードを登録しておくと、あとからクレジットを追加するのが 1 ステップで済みます。今は請求されません。" }
     public var native_cloudOnboarding_text: String { "エージェント向けの AI" }

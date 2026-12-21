@@ -205,13 +205,14 @@ extension Strings {
 
         /// The walk's last page, for everyone: who the Chief of Staff is.
         /// Its Start sends it its first prompt, then opens its conversation.
-        /// Never the bot's own name (Steve, 2026-12-16).
-        static var chiefTitle: String { L.native_cloudOnboarding_chiefTitle }
+        /// Onboarding uses the Chief of Staff's own name (Steve, 2026-12-21):
+        /// `chief`, as `Session.chiefName` says it.
+        static func chiefTitle(chief: String) -> String { L.native_cloudOnboarding_chiefTitle(name: chief) }
         static var chiefBody: String { L.native_cloudOnboarding_chiefBody }
         /// What it does, a line each, beside its icon (`chiefPointIcons`).
         static var chiefPoints: [String] { [L.native_cloudOnboarding_chiefPoints, L.native_cloudOnboarding_chiefPoints_2, L.native_cloudOnboarding_chiefPoints_3] }
         static var chiefStart: String { L.native_cloudOnboarding_chiefStart }
-        static var chiefStartFailed: String { L.native_cloudOnboarding_chiefStartFailed }
+        static func chiefStartFailed(chief: String) -> String { L.native_cloudOnboarding_chiefStartFailed(name: chief) }
 
         /// Add a card (`paymentMethod`): Stripe's page in the browser.
         static var cardTitle: String { L.native_cloudOnboarding_cardTitle }
