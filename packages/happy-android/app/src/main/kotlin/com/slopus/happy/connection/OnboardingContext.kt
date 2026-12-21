@@ -46,10 +46,10 @@ data class OnboardingContext(
     val textScale: Double? = null,
 ) {
     /**
-     * The fields as the header's JSON object, in this order; when it would be over [MAX_BYTES] the languages go
+     * The fields as the header's JSON object, in this order; when it would be over [limit] bytes the languages go
      * first, from the least preferred, then the last fields.
      */
-    fun json(): JsonObject {
+    fun json(limit: Int = MAX_BYTES): JsonObject {
         val fields = fields()
         var languages = preferredLanguages.mapNotNull(::text).distinct().take(MAX_LANGUAGES)
         var kept = fields.size
@@ -61,7 +61,7 @@ data class OnboardingContext(
             },
         )
         var body = build()
-        while (body.toString().encodeToByteArray().size > MAX_BYTES) {
+        while (body.toString().encodeToByteArray().size > limit) {
             if (languages.isNotEmpty()) languages = languages.dropLast(1) else kept -= 1
             body = build()
         }
