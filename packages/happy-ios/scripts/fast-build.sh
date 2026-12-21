@@ -86,9 +86,20 @@ packages() {
     printf '%s' "$dir"
 }
 
+# Check the files Xcode needs in both slices. A placement marker can outlive
+# the framework, and reading both static libraries on every hit is expensive.
+calls_complete() {
+    local framework=$1 slice headers
+    [[ -s $framework/Info.plist ]] || return 1
+    for slice in ios-arm64 ios-arm64-simulator; do
+        headers=$framework/$slice/Headers/happy_calls_coreFFI
+        [[ -s $framework/$slice/libhappy_calls_core.a && -s $headers/happy_calls_coreFFI.h &&
+           -s $headers/module.modulemap ]] || return 1
+    done
+}
+
 # Calls' media core, which Release links: built once per happy-calls-core tree
-# and Rust toolchain, kept, and cloned into place; on a hit cargo never runs.
-# From cold, build-ios.sh takes about 5 minutes on a quiet Mac.
+# and Rust toolchain, kept, and cloned into place. A hit skips Cargo.
 calls_core() {
     local repo=$1 required=$2 core key cached
     core=$repo/packages/happy-calls-core
@@ -98,17 +109,25 @@ calls_core() {
         key=$(git -C "$repo" rev-parse HEAD:packages/happy-calls-core)-$(cd "$core" && rustc -V | shasum | cut -c1-8)
     fi
     cached=$warm/calls-core/$key/HappyCallsCoreFFI.xcframework
-    if [[ -n $key && -d $cached ]]; then
-        # Placed once per key, so Xcode sees an unchanged framework afterwards.
-        if [[ $(cat "$core/dist/.fast-build-key" 2>/dev/null) != "$key" ]]; then
-            rm -rf "$core/dist/HappyCallsCoreFFI.xcframework"
-            mkdir -p "$core/dist"
-            cp -c -R "$cached" "$core/dist/"
-            printf '%s\n' "$key" >"$core/dist/.fast-build-key"
-        fi
+    if [[ -n $key && $(cat "$core/dist/.fast-build-key" 2>/dev/null) == "$key" ]] &&
+        calls_complete "$core/dist/HappyCallsCoreFFI.xcframework"; then
+        return
+    fi
+    if [[ -n $key ]] && calls_complete "$cached"; then
+        rm -f "$core/dist/.fast-build-key"
+        rm -rf "$core/dist/HappyCallsCoreFFI.xcframework"
+        mkdir -p "$core/dist"
+        cp -c -R "$cached" "$core/dist/"
+        printf '%s\n' "$key" >"$core/dist/.fast-build-key"
         return
     fi
     if [[ $required != yes ]]; then
+        # Package.swift detects calls by the directory's existence. Remove a
+        # stale or incomplete placement, but leave standalone builds alone.
+        if [[ -f $core/dist/.fast-build-key ]]; then
+            rm -rf "$core/dist/HappyCallsCoreFFI.xcframework"
+            rm -f "$core/dist/.fast-build-key"
+        fi
         say "no built calls core for this happy-calls-core; the Debug build leaves calls' media out"
         return
     fi

@@ -83,6 +83,46 @@ class FastBuildTests(BuildFixture):
         self.assertNotEqual(path, other)
         self.assertTrue((path / 'previous').exists())
 
+    def test_repairs_incomplete_framework_from_cache_before_rebuilding(self):
+        self.tool('rustc', 'echo rustc-fixture')
+        self.tool('build-ios.sh', '''
+            echo build >> "$HOME/rust-builds"
+            framework="$(dirname "$0")/dist/HappyCallsCoreFFI.xcframework"
+            mkdir -p "$framework"
+            echo plist > "$framework/Info.plist"
+            for slice in ios-arm64 ios-arm64-simulator; do
+                headers="$framework/$slice/Headers/happy_calls_coreFFI"
+                mkdir -p "$headers"
+                echo library > "$framework/$slice/libhappy_calls_core.a"
+                echo header > "$headers/happy_calls_coreFFI.h"
+                echo module > "$headers/module.modulemap"
+            done
+        ''')
+        shutil.copy(self.bin / 'build-ios.sh', self.core)
+        (self.core / '.gitignore').write_text('/dist/\n')
+        subprocess.run(['git', 'add', '.'], cwd=self.core, env=self.env, check=True)
+        subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                        'commit', '-qm', 'fixture'], cwd=self.core, env=self.env, check=True)
+        self.build('archive')
+        builds = self.root / 'rust-builds'
+        current = self.core / 'dist/HappyCallsCoreFFI.xcframework'
+        cached, = (self.root / 'warm/calls-core').glob('*/HappyCallsCoreFFI.xcframework')
+        for part in ['Info.plist', 'ios-arm64/libhappy_calls_core.a',
+                     'ios-arm64-simulator/Headers/happy_calls_coreFFI/module.modulemap']:
+            with self.subTest(part=part):
+                (current / part).unlink()
+                self.build('debug')
+                self.assertEqual((current / part).read_bytes(), (cached / part).read_bytes())
+        self.assertEqual(builds.read_text(), 'build\n')
+        # A partial cache cannot safely supply another checkout.
+        (current / 'ios-arm64/Headers/happy_calls_coreFFI/happy_calls_coreFFI.h').unlink()
+        (cached / 'ios-arm64/libhappy_calls_core.a').write_bytes(b'')
+        self.assertEqual(self.build('debug')[1], 'no')
+        self.assertEqual(builds.read_text(), 'build\n')
+        self.build('archive')
+        self.assertEqual(builds.read_text(), 'build\nbuild\n')
+        self.assertEqual((current / 'ios-arm64/libhappy_calls_core.a').read_text(), 'library\n')
+
 
 class CallsBuildTests(BuildFixture):
     def setUp(self):
