@@ -3,6 +3,7 @@
 // Do not edit: edit the JSON and run the script again.
 
 public extension GeneratedAppText {
+    func machine_activeSessions(count: Int) -> String { languageCode.machine_activeSessions(count: count) }
     var machine_architecture: String { languageCode.machine_architecture }
     var machine_back: String { languageCode.machine_back }
     var machine_cliAvailability: String { languageCode.machine_cliAvailability }
@@ -38,15 +39,20 @@ public extension GeneratedAppText {
     var machine_username: String { languageCode.machine_username }
     var machineLauncher_enterCustomPath: String { languageCode.machineLauncher_enterCustomPath }
     var machineLauncher_offlineUnableToSpawn: String { languageCode.machineLauncher_offlineUnableToSpawn }
+    func machineLauncher_showAll(count: Int) -> String { languageCode.machineLauncher_showAll(count: count) }
     var machineLauncher_showLess: String { languageCode.machineLauncher_showLess }
     var markdown_codeCopied: String { languageCode.markdown_codeCopied }
     var markdown_copyFailed: String { languageCode.markdown_copyFailed }
     var markdown_mermaidRenderFailed: String { languageCode.markdown_mermaidRenderFailed }
+    func message_mediaPosition(index: Int, total: Int) -> String { languageCode.message_mediaPosition(index: index, total: total) }
+    func message_sendFailed(reason: String) -> String { languageCode.message_sendFailed(reason: reason) }
     var message_sending: String { languageCode.message_sending }
     var message_sendsAfterThisTurn: String { languageCode.message_sendsAfterThisTurn }
     var message_sentAsGoal: String { languageCode.message_sentAsGoal }
+    func message_switchedToMode(mode: String) -> String { languageCode.message_switchedToMode(mode: mode) }
     var message_unknownEvent: String { languageCode.message_unknownEvent }
     var message_unknownTime: String { languageCode.message_unknownTime }
+    func message_usageLimitUntil(time: String) -> String { languageCode.message_usageLimitUntil(time: time) }
     var modals_authenticateTerminal: String { languageCode.modals_authenticateTerminal }
     var modals_cameraPermissionsRequiredToConnectTerminal: String { languageCode.modals_cameraPermissionsRequiredToConnectTerminal }
     var modals_cameraPermissionsRequiredToScanQr: String { languageCode.modals_cameraPermissionsRequiredToScanQr }
@@ -57,6 +63,8 @@ public extension GeneratedAppText {
     var modals_disconnect: String { languageCode.modals_disconnect }
     var modals_disconnectGithub: String { languageCode.modals_disconnectGithub }
     var modals_disconnectGithubConfirm: String { languageCode.modals_disconnectGithubConfirm }
+    func modals_disconnectService(service: String) -> String { languageCode.modals_disconnectService(service: service) }
+    func modals_disconnectServiceConfirm(service: String) -> String { languageCode.modals_disconnectServiceConfirm(service: service) }
     var modals_failedToConnectTerminal: String { languageCode.modals_failedToConnectTerminal }
     var modals_failedToLinkDevice: String { languageCode.modals_failedToLinkDevice }
     var modals_invalidAuthUrl: String { languageCode.modals_invalidAuthUrl }
@@ -97,8 +105,11 @@ public extension GeneratedAppText {
     var native_members_actionFailed: String { languageCode.native_members_actionFailed }
     var native_members_lastOwner: String { languageCode.native_members_lastOwner }
     var native_members_changed: String { languageCode.native_members_changed }
+    func native_members_removeTitle(name: String) -> String { languageCode.native_members_removeTitle(name: name) }
     var native_members_removeMessage: String { languageCode.native_members_removeMessage }
     var native_members_removeAction: String { languageCode.native_members_removeAction }
+    func native_members_yourself(name: String) -> String { languageCode.native_members_yourself(name: name) }
+    func native_members_joined(date: String) -> String { languageCode.native_members_joined(date: date) }
     var native_members_notAllowedChange: String { languageCode.native_members_notAllowedChange }
     var native_members_gone: String { languageCode.native_members_gone }
     var native_members_ownerOnly: String { languageCode.native_members_ownerOnly }
@@ -106,7 +117,9 @@ public extension GeneratedAppText {
     var native_members_notInTeam: String { languageCode.native_members_notInTeam }
     var native_members_teamsNote: String { languageCode.native_members_teamsNote }
     var native_members_teamsLocked: String { languageCode.native_members_teamsLocked }
+    func native_members_makeOwnerTitle(name: String) -> String { languageCode.native_members_makeOwnerTitle(name: name) }
     var native_members_makeOwnerMessage: String { languageCode.native_members_makeOwnerMessage }
+    func native_members_removeOwnerTitle(name: String) -> String { languageCode.native_members_removeOwnerTitle(name: name) }
     var native_members_removeOwnerMessage: String { languageCode.native_members_removeOwnerMessage }
     var native_messaging_channels: String { languageCode.native_messaging_channels }
     var native_messaging_directMessages: String { languageCode.native_messaging_directMessages }
@@ -164,6 +177,7 @@ public extension GeneratedAppText {
     var native_messaging_done: String { languageCode.native_messaging_done }
     var native_messaging_join: String { languageCode.native_messaging_join }
     var native_messaging_joinChannel: String { languageCode.native_messaging_joinChannel }
+    func native_messaging_joinChannel_2(name: String) -> String { languageCode.native_messaging_joinChannel_2(name: name) }
     var native_messaging_archive: String { languageCode.native_messaging_archive }
     var native_messaging_archiveConfirm: String { languageCode.native_messaging_archiveConfirm }
     var native_messaging_archiveBody: String { languageCode.native_messaging_archiveBody }
@@ -182,13 +196,20 @@ public extension GeneratedAppText {
     var native_messaging_attachmentFailed: String { languageCode.native_messaging_attachmentFailed }
     var native_messaging_attachmentOpenFailed: String { languageCode.native_messaging_attachmentOpenFailed }
     var native_messaging_share: String { languageCode.native_messaging_share }
+    func native_messaging_pageCount(count: Int) -> String { languageCode.native_messaging_pageCount(count: count) }
+    func native_messaging_placeholder(channel: String) -> String { languageCode.native_messaging_placeholder(channel: channel) }
+    func native_messaging_placeholder_2(title: String) -> String { languageCode.native_messaging_placeholder_2(title: title) }
     var native_messaging_channelDefault: String { languageCode.native_messaging_channelDefault }
     var native_messaging_defaultNotifications: String { languageCode.native_messaging_defaultNotifications }
     var native_messaging_personalNotifications: String { languageCode.native_messaging_personalNotifications }
+    func native_messaging_words(count: Int, shown: String) -> String { languageCode.native_messaging_words(count: count, shown: shown) }
     var native_messaging_unreadCount: String { languageCode.native_messaging_unreadCount }
+    func native_messaging_mentionCount(count: Int, shown: String) -> String { languageCode.native_messaging_mentionCount(count: count, shown: shown) }
+    func native_messaging_memberCount(count: Int) -> String { languageCode.native_messaging_memberCount(count: count) }
     var native_messaging_directMessage: String { languageCode.native_messaging_directMessage }
     var native_messaging_day_today: String { languageCode.native_messaging_day_today }
     var native_messaging_day_yesterday: String { languageCode.native_messaging_day_yesterday }
+    func native_messaging_leaveConfirm(name: String) -> String { languageCode.native_messaging_leaveConfirm(name: name) }
     var native_messaging_leaveBody: String { languageCode.native_messaging_leaveBody }
     var native_modelViewer_surface: String { languageCode.native_modelViewer_surface }
     var native_modelViewer_lighting: String { languageCode.native_modelViewer_lighting }
@@ -196,6 +217,9 @@ public extension GeneratedAppText {
     var native_modelViewer_turnModel: String { languageCode.native_modelViewer_turnModel }
     var native_modelViewer_circleLights: String { languageCode.native_modelViewer_circleLights }
     var native_modelViewer_resetView: String { languageCode.native_modelViewer_resetView }
+    func native_modelViewer_opening(name: String) -> String { languageCode.native_modelViewer_opening(name: name) }
+    func native_modelViewer_failed(name: String) -> String { languageCode.native_modelViewer_failed(name: name) }
+    func native_modelViewer_noPreview(name: String) -> String { languageCode.native_modelViewer_noPreview(name: name) }
     var native_modelViewer_noPreviewDetail: String { languageCode.native_modelViewer_noPreviewDetail }
     var native_modelViewer_unreadable: String { languageCode.native_modelViewer_unreadable }
     var native_modelViewer_empty: String { languageCode.native_modelViewer_empty }
@@ -241,6 +265,10 @@ public extension GeneratedAppText {
     var native_monitor_readIO: String { languageCode.native_monitor_readIO }
     var native_monitor_writeIO: String { languageCode.native_monitor_writeIO }
     var native_monitor_unknownFileSystem: String { languageCode.native_monitor_unknownFileSystem }
+    func native_monitor_memorySubtitle(total: String) -> String { languageCode.native_monitor_memorySubtitle(total: total) }
+    func native_monitor_diskSubtitle(used: String, total: String) -> String { languageCode.native_monitor_diskSubtitle(used: used, total: total) }
+    func native_monitor_free(bytes: String) -> String { languageCode.native_monitor_free(bytes: bytes) }
+    func native_monitor_host(os: String, arch: String, uptime: String) -> String { languageCode.native_monitor_host(os: os, arch: arch, uptime: uptime) }
     var native_monitor_filter: String { languageCode.native_monitor_filter }
     var native_monitor_sort: String { languageCode.native_monitor_sort }
     var native_monitor_waitingProcesses: String { languageCode.native_monitor_waitingProcesses }
@@ -249,13 +277,18 @@ public extension GeneratedAppText {
     var native_monitor_noMatches: String { languageCode.native_monitor_noMatches }
     var native_monitor_noProcesses: String { languageCode.native_monitor_noProcesses }
     var native_monitor_lastSample: String { languageCode.native_monitor_lastSample }
+    func native_monitor_processes_2(total: Int) -> String { languageCode.native_monitor_processes_2(total: total) }
     var native_monitor_column_name: String { languageCode.native_monitor_column_name }
     var native_monitor_column_user: String { languageCode.native_monitor_column_user }
     var native_monitor_column_memory: String { languageCode.native_monitor_column_memory }
     var native_monitor_column_state: String { languageCode.native_monitor_column_state }
     var native_monitor_column_threads: String { languageCode.native_monitor_column_threads }
+    func native_monitor_threads(threads: Int) -> String { languageCode.native_monitor_threads(threads: threads) }
+    func native_monitor_shown(count: Int, total: Int) -> String { languageCode.native_monitor_shown(count: count, total: total) }
+    func native_monitor_activity(value: Int) -> String { languageCode.native_monitor_activity(value: value) }
     var native_monitor_activity_2: String { languageCode.native_monitor_activity_2 }
     var native_monitor_sampled: String { languageCode.native_monitor_sampled }
+    func native_monitor_sampled_2(time: String, interval: String) -> String { languageCode.native_monitor_sampled_2(time: time, interval: interval) }
     var native_machineDetail_notFound: String { languageCode.native_machineDetail_notFound }
     var native_machineDetail_stopDaemonTitle: String { languageCode.native_machineDetail_stopDaemonTitle }
     var native_machineDetail_stopDaemonMessage: String { languageCode.native_machineDetail_stopDaemonMessage }
@@ -315,6 +348,12 @@ public extension GeneratedAppText {
     var native_machineActions_failedToForkSession: String { languageCode.native_machineActions_failedToForkSession }
     var native_machineActions_failedToForkCodex: String { languageCode.native_machineActions_failedToForkCodex }
     var native_messaging_reload: String { languageCode.native_messaging_reload }
+    func native_modelLook_triangles(count: Int) -> String { languageCode.native_modelLook_triangles(count: count) }
+    func native_modelLook_points(count: Int) -> String { languageCode.native_modelLook_points(count: count) }
+    func native_modelLook_segments(count: Int) -> String { languageCode.native_modelLook_segments(count: count) }
+    func native_monitor_uptimeDays(days: Int, hours: Int) -> String { languageCode.native_monitor_uptimeDays(days: days, hours: hours) }
+    func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String { languageCode.native_monitor_uptimeHours(hours: hours, minutes: minutes) }
+    func native_models3d_label(name: String) -> String { languageCode.native_models3d_label(name: name) }
     var native_messaging_yourAgent: String { languageCode.native_messaging_yourAgent }
     var native_messaging_notifyChannel: String { languageCode.native_messaging_notifyChannel }
     var native_messaging_openMyHappy: String { languageCode.native_messaging_openMyHappy }
@@ -323,6 +362,8 @@ public extension GeneratedAppText {
     var native_messaging_originalMessage: String { languageCode.native_messaging_originalMessage }
     var native_messaging_forYou: String { languageCode.native_messaging_forYou }
     var native_messaging_space: String { languageCode.native_messaging_space }
+    func native_messaging_happyFor(name: String) -> String { languageCode.native_messaging_happyFor(name: name) }
+    func native_messaging_thinking(names: String) -> String { languageCode.native_messaging_thinking(names: names) }
     var native_memory_title: String { languageCode.native_memory_title }
     var native_memory_graph: String { languageCode.native_memory_graph }
     var native_memory_table: String { languageCode.native_memory_table }
@@ -349,6 +390,23 @@ public extension GeneratedAppText {
 }
 
 private extension AppLanguage.Code {
+    @inline(never) func machine_activeSessions(count: Int) -> String {
+        switch self {
+        case .en: "Active Sessions (\(count))"
+        case .ru: "Активные сессии (\(count))"
+        case .pl: "Aktywne sesje (\(count))"
+        case .es: "Sesiones activas (\(count))"
+        case .it: "Sessioni attive (\(count))"
+        case .pt: "Sessões ativas (\(count))"
+        case .ca: "Sessions actives (\(count))"
+        case .zhHans: "活跃会话 (\(count))"
+        case .zhHant: "活躍工作階段 (\(count))"
+        case .ja: "アクティブセッション (\(count))"
+        case .de: "Aktive Sitzungen (\(count))"
+        case .ko: "활성 세션(\(count))"
+        case .fr: "Sessions actives (\(count))"
+        }
+    }
     @inline(never) var machine_architecture: String {
         switch self {
         case .en: "Architecture"
@@ -944,6 +1002,23 @@ private extension AppLanguage.Code {
         case .fr: "Impossible de lancer une nouvelle session : hors ligne"
         }
     }
+    @inline(never) func machineLauncher_showAll(count: Int) -> String {
+        switch self {
+        case .en: "Show all (\(count) paths)"
+        case .ru: Plural.shared(.russian, count, one: "Показать все (\(count) путь)", few: "Показать все (\(count) пути)", many: "Показать все (\(count) путей)")
+        case .pl: Plural.shared(.polish, count, one: "Pokaż wszystkie (\(count) ścieżka)", few: "Pokaż wszystkie (\(count) ścieżki)", many: "Pokaż wszystkie (\(count) ścieżek)")
+        case .es: "Mostrar todos (\(count) rutas)"
+        case .it: "Mostra tutto (\(count) percorsi)"
+        case .pt: "Mostrar todos (\(count) caminhos)"
+        case .ca: "Mostra tots (\(count) camins)"
+        case .zhHans: "显示全部 (\(count) 个路径)"
+        case .zhHant: "顯示全部 (\(count) 個路徑)"
+        case .ja: "すべて表示 (\(count)パス)"
+        case .de: "Alle anzeigen (\(count) Pfade)"
+        case .ko: "모두 보기(경로 \(count)개)"
+        case .fr: "Tout afficher (\(count) chemins)"
+        }
+    }
     @inline(never) var machineLauncher_showLess: String {
         switch self {
         case .en: "Show less"
@@ -1012,6 +1087,40 @@ private extension AppLanguage.Code {
         case .fr: "Impossible d’afficher le diagramme Mermaid"
         }
     }
+    @inline(never) func message_mediaPosition(index: Int, total: Int) -> String {
+        switch self {
+        case .en: "\(index) of \(total)"
+        case .ru: "\(index) из \(total)"
+        case .pl: "\(index) z \(total)"
+        case .es: "\(index) de \(total)"
+        case .it: "\(index) di \(total)"
+        case .pt: "\(index) de \(total)"
+        case .ca: "\(index) de \(total)"
+        case .zhHans: "第 \(index) 项，共 \(total) 项"
+        case .zhHant: "第 \(index) 項，共 \(total) 項"
+        case .ja: "\(total)件中\(index)件目"
+        case .de: "\(index) von \(total)"
+        case .ko: "\(index)/\(total)"
+        case .fr: "\(index) sur \(total)"
+        }
+    }
+    @inline(never) func message_sendFailed(reason: String) -> String {
+        switch self {
+        case .en: "Not sent: \(reason)"
+        case .ru: "Не отправлено: \(reason)"
+        case .pl: "Nie wysłano: \(reason)"
+        case .es: "No enviado: \(reason)"
+        case .it: "Non inviato: \(reason)"
+        case .pt: "Não enviado: \(reason)"
+        case .ca: "No enviat: \(reason)"
+        case .zhHans: "未发送：\(reason)"
+        case .zhHant: "未傳送：\(reason)"
+        case .ja: "未送信: \(reason)"
+        case .de: "Nicht gesendet: \(reason)"
+        case .ko: "전송되지 않음: \(reason)"
+        case .fr: "Non envoyé : \(reason)"
+        }
+    }
     @inline(never) var message_sending: String {
         switch self {
         case .en: "Sending…"
@@ -1063,6 +1172,23 @@ private extension AppLanguage.Code {
         case .fr: "Envoyé comme objectif"
         }
     }
+    @inline(never) func message_switchedToMode(mode: String) -> String {
+        switch self {
+        case .en: "Switched to \(mode) mode"
+        case .ru: "Переключено в режим \(mode)"
+        case .pl: "Przełączono na tryb \(mode)"
+        case .es: "Cambiado al modo \(mode)"
+        case .it: "Passato alla modalità \(mode)"
+        case .pt: "Mudou para o modo \(mode)"
+        case .ca: "S'ha canviat al mode \(mode)"
+        case .zhHans: "已切换到 \(mode) 模式"
+        case .zhHant: "已切換到 \(mode) 模式"
+        case .ja: "\(mode)モードに切り替えました"
+        case .de: "Zum Modus \(mode) gewechselt"
+        case .ko: "\(mode) 모드로 전환됨"
+        case .fr: "Passage au mode \(mode)"
+        }
+    }
     @inline(never) var message_unknownEvent: String {
         switch self {
         case .en: "Unknown event"
@@ -1095,6 +1221,23 @@ private extension AppLanguage.Code {
         case .de: "unbekannte Zeit"
         case .ko: "알 수 없는 시간"
         case .fr: "heure inconnue"
+        }
+    }
+    @inline(never) func message_usageLimitUntil(time: String) -> String {
+        switch self {
+        case .en: "Usage limit reached until \(time)"
+        case .ru: "Лимит использования достигнут до \(time)"
+        case .pl: "Osiągnięto limit użycia do \(time)"
+        case .es: "Límite de uso alcanzado hasta \(time)"
+        case .it: "Limite di utilizzo raggiunto fino a \(time)"
+        case .pt: "Limite de uso atingido até \(time)"
+        case .ca: "Límit d'ús assolit fins a \(time)"
+        case .zhHans: "使用限制到 \(time)"
+        case .zhHant: "使用限制到 \(time)"
+        case .ja: "\(time)まで使用制限中"
+        case .de: "Nutzungslimit erreicht bis \(time)"
+        case .ko: "\(time)까지 사용 한도에 도달했습니다"
+        case .fr: "Limite d’utilisation atteinte jusqu’à \(time)"
         }
     }
     @inline(never) var modals_authenticateTerminal: String {
@@ -1265,6 +1408,40 @@ private extension AppLanguage.Code {
         case .de: "Möchtest du dein GitHub-Konto wirklich trennen?"
         case .ko: "GitHub 계정 연결을 해제할까요?"
         case .fr: "Voulez-vous vraiment déconnecter votre compte GitHub ?"
+        }
+    }
+    @inline(never) func modals_disconnectService(service: String) -> String {
+        switch self {
+        case .en: "Disconnect \(service)"
+        case .ru: "Отключить \(service)"
+        case .pl: "Rozłącz \(service)"
+        case .es: "Desconectar \(service)"
+        case .it: "Disconnetti \(service)"
+        case .pt: "Desconectar \(service)"
+        case .ca: "Desconnecta \(service)"
+        case .zhHans: "断开 \(service) 连接"
+        case .zhHant: "中斷 \(service) 連線"
+        case .ja: "\(service)を切断"
+        case .de: "\(service) trennen"
+        case .ko: "\(service) 연결 해제"
+        case .fr: "Déconnecter \(service)"
+        }
+    }
+    @inline(never) func modals_disconnectServiceConfirm(service: String) -> String {
+        switch self {
+        case .en: "Are you sure you want to disconnect \(service) from your account?"
+        case .ru: "Вы уверены, что хотите отключить \(service) от вашего аккаунта?"
+        case .pl: "Czy na pewno chcesz rozłączyć \(service) ze swojego konta?"
+        case .es: "¿Quieres desconectar \(service) de tu cuenta?"
+        case .it: "Vuoi davvero disconnettere \(service) dal tuo account?"
+        case .pt: "Tem certeza de que deseja desconectar \(service) da sua conta?"
+        case .ca: "Segur que vols desconnectar \(service) del teu compte?"
+        case .zhHans: "您确定要断开 \(service) 与您账户的连接吗？"
+        case .zhHant: "您確定要中斷 \(service) 與您帳戶的連線嗎？"
+        case .ja: "\(service)をアカウントから切断してもよろしいですか？"
+        case .de: "Möchtest du \(service) wirklich von deinem Konto trennen?"
+        case .ko: "계정에서 \(service) 연결을 해제할까요?"
+        case .fr: "Voulez-vous vraiment déconnecter \(service) de votre compte ?"
         }
     }
     @inline(never) var modals_failedToConnectTerminal: String {
@@ -1947,6 +2124,23 @@ private extension AppLanguage.Code {
         case .fr: "Quelqu’un d’autre a modifié cela entre-temps. Vérifiez et réessayez."
         }
     }
+    @inline(never) func native_members_removeTitle(name: String) -> String {
+        switch self {
+        case .en: "Remove \(name)?"
+        case .ru: "Удалить «\(name)»?"
+        case .pl: "Usunąć \(name)?"
+        case .es: "¿Quitar a \(name)?"
+        case .it: "Rimuovere “\(name)”?"
+        case .pt: "Remover \(name)?"
+        case .ca: "Vols treure \(name)?"
+        case .zhHans: "移除“\(name)”？"
+        case .zhHant: "移除「\(name)」？"
+        case .ja: "\(name) を外しますか？"
+        case .de: "\(name) entfernen?"
+        case .ko: "\(name) 님을 제거하시겠습니까?"
+        case .fr: "Retirer \(name) ?"
+        }
+    }
     @inline(never) var native_members_removeMessage: String {
         switch self {
         case .en: "They lose access to this server until someone invites them again."
@@ -1979,6 +2173,40 @@ private extension AppLanguage.Code {
         case .de: "Entfernen"
         case .ko: "제거"
         case .fr: "Retirer"
+        }
+    }
+    @inline(never) func native_members_yourself(name: String) -> String {
+        switch self {
+        case .en: "\(name) (you)"
+        case .ru: "\(name) (вы)"
+        case .pl: "\(name) (Ty)"
+        case .es: "\(name) (tú)"
+        case .it: "\(name) (tu)"
+        case .pt: "\(name) (você)"
+        case .ca: "\(name) (tu)"
+        case .zhHans: "\(name)（你）"
+        case .zhHant: "\(name)（你）"
+        case .ja: "\(name)（あなた）"
+        case .de: "\(name) (du)"
+        case .ko: "\(name)(나)"
+        case .fr: "\(name) (vous)"
+        }
+    }
+    @inline(never) func native_members_joined(date: String) -> String {
+        switch self {
+        case .en: "Joined \(date)"
+        case .ru: "Присоединение: \(date)"
+        case .pl: "Dołączenie: \(date)"
+        case .es: "Se unió el \(date)"
+        case .it: "Iscrizione: \(date)"
+        case .pt: "Entrou em \(date)"
+        case .ca: "Es va unir el \(date)"
+        case .zhHans: "\(date) 加入"
+        case .zhHant: "加入於 \(date)"
+        case .ja: "\(date) に参加"
+        case .de: "Beigetreten \(date)"
+        case .ko: "\(date)에 참여함"
+        case .fr: "A rejoint le \(date)"
         }
     }
     @inline(never) var native_members_notAllowedChange: String {
@@ -2100,6 +2328,23 @@ private extension AppLanguage.Code {
         case .fr: "Seules les personnes dont les équipes peuvent gérer les équipes peuvent les modifier."
         }
     }
+    @inline(never) func native_members_makeOwnerTitle(name: String) -> String {
+        switch self {
+        case .en: "Make \(name) an owner?"
+        case .ru: "Сделать «\(name)» владельцем?"
+        case .pl: "Ustawić \(name) jako właściciela?"
+        case .es: "¿Dar a \(name) el rol de propietario?"
+        case .it: "Rendere \(name) proprietario?"
+        case .pt: "Tornar \(name) proprietário?"
+        case .ca: "Vols fer propietari \(name)?"
+        case .zhHans: "将“\(name)”设为所有者？"
+        case .zhHant: "要將「\(name)」設為擁有者嗎？"
+        case .ja: "\(name) を所有者にしますか？"
+        case .de: "\(name) Inhaberrechte geben?"
+        case .ko: "\(name) 님을 소유자로 지정하시겠습니까?"
+        case .fr: "Nommer \(name) propriétaire ?"
+        }
+    }
     @inline(never) var native_members_makeOwnerMessage: String {
         switch self {
         case .en: "Owners hold every permission and manage the server itself."
@@ -2115,6 +2360,23 @@ private extension AppLanguage.Code {
         case .de: "Personen mit Inhaberrechten haben alle Berechtigungen und verwalten den Server selbst."
         case .ko: "소유자는 모든 권한을 가지며 서버 자체를 관리합니다."
         case .fr: "Les propriétaires détiennent toutes les autorisations et gèrent le serveur lui-même."
+        }
+    }
+    @inline(never) func native_members_removeOwnerTitle(name: String) -> String {
+        switch self {
+        case .en: "Remove \(name) as owner?"
+        case .ru: "Снять с «\(name)» права владельца?"
+        case .pl: "Odebrać \(name) rolę właściciela?"
+        case .es: "¿Quitar a \(name) el rol de propietario?"
+        case .it: "Rimuovere \(name) come proprietario?"
+        case .pt: "Remover \(name) como proprietário?"
+        case .ca: "Vols treure \(name) com a propietari?"
+        case .zhHans: "取消“\(name)”的所有者身份？"
+        case .zhHant: "要移除「\(name)」的擁有者身分嗎？"
+        case .ja: "\(name) を所有者から外しますか？"
+        case .de: "\(name) die Inhaberrechte entziehen?"
+        case .ko: "\(name) 님의 소유자 권한을 해제하시겠습니까?"
+        case .fr: "Retirer le statut de propriétaire à \(name) ?"
         }
     }
     @inline(never) var native_members_removeOwnerMessage: String {
@@ -3086,6 +3348,23 @@ private extension AppLanguage.Code {
         case .fr: "Rejoindre le canal"
         }
     }
+    @inline(never) func native_messaging_joinChannel_2(name: String) -> String {
+        switch self {
+        case .en: "Join #\(name)"
+        case .ru: "Присоединиться к #\(name)"
+        case .pl: "Dołącz do #\(name)"
+        case .es: "Unirse a #\(name)"
+        case .it: "Partecipa a #\(name)"
+        case .pt: "Entrar em #\(name)"
+        case .ca: "Uneix-te a #\(name)"
+        case .zhHans: "加入 #\(name)"
+        case .zhHant: "加入 #\(name)"
+        case .ja: "#\(name) に参加"
+        case .de: "#\(name) beitreten"
+        case .ko: "#\(name) 참여"
+        case .fr: "Rejoindre #\(name)"
+        }
+    }
     @inline(never) var native_messaging_archive: String {
         switch self {
         case .en: "Archive channel"
@@ -3392,6 +3671,57 @@ private extension AppLanguage.Code {
         case .fr: "Partager"
         }
     }
+    @inline(never) func native_messaging_pageCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) page", other: "\(TextNumber.format(count, "en")) pages")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) страница", few: "\(TextNumber.format(count, "ru")) страницы", many: "\(TextNumber.format(count, "ru")) страниц", other: "\(TextNumber.format(count, "ru")) страницы")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) strona", few: "\(TextNumber.format(count, "pl")) strony", many: "\(TextNumber.format(count, "pl")) stron", other: "\(TextNumber.format(count, "pl")) strony")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) página", many: "\(TextNumber.format(count, "es")) de páginas", other: "\(TextNumber.format(count, "es")) páginas")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) pagina", many: "\(TextNumber.format(count, "it")) pagine", other: "\(TextNumber.format(count, "it")) pagine")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) página", many: "\(TextNumber.format(count, "pt")) de páginas", other: "\(TextNumber.format(count, "pt")) páginas")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) pàgina", many: "\(TextNumber.format(count, "ca")) de pàgines", other: "\(TextNumber.format(count, "ca")) pàgines")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 页")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 頁")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) ページ")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Seite", other: "\(TextNumber.format(count, "de")) Seiten")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))페이지")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) page", many: "\(TextNumber.format(count, "fr")) de pages", other: "\(TextNumber.format(count, "fr")) pages")
+        }
+    }
+    @inline(never) func native_messaging_placeholder(channel: String) -> String {
+        switch self {
+        case .en: "Message #\(channel)"
+        case .ru: "Сообщение в #\(channel)"
+        case .pl: "Napisz do #\(channel)"
+        case .es: "Mensaje a #\(channel)"
+        case .it: "Messaggio a #\(channel)"
+        case .pt: "Mensagem para #\(channel)"
+        case .ca: "Missatge a #\(channel)"
+        case .zhHans: "发消息到 #\(channel)"
+        case .zhHant: "傳訊息到 #\(channel)"
+        case .ja: "#\(channel) にメッセージ"
+        case .de: "Nachricht an #\(channel)"
+        case .ko: "#\(channel)에 메시지 보내기"
+        case .fr: "Écrire dans #\(channel)"
+        }
+    }
+    @inline(never) func native_messaging_placeholder_2(title: String) -> String {
+        switch self {
+        case .en: "Message \(title)"
+        case .ru: "Сообщение: \(title)"
+        case .pl: "Napisz do: \(title)"
+        case .es: "Mensaje a \(title)"
+        case .it: "Messaggio a \(title)"
+        case .pt: "Mensagem para \(title)"
+        case .ca: "Missatge a \(title)"
+        case .zhHans: "发消息给 \(title)"
+        case .zhHant: "傳訊息給 \(title)"
+        case .ja: "\(title) にメッセージ"
+        case .de: "Nachricht an \(title)"
+        case .ko: "\(title)에게 메시지 보내기"
+        case .fr: "Écrire à \(title)"
+        }
+    }
     @inline(never) var native_messaging_channelDefault: String {
         switch self {
         case .en: "Channel default"
@@ -3443,6 +3773,23 @@ private extension AppLanguage.Code {
         case .fr: "Mes notifications"
         }
     }
+    @inline(never) func native_messaging_words(count: Int, shown: String) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(shown) unread message", other: "\(shown) unread messages")
+        case .ru: Plural.russian(count, one: "\(shown) непрочитанное сообщение", few: "\(shown) непрочитанных сообщения", many: "\(shown) непрочитанных сообщений", other: "\(shown) непрочитанных сообщения")
+        case .pl: Plural.polish(count, one: "\(shown) nieprzeczytana wiadomość", few: "\(shown) nieprzeczytane wiadomości", many: "\(shown) nieprzeczytanych wiadomości", other: "\(shown) nieprzeczytanej wiadomości")
+        case .es: Plural.spanish(count, one: "\(shown) mensaje no leído", many: "\(shown) de mensajes no leídos", other: "\(shown) mensajes no leídos")
+        case .it: Plural.italian(count, one: "\(shown) messaggio non letto", many: "\(shown) messaggi non letti", other: "\(shown) messaggi non letti")
+        case .pt: Plural.portuguese(count, one: "\(shown) mensagem não lida", many: "\(shown) de mensagens não lidas", other: "\(shown) mensagens não lidas")
+        case .ca: Plural.catalan(count, one: "\(shown) missatge no llegit", many: "\(shown) missatges no llegits", other: "\(shown) missatges no llegits")
+        case .zhHans: Plural.chinese(count, other: "\(shown) 条未读消息")
+        case .zhHant: Plural.chinese(count, other: "\(shown) 則未讀訊息")
+        case .ja: Plural.japanese(count, other: "未読メッセージ \(shown) 件")
+        case .de: Plural.german(count, one: "\(shown) ungelesene Nachricht", other: "\(shown) ungelesene Nachrichten")
+        case .ko: Plural.korean(count, other: "읽지 않은 메시지 \(shown)개")
+        case .fr: Plural.french(count, one: "\(shown) message non lu", many: "\(shown) de messages non lus", other: "\(shown) messages non lus")
+        }
+    }
     @inline(never) var native_messaging_unreadCount: String {
         switch self {
         case .en: ", mentioning you"
@@ -3458,6 +3805,40 @@ private extension AppLanguage.Code {
         case .de: ", mit Erwähnung von dir"
         case .ko: ", 나를 언급함"
         case .fr: ", vous mentionnant"
+        }
+    }
+    @inline(never) func native_messaging_mentionCount(count: Int, shown: String) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(shown) mention of you", other: "\(shown) mentions of you")
+        case .ru: Plural.russian(count, one: "\(shown) упоминание вас", few: "\(shown) упоминания вас", many: "\(shown) упоминаний вас", other: "\(shown) упоминания вас")
+        case .pl: Plural.polish(count, one: "\(shown) wzmianka o Tobie", few: "\(shown) wzmianki o Tobie", many: "\(shown) wzmianek o Tobie", other: "\(shown) wzmianki o Tobie")
+        case .es: Plural.spanish(count, one: "\(shown) mención tuya", many: "\(shown) de menciones tuyas", other: "\(shown) menciones tuyas")
+        case .it: Plural.italian(count, one: "\(shown) menzione di te", many: "\(shown) menzioni di te", other: "\(shown) menzioni di te")
+        case .pt: Plural.portuguese(count, one: "\(shown) menção a você", many: "\(shown) de menções a você", other: "\(shown) menções a você")
+        case .ca: Plural.catalan(count, one: "\(shown) menció teva", many: "\(shown) mencions teves", other: "\(shown) mencions teves")
+        case .zhHans: Plural.chinese(count, other: "\(shown) 次提到你")
+        case .zhHant: Plural.chinese(count, other: "\(shown) 則提及你")
+        case .ja: Plural.japanese(count, other: "あなたへのメンション \(shown) 件")
+        case .de: Plural.german(count, one: "\(shown) Erwähnung von dir", other: "\(shown) Erwähnungen von dir")
+        case .ko: Plural.korean(count, other: "나를 언급한 \(shown)건")
+        case .fr: Plural.french(count, one: "\(shown) mention vous concernant", many: "\(shown) de mentions vous concernant", other: "\(shown) mentions vous concernant")
+        }
+    }
+    @inline(never) func native_messaging_memberCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) member", other: "\(TextNumber.format(count, "en")) members")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) członek", few: "\(TextNumber.format(count, "pl")) członków", many: "\(TextNumber.format(count, "pl")) członków", other: "\(TextNumber.format(count, "pl")) członka")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) miembro", many: "\(TextNumber.format(count, "es")) de miembros", other: "\(TextNumber.format(count, "es")) miembros")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) membro", many: "\(TextNumber.format(count, "it")) membri", other: "\(TextNumber.format(count, "it")) membri")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) membro", many: "\(TextNumber.format(count, "pt")) de membros", other: "\(TextNumber.format(count, "pt")) membros")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 位成员")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 位成員")
+        case .ja: Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Mitglied", other: "\(TextNumber.format(count, "de")) Mitglieder")
+        case .ko: Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) membre", many: "\(TextNumber.format(count, "fr")) de membres", other: "\(TextNumber.format(count, "fr")) membres")
         }
     }
     @inline(never) var native_messaging_directMessage: String {
@@ -3509,6 +3890,23 @@ private extension AppLanguage.Code {
         case .de: "Gestern"
         case .ko: "어제"
         case .fr: "Hier"
+        }
+    }
+    @inline(never) func native_messaging_leaveConfirm(name: String) -> String {
+        switch self {
+        case .en: "Leave #\(name)?"
+        case .ru: "Покинуть #\(name)?"
+        case .pl: "Opuścić #\(name)?"
+        case .es: "¿Salir de #\(name)?"
+        case .it: "Uscire da #\(name)?"
+        case .pt: "Sair de #\(name)?"
+        case .ca: "Vols sortir de #\(name)?"
+        case .zhHans: "离开 #\(name)？"
+        case .zhHant: "要離開 #\(name) 嗎？"
+        case .ja: "#\(name) から退出しますか？"
+        case .de: "#\(name) verlassen?"
+        case .ko: "#\(name) 채널에서 나가시겠습니까?"
+        case .fr: "Quitter #\(name) ?"
         }
     }
     @inline(never) var native_messaging_leaveBody: String {
@@ -3628,6 +4026,57 @@ private extension AppLanguage.Code {
         case .de: "Ansicht zurücksetzen"
         case .ko: "보기 재설정"
         case .fr: "Réinitialiser la vue"
+        }
+    }
+    @inline(never) func native_modelViewer_opening(name: String) -> String {
+        switch self {
+        case .en: "Opening \(name)…"
+        case .ru: "Открываем \(name)…"
+        case .pl: "Otwieranie: \(name)…"
+        case .es: "Abriendo \(name)…"
+        case .it: "Apertura di \(name)…"
+        case .pt: "Abrindo \(name)…"
+        case .ca: "Obrint \(name)…"
+        case .zhHans: "正在打开 \(name)…"
+        case .zhHant: "正在開啟 \(name)…"
+        case .ja: "\(name) を開いています…"
+        case .de: "\(name) wird geöffnet…"
+        case .ko: "\(name) 여는 중…"
+        case .fr: "Ouverture de \(name)…"
+        }
+    }
+    @inline(never) func native_modelViewer_failed(name: String) -> String {
+        switch self {
+        case .en: "\(name) could not be opened"
+        case .ru: "Не удалось открыть \(name)"
+        case .pl: "Nie udało się otworzyć: \(name)"
+        case .es: "No se pudo abrir \(name)"
+        case .it: "Impossibile aprire \(name)"
+        case .pt: "Não foi possível abrir \(name)"
+        case .ca: "No s’ha pogut obrir \(name)"
+        case .zhHans: "无法打开 \(name)"
+        case .zhHant: "無法開啟 \(name)"
+        case .ja: "\(name) を開けませんでした"
+        case .de: "\(name) konnte nicht geöffnet werden"
+        case .ko: "\(name)을(를) 열 수 없습니다"
+        case .fr: "Impossible d’ouvrir \(name)"
+        }
+    }
+    @inline(never) func native_modelViewer_noPreview(name: String) -> String {
+        switch self {
+        case .en: "\(name) has no preview"
+        case .ru: "У \(name) нет предпросмотра"
+        case .pl: "\(name): brak podglądu"
+        case .es: "\(name) no tiene vista previa"
+        case .it: "\(name) non ha anteprima"
+        case .pt: "\(name) não tem pré-visualização"
+        case .ca: "\(name) no té previsualització"
+        case .zhHans: "\(name) 没有预览"
+        case .zhHant: "\(name) 沒有預覽"
+        case .ja: "\(name) にはプレビューがありません"
+        case .de: "\(name) hat keine Vorschau"
+        case .ko: "\(name)은(는) 미리 보기가 없습니다"
+        case .fr: "Aucun aperçu pour \(name)"
         }
     }
     @inline(never) var native_modelViewer_noPreviewDetail: String {
@@ -4395,6 +4844,74 @@ private extension AppLanguage.Code {
         case .fr: "Système de fichiers inconnu"
         }
     }
+    @inline(never) func native_monitor_memorySubtitle(total: String) -> String {
+        switch self {
+        case .en: "of \(total) physical memory"
+        case .ru: "из \(total) физической памяти"
+        case .pl: "z \(total) pamięci fizycznej"
+        case .es: "de \(total) de memoria física"
+        case .it: "di \(total) di memoria fisica"
+        case .pt: "de \(total) de memória física"
+        case .ca: "de \(total) de memòria física"
+        case .zhHans: "共 \(total) 物理内存"
+        case .zhHant: "共 \(total) 實體記憶體"
+        case .ja: "物理メモリ \(total) 中"
+        case .de: "von \(total) physischem Speicher"
+        case .ko: "물리 메모리 \(total) 중"
+        case .fr: "sur \(total) de mémoire physique"
+        }
+    }
+    @inline(never) func native_monitor_diskSubtitle(used: String, total: String) -> String {
+        switch self {
+        case .en: "\(used) of \(total) used"
+        case .ru: "Занято \(used) из \(total)"
+        case .pl: "Wykorzystano: \(used) z \(total)"
+        case .es: "\(used) de \(total) usados"
+        case .it: "\(used) di \(total) usati"
+        case .pt: "\(used) de \(total) usados"
+        case .ca: "\(used) de \(total) usats"
+        case .zhHans: "已用 \(used)，共 \(total)"
+        case .zhHant: "已用 \(used)，共 \(total)"
+        case .ja: "\(total) 中 \(used) 使用"
+        case .de: "\(used) von \(total) belegt"
+        case .ko: "\(total) 중 \(used) 사용"
+        case .fr: "\(used) utilisés sur \(total)"
+        }
+    }
+    @inline(never) func native_monitor_free(bytes: String) -> String {
+        switch self {
+        case .en: "\(bytes) free"
+        case .ru: "Свободно: \(bytes)"
+        case .pl: "Wolne: \(bytes)"
+        case .es: "\(bytes) libres"
+        case .it: "\(bytes) liberi"
+        case .pt: "\(bytes) livres"
+        case .ca: "\(bytes) lliures"
+        case .zhHans: "\(bytes) 可用"
+        case .zhHant: "\(bytes) 可用"
+        case .ja: "空き \(bytes)"
+        case .de: "\(bytes) frei"
+        case .ko: "\(bytes) 사용 가능"
+        case .fr: "\(bytes) libres"
+        }
+    }
+    @inline(never) func native_monitor_host(os: String, arch: String, uptime: String) -> String {
+        switch self {
+        case .en: "\(os) · \(arch) · Uptime \(uptime)"
+        case .ru: "\(os) · \(arch) · Время работы: \(uptime)"
+        case .pl: "\(os) · \(arch) · Czas pracy: \(uptime)"
+        case .es: "\(os) · \(arch) · Tiempo activo \(uptime)"
+        case .it: "\(os) · \(arch) · Tempo di attività \(uptime)"
+        case .pt: "\(os) · \(arch) · Tempo ativo \(uptime)"
+        case .ca: "\(os) · \(arch) · Temps en marxa: \(uptime)"
+        case .zhHans: "\(os) · \(arch) · 已运行 \(uptime)"
+        case .zhHant: "\(os) · \(arch) · 已運行 \(uptime)"
+        case .ja: "\(os) · \(arch) · 稼働時間 \(uptime)"
+        case .de: "\(os) · \(arch) · Laufzeit \(uptime)"
+        case .ko: "\(os) · \(arch) · 가동 시간 \(uptime)"
+        case .fr: "\(os) · \(arch) · En marche depuis \(uptime)"
+        }
+    }
     @inline(never) var native_monitor_filter: String {
         switch self {
         case .en: "Filter processes…"
@@ -4531,6 +5048,23 @@ private extension AppLanguage.Code {
         case .fr: "Dernier échantillon"
         }
     }
+    @inline(never) func native_monitor_processes_2(total: Int) -> String {
+        switch self {
+        case .en: Plural.english(total, one: "\(TextNumber.format(total, "en")) process", other: "\(TextNumber.format(total, "en")) processes")
+        case .ru: Plural.russian(total, one: "\(TextNumber.format(total, "ru")) процесс", few: "\(TextNumber.format(total, "ru")) процесса", many: "\(TextNumber.format(total, "ru")) процессов", other: "\(TextNumber.format(total, "ru")) процесса")
+        case .pl: Plural.polish(total, one: "\(TextNumber.format(total, "pl")) proces", few: "\(TextNumber.format(total, "pl")) procesy", many: "\(TextNumber.format(total, "pl")) procesów", other: "\(TextNumber.format(total, "pl")) procesu")
+        case .es: Plural.spanish(total, one: "\(TextNumber.format(total, "es")) proceso", many: "\(TextNumber.format(total, "es")) de procesos", other: "\(TextNumber.format(total, "es")) procesos")
+        case .it: Plural.italian(total, one: "\(TextNumber.format(total, "it")) processo", many: "\(TextNumber.format(total, "it")) di processi", other: "\(TextNumber.format(total, "it")) processi")
+        case .pt: Plural.portuguese(total, one: "\(TextNumber.format(total, "pt")) processo", many: "\(TextNumber.format(total, "pt")) de processos", other: "\(TextNumber.format(total, "pt")) processos")
+        case .ca: Plural.catalan(total, one: "\(TextNumber.format(total, "ca")) procés", many: "\(TextNumber.format(total, "ca")) de processos", other: "\(TextNumber.format(total, "ca")) processos")
+        case .zhHans: Plural.chinese(total, other: "\(TextNumber.format(total, "zh-Hans")) 个进程")
+        case .zhHant: Plural.chinese(total, other: "\(TextNumber.format(total, "zh-Hant")) 個處理程序")
+        case .ja: Plural.japanese(total, other: "\(TextNumber.format(total, "ja")) プロセス")
+        case .de: Plural.german(total, one: "\(TextNumber.format(total, "de")) Prozess", other: "\(TextNumber.format(total, "de")) Prozesse")
+        case .ko: Plural.korean(total, other: "프로세스 \(TextNumber.format(total, "ko"))개")
+        case .fr: Plural.french(total, one: "\(TextNumber.format(total, "fr")) processus", many: "\(TextNumber.format(total, "fr")) de processus", other: "\(TextNumber.format(total, "fr")) processus")
+        }
+    }
     @inline(never) var native_monitor_column_name: String {
         switch self {
         case .en: "Name"
@@ -4616,6 +5150,57 @@ private extension AppLanguage.Code {
         case .fr: "Threads"
         }
     }
+    @inline(never) func native_monitor_threads(threads: Int) -> String {
+        switch self {
+        case .en: Plural.english(threads, one: "\(TextNumber.format(threads, "en")) thread", other: "\(TextNumber.format(threads, "en")) threads")
+        case .ru: Plural.russian(threads, one: "\(TextNumber.format(threads, "ru")) поток", few: "\(TextNumber.format(threads, "ru")) потока", many: "\(TextNumber.format(threads, "ru")) потоков", other: "\(TextNumber.format(threads, "ru")) потока")
+        case .pl: Plural.polish(threads, one: "\(TextNumber.format(threads, "pl")) wątek", few: "\(TextNumber.format(threads, "pl")) wątki", many: "\(TextNumber.format(threads, "pl")) wątków", other: "\(TextNumber.format(threads, "pl")) wątku")
+        case .es: Plural.spanish(threads, one: "\(TextNumber.format(threads, "es")) hilo", many: "\(TextNumber.format(threads, "es")) de hilos", other: "\(TextNumber.format(threads, "es")) hilos")
+        case .it: Plural.italian(threads, one: "\(TextNumber.format(threads, "it")) thread", many: "\(TextNumber.format(threads, "it")) thread", other: "\(TextNumber.format(threads, "it")) thread")
+        case .pt: Plural.portuguese(threads, one: "\(TextNumber.format(threads, "pt")) thread", many: "\(TextNumber.format(threads, "pt")) de threads", other: "\(TextNumber.format(threads, "pt")) threads")
+        case .ca: Plural.catalan(threads, one: "\(TextNumber.format(threads, "ca")) fil", many: "\(TextNumber.format(threads, "ca")) de fils", other: "\(TextNumber.format(threads, "ca")) fils")
+        case .zhHans: Plural.chinese(threads, other: "\(TextNumber.format(threads, "zh-Hans")) 个线程")
+        case .zhHant: Plural.chinese(threads, other: "\(TextNumber.format(threads, "zh-Hant")) 個執行緒")
+        case .ja: Plural.japanese(threads, other: "\(TextNumber.format(threads, "ja")) スレッド")
+        case .de: Plural.german(threads, one: "\(TextNumber.format(threads, "de")) Thread", other: "\(TextNumber.format(threads, "de")) Threads")
+        case .ko: Plural.korean(threads, other: "스레드 \(TextNumber.format(threads, "ko"))개")
+        case .fr: Plural.french(threads, one: "\(TextNumber.format(threads, "fr")) thread", many: "\(TextNumber.format(threads, "fr")) de threads", other: "\(TextNumber.format(threads, "fr")) threads")
+        }
+    }
+    @inline(never) func native_monitor_shown(count: Int, total: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(count, "en")) of \(TextNumber.format(total, "en")) sampled · Top CPU and memory consumers · CPU is a share of the whole machine · Order updates every 5s"
+        case .ru: "Показано: \(TextNumber.format(count, "ru")) из \(TextNumber.format(total, "ru")) · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с"
+        case .pl: "Próbka: \(TextNumber.format(count, "pl")) z \(TextNumber.format(total, "pl")) · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s"
+        case .es: "Muestra: \(TextNumber.format(count, "es")) de \(TextNumber.format(total, "es")) · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s"
+        case .it: "Campione: \(TextNumber.format(count, "it")) su \(TextNumber.format(total, "it")) · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s"
+        case .pt: "Amostra: \(TextNumber.format(count, "pt")) de \(TextNumber.format(total, "pt")) · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s"
+        case .ca: "Mostra: \(TextNumber.format(count, "ca")) de \(TextNumber.format(total, "ca")) · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s"
+        case .zhHans: "已采样 \(TextNumber.format(total, "zh-Hans")) 个中的 \(TextNumber.format(count, "zh-Hans")) 个 · CPU 和内存占用最高者 · CPU 为占整台设备的比例 · 排序每 5 秒更新"
+        case .zhHant: "已取樣 \(TextNumber.format(count, "zh-Hant")) 個，共 \(TextNumber.format(total, "zh-Hant")) 個 · 佔用 CPU 和記憶體最多者 · CPU 為佔整台裝置的比例 · 排序每 5 秒更新"
+        case .ja: "サンプル \(TextNumber.format(total, "ja")) 件中 \(TextNumber.format(count, "ja")) 件 · CPU とメモリの上位 · CPU は、マシン全体に対する割合です · 順序は 5 秒ごとに更新"
+        case .de: "\(TextNumber.format(count, "de")) von \(TextNumber.format(total, "de")) gemessen · Größte CPU- und Speicherverbraucher · CPU ist ein Anteil am ganzen Computer · Reihenfolge wird alle 5 s aktualisiert"
+        case .ko: "샘플 \(TextNumber.format(total, "ko"))개 중 \(TextNumber.format(count, "ko"))개 · CPU 및 메모리 사용량 상위 항목 · CPU는 컴퓨터 전체 대비 비율 · 5초마다 순서 업데이트"
+        case .fr: "Échantillon : \(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr")) · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s"
+        }
+    }
+    @inline(never) func native_monitor_activity(value: Int) -> String {
+        switch self {
+        case .en: Plural.english(value, one: "\(TextNumber.format(value, "en")) second of activity", other: "\(TextNumber.format(value, "en")) seconds of activity")
+        case .ru: Plural.russian(value, one: "Активность за \(TextNumber.format(value, "ru")) с", few: "Активность за \(TextNumber.format(value, "ru")) с", many: "Активность за \(TextNumber.format(value, "ru")) с", other: "Активность за \(TextNumber.format(value, "ru")) с")
+        case .pl: Plural.polish(value, one: "Aktywność: \(TextNumber.format(value, "pl")) s", few: "Aktywność: \(TextNumber.format(value, "pl")) s", many: "Aktywność: \(TextNumber.format(value, "pl")) s", other: "Aktywność: \(TextNumber.format(value, "pl")) s")
+        case .es: Plural.spanish(value, one: "\(TextNumber.format(value, "es")) segundo de actividad", many: "\(TextNumber.format(value, "es")) de segundos de actividad", other: "\(TextNumber.format(value, "es")) segundos de actividad")
+        case .it: Plural.italian(value, one: "\(TextNumber.format(value, "it")) secondo di attività", many: "\(TextNumber.format(value, "it")) di secondi di attività", other: "\(TextNumber.format(value, "it")) secondi di attività")
+        case .pt: Plural.portuguese(value, one: "\(TextNumber.format(value, "pt")) segundo de atividade", many: "\(TextNumber.format(value, "pt")) de segundos de atividade", other: "\(TextNumber.format(value, "pt")) segundos de atividade")
+        case .ca: Plural.catalan(value, one: "\(TextNumber.format(value, "ca")) segon d’activitat", many: "\(TextNumber.format(value, "ca")) de segons d’activitat", other: "\(TextNumber.format(value, "ca")) segons d’activitat")
+        case .zhHans: Plural.chinese(value, other: "\(TextNumber.format(value, "zh-Hans")) 秒的活动")
+        case .zhHant: Plural.chinese(value, other: "\(TextNumber.format(value, "zh-Hant")) 秒的活動")
+        case .ja: Plural.japanese(value, other: "アクティビティ \(TextNumber.format(value, "ja")) 秒")
+        case .de: Plural.german(value, one: "\(TextNumber.format(value, "de")) Sekunde Aktivität", other: "\(TextNumber.format(value, "de")) Sekunden Aktivität")
+        case .ko: Plural.korean(value, other: "\(TextNumber.format(value, "ko"))초 동안의 활동")
+        case .fr: Plural.french(value, one: "\(TextNumber.format(value, "fr")) seconde d’activité", many: "\(TextNumber.format(value, "fr")) de secondes d’activité", other: "\(TextNumber.format(value, "fr")) secondes d’activité")
+        }
+    }
     @inline(never) var native_monitor_activity_2: String {
         switch self {
         case .en: "Collecting activity history"
@@ -4648,6 +5233,23 @@ private extension AppLanguage.Code {
         case .de: "Warten auf die erste Messung"
         case .ko: "첫 번째 샘플을 기다리는 중"
         case .fr: "En attente du premier échantillon"
+        }
+    }
+    @inline(never) func native_monitor_sampled_2(time: String, interval: String) -> String {
+        switch self {
+        case .en: "Sampled \(time) · Every \(interval)s"
+        case .ru: "Замер: \(time) · Интервал: \(interval) с"
+        case .pl: "Pomiar: \(time) · Co \(interval) s"
+        case .es: "Muestreado \(time) · Cada \(interval) s"
+        case .it: "Campionato \(time) · Ogni \(interval) s"
+        case .pt: "Amostrado \(time) · A cada \(interval) s"
+        case .ca: "Mostrejat \(time) · Cada \(interval) s"
+        case .zhHans: "采样于 \(time) · 每 \(interval) 秒"
+        case .zhHant: "取樣於 \(time) · 每 \(interval) 秒"
+        case .ja: "サンプル取得 \(time) · \(interval) 秒ごと"
+        case .de: "Gemessen um \(time) · Intervall: \(interval) s"
+        case .ko: "\(time) 샘플링 · \(interval)초마다"
+        case .fr: "Relevé à \(time) · Intervalle : \(interval) s"
         }
     }
     @inline(never) var native_machineDetail_notFound: String {
@@ -5653,6 +6255,108 @@ private extension AppLanguage.Code {
         case .fr: "Recharger"
         }
     }
+    @inline(never) func native_modelLook_triangles(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) triangle", other: "\(TextNumber.format(count, "en")) triangles")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) треугольник", few: "\(TextNumber.format(count, "ru")) треугольника", many: "\(TextNumber.format(count, "ru")) треугольников", other: "\(TextNumber.format(count, "ru")) треугольника")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) trójkąt", few: "\(TextNumber.format(count, "pl")) trójkąty", many: "\(TextNumber.format(count, "pl")) trójkątów", other: "\(TextNumber.format(count, "pl")) trójkąta")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) triángulo", many: "\(TextNumber.format(count, "es")) de triángulos", other: "\(TextNumber.format(count, "es")) triángulos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) triangolo", many: "\(TextNumber.format(count, "it")) di triangoli", other: "\(TextNumber.format(count, "it")) triangoli")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) triângulo", many: "\(TextNumber.format(count, "pt")) de triângulos", other: "\(TextNumber.format(count, "pt")) triângulos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) triangle", many: "\(TextNumber.format(count, "ca")) de triangles", other: "\(TextNumber.format(count, "ca")) triangles")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个三角形")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個三角形")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の三角形")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Dreieck", other: "\(TextNumber.format(count, "de")) Dreiecke")
+        case .ko: Plural.korean(count, other: "삼각형 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) triangle", many: "\(TextNumber.format(count, "fr")) de triangles", other: "\(TextNumber.format(count, "fr")) triangles")
+        }
+    }
+    @inline(never) func native_modelLook_points(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) point", other: "\(TextNumber.format(count, "en")) points")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) точка", few: "\(TextNumber.format(count, "ru")) точки", many: "\(TextNumber.format(count, "ru")) точек", other: "\(TextNumber.format(count, "ru")) точки")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) punkt", few: "\(TextNumber.format(count, "pl")) punkty", many: "\(TextNumber.format(count, "pl")) punktów", other: "\(TextNumber.format(count, "pl")) punktu")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) punto", many: "\(TextNumber.format(count, "es")) de puntos", other: "\(TextNumber.format(count, "es")) puntos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) punto", many: "\(TextNumber.format(count, "it")) di punti", other: "\(TextNumber.format(count, "it")) punti")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) ponto", many: "\(TextNumber.format(count, "pt")) de pontos", other: "\(TextNumber.format(count, "pt")) pontos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) punt", many: "\(TextNumber.format(count, "ca")) de punts", other: "\(TextNumber.format(count, "ca")) punts")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个点")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個點")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の点")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Punkt", other: "\(TextNumber.format(count, "de")) Punkte")
+        case .ko: Plural.korean(count, other: "점 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) point", many: "\(TextNumber.format(count, "fr")) de points", other: "\(TextNumber.format(count, "fr")) points")
+        }
+    }
+    @inline(never) func native_modelLook_segments(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) segment", other: "\(TextNumber.format(count, "en")) segments")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) сегмент", few: "\(TextNumber.format(count, "ru")) сегмента", many: "\(TextNumber.format(count, "ru")) сегментов", other: "\(TextNumber.format(count, "ru")) сегмента")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) segment", few: "\(TextNumber.format(count, "pl")) segmenty", many: "\(TextNumber.format(count, "pl")) segmentów", other: "\(TextNumber.format(count, "pl")) segmentu")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) segmento", many: "\(TextNumber.format(count, "es")) de segmentos", other: "\(TextNumber.format(count, "es")) segmentos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) segmento", many: "\(TextNumber.format(count, "it")) di segmenti", other: "\(TextNumber.format(count, "it")) segmenti")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) segmento", many: "\(TextNumber.format(count, "pt")) de segmentos", other: "\(TextNumber.format(count, "pt")) segmentos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) segment", many: "\(TextNumber.format(count, "ca")) de segments", other: "\(TextNumber.format(count, "ca")) segments")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个线段")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個線段")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個の線分")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Segment", other: "\(TextNumber.format(count, "de")) Segmente")
+        case .ko: Plural.korean(count, other: "선분 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) segment", many: "\(TextNumber.format(count, "fr")) de segments", other: "\(TextNumber.format(count, "fr")) segments")
+        }
+    }
+    @inline(never) func native_monitor_uptimeDays(days: Int, hours: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(days, "en"))d \(TextNumber.format(hours, "en"))h"
+        case .ru: "\(TextNumber.format(days, "ru")) д \(TextNumber.format(hours, "ru")) ч"
+        case .pl: "\(TextNumber.format(days, "pl")) d \(TextNumber.format(hours, "pl")) godz."
+        case .es: "\(TextNumber.format(days, "es")) d \(TextNumber.format(hours, "es")) h"
+        case .it: "\(TextNumber.format(days, "it")) g \(TextNumber.format(hours, "it")) h"
+        case .pt: "\(TextNumber.format(days, "pt")) d \(TextNumber.format(hours, "pt")) h"
+        case .ca: "\(TextNumber.format(days, "ca")) d \(TextNumber.format(hours, "ca")) h"
+        case .zhHans: "\(TextNumber.format(days, "zh-Hans"))天\(TextNumber.format(hours, "zh-Hans"))小时"
+        case .zhHant: "\(TextNumber.format(days, "zh-Hant"))天 \(TextNumber.format(hours, "zh-Hant"))小時"
+        case .ja: "\(TextNumber.format(days, "ja"))日 \(TextNumber.format(hours, "ja"))時間"
+        case .de: "\(TextNumber.format(days, "de")) Tg. \(TextNumber.format(hours, "de")) Std."
+        case .ko: "\(TextNumber.format(days, "ko"))일 \(TextNumber.format(hours, "ko"))시간"
+        case .fr: "\(TextNumber.format(days, "fr")) j \(TextNumber.format(hours, "fr")) h"
+        }
+    }
+    @inline(never) func native_monitor_uptimeHours(hours: Int, minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en"))h \(TextNumber.format(minutes, "en"))m"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч \(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. \(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(hours, "es")) h \(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(hours, "it")) h \(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(hours, "pt")) h \(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(hours, "ca")) h \(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans"))小时\(TextNumber.format(minutes, "zh-Hans"))分钟"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant"))小時 \(TextNumber.format(minutes, "zh-Hant"))分鐘"
+        case .ja: "\(TextNumber.format(hours, "ja"))時間 \(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(hours, "de")) Std. \(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 \(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(hours, "fr")) h \(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_models3d_label(name: String) -> String {
+        switch self {
+        case .en: "3D model \(name)"
+        case .ru: "3D-модель \(name)"
+        case .pl: "Model 3D \(name)"
+        case .es: "Modelo 3D \(name)"
+        case .it: "Modello 3D \(name)"
+        case .pt: "Modelo 3D \(name)"
+        case .ca: "Model 3D \(name)"
+        case .zhHans: "3D 模型 \(name)"
+        case .zhHant: "3D 模型 \(name)"
+        case .ja: "3D モデル \(name)"
+        case .de: "3D-Modell \(name)"
+        case .ko: "3D 모델 \(name)"
+        case .fr: "Modèle 3D \(name)"
+        }
+    }
     @inline(never) var native_messaging_yourAgent: String {
         switch self {
         case .en: "Your agent"
@@ -5787,6 +6491,40 @@ private extension AppLanguage.Code {
         case .de: "Space"
         case .ko: "스페이스"
         case .fr: "Space"
+        }
+    }
+    @inline(never) func native_messaging_happyFor(name: String) -> String {
+        switch self {
+        case .en: "for \(name)"
+        case .ru: "участник: \(name)"
+        case .pl: "dla: \(name)"
+        case .es: "para \(name)"
+        case .it: "per \(name)"
+        case .pt: "para \(name)"
+        case .ca: "per a \(name)"
+        case .zhHans: "为 \(name) 工作"
+        case .zhHant: "為 \(name) 工作"
+        case .ja: "\(name) 用"
+        case .de: "für \(name)"
+        case .ko: "\(name)용"
+        case .fr: "pour \(name)"
+        }
+    }
+    @inline(never) func native_messaging_thinking(names: String) -> String {
+        switch self {
+        case .en: "Happy (for \(names)) is thinking…"
+        case .ru: "Happy (\(names)) думает…"
+        case .pl: "Happy (dla: \(names)) myśli…"
+        case .es: "Happy (para \(names)) está pensando…"
+        case .it: "Happy (per \(names)) sta pensando…"
+        case .pt: "Happy (para \(names)) está pensando…"
+        case .ca: "Happy (per a \(names)) està pensant…"
+        case .zhHans: "Happy（为 \(names) 工作）正在思考…"
+        case .zhHant: "Happy（為 \(names) 工作）正在思考…"
+        case .ja: "Happy（\(names) 用）が考え中…"
+        case .de: "Happy (für \(names)) denkt nach…"
+        case .ko: "Happy(\(names)용) 생각 중…"
+        case .fr: "Happy (pour \(names)) réfléchit…"
         }
     }
     @inline(never) var native_memory_title: String {

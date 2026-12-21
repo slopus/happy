@@ -4,14 +4,18 @@
 
 public extension GeneratedAppText {
     var errors_authenticationFailed: String { languageCode.errors_authenticationFailed }
+    func errors_connectServiceFailed(service: String) -> String { languageCode.errors_connectServiceFailed(service: service) }
     var errors_connectionTimeout: String { languageCode.errors_connectionTimeout }
     var errors_contactSupport: String { languageCode.errors_contactSupport }
+    func errors_disconnectServiceFailed(service: String) -> String { languageCode.errors_disconnectServiceFailed(service: service) }
+    func errors_errorWithCode(message: String, code: String) -> String { languageCode.errors_errorWithCode(message: message, code: code) }
     var errors_failedToAcceptRequest: String { languageCode.errors_failedToAcceptRequest }
     var errors_failedToLoadFriends: String { languageCode.errors_failedToLoadFriends }
     var errors_failedToLoadProfile: String { languageCode.errors_failedToLoadProfile }
     var errors_failedToRejectRequest: String { languageCode.errors_failedToRejectRequest }
     var errors_failedToRemoveFriend: String { languageCode.errors_failedToRemoveFriend }
     var errors_failedToSendRequest: String { languageCode.errors_failedToSendRequest }
+    func errors_fieldError(field: String, reason: String) -> String { languageCode.errors_fieldError(field: field, reason: reason) }
     var errors_fileNotFound: String { languageCode.errors_fileNotFound }
     var errors_invalidFormat: String { languageCode.errors_invalidFormat }
     var errors_networkError: String { languageCode.errors_networkError }
@@ -20,6 +24,7 @@ public extension GeneratedAppText {
     var errors_oauthStateMismatch: String { languageCode.errors_oauthStateMismatch }
     var errors_operationFailed: String { languageCode.errors_operationFailed }
     var errors_permissionDenied: String { languageCode.errors_permissionDenied }
+    func errors_retryIn(seconds: Int) -> String { languageCode.errors_retryIn(seconds: seconds) }
     var errors_searchFailed: String { languageCode.errors_searchFailed }
     var errors_serverError: String { languageCode.errors_serverError }
     var errors_sessionDeleted: String { languageCode.errors_sessionDeleted }
@@ -30,7 +35,9 @@ public extension GeneratedAppText {
     var errors_tryAgain: String { languageCode.errors_tryAgain }
     var errors_unknownError: String { languageCode.errors_unknownError }
     var errors_userNotFound: String { languageCode.errors_userNotFound }
+    func errors_validationError(field: String, min: Int, max: Int) -> String { languageCode.errors_validationError(field: field, min: min, max: max) }
     var errors_voiceConversationLimitReached: String { languageCode.errors_voiceConversationLimitReached }
+    func errors_voiceHardLimitReached(hours: Int) -> String { languageCode.errors_voiceHardLimitReached(hours: hours) }
     var errors_voiceLimitReachedTitle: String { languageCode.errors_voiceLimitReachedTitle }
     var errors_voiceServiceUnavailable: String { languageCode.errors_voiceServiceUnavailable }
     var errors_voiceSessionFailed: String { languageCode.errors_voiceSessionFailed }
@@ -39,6 +46,7 @@ public extension GeneratedAppText {
     var native_emptyMain_noSessionsDescription: String { languageCode.native_emptyMain_noSessionsDescription }
     var native_entityIcons_change: String { languageCode.native_entityIcons_change }
     var native_entityIcons_remove: String { languageCode.native_entityIcons_remove }
+    func native_entityIcons_failed(name: String) -> String { languageCode.native_entityIcons_failed(name: name) }
     var native_entityIcons_failedUnnamed: String { languageCode.native_entityIcons_failedUnnamed }
 }
 
@@ -58,6 +66,23 @@ private extension AppLanguage.Code {
         case .de: "Authentifizierung fehlgeschlagen"
         case .ko: "인증에 실패했습니다"
         case .fr: "Échec de l’authentification"
+        }
+    }
+    @inline(never) func errors_connectServiceFailed(service: String) -> String {
+        switch self {
+        case .en: "Failed to connect \(service). Please try again."
+        case .ru: "Не удалось подключить \(service). Пожалуйста, попробуйте снова."
+        case .pl: "Nie udało się połączyć z \(service). Spróbuj ponownie."
+        case .es: "No se pudo conectar \(service). Por favor, inténtalo de nuevo."
+        case .it: "Impossibile connettere \(service). Riprova."
+        case .pt: "Falha ao conectar \(service). Por favor, tente novamente."
+        case .ca: "No s'ha pogut connectar \(service). Si us plau, torna-ho a provar."
+        case .zhHans: "连接 \(service) 失败。请重试。"
+        case .zhHant: "連結 \(service) 失敗。請重試。"
+        case .ja: "\(service)の接続に失敗しました。再試行してください。"
+        case .de: "\(service) konnte nicht verbunden werden. Bitte versuche es erneut."
+        case .ko: "\(service)에 연결하지 못했습니다. 다시 시도하세요."
+        case .fr: "Impossible de connecter \(service). Veuillez réessayer."
         }
     }
     @inline(never) var errors_connectionTimeout: String {
@@ -92,6 +117,40 @@ private extension AppLanguage.Code {
         case .de: "Wende dich an den Support, wenn das Problem weiterhin besteht"
         case .ko: "문제가 계속되면 지원팀에 문의하세요"
         case .fr: "Contactez l’assistance si le problème persiste"
+        }
+    }
+    @inline(never) func errors_disconnectServiceFailed(service: String) -> String {
+        switch self {
+        case .en: "Failed to disconnect \(service)"
+        case .ru: "Не удалось отключить \(service)"
+        case .pl: "Nie udało się rozłączyć \(service)"
+        case .es: "Falló al desconectar \(service)"
+        case .it: "Impossibile disconnettere \(service)"
+        case .pt: "Falha ao desconectar \(service)"
+        case .ca: "Ha fallat la desconnexió de \(service)"
+        case .zhHans: "断开连接 \(service) 失败"
+        case .zhHant: "中斷連線 \(service) 失敗"
+        case .ja: "\(service)の切断に失敗しました"
+        case .de: "\(service) konnte nicht getrennt werden"
+        case .ko: "\(service) 연결을 해제하지 못했습니다"
+        case .fr: "Impossible de déconnecter \(service)"
+        }
+    }
+    @inline(never) func errors_errorWithCode(message: String, code: String) -> String {
+        switch self {
+        case .en: "\(message) (Error \(code))"
+        case .ru: "\(message) (Ошибка \(code))"
+        case .pl: "\(message) (Błąd \(code))"
+        case .es: "\(message) (Error \(code))"
+        case .it: "\(message) (Errore \(code))"
+        case .pt: "\(message) (Erro \(code))"
+        case .ca: "\(message) (Error \(code))"
+        case .zhHans: "\(message) (错误 \(code))"
+        case .zhHant: "\(message) (錯誤 \(code))"
+        case .ja: "\(message) (エラー \(code))"
+        case .de: "\(message) (Fehler \(code))"
+        case .ko: "\(message)(오류 \(code))"
+        case .fr: "\(message) (erreur \(code))"
         }
     }
     @inline(never) var errors_failedToAcceptRequest: String {
@@ -194,6 +253,23 @@ private extension AppLanguage.Code {
         case .de: "Freundschaftsanfrage konnte nicht gesendet werden"
         case .ko: "친구 요청을 보내지 못했습니다"
         case .fr: "Impossible d’envoyer la demande de contact"
+        }
+    }
+    @inline(never) func errors_fieldError(field: String, reason: String) -> String {
+        switch self {
+        case .en: "\(field): \(reason)"
+        case .ru: "\(field): \(reason)"
+        case .pl: "\(field): \(reason)"
+        case .es: "\(field): \(reason)"
+        case .it: "\(field): \(reason)"
+        case .pt: "\(field): \(reason)"
+        case .ca: "\(field): \(reason)"
+        case .zhHans: "\(field): \(reason)"
+        case .zhHant: "\(field): \(reason)"
+        case .ja: "\(field): \(reason)"
+        case .de: "\(field): \(reason)"
+        case .ko: "\(field): \(reason)"
+        case .fr: "\(field) : \(reason)"
         }
     }
     @inline(never) var errors_fileNotFound: String {
@@ -330,6 +406,23 @@ private extension AppLanguage.Code {
         case .de: "Berechtigung verweigert"
         case .ko: "권한이 거부되었습니다"
         case .fr: "Autorisation refusée"
+        }
+    }
+    @inline(never) func errors_retryIn(seconds: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, seconds, one: "Retry in \(seconds) second", other: "Retry in \(seconds) seconds")
+        case .ru: Plural.shared(.russian, seconds, one: "Повторить через \(seconds) секунду", few: "Повторить через \(seconds) секунды", many: "Повторить через \(seconds) секунд")
+        case .pl: Plural.shared(.polish, seconds, one: "Ponów próbę za \(seconds) sekundę", few: "Ponów próbę za \(seconds) sekundy", many: "Ponów próbę za \(seconds) sekund")
+        case .es: Plural.shared(.oneOther, seconds, one: "Intenta en \(seconds) segundo", other: "Intenta en \(seconds) segundos")
+        case .it: Plural.shared(.oneOther, seconds, one: "Riprova tra \(seconds) secondo", other: "Riprova tra \(seconds) secondi")
+        case .pt: Plural.shared(.oneOther, seconds, one: "Tentar novamente em \(seconds) segundo", other: "Tentar novamente em \(seconds) segundos")
+        case .ca: Plural.shared(.oneOther, seconds, one: "Torna-ho a provar en \(seconds) segon", other: "Torna-ho a provar en \(seconds) segons")
+        case .zhHans: "\(seconds) 秒后重试"
+        case .zhHant: "\(seconds) 秒後重試"
+        case .ja: "\(seconds)秒後に再試行"
+        case .de: Plural.shared(.oneOther, seconds, one: "Erneuter Versuch in \(seconds) Sekunde", other: "Erneuter Versuch in \(seconds) Sekunden")
+        case .ko: "\(seconds)초 후 다시 시도"
+        case .fr: Plural.shared(.french, seconds, one: "Nouvel essai dans \(seconds) seconde", many: "Nouvel essai dans \(seconds) de secondes", other: "Nouvel essai dans \(seconds) secondes")
         }
     }
     @inline(never) var errors_searchFailed: String {
@@ -502,6 +595,23 @@ private extension AppLanguage.Code {
         case .fr: "Compte introuvable"
         }
     }
+    @inline(never) func errors_validationError(field: String, min: Int, max: Int) -> String {
+        switch self {
+        case .en: "\(field) must be between \(min) and \(max)"
+        case .ru: "\(field) должно быть от \(min) до \(max)"
+        case .pl: "\(field) musi być między \(min) a \(max)"
+        case .es: "\(field) debe estar entre \(min) y \(max)"
+        case .it: "\(field) deve essere tra \(min) e \(max)"
+        case .pt: "\(field) deve estar entre \(min) e \(max)"
+        case .ca: "\(field) ha d'estar entre \(min) i \(max)"
+        case .zhHans: "\(field) 必须在 \(min) 和 \(max) 之间"
+        case .zhHant: "\(field) 必須在 \(min) 和 \(max) 之間"
+        case .ja: "\(field)は\(min)から\(max)の間である必要があります"
+        case .de: "\(field) muss zwischen \(min) und \(max) liegen"
+        case .ko: "\(field)은(는) \(min)에서 \(max) 사이여야 합니다"
+        case .fr: "\(field) doit être compris entre \(min) et \(max)"
+        }
+    }
     @inline(never) var errors_voiceConversationLimitReached: String {
         switch self {
         case .en: "You've reached the maximum number of voice conversations this month. We may add on-demand voice usage in the future — please file an issue at github.com/nicepkg/happy/issues if you hit this limit."
@@ -517,6 +627,23 @@ private extension AppLanguage.Code {
         case .de: "Du hast die maximale Anzahl an Sprachunterhaltungen für diesen Monat erreicht. Eventuell bieten wir künftig zusätzliche Sprachnutzung nach Bedarf an – bitte melde ein Issue unter github.com/nicepkg/happy/issues, wenn du an dieses Limit stößt."
         case .ko: "이번 달 음성 대화 최대 횟수에 도달했습니다. 추후 사용량 기반 음성 사용을 추가할 수 있습니다. 이 한도에 도달했다면 github.com/nicepkg/happy/issues에 이슈를 등록해 주세요."
         case .fr: "Vous avez atteint le nombre maximal de conversations vocales ce mois-ci. Nous ajouterons peut-être un usage vocal à la demande — si vous atteignez cette limite, ouvrez un ticket sur github.com/nicepkg/happy/issues."
+        }
+    }
+    @inline(never) func errors_voiceHardLimitReached(hours: Int) -> String {
+        switch self {
+        case .en: "You've used \(hours)+ hours of voice this month. This is the maximum allowed. You can configure your own ElevenLabs agent in Voice settings to use your own quota."
+        case .ru: "Вы использовали \(hours)+ часов голосового общения в этом месяце. Это максимально допустимый лимит. Вы можете настроить собственного агента ElevenLabs в настройках голоса, чтобы использовать свою квоту."
+        case .pl: "Wykorzystano \(hours)+ godzin głosu w tym miesiącu. To maksymalny dozwolony limit. Możesz skonfigurować własnego agenta ElevenLabs w ustawieniach głosu, aby korzystać z własnego limitu."
+        case .es: "Has usado \(hours)+ horas de voz este mes. Este es el máximo permitido. Puedes configurar tu propio agente ElevenLabs en la configuración de voz para usar tu propia cuota."
+        case .it: "Hai utilizzato \(hours)+ ore di voce questo mese. Questo è il massimo consentito. Puoi configurare il tuo agente ElevenLabs nelle impostazioni vocali per utilizzare la tua quota."
+        case .pt: "Você usou \(hours)+ horas de voz este mês. Este é o máximo permitido. Você pode configurar seu próprio agente ElevenLabs nas configurações de voz para usar sua própria cota."
+        case .ca: "Has utilitzat \(hours)+ hores de veu aquest mes. Aquest és el màxim permès. Pots configurar el teu propi agent ElevenLabs a la configuració de veu per utilitzar la teva pròpia quota."
+        case .zhHans: "您本月已使用超过 \(hours) 小时的语音。这是允许的最大用量。您可以在语音设置中配置自己的 ElevenLabs 代理，以使用您自己的配额。"
+        case .zhHant: "您本月已使用超過 \(hours) 小時的語音。這是允許的最大用量。您可以在語音設定中配置自己的 ElevenLabs 代理，以使用您自己的配額。"
+        case .ja: "今月\(hours)時間以上の音声を使用しました。これは許可される最大量です。音声設定で独自の ElevenLabs エージェントを設定して、自分のクォータを使用できます。"
+        case .de: "Du hast diesen Monat über \(hours) Stunden Sprache genutzt. Das ist das Maximum. Du kannst in den Spracheinstellungen deinen eigenen ElevenLabs-Agenten einrichten, um dein eigenes Kontingent zu nutzen."
+        case .ko: "이번 달에 음성을 \(hours)시간 이상 사용했습니다. 허용된 최대 사용량입니다. 음성 설정에서 내 ElevenLabs 에이전트를 구성하면 내 할당량으로 계속 사용할 수 있습니다."
+        case .fr: "Vous avez utilisé plus de \(hours) heures de voix ce mois-ci. C’est le maximum autorisé. Vous pouvez configurer votre propre agent ElevenLabs dans les paramètres vocaux pour utiliser votre propre quota."
         }
     }
     @inline(never) var errors_voiceLimitReachedTitle: String {
@@ -653,6 +780,23 @@ private extension AppLanguage.Code {
         case .de: "Symbol entfernen"
         case .ko: "아이콘 삭제"
         case .fr: "Retirer l’icône"
+        }
+    }
+    @inline(never) func native_entityIcons_failed(name: String) -> String {
+        switch self {
+        case .en: "Could not change the icon of “\(name)”."
+        case .ru: "Не удалось изменить значок «\(name)»."
+        case .pl: "Nie udało się zmienić ikony „\(name)”."
+        case .es: "No se pudo cambiar el icono de “\(name)”."
+        case .it: "Impossibile cambiare l'icona di “\(name)”."
+        case .pt: "Não foi possível mudar o ícone de “\(name)”."
+        case .ca: "No s'ha pogut canviar la icona de «\(name)»."
+        case .zhHans: "无法更改“\(name)”的图标。"
+        case .zhHant: "無法變更「\(name)」的圖示。"
+        case .ja: "「\(name)」のアイコンを変更できませんでした。"
+        case .de: "Das Symbol von „\(name)“ konnte nicht geändert werden."
+        case .ko: "‘\(name)’의 아이콘을 바꾸지 못했어요."
+        case .fr: "Impossible de modifier l’icône de « \(name) »."
         }
     }
     @inline(never) var native_entityIcons_failedUnnamed: String {

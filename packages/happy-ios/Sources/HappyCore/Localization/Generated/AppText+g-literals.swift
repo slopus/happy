@@ -9,7 +9,12 @@ public extension GeneratedAppText {
     var native_genui_setUp: String { languageCode.native_genui_setUp }
     var native_genui_failed: String { languageCode.native_genui_failed }
     var native_genui_applied: String { languageCode.native_genui_applied }
+    func native_genui_result_setUp(title: String) -> String { languageCode.native_genui_result_setUp(title: title) }
+    func native_genui_result_saved(title: String) -> String { languageCode.native_genui_result_saved(title: title) }
+    func native_genui_result_applied(title: String) -> String { languageCode.native_genui_result_applied(title: title) }
+    func native_genui_result_failed(title: String) -> String { languageCode.native_genui_result_failed(title: title) }
     var native_genuiForm_waiting: String { languageCode.native_genuiForm_waiting }
+    func native_genuiForm_waitingUntil(time: String) -> String { languageCode.native_genuiForm_waitingUntil(time: time) }
     var native_genuiForm_open: String { languageCode.native_genuiForm_open }
     var native_genuiForm_sending: String { languageCode.native_genuiForm_sending }
     var native_genuiForm_answered: String { languageCode.native_genuiForm_answered }
@@ -21,11 +26,17 @@ public extension GeneratedAppText {
     var native_genuiForm_check: String { languageCode.native_genuiForm_check }
     var native_genuiForm_required: String { languageCode.native_genuiForm_required }
     var native_genuiForm_mustAccept: String { languageCode.native_genuiForm_mustAccept }
+    func native_genuiForm_tooShort(count: Int) -> String { languageCode.native_genuiForm_tooShort(count: count) }
+    func native_genuiForm_tooLong(count: Int) -> String { languageCode.native_genuiForm_tooLong(count: count) }
     var native_genuiForm_email: String { languageCode.native_genuiForm_email }
     var native_genuiForm_url: String { languageCode.native_genuiForm_url }
     var native_genuiForm_number: String { languageCode.native_genuiForm_number }
+    func native_genuiForm_tooSmall(value: String) -> String { languageCode.native_genuiForm_tooSmall(value: value) }
+    func native_genuiForm_tooLarge(value: String) -> String { languageCode.native_genuiForm_tooLarge(value: value) }
     var native_genuiForm_date: String { languageCode.native_genuiForm_date }
     var native_genuiForm_otherEmpty: String { languageCode.native_genuiForm_otherEmpty }
+    func native_genuiForm_tooFew(count: String) -> String { languageCode.native_genuiForm_tooFew(count: count) }
+    func native_genuiForm_tooMany(count: String) -> String { languageCode.native_genuiForm_tooMany(count: count) }
     var native_genuiForm_choose: String { languageCode.native_genuiForm_choose }
     var native_genuiForm_clear: String { languageCode.native_genuiForm_clear }
     var native_genuiForm_formAnswered: String { languageCode.native_genuiForm_formAnswered }
@@ -48,12 +59,16 @@ public extension GeneratedAppText {
     var native_genuiSecret_keepPlaceholder: String { languageCode.native_genuiSecret_keepPlaceholder }
     var native_genuiSecret_valueMissing: String { languageCode.native_genuiSecret_valueMissing }
     var native_genuiSecret_remove: String { languageCode.native_genuiSecret_remove }
+    func native_genuiSecret_removeNamed(name: String) -> String { languageCode.native_genuiSecret_removeNamed(name: name) }
     var native_genuiSecret_add: String { languageCode.native_genuiSecret_add }
     var native_genuiSecret_noVariables: String { languageCode.native_genuiSecret_noVariables }
     var native_genuiSecret_variableNameProblem: String { languageCode.native_genuiSecret_variableNameProblem }
     var native_genuiSecret_variableTwice: String { languageCode.native_genuiSecret_variableTwice }
     var native_genuiSecret_valueProblem: String { languageCode.native_genuiSecret_valueProblem }
     var native_genuiSecret_about: String { languageCode.native_genuiSecret_about }
+    func native_genuiSecret_added(name: String) -> String { languageCode.native_genuiSecret_added(name: name) }
+    func native_genuiSecret_updated(name: String) -> String { languageCode.native_genuiSecret_updated(name: name) }
+    func native_genuiSecret_told(names: String) -> String { languageCode.native_genuiSecret_told(names: names) }
     var native_genuiSecret_failedTitle: String { languageCode.native_genuiSecret_failedTitle }
     var native_genuiSecret_stale: String { languageCode.native_genuiSecret_stale }
     var native_genuiSecret_exists: String { languageCode.native_genuiSecret_exists }
@@ -71,6 +86,7 @@ public extension GeneratedAppText {
     var native_genuiClusterSecret_moveTeamAbout: String { languageCode.native_genuiClusterSecret_moveTeamAbout }
     var native_genuiClusterSecret_moveMeAbout: String { languageCode.native_genuiClusterSecret_moveMeAbout }
     var native_genuiClusterSecret_moveFailed: String { languageCode.native_genuiClusterSecret_moveFailed }
+    func native_genuiClusterSecret_moved(name: String) -> String { languageCode.native_genuiClusterSecret_moved(name: name) }
     var native_genuiClusterSecret_movedTold: String { languageCode.native_genuiClusterSecret_movedTold }
     var native_genuiClusterSecret_alreadyOwned: String { languageCode.native_genuiClusterSecret_alreadyOwned }
     var native_genuiClusterSecret_loading: String { languageCode.native_genuiClusterSecret_loading }
@@ -99,6 +115,7 @@ public extension GeneratedAppText {
     var native_genuiClusterSecret_pathsLabel: String { languageCode.native_genuiClusterSecret_pathsLabel }
     var native_genuiClusterSecret_methodsLabel: String { languageCode.native_genuiClusterSecret_methodsLabel }
     var native_genuiClusterSecret_prefixLabel: String { languageCode.native_genuiClusterSecret_prefixLabel }
+    func native_genuiClusterSecret_valueOf(name: String) -> String { languageCode.native_genuiClusterSecret_valueOf(name: name) }
     var native_genuiClusterSecret_sshHosts: String { languageCode.native_genuiClusterSecret_sshHosts }
     var native_genuiClusterSecret_hostsProblem: String { languageCode.native_genuiClusterSecret_hostsProblem }
     var native_genuiClusterSecret_portProblem: String { languageCode.native_genuiClusterSecret_portProblem }
@@ -265,6 +282,74 @@ private extension AppLanguage.Code {
         case .fr: "Appliqué"
         }
     }
+    @inline(never) func native_genui_result_setUp(title: String) -> String {
+        switch self {
+        case .en: "\(title) set up"
+        case .ru: "\(title): настроено"
+        case .pl: "\(title): skonfigurowano"
+        case .es: "\(title): configurado"
+        case .it: "\(title): configurato"
+        case .pt: "\(title): configurado"
+        case .ca: "\(title): configurat"
+        case .zhHans: "\(title) 已设置"
+        case .zhHant: "\(title) 已設定"
+        case .ja: "\(title) を設定しました"
+        case .de: "\(title) eingerichtet"
+        case .ko: "\(title) 설정됨"
+        case .fr: "\(title) : configuration effectuée"
+        }
+    }
+    @inline(never) func native_genui_result_saved(title: String) -> String {
+        switch self {
+        case .en: "\(title) saved"
+        case .ru: "\(title): сохранено"
+        case .pl: "\(title): zapisano"
+        case .es: "\(title): guardado"
+        case .it: "\(title): salvato"
+        case .pt: "\(title): salvo"
+        case .ca: "\(title): desat"
+        case .zhHans: "\(title) 已保存"
+        case .zhHant: "\(title) 已儲存"
+        case .ja: "\(title) を保存しました"
+        case .de: "\(title) gespeichert"
+        case .ko: "\(title) 저장됨"
+        case .fr: "\(title) : enregistrement effectué"
+        }
+    }
+    @inline(never) func native_genui_result_applied(title: String) -> String {
+        switch self {
+        case .en: "\(title) applied"
+        case .ru: "\(title): применено"
+        case .pl: "\(title): zastosowano"
+        case .es: "\(title): aplicado"
+        case .it: "\(title): applicato"
+        case .pt: "\(title): aplicado"
+        case .ca: "\(title): aplicat"
+        case .zhHans: "\(title) 已应用"
+        case .zhHant: "\(title) 已套用"
+        case .ja: "\(title) を適用しました"
+        case .de: "\(title) angewendet"
+        case .ko: "\(title) 적용됨"
+        case .fr: "\(title) : application effectuée"
+        }
+    }
+    @inline(never) func native_genui_result_failed(title: String) -> String {
+        switch self {
+        case .en: "\(title) failed"
+        case .ru: "\(title): ошибка"
+        case .pl: "\(title): niepowodzenie"
+        case .es: "\(title): error"
+        case .it: "\(title): non riuscito"
+        case .pt: "\(title): falhou"
+        case .ca: "\(title): error"
+        case .zhHans: "\(title) 失败"
+        case .zhHant: "\(title) 失敗"
+        case .ja: "\(title) に失敗しました"
+        case .de: "\(title) fehlgeschlagen"
+        case .ko: "\(title) 실패"
+        case .fr: "\(title) : échec"
+        }
+    }
     @inline(never) var native_genuiForm_waiting: String {
         switch self {
         case .en: "Waiting for your answer"
@@ -280,6 +365,23 @@ private extension AppLanguage.Code {
         case .de: "Wartet auf deine Antwort"
         case .ko: "답변을 기다리는 중"
         case .fr: "En attente de votre réponse"
+        }
+    }
+    @inline(never) func native_genuiForm_waitingUntil(time: String) -> String {
+        switch self {
+        case .en: "Waiting for your answer until \(time)"
+        case .ru: "Ждёт вашего ответа до \(time)"
+        case .pl: "Czeka na Twoją odpowiedź do \(time)"
+        case .es: "Esperando tu respuesta hasta las \(time)"
+        case .it: "In attesa della tua risposta fino alle \(time)"
+        case .pt: "Aguardando sua resposta até \(time)"
+        case .ca: "Esperant la teva resposta fins a les \(time)"
+        case .zhHans: "等待你的回答，截至 \(time)"
+        case .zhHant: "等待你的回答，截至 \(time)"
+        case .ja: "\(time) まで回答を待っています"
+        case .de: "Wartet bis \(time) auf deine Antwort"
+        case .ko: "\(time)까지 답변을 기다리는 중"
+        case .fr: "En attente de votre réponse jusqu’à \(time)"
         }
     }
     @inline(never) var native_genuiForm_open: String {
@@ -469,6 +571,40 @@ private extension AppLanguage.Code {
         case .fr: "Activez cette option pour continuer"
         }
     }
+    @inline(never) func native_genuiForm_tooShort(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "At least \(TextNumber.format(count, "en")) character", other: "At least \(TextNumber.format(count, "en")) characters")
+        case .ru: Plural.russian(count, one: "Минимум \(TextNumber.format(count, "ru")) символ", few: "Минимум \(TextNumber.format(count, "ru")) символа", many: "Минимум \(TextNumber.format(count, "ru")) символов", other: "Минимум \(TextNumber.format(count, "ru")) символа")
+        case .pl: Plural.polish(count, one: "Co najmniej \(TextNumber.format(count, "pl")) znak", few: "Co najmniej \(TextNumber.format(count, "pl")) znaki", many: "Co najmniej \(TextNumber.format(count, "pl")) znaków", other: "Co najmniej \(TextNumber.format(count, "pl")) znaku")
+        case .es: Plural.spanish(count, one: "Al menos \(TextNumber.format(count, "es")) carácter", many: "Al menos \(TextNumber.format(count, "es")) de caracteres", other: "Al menos \(TextNumber.format(count, "es")) caracteres")
+        case .it: Plural.italian(count, one: "Almeno \(TextNumber.format(count, "it")) carattere", many: "Almeno \(TextNumber.format(count, "it")) di caratteri", other: "Almeno \(TextNumber.format(count, "it")) caratteri")
+        case .pt: Plural.portuguese(count, one: "Pelo menos \(TextNumber.format(count, "pt")) caractere", many: "Pelo menos \(TextNumber.format(count, "pt")) de caracteres", other: "Pelo menos \(TextNumber.format(count, "pt")) caracteres")
+        case .ca: Plural.catalan(count, one: "Com a mínim \(TextNumber.format(count, "ca")) caràcter", many: "Com a mínim \(TextNumber.format(count, "ca")) de caràcters", other: "Com a mínim \(TextNumber.format(count, "ca")) caràcters")
+        case .zhHans: Plural.chinese(count, other: "至少 \(TextNumber.format(count, "zh-Hans")) 个字符")
+        case .zhHant: Plural.chinese(count, other: "至少 \(TextNumber.format(count, "zh-Hant")) 個字元")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 文字以上")
+        case .de: Plural.german(count, one: "Mindestens \(TextNumber.format(count, "de")) Zeichen", other: "Mindestens \(TextNumber.format(count, "de")) Zeichen")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))자 이상")
+        case .fr: Plural.french(count, one: "Au moins \(TextNumber.format(count, "fr")) caractère", many: "Au moins \(TextNumber.format(count, "fr")) de caractères", other: "Au moins \(TextNumber.format(count, "fr")) caractères")
+        }
+    }
+    @inline(never) func native_genuiForm_tooLong(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "At most \(TextNumber.format(count, "en")) character", other: "At most \(TextNumber.format(count, "en")) characters")
+        case .ru: Plural.russian(count, one: "Максимум \(TextNumber.format(count, "ru")) символ", few: "Максимум \(TextNumber.format(count, "ru")) символа", many: "Максимум \(TextNumber.format(count, "ru")) символов", other: "Максимум \(TextNumber.format(count, "ru")) символа")
+        case .pl: Plural.polish(count, one: "Najwyżej \(TextNumber.format(count, "pl")) znak", few: "Najwyżej \(TextNumber.format(count, "pl")) znaki", many: "Najwyżej \(TextNumber.format(count, "pl")) znaków", other: "Najwyżej \(TextNumber.format(count, "pl")) znaku")
+        case .es: Plural.spanish(count, one: "Como máximo \(TextNumber.format(count, "es")) carácter", many: "Como máximo \(TextNumber.format(count, "es")) de caracteres", other: "Como máximo \(TextNumber.format(count, "es")) caracteres")
+        case .it: Plural.italian(count, one: "Al massimo \(TextNumber.format(count, "it")) carattere", many: "Al massimo \(TextNumber.format(count, "it")) di caratteri", other: "Al massimo \(TextNumber.format(count, "it")) caratteri")
+        case .pt: Plural.portuguese(count, one: "No máximo \(TextNumber.format(count, "pt")) caractere", many: "No máximo \(TextNumber.format(count, "pt")) de caracteres", other: "No máximo \(TextNumber.format(count, "pt")) caracteres")
+        case .ca: Plural.catalan(count, one: "Com a màxim \(TextNumber.format(count, "ca")) caràcter", many: "Com a màxim \(TextNumber.format(count, "ca")) de caràcters", other: "Com a màxim \(TextNumber.format(count, "ca")) caràcters")
+        case .zhHans: Plural.chinese(count, other: "最多 \(TextNumber.format(count, "zh-Hans")) 个字符")
+        case .zhHant: Plural.chinese(count, other: "最多 \(TextNumber.format(count, "zh-Hant")) 個字元")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 文字以内")
+        case .de: Plural.german(count, one: "Höchstens \(TextNumber.format(count, "de")) Zeichen", other: "Höchstens \(TextNumber.format(count, "de")) Zeichen")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))자 이하")
+        case .fr: Plural.french(count, one: "Au maximum \(TextNumber.format(count, "fr")) caractère", many: "Au maximum \(TextNumber.format(count, "fr")) de caractères", other: "Au maximum \(TextNumber.format(count, "fr")) caractères")
+        }
+    }
     @inline(never) var native_genuiForm_email: String {
         switch self {
         case .en: "Enter an email address"
@@ -520,6 +656,40 @@ private extension AppLanguage.Code {
         case .fr: "Saisissez un nombre"
         }
     }
+    @inline(never) func native_genuiForm_tooSmall(value: String) -> String {
+        switch self {
+        case .en: "At least \(value)"
+        case .ru: "Не меньше \(value)"
+        case .pl: "Co najmniej \(value)"
+        case .es: "Al menos \(value)"
+        case .it: "Almeno \(value)"
+        case .pt: "Pelo menos \(value)"
+        case .ca: "Com a mínim \(value)"
+        case .zhHans: "至少 \(value)"
+        case .zhHant: "至少 \(value)"
+        case .ja: "\(value) 以上"
+        case .de: "Mindestens \(value)"
+        case .ko: "\(value) 이상"
+        case .fr: "Au moins \(value)"
+        }
+    }
+    @inline(never) func native_genuiForm_tooLarge(value: String) -> String {
+        switch self {
+        case .en: "At most \(value)"
+        case .ru: "Не больше \(value)"
+        case .pl: "Najwyżej \(value)"
+        case .es: "Como máximo \(value)"
+        case .it: "Al massimo \(value)"
+        case .pt: "No máximo \(value)"
+        case .ca: "Com a màxim \(value)"
+        case .zhHans: "最多 \(value)"
+        case .zhHant: "最多 \(value)"
+        case .ja: "\(value) 以下"
+        case .de: "Höchstens \(value)"
+        case .ko: "\(value) 이하"
+        case .fr: "Au plus \(value)"
+        }
+    }
     @inline(never) var native_genuiForm_date: String {
         switch self {
         case .en: "Pick a date"
@@ -552,6 +722,40 @@ private extension AppLanguage.Code {
         case .de: "Gib deine Antwort ein"
         case .ko: "답변을 입력하십시오"
         case .fr: "Saisissez votre réponse"
+        }
+    }
+    @inline(never) func native_genuiForm_tooFew(count: String) -> String {
+        switch self {
+        case .en: "Pick at least \(count)"
+        case .ru: "Выберите хотя бы \(count)"
+        case .pl: "Wybierz co najmniej \(count)"
+        case .es: "Elige al menos \(count)"
+        case .it: "Scegline almeno \(count)"
+        case .pt: "Escolha pelo menos \(count)"
+        case .ca: "Tria’n com a mínim \(count)"
+        case .zhHans: "至少选择 \(count) 项"
+        case .zhHant: "至少選擇 \(count) 項"
+        case .ja: "\(count) 個以上選んでください"
+        case .de: "Wähle mindestens \(count)"
+        case .ko: "\(count)개 이상 선택하십시오"
+        case .fr: "Choisissez-en au moins \(count)"
+        }
+    }
+    @inline(never) func native_genuiForm_tooMany(count: String) -> String {
+        switch self {
+        case .en: "Pick at most \(count)"
+        case .ru: "Выберите не больше \(count)"
+        case .pl: "Wybierz najwyżej \(count)"
+        case .es: "Elige como máximo \(count)"
+        case .it: "Scegline al massimo \(count)"
+        case .pt: "Escolha no máximo \(count)"
+        case .ca: "Tria’n com a màxim \(count)"
+        case .zhHans: "最多选择 \(count) 项"
+        case .zhHant: "最多選擇 \(count) 項"
+        case .ja: "\(count) 個以内で選んでください"
+        case .de: "Wähle höchstens \(count)"
+        case .ko: "\(count)개 이하로 선택하십시오"
+        case .fr: "Choisissez-en au plus \(count)"
         }
     }
     @inline(never) var native_genuiForm_choose: String {
@@ -928,6 +1132,23 @@ private extension AppLanguage.Code {
         case .fr: "Supprimer la variable"
         }
     }
+    @inline(never) func native_genuiSecret_removeNamed(name: String) -> String {
+        switch self {
+        case .en: "Remove \(name)"
+        case .ru: "Удалить \(name)"
+        case .pl: "Usuń \(name)"
+        case .es: "Quitar \(name)"
+        case .it: "Rimuovi \(name)"
+        case .pt: "Remover \(name)"
+        case .ca: "Suprimeix \(name)"
+        case .zhHans: "移除 \(name)"
+        case .zhHant: "移除 \(name)"
+        case .ja: "\(name) を削除"
+        case .de: "\(name) entfernen"
+        case .ko: "\(name) 제거"
+        case .fr: "Supprimer \(name)"
+        }
+    }
     @inline(never) var native_genuiSecret_add: String {
         switch self {
         case .en: "Add Variable"
@@ -1028,6 +1249,57 @@ private extension AppLanguage.Code {
         case .de: "Werte gehen direkt an deinen Computer und werden dem Agent nie angezeigt. Ihm werden nur der Name des Geheimnisses und seine Variablen mitgeteilt."
         case .ko: "값은 내 컴퓨터로 바로 전달되며 에이전트에게는 표시되지 않습니다. 에이전트는 시크릿의 이름과 변수만 전달받습니다."
         case .fr: "Les valeurs vont directement vers votre ordinateur et ne sont jamais montrées à l’agent. Celui-ci reçoit uniquement le nom du secret et ses variables."
+        }
+    }
+    @inline(never) func native_genuiSecret_added(name: String) -> String {
+        switch self {
+        case .en: "Added \(name)"
+        case .ru: "Добавлен \(name)"
+        case .pl: "Dodano \(name)"
+        case .es: "Se añadió \(name)"
+        case .it: "\(name) aggiunto"
+        case .pt: "\(name) adicionado"
+        case .ca: "S’ha afegit \(name)"
+        case .zhHans: "已添加 \(name)"
+        case .zhHant: "已新增 \(name)"
+        case .ja: "\(name) を追加しました"
+        case .de: "\(name) hinzugefügt"
+        case .ko: "\(name) 추가됨"
+        case .fr: "\(name) ajouté"
+        }
+    }
+    @inline(never) func native_genuiSecret_updated(name: String) -> String {
+        switch self {
+        case .en: "Updated \(name)"
+        case .ru: "Изменён \(name)"
+        case .pl: "Zmieniono \(name)"
+        case .es: "Se actualizó \(name)"
+        case .it: "\(name) aggiornato"
+        case .pt: "\(name) atualizado"
+        case .ca: "S’ha actualitzat \(name)"
+        case .zhHans: "已更新 \(name)"
+        case .zhHant: "已更新 \(name)"
+        case .ja: "\(name) を更新しました"
+        case .de: "\(name) aktualisiert"
+        case .ko: "\(name) 업데이트됨"
+        case .fr: "\(name) mis à jour"
+        }
+    }
+    @inline(never) func native_genuiSecret_told(names: String) -> String {
+        switch self {
+        case .en: "The agent can now use \(names). It was told in its conversation; the values stay on your computer."
+        case .ru: "Теперь агент может использовать \(names). Ему сообщили об этом в его разговоре; значения остаются на вашем компьютере."
+        case .pl: "Agent może teraz używać \(names). Dowiedział się o tym w swojej rozmowie; wartości zostają na twoim komputerze."
+        case .es: "El agente ya puede usar \(names). Se le avisó en su conversación; los valores se quedan en tu ordenador."
+        case .it: "Ora l’agente può usare \(names). Gli è stato detto nella sua conversazione; i valori restano sul tuo computer."
+        case .pt: "Agora o agente pode usar \(names). Ele foi avisado na conversa dele; os valores ficam no seu computador."
+        case .ca: "Ara l’agent pot fer servir \(names). Se li ha dit a la seva conversa; els valors es queden al teu ordinador."
+        case .zhHans: "智能体现在可以使用 \(names)。已在它的对话中告知它；值保留在你的电脑上。"
+        case .zhHant: "智慧體現在可以使用 \(names)。已在它的對話中告知它；值保留在你的電腦上。"
+        case .ja: "エージェントは \(names) を使えるようになりました。会話の中で伝えてあります。値はあなたのコンピューターに残ります。"
+        case .de: "Der Agent kann jetzt \(names) verwenden. Das wurde ihm in seiner Unterhaltung mitgeteilt; die Werte bleiben auf deinem Computer."
+        case .ko: "이제 에이전트가 \(names)을(를) 사용할 수 있습니다. 대화를 통해 알렸으며, 값은 내 컴퓨터에만 남아 있습니다."
+        case .fr: "L’agent peut désormais utiliser \(names). Il en a été informé dans sa conversation ; les valeurs restent sur votre ordinateur."
         }
     }
     @inline(never) var native_genuiSecret_failedTitle: String {
@@ -1317,6 +1589,23 @@ private extension AppLanguage.Code {
         case .de: "Dieses Geheimnis konnte nicht verschoben werden"
         case .ko: "이 시크릿을 이동하지 못했습니다"
         case .fr: "Impossible de déplacer ce secret"
+        }
+    }
+    @inline(never) func native_genuiClusterSecret_moved(name: String) -> String {
+        switch self {
+        case .en: "Moved \(name)"
+        case .ru: "\(name) перенесён"
+        case .pl: "Przeniesiono \(name)"
+        case .es: "Se movió \(name)"
+        case .it: "\(name) spostato"
+        case .pt: "\(name) movido"
+        case .ca: "S’ha mogut \(name)"
+        case .zhHans: "已移动 \(name)"
+        case .zhHant: "已移動 \(name)"
+        case .ja: "\(name) を移しました"
+        case .de: "\(name) verschoben"
+        case .ko: "\(name)을(를) 이동했습니다"
+        case .fr: "\(name) déplacé"
         }
     }
     @inline(never) var native_genuiClusterSecret_movedTold: String {
@@ -1793,6 +2082,23 @@ private extension AppLanguage.Code {
         case .de: "Präfix"
         case .ko: "접두사"
         case .fr: "Préfixe"
+        }
+    }
+    @inline(never) func native_genuiClusterSecret_valueOf(name: String) -> String {
+        switch self {
+        case .en: "Value of \(name)"
+        case .ru: "Значение \(name)"
+        case .pl: "Wartość \(name)"
+        case .es: "Valor de \(name)"
+        case .it: "Valore di \(name)"
+        case .pt: "Valor de \(name)"
+        case .ca: "Valor de \(name)"
+        case .zhHans: "\(name) 的值"
+        case .zhHant: "\(name) 的值"
+        case .ja: "\(name) の値"
+        case .de: "Wert von \(name)"
+        case .ko: "\(name)의 값"
+        case .fr: "Valeur de \(name)"
         }
     }
     @inline(never) var native_genuiClusterSecret_sshHosts: String {

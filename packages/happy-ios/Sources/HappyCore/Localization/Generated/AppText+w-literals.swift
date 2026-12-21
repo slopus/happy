@@ -10,20 +10,24 @@ public extension GeneratedAppText {
     var welcome_title: String { languageCode.welcome_title }
     var native_workspaceChanges_changes: String { languageCode.native_workspaceChanges_changes }
     var native_workspaceChanges_noRepository: String { languageCode.native_workspaceChanges_noRepository }
+    func native_workspaceChanges_files(count: Int) -> String { languageCode.native_workspaceChanges_files(count: count) }
     var native_worktrees_notAGitRepository: String { languageCode.native_worktrees_notAGitRepository }
     var native_worktrees_failedToConnectTo: String { languageCode.native_worktrees_failedToConnectTo }
     var native_worktrees_failedToCreateWorktree: String { languageCode.native_worktrees_failedToCreateWorktree }
     var native_workspaceChanges_thisFileIsToo: String { languageCode.native_workspaceChanges_thisFileIsToo }
     var native_widgets_title: String { languageCode.native_widgets_title }
     var native_widgets_create: String { languageCode.native_widgets_create }
+    func native_widgets_createDetail(name: String) -> String { languageCode.native_widgets_createDetail(name: name) }
     var native_widgets_addToSidebar: String { languageCode.native_widgets_addToSidebar }
     var native_widgets_removeFromSidebar: String { languageCode.native_widgets_removeFromSidebar }
     var native_widgets_delete: String { languageCode.native_widgets_delete }
     var native_widgets_deleteWidget: String { languageCode.native_widgets_deleteWidget }
+    func native_widgets_deleteConfirm(name: String) -> String { languageCode.native_widgets_deleteConfirm(name: name) }
     var native_widgets_deleteBody: String { languageCode.native_widgets_deleteBody }
     var native_widgets_deleteFailed: String { languageCode.native_widgets_deleteFailed }
     var native_widgets_loading: String { languageCode.native_widgets_loading }
     var native_widgets_removed: String { languageCode.native_widgets_removed }
+    func native_widgets_removedNamed(name: String) -> String { languageCode.native_widgets_removedNamed(name: name) }
     var native_widgets_open: String { languageCode.native_widgets_open }
     var native_widgets_ask: String { languageCode.native_widgets_ask }
 }
@@ -148,6 +152,23 @@ private extension AppLanguage.Code {
         case .fr: "Cet espace de travail n’est pas un dépôt Git."
         }
     }
+    @inline(never) func native_workspaceChanges_files(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) file", other: "\(TextNumber.format(count, "en")) files")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) файл", few: "\(TextNumber.format(count, "ru")) файла", many: "\(TextNumber.format(count, "ru")) файлов", other: "\(TextNumber.format(count, "ru")) файла")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) plik", few: "\(TextNumber.format(count, "pl")) pliki", many: "\(TextNumber.format(count, "pl")) plików", other: "\(TextNumber.format(count, "pl")) pliku")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) archivo", many: "\(TextNumber.format(count, "es")) de archivos", other: "\(TextNumber.format(count, "es")) archivos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) file", many: "\(TextNumber.format(count, "it")) di file", other: "\(TextNumber.format(count, "it")) file")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) arquivo", many: "\(TextNumber.format(count, "pt")) de arquivos", other: "\(TextNumber.format(count, "pt")) arquivos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) fitxer", many: "\(TextNumber.format(count, "ca")) fitxers", other: "\(TextNumber.format(count, "ca")) fitxers")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个文件")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個檔案")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個のファイル")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Datei", other: "\(TextNumber.format(count, "de")) Dateien")
+        case .ko: Plural.korean(count, other: "파일 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) fichier", many: "\(TextNumber.format(count, "fr")) de fichiers", other: "\(TextNumber.format(count, "fr")) fichiers")
+        }
+    }
     @inline(never) var native_worktrees_notAGitRepository: String {
         switch self {
         case .en: "Not a Git repository"
@@ -250,6 +271,23 @@ private extension AppLanguage.Code {
         case .fr: "Créer un widget"
         }
     }
+    @inline(never) func native_widgets_createDetail(name: String) -> String {
+        switch self {
+        case .en: "Ask \(name) to make a widget: a live card for anything you want to keep an eye on"
+        case .ru: "Попросите \(name) сделать виджет: живую карточку для всего, за чем вы хотите следить"
+        case .pl: "Poproś \(name) o stworzenie widżetu: aktywnej karty do wszystkiego, na co chcesz mieć oko"
+        case .es: "Pide a \(name) que haga un widget: una tarjeta en tiempo real para lo que quieras tener controlado"
+        case .it: "Chiedi a \(name) di creare un widget: una scheda live per tutto ciò che vuoi tenere d’occhio"
+        case .pt: "Peça a \(name) para criar um widget: um cartão ao vivo para tudo o que você quiser acompanhar"
+        case .ca: "Demana a \(name) que faci un giny: una targeta en directe per a tot allò que vulguis tenir controlat"
+        case .zhHans: "请 \(name) 制作一个 Widget：随时关注任何事项的实时卡片"
+        case .zhHant: "請 \(name) 製作 Widget：一張可即時查看任何你想關注內容的卡片"
+        case .ja: "\(name) に Widget を作ってもらいましょう。気になることを見守れるライブカードです"
+        case .de: "Bitte \(name), ein Widget zu erstellen: eine Live-Karte für alles, was du im Blick behalten möchtest"
+        case .ko: "\(name)에게 위젯을 만들어 달라고 요청하세요. 계속 확인하고 싶은 모든 것을 보여 주는 실시간 카드예요"
+        case .fr: "Demandez à \(name) de créer un widget : une carte dynamique pour suivre ce qui vous importe"
+        }
+    }
     @inline(never) var native_widgets_addToSidebar: String {
         switch self {
         case .en: "Add to sidebar"
@@ -318,6 +356,23 @@ private extension AppLanguage.Code {
         case .fr: "Supprimer le widget"
         }
     }
+    @inline(never) func native_widgets_deleteConfirm(name: String) -> String {
+        switch self {
+        case .en: "Delete “\(name)”?"
+        case .ru: "Удалить «\(name)»?"
+        case .pl: "Usunąć „\(name)”?"
+        case .es: "¿Eliminar «\(name)»?"
+        case .it: "Eliminare “\(name)”?"
+        case .pt: "Excluir “\(name)”?"
+        case .ca: "Vols esborrar «\(name)»?"
+        case .zhHans: "删除“\(name)”？"
+        case .zhHant: "刪除「\(name)」？"
+        case .ja: "「\(name)」を削除しますか？"
+        case .de: "„\(name)“ löschen?"
+        case .ko: "“\(name)”을(를) 삭제할까요?"
+        case .fr: "Supprimer « \(name) » ?"
+        }
+    }
     @inline(never) var native_widgets_deleteBody: String {
         switch self {
         case .en: "It goes for everyone on the server, from every sidebar too."
@@ -384,6 +439,23 @@ private extension AppLanguage.Code {
         case .de: "Widget entfernt"
         case .ko: "위젯이 삭제됨"
         case .fr: "Widget supprimé"
+        }
+    }
+    @inline(never) func native_widgets_removedNamed(name: String) -> String {
+        switch self {
+        case .en: "Widget removed: \(name)"
+        case .ru: "Виджет удалён: \(name)"
+        case .pl: "Widżet usunięty: \(name)"
+        case .es: "Widget eliminado: \(name)"
+        case .it: "Widget rimosso: \(name)"
+        case .pt: "Widget removido: \(name)"
+        case .ca: "Giny eliminat: \(name)"
+        case .zhHans: "Widget 已移除：\(name)"
+        case .zhHant: "Widget 已移除：\(name)"
+        case .ja: "Widget は削除されました: \(name)"
+        case .de: "Widget entfernt: \(name)"
+        case .ko: "위젯이 삭제됨: \(name)"
+        case .fr: "Widget supprimé : \(name)"
         }
     }
     @inline(never) var native_widgets_open: String {

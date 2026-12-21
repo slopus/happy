@@ -3,8 +3,8 @@
 // happy-app's shared catalogs (packages/happy-i18n/translations) and this
 // app's own words (packages/happy-ios/Localization).
 //
-// Every language becomes a struct conforming to `AppText`. Plain strings
-// switch exhaustively on the language. Every key is a protocol requirement,
+// Every language becomes a struct conforming to `AppText`. Getters and
+// methods switch exhaustively on the language. Every key is a requirement,
 // and each language's `Plural` function requires every form
 // its CLDR rules need. Check these here too, with the key, and check for
 // placeholders a translation adds or leaves out.
@@ -321,8 +321,7 @@ for (const key of keys) {
 
 let guestSwift = '';
 if (errors.length === 0) {
-    const methods = [];
-    const literals = new Map();
+    const groups = new Map();
     let protocol = `${header}
 extension AppLanguage {
     public enum Code: String, Sendable {
@@ -344,27 +343,28 @@ public protocol AppText: Sendable {
         if (entry.source === 'own' && typeof english === 'object' && english.note) doc += `    /// - Note: ${docLine(english.note)}`.trimEnd() + '\n';
         const sig = signature(key, entry);
         protocol += `${doc}    ${sig}${sig.startsWith('var') ? ' { get }' : ''}\n`;
-        if (sig.startsWith('func')) {
-            methods.push(key);
-            continue;
-        }
 
-        // Group by initial to keep edits local and interleave the files
-        // with the language structs in Swift's alphabetical compile batches.
+        // Group getters and methods by initial so a translation edit only
+        // invalidates one file, without adding more compilation units.
         const initial = key.replace(/^native\./, '')[0].toLowerCase();
-        if (!literals.has(initial)) literals.set(initial, { getters: '', switches: '' });
-        const group = literals.get(initial);
-        group.getters += `    ${sig} { languageCode.${member(key)} }\n`;
+        if (!groups.has(initial)) groups.set(initial, { members: '', switches: '' });
+        const group = groups.get(initial);
+        const args = Object.keys(entry.params).map(name => `${name}: ${ident(name)}`);
+        const call = sig.startsWith('func') ? `(${args.join(', ')})` : '';
+        group.members += `    ${sig} { languageCode.${member(key)}${call} }\n`;
 
         // Keep the switch on the concrete enum and out of line. Otherwise
         // -O specializes it again for each of the 13 language witnesses.
-        const cases = languages.map(code => `        case .${languageCase(code)}: ${body(code, key, entry)}`).join('\n');
+        const cases = languages.map(code => {
+            const expression = body(code, key, entry).replaceAll('\n', '\n    ');
+            return `        case .${languageCase(code)}: ${expression}`;
+        }).join('\n');
         group.switches += `    @inline(never) ${sig} {\n        switch self {\n${cases}\n        }\n    }\n`;
     }
-    for (const [initial, { getters, switches }] of literals) {
+    for (const [initial, { members, switches }] of groups) {
         files.set(`AppText+${initial}-literals.swift`, `${header}
 public extension GeneratedAppText {
-${getters}}
+${members}}
 
 private extension AppLanguage.Code {
 ${switches}}
@@ -441,20 +441,12 @@ ${languages.filter(code => code !== 'en').map(code => `    case ${JSON.stringify
     }
 
     for (const code of languages) {
-        let swift = `${header}
+        const swift = `${header}
 public struct ${info[code].type}: GeneratedAppText {
     public init() {}
     public var languageCode: AppLanguage.Code { .${languageCase(code)} }
 }
-
-extension ${info[code].type} {
 `;
-        for (const key of methods) {
-            const entry = entries.get(key);
-            const text = body(code, key, entry);
-            swift += `    public ${signature(key, entry)} {\n        ${text}\n    }\n`;
-        }
-        swift += `}\n`;
         files.set(`AppText+${code}.swift`, swift);
     }
 }

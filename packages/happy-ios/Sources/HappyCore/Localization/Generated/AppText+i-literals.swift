@@ -5,7 +5,10 @@
 public extension GeneratedAppText {
     var imageUpload_attachTitle: String { languageCode.imageUpload_attachTitle }
     var imageUpload_chooseFromLibrary: String { languageCode.imageUpload_chooseFromLibrary }
+    func imageUpload_fileTooLargeMessage(name: String, maxMb: Int) -> String { languageCode.imageUpload_fileTooLargeMessage(name: name, maxMb: maxMb) }
     var imageUpload_fileTooLargeTitle: String { languageCode.imageUpload_fileTooLargeTitle }
+    func imageUpload_filesAtMost(maxMb: Int) -> String { languageCode.imageUpload_filesAtMost(maxMb: maxMb) }
+    func imageUpload_limitMessage(max: Int) -> String { languageCode.imageUpload_limitMessage(max: max) }
     var imageUpload_limitTitle: String { languageCode.imageUpload_limitTitle }
     var imageUpload_notSupportedMessage: String { languageCode.imageUpload_notSupportedMessage }
     var imageUpload_notSupportedTitle: String { languageCode.imageUpload_notSupportedTitle }
@@ -14,10 +17,13 @@ public extension GeneratedAppText {
     var imageUpload_pasteFromClipboard: String { languageCode.imageUpload_pasteFromClipboard }
     var imageUpload_permissionMessage: String { languageCode.imageUpload_permissionMessage }
     var imageUpload_permissionTitle: String { languageCode.imageUpload_permissionTitle }
+    func imageUpload_photosAtMost(maxMb: Int) -> String { languageCode.imageUpload_photosAtMost(maxMb: maxMb) }
+    func imageUpload_uploadFailedMessage(count: Int) -> String { languageCode.imageUpload_uploadFailedMessage(count: count) }
     var imageUpload_uploadFailedTitle: String { languageCode.imageUpload_uploadFailedTitle }
     var inbox_emptyDescription: String { languageCode.inbox_emptyDescription }
     var inbox_emptyTitle: String { languageCode.inbox_emptyTitle }
     var inbox_updates: String { languageCode.inbox_updates }
+    func items_copiedToClipboard(label: String) -> String { languageCode.items_copiedToClipboard(label: label) }
     var native_inbox_title: String { languageCode.native_inbox_title }
     var native_inbox_new: String { languageCode.native_inbox_new }
     var native_inbox_earlier: String { languageCode.native_inbox_earlier }
@@ -28,12 +34,18 @@ public extension GeneratedAppText {
     var native_inbox_markAllRead: String { languageCode.native_inbox_markAllRead }
     var native_inbox_unread: String { languageCode.native_inbox_unread }
     var native_inbox_anAgent: String { languageCode.native_inbox_anAgent }
+    func native_inbox_at(value: String) -> String { languageCode.native_inbox_at(value: value) }
+    func native_inbox_mentioned(who: String, place: String) -> String { languageCode.native_inbox_mentioned(who: who, place: place) }
+    func native_inbox_reacted(who: String, emoji: String, place: String) -> String { languageCode.native_inbox_reacted(who: who, emoji: emoji, place: place) }
+    func native_inbox_pinned(who: String, place: String) -> String { languageCode.native_inbox_pinned(who: who, place: place) }
     var native_instanceLinks_unknownTitle: String { languageCode.native_instanceLinks_unknownTitle }
     var native_instanceLinks_unknown: String { languageCode.native_instanceLinks_unknown }
+    func native_instanceLinks_unknownServer(handle: String) -> String { languageCode.native_instanceLinks_unknownServer(handle: handle) }
     var native_instanceLinks_signIn: String { languageCode.native_instanceLinks_signIn }
     var native_instanceLinks_notOpenedTitle: String { languageCode.native_instanceLinks_notOpenedTitle }
     var native_instanceLinks_notOpened: String { languageCode.native_instanceLinks_notOpened }
     var native_instanceLinks_copyLink: String { languageCode.native_instanceLinks_copyLink }
+    func native_instanceLinks_copyLink_2(noun: String) -> String { languageCode.native_instanceLinks_copyLink_2(noun: noun) }
     var native_instanceLinks_copied: String { languageCode.native_instanceLinks_copied }
     var native_instanceLinks_copyMessageLink: String { languageCode.native_instanceLinks_copyMessageLink }
     var native_invites_title: String { languageCode.native_invites_title }
@@ -45,8 +57,11 @@ public extension GeneratedAppText {
     var native_invites_idle: String { languageCode.native_invites_idle }
     var native_invites_ownerOnly: String { languageCode.native_invites_ownerOnly }
     var native_invites_noPending: String { languageCode.native_invites_noPending }
+    func native_invites_sentTo(email: String) -> String { languageCode.native_invites_sentTo(email: email) }
+    func native_invites_couldntEmail(email: String) -> String { languageCode.native_invites_couldntEmail(email: email) }
     var native_invites_emailFailedNote: String { languageCode.native_invites_emailFailedNote }
     var native_invites_emailFailed: String { languageCode.native_invites_emailFailed }
+    func native_invites_pendingCount(count: Int) -> String { languageCode.native_invites_pendingCount(count: count) }
     var native_invites_pending: String { languageCode.native_invites_pending }
     var native_invites_past: String { languageCode.native_invites_past }
     var native_invites_none: String { languageCode.native_invites_none }
@@ -66,6 +81,11 @@ public extension GeneratedAppText {
     var native_invites_status_expired: String { languageCode.native_invites_status_expired }
     var native_invites_status_revoked: String { languageCode.native_invites_status_revoked }
     var native_invites_status_exhausted: String { languageCode.native_invites_status_exhausted }
+    func native_invites_expires(date: String) -> String { languageCode.native_invites_expires(date: date) }
+    func native_invites_sentOn(date: String) -> String { languageCode.native_invites_sentOn(date: date) }
+    func native_invites_acceptedOn(date: String) -> String { languageCode.native_invites_acceptedOn(date: date) }
+    func native_invites_uses(uses: Int, most: Int) -> String { languageCode.native_invites_uses(uses: uses, most: most) }
+    func native_invites_usesCount(uses: Int) -> String { languageCode.native_invites_usesCount(uses: uses) }
 }
 
 private extension AppLanguage.Code {
@@ -103,6 +123,23 @@ private extension AppLanguage.Code {
         case .fr: "Photothèque"
         }
     }
+    @inline(never) func imageUpload_fileTooLargeMessage(name: String, maxMb: Int) -> String {
+        switch self {
+        case .en: "\"\(name)\" exceeds the \(maxMb)MB limit and was not added."
+        case .ru: "\"\(name)\" превышает лимит \(maxMb)МБ и не был добавлен."
+        case .pl: "\"\(name)\" przekracza limit \(maxMb)MB i nie został dodany."
+        case .es: "\"\(name)\" supera el límite de \(maxMb)MB y no se añadió."
+        case .it: "\"\(name)\" supera il limite di \(maxMb)MB e non è stato aggiunto."
+        case .pt: "\"\(name)\" excede o limite de \(maxMb)MB e não foi adicionado."
+        case .ca: "\"\(name)\" supera el límit de \(maxMb)MB i no s'ha afegit."
+        case .zhHans: "\"\(name)\"超过了 \(maxMb)MB 的限制，未能添加。"
+        case .zhHant: "\"\(name)\"超過了 \(maxMb)MB 的限制，未能新增。"
+        case .ja: "\"\(name)\"は\(maxMb)MBの制限を超えているため追加されませんでした。"
+        case .de: "„\(name)“ überschreitet das Limit von \(maxMb) MB und wurde nicht hinzugefügt."
+        case .ko: "\"\(name)\" 파일이 \(maxMb)MB 한도를 초과하여 추가되지 않았습니다."
+        case .fr: "« \(name) » dépasse la limite de \(maxMb) Mo et n’a pas été ajouté."
+        }
+    }
     @inline(never) var imageUpload_fileTooLargeTitle: String {
         switch self {
         case .en: "File Too Large"
@@ -118,6 +155,40 @@ private extension AppLanguage.Code {
         case .de: "Datei zu groß"
         case .ko: "파일이 너무 큽니다"
         case .fr: "Fichier trop volumineux"
+        }
+    }
+    @inline(never) func imageUpload_filesAtMost(maxMb: Int) -> String {
+        switch self {
+        case .en: "Files can be at most \(maxMb) MB."
+        case .ru: "Файлы могут быть не больше \(maxMb) МБ."
+        case .pl: "Pliki mogą mieć najwyżej \(maxMb) MB."
+        case .es: "Los archivos pueden ocupar como máximo \(maxMb) MB."
+        case .it: "I file possono occupare al massimo \(maxMb) MB."
+        case .pt: "Os arquivos podem ter no máximo \(maxMb) MB."
+        case .ca: "Els fitxers poden ocupar com a màxim \(maxMb) MB."
+        case .zhHans: "文件最大为 \(maxMb) MB。"
+        case .zhHant: "檔案最大為 \(maxMb) MB。"
+        case .ja: "ファイルは最大 \(maxMb) MB までです。"
+        case .de: "Dateien dürfen höchstens \(maxMb) MB groß sein."
+        case .ko: "파일은 최대 \(maxMb)MB까지 가능합니다."
+        case .fr: "Les fichiers ne peuvent pas dépasser \(maxMb) Mo."
+        }
+    }
+    @inline(never) func imageUpload_limitMessage(max: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, max, one: "You can attach up to \(max) image per message.", other: "You can attach up to \(max) images per message.")
+        case .ru: Plural.shared(.russian, max, one: "Можно прикрепить не более \(max) изображения на сообщение.", few: "Можно прикрепить не более \(max) изображений на сообщение.", many: "Можно прикрепить не более \(max) изображений на сообщение.")
+        case .pl: Plural.shared(.polish, max, one: "Możesz dołączyć maksymalnie \(max) obraz na wiadomość.", few: "Możesz dołączyć maksymalnie \(max) obrazy na wiadomość.", many: "Możesz dołączyć maksymalnie \(max) obrazów na wiadomość.")
+        case .es: Plural.shared(.oneOther, max, one: "Puedes adjuntar hasta \(max) imagen por mensaje.", other: "Puedes adjuntar hasta \(max) imágenes por mensaje.")
+        case .it: Plural.shared(.oneOther, max, one: "Puoi allegare fino a \(max) immagine per messaggio.", other: "Puoi allegare fino a \(max) immagini per messaggio.")
+        case .pt: Plural.shared(.oneOther, max, one: "Você pode anexar até \(max) imagem por mensagem.", other: "Você pode anexar até \(max) imagens por mensagem.")
+        case .ca: Plural.shared(.oneOther, max, one: "Pots adjuntar fins a \(max) imatge per missatge.", other: "Pots adjuntar fins a \(max) imatges per missatge.")
+        case .zhHans: "每条消息最多可附加 \(max) 张图片。"
+        case .zhHant: "每則訊息最多可附加 \(max) 張圖片。"
+        case .ja: "1件のメッセージに添付できる画像は最大\(max)枚です。"
+        case .de: Plural.shared(.oneOther, max, one: "Du kannst bis zu \(max) Bild pro Nachricht anhängen.", other: "Du kannst bis zu \(max) Bilder pro Nachricht anhängen.")
+        case .ko: "메시지당 이미지를 최대 \(max)개까지 첨부할 수 있습니다."
+        case .fr: Plural.shared(.french, max, one: "Vous pouvez joindre jusqu’à \(max) image par message.", many: "Vous pouvez joindre jusqu’à \(max) d’images par message.", other: "Vous pouvez joindre jusqu’à \(max) images par message.")
         }
     }
     @inline(never) var imageUpload_limitTitle: String {
@@ -256,6 +327,40 @@ private extension AppLanguage.Code {
         case .fr: "Accès à la photothèque"
         }
     }
+    @inline(never) func imageUpload_photosAtMost(maxMb: Int) -> String {
+        switch self {
+        case .en: "Photos can be at most \(maxMb) MB."
+        case .ru: "Фотографии могут быть не больше \(maxMb) МБ."
+        case .pl: "Zdjęcia mogą mieć najwyżej \(maxMb) MB."
+        case .es: "Las fotos pueden ocupar como máximo \(maxMb) MB."
+        case .it: "Le foto possono occupare al massimo \(maxMb) MB."
+        case .pt: "As fotos podem ter no máximo \(maxMb) MB."
+        case .ca: "Les fotos poden ocupar com a màxim \(maxMb) MB."
+        case .zhHans: "照片最大为 \(maxMb) MB。"
+        case .zhHant: "相片最大為 \(maxMb) MB。"
+        case .ja: "写真は最大 \(maxMb) MB までです。"
+        case .de: "Fotos dürfen höchstens \(maxMb) MB groß sein."
+        case .ko: "사진은 최대 \(maxMb)MB까지 가능합니다."
+        case .fr: "Les photos ne peuvent pas dépasser \(maxMb) Mo."
+        }
+    }
+    @inline(never) func imageUpload_uploadFailedMessage(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "One image could not be uploaded and was not sent.", other: "\(count) images could not be uploaded and were not sent.")
+        case .ru: count == 1 ? "Одно изображение не удалось загрузить — оно не было отправлено." : Plural.shared(.russian, count, one: "\(count) изображение не удалось загрузить — оно не было отправлено.", few: "\(count) изображения не удалось загрузить — они не были отправлены.", many: "\(count) изображений не удалось загрузить — они не были отправлены.")
+        case .pl: Plural.shared(.polish, count, one: "Nie udało się przesłać jednego zdjęcia i nie zostało wysłane.", few: "Nie udało się przesłać \(count) zdjęć i nie zostały wysłane.", many: "Nie udało się przesłać \(count) zdjęć i nie zostały wysłane.")
+        case .es: Plural.shared(.oneOther, count, one: "No se pudo subir una imagen y no se envió.", other: "No se pudieron subir \(count) imágenes y no se enviaron.")
+        case .it: Plural.shared(.oneOther, count, one: "Un'immagine non è stata caricata e non è stata inviata.", other: "Non è stato possibile caricare \(count) immagini e non sono state inviate.")
+        case .pt: Plural.shared(.oneOther, count, one: "Não foi possível carregar \(count) imagem, e ela não foi enviada.", other: "Não foi possível carregar \(count) imagens, e elas não foram enviadas.")
+        case .ca: Plural.shared(.oneOther, count, one: "No s'ha pogut pujar una imatge i no s'ha enviat.", other: "No s'han pogut pujar \(count) imatges i no s'han enviat.")
+        case .zhHans: Plural.shared(.oneOther, count, one: "一张图片上传失败，未发送。", other: "\(count) 张图片上传失败，未发送。")
+        case .zhHant: Plural.shared(.oneOther, count, one: "一張圖片上傳失敗，未傳送。", other: "\(count) 張圖片上傳失敗，未傳送。")
+        case .ja: "\(count)枚の画像をアップロードできず、送信されませんでした。"
+        case .de: Plural.shared(.oneOther, count, one: "Ein Bild konnte nicht hochgeladen werden und wurde nicht gesendet.", other: "\(count) Bilder konnten nicht hochgeladen werden und wurden nicht gesendet.")
+        case .ko: "이미지 \(count)개를 업로드하지 못해 전송되지 않았습니다."
+        case .fr: Plural.shared(.french, count, one: "\(count) image n’a pas pu être importée et n’a pas été envoyée.", many: "\(count) d’images n’ont pas pu être importées et n’ont pas été envoyées.", other: "\(count) images n’ont pas pu être importées et n’ont pas été envoyées.")
+        }
+    }
     @inline(never) var imageUpload_uploadFailedTitle: String {
         switch self {
         case .en: "Upload Failed"
@@ -322,6 +427,23 @@ private extension AppLanguage.Code {
         case .de: "Neuigkeiten"
         case .ko: "업데이트"
         case .fr: "Nouveautés"
+        }
+    }
+    @inline(never) func items_copiedToClipboard(label: String) -> String {
+        switch self {
+        case .en: "\(label) copied to clipboard"
+        case .ru: "\(label) скопировано в буфер обмена"
+        case .pl: "\(label) skopiowano do schowka"
+        case .es: "\(label) copiado al portapapeles"
+        case .it: "\(label) copiato negli appunti"
+        case .pt: "\(label) copiado para a área de transferência"
+        case .ca: "\(label) copiat al porta-retalls"
+        case .zhHans: "\(label) 已复制到剪贴板"
+        case .zhHant: "\(label) 已複製到剪貼簿"
+        case .ja: "\(label)がクリップボードにコピーされました"
+        case .de: "\(label) in die Zwischenablage kopiert"
+        case .ko: "\(label)이(가) 클립보드에 복사되었습니다"
+        case .fr: "\(label) copié dans le presse-papiers"
         }
     }
     @inline(never) var native_inbox_title: String {
@@ -494,6 +616,74 @@ private extension AppLanguage.Code {
         case .fr: "Un agent"
         }
     }
+    @inline(never) func native_inbox_at(value: String) -> String {
+        switch self {
+        case .en: " in \(value)"
+        case .ru: " в \(value)"
+        case .pl: " w \(value)"
+        case .es: " en \(value)"
+        case .it: " in \(value)"
+        case .pt: " em \(value)"
+        case .ca: " a \(value)"
+        case .zhHans: " · \(value)"
+        case .zhHant: " · \(value)"
+        case .ja: " （\(value)）"
+        case .de: " in \(value)"
+        case .ko: " \(value)에서"
+        case .fr: " dans \(value)"
+        }
+    }
+    @inline(never) func native_inbox_mentioned(who: String, place: String) -> String {
+        switch self {
+        case .en: "\(who) mentioned you\(place)"
+        case .ru: "Упоминание от \(who)\(place)"
+        case .pl: "\(who): wzmianka o Tobie\(place)"
+        case .es: "\(who) te mencionó\(place)"
+        case .it: "\(who) ti ha menzionato\(place)"
+        case .pt: "\(who) mencionou você\(place)"
+        case .ca: "\(who) t’ha mencionat\(place)"
+        case .zhHans: "\(who) 提到了你\(place)"
+        case .zhHant: "\(who)提及了你\(place)"
+        case .ja: "\(who) があなたにメンションしました\(place)"
+        case .de: "\(who) hat dich erwähnt\(place)"
+        case .ko: "\(who)이(가)\(place) 나를 멘션했습니다"
+        case .fr: "\(who) a mentionné votre nom\(place)"
+        }
+    }
+    @inline(never) func native_inbox_reacted(who: String, emoji: String, place: String) -> String {
+        switch self {
+        case .en: "\(who) reacted \(emoji) to your message\(place)"
+        case .ru: "Реакция \(emoji) от \(who) на ваше сообщение\(place)"
+        case .pl: "\(who): reakcja \(emoji) na Twoją wiadomość\(place)"
+        case .es: "\(who) reaccionó con \(emoji) a tu mensaje\(place)"
+        case .it: "\(who) ha reagito con \(emoji) al tuo messaggio\(place)"
+        case .pt: "\(who) reagiu com \(emoji) à sua mensagem\(place)"
+        case .ca: "\(who) ha reaccionat amb \(emoji) al teu missatge\(place)"
+        case .zhHans: "\(who) 对你的消息回应了 \(emoji)\(place)"
+        case .zhHant: "\(who)對你的訊息回應了 \(emoji)\(place)"
+        case .ja: "\(who) があなたのメッセージに \(emoji) でリアクションしました\(place)"
+        case .de: "\(who) hat mit \(emoji) auf deine Nachricht reagiert\(place)"
+        case .ko: "\(who)이(가)\(place) 내 메시지에 \(emoji) 반응을 남겼습니다"
+        case .fr: "\(who) a réagi \(emoji) à votre message\(place)"
+        }
+    }
+    @inline(never) func native_inbox_pinned(who: String, place: String) -> String {
+        switch self {
+        case .en: "\(who) pinned your message\(place)"
+        case .ru: "Закрепление вашего сообщения от \(who)\(place)"
+        case .pl: "\(who): przypięcie Twojej wiadomości\(place)"
+        case .es: "\(who) fijó tu mensaje\(place)"
+        case .it: "\(who) ha fissato il tuo messaggio\(place)"
+        case .pt: "\(who) fixou sua mensagem\(place)"
+        case .ca: "\(who) ha fixat el teu missatge\(place)"
+        case .zhHans: "\(who) 置顶了你的消息\(place)"
+        case .zhHant: "\(who)釘選了你的訊息\(place)"
+        case .ja: "\(who) があなたのメッセージをピン留めしました\(place)"
+        case .de: "\(who) hat deine Nachricht angeheftet\(place)"
+        case .ko: "\(who)이(가)\(place) 내 메시지를 고정했습니다"
+        case .fr: "\(who) a épinglé votre message\(place)"
+        }
+    }
     @inline(never) var native_instanceLinks_unknownTitle: String {
         switch self {
         case .en: "Can’t Open Link"
@@ -526,6 +716,23 @@ private extension AppLanguage.Code {
         case .de: "Dieser Link gehört zu einem Happy-Server, mit dem du nicht verbunden bist."
         case .ko: "이 링크는 연결되지 않은 Happy 서버에 속해 있습니다."
         case .fr: "Ce lien appartient à un serveur Happy auquel aucune connexion n’est établie."
+        }
+    }
+    @inline(never) func native_instanceLinks_unknownServer(handle: String) -> String {
+        switch self {
+        case .en: "This link belongs to \(handle) on Happy Cloud, which you’re not signed in to on this phone."
+        case .ru: "Эта ссылка относится к \(handle) в Happy Cloud, куда вы не вошли на этом телефоне."
+        case .pl: "Ten link należy do \(handle) w Happy Cloud, gdzie nie jesteś zalogowany na tym telefonie."
+        case .es: "Este enlace pertenece a \(handle) en Happy Cloud, donde no has iniciado sesión en este teléfono."
+        case .it: "Questo link appartiene a \(handle) su Happy Cloud, a cui non hai effettuato l’accesso su questo telefono."
+        case .pt: "Este link pertence a \(handle) no Happy Cloud, onde você não fez login neste telefone."
+        case .ca: "Aquest enllaç pertany a \(handle) a Happy Cloud, on no has iniciat la sessió en aquest telèfon."
+        case .zhHans: "此链接属于 Happy Cloud 上的 \(handle)，而你尚未在这部手机上登录该账户。"
+        case .zhHant: "此連結屬於 Happy Cloud 上的 \(handle)，而你尚未在這支手機上登入。"
+        case .ja: "このリンクは Happy Cloud の \(handle) のもので、このスマートフォンではサインインしていません。"
+        case .de: "Dieser Link gehört zu \(handle) auf Happy Cloud, wo du auf diesem iPhone nicht angemeldet bist."
+        case .ko: "이 링크는 이 휴대폰에서 로그인하지 않은 Happy Cloud의 \(handle)에 속해 있습니다."
+        case .fr: "Ce lien appartient à \(handle) sur Happy Cloud, auquel aucune connexion n’est établie sur ce téléphone."
         }
     }
     @inline(never) var native_instanceLinks_signIn: String {
@@ -594,6 +801,23 @@ private extension AppLanguage.Code {
         case .de: "Link kopieren"
         case .ko: "링크 복사"
         case .fr: "Copier le lien"
+        }
+    }
+    @inline(never) func native_instanceLinks_copyLink_2(noun: String) -> String {
+        switch self {
+        case .en: "Copy link to \(noun)"
+        case .ru: "Скопировать ссылку на \(noun)"
+        case .pl: "Kopiuj link do: \(noun)"
+        case .es: "Copiar enlace a \(noun)"
+        case .it: "Copia link a \(noun)"
+        case .pt: "Copiar link para \(noun)"
+        case .ca: "Copia l’enllaç a \(noun)"
+        case .zhHans: "拷贝\(noun)的链接"
+        case .zhHant: "複製\(noun)的連結"
+        case .ja: "\(noun) のリンクをコピー"
+        case .de: "Link zu \(noun) kopieren"
+        case .ko: "\(noun) 링크 복사"
+        case .fr: "Copier le lien vers \(noun)"
         }
     }
     @inline(never) var native_instanceLinks_copied: String {
@@ -783,6 +1007,40 @@ private extension AppLanguage.Code {
         case .fr: "Aucune invitation en attente."
         }
     }
+    @inline(never) func native_invites_sentTo(email: String) -> String {
+        switch self {
+        case .en: "Sent to \(email)"
+        case .ru: "Отправлено на \(email)"
+        case .pl: "Wysłano do: \(email)"
+        case .es: "Enviada a \(email)"
+        case .it: "Inviato a \(email)"
+        case .pt: "Enviado para \(email)"
+        case .ca: "Enviada a \(email)"
+        case .zhHans: "已发送至 \(email)"
+        case .zhHant: "已傳送給 \(email)"
+        case .ja: "\(email) に送信"
+        case .de: "Gesendet an \(email)"
+        case .ko: "\(email)(으)로 보냄"
+        case .fr: "Envoyée à \(email)"
+        }
+    }
+    @inline(never) func native_invites_couldntEmail(email: String) -> String {
+        switch self {
+        case .en: "Couldn’t email \(email). The invite was made, but its email didn’t go out."
+        case .ru: "Не удалось отправить письмо на \(email). Приглашение создано, но письмо не ушло."
+        case .pl: "Nie udało się wysłać e-maila do \(email). Zaproszenie zostało utworzone, ale wiadomość nie wyszła."
+        case .es: "No se pudo enviar el correo a \(email). Se creó la invitación, pero el correo no salió."
+        case .it: "Impossibile inviare l’email a \(email). L’invito è stato creato, ma l’email non è partita."
+        case .pt: "Não foi possível enviar e-mail para \(email). O convite foi criado, mas o e-mail não saiu."
+        case .ca: "No s’ha pogut enviar el correu a \(email). La invitació s’ha creat, però el correu no ha sortit."
+        case .zhHans: "无法向 \(email) 发送电子邮件。邀请已创建，但邮件未能发出。"
+        case .zhHant: "無法寄信給 \(email)。邀請已建立，但電子郵件未能寄出。"
+        case .ja: "\(email) にメールを送信できませんでした。招待は作成されましたが、メールは送られていません。"
+        case .de: "\(email) konnte nicht per E-Mail erreicht werden. Die Einladung wurde erstellt, aber die E-Mail wurde nicht gesendet."
+        case .ko: "\(email)(으)로 이메일을 보낼 수 없습니다. 초대는 만들어졌지만 이메일은 전송되지 않았습니다."
+        case .fr: "Impossible d’envoyer un e-mail à \(email). L’invitation a été créée, mais son e-mail n’est pas parti."
+        }
+    }
     @inline(never) var native_invites_emailFailedNote: String {
         switch self {
         case .en: "Share its link instead, or send the email again from Pending."
@@ -815,6 +1073,23 @@ private extension AppLanguage.Code {
         case .de: "E-Mail fehlgeschlagen"
         case .ko: "이메일 실패"
         case .fr: "Échec de l’e-mail"
+        }
+    }
+    @inline(never) func native_invites_pendingCount(count: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(count, "en")) pending"
+        case .ru: "Ожидают: \(TextNumber.format(count, "ru"))"
+        case .pl: "Oczekujące: \(TextNumber.format(count, "pl"))"
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) pendiente", many: "\(TextNumber.format(count, "es")) pendientes", other: "\(TextNumber.format(count, "es")) pendientes")
+        case .it: "\(TextNumber.format(count, "it")) in sospeso"
+        case .pt: "\(TextNumber.format(count, "pt")) pendentes"
+        case .ca: "\(TextNumber.format(count, "ca")) pendents"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) 个待处理"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) 個待處理"
+        case .ja: "\(TextNumber.format(count, "ja")) 件保留中"
+        case .de: "\(TextNumber.format(count, "de")) ausstehend"
+        case .ko: "대기 중 \(TextNumber.format(count, "ko"))개"
+        case .fr: "\(TextNumber.format(count, "fr")) en attente"
         }
     }
     @inline(never) var native_invites_pending: String {
@@ -1138,6 +1413,91 @@ private extension AppLanguage.Code {
         case .de: "Aufgebraucht"
         case .ko: "사용 완료"
         case .fr: "Épuisée"
+        }
+    }
+    @inline(never) func native_invites_expires(date: String) -> String {
+        switch self {
+        case .en: "Expires \(date)"
+        case .ru: "Действует до \(date)"
+        case .pl: "Wygasa \(date)"
+        case .es: "Caduca el \(date)"
+        case .it: "Scade il \(date)"
+        case .pt: "Expira em \(date)"
+        case .ca: "Caduca el \(date)"
+        case .zhHans: "\(date) 过期"
+        case .zhHant: "到期日：\(date)"
+        case .ja: "\(date) に期限切れ"
+        case .de: "Läuft \(date) ab"
+        case .ko: "\(date)에 만료"
+        case .fr: "Expire \(date)"
+        }
+    }
+    @inline(never) func native_invites_sentOn(date: String) -> String {
+        switch self {
+        case .en: "Sent \(date)"
+        case .ru: "Отправлено \(date)"
+        case .pl: "Wysłano \(date)"
+        case .es: "Enviada el \(date)"
+        case .it: "Inviato il \(date)"
+        case .pt: "Enviado em \(date)"
+        case .ca: "Enviada el \(date)"
+        case .zhHans: "\(date) 发送"
+        case .zhHant: "傳送日期：\(date)"
+        case .ja: "\(date) に送信"
+        case .de: "Gesendet \(date)"
+        case .ko: "\(date)에 보냄"
+        case .fr: "Envoyée \(date)"
+        }
+    }
+    @inline(never) func native_invites_acceptedOn(date: String) -> String {
+        switch self {
+        case .en: "Accepted \(date)"
+        case .ru: "Принято \(date)"
+        case .pl: "Przyjęto \(date)"
+        case .es: "Aceptada el \(date)"
+        case .it: "Accettato il \(date)"
+        case .pt: "Aceito em \(date)"
+        case .ca: "Acceptada el \(date)"
+        case .zhHans: "\(date) 接受"
+        case .zhHant: "接受日期：\(date)"
+        case .ja: "\(date) に承諾"
+        case .de: "Angenommen \(date)"
+        case .ko: "\(date)에 수락됨"
+        case .fr: "Acceptée \(date)"
+        }
+    }
+    @inline(never) func native_invites_uses(uses: Int, most: Int) -> String {
+        switch self {
+        case .en: Plural.english(most, one: "\(TextNumber.format(uses, "en")) of \(TextNumber.format(most, "en")) use", other: "\(TextNumber.format(uses, "en")) of \(TextNumber.format(most, "en")) uses")
+        case .ru: Plural.russian(most, one: "\(TextNumber.format(uses, "ru")) из \(TextNumber.format(most, "ru")) использования", few: "\(TextNumber.format(uses, "ru")) из \(TextNumber.format(most, "ru")) использований", many: "\(TextNumber.format(uses, "ru")) из \(TextNumber.format(most, "ru")) использований", other: "\(TextNumber.format(uses, "ru")) из \(TextNumber.format(most, "ru")) использований")
+        case .pl: Plural.polish(most, one: "\(TextNumber.format(uses, "pl")) z \(TextNumber.format(most, "pl")) użycia", few: "\(TextNumber.format(uses, "pl")) z \(TextNumber.format(most, "pl")) użyć", many: "\(TextNumber.format(uses, "pl")) z \(TextNumber.format(most, "pl")) użyć", other: "\(TextNumber.format(uses, "pl")) z \(TextNumber.format(most, "pl")) użycia")
+        case .es: Plural.spanish(most, one: "\(TextNumber.format(uses, "es")) de \(TextNumber.format(most, "es")) uso", many: "\(TextNumber.format(uses, "es")) de \(TextNumber.format(most, "es")) de usos", other: "\(TextNumber.format(uses, "es")) de \(TextNumber.format(most, "es")) usos")
+        case .it: Plural.italian(most, one: "\(TextNumber.format(uses, "it")) di \(TextNumber.format(most, "it")) utilizzo", many: "\(TextNumber.format(uses, "it")) di \(TextNumber.format(most, "it")) utilizzi", other: "\(TextNumber.format(uses, "it")) di \(TextNumber.format(most, "it")) utilizzi")
+        case .pt: Plural.portuguese(most, one: "\(TextNumber.format(uses, "pt")) de \(TextNumber.format(most, "pt")) uso", many: "\(TextNumber.format(uses, "pt")) de \(TextNumber.format(most, "pt")) de usos", other: "\(TextNumber.format(uses, "pt")) de \(TextNumber.format(most, "pt")) usos")
+        case .ca: Plural.catalan(most, one: "\(TextNumber.format(uses, "ca")) de \(TextNumber.format(most, "ca")) ús", many: "\(TextNumber.format(uses, "ca")) de \(TextNumber.format(most, "ca")) usos", other: "\(TextNumber.format(uses, "ca")) de \(TextNumber.format(most, "ca")) usos")
+        case .zhHans: Plural.chinese(most, other: "已使用 \(TextNumber.format(uses, "zh-Hans"))/\(TextNumber.format(most, "zh-Hans")) 次")
+        case .zhHant: Plural.chinese(most, other: "已使用 \(TextNumber.format(uses, "zh-Hant")) / \(TextNumber.format(most, "zh-Hant")) 次")
+        case .ja: Plural.japanese(most, other: "\(TextNumber.format(uses, "ja")) / \(TextNumber.format(most, "ja")) 回使用")
+        case .de: Plural.german(most, one: "\(TextNumber.format(uses, "de")) von \(TextNumber.format(most, "de")) Verwendung", other: "\(TextNumber.format(uses, "de")) von \(TextNumber.format(most, "de")) Verwendungen")
+        case .ko: Plural.korean(most, other: "\(TextNumber.format(uses, "ko"))/\(TextNumber.format(most, "ko"))회 사용")
+        case .fr: Plural.french(most, one: "Utilisations : \(TextNumber.format(uses, "fr")) sur \(TextNumber.format(most, "fr"))", many: "Utilisations : \(TextNumber.format(uses, "fr")) sur \(TextNumber.format(most, "fr"))", other: "Utilisations : \(TextNumber.format(uses, "fr")) sur \(TextNumber.format(most, "fr"))")
+        }
+    }
+    @inline(never) func native_invites_usesCount(uses: Int) -> String {
+        switch self {
+        case .en: Plural.english(uses, one: "\(TextNumber.format(uses, "en")) use", other: "\(TextNumber.format(uses, "en")) uses")
+        case .ru: Plural.russian(uses, one: "\(TextNumber.format(uses, "ru")) использование", few: "\(TextNumber.format(uses, "ru")) использования", many: "\(TextNumber.format(uses, "ru")) использований", other: "\(TextNumber.format(uses, "ru")) использования")
+        case .pl: Plural.polish(uses, one: "\(TextNumber.format(uses, "pl")) użycie", few: "\(TextNumber.format(uses, "pl")) użycia", many: "\(TextNumber.format(uses, "pl")) użyć", other: "\(TextNumber.format(uses, "pl")) użycia")
+        case .es: Plural.spanish(uses, one: "\(TextNumber.format(uses, "es")) uso", many: "\(TextNumber.format(uses, "es")) de usos", other: "\(TextNumber.format(uses, "es")) usos")
+        case .it: Plural.italian(uses, one: "\(TextNumber.format(uses, "it")) utilizzo", many: "\(TextNumber.format(uses, "it")) di utilizzi", other: "\(TextNumber.format(uses, "it")) utilizzi")
+        case .pt: Plural.portuguese(uses, one: "\(TextNumber.format(uses, "pt")) uso", many: "\(TextNumber.format(uses, "pt")) de usos", other: "\(TextNumber.format(uses, "pt")) usos")
+        case .ca: Plural.catalan(uses, one: "\(TextNumber.format(uses, "ca")) ús", many: "\(TextNumber.format(uses, "ca")) usos", other: "\(TextNumber.format(uses, "ca")) usos")
+        case .zhHans: Plural.chinese(uses, other: "已使用 \(TextNumber.format(uses, "zh-Hans")) 次")
+        case .zhHant: Plural.chinese(uses, other: "已使用 \(TextNumber.format(uses, "zh-Hant")) 次")
+        case .ja: Plural.japanese(uses, other: "\(TextNumber.format(uses, "ja")) 回使用")
+        case .de: Plural.german(uses, one: "\(TextNumber.format(uses, "de")) Verwendung", other: "\(TextNumber.format(uses, "de")) Verwendungen")
+        case .ko: Plural.korean(uses, other: "\(TextNumber.format(uses, "ko"))회 사용됨")
+        case .fr: Plural.french(uses, one: "\(TextNumber.format(uses, "fr")) utilisation", many: "\(TextNumber.format(uses, "fr")) d’utilisations", other: "\(TextNumber.format(uses, "fr")) utilisations")
         }
     }
 }

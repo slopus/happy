@@ -19,12 +19,18 @@ public extension GeneratedAppText {
     var native_billing_credit: String { languageCode.native_billing_credit }
     var native_billing_balance: String { languageCode.native_billing_balance }
     var native_billing_noCredit: String { languageCode.native_billing_noCredit }
+    func native_billing_available(amount: String) -> String { languageCode.native_billing_available(amount: amount) }
+    func native_billing_availableHeld(available: String, held: String) -> String { languageCode.native_billing_availableHeld(available: available, held: held) }
+    func native_billing_pending(amount: String) -> String { languageCode.native_billing_pending(amount: amount) }
     var native_billing_cap: String { languageCode.native_billing_cap }
     var native_billing_capRow: String { languageCode.native_billing_capRow }
     var native_billing_noCap: String { languageCode.native_billing_noCap }
+    func native_billing_spentOf(spent: String, limit: String) -> String { languageCode.native_billing_spentOf(spent: spent, limit: limit) }
+    func native_billing_spent(spent: String) -> String { languageCode.native_billing_spent(spent: spent) }
     var native_billing_activity: String { languageCode.native_billing_activity }
     var native_billing_nothingYet: String { languageCode.native_billing_nothingYet }
     var native_billing_showOlder: String { languageCode.native_billing_showOlder }
+    func native_billing_balanceAfter(amount: String) -> String { languageCode.native_billing_balanceAfter(amount: amount) }
     var native_billing_topUp: String { languageCode.native_billing_topUp }
     var native_billing_charge: String { languageCode.native_billing_charge }
     var native_billing_refund: String { languageCode.native_billing_refund }
@@ -51,6 +57,8 @@ public extension GeneratedAppText {
     var native_bots_notAllowed: String { languageCode.native_bots_notAllowed }
     var native_bots_changedElsewhere: String { languageCode.native_bots_changedElsewhere }
     var native_bots_problem_nameMissing: String { languageCode.native_bots_problem_nameMissing }
+    func native_bots_problem_nameTooLong(nameLimit: String) -> String { languageCode.native_bots_problem_nameTooLong(nameLimit: nameLimit) }
+    func native_bots_problem_instructionsTooLong(botEdit: String) -> String { languageCode.native_bots_problem_instructionsTooLong(botEdit: botEdit) }
     var native_bots_discardTitle: String { languageCode.native_bots_discardTitle }
     var native_bots_discard: String { languageCode.native_bots_discard }
     var native_bots_keepEditing: String { languageCode.native_bots_keepEditing }
@@ -67,6 +75,8 @@ public extension GeneratedAppText {
     var native_browser_site: String { languageCode.native_browser_site }
     var native_browser_failure: String { languageCode.native_browser_failure }
     var native_browser_failure_2: String { languageCode.native_browser_failure_2 }
+    func native_browser_failure_3(computer: String) -> String { languageCode.native_browser_failure_3(computer: computer) }
+    func native_browser_failure_4(computer: String) -> String { languageCode.native_browser_failure_4(computer: computer) }
     var native_browser_failure_5: String { languageCode.native_browser_failure_5 }
     var native_browser_failure_6: String { languageCode.native_browser_failure_6 }
     var native_browser_failure_7: String { languageCode.native_browser_failure_7 }
@@ -74,16 +84,26 @@ public extension GeneratedAppText {
     var native_browser_failure_9: String { languageCode.native_browser_failure_9 }
     var native_browser_failure_10: String { languageCode.native_browser_failure_10 }
     var native_browser_failure_11: String { languageCode.native_browser_failure_11 }
+    func native_browser_failure_12(computer: String, site: String) -> String { languageCode.native_browser_failure_12(computer: computer, site: site) }
     var native_browser_failure_13: String { languageCode.native_browser_failure_13 }
+    func native_browser_failure_14(site: String) -> String { languageCode.native_browser_failure_14(site: site) }
     var native_browser_failure_15: String { languageCode.native_browser_failure_15 }
+    func native_browser_failure_16(prefix: String) -> String { languageCode.native_browser_failure_16(prefix: prefix) }
     var native_browser_failure_17: String { languageCode.native_browser_failure_17 }
+    func native_browser_failure_18(site: String) -> String { languageCode.native_browser_failure_18(site: site) }
+    func native_browser_failure_19(status: String) -> String { languageCode.native_browser_failure_19(status: status) }
+    func native_browser_failure_20(localizedString: String) -> String { languageCode.native_browser_failure_20(localizedString: localizedString) }
     var native_browser_failure_21: String { languageCode.native_browser_failure_21 }
     var native_browser_failure_22: String { languageCode.native_browser_failure_22 }
     var native_browser_failure_23: String { languageCode.native_browser_failure_23 }
+    func native_browser_failure_24(scheme: String) -> String { languageCode.native_browser_failure_24(scheme: scheme) }
     var native_browser_failure_25: String { languageCode.native_browser_failure_25 }
     var native_browser_failure_26: String { languageCode.native_browser_failure_26 }
     var native_browser_failure_27: String { languageCode.native_browser_failure_27 }
+    func native_browser_failure_28(computer: String) -> String { languageCode.native_browser_failure_28(computer: computer) }
     var native_browser_failure_29: String { languageCode.native_browser_failure_29 }
+    func native_botAsks_picture(name: String) -> String { languageCode.native_botAsks_picture(name: name) }
+    func native_botAsks_rename(name: String) -> String { languageCode.native_botAsks_rename(name: name) }
 }
 
 private extension AppLanguage.Code {
@@ -359,6 +379,57 @@ private extension AppLanguage.Code {
         case .fr: "Aucun crédit pour le moment"
         }
     }
+    @inline(never) func native_billing_available(amount: String) -> String {
+        switch self {
+        case .en: "\(amount) available"
+        case .ru: "\(amount) доступно"
+        case .pl: "\(amount) dostępne"
+        case .es: "\(amount) disponible"
+        case .it: "\(amount) disponibile"
+        case .pt: "\(amount) disponível"
+        case .ca: "\(amount) disponibles"
+        case .zhHans: "可用 \(amount)"
+        case .zhHant: "可用 \(amount)"
+        case .ja: "\(amount) 利用可能"
+        case .de: "\(amount) verfügbar"
+        case .ko: "\(amount) 사용 가능"
+        case .fr: "Disponible : \(amount)"
+        }
+    }
+    @inline(never) func native_billing_availableHeld(available: String, held: String) -> String {
+        switch self {
+        case .en: "\(available) available · \(held) held for work under way"
+        case .ru: "\(available) доступно · \(held) зарезервировано под текущую работу"
+        case .pl: "\(available) dostępne · \(held) zarezerwowane na trwającą pracę"
+        case .es: "\(available) disponible · \(held) reservado para trabajo en curso"
+        case .it: "\(available) disponibile · \(held) riservato per il lavoro in corso"
+        case .pt: "\(available) disponível · \(held) retido para trabalho em andamento"
+        case .ca: "\(available) disponibles · \(held) reservats per a feina en curs"
+        case .zhHans: "可用 \(available) · \(held) 已为进行中的工作保留"
+        case .zhHant: "可用 \(available) · 另有 \(held) 保留給進行中的工作"
+        case .ja: "\(available) 利用可能 · 作業中のため \(held) を保留"
+        case .de: "\(available) verfügbar · \(held) für laufende Arbeit reserviert"
+        case .ko: "\(available) 사용 가능 · 진행 중인 작업을 위해 \(held) 보류됨"
+        case .fr: "Disponible : \(available) · Réservé pour les travaux en cours : \(held)"
+        }
+    }
+    @inline(never) func native_billing_pending(amount: String) -> String {
+        switch self {
+        case .en: "\(amount) pending"
+        case .ru: "\(amount) в обработке"
+        case .pl: "\(amount) oczekuje"
+        case .es: "\(amount) pendiente"
+        case .it: "\(amount) in sospeso"
+        case .pt: "\(amount) pendente"
+        case .ca: "\(amount) pendents"
+        case .zhHans: "待处理 \(amount)"
+        case .zhHant: "待處理 \(amount)"
+        case .ja: "\(amount) 保留中"
+        case .de: "\(amount) ausstehend"
+        case .ko: "\(amount) 대기 중"
+        case .fr: "En attente : \(amount)"
+        }
+    }
     @inline(never) var native_billing_cap: String {
         switch self {
         case .en: "Monthly spending cap"
@@ -410,6 +481,40 @@ private extension AppLanguage.Code {
         case .fr: "Aucun plafond"
         }
     }
+    @inline(never) func native_billing_spentOf(spent: String, limit: String) -> String {
+        switch self {
+        case .en: "\(spent) of \(limit) spent this month"
+        case .ru: "Потрачено в этом месяце: \(spent) из \(limit)"
+        case .pl: "Wydano \(spent) z \(limit) w tym miesiącu"
+        case .es: "\(spent) de \(limit) gastado este mes"
+        case .it: "Spesa del mese: \(spent) di \(limit)"
+        case .pt: "\(spent) de \(limit) gastos neste mês"
+        case .ca: "\(spent) de \(limit) gastats aquest mes"
+        case .zhHans: "本月已支出 \(spent)，上限 \(limit)"
+        case .zhHant: "本月已花費 \(spent)，上限 \(limit)"
+        case .ja: "今月 \(limit) のうち \(spent) 利用"
+        case .de: "\(spent) von \(limit) diesen Monat ausgegeben"
+        case .ko: "이번 달 \(limit) 중 \(spent) 사용"
+        case .fr: "Dépensé ce mois-ci : \(spent) sur \(limit)"
+        }
+    }
+    @inline(never) func native_billing_spent(spent: String) -> String {
+        switch self {
+        case .en: "\(spent) spent this month"
+        case .ru: "Потрачено в этом месяце: \(spent)"
+        case .pl: "Wydano \(spent) w tym miesiącu"
+        case .es: "\(spent) gastado este mes"
+        case .it: "Spesa del mese: \(spent)"
+        case .pt: "\(spent) gastos neste mês"
+        case .ca: "\(spent) gastats aquest mes"
+        case .zhHans: "本月已支出 \(spent)"
+        case .zhHant: "本月已花費 \(spent)"
+        case .ja: "今月の利用額 \(spent)"
+        case .de: "\(spent) diesen Monat ausgegeben"
+        case .ko: "이번 달 \(spent) 사용"
+        case .fr: "Dépensé ce mois-ci : \(spent)"
+        }
+    }
     @inline(never) var native_billing_activity: String {
         switch self {
         case .en: "Activity"
@@ -459,6 +564,23 @@ private extension AppLanguage.Code {
         case .de: "Ältere anzeigen"
         case .ko: "이전 항목 보기"
         case .fr: "Afficher les plus anciennes"
+        }
+    }
+    @inline(never) func native_billing_balanceAfter(amount: String) -> String {
+        switch self {
+        case .en: "Balance \(amount)"
+        case .ru: "Баланс \(amount)"
+        case .pl: "Saldo: \(amount)"
+        case .es: "Saldo \(amount)"
+        case .it: "Saldo \(amount)"
+        case .pt: "Saldo \(amount)"
+        case .ca: "Saldo \(amount)"
+        case .zhHans: "余额 \(amount)"
+        case .zhHant: "餘額 \(amount)"
+        case .ja: "残高 \(amount)"
+        case .de: "Kontostand \(amount)"
+        case .ko: "잔액 \(amount)"
+        case .fr: "Solde : \(amount)"
         }
     }
     @inline(never) var native_billing_topUp: String {
@@ -903,6 +1025,40 @@ private extension AppLanguage.Code {
         case .fr: "Un bot doit avoir un nom."
         }
     }
+    @inline(never) func native_bots_problem_nameTooLong(nameLimit: String) -> String {
+        switch self {
+        case .en: "A name is up to \(nameLimit) characters on one line."
+        case .ru: "Название — до \(nameLimit) символов в одной строке."
+        case .pl: "Nazwa może mieć do \(nameLimit) znaków w jednym wierszu."
+        case .es: "Un nombre admite hasta \(nameLimit) caracteres en una sola línea."
+        case .it: "Il nome può avere al massimo \(nameLimit) caratteri su una riga."
+        case .pt: "O nome pode ter até \(nameLimit) caracteres em uma linha."
+        case .ca: "El nom pot tenir fins a \(nameLimit) caràcters en una sola línia."
+        case .zhHans: "名称最多 \(nameLimit) 个字符，且为单行。"
+        case .zhHant: "名稱最多 \(nameLimit) 個字元，且必須在同一行。"
+        case .ja: "名前は 1 行で \(nameLimit) 文字までです。"
+        case .de: "Ein Name darf höchstens \(nameLimit) Zeichen in einer Zeile haben."
+        case .ko: "이름은 한 줄에 \(nameLimit)자까지 입력할 수 있습니다."
+        case .fr: "Un nom comporte au plus \(nameLimit) caractères, sur une seule ligne."
+        }
+    }
+    @inline(never) func native_bots_problem_instructionsTooLong(botEdit: String) -> String {
+        switch self {
+        case .en: "Too long: the server keeps up to \(botEdit) KB."
+        case .ru: "Слишком длинно: сервер хранит не более \(botEdit) КБ."
+        case .pl: "Za długie: serwer przechowuje do \(botEdit) KB."
+        case .es: "Demasiado largo: el servidor admite hasta \(botEdit) KB."
+        case .it: "Troppo lungo: il server accetta fino a \(botEdit) KB."
+        case .pt: "Longo demais: o servidor aceita até \(botEdit) KB."
+        case .ca: "Massa llarg: el servidor admet fins a \(botEdit) KB."
+        case .zhHans: "内容过长：服务器最多保存 \(botEdit) KB。"
+        case .zhHant: "太長了：伺服器最多保存 \(botEdit) KB。"
+        case .ja: "長すぎます。サーバーが保持できるのは \(botEdit) KB までです。"
+        case .de: "Zu lang: Der Server speichert bis zu \(botEdit) KB."
+        case .ko: "너무 깁니다. 서버는 최대 \(botEdit)KB까지 저장합니다."
+        case .fr: "Trop long : le serveur conserve au plus \(botEdit) Ko."
+        }
+    }
     @inline(never) var native_bots_discardTitle: String {
         switch self {
         case .en: "Discard your changes?"
@@ -1175,6 +1331,40 @@ private extension AppLanguage.Code {
         case .fr: "Cet iPhone n’est pas connecté à Internet. Les pages s’ouvriront dès qu’il le sera."
         }
     }
+    @inline(never) func native_browser_failure_3(computer: String) -> String {
+        switch self {
+        case .en: "Can’t Reach \(computer)"
+        case .ru: "Не удаётся связаться с \(computer)"
+        case .pl: "Brak połączenia z: \(computer)"
+        case .es: "No se puede acceder a \(computer)"
+        case .it: "Impossibile raggiungere \(computer)"
+        case .pt: "Não foi possível acessar \(computer)"
+        case .ca: "No es pot accedir a \(computer)"
+        case .zhHans: "无法连接 \(computer)"
+        case .zhHant: "無法連線到 \(computer)"
+        case .ja: "\(computer) に接続できません"
+        case .de: "\(computer) ist nicht erreichbar"
+        case .ko: "\(computer)에 연결할 수 없음"
+        case .fr: "Impossible de joindre \(computer)"
+        }
+    }
+    @inline(never) func native_browser_failure_4(computer: String) -> String {
+        switch self {
+        case .en: "Pages open through \(computer), and it isn’t answering. Make sure it’s awake and Happy is running there."
+        case .ru: "Страницы открываются через \(computer), но он не отвечает. Убедитесь, что он не спит и на нём запущен Happy."
+        case .pl: "Strony otwierają się przez \(computer), który nie odpowiada. Upewnij się, że nie śpi i działa na nim Happy."
+        case .es: "Las páginas se abren a través de \(computer), que no responde. Asegúrate de que esté activo y de que Happy se esté ejecutando allí."
+        case .it: "Le pagine si aprono tramite \(computer), che non risponde. Assicurati che sia attivo e che Happy sia in esecuzione."
+        case .pt: "As páginas abrem por meio de \(computer), que não está respondendo. Verifique se ele está ativo e se o Happy está rodando nele."
+        case .ca: "Les pàgines s’obren a través de \(computer), que no respon. Assegura’t que està actiu i que hi funciona Happy."
+        case .zhHans: "页面通过 \(computer) 打开，但它没有响应。请确保它处于唤醒状态且其中已运行 Happy。"
+        case .zhHant: "頁面是透過 \(computer) 開啟的，但它沒有回應。請確認它沒有休眠，且 Happy 正在執行。"
+        case .ja: "ページは \(computer) を経由して開きますが、応答がありません。スリープしていないことと、そこで Happy が動作していることを確認してください。"
+        case .de: "Seiten werden über \(computer) geöffnet, und er antwortet nicht. Stelle sicher, dass er nicht im Ruhezustand ist und Happy dort läuft."
+        case .ko: "페이지는 \(computer)을(를) 통해 열리는데 응답하지 않습니다. 컴퓨터가 켜져 있고 Happy가 실행 중인지 확인하십시오."
+        case .fr: "Les pages s’ouvrent via \(computer), qui ne répond pas. Assurez-vous que l’ordinateur est actif et que Happy y est lancé."
+        }
+    }
     @inline(never) var native_browser_failure_5: String {
         switch self {
         case .en: "Can’t Open This Page"
@@ -1294,6 +1484,23 @@ private extension AppLanguage.Code {
         case .fr: "Serveur introuvable"
         }
     }
+    @inline(never) func native_browser_failure_12(computer: String, site: String) -> String {
+        switch self {
+        case .en: "\(computer) couldn’t find \(site). Check the address."
+        case .ru: "\(computer) не удалось найти \(site). Проверьте адрес."
+        case .pl: "\(computer) nie może znaleźć: \(site). Sprawdź adres."
+        case .es: "\(computer) no encontró \(site). Revisa la dirección."
+        case .it: "\(computer) non è riuscito a trovare \(site). Controlla l’indirizzo."
+        case .pt: "\(computer) não encontrou \(site). Verifique o endereço."
+        case .ca: "\(computer) no ha pogut trobar \(site). Comprova l’adreça."
+        case .zhHans: "\(computer) 找不到 \(site)。请检查地址。"
+        case .zhHant: "\(computer) 找不到 \(site)。請檢查網址。"
+        case .ja: "\(computer) は \(site) を見つけられませんでした。アドレスを確認してください。"
+        case .de: "\(computer) konnte \(site) nicht finden. Prüfe die Adresse."
+        case .ko: "\(computer)에서 \(site)을(를) 찾을 수 없습니다. 주소를 확인하십시오."
+        case .fr: "\(computer) n’a pas trouvé \(site). Vérifiez l’adresse."
+        }
+    }
     @inline(never) var native_browser_failure_13: String {
         switch self {
         case .en: "Server Isn’t Responding"
@@ -1309,6 +1516,23 @@ private extension AppLanguage.Code {
         case .de: "Server antwortet nicht"
         case .ko: "서버가 응답하지 않음"
         case .fr: "Le serveur ne répond pas"
+        }
+    }
+    @inline(never) func native_browser_failure_14(site: String) -> String {
+        switch self {
+        case .en: "The server on your computer at \(site) isn’t responding. Make sure it’s running, then try again."
+        case .ru: "Сервер на вашем компьютере по адресу \(site) не отвечает. Убедитесь, что он запущен, и повторите попытку."
+        case .pl: "Serwer na Twoim komputerze pod adresem \(site) nie odpowiada. Upewnij się, że działa, i spróbuj ponownie."
+        case .es: "El servidor de tu ordenador en \(site) no responde. Asegúrate de que esté en marcha y vuelve a intentarlo."
+        case .it: "Il server sul tuo computer a \(site) non risponde. Assicurati che sia in esecuzione, poi riprova."
+        case .pt: "O servidor no seu computador em \(site) não está respondendo. Verifique se ele está rodando e tente de novo."
+        case .ca: "El servidor de l’ordinador a \(site) no respon. Assegura’t que s’està executant i torna-ho a provar."
+        case .zhHans: "你电脑上位于 \(site) 的服务器没有响应。请确保它正在运行，然后重试。"
+        case .zhHant: "你電腦上位於 \(site) 的伺服器沒有回應。請確認它正在執行，然後再試一次。"
+        case .ja: "お使いのコンピューター上の \(site) のサーバーが応答していません。起動していることを確認して、もう一度お試しください。"
+        case .de: "Der Server auf deinem Computer (\(site)) antwortet nicht. Stelle sicher, dass er läuft, und versuche es dann erneut."
+        case .ko: "내 컴퓨터의 \(site) 서버가 응답하지 않습니다. 서버가 실행 중인지 확인한 후 다시 시도하십시오."
+        case .fr: "Le serveur de votre ordinateur (\(site)) ne répond pas. Assurez-vous qu’il est en cours d’exécution, puis réessayez."
         }
     }
     @inline(never) var native_browser_failure_15: String {
@@ -1328,6 +1552,23 @@ private extension AppLanguage.Code {
         case .fr: "La page met trop de temps à répondre"
         }
     }
+    @inline(never) func native_browser_failure_16(prefix: String) -> String {
+        switch self {
+        case .en: "\(prefix) didn’t answer in time."
+        case .ru: "\(prefix) не ответил вовремя."
+        case .pl: "\(prefix) — przekroczono czas oczekiwania na odpowiedź."
+        case .es: "\(prefix) no respondió a tiempo."
+        case .it: "\(prefix) non ha risposto in tempo."
+        case .pt: "\(prefix) não respondeu a tempo."
+        case .ca: "\(prefix) no ha respost a temps."
+        case .zhHans: "\(prefix)未及时响应。"
+        case .zhHant: "\(prefix)未在時限內回應。"
+        case .ja: "\(prefix) が時間内に応答しませんでした。"
+        case .de: "\(prefix) hat nicht rechtzeitig geantwortet."
+        case .ko: "\(prefix)이(가) 제시간에 응답하지 않았습니다."
+        case .fr: "\(prefix) n’a pas répondu à temps."
+        }
+    }
     @inline(never) var native_browser_failure_17: String {
         switch self {
         case .en: "Can’t Open Securely"
@@ -1343,6 +1584,57 @@ private extension AppLanguage.Code {
         case .de: "Sicheres Öffnen nicht möglich"
         case .ko: "보안 연결로 열 수 없음"
         case .fr: "Impossible d’ouvrir de façon sécurisée"
+        }
+    }
+    @inline(never) func native_browser_failure_18(site: String) -> String {
+        switch self {
+        case .en: "A secure connection to \(site) couldn’t be made."
+        case .ru: "Не удалось установить защищённое соединение с \(site)."
+        case .pl: "Nie udało się nawiązać bezpiecznego połączenia z: \(site)."
+        case .es: "No se pudo establecer una conexión segura con \(site)."
+        case .it: "Impossibile stabilire una connessione sicura con \(site)."
+        case .pt: "Não foi possível estabelecer uma conexão segura com \(site)."
+        case .ca: "No s’ha pogut establir una connexió segura amb \(site)."
+        case .zhHans: "无法与 \(site) 建立安全连接。"
+        case .zhHant: "無法與 \(site) 建立安全連線。"
+        case .ja: "\(site) へのセキュアな接続を確立できませんでした。"
+        case .de: "Eine sichere Verbindung zu \(site) konnte nicht hergestellt werden."
+        case .ko: "\(site)에 보안 연결을 만들지 못했습니다."
+        case .fr: "Impossible d’établir une connexion sécurisée avec \(site)."
+        }
+    }
+    @inline(never) func native_browser_failure_19(status: String) -> String {
+        switch self {
+        case .en: "Page Error \(status)"
+        case .ru: "Ошибка страницы \(status)"
+        case .pl: "Błąd strony \(status)"
+        case .es: "Error de página \(status)"
+        case .it: "Errore della pagina \(status)"
+        case .pt: "Erro da página \(status)"
+        case .ca: "Error de pàgina \(status)"
+        case .zhHans: "页面错误 \(status)"
+        case .zhHant: "頁面錯誤 \(status)"
+        case .ja: "ページエラー \(status)"
+        case .de: "Seitenfehler \(status)"
+        case .ko: "페이지 오류 \(status)"
+        case .fr: "Erreur de page \(status)"
+        }
+    }
+    @inline(never) func native_browser_failure_20(localizedString: String) -> String {
+        switch self {
+        case .en: "The server answered “\(localizedString)” with nothing to show."
+        case .ru: "Сервер ответил «\(localizedString)», но показывать нечего."
+        case .pl: "Serwer odpowiedział „\(localizedString)” bez treści do wyświetlenia."
+        case .es: "El servidor respondió «\(localizedString)» sin nada que mostrar."
+        case .it: "Il server ha risposto “\(localizedString)” senza nulla da mostrare."
+        case .pt: "O servidor respondeu “\(localizedString)” sem nada para mostrar."
+        case .ca: "El servidor ha respost «\(localizedString)» sense res per mostrar."
+        case .zhHans: "服务器返回了“\(localizedString)”，没有可显示的内容。"
+        case .zhHant: "伺服器回應了「\(localizedString)」，但沒有可顯示的內容。"
+        case .ja: "サーバーは「\(localizedString)」と応答しましたが、表示する内容がありません。"
+        case .de: "Der Server hat mit „\(localizedString)“ geantwortet, aber nichts zum Anzeigen geliefert."
+        case .ko: "서버가 표시할 내용 없이 “\(localizedString)”(으)로 응답했습니다."
+        case .fr: "Le serveur a répondu « \(localizedString) » sans rien à afficher."
         }
     }
     @inline(never) var native_browser_failure_21: String {
@@ -1396,6 +1688,23 @@ private extension AppLanguage.Code {
         case .fr: "Aucune app sur cet iPhone n’ouvre ce lien."
         }
     }
+    @inline(never) func native_browser_failure_24(scheme: String) -> String {
+        switch self {
+        case .en: "No app on this iPhone opens “\(scheme):” links."
+        case .ru: "На этом iPhone нет приложения, которое открывает ссылки «\(scheme):»."
+        case .pl: "Żadna aplikacja na tym iPhonie nie otwiera linków „\(scheme):”."
+        case .es: "Ninguna app de este iPhone abre enlaces «\(scheme):»."
+        case .it: "Nessuna app su questo iPhone apre i link “\(scheme):”."
+        case .pt: "Nenhum app neste iPhone abre links “\(scheme):”."
+        case .ca: "Cap app d’aquest iPhone obre els enllaços «\(scheme):»."
+        case .zhHans: "此 iPhone 上没有可打开“\(scheme):”链接的 App。"
+        case .zhHant: "這支 iPhone 上沒有可開啟「\(scheme):」連結的 App。"
+        case .ja: "この iPhone には、「\(scheme):」リンクを開くアプリがありません。"
+        case .de: "Keine App auf diesem iPhone öffnet „\(scheme):“-Links."
+        case .ko: "이 iPhone에 “\(scheme):” 링크를 여는 앱이 없습니다."
+        case .fr: "Aucune app sur cet iPhone n’ouvre les liens « \(scheme): »."
+        }
+    }
     @inline(never) var native_browser_failure_25: String {
         switch self {
         case .en: "Previews Aren’t Available"
@@ -1447,6 +1756,23 @@ private extension AppLanguage.Code {
         case .fr: "Reconnectez-vous"
         }
     }
+    @inline(never) func native_browser_failure_28(computer: String) -> String {
+        switch self {
+        case .en: "Your sign-in to \(computer) has ended. Sign in again from Settings to open pages through it."
+        case .ru: "Ваш вход в \(computer) завершён. Войдите снова в настройках, чтобы открывать страницы через него."
+        case .pl: "Logowanie do \(computer) wygasło. Zaloguj się ponownie w Ustawieniach, aby otwierać strony przez ten komputer."
+        case .es: "Tu sesión en \(computer) ha terminado. Inicia sesión de nuevo desde Configuración para abrir páginas a través de él."
+        case .it: "L’accesso a \(computer) è terminato. Accedi di nuovo dalle Impostazioni per aprire le pagine tramite questo computer."
+        case .pt: "Sua sessão em \(computer) terminou. Entre de novo em Ajustes para abrir páginas por ele."
+        case .ca: "La teva sessió a \(computer) ha acabat. Torna a iniciar la sessió des de Configuració per obrir pàgines a través seu."
+        case .zhHans: "你在 \(computer) 上的登录已结束。请在“设置”中重新登录，以便通过它打开页面。"
+        case .zhHant: "你在 \(computer) 的登入已失效。請從「設定」重新登入，才能透過它開啟頁面。"
+        case .ja: "\(computer) へのサインインが終了しました。経由してページを開くには、設定からもう一度サインインしてください。"
+        case .de: "Deine Anmeldung bei \(computer) ist beendet. Melde dich in den Einstellungen erneut an, um Seiten darüber zu öffnen."
+        case .ko: "\(computer)에 대한 로그인이 종료되었습니다. 설정에서 다시 로그인하면 페이지를 열 수 있습니다."
+        case .fr: "Votre connexion à \(computer) a pris fin. Reconnectez-vous depuis les Réglages pour ouvrir des pages via cet ordinateur."
+        }
+    }
     @inline(never) var native_browser_failure_29: String {
         switch self {
         case .en: "Can’t Open This Page"
@@ -1462,6 +1788,40 @@ private extension AppLanguage.Code {
         case .de: "Seite kann nicht geöffnet werden"
         case .ko: "이 페이지를 열 수 없음"
         case .fr: "Impossible d’ouvrir cette page"
+        }
+    }
+    @inline(never) func native_botAsks_picture(name: String) -> String {
+        switch self {
+        case .en: "Ask \(name) for a new picture"
+        case .ru: "Попросить \(name) сменить картинку"
+        case .pl: "Poproś \(name) o nowy obraz"
+        case .es: "Pedir a \(name) una imagen nueva"
+        case .it: "Chiedi a \(name) una nuova immagine"
+        case .pt: "Pedir a \(name) uma nova imagem"
+        case .ca: "Demana a \(name) una imatge nova"
+        case .zhHans: "请 \(name) 换一张新图片"
+        case .zhHant: "請 \(name) 換一張新圖片"
+        case .ja: "\(name) に新しい画像を頼む"
+        case .de: "\(name) um ein neues Bild bitten"
+        case .ko: "\(name)에게 새 사진 요청"
+        case .fr: "Demander à \(name) une nouvelle image"
+        }
+    }
+    @inline(never) func native_botAsks_rename(name: String) -> String {
+        switch self {
+        case .en: "Ask \(name) to rename"
+        case .ru: "Попросить \(name) переименовать"
+        case .pl: "Poproś \(name) o zmianę nazwy"
+        case .es: "Pedir a \(name) que le cambie el nombre"
+        case .it: "Chiedi a \(name) di rinominarlo"
+        case .pt: "Pedir a \(name) para renomear"
+        case .ca: "Demana a \(name) que el reanomeni"
+        case .zhHans: "请 \(name) 重命名"
+        case .zhHant: "請 \(name) 重新命名"
+        case .ja: "\(name) に名前の変更を頼む"
+        case .de: "\(name) um Umbenennen bitten"
+        case .ko: "\(name)에게 이름 변경 요청"
+        case .fr: "Demander à \(name) de renommer"
         }
     }
 }

@@ -33,7 +33,10 @@ public extension GeneratedAppText {
     var textSelection_textCopied: String { languageCode.textSelection_textCopied }
     var textSelection_textNotFound: String { languageCode.textSelection_textNotFound }
     var textSelection_title: String { languageCode.textSelection_title }
+    func time_daysAgo(count: Int) -> String { languageCode.time_daysAgo(count: count) }
+    func time_hoursAgo(count: Int) -> String { languageCode.time_hoursAgo(count: count) }
     var time_justNow: String { languageCode.time_justNow }
+    func time_minutesAgo(count: Int) -> String { languageCode.time_minutesAgo(count: count) }
     var toolGroup_edited: String { languageCode.toolGroup_edited }
     var toolGroup_fetched: String { languageCode.toolGroup_fetched }
     var toolGroup_hide: String { languageCode.toolGroup_hide }
@@ -41,13 +44,29 @@ public extension GeneratedAppText {
     var toolGroup_ranTask: String { languageCode.toolGroup_ranTask }
     var toolGroup_read: String { languageCode.toolGroup_read }
     var toolGroup_searched: String { languageCode.toolGroup_searched }
+    func toolGroup_workedFor(duration: String) -> String { languageCode.toolGroup_workedFor(duration: duration) }
     var toolView_input: String { languageCode.toolView_input }
     var toolView_output: String { languageCode.toolView_output }
+    func tools_askUserQuestion_multipleQuestions(count: Int) -> String { languageCode.tools_askUserQuestion_multipleQuestions(count: count) }
     var tools_askUserQuestion_other: String { languageCode.tools_askUserQuestion_other }
     var tools_askUserQuestion_otherDescription: String { languageCode.tools_askUserQuestion_otherDescription }
     var tools_askUserQuestion_otherPlaceholder: String { languageCode.tools_askUserQuestion_otherPlaceholder }
     var tools_askUserQuestion_submit: String { languageCode.tools_askUserQuestion_submit }
+    func tools_desc_editNotebookMode(path: String, mode: String) -> String { languageCode.tools_desc_editNotebookMode(path: path, mode: mode) }
+    func tools_desc_fetchUrlHost(host: String) -> String { languageCode.tools_desc_fetchUrlHost(host: host) }
+    func tools_desc_grepPattern(pattern: String) -> String { languageCode.tools_desc_grepPattern(pattern: pattern) }
+    func tools_desc_modifyingFile(file: String) -> String { languageCode.tools_desc_modifyingFile(file: file) }
+    func tools_desc_modifyingFiles(count: Int) -> String { languageCode.tools_desc_modifyingFiles(count: count) }
+    func tools_desc_modifyingMultipleFiles(file: String, count: Int) -> String { languageCode.tools_desc_modifyingMultipleFiles(file: file, count: count) }
+    func tools_desc_multiEditEdits(path: String, count: Int) -> String { languageCode.tools_desc_multiEditEdits(path: path, count: count) }
+    func tools_desc_readingFile(file: String) -> String { languageCode.tools_desc_readingFile(file: file) }
+    func tools_desc_searchPath(basename: String) -> String { languageCode.tools_desc_searchPath(basename: basename) }
+    func tools_desc_searchPattern(pattern: String) -> String { languageCode.tools_desc_searchPattern(pattern: pattern) }
     var tools_desc_showingDiff: String { languageCode.tools_desc_showingDiff }
+    func tools_desc_terminalCmd(cmd: String) -> String { languageCode.tools_desc_terminalCmd(cmd: cmd) }
+    func tools_desc_todoListCount(count: Int) -> String { languageCode.tools_desc_todoListCount(count: count) }
+    func tools_desc_webSearchQuery(query: String) -> String { languageCode.tools_desc_webSearchQuery(query: query) }
+    func tools_desc_writingFile(file: String) -> String { languageCode.tools_desc_writingFile(file: file) }
     var tools_fullView_completed: String { languageCode.tools_fullView_completed }
     var tools_fullView_description: String { languageCode.tools_fullView_description }
     var tools_fullView_error: String { languageCode.tools_fullView_error }
@@ -56,6 +75,7 @@ public extension GeneratedAppText {
     var tools_fullView_output: String { languageCode.tools_fullView_output }
     var tools_fullView_rawJsonDevMode: String { languageCode.tools_fullView_rawJsonDevMode }
     var tools_fullView_running: String { languageCode.tools_fullView_running }
+    func tools_multiEdit_editNumber(index: Int, total: Int) -> String { languageCode.tools_multiEdit_editNumber(index: index, total: total) }
     var tools_multiEdit_replaceAll: String { languageCode.tools_multiEdit_replaceAll }
     var tools_names_applyChanges: String { languageCode.tools_names_applyChanges }
     var tools_names_editFile: String { languageCode.tools_names_editFile }
@@ -77,10 +97,12 @@ public extension GeneratedAppText {
     var tools_names_webSearch: String { languageCode.tools_names_webSearch }
     var tools_names_writeFile: String { languageCode.tools_names_writeFile }
     var tools_taskView_initializing: String { languageCode.tools_taskView_initializing }
+    func tools_taskView_moreTools(count: Int) -> String { languageCode.tools_taskView_moreTools(count: count) }
     var troubleshoot_awakeBody: String { languageCode.troubleshoot_awakeBody }
     var troubleshoot_awakeStep: String { languageCode.troubleshoot_awakeStep }
     var troubleshoot_bannerSubtitle: String { languageCode.troubleshoot_bannerSubtitle }
     var troubleshoot_bannerTitleMany: String { languageCode.troubleshoot_bannerTitleMany }
+    func troubleshoot_bannerTitleOne(name: String) -> String { languageCode.troubleshoot_bannerTitleOne(name: name) }
     var troubleshoot_copied: String { languageCode.troubleshoot_copied }
     var troubleshoot_copyAiPrompt: String { languageCode.troubleshoot_copyAiPrompt }
     var troubleshoot_copyAiPromptHint: String { languageCode.troubleshoot_copyAiPromptHint }
@@ -101,6 +123,10 @@ public extension GeneratedAppText {
     var native_toolSections_description: String { languageCode.native_toolSections_description }
     var native_themes_onlyThisDevice: String { languageCode.native_themes_onlyThisDevice }
     var native_themes_onlyThisDeviceFooter: String { languageCode.native_themes_onlyThisDeviceFooter }
+    func native_themes_deviceNote(name: String) -> String { languageCode.native_themes_deviceNote(name: name) }
+    func native_themes_iosNote(name: String) -> String { languageCode.native_themes_iosNote(name: name) }
+    func native_themes_mobileNote(name: String) -> String { languageCode.native_themes_mobileNote(name: name) }
+    func native_terminalLink_connectTo(name: String) -> String { languageCode.native_terminalLink_connectTo(name: name) }
     var native_toolDetail_terminal: String { languageCode.native_toolDetail_terminal }
     var native_toolDetail_fileEdit: String { languageCode.native_toolDetail_fileEdit }
     var native_toolDetail_toolCall: String { languageCode.native_toolDetail_toolCall }
@@ -134,9 +160,12 @@ public extension GeneratedAppText {
     var native_toolDetail_noOutput: String { languageCode.native_toolDetail_noOutput }
     var native_toolDetail_noAnswer: String { languageCode.native_toolDetail_noAnswer }
     var native_toolDetail_loading: String { languageCode.native_toolDetail_loading }
+    func native_toolDetail_planProgress(done: Int, total: Int) -> String { languageCode.native_toolDetail_planProgress(done: done, total: total) }
     var native_toolDetail_listed: String { languageCode.native_toolDetail_listed }
     var native_toolDetail_read: String { languageCode.native_toolDetail_read }
     var native_toolDetail_searched: String { languageCode.native_toolDetail_searched }
+    func native_toolDetail_omittedFiles(count: Int) -> String { languageCode.native_toolDetail_omittedFiles(count: count) }
+    func native_toolDetail_omittedLines(count: Int) -> String { languageCode.native_toolDetail_omittedLines(count: count) }
     var native_toolDetail_allowed: String { languageCode.native_toolDetail_allowed }
     var native_toolDetail_denied: String { languageCode.native_toolDetail_denied }
     var native_toolDetail_unproven: String { languageCode.native_toolDetail_unproven }
@@ -163,6 +192,7 @@ public extension GeneratedAppText {
     var native_turns_spawned: String { languageCode.native_turns_spawned }
     var native_turns_failedToSpawn: String { languageCode.native_turns_failedToSpawn }
     var native_turns_subAgent: String { languageCode.native_turns_subAgent }
+    func native_turns_subAgent_2(model: String) -> String { languageCode.native_turns_subAgent_2(model: model) }
     var native_turns_searching: String { languageCode.native_turns_searching }
     var native_turns_searched: String { languageCode.native_turns_searched }
     var native_turns_exploring: String { languageCode.native_turns_exploring }
@@ -184,6 +214,10 @@ public extension GeneratedAppText {
     var native_turns_edit: String { languageCode.native_turns_edit }
     var native_turns_added: String { languageCode.native_turns_added }
     var native_turns_deleted: String { languageCode.native_turns_deleted }
+    func native_turns_list(target: String) -> String { languageCode.native_turns_list(target: target) }
+    func native_turns_readFile(name: String) -> String { languageCode.native_turns_readFile(name: name) }
+    func native_turns_search(detail: String) -> String { languageCode.native_turns_search(detail: detail) }
+    func native_turns_search_2(query: String, path: String) -> String { languageCode.native_turns_search_2(query: query, path: path) }
     var native_turns_text: String { languageCode.native_turns_text }
     var native_turns_text_2: String { languageCode.native_turns_text_2 }
     var native_turns_text_3: String { languageCode.native_turns_text_3 }
@@ -193,9 +227,16 @@ public extension GeneratedAppText {
     var native_turns_text_7: String { languageCode.native_turns_text_7 }
     var native_turns_text_8: String { languageCode.native_turns_text_8 }
     var native_turns_text_9: String { languageCode.native_turns_text_9 }
+    func native_turns_isRunning(tool: String) -> String { languageCode.native_turns_isRunning(tool: tool) }
     var native_turns_compacting: String { languageCode.native_turns_compacting }
     var native_turns_compacted: String { languageCode.native_turns_compacted }
     var native_turns_compaction: String { languageCode.native_turns_compaction }
+    func native_turns_compaction_2(after: String) -> String { languageCode.native_turns_compaction_2(after: after) }
+    func native_turns_compaction_3(before: String) -> String { languageCode.native_turns_compaction_3(before: before) }
+    func native_turns_compaction_4(before: String, after: String) -> String { languageCode.native_turns_compaction_4(before: before, after: after) }
+    func native_turns_thousands(int: String) -> String { languageCode.native_turns_thousands(int: int) }
+    func native_turns_contextTokens(tenths: String) -> String { languageCode.native_turns_contextTokens(tenths: tenths) }
+    func native_turns_contextTokens_2(tenths: String) -> String { languageCode.native_turns_contextTokens_2(tenths: tenths) }
     var native_turns_creating: String { languageCode.native_turns_creating }
     var native_turns_created: String { languageCode.native_turns_created }
     var native_turns_updating: String { languageCode.native_turns_updating }
@@ -233,6 +274,7 @@ public extension GeneratedAppText {
     var native_teams_builtIn: String { languageCode.native_teams_builtIn }
     var native_teams_notHeld: String { languageCode.native_teams_notHeld }
     var native_teams_notHeldNote: String { languageCode.native_teams_notHeldNote }
+    func native_teams_choice(name: String) -> String { languageCode.native_teams_choice(name: name) }
     var native_teams_everyone: String { languageCode.native_teams_everyone }
     var native_teams_none: String { languageCode.native_teams_none }
     var native_teams_newTeam: String { languageCode.native_teams_newTeam }
@@ -251,15 +293,21 @@ public extension GeneratedAppText {
     var native_teams_directly: String { languageCode.native_teams_directly }
     var native_teams_delete: String { languageCode.native_teams_delete }
     var native_teams_deleteNote: String { languageCode.native_teams_deleteNote }
+    func native_teams_deleteTitle(name: String) -> String { languageCode.native_teams_deleteTitle(name: name) }
     var native_teams_deleteMessage: String { languageCode.native_teams_deleteMessage }
     var native_teams_notSaved: String { languageCode.native_teams_notSaved }
     var native_teams_notDeleted: String { languageCode.native_teams_notDeleted }
     var native_teams_notAdded: String { languageCode.native_teams_notAdded }
     var native_teams_everyPermission: String { languageCode.native_teams_everyPermission }
     var native_teams_permissions: String { languageCode.native_teams_permissions }
+    func native_teams_holds(joined: String) -> String { languageCode.native_teams_holds(joined: joined) }
+    func native_teams_inside(joined: String) -> String { languageCode.native_teams_inside(joined: joined) }
     var native_teams_manageLocked: String { languageCode.native_teams_manageLocked }
     var native_teams_add: String { languageCode.native_teams_add }
+    func native_teams_add_2(count: Int) -> String { languageCode.native_teams_add_2(count: count) }
     var native_teams_builtInNote: String { languageCode.native_teams_builtInNote }
+    func native_teams_through(joined: String) -> String { languageCode.native_teams_through(joined: joined) }
+    func native_teams_takeOut(team: String) -> String { languageCode.native_teams_takeOut(team: team) }
     var native_teams_peopleNote_owners: String { languageCode.native_teams_peopleNote_owners }
     var native_teams_peopleNote_members: String { languageCode.native_teams_peopleNote_members }
     var native_teams_peopleNote_custom: String { languageCode.native_teams_peopleNote_custom }
@@ -289,6 +337,7 @@ public extension GeneratedAppText {
     var native_teamActivity_activeDays: String { languageCode.native_teamActivity_activeDays }
     var native_teamActivity_activeThisWeek: String { languageCode.native_teamActivity_activeThisWeek }
     var native_teamActivity_lastActive: String { languageCode.native_teamActivity_lastActive }
+    func native_teamActivity_share(count: Int, of: String) -> String { languageCode.native_teamActivity_share(count: count, of: of) }
     var native_teamActivity_lastActive_2: String { languageCode.native_teamActivity_lastActive_2 }
     var native_teamActivity_lastActive_3: String { languageCode.native_teamActivity_lastActive_3 }
     var native_teamActivity_lastActive_4: String { languageCode.native_teamActivity_lastActive_4 }
@@ -300,6 +349,8 @@ public extension GeneratedAppText {
     var native_todos_empty: String { languageCode.native_todos_empty }
     var native_todos_loading: String { languageCode.native_todos_loading }
     var native_todos_missing: String { languageCode.native_todos_missing }
+    func native_todos_showCompleted(count: Int) -> String { languageCode.native_todos_showCompleted(count: count) }
+    func native_todos_hideCompleted(count: Int) -> String { languageCode.native_todos_hideCompleted(count: count) }
     var native_todos_completed: String { languageCode.native_todos_completed }
     var native_todos_more: String { languageCode.native_todos_more }
     var native_todos_showDeleted: String { languageCode.native_todos_showDeleted }
@@ -310,12 +361,19 @@ public extension GeneratedAppText {
     var native_todos_delete: String { languageCode.native_todos_delete }
     var native_todos_history: String { languageCode.native_todos_history }
     var native_todos_undo: String { languageCode.native_todos_undo }
+    func native_todos_deleted(text: String) -> String { languageCode.native_todos_deleted(text: text) }
+    func native_todos_failure(reason: String) -> String { languageCode.native_todos_failure(reason: reason) }
     var native_todos_dismiss: String { languageCode.native_todos_dismiss }
     var native_todos_todoText: String { languageCode.native_todos_todoText }
     var native_todos_notSent: String { languageCode.native_todos_notSent }
     var native_todos_moveUp: String { languageCode.native_todos_moveUp }
     var native_todos_moveDown: String { languageCode.native_todos_moveDown }
     var native_todos_someone: String { languageCode.native_todos_someone }
+    func native_todos_markDone(text: String) -> String { languageCode.native_todos_markDone(text: text) }
+    func native_todos_markNotDone(text: String) -> String { languageCode.native_todos_markNotDone(text: text) }
+    func native_todos_deleteLabel(text: String) -> String { languageCode.native_todos_deleteLabel(text: text) }
+    func native_todos_deleteHeading(text: String) -> String { languageCode.native_todos_deleteHeading(text: text) }
+    func native_todos_addedBy(name: String) -> String { languageCode.native_todos_addedBy(name: name) }
     var native_todos_done: String { languageCode.native_todos_done }
     var native_todos_notDone: String { languageCode.native_todos_notDone }
     var native_todos_heading: String { languageCode.native_todos_heading }
@@ -325,13 +383,28 @@ public extension GeneratedAppText {
     var native_todos_historyLoading: String { languageCode.native_todos_historyLoading }
     var native_todos_agent: String { languageCode.native_todos_agent }
     var native_todos_change_created: String { languageCode.native_todos_change_created }
+    func native_todos_change_edited(from: String) -> String { languageCode.native_todos_change_edited(from: from) }
     var native_todos_change_completed: String { languageCode.native_todos_change_completed }
     var native_todos_change_reopened: String { languageCode.native_todos_change_reopened }
     var native_todos_change_deleted: String { languageCode.native_todos_change_deleted }
     var native_todos_change_restored: String { languageCode.native_todos_change_restored }
     var native_todos_change_moved: String { languageCode.native_todos_change_moved }
+    func native_todos_change_editedAnd(change: String) -> String { languageCode.native_todos_change_editedAnd(change: change) }
     var native_todos_openOnComputer: String { languageCode.native_todos_openOnComputer }
+    func native_turns_completedIn(duration: String) -> String { languageCode.native_turns_completedIn(duration: duration) }
+    func native_turns_steeredAfter(duration: String) -> String { languageCode.native_turns_steeredAfter(duration: duration) }
+    func native_turns_stoppedAfter(duration: String) -> String { languageCode.native_turns_stoppedAfter(duration: duration) }
+    func native_turns_failedAfter(duration: String) -> String { languageCode.native_turns_failedAfter(duration: duration) }
+    func native_turns_workedFor(duration: String) -> String { languageCode.native_turns_workedFor(duration: duration) }
+    func native_turns_tools(count: Int) -> String { languageCode.native_turns_tools(count: count) }
+    func native_turns_durationSeconds(seconds: Int) -> String { languageCode.native_turns_durationSeconds(seconds: seconds) }
+    func native_turns_durationMinutes(minutes: Int, seconds: Int) -> String { languageCode.native_turns_durationMinutes(minutes: minutes, seconds: seconds) }
+    func native_turns_durationHours(hours: Int, minutes: Int) -> String { languageCode.native_turns_durationHours(hours: hours, minutes: minutes) }
+    func native_teams_permissionCount(count: Int) -> String { languageCode.native_teams_permissionCount(count: count) }
+    func native_teamActivity_tokens(value: Int, amount: String) -> String { languageCode.native_teamActivity_tokens(value: value, amount: amount) }
+    func native_teamActivity_messages(value: Int, amount: String) -> String { languageCode.native_teamActivity_messages(value: value, amount: amount) }
     var native_teamActivity_noActivity: String { languageCode.native_teamActivity_noActivity }
+    func native_teams_peopleCount(count: Int) -> String { languageCode.native_teams_peopleCount(count: count) }
     var native_todoLibrary_theComputerRefusedIt: String { languageCode.native_todoLibrary_theComputerRefusedIt }
     var native_toolFields_command: String { languageCode.native_toolFields_command }
     var native_toolFields_file: String { languageCode.native_toolFields_file }
@@ -443,14 +516,19 @@ public extension GeneratedAppText {
     var native_toolTitle_fetchUrl: String { languageCode.native_toolTitle_fetchUrl }
     var native_toolTitle_searchTheWeb: String { languageCode.native_toolTitle_searchTheWeb }
     var native_toolTitle_stoppingShell: String { languageCode.native_toolTitle_stoppingShell }
+    func native_toolTitle_stoppingShellNamed(target: String) -> String { languageCode.native_toolTitle_stoppingShellNamed(target: target) }
     var native_toolTitle_readingShell: String { languageCode.native_toolTitle_readingShell }
+    func native_toolTitle_readingShellNamed(target: String) -> String { languageCode.native_toolTitle_readingShellNamed(target: target) }
     var native_toolTitle_sendingShell: String { languageCode.native_toolTitle_sendingShell }
+    func native_toolTitle_sendingShellNamed(target: String) -> String { languageCode.native_toolTitle_sendingShellNamed(target: target) }
     var native_toolTitle_waitingShell: String { languageCode.native_toolTitle_waitingShell }
+    func native_toolTitle_waitingShellNamed(target: String) -> String { languageCode.native_toolTitle_waitingShellNamed(target: target) }
     var native_turns_kindExplore: String { languageCode.native_turns_kindExplore }
     var native_turns_kindType: String { languageCode.native_turns_kindType }
     var native_turns_kindWait: String { languageCode.native_turns_kindWait }
     var native_turns_kindCreate: String { languageCode.native_turns_kindCreate }
     var native_turns_kindUpdate: String { languageCode.native_turns_kindUpdate }
+    func native_turns_kindsMore(count: Int) -> String { languageCode.native_turns_kindsMore(count: count) }
 }
 
 private extension AppLanguage.Code {
@@ -964,6 +1042,40 @@ private extension AppLanguage.Code {
         case .fr: "Sélectionner le texte"
         }
     }
+    @inline(never) func time_daysAgo(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "\(count) day ago", other: "\(count) days ago")
+        case .ru: Plural.shared(.russian, count, one: "\(count) день назад", few: "\(count) дня назад", many: "\(count) дней назад")
+        case .pl: Plural.shared(.polish, count, one: "\(count) dzień temu", few: "\(count) dni temu", many: "\(count) dni temu")
+        case .es: Plural.shared(.oneOther, count, one: "hace \(count) día", other: "hace \(count) días")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) giorno fa", other: "\(count) giorni fa")
+        case .pt: Plural.shared(.oneOther, count, one: "há \(count) dia", other: "há \(count) dias")
+        case .ca: Plural.shared(.oneOther, count, one: "fa \(count) dia", other: "fa \(count) dias")
+        case .zhHans: "\(count) 天前"
+        case .zhHant: "\(count) 天前"
+        case .ja: "\(count)日前"
+        case .de: Plural.shared(.oneOther, count, one: "vor \(count) Tag", other: "vor \(count) Tagen")
+        case .ko: "\(count)일 전"
+        case .fr: Plural.shared(.french, count, one: "il y a \(count) jour", many: "il y a \(count) de jours", other: "il y a \(count) jours")
+        }
+    }
+    @inline(never) func time_hoursAgo(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "\(count) hour ago", other: "\(count) hours ago")
+        case .ru: Plural.shared(.russian, count, one: "\(count) час назад", few: "\(count) часа назад", many: "\(count) часов назад")
+        case .pl: Plural.shared(.polish, count, one: "\(count) godzina temu", few: "\(count) godziny temu", many: "\(count) godzin temu")
+        case .es: Plural.shared(.oneOther, count, one: "hace \(count) hora", other: "hace \(count) horas")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) ora fa", other: "\(count) ore fa")
+        case .pt: Plural.shared(.oneOther, count, one: "há \(count) hora", other: "há \(count) horas")
+        case .ca: Plural.shared(.oneOther, count, one: "fa \(count) hora", other: "fa \(count) horaes")
+        case .zhHans: "\(count) 小时前"
+        case .zhHant: "\(count) 小時前"
+        case .ja: "\(count)時間前"
+        case .de: Plural.shared(.oneOther, count, one: "vor \(count) Stunde", other: "vor \(count) Stunden")
+        case .ko: "\(count)시간 전"
+        case .fr: Plural.shared(.french, count, one: "il y a \(count) heure", many: "il y a \(count) d’heures", other: "il y a \(count) heures")
+        }
+    }
     @inline(never) var time_justNow: String {
         switch self {
         case .en: "just now"
@@ -979,6 +1091,23 @@ private extension AppLanguage.Code {
         case .de: "gerade eben"
         case .ko: "방금 전"
         case .fr: "à l’instant"
+        }
+    }
+    @inline(never) func time_minutesAgo(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "\(count) minute ago", other: "\(count) minutes ago")
+        case .ru: Plural.shared(.russian, count, one: "\(count) минуту назад", few: "\(count) минуты назад", many: "\(count) минут назад")
+        case .pl: Plural.shared(.polish, count, one: "\(count) minuta temu", few: "\(count) minuty temu", many: "\(count) minut temu")
+        case .es: Plural.shared(.oneOther, count, one: "hace \(count) minuto", other: "hace \(count) minutos")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) minuto fa", other: "\(count) minuti fa")
+        case .pt: Plural.shared(.oneOther, count, one: "há \(count) minuto", other: "há \(count) minutos")
+        case .ca: Plural.shared(.oneOther, count, one: "fa \(count) minut", other: "fa \(count) minuts")
+        case .zhHans: "\(count) 分钟前"
+        case .zhHant: "\(count) 分鐘前"
+        case .ja: "\(count)分前"
+        case .de: Plural.shared(.oneOther, count, one: "vor \(count) Minute", other: "vor \(count) Minuten")
+        case .ko: "\(count)분 전"
+        case .fr: Plural.shared(.french, count, one: "il y a \(count) minute", many: "il y a \(count) de minutes", other: "il y a \(count) minutes")
         }
     }
     @inline(never) var toolGroup_edited: String {
@@ -1100,6 +1229,23 @@ private extension AppLanguage.Code {
         case .fr: "Recherché"
         }
     }
+    @inline(never) func toolGroup_workedFor(duration: String) -> String {
+        switch self {
+        case .en: "Worked \(duration)"
+        case .ru: "Работало \(duration)"
+        case .pl: "Praca: \(duration)"
+        case .es: "Trabajó \(duration)"
+        case .it: "Ha lavorato per \(duration)"
+        case .pt: "Trabalhou por \(duration)"
+        case .ca: "Ha treballat \(duration)"
+        case .zhHans: "已工作 \(duration)"
+        case .zhHant: "已工作 \(duration)"
+        case .ja: "\(duration) 作業"
+        case .de: "Gearbeitet: \(duration)"
+        case .ko: "\(duration) 동안 작업함"
+        case .fr: "Travail : \(duration)"
+        }
+    }
     @inline(never) var toolView_input: String {
         switch self {
         case .en: "Input"
@@ -1132,6 +1278,23 @@ private extension AppLanguage.Code {
         case .de: "Ausgabe"
         case .ko: "출력"
         case .fr: "Sortie"
+        }
+    }
+    @inline(never) func tools_askUserQuestion_multipleQuestions(count: Int) -> String {
+        switch self {
+        case .en: "\(count) questions"
+        case .ru: Plural.shared(.russian, count, one: "\(count) вопрос", few: "\(count) вопроса", many: "\(count) вопросов")
+        case .pl: Plural.shared(.polish, count, one: "\(count) pytanie", few: "\(count) pytania", many: "\(count) pytań")
+        case .es: Plural.shared(.oneOther, count, one: "\(count) pregunta", other: "\(count) preguntas")
+        case .it: Plural.shared(.oneOther, count, one: "\(count) domanda", other: "\(count) domande")
+        case .pt: Plural.shared(.oneOther, count, one: "\(count) pergunta", other: "\(count) perguntas")
+        case .ca: Plural.shared(.oneOther, count, one: "\(count) pregunta", other: "\(count) preguntes")
+        case .zhHans: "\(count) 个问题"
+        case .zhHant: "\(count) 個問題"
+        case .ja: "\(count)件の質問"
+        case .de: "\(count) Fragen"
+        case .ko: "질문 \(count)개"
+        case .fr: "\(count) questions"
         }
     }
     @inline(never) var tools_askUserQuestion_other: String {
@@ -1202,6 +1365,176 @@ private extension AppLanguage.Code {
         case .fr: "Envoyer la réponse"
         }
     }
+    @inline(never) func tools_desc_editNotebookMode(path: String, mode: String) -> String {
+        switch self {
+        case .en: "Edit Notebook(file: \(path), mode: \(mode))"
+        case .ru: "Редактирование блокнота(файл: \(path), режим: \(mode))"
+        case .pl: "Edytuj notatnik(plik: \(path), tryb: \(mode))"
+        case .es: "Editar cuaderno(archivo: \(path), modo: \(mode))"
+        case .it: "Modifica notebook(file: \(path), mode: \(mode))"
+        case .pt: "Editar notebook(arquivo: \(path), modo: \(mode))"
+        case .ca: "Edita quadern(fitxer: \(path), mode: \(mode))"
+        case .zhHans: "编辑 Notebook(文件: \(path), 模式: \(mode))"
+        case .zhHant: "編輯 Notebook(檔案: \(path), 模式: \(mode))"
+        case .ja: "ノートブック編集(file: \(path), mode: \(mode))"
+        case .de: "Notebook bearbeiten(Datei: \(path), Modus: \(mode))"
+        case .ko: "노트북 편집(file: \(path), mode: \(mode))"
+        case .fr: "Modifier le notebook(fichier: \(path), mode: \(mode))"
+        }
+    }
+    @inline(never) func tools_desc_fetchUrlHost(host: String) -> String {
+        switch self {
+        case .en: "Fetch URL(url: \(host))"
+        case .ru: "Получение URL(адрес: \(host))"
+        case .pl: "Pobierz URL(url: \(host))"
+        case .es: "Obtener URL(url: \(host))"
+        case .it: "Recupera URL(url: \(host))"
+        case .pt: "Buscar URL(url: \(host))"
+        case .ca: "Obté URL(url: \(host))"
+        case .zhHans: "获取 URL(网址: \(host))"
+        case .zhHant: "獲取 URL(網址: \(host))"
+        case .ja: "URL取得(url: \(host))"
+        case .de: "URL abrufen(url: \(host))"
+        case .ko: "URL 가져오기(url: \(host))"
+        case .fr: "Récupérer l’URL(url: \(host))"
+        }
+    }
+    @inline(never) func tools_desc_grepPattern(pattern: String) -> String {
+        switch self {
+        case .en: "grep(pattern: \(pattern))"
+        case .ru: "grep(шаблон: \(pattern))"
+        case .pl: "grep(wzorzec: \(pattern))"
+        case .es: "grep(patrón: \(pattern))"
+        case .it: "grep(pattern: \(pattern))"
+        case .pt: "grep(padrão: \(pattern))"
+        case .ca: "grep(patró: \(pattern))"
+        case .zhHans: "grep(模式: \(pattern))"
+        case .zhHant: "grep(模式: \(pattern))"
+        case .ja: "grep(pattern: \(pattern))"
+        case .de: "grep(Muster: \(pattern))"
+        case .ko: "grep(pattern: \(pattern))"
+        case .fr: "grep(motif: \(pattern))"
+        }
+    }
+    @inline(never) func tools_desc_modifyingFile(file: String) -> String {
+        switch self {
+        case .en: "Modifying \(file)"
+        case .ru: "Изменение \(file)"
+        case .pl: "Modyfikowanie \(file)"
+        case .es: "Modificando \(file)"
+        case .it: "Modificando \(file)"
+        case .pt: "Modificando \(file)"
+        case .ca: "Modificant \(file)"
+        case .zhHans: "正在修改 \(file)"
+        case .zhHant: "正在修改 \(file)"
+        case .ja: "\(file)を変更中"
+        case .de: "\(file) wird geändert"
+        case .ko: "\(file) 수정 중"
+        case .fr: "Modification de \(file)"
+        }
+    }
+    @inline(never) func tools_desc_modifyingFiles(count: Int) -> String {
+        switch self {
+        case .en: "Modifying \(count) files"
+        case .ru: Plural.shared(.russian, count, one: "Изменение \(count) файла", few: "Изменение \(count) файлов", many: "Изменение \(count) файлов")
+        case .pl: Plural.shared(.polish, count, one: "Modyfikowanie \(count) pliku", few: "Modyfikowanie \(count) plików", many: "Modyfikowanie \(count) plików")
+        case .es: "Modificando \(count) archivos"
+        case .it: "Modificando \(count) file"
+        case .pt: "Modificando \(count) arquivos"
+        case .ca: "Modificant \(count) fitxers"
+        case .zhHans: "正在修改 \(count) 个文件"
+        case .zhHant: "正在修改 \(count) 個檔案"
+        case .ja: "\(count)ファイルを変更中"
+        case .de: "\(count) Dateien werden geändert"
+        case .ko: "파일 \(count)개 수정 중"
+        case .fr: "Modification de \(count) fichiers"
+        }
+    }
+    @inline(never) func tools_desc_modifyingMultipleFiles(file: String, count: Int) -> String {
+        switch self {
+        case .en: "\(file) and \(count) more"
+        case .ru: "\(file) и ещё \(count)"
+        case .pl: "\(file) i \(count) więcej"
+        case .es: "\(file) y \(count) más"
+        case .it: "\(file) e altri \(count)"
+        case .pt: "\(file) e \(count) mais"
+        case .ca: "\(file) i \(count) més"
+        case .zhHans: "\(file) 和其他 \(count) 个"
+        case .zhHant: "\(file) 和其他 \(count) 個"
+        case .ja: "\(file) 他\(count)件"
+        case .de: "\(file) und \(count) weitere"
+        case .ko: "\(file) 외 \(count)개"
+        case .fr: "\(file) et \(count) autres"
+        }
+    }
+    @inline(never) func tools_desc_multiEditEdits(path: String, count: Int) -> String {
+        switch self {
+        case .en: "\(path) (\(count) edits)"
+        case .ru: Plural.shared(.russian, count, one: "\(path) (\(count) правка)", few: "\(path) (\(count) правки)", many: "\(path) (\(count) правок)")
+        case .pl: Plural.shared(.polish, count, one: "\(path) (\(count) edycja)", few: "\(path) (\(count) edycje)", many: "\(path) (\(count) edycji)")
+        case .es: "\(path) (\(count) ediciones)"
+        case .it: "\(path) (\(count) modifiche)"
+        case .pt: "\(path) (\(count) edições)"
+        case .ca: "\(path) (\(count) edicions)"
+        case .zhHans: "\(path) (\(count) 处编辑)"
+        case .zhHant: "\(path) (\(count) 處編輯)"
+        case .ja: "\(path) (\(count)件の編集)"
+        case .de: "\(path) (\(count) Änderungen)"
+        case .ko: "\(path)(편집 \(count)개)"
+        case .fr: "\(path) (\(count) modifications)"
+        }
+    }
+    @inline(never) func tools_desc_readingFile(file: String) -> String {
+        switch self {
+        case .en: "Reading \(file)"
+        case .ru: "Чтение \(file)"
+        case .pl: "Odczytywanie \(file)"
+        case .es: "Leyendo \(file)"
+        case .it: "Leggendo \(file)"
+        case .pt: "Lendo \(file)"
+        case .ca: "Llegint \(file)"
+        case .zhHans: "正在读取 \(file)"
+        case .zhHant: "正在讀取 \(file)"
+        case .ja: "\(file)を読み取り中"
+        case .de: "\(file) wird gelesen"
+        case .ko: "\(file) 읽는 중"
+        case .fr: "Lecture de \(file)"
+        }
+    }
+    @inline(never) func tools_desc_searchPath(basename: String) -> String {
+        switch self {
+        case .en: "Search(path: \(basename))"
+        case .ru: "Поиск(путь: \(basename))"
+        case .pl: "Wyszukaj(ścieżka: \(basename))"
+        case .es: "Buscar(ruta: \(basename))"
+        case .it: "Cerca(path: \(basename))"
+        case .pt: "Buscar(caminho: \(basename))"
+        case .ca: "Cerca(camí: \(basename))"
+        case .zhHans: "搜索(路径: \(basename))"
+        case .zhHant: "搜尋(路徑: \(basename))"
+        case .ja: "検索(path: \(basename))"
+        case .de: "Suche(Pfad: \(basename))"
+        case .ko: "검색(path: \(basename))"
+        case .fr: "Rechercher(chemin: \(basename))"
+        }
+    }
+    @inline(never) func tools_desc_searchPattern(pattern: String) -> String {
+        switch self {
+        case .en: "Search(pattern: \(pattern))"
+        case .ru: "Поиск(шаблон: \(pattern))"
+        case .pl: "Wyszukaj(wzorzec: \(pattern))"
+        case .es: "Buscar(patrón: \(pattern))"
+        case .it: "Cerca(pattern: \(pattern))"
+        case .pt: "Buscar(padrão: \(pattern))"
+        case .ca: "Cerca(patró: \(pattern))"
+        case .zhHans: "搜索(模式: \(pattern))"
+        case .zhHant: "搜尋(模式: \(pattern))"
+        case .ja: "検索(pattern: \(pattern))"
+        case .de: "Suche(Muster: \(pattern))"
+        case .ko: "검색(pattern: \(pattern))"
+        case .fr: "Rechercher(motif: \(pattern))"
+        }
+    }
     @inline(never) var tools_desc_showingDiff: String {
         switch self {
         case .en: "Showing changes"
@@ -1217,6 +1550,74 @@ private extension AppLanguage.Code {
         case .de: "Änderungen werden angezeigt"
         case .ko: "변경 사항 표시 중"
         case .fr: "Affichage des modifications"
+        }
+    }
+    @inline(never) func tools_desc_terminalCmd(cmd: String) -> String {
+        switch self {
+        case .en: "Terminal(cmd: \(cmd))"
+        case .ru: "Терминал(команда: \(cmd))"
+        case .pl: "Terminal(cmd: \(cmd))"
+        case .es: "Terminal(cmd: \(cmd))"
+        case .it: "Terminale(cmd: \(cmd))"
+        case .pt: "Terminal(cmd: \(cmd))"
+        case .ca: "Terminal(cmd: \(cmd))"
+        case .zhHans: "终端(命令: \(cmd))"
+        case .zhHant: "終端機(命令: \(cmd))"
+        case .ja: "ターミナル(cmd: \(cmd))"
+        case .de: "Terminal(cmd: \(cmd))"
+        case .ko: "터미널(cmd: \(cmd))"
+        case .fr: "Terminal(cmd: \(cmd))"
+        }
+    }
+    @inline(never) func tools_desc_todoListCount(count: Int) -> String {
+        switch self {
+        case .en: "Todo List(count: \(count))"
+        case .ru: "Список задач(количество: \(count))"
+        case .pl: "Lista zadań(liczba: \(count))"
+        case .es: "Lista de tareas(cantidad: \(count))"
+        case .it: "Elenco attività(count: \(count))"
+        case .pt: "Lista de tarefas(quantidade: \(count))"
+        case .ca: "Llista de tasques(quantitat: \(count))"
+        case .zhHans: "待办列表(数量: \(count))"
+        case .zhHant: "待辦清單(數量: \(count))"
+        case .ja: "Todoリスト(count: \(count))"
+        case .de: "To-do-Liste(Anzahl: \(count))"
+        case .ko: "할 일 목록(count: \(count))"
+        case .fr: "Tâches à faire(nombre: \(count))"
+        }
+    }
+    @inline(never) func tools_desc_webSearchQuery(query: String) -> String {
+        switch self {
+        case .en: "Web Search(query: \(query))"
+        case .ru: "Веб-поиск(запрос: \(query))"
+        case .pl: "Wyszukiwanie w sieci(zapytanie: \(query))"
+        case .es: "Búsqueda web(consulta: \(query))"
+        case .it: "Ricerca web(query: \(query))"
+        case .pt: "Busca web(consulta: \(query))"
+        case .ca: "Cerca web(consulta: \(query))"
+        case .zhHans: "Web 搜索(查询: \(query))"
+        case .zhHant: "Web 搜尋(查詢: \(query))"
+        case .ja: "Web検索(query: \(query))"
+        case .de: "Websuche(Anfrage: \(query))"
+        case .ko: "웹 검색(query: \(query))"
+        case .fr: "Recherche web(requête: \(query))"
+        }
+    }
+    @inline(never) func tools_desc_writingFile(file: String) -> String {
+        switch self {
+        case .en: "Writing \(file)"
+        case .ru: "Запись \(file)"
+        case .pl: "Zapisywanie \(file)"
+        case .es: "Escribiendo \(file)"
+        case .it: "Scrivendo \(file)"
+        case .pt: "Escrevendo \(file)"
+        case .ca: "Escrivint \(file)"
+        case .zhHans: "正在写入 \(file)"
+        case .zhHant: "正在寫入 \(file)"
+        case .ja: "\(file)に書き込み中"
+        case .de: "\(file) wird geschrieben"
+        case .ko: "\(file) 쓰는 중"
+        case .fr: "Écriture de \(file)"
         }
     }
     @inline(never) var tools_fullView_completed: String {
@@ -1353,6 +1754,23 @@ private extension AppLanguage.Code {
         case .de: "Tool läuft…"
         case .ko: "도구 실행 중..."
         case .fr: "Outil en cours d’exécution…"
+        }
+    }
+    @inline(never) func tools_multiEdit_editNumber(index: Int, total: Int) -> String {
+        switch self {
+        case .en: "Edit \(index) of \(total)"
+        case .ru: "Правка \(index) из \(total)"
+        case .pl: "Edycja \(index) z \(total)"
+        case .es: "Edición \(index) de \(total)"
+        case .it: "Modifica \(index) di \(total)"
+        case .pt: "Edição \(index) de \(total)"
+        case .ca: "Edició \(index) de \(total)"
+        case .zhHans: "编辑 \(index)/\(total)"
+        case .zhHant: "編輯 \(index)/\(total)"
+        case .ja: "編集 \(index)/\(total)"
+        case .de: "Änderung \(index) von \(total)"
+        case .ko: "편집 \(index)/\(total)"
+        case .fr: "Modification \(index) sur \(total)"
         }
     }
     @inline(never) var tools_multiEdit_replaceAll: String {
@@ -1712,6 +2130,23 @@ private extension AppLanguage.Code {
         case .fr: "Initialisation de l’agent…"
         }
     }
+    @inline(never) func tools_taskView_moreTools(count: Int) -> String {
+        switch self {
+        case .en: Plural.shared(.oneOther, count, one: "+\(count) more tool", other: "+\(count) more tools")
+        case .ru: Plural.shared(.russian, count, one: "+\(count) ещё инструмент", few: "+\(count) ещё инструмента", many: "+\(count) ещё инструментов")
+        case .pl: Plural.shared(.polish, count, one: "+\(count) kolejne narzędzie", few: "+\(count) kolejne narzędzia", many: "+\(count) kolejnych narzędzi")
+        case .es: Plural.shared(.oneOther, count, one: "+\(count) herramienta más", other: "+\(count) herramientas más")
+        case .it: Plural.shared(.oneOther, count, one: "+\(count) altro strumento", other: "+\(count) altri strumenti")
+        case .pt: Plural.shared(.oneOther, count, one: "+\(count) mais ferramenta", other: "+\(count) mais ferramentas")
+        case .ca: Plural.shared(.oneOther, count, one: "+\(count) eina més", other: "+\(count) eines més")
+        case .zhHans: "+\(count) 个更多工具"
+        case .zhHant: "+\(count) 個更多工具"
+        case .ja: "+\(count) 個のツール"
+        case .de: Plural.shared(.oneOther, count, one: "+\(count) weiteres Tool", other: "+\(count) weitere Tools")
+        case .ko: "+도구 \(count)개 더"
+        case .fr: Plural.shared(.french, count, one: "+\(count) autre outil", many: "+\(count) autres outils", other: "+\(count) autres outils")
+        }
+    }
     @inline(never) var troubleshoot_awakeBody: String {
         switch self {
         case .en: "Sleep and a dropped connection are the usual causes."
@@ -1778,6 +2213,23 @@ private extension AppLanguage.Code {
         case .de: "Alle Maschinen offline"
         case .ko: "모든 머신이 오프라인입니다"
         case .fr: "Toutes les machines sont hors ligne"
+        }
+    }
+    @inline(never) func troubleshoot_bannerTitleOne(name: String) -> String {
+        switch self {
+        case .en: "\(name) is offline"
+        case .ru: "\(name) не в сети"
+        case .pl: "\(name) jest offline"
+        case .es: "\(name) está sin conexión"
+        case .it: "\(name) è offline"
+        case .pt: "\(name) está offline"
+        case .ca: "\(name) està fora de línia"
+        case .zhHans: "\(name) 已离线"
+        case .zhHant: "\(name) 已離線"
+        case .ja: "\(name) はオフラインです"
+        case .de: "\(name) ist offline"
+        case .ko: "\(name) 오프라인"
+        case .fr: "\(name) est hors ligne"
         }
     }
     @inline(never) var troubleshoot_copied: String {
@@ -2118,6 +2570,74 @@ private extension AppLanguage.Code {
         case .de: "Behält dieses Design nur auf diesem Gerät. Deine anderen Geräte behalten ihres."
         case .ko: "이 테마를 이 기기에서만 사용합니다. 다른 기기는 기존 테마를 유지합니다."
         case .fr: "Conservez ce thème sur cet appareil uniquement. Vos autres appareils gardent le leur."
+        }
+    }
+    @inline(never) func native_themes_deviceNote(name: String) -> String {
+        switch self {
+        case .en: "This device has its own theme. Without it, it would show \(name)."
+        case .ru: "У этого устройства своя тема. Без неё здесь была бы тема «\(name)»."
+        case .pl: "To urządzenie ma własny motyw. Bez niego pokazywałoby: \(name)."
+        case .es: "Este dispositivo tiene su propio tema. Sin él, mostraría \(name)."
+        case .it: "Questo dispositivo ha un tema tutto suo. Senza, mostrerebbe \(name)."
+        case .pt: "Este dispositivo tem um tema próprio. Sem ele, mostraria \(name)."
+        case .ca: "Aquest dispositiu té un tema propi. Sense ell, mostraria \(name)."
+        case .zhHans: "此设备有自己的主题。没有它时会显示“\(name)”。"
+        case .zhHant: "此裝置有自己的主題。沒有它時會顯示「\(name)」。"
+        case .ja: "このデバイスには専用のテーマがあります。ない場合は「\(name)」になります。"
+        case .de: "Dieses Gerät hat ein eigenes Design. Ohne eigenes Design würde es \(name) zeigen."
+        case .ko: "이 기기에는 별도의 테마가 있습니다. 별도 테마가 없으면 \(name)이(가) 표시됩니다."
+        case .fr: "Cet appareil a son propre thème. Sans lui, il afficherait \(name)."
+        }
+    }
+    @inline(never) func native_themes_iosNote(name: String) -> String {
+        switch self {
+        case .en: "Chosen for iPhone and iPad. Elsewhere the default is \(name)."
+        case .ru: "Выбрано для iPhone и iPad. В остальных местах по умолчанию — «\(name)»."
+        case .pl: "Wybrano dla iPhone’a i iPada. Gdzie indziej domyślny jest: \(name)."
+        case .es: "Elegido para iPhone y iPad. En los demás, el predeterminado es \(name)."
+        case .it: "Scelto per iPhone e iPad. Altrove il predefinito è \(name)."
+        case .pt: "Escolhido para iPhone e iPad. Nos demais, o padrão é \(name)."
+        case .ca: "Triat per a iPhone i iPad. A la resta, el predeterminat és \(name)."
+        case .zhHans: "已为 iPhone 和 iPad 选择。其他地方默认是“\(name)”。"
+        case .zhHant: "已為 iPhone 和 iPad 選擇。其他地方預設是「\(name)」。"
+        case .ja: "iPhone と iPad 用に選択されています。それ以外のデフォルトは「\(name)」です。"
+        case .de: "Für iPhone und iPad gewählt. Anderswo ist der Standard \(name)."
+        case .ko: "iPhone과 iPad용으로 선택되었습니다. 그 외 기기의 기본값은 \(name)입니다."
+        case .fr: "Choisi pour iPhone et iPad. Ailleurs, le thème par défaut est \(name)."
+        }
+    }
+    @inline(never) func native_themes_mobileNote(name: String) -> String {
+        switch self {
+        case .en: "Chosen for phones and tablets. Elsewhere the default is \(name)."
+        case .ru: "Выбрано для телефонов и планшетов. В остальных местах по умолчанию — «\(name)»."
+        case .pl: "Wybrano dla telefonów i tabletów. Gdzie indziej domyślny jest: \(name)."
+        case .es: "Elegido para teléfonos y tabletas. En los demás, el predeterminado es \(name)."
+        case .it: "Scelto per telefoni e tablet. Altrove il predefinito è \(name)."
+        case .pt: "Escolhido para celulares e tablets. Nos demais, o padrão é \(name)."
+        case .ca: "Triat per a telèfons i tauletes. A la resta, el predeterminat és \(name)."
+        case .zhHans: "已为手机和平板选择。其他地方默认是“\(name)”。"
+        case .zhHant: "已為手機和平板選擇。其他地方預設是「\(name)」。"
+        case .ja: "スマートフォンとタブレット用に選択されています。それ以外のデフォルトは「\(name)」です。"
+        case .de: "Für Telefone und Tablets gewählt. Anderswo ist der Standard \(name)."
+        case .ko: "휴대폰과 태블릿용으로 선택되었습니다. 그 외 기기의 기본값은 \(name)입니다."
+        case .fr: "Choisi pour les téléphones et les tablettes. Ailleurs, le thème par défaut est \(name)."
+        }
+    }
+    @inline(never) func native_terminalLink_connectTo(name: String) -> String {
+        switch self {
+        case .en: "Connect this terminal to \(name)?"
+        case .ru: "Подключить этот терминал к \(name)?"
+        case .pl: "Połączyć ten terminal z \(name)?"
+        case .es: "¿Permitir que esta terminal se conecte a la cuenta \(name)?"
+        case .it: "Consentire a questo terminale di collegarsi all’account \(name)?"
+        case .pt: "Permitir que este terminal se conecte à conta \(name)?"
+        case .ca: "Vols permetre que aquest terminal es connecti al compte \(name)?"
+        case .zhHans: "将此终端连接到 \(name)？"
+        case .zhHant: "將此終端機連接到 \(name)？"
+        case .ja: "このターミナルを \(name) に接続しますか？"
+        case .de: "Dieses Terminal mit \(name) verbinden?"
+        case .ko: "이 터미널을 \(name)에 연결하시겠습니까?"
+        case .fr: "Autoriser ce terminal à se connecter au compte \(name) ?"
         }
     }
     @inline(never) var native_toolDetail_terminal: String {
@@ -2681,6 +3201,23 @@ private extension AppLanguage.Code {
         case .fr: "Lecture de l’appel complet…"
         }
     }
+    @inline(never) func native_toolDetail_planProgress(done: Int, total: Int) -> String {
+        switch self {
+        case .en: "plan · \(TextNumber.format(done, "en")) of \(TextNumber.format(total, "en")) done"
+        case .ru: "план · выполнено \(TextNumber.format(done, "ru")) из \(TextNumber.format(total, "ru"))"
+        case .pl: "plan · gotowe \(TextNumber.format(done, "pl")) z \(TextNumber.format(total, "pl"))"
+        case .es: "plan · \(TextNumber.format(done, "es")) de \(TextNumber.format(total, "es")) hechos"
+        case .it: "piano · \(TextNumber.format(done, "it")) di \(TextNumber.format(total, "it")) completati"
+        case .pt: "plano · \(TextNumber.format(done, "pt")) de \(TextNumber.format(total, "pt")) concluídas"
+        case .ca: "pla · \(TextNumber.format(done, "ca")) de \(TextNumber.format(total, "ca")) fets"
+        case .zhHans: "计划 · 已完成 \(TextNumber.format(done, "zh-Hans"))/\(TextNumber.format(total, "zh-Hans"))"
+        case .zhHant: "計畫 · 已完成 \(TextNumber.format(done, "zh-Hant"))/\(TextNumber.format(total, "zh-Hant"))"
+        case .ja: "プラン · \(TextNumber.format(total, "ja")) 件中 \(TextNumber.format(done, "ja")) 件完了"
+        case .de: "Plan · \(TextNumber.format(done, "de")) von \(TextNumber.format(total, "de")) erledigt"
+        case .ko: "계획 · \(TextNumber.format(total, "ko"))개 중 \(TextNumber.format(done, "ko"))개 완료"
+        case .fr: "plan · \(TextNumber.format(done, "fr")) sur \(TextNumber.format(total, "fr")) terminés"
+        }
+    }
     @inline(never) var native_toolDetail_listed: String {
         switch self {
         case .en: "List"
@@ -2730,6 +3267,40 @@ private extension AppLanguage.Code {
         case .de: "Suchen"
         case .ko: "검색"
         case .fr: "Recherche"
+        }
+    }
+    @inline(never) func native_toolDetail_omittedFiles(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) more file not shown", other: "\(TextNumber.format(count, "en")) more files not shown")
+        case .ru: Plural.russian(count, one: "Ещё \(TextNumber.format(count, "ru")) файл не показан", few: "Ещё \(TextNumber.format(count, "ru")) файла не показано", many: "Ещё \(TextNumber.format(count, "ru")) файлов не показано", other: "Ещё \(TextNumber.format(count, "ru")) файла не показано")
+        case .pl: Plural.polish(count, one: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) pliku", few: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) plików", many: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) plików", other: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) pliku")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) archivo más sin mostrar", many: "\(TextNumber.format(count, "es")) archivos más sin mostrar", other: "\(TextNumber.format(count, "es")) archivos más sin mostrar")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) altro file non mostrato", many: "\(TextNumber.format(count, "it")) altri file non mostrati", other: "\(TextNumber.format(count, "it")) altri file non mostrati")
+        case .pt: Plural.portuguese(count, one: "Mais \(TextNumber.format(count, "pt")) arquivo não exibido", many: "Mais \(TextNumber.format(count, "pt")) arquivos não exibidos", other: "Mais \(TextNumber.format(count, "pt")) arquivos não exibidos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) fitxer més no es mostra", many: "\(TextNumber.format(count, "ca")) fitxers més no es mostren", other: "\(TextNumber.format(count, "ca")) fitxers més no es mostren")
+        case .zhHans: Plural.chinese(count, other: "还有 \(TextNumber.format(count, "zh-Hans")) 个文件未显示")
+        case .zhHant: Plural.chinese(count, other: "另有 \(TextNumber.format(count, "zh-Hant")) 個檔案未顯示")
+        case .ja: Plural.japanese(count, other: "ほか \(TextNumber.format(count, "ja")) 件のファイルは非表示")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) weitere Datei nicht angezeigt", other: "\(TextNumber.format(count, "de")) weitere Dateien nicht angezeigt")
+        case .ko: Plural.korean(count, other: "파일 \(TextNumber.format(count, "ko"))개가 더 있지만 표시되지 않음")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) autre fichier non affiché", many: "\(TextNumber.format(count, "fr")) d’autres fichiers non affichés", other: "\(TextNumber.format(count, "fr")) autres fichiers non affichés")
+        }
+    }
+    @inline(never) func native_toolDetail_omittedLines(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) more line not shown", other: "\(TextNumber.format(count, "en")) more lines not shown")
+        case .ru: Plural.russian(count, one: "Ещё \(TextNumber.format(count, "ru")) строка не показана", few: "Ещё \(TextNumber.format(count, "ru")) строки не показано", many: "Ещё \(TextNumber.format(count, "ru")) строк не показано", other: "Ещё \(TextNumber.format(count, "ru")) строки не показано")
+        case .pl: Plural.polish(count, one: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) wiersza", few: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) wierszy", many: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) wierszy", other: "Nie pokazano jeszcze \(TextNumber.format(count, "pl")) wiersza")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) línea más sin mostrar", many: "\(TextNumber.format(count, "es")) líneas más sin mostrar", other: "\(TextNumber.format(count, "es")) líneas más sin mostrar")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) altra riga non mostrata", many: "\(TextNumber.format(count, "it")) altre righe non mostrate", other: "\(TextNumber.format(count, "it")) altre righe non mostrate")
+        case .pt: Plural.portuguese(count, one: "Mais \(TextNumber.format(count, "pt")) linha não exibida", many: "Mais \(TextNumber.format(count, "pt")) linhas não exibidas", other: "Mais \(TextNumber.format(count, "pt")) linhas não exibidas")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) línia més no es mostra", many: "\(TextNumber.format(count, "ca")) línies més no es mostren", other: "\(TextNumber.format(count, "ca")) línies més no es mostren")
+        case .zhHans: Plural.chinese(count, other: "还有 \(TextNumber.format(count, "zh-Hans")) 行未显示")
+        case .zhHant: Plural.chinese(count, other: "另有 \(TextNumber.format(count, "zh-Hant")) 行未顯示")
+        case .ja: Plural.japanese(count, other: "ほか \(TextNumber.format(count, "ja")) 行は非表示")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) weitere Zeile nicht angezeigt", other: "\(TextNumber.format(count, "de")) weitere Zeilen nicht angezeigt")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))줄이 더 있지만 표시되지 않음")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) autre ligne non affichée", many: "\(TextNumber.format(count, "fr")) d’autres lignes non affichées", other: "\(TextNumber.format(count, "fr")) autres lignes non affichées")
         }
     }
     @inline(never) var native_toolDetail_allowed: String {
@@ -3174,6 +3745,23 @@ private extension AppLanguage.Code {
         case .fr: "sous-agent"
         }
     }
+    @inline(never) func native_turns_subAgent_2(model: String) -> String {
+        switch self {
+        case .en: "\(model) sub-agent"
+        case .ru: "субагент \(model)"
+        case .pl: "Subagent \(model)"
+        case .es: "subagente de \(model)"
+        case .it: "subagente \(model)"
+        case .pt: "subagente \(model)"
+        case .ca: "subagent \(model)"
+        case .zhHans: "\(model) 子智能体"
+        case .zhHant: "\(model) 子代理"
+        case .ja: "\(model) サブエージェント"
+        case .de: "\(model)-Subagent"
+        case .ko: "\(model) 하위 에이전트"
+        case .fr: "sous-agent \(model)"
+        }
+    }
     @inline(never) var native_turns_searching: String {
         switch self {
         case .en: "Searching"
@@ -3531,6 +4119,74 @@ private extension AppLanguage.Code {
         case .fr: "Supprimé"
         }
     }
+    @inline(never) func native_turns_list(target: String) -> String {
+        switch self {
+        case .en: "List \(target)"
+        case .ru: "Список \(target)"
+        case .pl: "Lista: \(target)"
+        case .es: "Listar \(target)"
+        case .it: "Elenca \(target)"
+        case .pt: "Listar \(target)"
+        case .ca: "Llista \(target)"
+        case .zhHans: "列出 \(target)"
+        case .zhHant: "列出 \(target)"
+        case .ja: "\(target) を一覧表示"
+        case .de: "\(target) auflisten"
+        case .ko: "\(target) 목록"
+        case .fr: "Liste de \(target)"
+        }
+    }
+    @inline(never) func native_turns_readFile(name: String) -> String {
+        switch self {
+        case .en: "Read \(name)"
+        case .ru: "Чтение \(name)"
+        case .pl: "Odczyt: \(name)"
+        case .es: "Leer \(name)"
+        case .it: "Leggi \(name)"
+        case .pt: "Ler \(name)"
+        case .ca: "Llegeix \(name)"
+        case .zhHans: "读取 \(name)"
+        case .zhHant: "讀取 \(name)"
+        case .ja: "\(name) を読み取り"
+        case .de: "\(name) lesen"
+        case .ko: "\(name) 읽기"
+        case .fr: "Lecture de \(name)"
+        }
+    }
+    @inline(never) func native_turns_search(detail: String) -> String {
+        switch self {
+        case .en: "Search \(detail)"
+        case .ru: "Поиск \(detail)"
+        case .pl: "Szukaj: \(detail)"
+        case .es: "Buscar \(detail)"
+        case .it: "Cerca \(detail)"
+        case .pt: "Buscar \(detail)"
+        case .ca: "Cerca \(detail)"
+        case .zhHans: "搜索 \(detail)"
+        case .zhHant: "搜尋 \(detail)"
+        case .ja: "\(detail) を検索"
+        case .de: "\(detail) suchen"
+        case .ko: "\(detail) 검색"
+        case .fr: "Recherche de \(detail)"
+        }
+    }
+    @inline(never) func native_turns_search_2(query: String, path: String) -> String {
+        switch self {
+        case .en: "\(query) in \(path)"
+        case .ru: "\(query) в \(path)"
+        case .pl: "\(query) w \(path)"
+        case .es: "\(query) en \(path)"
+        case .it: "\(query) in \(path)"
+        case .pt: "\(query) em \(path)"
+        case .ca: "\(query) a \(path)"
+        case .zhHans: "\(query)（位于 \(path)）"
+        case .zhHant: "\(path) 中的 \(query)"
+        case .ja: "\(path) 内の \(query)"
+        case .de: "\(query) in \(path)"
+        case .ko: "\(path)에서 \(query)"
+        case .fr: "\(query) dans \(path)"
+        }
+    }
     @inline(never) var native_turns_text: String {
         switch self {
         case .en: "Subagent"
@@ -3684,6 +4340,23 @@ private extension AppLanguage.Code {
         case .fr: "Saisie dans le terminal"
         }
     }
+    @inline(never) func native_turns_isRunning(tool: String) -> String {
+        switch self {
+        case .en: "\(tool) is running"
+        case .ru: "\(tool): выполняется"
+        case .pl: "\(tool) działa"
+        case .es: "\(tool) se está ejecutando"
+        case .it: "\(tool) è in esecuzione"
+        case .pt: "\(tool) está em execução"
+        case .ca: "\(tool) s’està executant"
+        case .zhHans: "\(tool) 正在运行"
+        case .zhHant: "\(tool) 正在執行"
+        case .ja: "\(tool) を実行中"
+        case .de: "\(tool) läuft"
+        case .ko: "\(tool) 실행 중"
+        case .fr: "\(tool) est en cours d’exécution"
+        }
+    }
     @inline(never) var native_turns_compacting: String {
         switch self {
         case .en: "Compacting"
@@ -3733,6 +4406,108 @@ private extension AppLanguage.Code {
         case .de: "Kontext"
         case .ko: "컨텍스트"
         case .fr: "contexte"
+        }
+    }
+    @inline(never) func native_turns_compaction_2(after: String) -> String {
+        switch self {
+        case .en: "context to \(after) tokens"
+        case .ru: "контекст до \(after) токенов"
+        case .pl: "kontekst do \(after) tokenów"
+        case .es: "contexto a \(after) tokens"
+        case .it: "contesto a \(after) token"
+        case .pt: "contexto para \(after) tokens"
+        case .ca: "context a \(after) tokens"
+        case .zhHans: "上下文至 \(after) 个令牌"
+        case .zhHant: "上下文縮減至 \(after) 個 token"
+        case .ja: "コンテキストが \(after) トークンに"
+        case .de: "Kontext auf \(after) Tokens"
+        case .ko: "컨텍스트를 \(after) 토큰으로"
+        case .fr: "contexte à \(after) tokens"
+        }
+    }
+    @inline(never) func native_turns_compaction_3(before: String) -> String {
+        switch self {
+        case .en: "context from \(before) tokens"
+        case .ru: "контекст (было \(before) токенов)"
+        case .pl: "kontekst z \(before) tokenów"
+        case .es: "contexto desde \(before) tokens"
+        case .it: "contesto da \(before) token"
+        case .pt: "contexto de \(before) tokens"
+        case .ca: "context de \(before) tokens"
+        case .zhHans: "上下文自 \(before) 个令牌"
+        case .zhHant: "上下文由 \(before) 個 token 開始"
+        case .ja: "\(before) トークンのコンテキストから"
+        case .de: "Kontext von \(before) Tokens"
+        case .ko: "컨텍스트를 \(before) 토큰에서"
+        case .fr: "contexte de \(before) tokens"
+        }
+    }
+    @inline(never) func native_turns_compaction_4(before: String, after: String) -> String {
+        switch self {
+        case .en: "context \(before) → \(after) tokens"
+        case .ru: "контекст: \(before) → \(after) токенов"
+        case .pl: "kontekst: \(before) → \(after) tokenów"
+        case .es: "contexto \(before) → \(after) tokens"
+        case .it: "contesto \(before) → \(after) token"
+        case .pt: "contexto \(before) → \(after) tokens"
+        case .ca: "context \(before) → \(after) tokens"
+        case .zhHans: "上下文 \(before) → \(after) 个令牌"
+        case .zhHant: "上下文 \(before) → \(after) 個 token"
+        case .ja: "コンテキスト \(before) → \(after) トークン"
+        case .de: "Kontext \(before) → \(after) Tokens"
+        case .ko: "컨텍스트 \(before) → \(after) 토큰"
+        case .fr: "contexte \(before) → \(after) tokens"
+        }
+    }
+    @inline(never) func native_turns_thousands(int: String) -> String {
+        switch self {
+        case .en: "\(int)k"
+        case .ru: "\(int) тыс."
+        case .pl: "\(int)k"
+        case .es: "\(int)k"
+        case .it: "\(int)k"
+        case .pt: "\(int)k"
+        case .ca: "\(int)k"
+        case .zhHans: "\(int)k"
+        case .zhHant: "\(int)k"
+        case .ja: "\(int)k"
+        case .de: "\(int)k"
+        case .ko: "\(int)k"
+        case .fr: "\(int)k"
+        }
+    }
+    @inline(never) func native_turns_contextTokens(tenths: String) -> String {
+        switch self {
+        case .en: "\(tenths)k"
+        case .ru: "\(tenths) тыс."
+        case .pl: "\(tenths)k"
+        case .es: "\(tenths)k"
+        case .it: "\(tenths)k"
+        case .pt: "\(tenths)k"
+        case .ca: "\(tenths)k"
+        case .zhHans: "\(tenths)k"
+        case .zhHant: "\(tenths)k"
+        case .ja: "\(tenths)k"
+        case .de: "\(tenths)k"
+        case .ko: "\(tenths)k"
+        case .fr: "\(tenths)k"
+        }
+    }
+    @inline(never) func native_turns_contextTokens_2(tenths: String) -> String {
+        switch self {
+        case .en: "\(tenths)k"
+        case .ru: "\(tenths) тыс."
+        case .pl: "\(tenths)k"
+        case .es: "\(tenths)k"
+        case .it: "\(tenths)k"
+        case .pt: "\(tenths)k"
+        case .ca: "\(tenths)k"
+        case .zhHans: "\(tenths)k"
+        case .zhHant: "\(tenths)k"
+        case .ja: "\(tenths)k"
+        case .de: "\(tenths)k"
+        case .ko: "\(tenths)k"
+        case .fr: "\(tenths)k"
         }
     }
     @inline(never) var native_turns_creating: String {
@@ -4364,6 +5139,23 @@ private extension AppLanguage.Code {
         case .fr: "Elle donne ce que vous n’avez pas ; vous ne pouvez donc ni changer qui en fait partie, ni la supprimer."
         }
     }
+    @inline(never) func native_teams_choice(name: String) -> String {
+        switch self {
+        case .en: "\(name), selected"
+        case .ru: "\(name), выбрано"
+        case .pl: "\(name), wybrano"
+        case .es: "\(name), seleccionado"
+        case .it: "\(name), selezionato"
+        case .pt: "\(name), selecionada"
+        case .ca: "\(name), seleccionat"
+        case .zhHans: "\(name)，已选择"
+        case .zhHant: "\(name)，已選取"
+        case .ja: "\(name)、選択済み"
+        case .de: "\(name), ausgewählt"
+        case .ko: "\(name), 선택됨"
+        case .fr: "\(name), sélectionnée"
+        }
+    }
     @inline(never) var native_teams_everyone: String {
         switch self {
         case .en: "Everyone on the server"
@@ -4670,6 +5462,23 @@ private extension AppLanguage.Code {
         case .fr: "Ses membres perdent ce qu’elle leur donnait, et elle quitte chaque équipe, coffre et secret qui la mentionne."
         }
     }
+    @inline(never) func native_teams_deleteTitle(name: String) -> String {
+        switch self {
+        case .en: "Delete \(name)?"
+        case .ru: "Удалить «\(name)»?"
+        case .pl: "Usunąć \(name)?"
+        case .es: "¿Eliminar \(name)?"
+        case .it: "Eliminare \(name)?"
+        case .pt: "Excluir \(name)?"
+        case .ca: "Vols esborrar \(name)?"
+        case .zhHans: "删除“\(name)”？"
+        case .zhHant: "要刪除「\(name)」嗎？"
+        case .ja: "\(name) を削除しますか？"
+        case .de: "\(name) löschen?"
+        case .ko: "\(name)을(를) 삭제하시겠습니까?"
+        case .fr: "Supprimer \(name) ?"
+        }
+    }
     @inline(never) var native_teams_deleteMessage: String {
         switch self {
         case .en: "Its people lose what it gave them. It leaves every team, vault and secret that lists it."
@@ -4772,6 +5581,40 @@ private extension AppLanguage.Code {
         case .fr: "Aucune autorisation"
         }
     }
+    @inline(never) func native_teams_holds(joined: String) -> String {
+        switch self {
+        case .en: "Holds \(joined)"
+        case .ru: "Права: \(joined)"
+        case .pl: "Ma: \(joined)"
+        case .es: "Tiene \(joined)"
+        case .it: "Ha \(joined)"
+        case .pt: "Tem \(joined)"
+        case .ca: "Té \(joined)"
+        case .zhHans: "包含 \(joined)"
+        case .zhHant: "擁有 \(joined)"
+        case .ja: "\(joined) を保持"
+        case .de: "Hat \(joined)"
+        case .ko: "보유: \(joined)"
+        case .fr: "Détient \(joined)"
+        }
+    }
+    @inline(never) func native_teams_inside(joined: String) -> String {
+        switch self {
+        case .en: "Inside \(joined)"
+        case .ru: "Внутри: \(joined)"
+        case .pl: "Zawiera zespoły: \(joined)"
+        case .es: "Dentro de \(joined)"
+        case .it: "Contiene \(joined)"
+        case .pt: "Dentro de \(joined)"
+        case .ca: "Dins de \(joined)"
+        case .zhHans: "位于 \(joined) 内"
+        case .zhHant: "屬於 \(joined)"
+        case .ja: "\(joined) に含まれる"
+        case .de: "Enthalten in \(joined)"
+        case .ko: "\(joined) 포함"
+        case .fr: "Dans \(joined)"
+        }
+    }
     @inline(never) var native_teams_manageLocked: String {
         switch self {
         case .en: "Only people whose teams may manage teams can change them."
@@ -4806,6 +5649,23 @@ private extension AppLanguage.Code {
         case .fr: "Ajouter"
         }
     }
+    @inline(never) func native_teams_add_2(count: Int) -> String {
+        switch self {
+        case .en: "Add \(TextNumber.format(count, "en"))"
+        case .ru: "Добавить: \(TextNumber.format(count, "ru"))"
+        case .pl: "Dodaj (\(TextNumber.format(count, "pl")))"
+        case .es: "Añadir \(TextNumber.format(count, "es"))"
+        case .it: "Aggiungi \(TextNumber.format(count, "it"))"
+        case .pt: "Adicionar \(TextNumber.format(count, "pt"))"
+        case .ca: "Afegeix-ne \(TextNumber.format(count, "ca"))"
+        case .zhHans: "添加 \(TextNumber.format(count, "zh-Hans")) 个"
+        case .zhHant: "新增 \(TextNumber.format(count, "zh-Hant")) 位"
+        case .ja: "\(TextNumber.format(count, "ja")) 件を追加"
+        case .de: "\(TextNumber.format(count, "de")) hinzufügen"
+        case .ko: "\(TextNumber.format(count, "ko"))명 추가"
+        case .fr: "Ajouter \(TextNumber.format(count, "fr"))"
+        }
+    }
     @inline(never) var native_teams_builtInNote: String {
         switch self {
         case .en: "Owners and Members are made from the server’s people: nobody renames them, deletes them or changes who is in them."
@@ -4821,6 +5681,40 @@ private extension AppLanguage.Code {
         case .de: "„Inhaberschaft“ und „Mitglieder“ werden aus den Personen des Servers gebildet: Sie können nicht umbenannt oder gelöscht werden, und wer darin ist, lässt sich nicht ändern."
         case .ko: "소유자와 멤버는 서버의 사람들로 구성됩니다. 이름 변경, 삭제, 구성원 변경은 할 수 없습니다."
         case .fr: "Propriétaires et Membres sont constitués à partir des personnes du serveur : nul ne peut les renommer, les supprimer ni modifier leur composition."
+        }
+    }
+    @inline(never) func native_teams_through(joined: String) -> String {
+        switch self {
+        case .en: "Through \(joined)"
+        case .ru: "Через: \(joined)"
+        case .pl: "Przez: \(joined)"
+        case .es: "A través de \(joined)"
+        case .it: "Tramite \(joined)"
+        case .pt: "Por meio de \(joined)"
+        case .ca: "Mitjançant \(joined)"
+        case .zhHans: "通过 \(joined)"
+        case .zhHant: "透過 \(joined)"
+        case .ja: "\(joined) 経由"
+        case .de: "Über \(joined)"
+        case .ko: "\(joined)을(를) 통해"
+        case .fr: "Via \(joined)"
+        }
+    }
+    @inline(never) func native_teams_takeOut(team: String) -> String {
+        switch self {
+        case .en: "Take Out of \(team)"
+        case .ru: "Убрать из «\(team)»"
+        case .pl: "Usuń z zespołu \(team)"
+        case .es: "Quitar de \(team)"
+        case .it: "Rimuovi da \(team)"
+        case .pt: "Tirar de \(team)"
+        case .ca: "Treu de \(team)"
+        case .zhHans: "移出 \(team)"
+        case .zhHant: "從\(team)移出"
+        case .ja: "\(team) から外す"
+        case .de: "Aus \(team) entfernen"
+        case .ko: "\(team)에서 빼기"
+        case .fr: "Retirer de \(team)"
         }
     }
     @inline(never) var native_teams_peopleNote_owners: String {
@@ -5316,6 +6210,23 @@ private extension AppLanguage.Code {
         case .fr: "Dernière activité"
         }
     }
+    @inline(never) func native_teamActivity_share(count: Int, of: String) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(count, "en")) of \(of)"
+        case .ru: "\(TextNumber.format(count, "ru")) из \(of)"
+        case .pl: "\(TextNumber.format(count, "pl")) z \(of)"
+        case .es: "\(TextNumber.format(count, "es")) de \(of)"
+        case .it: "\(TextNumber.format(count, "it")) di \(of)"
+        case .pt: "\(TextNumber.format(count, "pt")) de \(of)"
+        case .ca: "\(TextNumber.format(count, "ca")) de \(of)"
+        case .zhHans: "\(TextNumber.format(count, "zh-Hans")) / \(of)"
+        case .zhHant: "\(TextNumber.format(count, "zh-Hant")) / \(of)"
+        case .ja: "\(of) 中 \(TextNumber.format(count, "ja"))"
+        case .de: "\(TextNumber.format(count, "de")) von \(of)"
+        case .ko: "\(of) 중 \(TextNumber.format(count, "ko"))"
+        case .fr: "\(TextNumber.format(count, "fr")) sur \(of)"
+        }
+    }
     @inline(never) var native_teamActivity_lastActive_2: String {
         switch self {
         case .en: "Not yet"
@@ -5503,6 +6414,40 @@ private extension AppLanguage.Code {
         case .fr: "Cette liste de to-do est introuvable. Elle appartient peut-être à un Happy Agent que celui-ci ne peut pas atteindre."
         }
     }
+    @inline(never) func native_todos_showCompleted(count: Int) -> String {
+        switch self {
+        case .en: "Show \(TextNumber.format(count, "en")) completed"
+        case .ru: "Показать выполненные: \(TextNumber.format(count, "ru"))"
+        case .pl: "Pokaż ukończone: \(TextNumber.format(count, "pl"))"
+        case .es: Plural.spanish(count, one: "Mostrar \(TextNumber.format(count, "es")) completado", many: "Mostrar \(TextNumber.format(count, "es")) completados", other: "Mostrar \(TextNumber.format(count, "es")) completados")
+        case .it: "Mostra \(TextNumber.format(count, "it")) completati"
+        case .pt: Plural.portuguese(count, one: "Mostrar \(TextNumber.format(count, "pt")) concluída", many: "Mostrar \(TextNumber.format(count, "pt")) de concluídas", other: "Mostrar \(TextNumber.format(count, "pt")) concluídas")
+        case .ca: "Mostra els \(TextNumber.format(count, "ca")) completats"
+        case .zhHans: "显示 \(TextNumber.format(count, "zh-Hans")) 项已完成"
+        case .zhHant: "顯示 \(TextNumber.format(count, "zh-Hant")) 個已完成項目"
+        case .ja: "完了済み \(TextNumber.format(count, "ja")) 件を表示"
+        case .de: "\(TextNumber.format(count, "de")) erledigte anzeigen"
+        case .ko: "완료된 항목 \(TextNumber.format(count, "ko"))개 보기"
+        case .fr: "Afficher les to-do terminés (\(TextNumber.format(count, "fr")))"
+        }
+    }
+    @inline(never) func native_todos_hideCompleted(count: Int) -> String {
+        switch self {
+        case .en: "Hide \(TextNumber.format(count, "en")) completed"
+        case .ru: "Скрыть выполненные: \(TextNumber.format(count, "ru"))"
+        case .pl: "Ukryj ukończone: \(TextNumber.format(count, "pl"))"
+        case .es: Plural.spanish(count, one: "Ocultar \(TextNumber.format(count, "es")) completado", many: "Ocultar \(TextNumber.format(count, "es")) completados", other: "Ocultar \(TextNumber.format(count, "es")) completados")
+        case .it: "Nascondi \(TextNumber.format(count, "it")) completati"
+        case .pt: Plural.portuguese(count, one: "Ocultar \(TextNumber.format(count, "pt")) concluída", many: "Ocultar \(TextNumber.format(count, "pt")) de concluídas", other: "Ocultar \(TextNumber.format(count, "pt")) concluídas")
+        case .ca: "Amaga els \(TextNumber.format(count, "ca")) completats"
+        case .zhHans: "隐藏 \(TextNumber.format(count, "zh-Hans")) 项已完成"
+        case .zhHant: "隱藏 \(TextNumber.format(count, "zh-Hant")) 個已完成項目"
+        case .ja: "完了済み \(TextNumber.format(count, "ja")) 件を隠す"
+        case .de: "\(TextNumber.format(count, "de")) erledigte ausblenden"
+        case .ko: "완료된 항목 \(TextNumber.format(count, "ko"))개 숨기기"
+        case .fr: "Masquer les to-do terminés (\(TextNumber.format(count, "fr")))"
+        }
+    }
     @inline(never) var native_todos_completed: String {
         switch self {
         case .en: "Completed todos"
@@ -5673,6 +6618,40 @@ private extension AppLanguage.Code {
         case .fr: "Annuler"
         }
     }
+    @inline(never) func native_todos_deleted(text: String) -> String {
+        switch self {
+        case .en: "Deleted “\(text)”"
+        case .ru: "Удалено: «\(text)»"
+        case .pl: "Usunięto „\(text)”"
+        case .es: "Se eliminó «\(text)»"
+        case .it: "“\(text)” eliminato"
+        case .pt: "“\(text)” excluída"
+        case .ca: "S’ha esborrat «\(text)»"
+        case .zhHans: "已删除“\(text)”"
+        case .zhHant: "已刪除「\(text)」"
+        case .ja: "「\(text)」を削除しました"
+        case .de: "„\(text)“ gelöscht"
+        case .ko: "“\(text)”을(를) 삭제했습니다"
+        case .fr: "Supprimé : « \(text) »"
+        }
+    }
+    @inline(never) func native_todos_failure(reason: String) -> String {
+        switch self {
+        case .en: "That change couldn’t be saved, so it was undone: \(reason)"
+        case .ru: "Не удалось сохранить это изменение, поэтому оно отменено: \(reason)"
+        case .pl: "Nie udało się zapisać tej zmiany, więc ją cofnięto: \(reason)"
+        case .es: "No se pudo guardar ese cambio, así que se deshizo: \(reason)"
+        case .it: "Impossibile salvare la modifica, quindi è stata annullata: \(reason)"
+        case .pt: "Não foi possível salvar essa alteração, então ela foi desfeita: \(reason)"
+        case .ca: "No s’ha pogut desar el canvi, així que s’ha desfet: \(reason)"
+        case .zhHans: "无法保存该更改，已撤销：\(reason)"
+        case .zhHant: "無法儲存該變更，因此已復原：\(reason)"
+        case .ja: "その変更は保存できなかったため、元に戻しました: \(reason)"
+        case .de: "Diese Änderung konnte nicht gespeichert werden und wurde rückgängig gemacht: \(reason)"
+        case .ko: "변경 사항을 저장할 수 없어 취소했습니다: \(reason)"
+        case .fr: "Impossible d’enregistrer cette modification, elle a donc été annulée : \(reason)"
+        }
+    }
     @inline(never) var native_todos_dismiss: String {
         switch self {
         case .en: "Dismiss"
@@ -5773,6 +6752,91 @@ private extension AppLanguage.Code {
         case .de: "Jemand"
         case .ko: "누군가"
         case .fr: "Une personne"
+        }
+    }
+    @inline(never) func native_todos_markDone(text: String) -> String {
+        switch self {
+        case .en: "Mark “\(text)” done"
+        case .ru: "Отметить «\(text)» выполненным"
+        case .pl: "Oznacz „\(text)” jako wykonane"
+        case .es: "Marcar «\(text)» como completado"
+        case .it: "Segna “\(text)” come fatto"
+        case .pt: "Marcar “\(text)” como concluída"
+        case .ca: "Marca «\(text)» com a fet"
+        case .zhHans: "将“\(text)”标记为已完成"
+        case .zhHant: "將「\(text)」標示為已完成"
+        case .ja: "「\(text)」を完了にする"
+        case .de: "„\(text)“ als erledigt markieren"
+        case .ko: "“\(text)” 완료로 표시"
+        case .fr: "Marquer « \(text) » comme terminé"
+        }
+    }
+    @inline(never) func native_todos_markNotDone(text: String) -> String {
+        switch self {
+        case .en: "Mark “\(text)” not done"
+        case .ru: "Отметить «\(text)» невыполненным"
+        case .pl: "Oznacz „\(text)” jako niewykonane"
+        case .es: "Marcar «\(text)» como sin completar"
+        case .it: "Segna “\(text)” come da fare"
+        case .pt: "Marcar “\(text)” como não concluída"
+        case .ca: "Marca «\(text)» com a no fet"
+        case .zhHans: "将“\(text)”标记为未完成"
+        case .zhHant: "將「\(text)」標示為未完成"
+        case .ja: "「\(text)」を未完了にする"
+        case .de: "„\(text)“ als nicht erledigt markieren"
+        case .ko: "“\(text)” 미완료로 표시"
+        case .fr: "Marquer « \(text) » comme non terminé"
+        }
+    }
+    @inline(never) func native_todos_deleteLabel(text: String) -> String {
+        switch self {
+        case .en: "Delete “\(text)”"
+        case .ru: "Удалить «\(text)»"
+        case .pl: "Usuń „\(text)”"
+        case .es: "Eliminar «\(text)»"
+        case .it: "Elimina “\(text)”"
+        case .pt: "Excluir “\(text)”"
+        case .ca: "Esborra «\(text)»"
+        case .zhHans: "删除“\(text)”"
+        case .zhHant: "刪除「\(text)」"
+        case .ja: "「\(text)」を削除"
+        case .de: "„\(text)“ löschen"
+        case .ko: "“\(text)” 삭제"
+        case .fr: "Supprimer « \(text) »"
+        }
+    }
+    @inline(never) func native_todos_deleteHeading(text: String) -> String {
+        switch self {
+        case .en: "Delete heading “\(text)”"
+        case .ru: "Удалить заголовок «\(text)»"
+        case .pl: "Usuń nagłówek „\(text)”"
+        case .es: "Eliminar encabezado «\(text)»"
+        case .it: "Elimina l’intestazione “\(text)”"
+        case .pt: "Excluir título “\(text)”"
+        case .ca: "Esborra l’encapçalament «\(text)»"
+        case .zhHans: "删除标题“\(text)”"
+        case .zhHant: "刪除標題「\(text)」"
+        case .ja: "見出し「\(text)」を削除"
+        case .de: "Überschrift „\(text)“ löschen"
+        case .ko: "제목 “\(text)” 삭제"
+        case .fr: "Supprimer le titre « \(text) »"
+        }
+    }
+    @inline(never) func native_todos_addedBy(name: String) -> String {
+        switch self {
+        case .en: "Added by \(name)"
+        case .ru: "Добавлено: \(name)"
+        case .pl: "Dodano: \(name)"
+        case .es: "Añadido por \(name)"
+        case .it: "Aggiunto da \(name)"
+        case .pt: "Adicionada por \(name)"
+        case .ca: "Afegit per \(name)"
+        case .zhHans: "由 \(name) 添加"
+        case .zhHant: "由 \(name) 新增"
+        case .ja: "\(name) が追加"
+        case .de: "Hinzugefügt von \(name)"
+        case .ko: "\(name)님이 추가함"
+        case .fr: "Ajouté par \(name)"
         }
     }
     @inline(never) var native_todos_done: String {
@@ -5928,6 +6992,23 @@ private extension AppLanguage.Code {
         case .fr: "Ajouté"
         }
     }
+    @inline(never) func native_todos_change_edited(from: String) -> String {
+        switch self {
+        case .en: "Changed from “\(from)”"
+        case .ru: "Изменено, было: «\(from)»"
+        case .pl: "Zmieniono z „\(from)”"
+        case .es: "Cambiado desde «\(from)»"
+        case .it: "Modificato da “\(from)”"
+        case .pt: "Alterada de “\(from)”"
+        case .ca: "Canviat des de «\(from)»"
+        case .zhHans: "已从“\(from)”更改"
+        case .zhHant: "已從「\(from)」變更"
+        case .ja: "「\(from)」から変更"
+        case .de: "Geändert (vorher „\(from)“)"
+        case .ko: "“\(from)”에서 변경함"
+        case .fr: "Modifié (avant : « \(from) »)"
+        }
+    }
     @inline(never) var native_todos_change_completed: String {
         switch self {
         case .en: "Marked done"
@@ -6013,6 +7094,23 @@ private extension AppLanguage.Code {
         case .fr: "Déplacé"
         }
     }
+    @inline(never) func native_todos_change_editedAnd(change: String) -> String {
+        switch self {
+        case .en: "Changed and \(change)"
+        case .ru: "Изменено и \(change)"
+        case .pl: "Zmieniono i \(change)"
+        case .es: "Modificado y \(change)"
+        case .it: "Modificato e \(change)"
+        case .pt: "Alterada e \(change)"
+        case .ca: "Canviat i \(change)"
+        case .zhHans: "已更改并\(change)"
+        case .zhHant: "已變更，並且\(change)"
+        case .ja: "変更と\(change)"
+        case .de: "Geändert und \(change)"
+        case .ko: "변경하고 \(change)"
+        case .fr: "Modifié et \(change)"
+        }
+    }
     @inline(never) var native_todos_openOnComputer: String {
         switch self {
         case .en: "Open this on your computer to use it."
@@ -6030,6 +7128,210 @@ private extension AppLanguage.Code {
         case .fr: "Ouvrez cet élément sur votre ordinateur pour l’utiliser."
         }
     }
+    @inline(never) func native_turns_completedIn(duration: String) -> String {
+        switch self {
+        case .en: "Completed in \(duration)"
+        case .ru: "Завершено за \(duration)"
+        case .pl: "Ukończono w \(duration)"
+        case .es: "Completado en \(duration)"
+        case .it: "Completato in \(duration)"
+        case .pt: "Concluído em \(duration)"
+        case .ca: "Completat en \(duration)"
+        case .zhHans: "用时 \(duration) 完成"
+        case .zhHant: "耗時 \(duration) 完成"
+        case .ja: "\(duration)で完了"
+        case .de: "Abgeschlossen in \(duration)"
+        case .ko: "\(duration) 만에 완료됨"
+        case .fr: "Terminé en \(duration)"
+        }
+    }
+    @inline(never) func native_turns_steeredAfter(duration: String) -> String {
+        switch self {
+        case .en: "Steered after \(duration)"
+        case .ru: "Скорректировано через \(duration)"
+        case .pl: "Pokierowano po \(duration)"
+        case .es: "Redirigido tras \(duration)"
+        case .it: "Reindirizzato dopo \(duration)"
+        case .pt: "Direcionado após \(duration)"
+        case .ca: "Redirigit al cap de \(duration)"
+        case .zhHans: "\(duration)后被引导"
+        case .zhHant: "\(duration)後已引導"
+        case .ja: "\(duration)後に軌道修正"
+        case .de: "Umgelenkt nach \(duration)"
+        case .ko: "\(duration) 후 방향을 조정함"
+        case .fr: "Redirigé après \(duration)"
+        }
+    }
+    @inline(never) func native_turns_stoppedAfter(duration: String) -> String {
+        switch self {
+        case .en: "Stopped after \(duration)"
+        case .ru: "Остановлено через \(duration)"
+        case .pl: "Zatrzymano po \(duration)"
+        case .es: "Detenido tras \(duration)"
+        case .it: "Interrotto dopo \(duration)"
+        case .pt: "Parado após \(duration)"
+        case .ca: "Aturat al cap de \(duration)"
+        case .zhHans: "\(duration)后停止"
+        case .zhHant: "\(duration)後已停止"
+        case .ja: "\(duration)後に停止"
+        case .de: "Gestoppt nach \(duration)"
+        case .ko: "\(duration) 후 중지됨"
+        case .fr: "Arrêté après \(duration)"
+        }
+    }
+    @inline(never) func native_turns_failedAfter(duration: String) -> String {
+        switch self {
+        case .en: "Failed after \(duration)"
+        case .ru: "Ошибка через \(duration)"
+        case .pl: "Błąd po \(duration)"
+        case .es: "Falló tras \(duration)"
+        case .it: "Non riuscito dopo \(duration)"
+        case .pt: "Falhou após \(duration)"
+        case .ca: "Ha fallat al cap de \(duration)"
+        case .zhHans: "\(duration)后失败"
+        case .zhHant: "\(duration)後失敗"
+        case .ja: "\(duration)後に失敗"
+        case .de: "Fehlgeschlagen nach \(duration)"
+        case .ko: "\(duration) 후 실패함"
+        case .fr: "Échec après \(duration)"
+        }
+    }
+    @inline(never) func native_turns_workedFor(duration: String) -> String {
+        switch self {
+        case .en: "Worked for \(duration)"
+        case .ru: "Работа заняла \(duration)"
+        case .pl: "Czas pracy: \(duration)"
+        case .es: "Trabajó durante \(duration)"
+        case .it: "Ha lavorato per \(duration)"
+        case .pt: "Trabalhou por \(duration)"
+        case .ca: "Ha treballat durant \(duration)"
+        case .zhHans: "工作了 \(duration)"
+        case .zhHant: "工作了 \(duration)"
+        case .ja: "\(duration)作業しました"
+        case .de: "\(duration) lang gearbeitet"
+        case .ko: "\(duration) 동안 작업함"
+        case .fr: "A travaillé pendant \(duration)"
+        }
+    }
+    @inline(never) func native_turns_tools(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) tool", other: "\(TextNumber.format(count, "en")) tools")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) инструмент", few: "\(TextNumber.format(count, "ru")) инструмента", many: "\(TextNumber.format(count, "ru")) инструментов", other: "\(TextNumber.format(count, "ru")) инструмента")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) narzędzie", few: "\(TextNumber.format(count, "pl")) narzędzia", many: "\(TextNumber.format(count, "pl")) narzędzi", other: "\(TextNumber.format(count, "pl")) narzędzia")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) herramienta", many: "\(TextNumber.format(count, "es")) de herramientas", other: "\(TextNumber.format(count, "es")) herramientas")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) strumento", many: "\(TextNumber.format(count, "it")) di strumenti", other: "\(TextNumber.format(count, "it")) strumenti")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) ferramenta", many: "\(TextNumber.format(count, "pt")) de ferramentas", other: "\(TextNumber.format(count, "pt")) ferramentas")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) eina", many: "\(TextNumber.format(count, "ca")) eines", other: "\(TextNumber.format(count, "ca")) eines")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个工具")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個工具")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 個のツール")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Tool", other: "\(TextNumber.format(count, "de")) Tools")
+        case .ko: Plural.korean(count, other: "도구 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) outil", many: "\(TextNumber.format(count, "fr")) d’outils", other: "\(TextNumber.format(count, "fr")) outils")
+        }
+    }
+    @inline(never) func native_turns_durationSeconds(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en"))s"
+        case .ru: "\(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(seconds, "pt"))s"
+        case .ca: "\(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(seconds, "fr")) s"
+        }
+    }
+    @inline(never) func native_turns_durationMinutes(minutes: Int, seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))m \(TextNumber.format(seconds, "en"))s"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин \(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min \(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(minutes, "es")) min \(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(minutes, "it")) min \(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(minutes, "pt"))min \(TextNumber.format(seconds, "pt"))s"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min \(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分 \(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分 \(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(minutes, "de")) Min. \(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 \(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min \(TextNumber.format(seconds, "fr")) s"
+        }
+    }
+    @inline(never) func native_turns_durationHours(hours: Int, minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(hours, "en"))h \(TextNumber.format(minutes, "en"))m"
+        case .ru: "\(TextNumber.format(hours, "ru")) ч \(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(hours, "pl")) godz. \(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(hours, "es")) h \(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(hours, "it")) h \(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(hours, "pt"))h \(TextNumber.format(minutes, "pt"))min"
+        case .ca: "\(TextNumber.format(hours, "ca")) h \(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(hours, "zh-Hans")) 小时 \(TextNumber.format(minutes, "zh-Hans")) 分"
+        case .zhHant: "\(TextNumber.format(hours, "zh-Hant")) 小時 \(TextNumber.format(minutes, "zh-Hant")) 分"
+        case .ja: "\(TextNumber.format(hours, "ja"))時間\(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(hours, "de")) Std. \(TextNumber.format(minutes, "de")) Min."
+        case .ko: "\(TextNumber.format(hours, "ko"))시간 \(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(hours, "fr")) h \(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_teams_permissionCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) permission", other: "\(TextNumber.format(count, "en")) permissions")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) разрешение", few: "\(TextNumber.format(count, "ru")) разрешения", many: "\(TextNumber.format(count, "ru")) разрешений", other: "\(TextNumber.format(count, "ru")) разрешения")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) uprawnienie", few: "\(TextNumber.format(count, "pl")) uprawnienia", many: "\(TextNumber.format(count, "pl")) uprawnień", other: "\(TextNumber.format(count, "pl")) uprawnienia")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) permiso", many: "\(TextNumber.format(count, "es")) de permisos", other: "\(TextNumber.format(count, "es")) permisos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) permesso", many: "\(TextNumber.format(count, "it")) di permessi", other: "\(TextNumber.format(count, "it")) permessi")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) permissão", many: "\(TextNumber.format(count, "pt")) de permissões", other: "\(TextNumber.format(count, "pt")) permissões")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) permís", many: "\(TextNumber.format(count, "ca")) permisos", other: "\(TextNumber.format(count, "ca")) permisos")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 项权限")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 項權限")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件の権限")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Berechtigung", other: "\(TextNumber.format(count, "de")) Berechtigungen")
+        case .ko: Plural.korean(count, other: "권한 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) autorisation", many: "\(TextNumber.format(count, "fr")) d’autorisations", other: "\(TextNumber.format(count, "fr")) autorisations")
+        }
+    }
+    @inline(never) func native_teamActivity_tokens(value: Int, amount: String) -> String {
+        switch self {
+        case .en: Plural.english(value, one: "\(amount) token", other: "\(amount) tokens")
+        case .ru: Plural.russian(value, one: "\(amount) токен", few: "\(amount) токена", many: "\(amount) токенов", other: "\(amount) токена")
+        case .pl: Plural.polish(value, one: "\(amount) token", few: "\(amount) tokeny", many: "\(amount) tokenów", other: "\(amount) tokenu")
+        case .es: Plural.spanish(value, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
+        case .it: Plural.italian(value, one: "\(amount) token", many: "\(amount) token", other: "\(amount) token")
+        case .pt: Plural.portuguese(value, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
+        case .ca: Plural.catalan(value, one: "\(amount) token", many: "\(amount) tokens", other: "\(amount) tokens")
+        case .zhHans: Plural.chinese(value, other: "\(amount) 个 token")
+        case .zhHant: Plural.chinese(value, other: "\(amount) 個權杖")
+        case .ja: Plural.japanese(value, other: "\(amount) トークン")
+        case .de: Plural.german(value, one: "\(amount) Token", other: "\(amount) Tokens")
+        case .ko: Plural.korean(value, other: "\(amount) 토큰")
+        case .fr: Plural.french(value, one: "\(amount) token", many: "\(amount) de tokens", other: "\(amount) tokens")
+        }
+    }
+    @inline(never) func native_teamActivity_messages(value: Int, amount: String) -> String {
+        switch self {
+        case .en: Plural.english(value, one: "\(amount) message", other: "\(amount) messages")
+        case .ru: Plural.russian(value, one: "\(amount) сообщение", few: "\(amount) сообщения", many: "\(amount) сообщений", other: "\(amount) сообщения")
+        case .pl: Plural.polish(value, one: "\(amount) wiadomość", few: "\(amount) wiadomości", many: "\(amount) wiadomości", other: "\(amount) wiadomości")
+        case .es: Plural.spanish(value, one: "\(amount) mensaje", many: "\(amount) de mensajes", other: "\(amount) mensajes")
+        case .it: Plural.italian(value, one: "\(amount) messaggio", many: "\(amount) di messaggi", other: "\(amount) messaggi")
+        case .pt: Plural.portuguese(value, one: "\(amount) mensagem", many: "\(amount) de mensagens", other: "\(amount) mensagens")
+        case .ca: Plural.catalan(value, one: "\(amount) missatge", many: "\(amount) missatges", other: "\(amount) missatges")
+        case .zhHans: Plural.chinese(value, other: "\(amount) 条消息")
+        case .zhHant: Plural.chinese(value, other: "\(amount) 則訊息")
+        case .ja: Plural.japanese(value, other: "\(amount) 件のメッセージ")
+        case .de: Plural.german(value, one: "\(amount) Nachricht", other: "\(amount) Nachrichten")
+        case .ko: Plural.korean(value, other: "메시지 \(amount)개")
+        case .fr: Plural.french(value, one: "\(amount) message", many: "\(amount) de messages", other: "\(amount) messages")
+        }
+    }
     @inline(never) var native_teamActivity_noActivity: String {
         switch self {
         case .en: "No activity"
@@ -6045,6 +7347,23 @@ private extension AppLanguage.Code {
         case .de: "Keine Aktivität"
         case .ko: "활동 없음"
         case .fr: "Aucune activité"
+        }
+    }
+    @inline(never) func native_teams_peopleCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) person", other: "\(TextNumber.format(count, "en")) people")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) человек", few: "\(TextNumber.format(count, "ru")) человека", many: "\(TextNumber.format(count, "ru")) человек", other: "\(TextNumber.format(count, "ru")) человека")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) osoba", few: "\(TextNumber.format(count, "pl")) osoby", many: "\(TextNumber.format(count, "pl")) osób", other: "\(TextNumber.format(count, "pl")) osoby")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) persona", many: "\(TextNumber.format(count, "es")) de personas", other: "\(TextNumber.format(count, "es")) personas")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) persona", many: "\(TextNumber.format(count, "it")) di persone", other: "\(TextNumber.format(count, "it")) persone")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) pessoa", many: "\(TextNumber.format(count, "pt")) de pessoas", other: "\(TextNumber.format(count, "pt")) pessoas")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) persona", many: "\(TextNumber.format(count, "ca")) persones", other: "\(TextNumber.format(count, "ca")) persones")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 人")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 人")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 人")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Person", other: "\(TextNumber.format(count, "de")) Personen")
+        case .ko: Plural.korean(count, other: "\(TextNumber.format(count, "ko"))명")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) personne", many: "\(TextNumber.format(count, "fr")) de personnes", other: "\(TextNumber.format(count, "fr")) personnes")
         }
     }
     @inline(never) var native_todoLibrary_theComputerRefusedIt: String {
@@ -7934,6 +9253,23 @@ private extension AppLanguage.Code {
         case .fr: "Arrêt du shell"
         }
     }
+    @inline(never) func native_toolTitle_stoppingShellNamed(target: String) -> String {
+        switch self {
+        case .en: "Stopping shell (\(target))"
+        case .ru: "Остановка оболочки (\(target))"
+        case .pl: "Zatrzymywanie powłoki (\(target))"
+        case .es: "Deteniendo shell (\(target))"
+        case .it: "Arresto della shell (\(target))"
+        case .pt: "Parando shell (\(target))"
+        case .ca: "Aturant el shell (\(target))"
+        case .zhHans: "正在停止 Shell（\(target)）"
+        case .zhHant: "正在停止 Shell（\(target)）"
+        case .ja: "シェルを停止中 (\(target))"
+        case .de: "Shell wird gestoppt (\(target))"
+        case .ko: "셸 중지하는 중(\(target))"
+        case .fr: "Arrêt du shell (\(target))"
+        }
+    }
     @inline(never) var native_toolTitle_readingShell: String {
         switch self {
         case .en: "Reading shell output"
@@ -7949,6 +9285,23 @@ private extension AppLanguage.Code {
         case .de: "Shell-Ausgabe wird gelesen"
         case .ko: "셸 출력 읽는 중"
         case .fr: "Lecture de la sortie du shell"
+        }
+    }
+    @inline(never) func native_toolTitle_readingShellNamed(target: String) -> String {
+        switch self {
+        case .en: "Reading shell output (\(target))"
+        case .ru: "Чтение вывода оболочки (\(target))"
+        case .pl: "Odczytywanie wyniku powłoki (\(target))"
+        case .es: "Leyendo salida del shell (\(target))"
+        case .it: "Lettura dell’output della shell (\(target))"
+        case .pt: "Lendo saída do shell (\(target))"
+        case .ca: "Llegint la sortida del shell (\(target))"
+        case .zhHans: "正在读取 Shell 输出（\(target)）"
+        case .zhHant: "正在讀取 Shell 輸出（\(target)）"
+        case .ja: "シェルの出力を読み取り中 (\(target))"
+        case .de: "Shell-Ausgabe wird gelesen (\(target))"
+        case .ko: "셸 출력 읽는 중(\(target))"
+        case .fr: "Lecture de la sortie du shell (\(target))"
         }
     }
     @inline(never) var native_toolTitle_sendingShell: String {
@@ -7968,6 +9321,23 @@ private extension AppLanguage.Code {
         case .fr: "Envoi d’une saisie au shell"
         }
     }
+    @inline(never) func native_toolTitle_sendingShellNamed(target: String) -> String {
+        switch self {
+        case .en: "Sending input to shell (\(target))"
+        case .ru: "Отправка ввода в оболочку (\(target))"
+        case .pl: "Wysyłanie danych do powłoki (\(target))"
+        case .es: "Enviando entrada al shell (\(target))"
+        case .it: "Invio di input alla shell (\(target))"
+        case .pt: "Enviando entrada ao shell (\(target))"
+        case .ca: "Enviant entrada al shell (\(target))"
+        case .zhHans: "正在向 Shell 发送输入（\(target)）"
+        case .zhHant: "正在向 Shell 傳送輸入（\(target)）"
+        case .ja: "シェルに入力を送信中 (\(target))"
+        case .de: "Eingabe wird an Shell gesendet (\(target))"
+        case .ko: "셸에 입력 전송하는 중(\(target))"
+        case .fr: "Envoi d’une saisie au shell (\(target))"
+        }
+    }
     @inline(never) var native_toolTitle_waitingShell: String {
         switch self {
         case .en: "Waiting for shell output"
@@ -7983,6 +9353,23 @@ private extension AppLanguage.Code {
         case .de: "Warten auf Shell-Ausgabe"
         case .ko: "셸 출력 기다리는 중"
         case .fr: "Attente de la sortie du shell"
+        }
+    }
+    @inline(never) func native_toolTitle_waitingShellNamed(target: String) -> String {
+        switch self {
+        case .en: "Waiting for shell output (\(target))"
+        case .ru: "Ожидание вывода оболочки (\(target))"
+        case .pl: "Oczekiwanie na wynik powłoki (\(target))"
+        case .es: "Esperando salida del shell (\(target))"
+        case .it: "Attesa dell’output della shell (\(target))"
+        case .pt: "Aguardando saída do shell (\(target))"
+        case .ca: "Esperant la sortida del shell (\(target))"
+        case .zhHans: "正在等待 Shell 输出（\(target)）"
+        case .zhHant: "正在等待 Shell 輸出（\(target)）"
+        case .ja: "シェルの出力を待機中 (\(target))"
+        case .de: "Warten auf Shell-Ausgabe (\(target))"
+        case .ko: "셸 출력 기다리는 중(\(target))"
+        case .fr: "Attente de la sortie du shell (\(target))"
         }
     }
     @inline(never) var native_turns_kindExplore: String {
@@ -8068,6 +9455,23 @@ private extension AppLanguage.Code {
         case .de: "Aktualisieren"
         case .ko: "업데이트"
         case .fr: "Mettre à jour"
+        }
+    }
+    @inline(never) func native_turns_kindsMore(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "+\(TextNumber.format(count, "en")) more", other: "+\(TextNumber.format(count, "en")) more")
+        case .ru: Plural.russian(count, one: "+\(TextNumber.format(count, "ru")) ещё", few: "+\(TextNumber.format(count, "ru")) ещё", many: "+\(TextNumber.format(count, "ru")) ещё", other: "+\(TextNumber.format(count, "ru")) ещё")
+        case .pl: Plural.polish(count, one: "+\(TextNumber.format(count, "pl")) więcej", few: "+\(TextNumber.format(count, "pl")) więcej", many: "+\(TextNumber.format(count, "pl")) więcej", other: "+\(TextNumber.format(count, "pl")) więcej")
+        case .es: Plural.spanish(count, one: "+\(TextNumber.format(count, "es")) más", many: "+\(TextNumber.format(count, "es")) más", other: "+\(TextNumber.format(count, "es")) más")
+        case .it: Plural.italian(count, one: "+\(TextNumber.format(count, "it")) altro", many: "+\(TextNumber.format(count, "it")) altri", other: "+\(TextNumber.format(count, "it")) altri")
+        case .pt: Plural.portuguese(count, one: "+\(TextNumber.format(count, "pt")) mais", many: "+\(TextNumber.format(count, "pt")) mais", other: "+\(TextNumber.format(count, "pt")) mais")
+        case .ca: Plural.catalan(count, one: "+\(TextNumber.format(count, "ca")) més", many: "+\(TextNumber.format(count, "ca")) més", other: "+\(TextNumber.format(count, "ca")) més")
+        case .zhHans: Plural.chinese(count, other: "另外 \(TextNumber.format(count, "zh-Hans")) 项")
+        case .zhHant: Plural.chinese(count, other: "另外 \(TextNumber.format(count, "zh-Hant")) 項")
+        case .ja: Plural.japanese(count, other: "ほか \(TextNumber.format(count, "ja")) 件")
+        case .de: Plural.german(count, one: "+\(TextNumber.format(count, "de")) weitere", other: "+\(TextNumber.format(count, "de")) weitere")
+        case .ko: Plural.korean(count, other: "+\(TextNumber.format(count, "ko"))개 더")
+        case .fr: Plural.french(count, one: "+\(TextNumber.format(count, "fr")) autre", many: "+\(TextNumber.format(count, "fr")) autres", other: "+\(TextNumber.format(count, "fr")) autres")
         }
     }
 }

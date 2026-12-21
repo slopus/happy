@@ -24,6 +24,7 @@ public extension GeneratedAppText {
     var native_privateTasks_day: String { languageCode.native_privateTasks_day }
     var native_privateTasks_week: String { languageCode.native_privateTasks_week }
     var native_privateTasks_month: String { languageCode.native_privateTasks_month }
+    func native_privateTasks_deletesAt(time: String) -> String { languageCode.native_privateTasks_deletesAt(time: time) }
     var native_privateTasks_delete: String { languageCode.native_privateTasks_delete }
     var native_privateTasks_deleteTitle: String { languageCode.native_privateTasks_deleteTitle }
     var native_privateTasks_deleteMessage: String { languageCode.native_privateTasks_deleteMessage }
@@ -77,6 +78,7 @@ public extension GeneratedAppText {
     var native_photoEditor_opacity: String { languageCode.native_photoEditor_opacity }
     var native_photoEditor_eyedropper: String { languageCode.native_photoEditor_eyedropper }
     var native_photoEditor_close: String { languageCode.native_photoEditor_close }
+    func native_photoEditor_shots(count: Int) -> String { languageCode.native_photoEditor_shots(count: count) }
     var native_pins_pin: String { languageCode.native_pins_pin }
     var native_pins_unpin: String { languageCode.native_pins_unpin }
     var native_pins_collapsed: String { languageCode.native_pins_collapsed }
@@ -95,6 +97,8 @@ public extension GeneratedAppText {
     var native_pipelines_neverRun: String { languageCode.native_pipelines_neverRun }
     var native_pipelines_disabled: String { languageCode.native_pipelines_disabled }
     var native_pipelines_archived: String { languageCode.native_pipelines_archived }
+    func native_pipelines_count(count: Int) -> String { languageCode.native_pipelines_count(count: count) }
+    func native_pipelines_version(number: Int) -> String { languageCode.native_pipelines_version(number: number) }
     var native_pipelines_state_queued: String { languageCode.native_pipelines_state_queued }
     var native_pipelines_state_running: String { languageCode.native_pipelines_state_running }
     var native_pipelines_state_succeeded: String { languageCode.native_pipelines_state_succeeded }
@@ -103,10 +107,19 @@ public extension GeneratedAppText {
     var native_pipelines_state_superseded: String { languageCode.native_pipelines_state_superseded }
     var native_pipelines_lastRun_queued: String { languageCode.native_pipelines_lastRun_queued }
     var native_pipelines_lastRun_running: String { languageCode.native_pipelines_lastRun_running }
+    func native_pipelines_lastRun(state: String) -> String { languageCode.native_pipelines_lastRun(state: state) }
+    func native_pipelines_name(name: String, nodeId: String) -> String { languageCode.native_pipelines_name(name: name, nodeId: nodeId) }
+    func native_pipelines_startedBy(nodeId: String) -> String { languageCode.native_pipelines_startedBy(nodeId: nodeId) }
     var native_pipelines_startedBy_2: String { languageCode.native_pipelines_startedBy_2 }
+    func native_pipelines_startedBy_3(flatMap: String) -> String { languageCode.native_pipelines_startedBy_3(flatMap: flatMap) }
     var native_pipelines_startedBy_4: String { languageCode.native_pipelines_startedBy_4 }
     var native_pipelines_startedBy_5: String { languageCode.native_pipelines_startedBy_5 }
+    func native_pipelines_seconds(seconds: Int) -> String { languageCode.native_pipelines_seconds(seconds: seconds) }
+    func native_pipelines_minutes(minutes: Int, seconds: Int) -> String { languageCode.native_pipelines_minutes(minutes: minutes, seconds: seconds) }
+    func native_pipelines_elapsed(minutes: Int, minutes2: Int) -> String { languageCode.native_pipelines_elapsed(minutes: minutes, minutes2: minutes2) }
     var native_pipelines_minutes_2: String { languageCode.native_pipelines_minutes_2 }
+    func native_pipelines_ago(minutes: Int) -> String { languageCode.native_pipelines_ago(minutes: minutes) }
+    func native_pipelines_ago_2(minutes: Int) -> String { languageCode.native_pipelines_ago_2(minutes: minutes) }
     var native_pipelines_run: String { languageCode.native_pipelines_run }
     var native_pipelines_runLoading: String { languageCode.native_pipelines_runLoading }
     var native_pipelines_runMissing: String { languageCode.native_pipelines_runMissing }
@@ -153,13 +166,17 @@ public extension GeneratedAppText {
     var native_pipelines_showOutput: String { languageCode.native_pipelines_showOutput }
     var native_pipelines_hideOutput: String { languageCode.native_pipelines_hideOutput }
     var native_pipelines_outputCut: String { languageCode.native_pipelines_outputCut }
+    func native_pipelines_dropped(count: Int) -> String { languageCode.native_pipelines_dropped(count: count) }
+    func native_pipelines_runOf(version: Int) -> String { languageCode.native_pipelines_runOf(version: version) }
     var native_pipelines_nodeState_pending: String { languageCode.native_pipelines_nodeState_pending }
     var native_pipelines_nodeState_running: String { languageCode.native_pipelines_nodeState_running }
     var native_pipelines_nodeState_succeeded: String { languageCode.native_pipelines_nodeState_succeeded }
     var native_pipelines_nodeState_failed: String { languageCode.native_pipelines_nodeState_failed }
     var native_pipelines_nodeState_skipped: String { languageCode.native_pipelines_nodeState_skipped }
     var native_pipelines_nodeState_aborted: String { languageCode.native_pipelines_nodeState_aborted }
+    func native_pipelines_kind(value: String) -> String { languageCode.native_pipelines_kind(value: value) }
     var native_pipelines_kind_2: String { languageCode.native_pipelines_kind_2 }
+    func native_pipelines_kind_3(value: String) -> String { languageCode.native_pipelines_kind_3(value: value) }
     var native_pipelines_kind_4: String { languageCode.native_pipelines_kind_4 }
     var native_pipelines_kind_5: String { languageCode.native_pipelines_kind_5 }
     var native_pipelines_failureTitle: String { languageCode.native_pipelines_failureTitle }
@@ -182,16 +199,26 @@ public extension GeneratedAppText {
     var native_pipelines_failureTitle_18: String { languageCode.native_pipelines_failureTitle_18 }
     var native_pipelines_failureTitle_19: String { languageCode.native_pipelines_failureTitle_19 }
     var native_pipelines_childVia_0: String { languageCode.native_pipelines_childVia_0 }
+    func native_pipelines_childVia_1(nodeIds: String) -> String { languageCode.native_pipelines_childVia_1(nodeIds: nodeIds) }
+    func native_pipelines_childVia(dropLast: String, nodeIds: String) -> String { languageCode.native_pipelines_childVia(dropLast: dropLast, nodeIds: nodeIds) }
+    func native_pipelines_parentVia_pipeline(nodeId: String) -> String { languageCode.native_pipelines_parentVia_pipeline(nodeId: nodeId) }
     var native_pipelines_parentVia: String { languageCode.native_pipelines_parentVia }
     var native_pipelines_progress_queued: String { languageCode.native_pipelines_progress_queued }
+    func native_pipelines_count_2(nodesEnded: String, value: String) -> String { languageCode.native_pipelines_count_2(nodesEnded: nodesEnded, value: value) }
+    func native_pipelines_progress(nodesEnded: Int) -> String { languageCode.native_pipelines_progress(nodesEnded: nodesEnded) }
     var native_pipelines_tokens: String { languageCode.native_pipelines_tokens }
     var native_pipelines_tokens_2: String { languageCode.native_pipelines_tokens_2 }
+    func native_pipelines_tokensInOut(input: String, output: String) -> String { languageCode.native_pipelines_tokensInOut(input: input, output: output) }
     var native_pipelines_costOf: String { languageCode.native_pipelines_costOf }
+    func native_pipelines_released(computerId: String, ago: String) -> String { languageCode.native_pipelines_released(computerId: computerId, ago: ago) }
+    func native_pipelines_lease(computerId: String, lease: String) -> String { languageCode.native_pipelines_lease(computerId: computerId, lease: lease) }
     var native_pipelines_commandState: String { languageCode.native_pipelines_commandState }
     var native_pipelines_commandState_2: String { languageCode.native_pipelines_commandState_2 }
+    func native_pipelines_commandState_3(map: String) -> String { languageCode.native_pipelines_commandState_3(map: map) }
     var native_pipelines_toolState: String { languageCode.native_pipelines_toolState }
     var native_pipelines_toolState_2: String { languageCode.native_pipelines_toolState_2 }
     var native_pipelines_toolState_3: String { languageCode.native_pipelines_toolState_3 }
+    func native_pipelines_duration(milliseconds: String) -> String { languageCode.native_pipelines_duration(milliseconds: milliseconds) }
     var native_pipelines_value: String { languageCode.native_pipelines_value }
     var native_pipelines_pipelineLoading: String { languageCode.native_pipelines_pipelineLoading }
     var native_pipelines_pipelineMissing: String { languageCode.native_pipelines_pipelineMissing }
@@ -236,16 +263,22 @@ public extension GeneratedAppText {
     var native_pipelines_mode_queue_2: String { languageCode.native_pipelines_mode_queue_2 }
     var native_pipelines_group_2: String { languageCode.native_pipelines_group_2 }
     var native_pipelines_group_3: String { languageCode.native_pipelines_group_3 }
+    func native_pipelines_group_4(group: String) -> String { languageCode.native_pipelines_group_4(group: group) }
     var native_pipelines_group_5: String { languageCode.native_pipelines_group_5 }
     var native_pipelines_batching: String { languageCode.native_pipelines_batching }
     var native_pipelines_batching_2: String { languageCode.native_pipelines_batching_2 }
+    func native_pipelines_versionTitle(number: Int) -> String { languageCode.native_pipelines_versionTitle(number: number) }
+    func native_pipelines_versionTitle_2(number: Int) -> String { languageCode.native_pipelines_versionTitle_2(number: number) }
+    func native_pipelines_notice(name: String, value: String) -> String { languageCode.native_pipelines_notice(name: name, value: value) }
     var native_pipelines_creator: String { languageCode.native_pipelines_creator }
     var native_pipelines_creator_2: String { languageCode.native_pipelines_creator_2 }
     var native_pipelines_person: String { languageCode.native_pipelines_person }
     var native_pipelines_author_user: String { languageCode.native_pipelines_author_user }
     var native_pipelines_author_user_2: String { languageCode.native_pipelines_author_user_2 }
+    func native_pipelines_name_2(name: String) -> String { languageCode.native_pipelines_name_2(name: name) }
     var native_pipelines_name_3: String { languageCode.native_pipelines_name_3 }
     var native_pipelines_author: String { languageCode.native_pipelines_author }
+    func native_pipelines_author_2(name: String) -> String { languageCode.native_pipelines_author_2(name: name) }
     var native_pipelines_author_nil: String { languageCode.native_pipelines_author_nil }
     var native_pipelines_values: String { languageCode.native_pipelines_values }
     var native_pipelines_type_string: String { languageCode.native_pipelines_type_string }
@@ -262,8 +295,11 @@ public extension GeneratedAppText {
     var native_pipelines_requirement_2: String { languageCode.native_pipelines_requirement_2 }
     var native_pipelines_outputPresence: String { languageCode.native_pipelines_outputPresence }
     var native_pipelines_outputPresence_2: String { languageCode.native_pipelines_outputPresence_2 }
+    func native_pipelines_nodesCount(count: Int) -> String { languageCode.native_pipelines_nodesCount(count: count) }
+    func native_pipelines_versionsCount(count: Int) -> String { languageCode.native_pipelines_versionsCount(count: count) }
     var native_pipelines_wholeType: String { languageCode.native_pipelines_wholeType }
     var native_pipelines_definitionKind: String { languageCode.native_pipelines_definitionKind }
+    func native_pipelines_definitionKind_2(value: String) -> String { languageCode.native_pipelines_definitionKind_2(value: value) }
     var native_pipelines_definitionKind_3: String { languageCode.native_pipelines_definitionKind_3 }
     var native_pipelines_definitionKind_4: String { languageCode.native_pipelines_definitionKind_4 }
     var native_pipelines_definitionKind_5: String { languageCode.native_pipelines_definitionKind_5 }
@@ -283,10 +319,16 @@ public extension GeneratedAppText {
     var native_pipelines_grants_12: String { languageCode.native_pipelines_grants_12 }
     var native_pipelines_compute_2: String { languageCode.native_pipelines_compute_2 }
     var native_pipelines_compute_3: String { languageCode.native_pipelines_compute_3 }
+    func native_pipelines_most(most: String) -> String { languageCode.native_pipelines_most(most: most) }
     var native_pipelines_compute_4: String { languageCode.native_pipelines_compute_4 }
     var native_pipelines_leases: String { languageCode.native_pipelines_leases }
+    func native_pipelines_leases_2(name: String, value: String) -> String { languageCode.native_pipelines_leases_2(name: name, value: value) }
+    func native_pipelines_leases_3(name: String, value: String) -> String { languageCode.native_pipelines_leases_3(name: name, value: value) }
     var native_pipelines_leases_4: String { languageCode.native_pipelines_leases_4 }
     var native_pipelines_leases_5: String { languageCode.native_pipelines_leases_5 }
+    func native_pipelines_seconds_2(seconds: Int) -> String { languageCode.native_pipelines_seconds_2(seconds: seconds) }
+    func native_pipelines_seconds_3(seconds: Int) -> String { languageCode.native_pipelines_seconds_3(seconds: seconds) }
+    func native_pipelines_seconds_4(seconds: Int) -> String { languageCode.native_pipelines_seconds_4(seconds: seconds) }
     var native_pipelines_join: String { languageCode.native_pipelines_join }
     var native_pipelines_join_2: String { languageCode.native_pipelines_join_2 }
     var native_pipelines_timesOut: String { languageCode.native_pipelines_timesOut }
@@ -302,11 +344,16 @@ public extension GeneratedAppText {
     var native_plugins_notOffered: String { languageCode.native_plugins_notOffered }
     var native_plugins_noLongerOffered: String { languageCode.native_plugins_noLongerOffered }
     var native_plugins_uninstall: String { languageCode.native_plugins_uninstall }
+    func native_plugins_uninstallTitle(name: String) -> String { languageCode.native_plugins_uninstallTitle(name: name) }
+    func native_plugins_uninstallKeeps(name: String) -> String { languageCode.native_plugins_uninstallKeeps(name: name) }
+    func native_plugins_installBrings(name: String) -> String { languageCode.native_plugins_installBrings(name: name) }
     var native_plugins_uninstallFailed: String { languageCode.native_plugins_uninstallFailed }
+    func native_plugins_version(version: String) -> String { languageCode.native_plugins_version(version: version) }
     var native_plugins_install: String { languageCode.native_plugins_install }
     var native_plugins_installAgain: String { languageCode.native_plugins_installAgain }
     var native_plugins_signOut: String { languageCode.native_plugins_signOut }
     var native_plugins_remove: String { languageCode.native_plugins_remove }
+    func native_plugins_removeTitle(name: String) -> String { languageCode.native_plugins_removeTitle(name: name) }
     var native_plugins_removeMessage: String { languageCode.native_plugins_removeMessage }
     var native_plugins_removeConfirm: String { languageCode.native_plugins_removeConfirm }
     var native_plugins_connect: String { languageCode.native_plugins_connect }
@@ -330,6 +377,7 @@ public extension GeneratedAppText {
     var native_plugins_whatAgentsCanDo: String { languageCode.native_plugins_whatAgentsCanDo }
     var native_plugins_about: String { languageCode.native_plugins_about }
     var native_plugins_information: String { languageCode.native_plugins_information }
+    func native_plugins_actions(count: Int) -> String { languageCode.native_plugins_actions(count: count) }
     var native_plugins_madeBy: String { languageCode.native_plugins_madeBy }
     var native_plugins_category: String { languageCode.native_plugins_category }
     var native_plugins_installedFor: String { languageCode.native_plugins_installedFor }
@@ -339,20 +387,27 @@ public extension GeneratedAppText {
     var native_plugins_more: String { languageCode.native_plugins_more }
     var native_plugins_who: String { languageCode.native_plugins_who }
     var native_plugins_who_2: String { languageCode.native_plugins_who_2 }
+    func native_plugins_who_payPerUse(who: String) -> String { languageCode.native_plugins_who_payPerUse(who: who) }
+    func native_plugins_who_ownAccount(who: String) -> String { languageCode.native_plugins_who_ownAccount(who: who) }
     var native_plugins_who_configure: String { languageCode.native_plugins_who_configure }
     var native_plugins_who_open: String { languageCode.native_plugins_who_open }
     var native_plugins_who_open_2: String { languageCode.native_plugins_who_open_2 }
     var native_plugins_who_working: String { languageCode.native_plugins_who_working }
+    func native_plugins_connectToTurnOn(name: String) -> String { languageCode.native_plugins_connectToTurnOn(name: name) }
     var native_plugins_oneStepLeftLead: String { languageCode.native_plugins_oneStepLeftLead }
+    func native_plugins_setUpTitle(name: String) -> String { languageCode.native_plugins_setUpTitle(name: name) }
     var native_plugins_setUpSubtitle: String { languageCode.native_plugins_setUpSubtitle }
     var native_plugins_howItSignsIn: String { languageCode.native_plugins_howItSignsIn }
     var native_plugins_connectStep: String { languageCode.native_plugins_connectStep }
     var native_plugins_pasteStep: String { languageCode.native_plugins_pasteStep }
     var native_plugins_whatAgentsMayDo: String { languageCode.native_plugins_whatAgentsMayDo }
     var native_plugins_recommended: String { languageCode.native_plugins_recommended }
+    func native_plugins_connectWith(label: String) -> String { languageCode.native_plugins_connectWith(label: label) }
     var native_plugins_connectHint: String { languageCode.native_plugins_connectHint }
+    func native_plugins_enterFields(label: String) -> String { languageCode.native_plugins_enterFields(label: label) }
     var native_plugins_connected: String { languageCode.native_plugins_connected }
     var native_plugins_howToGet: String { languageCode.native_plugins_howToGet }
+    func native_plugins_groupsOn(on: Int, total: Int) -> String { languageCode.native_plugins_groupsOn(on: on, total: total) }
     var native_plugins_groupsFailed: String { languageCode.native_plugins_groupsFailed }
     var native_plugins_groupsNeedSetup: String { languageCode.native_plugins_groupsNeedSetup }
     var native_plugins_done: String { languageCode.native_plugins_done }
@@ -376,6 +431,7 @@ public extension GeneratedAppText {
     var native_policyDocuments_tryAgain: String { languageCode.native_policyDocuments_tryAgain }
     var native_policyDocuments_saveFailed: String { languageCode.native_policyDocuments_saveFailed }
     var native_policyDocuments_notAllowed: String { languageCode.native_policyDocuments_notAllowed }
+    func native_policyDocuments_tooLong(limit: Int) -> String { languageCode.native_policyDocuments_tooLong(limit: limit) }
     var native_policyDocuments_discardTitle: String { languageCode.native_policyDocuments_discardTitle }
     var native_policyDocuments_discard: String { languageCode.native_policyDocuments_discard }
     var native_policyDocuments_keepEditing: String { languageCode.native_policyDocuments_keepEditing }
@@ -402,14 +458,26 @@ public extension GeneratedAppText {
     var native_providerAccounts_signsInOnComputer: String { languageCode.native_providerAccounts_signsInOnComputer }
     var native_providerAccounts_empty: String { languageCode.native_providerAccounts_empty }
     var native_providerAccounts_noAccounts: String { languageCode.native_providerAccounts_noAccounts }
+    func native_providerAccounts_allOff(agent: String) -> String { languageCode.native_providerAccounts_allOff(agent: agent) }
     var native_providerAccounts_loadFailed: String { languageCode.native_providerAccounts_loadFailed }
+    func native_providerAccounts_notInstalled(cli: String) -> String { languageCode.native_providerAccounts_notInstalled(cli: cli) }
     var native_providerAccounts_off: String { languageCode.native_providerAccounts_off }
     var native_providerAccounts_systemPrefix: String { languageCode.native_providerAccounts_systemPrefix }
     var native_providerAccounts_notUsedYet: String { languageCode.native_providerAccounts_notUsedYet }
+    func native_providerAccounts_status(shortDate: String) -> String { languageCode.native_providerAccounts_status(shortDate: shortDate) }
     var native_providerAccounts_status_2: String { languageCode.native_providerAccounts_status_2 }
     var native_providerAccounts_when: String { languageCode.native_providerAccounts_when }
+    func native_providerAccounts_when_2(span: String) -> String { languageCode.native_providerAccounts_when_2(span: span) }
+    func native_providerAccounts_when_3(ago: String) -> String { languageCode.native_providerAccounts_when_3(ago: ago) }
     var native_providerAccounts_status_3: String { languageCode.native_providerAccounts_status_3 }
+    func native_providerAccounts_status_at(ago: String) -> String { languageCode.native_providerAccounts_status_at(ago: ago) }
+    func native_providerAccounts_status_4(ago: String) -> String { languageCode.native_providerAccounts_status_4(ago: ago) }
+    func native_providerAccounts_status_5(ago: String) -> String { languageCode.native_providerAccounts_status_5(ago: ago) }
     var native_providerAccounts_ago: String { languageCode.native_providerAccounts_ago }
+    func native_providerAccounts_ago_2(seconds: String) -> String { languageCode.native_providerAccounts_ago_2(seconds: seconds) }
+    func native_providerAccounts_minutes(minutes: Int) -> String { languageCode.native_providerAccounts_minutes(minutes: minutes) }
+    func native_providerAccounts_span(minutes: Int) -> String { languageCode.native_providerAccounts_span(minutes: minutes) }
+    func native_providerAccounts_span_2(minutes: Int) -> String { languageCode.native_providerAccounts_span_2(minutes: minutes) }
     var native_providerAccounts_vendor: String { languageCode.native_providerAccounts_vendor }
     var native_providerAccounts_enabled: String { languageCode.native_providerAccounts_enabled }
     var native_providerAccounts_loginHeader: String { languageCode.native_providerAccounts_loginHeader }
@@ -422,7 +490,9 @@ public extension GeneratedAppText {
     var native_providerAccounts_notInstalledShort: String { languageCode.native_providerAccounts_notInstalledShort }
     var native_providerAccounts_onComputerShort: String { languageCode.native_providerAccounts_onComputerShort }
     var native_providerAccounts_couldNotSwitch: String { languageCode.native_providerAccounts_couldNotSwitch }
+    func native_providerAccounts_refreshError(shortDate: String) -> String { languageCode.native_providerAccounts_refreshError(shortDate: shortDate) }
     var native_providerAccounts_expiry: String { languageCode.native_providerAccounts_expiry }
+    func native_providerAccounts_expiry_2(span: String) -> String { languageCode.native_providerAccounts_expiry_2(span: span) }
     var native_providerAccounts_starting: String { languageCode.native_providerAccounts_starting }
     var native_providerAccounts_deviceInstructions: String { languageCode.native_providerAccounts_deviceInstructions }
     var native_providerAccounts_browserInstructions: String { languageCode.native_providerAccounts_browserInstructions }
@@ -453,6 +523,7 @@ public extension GeneratedAppText {
     var native_providers_empty: String { languageCode.native_providers_empty }
     var native_providers_off: String { languageCode.native_providers_off }
     var native_providers_needsAttention: String { languageCode.native_providers_needsAttention }
+    func native_providers_credentials(count: Int) -> String { languageCode.native_providers_credentials(count: count) }
     var native_providers_add: String { languageCode.native_providers_add }
     var native_providers_footer: String { languageCode.native_providers_footer }
     var native_providers_footer_included: String { languageCode.native_providers_footer_included }
@@ -465,6 +536,9 @@ public extension GeneratedAppText {
     var native_providers_manageModels: String { languageCode.native_providers_manageModels }
     var native_providers_removeProvider: String { languageCode.native_providers_removeProvider }
     var native_providers_save: String { languageCode.native_providers_save }
+    func native_providers_pluginNote(plugin: String) -> String { languageCode.native_providers_pluginNote(plugin: plugin) }
+    func native_providers_modelCount(count: Int) -> String { languageCode.native_providers_modelCount(count: count) }
+    func native_providers_removeTitle(name: String) -> String { languageCode.native_providers_removeTitle(name: name) }
     var native_providers_removeDetail: String { languageCode.native_providers_removeDetail }
     var native_providers_saveFailed: String { languageCode.native_providers_saveFailed }
     var native_providers_signInChatGPT: String { languageCode.native_providers_signInChatGPT }
@@ -477,6 +551,7 @@ public extension GeneratedAppText {
     var native_providers_ways_setupToken: String { languageCode.native_providers_ways_setupToken }
     var native_providers_ways_apiKey: String { languageCode.native_providers_ways_apiKey }
     var native_providers_ways_apiKey_2: String { languageCode.native_providers_ways_apiKey_2 }
+    func native_providers_ways_2(ways: String, ways2: String) -> String { languageCode.native_providers_ways_2(ways: ways, ways2: ways2) }
     var native_providers_method_signIn: String { languageCode.native_providers_method_signIn }
     var native_providers_method_setupToken: String { languageCode.native_providers_method_setupToken }
     var native_providers_method_setupToken_2: String { languageCode.native_providers_method_setupToken_2 }
@@ -497,6 +572,7 @@ public extension GeneratedAppText {
     var native_providers_loadingModels: String { languageCode.native_providers_loadingModels }
     var native_providers_customModelsFooter: String { languageCode.native_providers_customModelsFooter }
     var native_providers_noModels: String { languageCode.native_providers_noModels }
+    func native_providers_contextWindow(formatted: String) -> String { languageCode.native_providers_contextWindow(formatted: formatted) }
     var native_providers_customFooter: String { languageCode.native_providers_customFooter }
     var native_providers_customFailed: String { languageCode.native_providers_customFailed }
     var native_providers_addAction: String { languageCode.native_providers_addAction }
@@ -532,9 +608,11 @@ public extension GeneratedAppText {
     var native_push_openedSettings: String { languageCode.native_push_openedSettings }
     var native_push_notGranted: String { languageCode.native_push_notGranted }
     var native_push_requestFailed: String { languageCode.native_push_requestFailed }
+    func native_push_registeredTokens(count: Int) -> String { languageCode.native_push_registeredTokens(count: count) }
     var native_push_tokensFooter: String { languageCode.native_push_tokensFooter }
     var native_push_noTokens: String { languageCode.native_push_noTokens }
     var native_push_deleteTitle: String { languageCode.native_push_deleteTitle }
+    func native_push_deleteMessage(fingerprint: String) -> String { languageCode.native_push_deleteMessage(fingerprint: fingerprint) }
     var native_push_deleteFailed: String { languageCode.native_push_deleteFailed }
     var native_push_loadFailed: String { languageCode.native_push_loadFailed }
     var native_pendingChatLaunch_thisChatIsNo: String { languageCode.native_pendingChatLaunch_thisChatIsNo }
@@ -560,6 +638,8 @@ public extension GeneratedAppText {
     var native_pluginStore_nothingToPay: String { languageCode.native_pluginStore_nothingToPay }
     var native_pluginStore_fromYourHappyCredits: String { languageCode.native_pluginStore_fromYourHappyCredits }
     var native_pluginStore_usesYourOwnAccount: String { languageCode.native_pluginStore_usesYourOwnAccount }
+    func native_pipelineRun_nodeOf(node: String, run: String) -> String { languageCode.native_pipelineRun_nodeOf(node: node, run: run) }
+    func native_pipelineRun_nodeOfParent(node: String) -> String { languageCode.native_pipelineRun_nodeOfParent(node: node) }
     var native_pairing_title: String { languageCode.native_pairing_title }
     var native_pairing_question: String { languageCode.native_pairing_question }
     var native_pairing_waiting: String { languageCode.native_pairing_waiting }
@@ -568,6 +648,7 @@ public extension GeneratedAppText {
     var native_pairing_emojiMatch: String { languageCode.native_pairing_emojiMatch }
     var native_pairing_connecting: String { languageCode.native_pairing_connecting }
     var native_pairing_onlyIfMatch: String { languageCode.native_pairing_onlyIfMatch }
+    func native_pairing_emojiLabel(emoji: String) -> String { languageCode.native_pairing_emojiLabel(emoji: emoji) }
     var native_pairing_couldNotPair: String { languageCode.native_pairing_couldNotPair }
     var native_pipelines_readWrite: String { languageCode.native_pipelines_readWrite }
     var native_pipelines_readOnly: String { languageCode.native_pipelines_readOnly }
@@ -930,6 +1011,23 @@ private extension AppLanguage.Code {
         case .de: "30 Tage"
         case .ko: "30일"
         case .fr: "30 jours"
+        }
+    }
+    @inline(never) func native_privateTasks_deletesAt(time: String) -> String {
+        switch self {
+        case .en: "Deletes \(time)"
+        case .ru: "Удалится \(time)"
+        case .pl: "Usunie się \(time)"
+        case .es: "Se elimina \(time)"
+        case .it: "Si elimina \(time)"
+        case .pt: "Apaga-se \(time)"
+        case .ca: "S’esborra \(time)"
+        case .zhHans: "将于 \(time) 删除"
+        case .zhHant: "將於 \(time) 刪除"
+        case .ja: "\(time)に削除"
+        case .de: "Wird \(time) gelöscht"
+        case .ko: "\(time)에 삭제"
+        case .fr: "Suppression \(time)"
         }
     }
     @inline(never) var native_privateTasks_delete: String {
@@ -1833,6 +1931,23 @@ private extension AppLanguage.Code {
         case .fr: "Fermer"
         }
     }
+    @inline(never) func native_photoEditor_shots(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) photo", other: "\(TextNumber.format(count, "en")) photos")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) фото", few: "\(TextNumber.format(count, "ru")) фото", many: "\(TextNumber.format(count, "ru")) фото", other: "\(TextNumber.format(count, "ru")) фото")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) zdjęcie", few: "\(TextNumber.format(count, "pl")) zdjęcia", many: "\(TextNumber.format(count, "pl")) zdjęć", other: "\(TextNumber.format(count, "pl")) zdjęcia")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) foto", many: "\(TextNumber.format(count, "es")) de fotos", other: "\(TextNumber.format(count, "es")) fotos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) foto", many: "\(TextNumber.format(count, "it")) foto", other: "\(TextNumber.format(count, "it")) foto")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) foto", many: "\(TextNumber.format(count, "pt")) de fotos", other: "\(TextNumber.format(count, "pt")) fotos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) foto", many: "\(TextNumber.format(count, "ca")) de fotos", other: "\(TextNumber.format(count, "ca")) fotos")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 张照片")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 張照片")
+        case .ja: Plural.japanese(count, other: "写真 \(TextNumber.format(count, "ja")) 枚")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Foto", other: "\(TextNumber.format(count, "de")) Fotos")
+        case .ko: Plural.korean(count, other: "사진 \(TextNumber.format(count, "ko"))장")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) photo", many: "\(TextNumber.format(count, "fr")) de photos", other: "\(TextNumber.format(count, "fr")) photos")
+        }
+    }
     @inline(never) var native_pins_pin: String {
         switch self {
         case .en: "Pin"
@@ -2139,6 +2254,40 @@ private extension AppLanguage.Code {
         case .fr: "Archivé"
         }
     }
+    @inline(never) func native_pipelines_count(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) pipeline", other: "\(TextNumber.format(count, "en")) pipelines")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) пайплайн", few: "\(TextNumber.format(count, "ru")) пайплайна", many: "\(TextNumber.format(count, "ru")) пайплайнов", other: "\(TextNumber.format(count, "ru")) пайплайна")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) pipeline", few: "\(TextNumber.format(count, "pl")) pipeline’y", many: "\(TextNumber.format(count, "pl")) pipeline’ów", other: "\(TextNumber.format(count, "pl")) pipeline’u")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) pipeline", many: "\(TextNumber.format(count, "es")) de pipelines", other: "\(TextNumber.format(count, "es")) pipelines")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) pipeline", many: "\(TextNumber.format(count, "it")) pipeline", other: "\(TextNumber.format(count, "it")) pipeline")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) pipeline", many: "\(TextNumber.format(count, "pt")) de pipelines", other: "\(TextNumber.format(count, "pt")) pipelines")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) pipeline", many: "\(TextNumber.format(count, "ca")) de pipelines", other: "\(TextNumber.format(count, "ca")) pipelines")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个流水线")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個管線")
+        case .ja: Plural.japanese(count, other: "パイプライン \(TextNumber.format(count, "ja")) 件")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Pipeline", other: "\(TextNumber.format(count, "de")) Pipelines")
+        case .ko: Plural.korean(count, other: "파이프라인 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) pipeline", many: "\(TextNumber.format(count, "fr")) de pipelines", other: "\(TextNumber.format(count, "fr")) pipelines")
+        }
+    }
+    @inline(never) func native_pipelines_version(number: Int) -> String {
+        switch self {
+        case .en: "v\(TextNumber.format(number, "en"))"
+        case .ru: "v\(TextNumber.format(number, "ru"))"
+        case .pl: "v\(TextNumber.format(number, "pl"))"
+        case .es: "v\(TextNumber.format(number, "es"))"
+        case .it: "v\(TextNumber.format(number, "it"))"
+        case .pt: "v\(TextNumber.format(number, "pt"))"
+        case .ca: "v\(TextNumber.format(number, "ca"))"
+        case .zhHans: "v\(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "v\(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "v\(TextNumber.format(number, "ja"))"
+        case .de: "v\(TextNumber.format(number, "de"))"
+        case .ko: "v\(TextNumber.format(number, "ko"))"
+        case .fr: "v\(TextNumber.format(number, "fr"))"
+        }
+    }
     @inline(never) var native_pipelines_state_queued: String {
         switch self {
         case .en: "Queued"
@@ -2275,6 +2424,57 @@ private extension AppLanguage.Code {
         case .fr: "En cours"
         }
     }
+    @inline(never) func native_pipelines_lastRun(state: String) -> String {
+        switch self {
+        case .en: "Last run \(state)"
+        case .ru: "Последний запуск: \(state)"
+        case .pl: "Ostatni przebieg: \(state)"
+        case .es: "Última ejecución: \(state)"
+        case .it: "Ultima esecuzione: \(state)"
+        case .pt: "Última execução: \(state)"
+        case .ca: "Darrera execució: \(state)"
+        case .zhHans: "上次运行：\(state)"
+        case .zhHant: "上次執行：\(state)"
+        case .ja: "前回の実行: \(state)"
+        case .de: "Letzter Lauf: \(state)"
+        case .ko: "마지막 실행: \(state)"
+        case .fr: "Dernière exécution : \(state)"
+        }
+    }
+    @inline(never) func native_pipelines_name(name: String, nodeId: String) -> String {
+        switch self {
+        case .en: "Child of \(name), node \(nodeId)"
+        case .ru: "Дочерний от \(name), узел \(nodeId)"
+        case .pl: "Podrzędny wobec \(name), węzeł \(nodeId)"
+        case .es: "Hija de \(name), nodo \(nodeId)"
+        case .it: "Figlia di \(name), nodo \(nodeId)"
+        case .pt: "Filha de \(name), nó \(nodeId)"
+        case .ca: "Filla de \(name), node \(nodeId)"
+        case .zhHans: "\(name) 的子运行，节点 \(nodeId)"
+        case .zhHant: "\(name) 的子執行，節點 \(nodeId)"
+        case .ja: "\(name) の子、ノード \(nodeId)"
+        case .de: "Untergeordneter Lauf von \(name), Knoten \(nodeId)"
+        case .ko: "\(name)의 하위 실행, 노드 \(nodeId)"
+        case .fr: "Enfant de \(name), nœud \(nodeId)"
+        }
+    }
+    @inline(never) func native_pipelines_startedBy(nodeId: String) -> String {
+        switch self {
+        case .en: "Child run, from node \(nodeId)"
+        case .ru: "Дочерний запуск из узла \(nodeId)"
+        case .pl: "Przebieg podrzędny, z węzła \(nodeId)"
+        case .es: "Ejecución hija, desde el nodo \(nodeId)"
+        case .it: "Esecuzione figlia, dal nodo \(nodeId)"
+        case .pt: "Execução filha, do nó \(nodeId)"
+        case .ca: "Execució filla, des del node \(nodeId)"
+        case .zhHans: "子运行，来自节点 \(nodeId)"
+        case .zhHant: "子執行，來自節點 \(nodeId)"
+        case .ja: "子の実行、ノード \(nodeId) から"
+        case .de: "Untergeordneter Lauf aus Knoten \(nodeId)"
+        case .ko: "하위 실행, 노드 \(nodeId)에서 시작"
+        case .fr: "Exécution enfant, issue du nœud \(nodeId)"
+        }
+    }
     @inline(never) var native_pipelines_startedBy_2: String {
         switch self {
         case .en: "Child run"
@@ -2290,6 +2490,23 @@ private extension AppLanguage.Code {
         case .de: "Untergeordneter Lauf"
         case .ko: "하위 실행"
         case .fr: "Exécution enfant"
+        }
+    }
+    @inline(never) func native_pipelines_startedBy_3(flatMap: String) -> String {
+        switch self {
+        case .en: "by \(flatMap)"
+        case .ru: "от \(flatMap)"
+        case .pl: "przez \(flatMap)"
+        case .es: "por \(flatMap)"
+        case .it: "da \(flatMap)"
+        case .pt: "por \(flatMap)"
+        case .ca: "per \(flatMap)"
+        case .zhHans: "由 \(flatMap) 启动"
+        case .zhHant: "由 \(flatMap) 啟動"
+        case .ja: "\(flatMap) による"
+        case .de: "von \(flatMap)"
+        case .ko: "시작: \(flatMap)"
+        case .fr: "par \(flatMap)"
         }
     }
     @inline(never) var native_pipelines_startedBy_4: String {
@@ -2326,6 +2543,57 @@ private extension AppLanguage.Code {
         case .fr: "Exécution enfant"
         }
     }
+    @inline(never) func native_pipelines_seconds(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en"))s"
+        case .ru: "\(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(seconds, "pt")) s"
+        case .ca: "\(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(seconds, "fr")) s"
+        }
+    }
+    @inline(never) func native_pipelines_minutes(minutes: Int, seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))m \(TextNumber.format(seconds, "en"))s"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин \(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min \(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(minutes, "es")) min \(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(minutes, "it")) min \(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min \(TextNumber.format(seconds, "pt")) s"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min \(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分 \(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分 \(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(minutes, "de")) min \(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(minutes, "ko"))분 \(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min \(TextNumber.format(seconds, "fr")) s"
+        }
+    }
+    @inline(never) func native_pipelines_elapsed(minutes: Int, minutes2: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))h \(TextNumber.format(minutes2, "en"))m"
+        case .ru: "\(TextNumber.format(minutes, "ru")) ч \(TextNumber.format(minutes2, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) godz. \(TextNumber.format(minutes2, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) h \(TextNumber.format(minutes2, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) h \(TextNumber.format(minutes2, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) h \(TextNumber.format(minutes2, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) h \(TextNumber.format(minutes2, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 小时 \(TextNumber.format(minutes2, "zh-Hans")) 分"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 小時 \(TextNumber.format(minutes2, "zh-Hant")) 分"
+        case .ja: "\(TextNumber.format(minutes, "ja"))時間\(TextNumber.format(minutes2, "ja"))分"
+        case .de: "\(TextNumber.format(minutes, "de")) h \(TextNumber.format(minutes2, "de")) min"
+        case .ko: "\(TextNumber.format(minutes, "ko"))시간 \(TextNumber.format(minutes2, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) h \(TextNumber.format(minutes2, "fr")) min"
+        }
+    }
     @inline(never) var native_pipelines_minutes_2: String {
         switch self {
         case .en: "now"
@@ -2341,6 +2609,40 @@ private extension AppLanguage.Code {
         case .de: "jetzt"
         case .ko: "지금"
         case .fr: "à l’instant"
+        }
+    }
+    @inline(never) func native_pipelines_ago(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))m"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(minutes, "de")) min"
+        case .ko: "\(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_pipelines_ago_2(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))h"
+        case .ru: "\(TextNumber.format(minutes, "ru")) ч"
+        case .pl: "\(TextNumber.format(minutes, "pl")) godz."
+        case .es: "\(TextNumber.format(minutes, "es")) h"
+        case .it: "\(TextNumber.format(minutes, "it")) h"
+        case .pt: "\(TextNumber.format(minutes, "pt")) h"
+        case .ca: "\(TextNumber.format(minutes, "ca")) h"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 小时"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 小時"
+        case .ja: "\(TextNumber.format(minutes, "ja"))時間"
+        case .de: "\(TextNumber.format(minutes, "de")) h"
+        case .ko: "\(TextNumber.format(minutes, "ko"))시간"
+        case .fr: "\(TextNumber.format(minutes, "fr")) h"
         }
     }
     @inline(never) var native_pipelines_run: String {
@@ -3125,6 +3427,40 @@ private extension AppLanguage.Code {
         case .fr: "La sortie antérieure a été tronquée ; voici les 64 derniers Kio."
         }
     }
+    @inline(never) func native_pipelines_dropped(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) earlier entry was let go.", other: "\(TextNumber.format(count, "en")) earlier entries were let go.")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) более ранняя запись пропущена.", few: "\(TextNumber.format(count, "ru")) более ранние записи пропущены.", many: "\(TextNumber.format(count, "ru")) более ранних записей пропущено.", other: "\(TextNumber.format(count, "ru")) более ранние записи пропущены.")
+        case .pl: Plural.polish(count, one: "Pominięto \(TextNumber.format(count, "pl")) wcześniejszy wpis.", few: "Pominięto \(TextNumber.format(count, "pl")) wcześniejsze wpisy.", many: "Pominięto \(TextNumber.format(count, "pl")) wcześniejszych wpisów.", other: "Pominięto \(TextNumber.format(count, "pl")) wcześniejszego wpisu.")
+        case .es: Plural.spanish(count, one: "Se descartó \(TextNumber.format(count, "es")) entrada anterior.", many: "Se descartaron \(TextNumber.format(count, "es")) de entradas anteriores.", other: "Se descartaron \(TextNumber.format(count, "es")) entradas anteriores.")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) voce precedente è stata scartata.", many: "\(TextNumber.format(count, "it")) voci precedenti sono state scartate.", other: "\(TextNumber.format(count, "it")) voci precedenti sono state scartate.")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) entrada anterior foi descartada.", many: "\(TextNumber.format(count, "pt")) de entradas anteriores foram descartadas.", other: "\(TextNumber.format(count, "pt")) entradas anteriores foram descartadas.")
+        case .ca: Plural.catalan(count, one: "S’ha descartat \(TextNumber.format(count, "ca")) entrada anterior.", many: "S’han descartat \(TextNumber.format(count, "ca")) d’entrades anteriors.", other: "S’han descartat \(TextNumber.format(count, "ca")) entrades anteriors.")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 条较早的条目已被舍弃。")
+        case .zhHant: Plural.chinese(count, other: "較早的 \(TextNumber.format(count, "zh-Hant")) 筆項目已被捨棄。")
+        case .ja: Plural.japanese(count, other: "以前のエントリー \(TextNumber.format(count, "ja")) 件が破棄されました。")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) früherer Eintrag wurde verworfen.", other: "\(TextNumber.format(count, "de")) frühere Einträge wurden verworfen.")
+        case .ko: Plural.korean(count, other: "이전 항목 \(TextNumber.format(count, "ko"))개가 제외되었습니다.")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) entrée antérieure a été supprimée.", many: "\(TextNumber.format(count, "fr")) d’entrées antérieures ont été supprimées.", other: "\(TextNumber.format(count, "fr")) entrées antérieures ont été supprimées.")
+        }
+    }
+    @inline(never) func native_pipelines_runOf(version: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(version, "en"))"
+        case .ru: "Версия \(TextNumber.format(version, "ru"))"
+        case .pl: "Wersja \(TextNumber.format(version, "pl"))"
+        case .es: "Versión \(TextNumber.format(version, "es"))"
+        case .it: "Versione \(TextNumber.format(version, "it"))"
+        case .pt: "Versão \(TextNumber.format(version, "pt"))"
+        case .ca: "Versió \(TextNumber.format(version, "ca"))"
+        case .zhHans: "版本 \(TextNumber.format(version, "zh-Hans"))"
+        case .zhHant: "版本 \(TextNumber.format(version, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(version, "ja"))"
+        case .de: "Version \(TextNumber.format(version, "de"))"
+        case .ko: "버전 \(TextNumber.format(version, "ko"))"
+        case .fr: "Version \(TextNumber.format(version, "fr"))"
+        }
+    }
     @inline(never) var native_pipelines_nodeState_pending: String {
         switch self {
         case .en: "Waiting"
@@ -3227,6 +3563,23 @@ private extension AppLanguage.Code {
         case .fr: "Abandonné"
         }
     }
+    @inline(never) func native_pipelines_kind(value: String) -> String {
+        switch self {
+        case .en: "Agent · \(value)"
+        case .ru: "Агент · \(value)"
+        case .pl: "Agent · \(value)"
+        case .es: "Agente · \(value)"
+        case .it: "Agente · \(value)"
+        case .pt: "Agente · \(value)"
+        case .ca: "Agent · \(value)"
+        case .zhHans: "智能体 · \(value)"
+        case .zhHant: "代理 · \(value)"
+        case .ja: "エージェント · \(value)"
+        case .de: "Agent · \(value)"
+        case .ko: "에이전트 · \(value)"
+        case .fr: "Agent · \(value)"
+        }
+    }
     @inline(never) var native_pipelines_kind_2: String {
         switch self {
         case .en: "Agent"
@@ -3242,6 +3595,23 @@ private extension AppLanguage.Code {
         case .de: "Agent"
         case .ko: "에이전트"
         case .fr: "Agent"
+        }
+    }
+    @inline(never) func native_pipelines_kind_3(value: String) -> String {
+        switch self {
+        case .en: "Runs \(value)"
+        case .ru: "Запускает \(value)"
+        case .pl: "Uruchamia \(value)"
+        case .es: "Ejecuta \(value)"
+        case .it: "Esegue \(value)"
+        case .pt: "Executa \(value)"
+        case .ca: "Executa \(value)"
+        case .zhHans: "运行 \(value)"
+        case .zhHant: "執行 \(value)"
+        case .ja: "\(value) を実行"
+        case .de: "Führt \(value) aus"
+        case .ko: "\(value) 실행"
+        case .fr: "Exécute \(value)"
         }
     }
     @inline(never) var native_pipelines_kind_4: String {
@@ -3618,6 +3988,57 @@ private extension AppLanguage.Code {
         case .fr: "Lancée par cette exécution"
         }
     }
+    @inline(never) func native_pipelines_childVia_1(nodeIds: String) -> String {
+        switch self {
+        case .en: "From its node \(nodeIds)"
+        case .ru: "Из узла \(nodeIds)"
+        case .pl: "Z jego węzła \(nodeIds)"
+        case .es: "Desde su nodo \(nodeIds)"
+        case .it: "Dal suo nodo \(nodeIds)"
+        case .pt: "Do nó \(nodeIds)"
+        case .ca: "Des del seu node \(nodeIds)"
+        case .zhHans: "来自其节点 \(nodeIds)"
+        case .zhHant: "來自其節點 \(nodeIds)"
+        case .ja: "ノード \(nodeIds) から"
+        case .de: "Von seinem Knoten \(nodeIds)"
+        case .ko: "노드 \(nodeIds)에서 시작됨"
+        case .fr: "Depuis son nœud \(nodeIds)"
+        }
+    }
+    @inline(never) func native_pipelines_childVia(dropLast: String, nodeIds: String) -> String {
+        switch self {
+        case .en: "Shared by its nodes \(dropLast) and \(nodeIds)"
+        case .ru: "Общий для узлов \(dropLast) и \(nodeIds)"
+        case .pl: "Wspólny dla jego węzłów \(dropLast) i \(nodeIds)"
+        case .es: "Compartida por sus nodos \(dropLast) y \(nodeIds)"
+        case .it: "Condivisa dai suoi nodi \(dropLast) e \(nodeIds)"
+        case .pt: "Compartilhada pelos nós \(dropLast) e \(nodeIds)"
+        case .ca: "Compartida pels seus nodes \(dropLast) i \(nodeIds)"
+        case .zhHans: "由其节点 \(dropLast)和\(nodeIds)共用"
+        case .zhHant: "由其節點 \(dropLast) 和 \(nodeIds) 共用"
+        case .ja: "ノード \(dropLast) と \(nodeIds) で共有"
+        case .de: "Geteilt von seinen Knoten \(dropLast) und \(nodeIds)"
+        case .ko: "노드 \(dropLast) 및 \(nodeIds)이(가) 공유함"
+        case .fr: "Partagée par ses nœuds \(dropLast) et \(nodeIds)"
+        }
+    }
+    @inline(never) func native_pipelines_parentVia_pipeline(nodeId: String) -> String {
+        switch self {
+        case .en: "Started this run from its node \(nodeId)"
+        case .ru: "Запустил этот запуск из своего узла \(nodeId)"
+        case .pl: "Uruchomił ten przebieg ze swojego węzła \(nodeId)"
+        case .es: "Inició esta ejecución desde su nodo \(nodeId)"
+        case .it: "Ha avviato questa esecuzione dal suo nodo \(nodeId)"
+        case .pt: "Iniciou esta execução a partir do nó \(nodeId)"
+        case .ca: "Va iniciar aquesta execució des del seu node \(nodeId)"
+        case .zhHans: "由其节点 \(nodeId) 启动了此运行"
+        case .zhHant: "從其節點 \(nodeId) 啟動了此執行"
+        case .ja: "ノード \(nodeId) からこの実行を開始"
+        case .de: "Hat diesen Lauf von seinem Knoten \(nodeId) aus gestartet"
+        case .ko: "노드 \(nodeId)에서 이 실행을 시작함"
+        case .fr: "A lancé cette exécution depuis son nœud \(nodeId)"
+        }
+    }
     @inline(never) var native_pipelines_parentVia: String {
         switch self {
         case .en: "Started this run"
@@ -3650,6 +4071,40 @@ private extension AppLanguage.Code {
         case .de: "Hinter seiner Gruppe in der Warteschlange"
         case .ko: "그룹 내 순서 대기 중"
         case .fr: "En attente derrière son groupe"
+        }
+    }
+    @inline(never) func native_pipelines_count_2(nodesEnded: String, value: String) -> String {
+        switch self {
+        case .en: "\(nodesEnded) of \(value) nodes"
+        case .ru: "\(nodesEnded) из \(value) узлов"
+        case .pl: "\(nodesEnded) z \(value) węzłów"
+        case .es: "\(nodesEnded) de \(value) nodos"
+        case .it: "\(nodesEnded) di \(value) nodi"
+        case .pt: "\(nodesEnded) de \(value) nós"
+        case .ca: "\(nodesEnded) de \(value) nodes"
+        case .zhHans: "\(nodesEnded)/\(value) 个节点"
+        case .zhHant: "\(nodesEnded) / \(value) 個節點"
+        case .ja: "\(value) ノード中 \(nodesEnded) 完了"
+        case .de: "\(nodesEnded) von \(value) Knoten"
+        case .ko: "노드 \(value)개 중 \(nodesEnded)개"
+        case .fr: "\(nodesEnded) sur \(value) nœuds"
+        }
+    }
+    @inline(never) func native_pipelines_progress(nodesEnded: Int) -> String {
+        switch self {
+        case .en: Plural.english(nodesEnded, one: "\(TextNumber.format(nodesEnded, "en")) node done", other: "\(TextNumber.format(nodesEnded, "en")) nodes done")
+        case .ru: Plural.russian(nodesEnded, one: "\(TextNumber.format(nodesEnded, "ru")) узел завершён", few: "\(TextNumber.format(nodesEnded, "ru")) узла завершено", many: "\(TextNumber.format(nodesEnded, "ru")) узлов завершено", other: "\(TextNumber.format(nodesEnded, "ru")) узла завершено")
+        case .pl: Plural.polish(nodesEnded, one: "\(TextNumber.format(nodesEnded, "pl")) węzeł zakończony", few: "\(TextNumber.format(nodesEnded, "pl")) węzły zakończone", many: "\(TextNumber.format(nodesEnded, "pl")) węzłów zakończonych", other: "\(TextNumber.format(nodesEnded, "pl")) węzła zakończonego")
+        case .es: Plural.spanish(nodesEnded, one: "\(TextNumber.format(nodesEnded, "es")) nodo terminado", many: "\(TextNumber.format(nodesEnded, "es")) de nodos terminados", other: "\(TextNumber.format(nodesEnded, "es")) nodos terminados")
+        case .it: Plural.italian(nodesEnded, one: "\(TextNumber.format(nodesEnded, "it")) nodo completato", many: "\(TextNumber.format(nodesEnded, "it")) nodi completati", other: "\(TextNumber.format(nodesEnded, "it")) nodi completati")
+        case .pt: Plural.portuguese(nodesEnded, one: "\(TextNumber.format(nodesEnded, "pt")) nó concluído", many: "\(TextNumber.format(nodesEnded, "pt")) de nós concluídos", other: "\(TextNumber.format(nodesEnded, "pt")) nós concluídos")
+        case .ca: Plural.catalan(nodesEnded, one: "\(TextNumber.format(nodesEnded, "ca")) node completat", many: "\(TextNumber.format(nodesEnded, "ca")) de nodes completats", other: "\(TextNumber.format(nodesEnded, "ca")) nodes completats")
+        case .zhHans: Plural.chinese(nodesEnded, other: "已完成 \(TextNumber.format(nodesEnded, "zh-Hans")) 个节点")
+        case .zhHant: Plural.chinese(nodesEnded, other: "已完成 \(TextNumber.format(nodesEnded, "zh-Hant")) 個節點")
+        case .ja: Plural.japanese(nodesEnded, other: "\(TextNumber.format(nodesEnded, "ja")) ノード完了")
+        case .de: Plural.german(nodesEnded, one: "\(TextNumber.format(nodesEnded, "de")) Knoten fertig", other: "\(TextNumber.format(nodesEnded, "de")) Knoten fertig")
+        case .ko: Plural.korean(nodesEnded, other: "노드 \(TextNumber.format(nodesEnded, "ko"))개 완료")
+        case .fr: Plural.french(nodesEnded, one: "\(TextNumber.format(nodesEnded, "fr")) nœud terminé", many: "\(TextNumber.format(nodesEnded, "fr")) de nœuds terminés", other: "\(TextNumber.format(nodesEnded, "fr")) nœuds terminés")
         }
     }
     @inline(never) var native_pipelines_tokens: String {
@@ -3686,6 +4141,23 @@ private extension AppLanguage.Code {
         case .fr: "%.0fk"
         }
     }
+    @inline(never) func native_pipelines_tokensInOut(input: String, output: String) -> String {
+        switch self {
+        case .en: "\(input) in · \(output) out"
+        case .ru: "\(input) вх. · \(output) исх."
+        case .pl: "\(input) wej. · \(output) wyj."
+        case .es: "\(input) de entrada · \(output) de salida"
+        case .it: "\(input) in ingresso · \(output) in uscita"
+        case .pt: "\(input) entrada · \(output) saída"
+        case .ca: "\(input) d’entrada · \(output) de sortida"
+        case .zhHans: "输入 \(input) · 输出 \(output)"
+        case .zhHant: "輸入 \(input) · 輸出 \(output)"
+        case .ja: "入力 \(input) · 出力 \(output)"
+        case .de: "\(input) ein · \(output) aus"
+        case .ko: "입력 \(input) · 출력 \(output)"
+        case .fr: "\(input) en entrée · \(output) en sortie"
+        }
+    }
     @inline(never) var native_pipelines_costOf: String {
         switch self {
         case .en: " (some unpriced)"
@@ -3701,6 +4173,40 @@ private extension AppLanguage.Code {
         case .de: " (teils ohne Preis)"
         case .ko: " (일부 가격 미산정)"
         case .fr: " (certains non tarifés)"
+        }
+    }
+    @inline(never) func native_pipelines_released(computerId: String, ago: String) -> String {
+        switch self {
+        case .en: "\(computerId) · released \(ago)"
+        case .ru: "\(computerId) · освобождён \(ago)"
+        case .pl: "\(computerId) · zwolniono \(ago)"
+        case .es: "\(computerId) · liberado \(ago)"
+        case .it: "\(computerId) · rilasciato \(ago)"
+        case .pt: "\(computerId) · liberado \(ago)"
+        case .ca: "\(computerId) · alliberat \(ago)"
+        case .zhHans: "\(computerId) · 释放于 \(ago)"
+        case .zhHant: "\(computerId) · 已於 \(ago) 前釋出"
+        case .ja: "\(computerId) · \(ago)に解放"
+        case .de: "\(computerId) · freigegeben \(ago)"
+        case .ko: "\(computerId) · \(ago) 해제됨"
+        case .fr: "\(computerId) · libéré \(ago)"
+        }
+    }
+    @inline(never) func native_pipelines_lease(computerId: String, lease: String) -> String {
+        switch self {
+        case .en: "\(computerId) · held by \(lease)"
+        case .ru: "\(computerId) · занят: \(lease)"
+        case .pl: "\(computerId) · zajęty przez \(lease)"
+        case .es: "\(computerId) · retenido por \(lease)"
+        case .it: "\(computerId) · occupato da \(lease)"
+        case .pt: "\(computerId) · retido por \(lease)"
+        case .ca: "\(computerId) · retingut per \(lease)"
+        case .zhHans: "\(computerId) · 由 \(lease) 持有"
+        case .zhHant: "\(computerId) · 由 \(lease) 持有"
+        case .ja: "\(computerId) · \(lease) が保持"
+        case .de: "\(computerId) · belegt von \(lease)"
+        case .ko: "\(computerId) · \(lease)이(가) 보유 중"
+        case .fr: "\(computerId) · détenu par \(lease)"
         }
     }
     @inline(never) var native_pipelines_commandState: String {
@@ -3735,6 +4241,23 @@ private extension AppLanguage.Code {
         case .de: "Abgebrochen"
         case .ko: "중단됨"
         case .fr: "Abandonné"
+        }
+    }
+    @inline(never) func native_pipelines_commandState_3(map: String) -> String {
+        switch self {
+        case .en: "Exit \(map)"
+        case .ru: "Код выхода \(map)"
+        case .pl: "Kod wyjścia \(map)"
+        case .es: "Salida \(map)"
+        case .it: "Uscita \(map)"
+        case .pt: "Saída \(map)"
+        case .ca: "Sortida \(map)"
+        case .zhHans: "退出码 \(map)"
+        case .zhHant: "結束碼 \(map)"
+        case .ja: "終了 \(map)"
+        case .de: "Exit \(map)"
+        case .ko: "종료 코드 \(map)"
+        case .fr: "Sortie \(map)"
         }
     }
     @inline(never) var native_pipelines_toolState: String {
@@ -3786,6 +4309,23 @@ private extension AppLanguage.Code {
         case .de: "Fehlgeschlagen"
         case .ko: "실패"
         case .fr: "Échoué"
+        }
+    }
+    @inline(never) func native_pipelines_duration(milliseconds: String) -> String {
+        switch self {
+        case .en: "\(milliseconds)ms"
+        case .ru: "\(milliseconds) мс"
+        case .pl: "\(milliseconds) ms"
+        case .es: "\(milliseconds) ms"
+        case .it: "\(milliseconds) ms"
+        case .pt: "\(milliseconds) ms"
+        case .ca: "\(milliseconds) ms"
+        case .zhHans: "\(milliseconds) 毫秒"
+        case .zhHant: "\(milliseconds)ms"
+        case .ja: "\(milliseconds)ミリ秒"
+        case .de: "\(milliseconds) ms"
+        case .ko: "\(milliseconds)ms"
+        case .fr: "\(milliseconds) ms"
         }
     }
     @inline(never) var native_pipelines_value: String {
@@ -4536,6 +5076,23 @@ private extension AppLanguage.Code {
         case .fr: "Toutes ses exécutions sont dans le même groupe"
         }
     }
+    @inline(never) func native_pipelines_group_4(group: String) -> String {
+        switch self {
+        case .en: "Grouped by \(group)"
+        case .ru: "Группировка по \(group)"
+        case .pl: "Grupowanie wg: \(group)"
+        case .es: "Agrupado por \(group)"
+        case .it: "Raggruppate per \(group)"
+        case .pt: "Agrupado por \(group)"
+        case .ca: "Agrupat per \(group)"
+        case .zhHans: "按 \(group) 分组"
+        case .zhHant: "依 \(group) 分組"
+        case .ja: "\(group) でグループ化"
+        case .de: "Gruppiert nach \(group)"
+        case .ko: "\(group) 기준으로 그룹화"
+        case .fr: "Regroupé par \(group)"
+        }
+    }
     @inline(never) var native_pipelines_group_5: String {
         switch self {
         case .en: "Runs with the same value share a group; others don’t wait for them"
@@ -4585,6 +5142,57 @@ private extension AppLanguage.Code {
         case .de: "Wartende Läufe werden mit dem nächsten zusammengeführt, ihre Eingaben als Liste"
         case .ko: "대기 중인 실행은 다음 실행에 병합되며, 입력은 목록으로 전달됩니다"
         case .fr: "Les exécutions en attente sont fusionnées dans la suivante, leurs entrées sous forme de liste"
+        }
+    }
+    @inline(never) func native_pipelines_versionTitle(number: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(number, "en")), the latest"
+        case .ru: "Версия \(TextNumber.format(number, "ru")), последняя"
+        case .pl: "Wersja \(TextNumber.format(number, "pl")), najnowsza"
+        case .es: "Versión \(TextNumber.format(number, "es")), la última"
+        case .it: "Versione \(TextNumber.format(number, "it")), la più recente"
+        case .pt: "Versão \(TextNumber.format(number, "pt")), a mais recente"
+        case .ca: "Versió \(TextNumber.format(number, "ca")), la darrera"
+        case .zhHans: "版本 \(TextNumber.format(number, "zh-Hans"))，最新版"
+        case .zhHant: "版本 \(TextNumber.format(number, "zh-Hant"))，最新"
+        case .ja: "バージョン \(TextNumber.format(number, "ja"))（最新）"
+        case .de: "Version \(TextNumber.format(number, "de")), die neueste"
+        case .ko: "버전 \(TextNumber.format(number, "ko"))(최신)"
+        case .fr: "Version \(TextNumber.format(number, "fr")), la plus récente"
+        }
+    }
+    @inline(never) func native_pipelines_versionTitle_2(number: Int) -> String {
+        switch self {
+        case .en: "Version \(TextNumber.format(number, "en"))"
+        case .ru: "Версия \(TextNumber.format(number, "ru"))"
+        case .pl: "Wersja \(TextNumber.format(number, "pl"))"
+        case .es: "Versión \(TextNumber.format(number, "es"))"
+        case .it: "Versione \(TextNumber.format(number, "it"))"
+        case .pt: "Versão \(TextNumber.format(number, "pt"))"
+        case .ca: "Versió \(TextNumber.format(number, "ca"))"
+        case .zhHans: "版本 \(TextNumber.format(number, "zh-Hans"))"
+        case .zhHant: "版本 \(TextNumber.format(number, "zh-Hant"))"
+        case .ja: "バージョン \(TextNumber.format(number, "ja"))"
+        case .de: "Version \(TextNumber.format(number, "de"))"
+        case .ko: "버전 \(TextNumber.format(number, "ko"))"
+        case .fr: "Version \(TextNumber.format(number, "fr"))"
+        }
+    }
+    @inline(never) func native_pipelines_notice(name: String, value: String) -> String {
+        switch self {
+        case .en: "\(name) · version \(value)"
+        case .ru: "\(name) · версия \(value)"
+        case .pl: "\(name) · wersja \(value)"
+        case .es: "\(name) · versión \(value)"
+        case .it: "\(name) · versione \(value)"
+        case .pt: "\(name) · versão \(value)"
+        case .ca: "\(name) · versió \(value)"
+        case .zhHans: "\(name) · 版本 \(value)"
+        case .zhHant: "\(name) · 版本 \(value)"
+        case .ja: "\(name) · バージョン \(value)"
+        case .de: "\(name) · Version \(value)"
+        case .ko: "\(name) · 버전 \(value)"
+        case .fr: "\(name) · version \(value)"
         }
     }
     @inline(never) var native_pipelines_creator: String {
@@ -4672,6 +5280,23 @@ private extension AppLanguage.Code {
         case .fr: "une personne"
         }
     }
+    @inline(never) func native_pipelines_name_2(name: String) -> String {
+        switch self {
+        case .en: "By \(name)"
+        case .ru: "Автор: \(name)"
+        case .pl: "Autor: \(name)"
+        case .es: "Por \(name)"
+        case .it: "Da \(name)"
+        case .pt: "Por \(name)"
+        case .ca: "Per \(name)"
+        case .zhHans: "由 \(name)"
+        case .zhHant: "由 \(name)"
+        case .ja: "\(name) による"
+        case .de: "Von \(name)"
+        case .ko: "작성자: \(name)"
+        case .fr: "Par \(name)"
+        }
+    }
     @inline(never) var native_pipelines_name_3: String {
         switch self {
         case .en: "By an agent"
@@ -4704,6 +5329,23 @@ private extension AppLanguage.Code {
         case .de: "Von deinem Agent"
         case .ko: "내 에이전트가 작성"
         case .fr: "Par votre agent"
+        }
+    }
+    @inline(never) func native_pipelines_author_2(name: String) -> String {
+        switch self {
+        case .en: "By \(name)’s agent"
+        case .ru: "Автор: агент \(name)"
+        case .pl: "Autor: agent użytkownika \(name)"
+        case .es: "Por el agente de \(name)"
+        case .it: "Dall’agente di \(name)"
+        case .pt: "Por um agente de \(name)"
+        case .ca: "Per l’agent de \(name)"
+        case .zhHans: "由 \(name) 的智能体"
+        case .zhHant: "由 \(name) 的代理"
+        case .ja: "\(name) のエージェントによる"
+        case .de: "Vom Agent von \(name)"
+        case .ko: "\(name)의 에이전트가 작성"
+        case .fr: "Par l’agent de \(name)"
         }
     }
     @inline(never) var native_pipelines_author_nil: String {
@@ -4978,6 +5620,40 @@ private extension AppLanguage.Code {
         case .fr: "Présent quand l’exécution l’atteint"
         }
     }
+    @inline(never) func native_pipelines_nodesCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) node", other: "\(TextNumber.format(count, "en")) nodes")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) узел", few: "\(TextNumber.format(count, "ru")) узла", many: "\(TextNumber.format(count, "ru")) узлов", other: "\(TextNumber.format(count, "ru")) узла")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) węzeł", few: "\(TextNumber.format(count, "pl")) węzły", many: "\(TextNumber.format(count, "pl")) węzłów", other: "\(TextNumber.format(count, "pl")) węzła")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) nodo", many: "\(TextNumber.format(count, "es")) de nodos", other: "\(TextNumber.format(count, "es")) nodos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) nodo", many: "\(TextNumber.format(count, "it")) nodi", other: "\(TextNumber.format(count, "it")) nodi")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) nó", many: "\(TextNumber.format(count, "pt")) de nós", other: "\(TextNumber.format(count, "pt")) nós")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) node", many: "\(TextNumber.format(count, "ca")) de nodes", other: "\(TextNumber.format(count, "ca")) nodes")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个节点")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個節點")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) ノード")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Knoten", other: "\(TextNumber.format(count, "de")) Knoten")
+        case .ko: Plural.korean(count, other: "노드 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) nœud", many: "\(TextNumber.format(count, "fr")) de nœuds", other: "\(TextNumber.format(count, "fr")) nœuds")
+        }
+    }
+    @inline(never) func native_pipelines_versionsCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) version", other: "\(TextNumber.format(count, "en")) versions")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) версия", few: "\(TextNumber.format(count, "ru")) версии", many: "\(TextNumber.format(count, "ru")) версий", other: "\(TextNumber.format(count, "ru")) версии")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) wersja", few: "\(TextNumber.format(count, "pl")) wersje", many: "\(TextNumber.format(count, "pl")) wersji", other: "\(TextNumber.format(count, "pl")) wersji")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) versión", many: "\(TextNumber.format(count, "es")) de versiones", other: "\(TextNumber.format(count, "es")) versiones")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) versione", many: "\(TextNumber.format(count, "it")) versioni", other: "\(TextNumber.format(count, "it")) versioni")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) versão", many: "\(TextNumber.format(count, "pt")) de versões", other: "\(TextNumber.format(count, "pt")) versões")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) versió", many: "\(TextNumber.format(count, "ca")) de versions", other: "\(TextNumber.format(count, "ca")) versions")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个版本")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個版本")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) バージョン")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Version", other: "\(TextNumber.format(count, "de")) Versionen")
+        case .ko: Plural.korean(count, other: "버전 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) version", many: "\(TextNumber.format(count, "fr")) de versions", other: "\(TextNumber.format(count, "fr")) versions")
+        }
+    }
     @inline(never) var native_pipelines_wholeType: String {
         switch self {
         case .en: "The whole value is "
@@ -5010,6 +5686,23 @@ private extension AppLanguage.Code {
         case .de: "Agent"
         case .ko: "에이전트"
         case .fr: "Agent"
+        }
+    }
+    @inline(never) func native_pipelines_definitionKind_2(value: String) -> String {
+        switch self {
+        case .en: "\(value) effort"
+        case .ru: "\(value): усилие"
+        case .pl: "wysiłek: \(value)"
+        case .es: "esfuerzo \(value)"
+        case .it: "impegno \(value)"
+        case .pt: "esforço \(value)"
+        case .ca: "esforç \(value)"
+        case .zhHans: "\(value) 工作量"
+        case .zhHant: "\(value)工作量"
+        case .ja: "エフォート \(value)"
+        case .de: "Aufwand \(value)"
+        case .ko: "추론 수준 \(value)"
+        case .fr: "effort \(value)"
         }
     }
     @inline(never) var native_pipelines_definitionKind_3: String {
@@ -5335,6 +6028,23 @@ private extension AppLanguage.Code {
         case .fr: "ordinateurs "
         }
     }
+    @inline(never) func native_pipelines_most(most: String) -> String {
+        switch self {
+        case .en: "at most \(most) at once"
+        case .ru: "не более \(most) одновременно"
+        case .pl: "najwyżej \(most) naraz"
+        case .es: "como máximo \(most) a la vez"
+        case .it: "al massimo \(most) alla volta"
+        case .pt: "no máximo \(most) ao mesmo tempo"
+        case .ca: "com a màxim \(most) alhora"
+        case .zhHans: "最多同时 \(most) 个"
+        case .zhHant: "同時最多 \(most) 個"
+        case .ja: "同時に最大 \(most) 件"
+        case .de: "höchstens \(most) gleichzeitig"
+        case .ko: "동시에 최대 \(most)개"
+        case .fr: "\(most) au maximum en même temps"
+        }
+    }
     @inline(never) var native_pipelines_compute_4: String {
         switch self {
         case .en: "Computers"
@@ -5369,6 +6079,40 @@ private extension AppLanguage.Code {
         case .fr: "Acquiert"
         }
     }
+    @inline(never) func native_pipelines_leases_2(name: String, value: String) -> String {
+        switch self {
+        case .en: "\(name) from pool \(value)"
+        case .ru: "\(name) из пула \(value)"
+        case .pl: "\(name) z puli \(value)"
+        case .es: "\(name) del pool \(value)"
+        case .it: "\(name) dal pool \(value)"
+        case .pt: "\(name) do pool \(value)"
+        case .ca: "\(name) del pool \(value)"
+        case .zhHans: "来自池 \(value) 的 \(name)"
+        case .zhHant: "\(name)，來自資源池 \(value)"
+        case .ja: "プール \(value) の \(name)"
+        case .de: "\(name) aus Pool \(value)"
+        case .ko: "\(value) 풀의 \(name)"
+        case .fr: "\(name) du pool \(value)"
+        }
+    }
+    @inline(never) func native_pipelines_leases_3(name: String, value: String) -> String {
+        switch self {
+        case .en: "\(name) on \(value)"
+        case .ru: "\(name) на \(value)"
+        case .pl: "\(name) na \(value)"
+        case .es: "\(name) en \(value)"
+        case .it: "\(name) su \(value)"
+        case .pt: "\(name) em \(value)"
+        case .ca: "\(name) a \(value)"
+        case .zhHans: "\(value) 上的 \(name)"
+        case .zhHant: "\(name)，位於 \(value)"
+        case .ja: "\(value) の \(name)"
+        case .de: "\(name) auf \(value)"
+        case .ko: "\(value)의 \(name)"
+        case .fr: "\(name) sur \(value)"
+        }
+    }
     @inline(never) var native_pipelines_leases_4: String {
         switch self {
         case .en: "Uses"
@@ -5401,6 +6145,57 @@ private extension AppLanguage.Code {
         case .de: "Gibt weiter"
         case .ko: "인계"
         case .fr: "Transmet"
+        }
+    }
+    @inline(never) func native_pipelines_seconds_2(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en")) h"
+        case .ru: "\(TextNumber.format(seconds, "ru")) ч"
+        case .pl: "\(TextNumber.format(seconds, "pl")) godz."
+        case .es: "\(TextNumber.format(seconds, "es")) h"
+        case .it: "\(TextNumber.format(seconds, "it")) h"
+        case .pt: "\(TextNumber.format(seconds, "pt")) h"
+        case .ca: "\(TextNumber.format(seconds, "ca")) h"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 小时"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 小時"
+        case .ja: "\(TextNumber.format(seconds, "ja"))時間"
+        case .de: "\(TextNumber.format(seconds, "de")) h"
+        case .ko: "\(TextNumber.format(seconds, "ko"))시간"
+        case .fr: "\(TextNumber.format(seconds, "fr")) h"
+        }
+    }
+    @inline(never) func native_pipelines_seconds_3(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en")) min"
+        case .ru: "\(TextNumber.format(seconds, "ru")) мин"
+        case .pl: "\(TextNumber.format(seconds, "pl")) min"
+        case .es: "\(TextNumber.format(seconds, "es")) min"
+        case .it: "\(TextNumber.format(seconds, "it")) min"
+        case .pt: "\(TextNumber.format(seconds, "pt")) min"
+        case .ca: "\(TextNumber.format(seconds, "ca")) min"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 分鐘"
+        case .ja: "\(TextNumber.format(seconds, "ja"))分"
+        case .de: "\(TextNumber.format(seconds, "de")) min"
+        case .ko: "\(TextNumber.format(seconds, "ko"))분"
+        case .fr: "\(TextNumber.format(seconds, "fr")) min"
+        }
+    }
+    @inline(never) func native_pipelines_seconds_4(seconds: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(seconds, "en")) s"
+        case .ru: "\(TextNumber.format(seconds, "ru")) с"
+        case .pl: "\(TextNumber.format(seconds, "pl")) s"
+        case .es: "\(TextNumber.format(seconds, "es")) s"
+        case .it: "\(TextNumber.format(seconds, "it")) s"
+        case .pt: "\(TextNumber.format(seconds, "pt")) s"
+        case .ca: "\(TextNumber.format(seconds, "ca")) s"
+        case .zhHans: "\(TextNumber.format(seconds, "zh-Hans")) 秒"
+        case .zhHant: "\(TextNumber.format(seconds, "zh-Hant")) 秒"
+        case .ja: "\(TextNumber.format(seconds, "ja"))秒"
+        case .de: "\(TextNumber.format(seconds, "de")) s"
+        case .ko: "\(TextNumber.format(seconds, "ko"))초"
+        case .fr: "\(TextNumber.format(seconds, "fr")) s"
         }
     }
     @inline(never) var native_pipelines_join: String {
@@ -5658,6 +6453,57 @@ private extension AppLanguage.Code {
         case .fr: "Désinstaller"
         }
     }
+    @inline(never) func native_plugins_uninstallTitle(name: String) -> String {
+        switch self {
+        case .en: "Uninstall \(name)?"
+        case .ru: "Удалить \(name)?"
+        case .pl: "Odinstalować \(name)?"
+        case .es: "¿Desinstalar \(name)?"
+        case .it: "Disinstallare \(name)?"
+        case .pt: "Desinstalar \(name)?"
+        case .ca: "Vols desinstal·lar \(name)?"
+        case .zhHans: "卸载“\(name)”？"
+        case .zhHant: "解除安裝 \(name)？"
+        case .ja: "\(name) をアンインストールしますか？"
+        case .de: "\(name) deinstallieren?"
+        case .ko: "\(name)을(를) 설치 해제하시겠습니까?"
+        case .fr: "Désinstaller \(name) ?"
+        }
+    }
+    @inline(never) func native_plugins_uninstallKeeps(name: String) -> String {
+        switch self {
+        case .en: "\(name) will be hidden for you on every server you’re on. Nothing is deleted: each server keeps everything made with it, and installing it again brings it all back."
+        case .ru: "\(name) будет скрыт для вас на всех серверах, где вы состоите. Ничего не удаляется: каждый сервер сохранит всё, что было с ним создано, а после повторной установки всё вернётся."
+        case .pl: "\(name) zostanie ukryta u Ciebie na każdym serwerze, na którym jesteś. Nic nie jest usuwane: każdy serwer zachowuje wszystko, co z niej powstało, a ponowna instalacja przywraca to wszystko."
+        case .es: "\(name) se ocultará para ti en todos los servidores en los que estés. No se elimina nada: cada servidor conserva todo lo creado con él, y al instalarlo de nuevo todo vuelve."
+        case .it: "\(name) verrà nascosto per te su tutti i server in cui ti trovi. Non viene eliminato nulla: ogni server conserva tutto ciò che è stato creato con il plugin, e reinstallandolo torna tutto."
+        case .pt: "\(name) ficará oculto para você em todos os servidores em que você está. Nada é apagado: cada servidor mantém tudo o que foi feito com ele, e instalá-lo de novo traz tudo de volta."
+        case .ca: "\(name) s’amagarà per a tu a tots els servidors on ets. No se suprimeix res: cada servidor conserva tot el que s’ha fet amb ell, i si el tornes a instal·lar, tot es recupera."
+        case .zhHans: "\(name) 将在你所在的每台服务器上对你隐藏。不会删除任何内容：每台服务器都会保留用它创建的所有内容，重新安装后即可全部恢复。"
+        case .zhHant: "\(name) 將在你所在的每台伺服器上對你隱藏。不會刪除任何內容：每台伺服器都會保留以它建立的所有內容，重新安裝後即可全部恢復。"
+        case .ja: "\(name) は、あなたが参加しているすべてのサーバーで非表示になります。削除されるものはありません。各サーバーには作成したものがそのまま残り、再インストールするとすべて元に戻ります。"
+        case .de: "\(name) wird für dich auf jedem Server, auf dem du bist, ausgeblendet. Nichts wird gelöscht: Jeder Server behält alles, was damit erstellt wurde, und bei einer erneuten Installation ist alles wieder da."
+        case .ko: "\(name)이(가) 내가 속한 모든 서버에서 숨겨집니다. 삭제되는 것은 없습니다. 각 서버에는 이 플러그인으로 만든 모든 항목이 그대로 남으며, 다시 설치하면 모두 돌아옵니다."
+        case .fr: "Le plug-in \(name) sera masqué pour vous sur tous vos serveurs. Rien n’est supprimé : chaque serveur conserve tout ce qui a été créé avec lui, et tout revient si vous le réinstallez."
+        }
+    }
+    @inline(never) func native_plugins_installBrings(name: String) -> String {
+        switch self {
+        case .en: "Installing \(name) brings it back for you on every server you’re on, with everything as it was."
+        case .ru: "После установки \(name) вернётся для вас на всех серверах, где вы состоите, со всем, что было раньше."
+        case .pl: "Ponowna instalacja \(name) przywraca ją u Ciebie na każdym serwerze, na którym jesteś, ze wszystkim tak, jak było."
+        case .es: "Al instalar \(name) vuelve a estar disponible para ti en todos los servidores en los que estés, con todo como estaba."
+        case .it: "Installando \(name) lo riavrai su tutti i server in cui ti trovi, con tutto com’era."
+        case .pt: "Instalar \(name) o traz de volta para você em todos os servidores em que você está, com tudo como estava."
+        case .ca: "Si instal·les \(name), el recuperes a tots els servidors on ets, amb tot tal com estava."
+        case .zhHans: "安装 \(name) 后，它会在你所在的每台服务器上为你恢复，一切保持原样。"
+        case .zhHant: "安裝 \(name) 後，它會在你所在的每台伺服器上為你恢復，一切與先前相同。"
+        case .ja: "\(name) をインストールすると、あなたが参加しているすべてのサーバーで、すべて元の状態のまま使えるようになります。"
+        case .de: "Wenn du \(name) installierst, ist es für dich auf jedem Server, auf dem du bist, wieder da, mit allem, wie es war."
+        case .ko: "\(name)을(를) 설치하면 내가 속한 모든 서버에서 모든 항목이 이전 그대로 다시 나타납니다."
+        case .fr: "Réinstaller \(name) le rétablit pour vous sur tous vos serveurs, tel que vous l’aviez laissé."
+        }
+    }
     @inline(never) var native_plugins_uninstallFailed: String {
         switch self {
         case .en: "Couldn’t uninstall the plugin"
@@ -5673,6 +6519,23 @@ private extension AppLanguage.Code {
         case .de: "Das Plug-in konnte nicht deinstalliert werden"
         case .ko: "플러그인 설치를 해제할 수 없습니다"
         case .fr: "Impossible de désinstaller le plug-in"
+        }
+    }
+    @inline(never) func native_plugins_version(version: String) -> String {
+        switch self {
+        case .en: "Version \(version)"
+        case .ru: "Версия \(version)"
+        case .pl: "Wersja \(version)"
+        case .es: "Versión \(version)"
+        case .it: "Versione \(version)"
+        case .pt: "Versão \(version)"
+        case .ca: "Versió \(version)"
+        case .zhHans: "版本 \(version)"
+        case .zhHant: "版本 \(version)"
+        case .ja: "バージョン \(version)"
+        case .de: "Version \(version)"
+        case .ko: "버전 \(version)"
+        case .fr: "Version \(version)"
         }
     }
     @inline(never) var native_plugins_install: String {
@@ -5741,6 +6604,23 @@ private extension AppLanguage.Code {
         case .de: "Entfernen"
         case .ko: "제거"
         case .fr: "Retirer"
+        }
+    }
+    @inline(never) func native_plugins_removeTitle(name: String) -> String {
+        switch self {
+        case .en: "Remove \(name)?"
+        case .ru: "Убрать \(name)?"
+        case .pl: "Usunąć \(name)?"
+        case .es: "¿Quitar \(name)?"
+        case .it: "Rimuovere \(name)?"
+        case .pt: "Remover \(name)?"
+        case .ca: "Vols treure \(name)?"
+        case .zhHans: "移除“\(name)”？"
+        case .zhHant: "移除 \(name)？"
+        case .ja: "\(name) を外しますか？"
+        case .de: "\(name) entfernen?"
+        case .ko: "\(name)을(를) 제거하시겠습니까?"
+        case .fr: "Retirer \(name) ?"
         }
     }
     @inline(never) var native_plugins_removeMessage: String {
@@ -6134,6 +7014,23 @@ private extension AppLanguage.Code {
         case .fr: "Informations"
         }
     }
+    @inline(never) func native_plugins_actions(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) action", other: "\(TextNumber.format(count, "en")) actions")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) действие", few: "\(TextNumber.format(count, "ru")) действия", many: "\(TextNumber.format(count, "ru")) действий", other: "\(TextNumber.format(count, "ru")) действия")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) akcja", few: "\(TextNumber.format(count, "pl")) akcje", many: "\(TextNumber.format(count, "pl")) akcji", other: "\(TextNumber.format(count, "pl")) akcji")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) acción", many: "\(TextNumber.format(count, "es")) de acciones", other: "\(TextNumber.format(count, "es")) acciones")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) azione", many: "\(TextNumber.format(count, "it")) azioni", other: "\(TextNumber.format(count, "it")) azioni")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) ação", many: "\(TextNumber.format(count, "pt")) de ações", other: "\(TextNumber.format(count, "pt")) ações")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) acció", many: "\(TextNumber.format(count, "ca")) accions", other: "\(TextNumber.format(count, "ca")) accions")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 项操作")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個動作")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件のアクション")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Aktion", other: "\(TextNumber.format(count, "de")) Aktionen")
+        case .ko: Plural.korean(count, other: "동작 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) action", many: "\(TextNumber.format(count, "fr")) d’actions", other: "\(TextNumber.format(count, "fr")) actions")
+        }
+    }
     @inline(never) var native_plugins_madeBy: String {
         switch self {
         case .en: "Made by"
@@ -6287,6 +7184,40 @@ private extension AppLanguage.Code {
         case .fr: "Pour toute l’équipe."
         }
     }
+    @inline(never) func native_plugins_who_payPerUse(who: String) -> String {
+        switch self {
+        case .en: "\(who) Paid from your Happy credits."
+        case .ru: "\(who) Оплата с вашего баланса Happy."
+        case .pl: "\(who) Opłacane z Twoich środków Happy."
+        case .es: "\(who) Se paga con tus créditos de Happy."
+        case .it: "\(who) Si paga con i tuoi crediti Happy."
+        case .pt: "\(who) Pago com seus créditos do Happy."
+        case .ca: "\(who) Es paga amb els teus crèdits de Happy."
+        case .zhHans: "\(who)费用从你的 Happy 额度中扣除。"
+        case .zhHant: "\(who) 費用從你的 Happy 點數中扣除。"
+        case .ja: "\(who) Happy クレジットから支払われます。"
+        case .de: "\(who) Wird aus deinem Happy-Guthaben bezahlt."
+        case .ko: "\(who) Happy 크레딧으로 결제됩니다."
+        case .fr: "\(who) Facturé sur vos crédits Happy."
+        }
+    }
+    @inline(never) func native_plugins_who_ownAccount(who: String) -> String {
+        switch self {
+        case .en: "\(who) Uses your own account’s plan."
+        case .ru: "\(who) Используется тариф вашего аккаунта."
+        case .pl: "\(who) Korzysta z planu Twojego własnego konta."
+        case .es: "\(who) Usa el plan de tu propia cuenta."
+        case .it: "\(who) Usa il piano del tuo account."
+        case .pt: "\(who) Usa o plano da sua própria conta."
+        case .ca: "\(who) Fa servir el pla del teu propi compte."
+        case .zhHans: "\(who)使用你自己账户的套餐。"
+        case .zhHant: "\(who) 使用你自己帳戶的方案。"
+        case .ja: "\(who) ご自身のアカウントのプランを使用します。"
+        case .de: "\(who) Nutzt den Tarif deines eigenen Kontos."
+        case .ko: "\(who) 내 계정의 요금제를 사용합니다."
+        case .fr: "\(who) Utilise l’offre de votre propre compte."
+        }
+    }
     @inline(never) var native_plugins_who_configure: String {
         switch self {
         case .en: "Installed for the whole team. Connect an account to turn it on."
@@ -6355,6 +7286,23 @@ private extension AppLanguage.Code {
         case .fr: "Installation…"
         }
     }
+    @inline(never) func native_plugins_connectToTurnOn(name: String) -> String {
+        switch self {
+        case .en: "Connect \(name) so agents can use it."
+        case .ru: "Подключите \(name), чтобы агенты могли им пользоваться."
+        case .pl: "Połącz \(name), aby agenci mogli z niej korzystać."
+        case .es: "Conecta \(name) para que los agentes puedan usarlo."
+        case .it: "Collega \(name) così gli agenti possono usarlo."
+        case .pt: "Conecte \(name) para que os agentes possam usá-lo."
+        case .ca: "Connecta \(name) perquè els agents el puguin fer servir."
+        case .zhHans: "连接 \(name)，智能体才能使用它。"
+        case .zhHant: "連接 \(name)，代理才能使用它。"
+        case .ja: "エージェントが使えるように \(name) を接続します。"
+        case .de: "Verbinde \(name), damit Agents es nutzen können."
+        case .ko: "에이전트가 \(name)을(를) 사용할 수 있도록 연결하십시오."
+        case .fr: "Connectez \(name) pour que les agents puissent l’utiliser."
+        }
+    }
     @inline(never) var native_plugins_oneStepLeftLead: String {
         switch self {
         case .en: "One step left."
@@ -6370,6 +7318,23 @@ private extension AppLanguage.Code {
         case .de: "Noch ein Schritt."
         case .ko: "한 단계만 남았습니다."
         case .fr: "Plus qu’une étape."
+        }
+    }
+    @inline(never) func native_plugins_setUpTitle(name: String) -> String {
+        switch self {
+        case .en: "Set up \(name)"
+        case .ru: "Настройка \(name)"
+        case .pl: "Skonfiguruj \(name)"
+        case .es: "Configurar \(name)"
+        case .it: "Configura \(name)"
+        case .pt: "Configurar \(name)"
+        case .ca: "Configura \(name)"
+        case .zhHans: "设置 \(name)"
+        case .zhHant: "設定 \(name)"
+        case .ja: "\(name) を設定"
+        case .de: "\(name) einrichten"
+        case .ko: "\(name) 설정"
+        case .fr: "Configurer \(name)"
         }
     }
     @inline(never) var native_plugins_setUpSubtitle: String {
@@ -6474,6 +7439,23 @@ private extension AppLanguage.Code {
         case .fr: "Recommandé"
         }
     }
+    @inline(never) func native_plugins_connectWith(label: String) -> String {
+        switch self {
+        case .en: "Connect with \(label)"
+        case .ru: "Подключиться через \(label)"
+        case .pl: "Połącz przez \(label)"
+        case .es: "Conectar con \(label)"
+        case .it: "Collega con \(label)"
+        case .pt: "Conectar com \(label)"
+        case .ca: "Connecta amb \(label)"
+        case .zhHans: "使用 \(label) 连接"
+        case .zhHant: "使用 \(label) 連接"
+        case .ja: "\(label) で接続"
+        case .de: "Mit \(label) verbinden"
+        case .ko: "\(label)(으)로 연결"
+        case .fr: "Se connecter avec \(label)"
+        }
+    }
     @inline(never) var native_plugins_connectHint: String {
         switch self {
         case .en: "Opens the provider’s page. Come back here when you’re done."
@@ -6489,6 +7471,23 @@ private extension AppLanguage.Code {
         case .de: "Öffnet die Seite des Anbieters. Komm danach hierher zurück."
         case .ko: "제공업체의 페이지가 열립니다. 완료한 후 여기로 돌아오십시오."
         case .fr: "Ouvre la page du fournisseur. Revenez ici ensuite."
+        }
+    }
+    @inline(never) func native_plugins_enterFields(label: String) -> String {
+        switch self {
+        case .en: "Enter \(label)"
+        case .ru: "Введите \(label)"
+        case .pl: "Wpisz \(label)"
+        case .es: "Introduce \(label)"
+        case .it: "Inserisci \(label)"
+        case .pt: "Informe \(label)"
+        case .ca: "Escriu \(label)"
+        case .zhHans: "输入 \(label)"
+        case .zhHant: "輸入 \(label)"
+        case .ja: "\(label) を入力"
+        case .de: "\(label) eingeben"
+        case .ko: "\(label) 입력"
+        case .fr: "Saisissez \(label)"
         }
     }
     @inline(never) var native_plugins_connected: String {
@@ -6523,6 +7522,23 @@ private extension AppLanguage.Code {
         case .de: "So bekommst du es"
         case .ko: "발급받는 방법"
         case .fr: "Comment l’obtenir"
+        }
+    }
+    @inline(never) func native_plugins_groupsOn(on: Int, total: Int) -> String {
+        switch self {
+        case .en: "Groups enabled: \(TextNumber.format(on, "en")) of \(TextNumber.format(total, "en"))"
+        case .ru: "Включено групп: \(TextNumber.format(on, "ru")) из \(TextNumber.format(total, "ru"))"
+        case .pl: "Włączone grupy: \(TextNumber.format(on, "pl")) z \(TextNumber.format(total, "pl"))"
+        case .es: "Grupos activos: \(TextNumber.format(on, "es")) de \(TextNumber.format(total, "es"))"
+        case .it: "Gruppi attivi: \(TextNumber.format(on, "it")) su \(TextNumber.format(total, "it"))"
+        case .pt: "Grupos ativos: \(TextNumber.format(on, "pt")) de \(TextNumber.format(total, "pt"))"
+        case .ca: "Grups actius: \(TextNumber.format(on, "ca")) de \(TextNumber.format(total, "ca"))"
+        case .zhHans: "已开启 \(TextNumber.format(on, "zh-Hans")) / \(TextNumber.format(total, "zh-Hans")) 组"
+        case .zhHant: "\(TextNumber.format(total, "zh-Hant")) 個群組中已開啟 \(TextNumber.format(on, "zh-Hant")) 個"
+        case .ja: "\(TextNumber.format(total, "ja")) グループ中 \(TextNumber.format(on, "ja")) グループがオン"
+        case .de: "Aktive Gruppen: \(TextNumber.format(on, "de")) von \(TextNumber.format(total, "de"))"
+        case .ko: "그룹 \(TextNumber.format(total, "ko"))개 중 \(TextNumber.format(on, "ko"))개 켜짐"
+        case .fr: "Groupes activés : \(TextNumber.format(on, "fr")) sur \(TextNumber.format(total, "fr"))"
         }
     }
     @inline(never) var native_plugins_groupsFailed: String {
@@ -6914,6 +7930,23 @@ private extension AppLanguage.Code {
         case .de: "Nur Personen mit Inhaberrechten können das ändern."
         case .ko: "소유자만 변경할 수 있습니다."
         case .fr: "Modification réservée aux propriétaires."
+        }
+    }
+    @inline(never) func native_policyDocuments_tooLong(limit: Int) -> String {
+        switch self {
+        case .en: "Too long: the server keeps up to \(TextNumber.format(limit, "en")) KB."
+        case .ru: "Слишком длинно: сервер хранит не более \(TextNumber.format(limit, "ru")) КБ."
+        case .pl: "Za długie: serwer przechowuje do \(TextNumber.format(limit, "pl")) KB."
+        case .es: "Demasiado largo: el servidor admite hasta \(TextNumber.format(limit, "es")) KB."
+        case .it: "Troppo lungo: il server ne conserva al massimo \(TextNumber.format(limit, "it")) KB."
+        case .pt: "Longo demais: o servidor guarda até \(TextNumber.format(limit, "pt")) KB."
+        case .ca: "Massa llarg: el servidor en desa fins a \(TextNumber.format(limit, "ca")) KB."
+        case .zhHans: "内容过长：服务器最多保存 \(TextNumber.format(limit, "zh-Hans")) KB。"
+        case .zhHant: "內容過長：伺服器最多可保存 \(TextNumber.format(limit, "zh-Hant")) KB。"
+        case .ja: "長すぎます。サーバーが保持できるのは \(TextNumber.format(limit, "ja")) KB までです。"
+        case .de: "Zu lang: Der Server speichert bis zu \(TextNumber.format(limit, "de")) KB."
+        case .ko: "너무 깁니다. 서버는 최대 \(TextNumber.format(limit, "ko"))KB까지 저장합니다."
+        case .fr: "Trop long : le serveur conserve jusqu’à \(TextNumber.format(limit, "fr")) Ko."
         }
     }
     @inline(never) var native_policyDocuments_discardTitle: String {
@@ -7358,6 +8391,23 @@ private extension AppLanguage.Code {
         case .fr: "Aucun compte"
         }
     }
+    @inline(never) func native_providerAccounts_allOff(agent: String) -> String {
+        switch self {
+        case .en: "Every account on this \(agent) is switched off."
+        case .ru: "Все аккаунты этого \(agent) отключены."
+        case .pl: "Wszystkie konta dla \(agent) są wyłączone."
+        case .es: "Todas las cuentas de \(agent) están desactivadas."
+        case .it: "Tutti gli account di \(agent) sono disattivati."
+        case .pt: "Todas as contas deste \(agent) estão desativadas."
+        case .ca: "Tots els comptes d’aquest \(agent) estan desactivats."
+        case .zhHans: "此 \(agent) 上的所有账户均已关闭。"
+        case .zhHant: "此 \(agent) 的所有帳戶都已關閉。"
+        case .ja: "この\(agent)のすべてのアカウントがオフです。"
+        case .de: "Alle Konten für \(agent) sind ausgeschaltet."
+        case .ko: "이 \(agent)의 모든 계정이 꺼져 있습니다."
+        case .fr: "Tous les comptes de \(agent) sont désactivés."
+        }
+    }
     @inline(never) var native_providerAccounts_loadFailed: String {
         switch self {
         case .en: "Couldn’t load the accounts."
@@ -7373,6 +8423,23 @@ private extension AppLanguage.Code {
         case .de: "Die Konten konnten nicht geladen werden."
         case .ko: "계정을 불러올 수 없습니다."
         case .fr: "Impossible de charger les comptes."
+        }
+    }
+    @inline(never) func native_providerAccounts_notInstalled(cli: String) -> String {
+        switch self {
+        case .en: "Install \(cli) on the computer to sign in."
+        case .ru: "Установите \(cli) на компьютере, чтобы войти."
+        case .pl: "Zainstaluj \(cli) na komputerze, aby się zalogować."
+        case .es: "Instala \(cli) en el ordenador para iniciar sesión."
+        case .it: "Installa \(cli) sul computer per accedere."
+        case .pt: "Instale \(cli) no computador para fazer login."
+        case .ca: "Instal·la \(cli) a l’ordinador per iniciar la sessió."
+        case .zhHans: "请在电脑上安装 \(cli) 以登录。"
+        case .zhHant: "請在電腦上安裝 \(cli) 以登入。"
+        case .ja: "サインインするには、コンピューターに \(cli) をインストールしてください。"
+        case .de: "Installiere \(cli) auf dem Computer, um dich anzumelden."
+        case .ko: "로그인하려면 컴퓨터에 \(cli)을(를) 설치하십시오."
+        case .fr: "Installez \(cli) sur l’ordinateur pour vous connecter."
         }
     }
     @inline(never) var native_providerAccounts_off: String {
@@ -7426,6 +8493,23 @@ private extension AppLanguage.Code {
         case .fr: "Pas encore utilisé"
         }
     }
+    @inline(never) func native_providerAccounts_status(shortDate: String) -> String {
+        switch self {
+        case .en: "Needs sign-in since \(shortDate)"
+        case .ru: "Нужен вход с \(shortDate)"
+        case .pl: "Wymaga logowania od \(shortDate)"
+        case .es: "Requiere iniciar sesión desde \(shortDate)"
+        case .it: "Accesso necessario dal \(shortDate)"
+        case .pt: "Precisa de login desde \(shortDate)"
+        case .ca: "Cal iniciar la sessió des del \(shortDate)"
+        case .zhHans: "自 \(shortDate) 起需要登录"
+        case .zhHant: "自 \(shortDate) 起需要登入"
+        case .ja: "\(shortDate)からサインインが必要"
+        case .de: "Anmeldung nötig seit \(shortDate)"
+        case .ko: "\(shortDate)부터 로그인 필요"
+        case .fr: "Connexion requise depuis le \(shortDate)"
+        }
+    }
     @inline(never) var native_providerAccounts_status_2: String {
         switch self {
         case .en: "Needs sign-in"
@@ -7460,6 +8544,40 @@ private extension AppLanguage.Code {
         case .fr: "connexion expirée"
         }
     }
+    @inline(never) func native_providerAccounts_when_2(span: String) -> String {
+        switch self {
+        case .en: "expires in \(span)"
+        case .ru: "истекает через \(span)"
+        case .pl: "wygasa za \(span)"
+        case .es: "caduca en \(span)"
+        case .it: "scade tra \(span)"
+        case .pt: "expira em \(span)"
+        case .ca: "caduca d’aquí a \(span)"
+        case .zhHans: "\(span)后过期"
+        case .zhHant: "\(span)後到期"
+        case .ja: "\(span)後に期限切れ"
+        case .de: "läuft in \(span) ab"
+        case .ko: "\(span) 후 만료"
+        case .fr: "expire dans \(span)"
+        }
+    }
+    @inline(never) func native_providerAccounts_when_3(ago: String) -> String {
+        switch self {
+        case .en: "last tried \(ago)"
+        case .ru: "последняя попытка \(ago)"
+        case .pl: "ostatnia próba \(ago)"
+        case .es: "último intento \(ago)"
+        case .it: "ultimo tentativo \(ago)"
+        case .pt: "última tentativa \(ago)"
+        case .ca: "darrer intent \(ago)"
+        case .zhHans: "上次尝试：\(ago)"
+        case .zhHant: "\(ago)嘗試過"
+        case .ja: "最終試行 \(ago)"
+        case .de: "zuletzt versucht \(ago)"
+        case .ko: "마지막 시도: \(ago)"
+        case .fr: "dernier essai \(ago)"
+        }
+    }
     @inline(never) var native_providerAccounts_status_3: String {
         switch self {
         case .en: "Couldn’t refresh"
@@ -7477,6 +8595,57 @@ private extension AppLanguage.Code {
         case .fr: "Actualisation impossible"
         }
     }
+    @inline(never) func native_providerAccounts_status_at(ago: String) -> String {
+        switch self {
+        case .en: "Used \(ago)"
+        case .ru: "Использован \(ago)"
+        case .pl: "Użyto \(ago)"
+        case .es: "Usada \(ago)"
+        case .it: "Usato \(ago)"
+        case .pt: "Usada \(ago)"
+        case .ca: "S’ha fet servir \(ago)"
+        case .zhHans: "使用于\(ago)"
+        case .zhHant: "\(ago)使用"
+        case .ja: "使用 \(ago)"
+        case .de: "Verwendet \(ago)"
+        case .ko: "\(ago) 사용됨"
+        case .fr: "Utilisé \(ago)"
+        }
+    }
+    @inline(never) func native_providerAccounts_status_4(ago: String) -> String {
+        switch self {
+        case .en: "refreshed \(ago)"
+        case .ru: "обновлён \(ago)"
+        case .pl: "odświeżono \(ago)"
+        case .es: "actualizada \(ago)"
+        case .it: "aggiornato \(ago)"
+        case .pt: "atualizada \(ago)"
+        case .ca: "renovat \(ago)"
+        case .zhHans: "刷新于\(ago)"
+        case .zhHant: "\(ago)重新整理"
+        case .ja: "更新 \(ago)"
+        case .de: "aktualisiert \(ago)"
+        case .ko: "\(ago) 갱신됨"
+        case .fr: "actualisé \(ago)"
+        }
+    }
+    @inline(never) func native_providerAccounts_status_5(ago: String) -> String {
+        switch self {
+        case .en: "Last checked \(ago)"
+        case .ru: "Проверено \(ago)"
+        case .pl: "Ostatnio sprawdzono \(ago)"
+        case .es: "Última comprobación \(ago)"
+        case .it: "Ultimo controllo \(ago)"
+        case .pt: "Última verificação \(ago)"
+        case .ca: "Darrera comprovació \(ago)"
+        case .zhHans: "上次检查：\(ago)"
+        case .zhHant: "\(ago)檢查"
+        case .ja: "最終確認 \(ago)"
+        case .de: "Zuletzt geprüft \(ago)"
+        case .ko: "마지막 확인: \(ago)"
+        case .fr: "Dernière vérification \(ago)"
+        }
+    }
     @inline(never) var native_providerAccounts_ago: String {
         switch self {
         case .en: "just now"
@@ -7492,6 +8661,74 @@ private extension AppLanguage.Code {
         case .de: "gerade eben"
         case .ko: "방금"
         case .fr: "à l’instant"
+        }
+    }
+    @inline(never) func native_providerAccounts_ago_2(seconds: String) -> String {
+        switch self {
+        case .en: "\(seconds) ago"
+        case .ru: "\(seconds) назад"
+        case .pl: "\(seconds) temu"
+        case .es: "hace \(seconds)"
+        case .it: "\(seconds) fa"
+        case .pt: "há \(seconds)"
+        case .ca: "fa \(seconds)"
+        case .zhHans: "\(seconds)前"
+        case .zhHant: "\(seconds)前"
+        case .ja: "\(seconds)前"
+        case .de: "vor \(seconds)"
+        case .ko: "\(seconds) 전"
+        case .fr: "il y a \(seconds)"
+        }
+    }
+    @inline(never) func native_providerAccounts_minutes(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))m"
+        case .ru: "\(TextNumber.format(minutes, "ru")) мин"
+        case .pl: "\(TextNumber.format(minutes, "pl")) min"
+        case .es: "\(TextNumber.format(minutes, "es")) min"
+        case .it: "\(TextNumber.format(minutes, "it")) min"
+        case .pt: "\(TextNumber.format(minutes, "pt")) min"
+        case .ca: "\(TextNumber.format(minutes, "ca")) min"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 分钟"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 分鐘"
+        case .ja: "\(TextNumber.format(minutes, "ja"))分"
+        case .de: "\(TextNumber.format(minutes, "de")) min"
+        case .ko: "\(TextNumber.format(minutes, "ko"))분"
+        case .fr: "\(TextNumber.format(minutes, "fr")) min"
+        }
+    }
+    @inline(never) func native_providerAccounts_span(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))h"
+        case .ru: "\(TextNumber.format(minutes, "ru")) ч"
+        case .pl: "\(TextNumber.format(minutes, "pl")) godz."
+        case .es: "\(TextNumber.format(minutes, "es")) h"
+        case .it: "\(TextNumber.format(minutes, "it")) h"
+        case .pt: "\(TextNumber.format(minutes, "pt")) h"
+        case .ca: "\(TextNumber.format(minutes, "ca")) h"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 小时"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 小時"
+        case .ja: "\(TextNumber.format(minutes, "ja"))時間"
+        case .de: "\(TextNumber.format(minutes, "de")) h"
+        case .ko: "\(TextNumber.format(minutes, "ko"))시간"
+        case .fr: "\(TextNumber.format(minutes, "fr")) h"
+        }
+    }
+    @inline(never) func native_providerAccounts_span_2(minutes: Int) -> String {
+        switch self {
+        case .en: "\(TextNumber.format(minutes, "en"))d"
+        case .ru: "\(TextNumber.format(minutes, "ru")) д"
+        case .pl: "\(TextNumber.format(minutes, "pl")) d"
+        case .es: "\(TextNumber.format(minutes, "es")) d"
+        case .it: "\(TextNumber.format(minutes, "it")) g"
+        case .pt: "\(TextNumber.format(minutes, "pt")) d"
+        case .ca: "\(TextNumber.format(minutes, "ca")) d"
+        case .zhHans: "\(TextNumber.format(minutes, "zh-Hans")) 天"
+        case .zhHant: "\(TextNumber.format(minutes, "zh-Hant")) 天"
+        case .ja: "\(TextNumber.format(minutes, "ja"))日"
+        case .de: "\(TextNumber.format(minutes, "de")) Tg."
+        case .ko: "\(TextNumber.format(minutes, "ko"))일"
+        case .fr: "\(TextNumber.format(minutes, "fr")) j"
         }
     }
     @inline(never) var native_providerAccounts_vendor: String {
@@ -7698,6 +8935,23 @@ private extension AppLanguage.Code {
         case .fr: "Impossible de changer de compte"
         }
     }
+    @inline(never) func native_providerAccounts_refreshError(shortDate: String) -> String {
+        switch self {
+        case .en: "since \(shortDate)"
+        case .ru: "с \(shortDate)"
+        case .pl: "od \(shortDate)"
+        case .es: "desde \(shortDate)"
+        case .it: "dal \(shortDate)"
+        case .pt: "desde \(shortDate)"
+        case .ca: "des del \(shortDate)"
+        case .zhHans: "自 \(shortDate) 起"
+        case .zhHant: "自 \(shortDate) 起"
+        case .ja: "\(shortDate)から"
+        case .de: "seit \(shortDate)"
+        case .ko: "\(shortDate)부터"
+        case .fr: "depuis le \(shortDate)"
+        }
+    }
     @inline(never) var native_providerAccounts_expiry: String {
         switch self {
         case .en: "Expired"
@@ -7713,6 +8967,23 @@ private extension AppLanguage.Code {
         case .de: "Abgelaufen"
         case .ko: "만료됨"
         case .fr: "Expiré"
+        }
+    }
+    @inline(never) func native_providerAccounts_expiry_2(span: String) -> String {
+        switch self {
+        case .en: "In \(span)"
+        case .ru: "Через \(span)"
+        case .pl: "Za \(span)"
+        case .es: "En \(span)"
+        case .it: "Tra \(span)"
+        case .pt: "Em \(span)"
+        case .ca: "D’aquí a \(span)"
+        case .zhHans: "\(span)后"
+        case .zhHant: "\(span)後"
+        case .ja: "\(span)後"
+        case .de: "In \(span)"
+        case .ko: "\(span) 후"
+        case .fr: "Dans \(span)"
         }
     }
     @inline(never) var native_providerAccounts_starting: String {
@@ -8225,6 +9496,23 @@ private extension AppLanguage.Code {
         case .fr: "À vérifier"
         }
     }
+    @inline(never) func native_providers_credentials(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) credential", other: "\(TextNumber.format(count, "en")) credentials")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) набор учётных данных", few: "\(TextNumber.format(count, "ru")) набора учётных данных", many: "\(TextNumber.format(count, "ru")) наборов учётных данных", other: "\(TextNumber.format(count, "ru")) набора учётных данных")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) poświadczenie", few: "\(TextNumber.format(count, "pl")) poświadczenia", many: "\(TextNumber.format(count, "pl")) poświadczeń", other: "\(TextNumber.format(count, "pl")) poświadczenia")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) credencial", many: "\(TextNumber.format(count, "es")) de credenciales", other: "\(TextNumber.format(count, "es")) credenciales")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) credenziale", many: "\(TextNumber.format(count, "it")) credenziali", other: "\(TextNumber.format(count, "it")) credenziali")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) credencial", many: "\(TextNumber.format(count, "pt")) de credenciais", other: "\(TextNumber.format(count, "pt")) credenciais")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) credencial", many: "\(TextNumber.format(count, "ca")) credencials", other: "\(TextNumber.format(count, "ca")) credencials")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个凭据")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個憑證")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件の認証情報")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Zugangsdatensatz", other: "\(TextNumber.format(count, "de")) Zugangsdatensätze")
+        case .ko: Plural.korean(count, other: "자격 증명 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) identifiant", many: "\(TextNumber.format(count, "fr")) d’identifiants", other: "\(TextNumber.format(count, "fr")) identifiants")
+        }
+    }
     @inline(never) var native_providers_add: String {
         switch self {
         case .en: "Add a provider"
@@ -8429,6 +9717,57 @@ private extension AppLanguage.Code {
         case .fr: "Enregistrer"
         }
     }
+    @inline(never) func native_providers_pluginNote(plugin: String) -> String {
+        switch self {
+        case .en: "Choose models for everyone on this server. The \(plugin) plugin manages access. Usage is billed to the server’s Happy credits."
+        case .ru: "Выберите модели для всех на этом сервере. Доступом управляет плагин \(plugin). Оплата списывается с баланса Happy этого сервера."
+        case .pl: "Wybierz modele dla wszystkich użytkowników tego serwera. Dostępem zarządza wtyczka \(plugin). Koszty są pokrywane ze środków Happy przypisanych do serwera."
+        case .es: "Elige los modelos para todas las personas de este servidor. El plugin \(plugin) gestiona el acceso. El uso se factura a los créditos de Happy del servidor."
+        case .it: "Scegli i modelli per tutti su questo server. Il plugin \(plugin) gestisce l’accesso. L’utilizzo viene addebitato ai crediti Happy del server."
+        case .pt: "Escolha os modelos para todos neste servidor. O plugin \(plugin) gerencia o acesso. O uso é cobrado dos créditos do Happy do servidor."
+        case .ca: "Tria els models per a tothom en aquest servidor. El connector \(plugin) gestiona l’accés. L’ús es carrega als crèdits de Happy del servidor."
+        case .zhHans: "为此服务器上的所有人选择模型。访问权限由 \(plugin) 插件管理。用量将从服务器的 Happy 额度中扣除。"
+        case .zhHant: "為此伺服器上的所有人選擇模型。存取權限由 \(plugin) 外掛程式管理。用量會從伺服器的 Happy 點數中扣費。"
+        case .ja: "このサーバーの全員が使うモデルを選びます。アクセスは \(plugin) プラグインが管理します。使用料金はサーバーの Happy クレジットに請求されます。"
+        case .de: "Wähle Modelle für alle auf diesem Server. Das Plug-in \(plugin) verwaltet den Zugriff. Die Nutzung wird dem Happy-Guthaben des Servers belastet."
+        case .ko: "이 서버의 모든 사람이 사용할 모델을 선택하십시오. \(plugin) 플러그인이 접근을 관리합니다. 사용량은 서버의 Happy 크레딧으로 청구됩니다."
+        case .fr: "Choisissez les modèles pour tout le monde sur ce serveur. Le plug-in \(plugin) gère l’accès. L’utilisation est facturée sur les crédits Happy du serveur."
+        }
+    }
+    @inline(never) func native_providers_modelCount(count: Int) -> String {
+        switch self {
+        case .en: Plural.english(count, one: "\(TextNumber.format(count, "en")) model", other: "\(TextNumber.format(count, "en")) models")
+        case .ru: Plural.russian(count, one: "\(TextNumber.format(count, "ru")) модель", few: "\(TextNumber.format(count, "ru")) модели", many: "\(TextNumber.format(count, "ru")) моделей", other: "\(TextNumber.format(count, "ru")) модели")
+        case .pl: Plural.polish(count, one: "\(TextNumber.format(count, "pl")) model", few: "\(TextNumber.format(count, "pl")) modele", many: "\(TextNumber.format(count, "pl")) modeli", other: "\(TextNumber.format(count, "pl")) modelu")
+        case .es: Plural.spanish(count, one: "\(TextNumber.format(count, "es")) modelo", many: "\(TextNumber.format(count, "es")) de modelos", other: "\(TextNumber.format(count, "es")) modelos")
+        case .it: Plural.italian(count, one: "\(TextNumber.format(count, "it")) modello", many: "\(TextNumber.format(count, "it")) modelli", other: "\(TextNumber.format(count, "it")) modelli")
+        case .pt: Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) modelo", many: "\(TextNumber.format(count, "pt")) de modelos", other: "\(TextNumber.format(count, "pt")) modelos")
+        case .ca: Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) model", many: "\(TextNumber.format(count, "ca")) models", other: "\(TextNumber.format(count, "ca")) models")
+        case .zhHans: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 个模型")
+        case .zhHant: Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 個模型")
+        case .ja: Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件のモデル")
+        case .de: Plural.german(count, one: "\(TextNumber.format(count, "de")) Modell", other: "\(TextNumber.format(count, "de")) Modelle")
+        case .ko: Plural.korean(count, other: "모델 \(TextNumber.format(count, "ko"))개")
+        case .fr: Plural.french(count, one: "\(TextNumber.format(count, "fr")) modèle", many: "\(TextNumber.format(count, "fr")) de modèles", other: "\(TextNumber.format(count, "fr")) modèles")
+        }
+    }
+    @inline(never) func native_providers_removeTitle(name: String) -> String {
+        switch self {
+        case .en: "Remove \(name)?"
+        case .ru: "Удалить \(name)?"
+        case .pl: "Usunąć \(name)?"
+        case .es: "¿Quitar \(name)?"
+        case .it: "Rimuovere \(name)?"
+        case .pt: "Remover \(name)?"
+        case .ca: "Vols treure \(name)?"
+        case .zhHans: "移除“\(name)”？"
+        case .zhHant: "移除 \(name)？"
+        case .ja: "\(name) を削除しますか？"
+        case .de: "\(name) entfernen?"
+        case .ko: "\(name)을(를) 제거하시겠습니까?"
+        case .fr: "Retirer \(name) ?"
+        }
+    }
     @inline(never) var native_providers_removeDetail: String {
         switch self {
         case .en: "Its models leave the model picker for everyone on this server. The plugin stays installed."
@@ -8631,6 +9970,23 @@ private extension AppLanguage.Code {
         case .de: "API-Schlüssel"
         case .ko: "API 키"
         case .fr: "Clé d’API"
+        }
+    }
+    @inline(never) func native_providers_ways_2(ways: String, ways2: String) -> String {
+        switch self {
+        case .en: "\(ways) or \(ways2)"
+        case .ru: "\(ways) или \(ways2)"
+        case .pl: "\(ways) lub \(ways2)"
+        case .es: "\(ways) o \(ways2)"
+        case .it: "\(ways) o \(ways2)"
+        case .pt: "\(ways) ou \(ways2)"
+        case .ca: "\(ways) o \(ways2)"
+        case .zhHans: "\(ways)或\(ways2)"
+        case .zhHant: "\(ways)或\(ways2)"
+        case .ja: "\(ways)または\(ways2)"
+        case .de: "\(ways) oder \(ways2)"
+        case .ko: "\(ways) 또는 \(ways2)"
+        case .fr: "\(ways) ou \(ways2)"
         }
     }
     @inline(never) var native_providers_method_signIn: String {
@@ -8971,6 +10327,23 @@ private extension AppLanguage.Code {
         case .de: "Der Endpunkt listet keine Modelle auf. Gib oben den Namen des Modells ein."
         case .ko: "엔드포인트에 모델이 없습니다. 위에 모델 이름을 입력하십시오."
         case .fr: "Le point de terminaison ne liste aucun modèle. Saisissez le nom du modèle ci-dessus."
+        }
+    }
+    @inline(never) func native_providers_contextWindow(formatted: String) -> String {
+        switch self {
+        case .en: "\(formatted) tokens of context"
+        case .ru: "Контекст: \(formatted) токенов"
+        case .pl: "\(formatted) tokenów kontekstu"
+        case .es: "\(formatted) tokens de contexto"
+        case .it: "\(formatted) token di contesto"
+        case .pt: "\(formatted) tokens de contexto"
+        case .ca: "\(formatted) tokens de context"
+        case .zhHans: "\(formatted) 个 token 的上下文"
+        case .zhHant: "\(formatted) 個權杖的上下文"
+        case .ja: "コンテキスト \(formatted) トークン"
+        case .de: "\(formatted) Tokens Kontext"
+        case .ko: "컨텍스트 \(formatted) 토큰"
+        case .fr: "\(formatted) tokens de contexte"
         }
     }
     @inline(never) var native_providers_customFooter: String {
@@ -9568,6 +10941,23 @@ private extension AppLanguage.Code {
         case .fr: "Échec de la demande d’autorisation des notifications push."
         }
     }
+    @inline(never) func native_push_registeredTokens(count: Int) -> String {
+        switch self {
+        case .en: "Registered Tokens (\(TextNumber.format(count, "en")))"
+        case .ru: "Зарегистрированные токены (\(TextNumber.format(count, "ru")))"
+        case .pl: "Zarejestrowane tokeny (\(TextNumber.format(count, "pl")))"
+        case .es: "Tokens registrados (\(TextNumber.format(count, "es")))"
+        case .it: "Token registrati (\(TextNumber.format(count, "it")))"
+        case .pt: "Tokens registrados (\(TextNumber.format(count, "pt")))"
+        case .ca: "Testimonis registrats (\(TextNumber.format(count, "ca")))"
+        case .zhHans: "已注册的令牌（\(TextNumber.format(count, "zh-Hans"))）"
+        case .zhHant: "已註冊的權杖（\(TextNumber.format(count, "zh-Hant"))）"
+        case .ja: "登録済みトークン（\(TextNumber.format(count, "ja"))）"
+        case .de: "Registrierte Tokens (\(TextNumber.format(count, "de")))"
+        case .ko: "등록된 토큰(\(TextNumber.format(count, "ko")))"
+        case .fr: "Jetons enregistrés (\(TextNumber.format(count, "fr")))"
+        }
+    }
     @inline(never) var native_push_tokensFooter: String {
         switch self {
         case .en: "Current-device metadata comes from this phone. Older tokens use their token fingerprint plus server timestamps."
@@ -9617,6 +11007,23 @@ private extension AppLanguage.Code {
         case .de: "Push-Token löschen"
         case .ko: "푸시 토큰 삭제"
         case .fr: "Supprimer le jeton push"
+        }
+    }
+    @inline(never) func native_push_deleteMessage(fingerprint: String) -> String {
+        switch self {
+        case .en: "Remove \(fingerprint) from your account?"
+        case .ru: "Убрать \(fingerprint) из вашего аккаунта?"
+        case .pl: "Usunąć \(fingerprint) z Twojego konta?"
+        case .es: "¿Quitar \(fingerprint) de tu cuenta?"
+        case .it: "Rimuovere \(fingerprint) dal tuo account?"
+        case .pt: "Remover \(fingerprint) da sua conta?"
+        case .ca: "Vols treure \(fingerprint) del teu compte?"
+        case .zhHans: "从你的账户中移除 \(fingerprint)？"
+        case .zhHant: "要從你的帳戶移除 \(fingerprint) 嗎？"
+        case .ja: "\(fingerprint) をアカウントから削除しますか？"
+        case .de: "\(fingerprint) aus deinem Konto entfernen?"
+        case .ko: "계정에서 \(fingerprint)을(를) 제거하시겠습니까?"
+        case .fr: "Retirer \(fingerprint) de votre compte ?"
         }
     }
     @inline(never) var native_push_deleteFailed: String {
@@ -10044,6 +11451,40 @@ private extension AppLanguage.Code {
         case .fr: "utilise votre propre compte"
         }
     }
+    @inline(never) func native_pipelineRun_nodeOf(node: String, run: String) -> String {
+        switch self {
+        case .en: "Node \(node) of \(run)"
+        case .ru: "Узел \(node) из \(run)"
+        case .pl: "Węzeł \(node) z \(run)"
+        case .es: "Nodo \(node) de \(run)"
+        case .it: "Nodo \(node) di \(run)"
+        case .pt: "Nó \(node) de \(run)"
+        case .ca: "Node \(node) de \(run)"
+        case .zhHans: "\(run) 的节点 \(node)"
+        case .zhHant: "\(run) 的節點 \(node)"
+        case .ja: "\(run) のノード \(node)"
+        case .de: "Knoten \(node) von \(run)"
+        case .ko: "\(run)의 노드 \(node)"
+        case .fr: "Nœud \(node) de \(run)"
+        }
+    }
+    @inline(never) func native_pipelineRun_nodeOfParent(node: String) -> String {
+        switch self {
+        case .en: "Node \(node) of its parent run"
+        case .ru: "Узел \(node) родительского запуска"
+        case .pl: "Węzeł \(node) z uruchomienia nadrzędnego"
+        case .es: "Nodo \(node) de su ejecución principal"
+        case .it: "Nodo \(node) della sua esecuzione padre"
+        case .pt: "Nó \(node) da execução-mãe"
+        case .ca: "Node \(node) de la seva execució mare"
+        case .zhHans: "其父运行的节点 \(node)"
+        case .zhHant: "其上層執行的節點 \(node)"
+        case .ja: "親の実行のノード \(node)"
+        case .de: "Knoten \(node) des übergeordneten Laufs"
+        case .ko: "상위 실행의 노드 \(node)"
+        case .fr: "Nœud \(node) de son exécution parente"
+        }
+    }
     @inline(never) var native_pairing_title: String {
         switch self {
         case .en: "Link your computer"
@@ -10178,6 +11619,23 @@ private extension AppLanguage.Code {
         case .de: "Nur koppeln, wenn alle vier übereinstimmen."
         case .ko: "네 개가 모두 일치할 때만 페어링하십시오."
         case .fr: "N’associez que si les quatre correspondent."
+        }
+    }
+    @inline(never) func native_pairing_emojiLabel(emoji: String) -> String {
+        switch self {
+        case .en: "Verification emoji: \(emoji)"
+        case .ru: "Проверочные эмодзи: \(emoji)"
+        case .pl: "Emoji weryfikacyjne: \(emoji)"
+        case .es: "Emojis de verificación: \(emoji)"
+        case .it: "Emoji di verifica: \(emoji)"
+        case .pt: "Emojis de verificação: \(emoji)"
+        case .ca: "Emojis de verificació: \(emoji)"
+        case .zhHans: "验证表情符号：\(emoji)"
+        case .zhHant: "驗證表情符號：\(emoji)"
+        case .ja: "確認用の絵文字: \(emoji)"
+        case .de: "Bestätigungs-Emojis: \(emoji)"
+        case .ko: "확인용 이모지: \(emoji)"
+        case .fr: "Émojis de vérification : \(emoji)"
         }
     }
     @inline(never) var native_pairing_couldNotPair: String {
