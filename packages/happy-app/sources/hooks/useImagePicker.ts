@@ -383,7 +383,7 @@ export function useImagePicker(options: UseImagePickerOptions = {}): UseImagePic
 
     const removeImage = useCallback((id: string) => {
         setSelectedImages(prev => prev.filter(img => img.id !== id));
-    }, []);
+    }, [setSelectedImages]);
 
     const clearImages = useCallback(() => {
         invalidateSelection();
@@ -397,7 +397,7 @@ export function useImagePicker(options: UseImagePickerOptions = {}): UseImagePic
             if (remaining <= 0) return prev;
             return [...prev, ...images.slice(0, remaining)];
         });
-    }, [maxAttachments]);
+    }, [maxAttachments, setSelectedImages]);
 
     const prepareAddImages = useCallback(() => {
         const token = captureSelection();

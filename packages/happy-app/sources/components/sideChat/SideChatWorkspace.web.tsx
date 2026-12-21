@@ -24,6 +24,15 @@ import {
     resolvePortableForkAgent,
 } from '@/sync/sideChatSession';
 import { messageStagingQueue, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
+import { StagedAttachmentSaveError } from '@/sync/messageStagingQueue';
+import { useImagePicker } from '@/hooks/useImagePicker';
+import {
+    clearSessionAttachmentDraft,
+    getSessionAttachmentDraft,
+    transferSessionAttachmentDraft,
+    useSessionAttachmentDraft,
+} from '@/hooks/useSessionAttachmentDraft.web';
+import { getAgentAttachmentCapability, supportsAgentAttachments } from '@/utils/newSessionExperience';
 import { runDraftExclusive, runDraftsExclusive } from './sideChatDraftLocks';
 import {
     doesSideChatReceiptMatchText,
@@ -483,6 +492,24 @@ function SideChatDraftView({
     materializingRef.current = tab.materializing;
 
     const draftAnnotations = useMessageAnnotations(tab.draftKey);
+    const attachmentDraft = useSessionAttachmentDraft(tab.draftKey);
+    const {
+        selectedImages,
+        pickImages,
+        pickAttachment,
+        removeImage,
+        addImages,
+        prepareAddImages,
+    } = useImagePicker({ selection: attachmentDraft });
+    const selectedImagesRef = React.useRef(selectedImages);
+    selectedImagesRef.current = selectedImages;
+    const draftAttachmentCapability = getAgentAttachmentCapability(tab.agent);
+    const canAttachDraft = draftAttachmentCapability !== 'none';
+    const imageOnlyDraft = draftAttachmentCapability === 'image-only';
+    const handleRemoveImage = React.useCallback((id: string) => {
+        if (materializingRef.current) return;
+        removeImage(id);
+    }, [removeImage]);
     const updateDraft = useSideChatWorkspaceStore(state => state.updateDraft);
     const resetDraftLaunch = useSideChatWorkspaceStore(state => state.resetDraftLaunch);
     const promoteDraftToSession = useSideChatWorkspaceStore(state => state.promoteDraftToSession);
@@ -729,10 +756,32 @@ function SideChatDraftView({
                     const liveComposerText = composerInputRef.current?.getText();
                     const frozenText = liveComposerText !== undefined ? liveComposerText : liveTab.draftText;
                     const frozenAnnotations = [...annotationDraftStore.getSnapshot(liveTab.draftKey)];
+                    const frozenAttachments = [...(attachmentDraft ? getSessionAttachmentDraft(liveTab.draftKey) : selectedImagesRef.current)];
                     const frozenLaunchRequestId = liveTab.launchRequestId;
                     const firstTurnSubmissionId = `sidechat-first-turn:${frozenLaunchRequestId}`;
                     const preExistingReceipt = getSideChatFirstTurnReceipt(firstTurnSubmissionId) ?? liveTab.acceptedFirstTurn ?? null;
-                    if (frozenText.trim().length === 0 && frozenAnnotations.length === 0 && !liveTab.firstTurnAccepted && !preExistingReceipt) return;
+                    if (
+                        frozenText.trim().length === 0
+                        && frozenAnnotations.length === 0
+                        && frozenAttachments.length === 0
+                        && !liveTab.firstTurnAccepted
+                        && !preExistingReceipt
+                    ) return;
+
+                    if (
+                        !liveTab.firstTurnAccepted
+                        && !preExistingReceipt
+                        && frozenAttachments.length > 0
+                        && !supportsAgentAttachments(liveTab.agent, frozenAttachments)
+                    ) {
+                        const { Modal } = await import('@/modal');
+                        Modal.alert(
+                            t('imageUpload.notSupportedTitle'),
+                            t('imageUpload.notSupportedMessage'),
+                            [{ text: t('common.ok'), style: 'cancel' }],
+                        );
+                        return;
+                    }
 
                     // Publish materializing=true synchronously BEFORE any await (including legacy Codex
                     // session refresh) so editing freezes immediately upon Send/Retry (V2R3-P1-10).
@@ -1093,7 +1142,11 @@ function SideChatDraftView({
                         return;
                     }
 
-                    const snippetSeed = frozenText.trim() || frozenAnnotations[0]?.comment || frozenAnnotations[0]?.quote || t('sideChat.tabTitle');
+                    const snippetSeed = frozenText.trim()
+                        || frozenAnnotations[0]?.comment
+                        || frozenAnnotations[0]?.quote
+                        || frozenAttachments[0]?.name
+                        || t('sideChat.tabTitle');
                     const derivedTitle = snippetSeed.replace(/\s+/g, ' ').slice(0, 32);
                     const annotated = formatAnnotatedMessageFromSnapshot(liveTab.draftKey, frozenText, frozenAnnotations);
 
@@ -1186,7 +1239,7 @@ function SideChatDraftView({
                             await stageSessionMessage(
                                 newSessionId,
                                 stageHasLiteralQuotes ? '' : frozenText,
-                                undefined,
+                                frozenAttachments.length > 0 ? frozenAttachments : undefined,
                                 'queue',
                                 annotated.annotations.length > 0
                                     ? {
@@ -1219,7 +1272,9 @@ function SideChatDraftView({
                             // pendingTargetAttached=true, draftText, and draftKey annotations intact for an idempotent retry.
                             const detail = error instanceof Error && error.message === 'portable-fork-permission-policy-required'
                                 ? t('sideChat.permissionPolicyRequired')
-                                : t('common.retry');
+                                : error instanceof StagedAttachmentSaveError
+                                    ? t('messageQueue.attachmentsSaveFailed')
+                                    : t('common.retry');
                             updateDraft(parentRootSessionId, liveTab.id, {
                                 materializing: false,
                                 pendingTargetSessionId: newSessionId,
@@ -1248,6 +1303,14 @@ function SideChatDraftView({
                             annotated.commit();
                         } catch {
                             // Submitted revisions are already retired in memory by clearSubmitted; do not re-restore.
+                        }
+                        if (frozenAttachments.length > 0) {
+                            const submittedIds = new Set(frozenAttachments.map(item => item.id));
+                            if (attachmentDraft) {
+                                attachmentDraft.setImages(prev => prev.filter(item => !submittedIds.has(item.id)));
+                            } else {
+                                for (const item of frozenAttachments) removeImage(item.id);
+                            }
                         }
                     } else {
                         // Post-acceptance recovery: retire ONLY revisions proven submitted by an immutable
@@ -1351,6 +1414,7 @@ function SideChatDraftView({
                                 }
                             }
                         }
+                        transferSessionAttachmentDraft(liveTab.draftKey, newSessionId);
                     }
 
                     const nextTabId = promoteDraftToSession(parentRootSessionId, liveTab.id, newSessionId, derivedTitle, frozenAgent);
@@ -1374,6 +1438,7 @@ function SideChatDraftView({
             materializingRef.current = false;
         }
     }, [
+        attachmentDraft,
         effectiveEffortLevel,
         effectiveFastMode,
         effectiveModelMode,
@@ -1383,6 +1448,7 @@ function SideChatDraftView({
         parentRootSessionId,
         parentSession.metadata,
         promoteDraftToSession,
+        removeImage,
         sendDisabled,
         tab.agent,
         tab.draftKey,
@@ -1680,7 +1746,12 @@ function SideChatDraftView({
                             disabled: launchLocked,
                             onToggle: () => updateDraft(parentRootSessionId, tab.id, { discussionMode: !draftDiscussing, error: null }),
                         } : undefined}
-                        imageAttachmentsOnly
+                        selectedImages={selectedImages}
+                        onPickImages={canAttachDraft ? (imageOnlyDraft ? pickImages : pickAttachment) : undefined}
+                        onRemoveImage={tab.materializing ? undefined : handleRemoveImage}
+                        onAddImages={canAttachDraft ? addImages : undefined}
+                        onPrepareAddImages={canAttachDraft ? prepareAddImages : undefined}
+                        imageAttachmentsOnly={imageOnlyDraft}
                         disableContextPicker
                         autocompletePrefixes={EMPTY_DRAFT_AUTOCOMPLETE_PREFIXES}
                     />
@@ -2588,6 +2659,7 @@ export function SideChatWorkspace({
                 // If another annotation arrived between return and closing, leave the draft open rather than dropping it.
                 if (annotationDraftStore.getSnapshot(latestTarget.draftKey).length > 0) return;
                 clearTransferredForTarget(parentRootSessionId, latestTarget.draftKey);
+                clearSessionAttachmentDraft(latestTarget.draftKey);
                 pendingFocusRestoreRef.current = restoreFocus;
                 closeTab(parentRootSessionId, tabId, t('sideChat.openPanel'));
             });
@@ -3286,6 +3358,7 @@ export function SideChatSplitStage({
                 if (!latestTarget || latestTarget.materializing) return;
                 if (annotationDraftStore.getSnapshot(latestTarget.draftKey).length > 0) return;
                 clearTransferredForTarget(parentRootSessionId, latestTarget.draftKey);
+                clearSessionAttachmentDraft(latestTarget.draftKey);
                 userClosedTabWhileVisibleRef.current = true;
                 pendingFocusRestoreRef.current = restoreFocus;
                 closeTab(parentRootSessionId, tabId, t('sideChat.openPanel'));

@@ -679,4 +679,62 @@ describe('MessageComposer web image paste', () => {
         expect(activeTabDrop.defaultPrevented).toBe(true);
         expect(sideOnAdd).toHaveBeenCalledTimes(1);
     });
+
+    it('pastes images directly when disableContextPicker is enabled and drops late paste results after editable becomes false', async () => {
+        const container = document.createElement('div');
+        const input = document.createElement('textarea');
+        container.appendChild(input);
+        document.body.appendChild(container);
+        const onAddImages = vi.fn();
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+            renderer = TestRenderer.create(
+                <MessageComposer mode="session" initialValue="" placeholder="Side draft" onSend={vi.fn()} onAddImages={onAddImages} disableContextPicker />,
+                { createNodeMock: (element: any) => element.props.testID === 'message-composer-content' ? container : null },
+            );
+            renderers.push(renderer);
+        });
+
+        const paste1 = new Event('paste', { bubbles: true, cancelable: true });
+        const file1 = new File(['img'], 'draft-shot.png', { type: 'image/png' });
+        Object.defineProperty(paste1, 'clipboardData', {
+            value: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file1 }] },
+        });
+        await act(async () => {
+            input.dispatchEvent(paste1);
+            await vi.dynamicImportSettled();
+        });
+        expect(paste1.defaultPrevented).toBe(true);
+        expect(onAddImages).toHaveBeenCalledTimes(1);
+        expect(onAddImages.mock.calls[0][0][0]).toMatchObject({ name: 'draft-shot.png', mimeType: 'image/png' });
+
+        // Setting editable=false while paste image decode is pending prevents stale image insertion
+        onAddImages.mockClear();
+        let finishLateImageLoad: (() => void) | undefined;
+        vi.stubGlobal('Image', class {
+            naturalWidth = 100;
+            naturalHeight = 100;
+            onload?: () => void;
+            set src(_uri: string) { finishLateImageLoad = () => this.onload?.(); }
+        });
+        const paste2 = new Event('paste', { bubbles: true, cancelable: true });
+        const file2 = new File(['img2'], 'late.png', { type: 'image/png' });
+        Object.defineProperty(paste2, 'clipboardData', {
+            value: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file2 }] },
+        });
+        await act(async () => {
+            input.dispatchEvent(paste2);
+            await Promise.resolve();
+        });
+        act(() => {
+            renderer.update(
+                <MessageComposer mode="session" initialValue="" placeholder="Side draft" onSend={vi.fn()} onAddImages={onAddImages} disableContextPicker editable={false} />,
+            );
+        });
+        await act(async () => {
+            finishLateImageLoad?.();
+            await vi.dynamicImportSettled();
+        });
+        expect(onAddImages).not.toHaveBeenCalled();
+    });
 });

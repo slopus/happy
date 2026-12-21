@@ -72,6 +72,23 @@ vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
 vi.mock('@/hooks/useMagpieModelCatalog', () => ({
     useMagpieModelCatalog: () => ({ catalog: null, loading: false, refresh: vi.fn() }),
 }));
+vi.mock('@/hooks/useImagePicker', () => ({
+    useImagePicker: (options?: { selection?: { images: any[]; setImages: (u: any) => void } }) => {
+        const images = options?.selection?.images ?? [];
+        const setImages = options?.selection?.setImages ?? (() => {});
+        return {
+            selectedImages: images,
+            pickImages: vi.fn(async () => []),
+            pickMedia: vi.fn(async () => {}),
+            pickPdf: vi.fn(async () => {}),
+            pickAttachment: vi.fn(),
+            removeImage: (id: string) => setImages((prev: any[]) => prev.filter((item) => item.id !== id)),
+            clearImages: () => setImages([]),
+            addImages: (next: any[]) => setImages((prev: any[]) => [...prev, ...next]),
+            prepareAddImages: () => (next: any[]) => setImages((prev: any[]) => [...prev, ...next]),
+        };
+    },
+}));
 vi.mock('@/components/DesktopReadingWidth', async () => {
     const ReactModule = await import('react');
     return { DesktopReadingWidthContext: ReactModule.createContext(720) };

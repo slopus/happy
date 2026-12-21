@@ -13,7 +13,7 @@ import {
     composeDraftAttachmentSelectionGeneration,
     useComposeDraft,
 } from '@/sync/composeDraft';
-import { MAX_IMAGES_PER_MESSAGE, MAX_PDF_FILE_SIZE, useImagePicker } from './useImagePicker';
+import { MAX_IMAGES_PER_MESSAGE, MAX_PDF_FILE_SIZE, useImagePicker, type AttachmentPreview } from './useImagePicker';
 
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
 import TestRenderer from 'react-test-renderer';
@@ -758,6 +758,39 @@ describe('useImagePicker attachment lifecycle generations', () => {
         beforeReplay.resolve(validMediaResult);
         await act(async () => { await beforeReplayPicking; });
         expect(useComposeDraft.getState().images.map((image) => image.name)).toEqual(['after-replay.m4a']);
+        act(() => renderer.unmount());
+    });
+
+    it('routes addImages and removeImage to the latest selection setter when draft ownership changes', async () => {
+        const firstBucket: AttachmentPreview[] = [];
+        const secondBucket: AttachmentPreview[] = [];
+        const setFirst = vi.fn((update: AttachmentPreview[] | ((prev: AttachmentPreview[]) => AttachmentPreview[])) => {
+            const next = typeof update === 'function' ? update(firstBucket) : update;
+            firstBucket.splice(0, firstBucket.length, ...next);
+        });
+        const setSecond = vi.fn((update: AttachmentPreview[] | ((prev: AttachmentPreview[]) => AttachmentPreview[])) => {
+            const next = typeof update === 'function' ? update(secondBucket) : update;
+            secondBucket.splice(0, secondBucket.length, ...next);
+        });
+        let current: ReturnType<typeof useImagePicker> | null = null;
+        function SwitchingProbe({ bucket }: { bucket: 'first' | 'second' }) {
+            current = useImagePicker({
+                selection: bucket === 'first'
+                    ? { images: firstBucket, setImages: setFirst }
+                    : { images: secondBucket, setImages: setSecond },
+            });
+            return null;
+        }
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(React.createElement(SwitchingProbe, { bucket: 'first' })); });
+        act(() => { renderer.update(React.createElement(SwitchingProbe, { bucket: 'second' })); });
+        const img: AttachmentPreview = { id: 'p-1', uri: 'blob:p1', width: 10, height: 10, mimeType: 'image/png', size: 12, name: 'p1.png' };
+        act(() => { current!.addImages([img]); });
+        expect(setFirst).not.toHaveBeenCalled();
+        expect(secondBucket.map(item => item.id)).toEqual(['p-1']);
+        act(() => { current!.removeImage('p-1'); });
+        expect(setFirst).not.toHaveBeenCalled();
+        expect(secondBucket).toEqual([]);
         act(() => renderer.unmount());
     });
 });

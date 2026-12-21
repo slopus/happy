@@ -536,4 +536,29 @@ describe('MessageComposer unified context entry', () => {
         mocks.suggestions = [];
     });
 
+    it('uses the + trigger as a direct attachment picker when disableContextPicker is set with onPickImages', () => {
+        const pick = vi.fn();
+        mount({ mode: 'session', disableContextPicker: true, onPickImages: pick });
+        const trigger = renderer.root.findByProps({ testID: 'composer-context-trigger' });
+        act(() => trigger.props.onPress());
+        expect(pick).toHaveBeenCalledTimes(1);
+        expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(0);
+
+        // Typing @ stays inert while disableContextPicker is active
+        type('@file');
+        expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(0);
+
+        // Disabled while non-editable / sending
+        pick.mockClear();
+        mount({ mode: 'session', disableContextPicker: true, onPickImages: pick, editable: false, isSending: true });
+        const disabledTrigger = renderer.root.findByProps({ testID: 'composer-context-trigger' });
+        expect(disabledTrigger.props.disabled).toBe(true);
+        act(() => disabledTrigger.props.onPress());
+        expect(pick).not.toHaveBeenCalled();
+
+        // Hidden when disableContextPicker is set without onPickImages
+        mount({ mode: 'session', disableContextPicker: true });
+        expect(renderer.root.findAllByProps({ testID: 'composer-context-trigger' })).toHaveLength(0);
+    });
+
 });

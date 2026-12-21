@@ -33,6 +33,11 @@ const mocks = vi.hoisted(() => ({
         mocks.firstTurnReceipts.delete(id);
     }),
     hasPendingOutboxLocalId: vi.fn<(...args: unknown[]) => boolean>(() => false),
+    pickImages: vi.fn(async () => []),
+    pickAttachment: vi.fn(),
+    modalAlert: vi.fn(),
+    modalConfirm: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
+    lastComposerProps: null as any,
     codexAccounts: {
         loading: false,
         error: null as string | null,
@@ -137,6 +142,29 @@ vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
 vi.mock('@/hooks/useMagpieModelCatalog', () => ({
     useMagpieModelCatalog: () => ({ catalog: null, loading: false, refresh: vi.fn() }),
 }));
+vi.mock('@/modal', () => ({
+    Modal: {
+        alert: (...args: unknown[]) => mocks.modalAlert(...args),
+        confirm: (...args: unknown[]) => mocks.modalConfirm(...args),
+    },
+}));
+vi.mock('@/hooks/useImagePicker', () => ({
+    useImagePicker: (options?: { selection?: { images: any[]; setImages: (u: any) => void } }) => {
+        const images = options?.selection?.images ?? [];
+        const setImages = options?.selection?.setImages ?? (() => {});
+        return {
+            selectedImages: images,
+            pickImages: mocks.pickImages,
+            pickMedia: vi.fn(async () => {}),
+            pickPdf: vi.fn(async () => {}),
+            pickAttachment: mocks.pickAttachment,
+            removeImage: (id: string) => setImages((prev: any[]) => prev.filter((item) => item.id !== id)),
+            clearImages: () => setImages([]),
+            addImages: (next: any[]) => setImages((prev: any[]) => [...prev, ...next]),
+            prepareAddImages: () => (next: any[]) => setImages((prev: any[]) => [...prev, ...next]),
+        };
+    },
+}));
 vi.mock('@/components/DesktopReadingWidth', async () => {
     const ReactModule = await import('react');
     return {
@@ -158,13 +186,19 @@ vi.mock('@/components/MessageComposer', async () => {
             focus: () => {},
             blur: () => {},
         }), []);
-        const canSend = !props.isSending && !props.isSendDisabled && (text.trim().length > 0 || Boolean(props.hasContext));
+        mocks.lastComposerProps = props;
+        const hasImages = (props.selectedImages?.length ?? 0) > 0;
+        const canSend = !props.isSending && !props.isSendDisabled && (text.trim().length > 0 || hasImages || Boolean(props.hasContext));
         const modeSelector = props.modeSelector;
         return (
             <div
                 data-testid="composer-input-panel"
                 data-mode={props.mode}
                 data-disable-context-picker={String(Boolean(props.disableContextPicker))}
+                data-image-attachments-only={String(Boolean(props.imageAttachmentsOnly))}
+                data-has-on-pick-images={String(Boolean(props.onPickImages))}
+                data-has-on-add-images={String(Boolean(props.onAddImages))}
+                data-selected-images-count={String(props.selectedImages?.length ?? 0)}
                 data-horizontal-padding={props.horizontalPadding === undefined ? '' : String(props.horizontalPadding)}
                 data-compact={props.compact === undefined ? '' : String(props.compact)}
                 data-max-input-height={props.maxInputHeight === undefined ? '' : String(props.maxInputHeight)}
@@ -385,6 +419,13 @@ beforeEach(() => {
     });
     mocks.hasPendingOutboxLocalId.mockReset();
     mocks.hasPendingOutboxLocalId.mockReturnValue(false);
+    mocks.pickImages.mockReset();
+    mocks.pickImages.mockResolvedValue([]);
+    mocks.pickAttachment.mockReset();
+    mocks.modalAlert.mockReset();
+    mocks.modalConfirm.mockReset();
+    mocks.modalConfirm.mockResolvedValue(true);
+    mocks.lastComposerProps = null;
     mocks.codexAccounts.loading = false;
     mocks.codexAccounts.error = null;
     mocks.codexAccounts.bindings = [{ machineId: 'm-1', profileId: 'codex-prof-1' }];
@@ -1433,5 +1474,165 @@ describe('SideChatWorkspace.web', () => {
         expect(composer.getAttribute('data-compact')).toBe('true');
         expect(composer.getAttribute('data-max-input-height')).toBe('');
         expect(composer.getAttribute('data-max-context-height')).toBe('');
+    });
+
+    it('wires draft onAddImages/onPickImages per agent capability, sends pasted/picked images on materialize, preserves on stage failure, blocks incompatible agent attachments, cleans up on close, and transfers post-acceptance follow-ups', async () => {
+        const {
+            clearSessionAttachmentDraft,
+            getSessionAttachmentDraft,
+        } = await import('@/hooks/useSessionAttachmentDraft.web');
+        const { StagedAttachmentSaveError } = await import('@/sync/messageStagingQueue');
+        const parent = makeParentSession();
+        mocks.sessions['parent-1'] = parent;
+        const renderWs = () => act(() => root.render(
+            <SideChatWorkspace
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={parent}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={(id) => <div data-testid={`embedded-${id}`}>embedded:{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn()}
+            />,
+        ));
+        renderWs();
+
+        // 1. Open draft (inherits parent flavor 'antigravity' -> capability 'image-only'): uses pickImages
+        act(() => (document.querySelector('[data-testid=sidechat-launcher-new]') as HTMLButtonElement).click());
+        const draft1 = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs[0];
+        if (draft1.kind !== 'sidechat-draft') throw new Error('expected draft');
+        let composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        expect(composer.dataset.disableContextPicker).toBe('true');
+        expect(composer.dataset.hasOnAddImages).toBe('true');
+        expect(composer.dataset.hasOnPickImages).toBe('true');
+        expect(composer.dataset.imageAttachmentsOnly).toBe('true');
+        await act(async () => { await mocks.lastComposerProps.onPickImages(); });
+        expect(mocks.pickImages).toHaveBeenCalledTimes(1);
+
+        // Switch to Claude -> capability 'all' uses pickAttachment
+        act(() => { (document.querySelector('[data-testid=session-composer-agent-claude]') as HTMLButtonElement).click(); });
+        composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        expect(composer.dataset.imageAttachmentsOnly).toBe('false');
+        expect(composer.dataset.hasOnAddImages).toBe('true');
+        expect(composer.dataset.hasOnPickImages).toBe('true');
+        act(() => { mocks.lastComposerProps.onPickImages(); });
+        expect(mocks.pickAttachment).toHaveBeenCalledTimes(1);
+
+        // Attach a non-image file on Claude then switch back to Antigravity -> blocked before spawning
+        const pdfFile = { id: 'pdf-1', uri: 'blob:pdf', width: 0, height: 0, size: 100, name: 'spec.pdf', mimeType: 'application/pdf', kind: 'file' as const };
+        act(() => mocks.lastComposerProps.onAddImages([pdfFile]));
+        act(() => (document.querySelector('[data-testid=session-composer-agent-antigravity]') as HTMLButtonElement).click());
+        await act(async () => {
+            (document.querySelector('[data-testid=message-composer-send-button]') as HTMLButtonElement).click();
+        });
+        expect(mocks.modalAlert).toHaveBeenCalledTimes(1);
+        expect(mocks.materializeSideChatSession).not.toHaveBeenCalled();
+
+        // Remove PDF and attach an image-only payload (empty text), verify retry preserves image on StagedAttachmentSaveError
+        const img1 = { id: 'img-1', uri: 'blob:img1', width: 100, height: 80, size: 2048, name: 'mockup.png', mimeType: 'image/png', kind: 'image' as const };
+        act(() => {
+            mocks.lastComposerProps.onRemoveImage('pdf-1');
+            mocks.lastComposerProps.onAddImages([img1]);
+        });
+        expect(getSessionAttachmentDraft(draft1.draftKey)).toEqual([img1]);
+
+        mocks.materializeSideChatSession.mockResolvedValueOnce({ type: 'success', sessionId: 'side-img-1' });
+        mocks.stageSessionMessage
+            .mockRejectedValueOnce(new StagedAttachmentSaveError('storage full'))
+            .mockResolvedValueOnce(undefined);
+        await act(async () => {
+            (document.querySelector('[data-testid=message-composer-send-button]') as HTMLButtonElement).click();
+        });
+        // Failed staging must keep the image attached for retry
+        expect(document.querySelector('[data-testid=sidechat-draft-view]')).not.toBeNull();
+        expect(getSessionAttachmentDraft(draft1.draftKey)).toEqual([img1]);
+        expect(mocks.stageSessionMessage).toHaveBeenNthCalledWith(
+            1,
+            'side-img-1',
+            '',
+            [img1],
+            'queue',
+            expect.objectContaining({ literalDraft: true }),
+        );
+
+        // Retry succeeds -> image is sent and cleared from draft store, tab promotes with image filename title
+        await act(async () => {
+            (document.querySelector('[data-testid=message-composer-send-button]') as HTMLButtonElement).click();
+        });
+        expect(mocks.materializeSideChatSession).toHaveBeenCalledTimes(1);
+        expect(mocks.stageSessionMessage).toHaveBeenNthCalledWith(
+            2,
+            'side-img-1',
+            '',
+            [img1],
+            'queue',
+            expect.objectContaining({ literalDraft: true }),
+        );
+        expect(getSessionAttachmentDraft(draft1.draftKey)).toEqual([]);
+        expect(document.querySelector('[data-testid=embedded-side-img-1]')).not.toBeNull();
+        const promotedTab = useSideChatWorkspaceStore.getState().workspaces['parent-1'].tabs.find(t => t.kind === 'sidechat-session' && t.sessionId === 'side-img-1');
+        expect(promotedTab?.title).toBe('mockup.png');
+
+        // 2. Gemini draft disables attach triggers and blocks sending inherited images
+        let geminiDraft!: ReturnType<ReturnType<typeof useSideChatWorkspaceStore.getState>['openNewDraft']>;
+        act(() => {
+            geminiDraft = useSideChatWorkspaceStore.getState().openNewDraft('parent-1', { agent: 'gemini', title: 'Gemini Draft' });
+            useSideChatWorkspaceStore.getState().setActiveTab('parent-1', geminiDraft.id);
+        });
+        renderWs();
+        composer = document.querySelector('[data-testid="composer-input-panel"]') as HTMLDivElement;
+        expect(composer.dataset.hasOnPickImages).toBe('false');
+        expect(composer.dataset.hasOnAddImages).toBe('false');
+
+        // 3. Closing a draft tab clears its in-memory attachment draft
+        let closeDraft!: ReturnType<ReturnType<typeof useSideChatWorkspaceStore.getState>['openNewDraft']>;
+        act(() => {
+            closeDraft = useSideChatWorkspaceStore.getState().openNewDraft('parent-1', { agent: 'claude', title: 'Close Me' });
+            useSideChatWorkspaceStore.getState().setActiveTab('parent-1', closeDraft.id);
+        });
+        renderWs();
+        const closeImg = { id: 'close-img', uri: 'blob:close', width: 20, height: 20, size: 64, name: 'temp.png', mimeType: 'image/png', kind: 'image' as const };
+        act(() => mocks.lastComposerProps.onAddImages([closeImg]));
+        expect(getSessionAttachmentDraft(closeDraft.draftKey)).toEqual([closeImg]);
+        await act(async () => {
+            (document.querySelector(`[data-testid="sidechat-tab-close-${closeDraft.id}"]`) as HTMLButtonElement).click();
+        });
+        expect(getSessionAttachmentDraft(closeDraft.draftKey)).toEqual([]);
+
+        // 4. Post-acceptance recovery transfers any remaining follow-up attachments to the promoted live session
+        const { hashSideChatSubmittedText } = await import('./sideChatDraftPersistence.shared');
+        let recoverDraft!: ReturnType<ReturnType<typeof useSideChatWorkspaceStore.getState>['openNewDraft']>;
+        act(() => {
+            recoverDraft = useSideChatWorkspaceStore.getState().openNewDraft('parent-1', { agent: 'claude', title: 'Recover Img' });
+            const receipt = {
+                version: 2 as const,
+                submissionId: `sidechat-first-turn:${recoverDraft.launchRequestId}`,
+                targetSessionId: 'side-img-recovered',
+                submittedTextDigest: hashSideChatSubmittedText('First turn'),
+                submittedAnnotations: [],
+                acceptedAt: 1000,
+            };
+            mocks.firstTurnReceipts.set(receipt.submissionId, receipt);
+            useSideChatWorkspaceStore.getState().updateDraft('parent-1', recoverDraft.id, {
+                pendingTargetSessionId: 'side-img-recovered',
+                pendingTargetAttached: true,
+                firstTurnAccepted: true,
+                acceptedFirstTurn: receipt,
+                draftText: 'First turn',
+            });
+            useSideChatWorkspaceStore.getState().setActiveTab('parent-1', recoverDraft.id);
+        });
+        renderWs();
+        const followUpImg = { id: 'followup-img', uri: 'blob:followup', width: 40, height: 40, size: 128, name: 'followup.png', mimeType: 'image/png', kind: 'image' as const };
+        act(() => mocks.lastComposerProps.onAddImages([followUpImg]));
+        await act(async () => {
+            (document.querySelector('[data-testid=message-composer-send-button]') as HTMLButtonElement).click();
+        });
+        expect(getSessionAttachmentDraft(recoverDraft.draftKey)).toEqual([]);
+        expect(getSessionAttachmentDraft('side-img-recovered')).toEqual([followUpImg]);
+        clearSessionAttachmentDraft('side-img-recovered');
     });
 });

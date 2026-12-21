@@ -755,6 +755,8 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
         const composerElement = composerContentRef.current as unknown as HTMLElement | null;
         if (!composerElement) return;
 
+        let disposed = false;
+
         const handlePaste = async (e: ClipboardEvent) => {
             // A retained home/new-session composer can share the same draft.
             // Only the composer containing the paste target should add images.
@@ -762,12 +764,13 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
             const files = getImagesFromClipboard(e);
             if (!files.length) return;
             e.preventDefault();
+            const add = props.onPrepareAddImages?.() ?? props.onAddImages!;
             const { fileToAttachmentPreview } = await import('@/utils/pasteImages.web');
             const previews = (await Promise.all(
                 files.map((f) => fileToAttachmentPreview(f, generateThumbhash))
             )).filter(Boolean) as Omit<AttachmentPreview, 'id'>[];
-            if (previews.length) {
-                props.onAddImages!(previews.map((p) => ({
+            if (!disposed && previews.length) {
+                add(previews.map((p) => ({
                     ...p,
                     id: `paste_${Date.now()}_${Math.random().toString(36).slice(2)}`,
                 })));
@@ -843,7 +846,6 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
             }
             return true;
         };
-        let disposed = false;
         const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
         let overlay: HTMLDivElement | null = null;
         const hideOverlay = () => {
@@ -1357,7 +1359,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                     {props.selectedImages && props.selectedImages.length > 0 && (
                         <AgentInputAttachmentStrip
                             images={props.selectedImages}
-                            onRemove={props.onRemoveImage ?? (() => {})}
+                            onRemove={isEditable && !props.isSending && props.onRemoveImage ? props.onRemoveImage : (() => {})}
                             presentation={props.selectedImagesPresentation}
                         />
                     )}
@@ -1395,14 +1397,24 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                             <View testID="composer-actions-row" style={styles.actionButtonsRow}>
                                 <View style={[styles.actionButtonsLeft, Platform.OS !== 'web' && styles.nativeActionsLeft, effectiveCompact && styles.compactActionsLeft, props.discussionMode && styles.discussionActionsLeft]}>
 
-                                {/* The same content chooser as typing @. */}
-                                {!props.zenMode && !props.disableContextPicker && (props.onPickImages || !props.imageAttachmentsOnly) && (
+                                {/* The same content chooser as typing @, or direct attachment picker when context picker is disabled. */}
+                                {!props.zenMode && (props.disableContextPicker ? Boolean(props.onPickImages) : (props.onPickImages || !props.imageAttachmentsOnly)) && (
                                     <Pressable
                                         ref={contextTriggerRef}
                                         accessibilityRole="button"
-                                        accessibilityLabel={t('composerContext.title')}
+                                        accessibilityLabel={props.disableContextPicker
+                                            ? (props.imageAttachmentsOnly ? t('imageUpload.chooseSourcePhoto') : t('imageUpload.chooseSourceTitle'))
+                                            : t('composerContext.title')}
                                         testID="composer-context-trigger"
+                                        disabled={Boolean(props.disableContextPicker && (!isEditable || props.isSending))}
                                         onPress={() => {
+                                            if (props.disableContextPicker) {
+                                                if (!isEditable || props.isSending) return;
+                                                props.onDismissPrediction?.();
+                                                hapticsLight();
+                                                props.onPickImages?.();
+                                                return;
+                                            }
                                             props.onDismissPrediction?.();
                                             hapticsLight();
                                             if (contextOpen) closeContext();
@@ -1414,7 +1426,8 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                                         style={(p) => [
                                             styles.imagePickerButton,
                                             (props.selectedImages?.length ?? 0) > 0 && styles.imagePickerButtonActive,
-                                            (p.pressed || hoveredAction === 'attach') && { backgroundColor: theme.colors.surfaceSelected },
+                                            (p.pressed || hoveredAction === 'attach') && !(props.disableContextPicker && (!isEditable || props.isSending)) && { backgroundColor: theme.colors.surfaceSelected },
+                                            props.disableContextPicker && (!isEditable || props.isSending) && { opacity: 0.45 },
                                         ]}
                                     >
                                         <Ionicons
@@ -1424,7 +1437,13 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                                                 ? theme.colors.radio.active
                                                 : theme.colors.button.secondary.tint}
                                         />
-                                        <ComposerTooltip testID="composer-attach-tooltip" label={t('composerContext.title')} visible={Platform.OS === 'web' && hoveredAction === 'attach' && !contextOpen} />
+                                        <ComposerTooltip
+                                            testID="composer-attach-tooltip"
+                                            label={props.disableContextPicker
+                                                ? (props.imageAttachmentsOnly ? t('imageUpload.chooseSourcePhoto') : t('imageUpload.chooseSourceTitle'))
+                                                : t('composerContext.title')}
+                                            visible={Platform.OS === 'web' && hoveredAction === 'attach' && !contextOpen}
+                                        />
                                     </Pressable>
                                 )}
 
