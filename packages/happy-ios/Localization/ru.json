@@ -894,7 +894,13 @@
   "native.agentVoice.sheetThanks": "Спасибо за вашу поддержку!",
   "native.agentVoice.sheetPreviewMessage": "Пожертвования пока не открыты. Ничего не куплено и не списано.",
   "native.agentVoice.title": "Голос",
-  "native.agentVoice.minutesLeft": "осталось ${minutes} мин",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "Осталась ${minutes} мин",
+    "few": "Осталось ${minutes} мин",
+    "many": "Осталось ${minutes} мин",
+    "other": "Осталось ${minutes} мин"
+  },
   "native.agentVoice.usedUp": "Исчерпано",
   "native.agentVoice.plan": "Тариф",
   "native.agentVoice.free": "Бесплатно",
@@ -2340,7 +2346,7 @@
     "many": "${threads} потоков",
     "other": "${threads} потока"
   },
-  "native.monitor.shown": "Показано ${count} из ${total} замеров · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с",
+  "native.monitor.shown": "Показано: ${count} из ${total} · Лидеры по CPU и памяти · Загрузка CPU — доля всей машины · Порядок обновляется каждые 5 с",
   "native.monitor.activity": {
     "one": "Активность за ${value} с",
     "few": "Активность за ${value} с",
@@ -2349,7 +2355,7 @@
   },
   "native.monitor.activity_2": "Собираем историю активности",
   "native.monitor.sampled": "Ожидание первого замера",
-  "native.monitor.sampled_2": "Замер: ${time} · каждые ${interval} с",
+  "native.monitor.sampled_2": "Замер: ${time} · Интервал: ${interval} с",
   "native.newSessions.startOn": "Новые сессии запускаются на",
   "native.newSessions.defaultModel": "Модель по умолчанию",
   "native.newSessions.defaultEffort": "Усилие по умолчанию",

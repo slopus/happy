@@ -99,8 +99,13 @@ final class TranslationCatalogTests: XCTestCase {
         let ru = TranslationCatalog.catalog(for: "ru")
         XCTAssertEqual(ru("native.monitor.processes_2", ["total": 21]), "21 процесс")
         XCTAssertEqual(ru("native.monitor.processes_2", ["total": 22]), "22 процесса")
+        XCTAssertEqual(ru("native.agentVoice.minutesLeft", ["minutes": 21]), "Осталась 21 мин")
+        let pl = TranslationCatalog.catalog(for: "pl")
+        XCTAssertEqual(pl("native.agentVoice.minutesLeft", ["minutes": 21]), "Zostało 21 min")
+        XCTAssertEqual(pl("native.agentVoice.minutesLeft", ["minutes": 22]), "Zostały 22 min")
         let fr = TranslationCatalog.catalog(for: "fr")
         XCTAssertEqual(fr("native.compute.agents", ["count": 1, "total": 4]), "Agents : 1 sur 4")
+        XCTAssertTrue(fr("native.monitor.shown", ["count": 1, "total": 4]).hasPrefix("Échantillon : 1 sur 4"))
         let zh = TranslationCatalog.catalog(for: "zh-Hans")
         XCTAssertEqual(zh("native.chat.typing", ["names": "李", "names2": "2"]), "李和另外 2 人正在输入…")
     }

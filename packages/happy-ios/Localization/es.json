@@ -2318,7 +2318,7 @@
     "many": "${threads} de hilos",
     "other": "${threads} hilos"
   },
-  "native.monitor.shown": "${count} de ${total} muestreados · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s",
+  "native.monitor.shown": "Muestra: ${count} de ${total} · Mayores consumidores de CPU y memoria · La CPU es una parte de toda la máquina · El orden se actualiza cada 5 s",
   "native.monitor.activity": {
     "one": "${value} segundo de actividad",
     "many": "${value} de segundos de actividad",

@@ -2299,7 +2299,7 @@
     "many": "${threads} thread",
     "other": "${threads} thread"
   },
-  "native.monitor.shown": "${count} di ${total} campionati · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s",
+  "native.monitor.shown": "Campione: ${count} su ${total} · Maggiori consumi di CPU e memoria · La CPU è una quota dell’intera macchina · L’ordine si aggiorna ogni 5 s",
   "native.monitor.activity": {
     "one": "${value} secondo di attività",
     "many": "${value} di secondi di attività",

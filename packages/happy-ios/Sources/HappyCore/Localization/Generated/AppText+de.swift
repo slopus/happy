@@ -3936,7 +3936,7 @@ extension GermanText {
     public var native_monitor_activity_2: String { "Aktivitätsverlauf wird gesammelt" }
     public var native_monitor_sampled: String { "Warten auf die erste Messung" }
     public func native_monitor_sampled_2(time: String, interval: String) -> String {
-        "Gemessen \(time) · Alle \(interval) s"
+        "Gemessen um \(time) · Intervall: \(interval) s"
     }
     public var native_newSessions_startOn: String { "Neue Sitzungen starten mit" }
     public var native_newSessions_defaultModel: String { "Standardmodell" }

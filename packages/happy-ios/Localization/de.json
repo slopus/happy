@@ -2267,7 +2267,7 @@
   },
   "native.monitor.activity_2": "Aktivitätsverlauf wird gesammelt",
   "native.monitor.sampled": "Warten auf die erste Messung",
-  "native.monitor.sampled_2": "Gemessen ${time} · Alle ${interval} s",
+  "native.monitor.sampled_2": "Gemessen um ${time} · Intervall: ${interval} s",
   "native.newSessions.startOn": "Neue Sitzungen starten mit",
   "native.newSessions.defaultModel": "Standardmodell",
   "native.newSessions.defaultEffort": "Standardaufwand",

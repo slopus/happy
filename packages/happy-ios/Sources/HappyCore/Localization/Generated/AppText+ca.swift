@@ -3928,7 +3928,7 @@ extension CatalanText {
         Plural.catalan(threads, one: "\(TextNumber.format(threads, "ca")) fil", many: "\(TextNumber.format(threads, "ca")) de fils", other: "\(TextNumber.format(threads, "ca")) fils")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "ca")) de \(TextNumber.format(total, "ca")) mostrejats · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s"
+        "Mostra: \(TextNumber.format(count, "ca")) de \(TextNumber.format(total, "ca")) · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.catalan(value, one: "\(TextNumber.format(value, "ca")) segon d’activitat", many: "\(TextNumber.format(value, "ca")) de segons d’activitat", other: "\(TextNumber.format(value, "ca")) segons d’activitat")

@@ -2298,7 +2298,7 @@
     "many": "${threads} de threads",
     "other": "${threads} threads"
   },
-  "native.monitor.shown": "${count} de ${total} amostrados · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s",
+  "native.monitor.shown": "Amostra: ${count} de ${total} · Maiores consumidores de CPU e memória · A CPU é uma fração da máquina inteira · A ordem é atualizada a cada 5 s",
   "native.monitor.activity": {
     "one": "${value} segundo de atividade",
     "many": "${value} de segundos de atividade",

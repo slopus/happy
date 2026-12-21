@@ -893,7 +893,13 @@
   "native.agentVoice.sheetThanks": "Dziękujemy za wsparcie!",
   "native.agentVoice.sheetPreviewMessage": "Wsparcie nie jest jeszcze dostępne. Nic nie zostało kupione ani pobrane.",
   "native.agentVoice.title": "Głos",
-  "native.agentVoice.minutesLeft": "Pozostało ${minutes} min",
+  "native.agentVoice.minutesLeft": {
+    "plural": "minutes",
+    "one": "Została ${minutes} min",
+    "few": "Zostały ${minutes} min",
+    "many": "Zostało ${minutes} min",
+    "other": "Zostało ${minutes} min"
+  },
   "native.agentVoice.usedUp": "Wykorzystano",
   "native.agentVoice.plan": "Plan",
   "native.agentVoice.free": "Bezpłatny",
@@ -2333,7 +2339,7 @@
     "many": "${threads} wątków",
     "other": "${threads} wątku"
   },
-  "native.monitor.shown": "${count} z ${total} próbek · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s",
+  "native.monitor.shown": "Próbka: ${count} z ${total} · Najwięksi konsumenci CPU i pamięci · CPU jako udział całej maszyny · Kolejność odświeża się co 5 s",
   "native.monitor.activity": {
     "one": "Aktywność: ${value} s",
     "few": "Aktywność: ${value} s",

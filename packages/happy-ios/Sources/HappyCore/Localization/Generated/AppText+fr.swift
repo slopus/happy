@@ -3928,7 +3928,7 @@ extension FrenchText {
         Plural.french(threads, one: "\(TextNumber.format(threads, "fr")) thread", many: "\(TextNumber.format(threads, "fr")) de threads", other: "\(TextNumber.format(threads, "fr")) threads")
     }
     public func native_monitor_shown(count: Int, total: Int) -> String {
-        "\(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr")) échantillonnés · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s"
+        "Échantillon : \(TextNumber.format(count, "fr")) sur \(TextNumber.format(total, "fr")) · Plus gros consommateurs de processeur et de mémoire · Processeur en part de la machine entière · Ordre mis à jour toutes les 5 s"
     }
     public func native_monitor_activity(value: Int) -> String {
         Plural.french(value, one: "\(TextNumber.format(value, "fr")) seconde d’activité", many: "\(TextNumber.format(value, "fr")) de secondes d’activité", other: "\(TextNumber.format(value, "fr")) secondes d’activité")
@@ -3936,7 +3936,7 @@ extension FrenchText {
     public var native_monitor_activity_2: String { "Collecte de l’historique d’activité" }
     public var native_monitor_sampled: String { "En attente du premier échantillon" }
     public func native_monitor_sampled_2(time: String, interval: String) -> String {
-        "Échantillonné à \(time) · Toutes les \(interval) s"
+        "Relevé à \(time) · Intervalle : \(interval) s"
     }
     public var native_newSessions_startOn: String { "Les nouvelles sessions démarrent avec" }
     public var native_newSessions_defaultModel: String { "Modèle par défaut" }

@@ -2303,7 +2303,7 @@
     "many": "${threads} de fils",
     "other": "${threads} fils"
   },
-  "native.monitor.shown": "${count} de ${total} mostrejats · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s",
+  "native.monitor.shown": "Mostra: ${count} de ${total} · Principals consumidors de CPU i memòria · La CPU és una part de tota la màquina · L’ordre s’actualitza cada 5 s",
   "native.monitor.activity": {
     "one": "${value} segon d’activitat",
     "many": "${value} de segons d’activitat",
