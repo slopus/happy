@@ -404,6 +404,8 @@ fun AgentHomeScreen(
                 is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
                 // Found as a Space or an automaton ([AgentSearchSources.spaces], [AgentSearchSources.automata]).
                 is AgentFeedRow.Shared -> null
+                // The new sidebar's alone: each half is found as its own row.
+                is AgentFeedRow.Split -> null
                 is AgentFeedRow.Section -> null
             }
         }
@@ -1155,7 +1157,8 @@ private fun SignedInAgentHome(
     val layoutAvailable by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val widgets by session.widgets.state.collectAsStateWithLifecycle()
     val blocks = remember(feed, widgets) { HomeLayoutBlocks.of(feed, widgets?.widgets.orEmpty()) }
-    val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks)
+    val splitsAvailable by session.sidebarSplitsAvailable.collectAsStateWithLifecycle()
+    val layout = rememberHomeLayout(session.sidebarLayout, layoutAvailable, listState, blocks, separates = splitsAvailable)
     // A widget's creator or a server owner deletes it from its sidebar menu, asked first.
     val me = session.catalog.collectAsStateWithLifecycle().value.userId
     var deleting by remember { mutableStateOf<com.slopus.happy.widgets.Widget?>(null) }

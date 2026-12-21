@@ -71,7 +71,7 @@ class SidebarLayoutStore(
     private var queue: List<Queued> = emptyList()
     private var chosen: String? = null
     private var failed = false
-    /** What the server named the spaces and widgets made here, by the ID they were shown under. */
+    /** What the server named the spaces, widgets and splits made here, by the ID they were shown under. */
     private val named = HashMap<String, String>()
     /** A writer is sending the queue. */
     private var writing = false
@@ -232,6 +232,7 @@ class SidebarLayoutStore(
                     if (chosen == op.spaceId) chosen = id
                 }
                 if (op is SidebarOp.CreateWidget) answer?.get("widgetId")?.str?.let { named[op.widgetId] = it }
+                if (op is SidebarOp.CreateSplit) answer?.get("splitId")?.str?.let { named[op.splitId] = it }
                 queue = queue.drop(1).map { Queued(it.op.renamed { id -> named[id] ?: id }, it.mutationId) }
                 if (refused) failed = true
             }
@@ -327,6 +328,19 @@ class SidebarLayoutStore(
     /** Takes [item] out of the shown space: it only leaves the sidebar, the task, bot or channel untouched. */
     fun remove(item: String) {
         enqueue(SidebarOp.RemoveItem(shownSpace().id, item))
+    }
+
+    /** Split [splitId]'s two items stand on their own again, one after the other in its place. */
+    fun separate(splitId: String) {
+        enqueue(SidebarOp.SeparateSplit(shownSpace().id, splitId))
+    }
+
+    /** Puts [split], just removed, back in [widgetId], or the recents for null, after [afterItem] or first for null. */
+    fun restore(split: SidebarSplit, widgetId: String?, afterItem: String?) {
+        val spaceId = shownSpace().id
+        // Its place may have gone meanwhile: then to the recents.
+        if (!enqueue(SidebarOp.MoveItem(spaceId, split.leading, widgetId, afterItem, placed = true))) opened(split.leading)
+        enqueue(SidebarOp.CreateSplit(spaceId, SidebarOp.LOCAL + newId(), item = split.trailing, onto = split.leading))
     }
 
     /** Into [widgetId], or the recents for null, after [afterItem] or first for null. Whether anything moved. */

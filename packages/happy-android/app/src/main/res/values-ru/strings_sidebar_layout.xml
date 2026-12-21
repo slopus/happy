@@ -23,4 +23,5 @@
     <string name="sidebar_layout_add_avatars">Добавить крупные аватары ботов</string>
     <string name="sidebar_layout_remove_avatars">Убрать крупные аватары ботов</string>
     <string name="sidebar_layout_empty_avatars">Перетащите сюда бота, чтобы закрепить его крупным аватаром</string>
+    <string name="sidebar_layout_separate_tabs">Разделить вкладки</string>
 </resources>

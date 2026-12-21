@@ -539,6 +539,10 @@ class AgentSession internal constructor(
     private val sidebarLayoutAvailability = keptCapability(SIDEBAR_LAYOUT_AVAILABLE)
     val sidebarLayoutAvailable: StateFlow<Boolean> get() = sidebarLayoutAvailability.available
 
+    /** Whether the server splits and separates two sidebar items: bootstrap health's `capabilities.sidebarSplits`. */
+    private val sidebarSplitsAvailability = keptCapability(SIDEBAR_SPLITS_AVAILABLE)
+    val sidebarSplitsAvailable: StateFlow<Boolean> get() = sidebarSplitsAvailability.available
+
     /** The person's new sidebar, its spaces, pins and recents, followed while health says `sidebarLayout`; kept on the phone. */
     val sidebarLayout = com.slopus.happy.sidebar.SidebarLayoutStore(
         { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
@@ -1858,6 +1862,7 @@ class AgentSession internal constructor(
         val capabilities = bootstrap.health?.get("capabilities") as? JsonObject
         hideSubtasksAvailability.noteHealth(capabilities?.get("hideSubtasksSetting") == JsonPrimitive(true))
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
+        sidebarSplitsAvailability.noteHealth(capabilities?.get("sidebarSplits") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
@@ -2321,6 +2326,7 @@ class AgentSession internal constructor(
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
+        const val SIDEBAR_SPLITS_AVAILABLE = "sidebar-splits-available"
         const val WIDGETS_AVAILABLE = "widgets-available"
         const val HANDBOOK_AVAILABLE = "handbook-available"
         const val VAULTS_AVAILABLE = "vaults-available"

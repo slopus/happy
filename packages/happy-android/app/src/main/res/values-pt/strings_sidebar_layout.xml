@@ -23,4 +23,5 @@
     <string name="sidebar_layout_add_avatars">Adicionar avatares grandes de bots</string>
     <string name="sidebar_layout_remove_avatars">Remover avatares grandes de bots</string>
     <string name="sidebar_layout_empty_avatars">Arraste um bot para cá para fixá-lo como avatar grande</string>
+    <string name="sidebar_layout_separate_tabs">Separar abas</string>
 </resources>

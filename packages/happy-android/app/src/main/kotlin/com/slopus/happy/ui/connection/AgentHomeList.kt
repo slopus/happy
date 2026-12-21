@@ -418,8 +418,12 @@ sealed interface AgentHomeItem {
     ) : AgentHomeItem {
         override val key get() = row.key
 
-        /** As its line draws it ([AgentFeedRow.Conversation.drawn]). */
-        fun drawn(): Row = (row as? AgentFeedRow.Conversation)?.drawn()?.takeIf { it !== row }?.let { copy(row = it) } ?: this
+        /** As its line draws it ([AgentFeedRow.Conversation.drawn]), a split's halves each as its own would. */
+        fun drawn(): Row {
+            fun drawn(row: AgentFeedRow) = (row as? AgentFeedRow.Conversation)?.drawn() ?: row
+            val shown = if (row is AgentFeedRow.Split) row.copy(leading = drawn(row.leading), trailing = drawn(row.trailing)) else drawn(row)
+            return if (shown === row) this else copy(row = shown)
+        }
     }
 
     /** The room before one of the new sidebar's widgets ([homeLayoutItems]): no title, pins are told by where they stand. */
@@ -525,6 +529,7 @@ fun LazyListScope.agentHomeRows(
                 onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox = onOpenInbox,
                 onOpenAutomations = onOpenAutomations,
                 onOpenWidgets = onOpenWidgets,
+                selectedKey = selected,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> Spacer(
@@ -569,6 +574,8 @@ internal fun AgentHomeCardRow(
     onOpenInbox: () -> Unit = {},
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
+    /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
+    selectedKey: String? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -613,6 +620,14 @@ internal fun AgentHomeCardRow(
             is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
             is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
             is AgentFeedRow.Shared -> SharedHomeRow(row, LocalSharedRowActions.current)
+            is AgentFeedRow.Split -> {
+                val team = LocalTeamPageOpener.current
+                SplitRow(
+                    row, selectedKey,
+                    HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets) { team?.invoke(it) },
+                    onHold = layout?.let { { haptics.performHapticFeedback(HapticFeedbackType.LongPress); held = true } },
+                )
+            }
             is AgentFeedRow.Section -> Unit
         }
     }
@@ -795,7 +810,7 @@ private fun titleStart(row: AgentFeedRow): Dp {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
         AgentFeedRow.Artifacts, is AgentFeedRow.OpenSpace, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, AgentFeedRow.Automations, AgentFeedRow.Widgets, AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files, is AgentFeedRow.Widget, is AgentFeedRow.Feed, is AgentFeedRow.Inbox, is AgentFeedRow.Surface,
-        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared -> 0 to true
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.Shared, is AgentFeedRow.Split -> 0 to true
         is AgentFeedRow.Section -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -1130,7 +1145,10 @@ fun AgentHomeList(
  * at once when [glides] is false. Returns once the list stands still.
  */
 private suspend fun revealRow(state: LazyListState, items: List<AgentHomeItem>, agentId: String, glides: Boolean) {
-    revealItem(state, items, glides) { item -> ((item as? AgentHomeItem.Row)?.row as? AgentFeedRow.Conversation)?.agentId == agentId }
+    revealItem(state, items, glides) { item ->
+        val row = (item as? AgentHomeItem.Row)?.row
+        (if (row is AgentFeedRow.Split) row.halves else listOf(row)).any { (it as? AgentFeedRow.Conversation)?.agentId == agentId }
+    }
 }
 
 /** [revealRow] for the first of [items] that is [wanted], a title too: false where none is. */

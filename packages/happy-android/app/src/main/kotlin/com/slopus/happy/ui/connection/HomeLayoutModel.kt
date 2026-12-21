@@ -6,6 +6,7 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.sidebar.SidebarItem
 import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarSplit
 import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
 
@@ -28,6 +29,23 @@ data class HomeLayoutBlocks(
 ) {
     /** The entry a row belongs to: its own, or the one it is nested under. */
     val keyOfRow: Map<String, String> = buildMap { for ((key, block) in blocks) for (row in block) put(row.key, key) }
+
+    /**
+     * With an entry for each of [splits]: its two items' rows as one, or the
+     * one home has a row for in its place. What nests under the two is left
+     * out: a row of two halves has nowhere to nest it.
+     */
+    fun withSplits(splits: List<SidebarSplit>): HomeLayoutBlocks {
+        if (splits.isEmpty()) return this
+        val joined = LinkedHashMap(blocks)
+        for (split in splits) {
+            val leading = blocks[split.leading]
+            val trailing = blocks[split.trailing]
+            joined[split.key] = if (leading != null && trailing != null) listOf(AgentFeedRow.Split(split.id, leading.first(), trailing.first()))
+            else leading ?: trailing ?: continue
+        }
+        return copy(blocks = joined)
+    }
 
     companion object {
         fun of(feed: AgentFeed, widgets: List<com.slopus.happy.widgets.Widget> = emptyList()): HomeLayoutBlocks {
@@ -117,6 +135,8 @@ data class HomeLayoutSection(val widget: SidebarWidget?, val keys: List<String>)
  */
 fun homeLayoutSections(space: SidebarSpace, blocks: HomeLayoutBlocks): List<HomeLayoutSection> {
     val pinned = space.widgets.flatMapTo(HashSet()) { it.items }
+    // Both halves of a split stand in it.
+    space.splits.flatMapTo(pinned) { it.items }
     val placed = space.recents.filter { it in blocks.blocks }
     val known = placed.toHashSet()
     val hidden = space.hidden.toHashSet()

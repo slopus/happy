@@ -133,6 +133,22 @@ class SidebarFixtureServer(
                     else -> refuse(404, "not_found")
                 }
             }
+            method == "POST" && parts == listOf("splits") -> {
+                val spaceId = space(o?.get("spaceId")?.str ?: refuse(400, "invalid_request"))
+                val item = SidebarItem.read(o["item"]?.str) ?: refuse(400, "invalid_request")
+                val onto = SidebarItem.read(o["onto"]?.str) ?: refuse(400, "invalid_request")
+                val id = mutationId?.let(made::get) ?: "x${++next}".also { id ->
+                    val split = layout.apply(SidebarOp.CreateSplit(spaceId, id, item, onto))
+                    if (split == layout) refuse(409, "conflict")
+                    layout = split
+                    mutationId?.let { made[it] = id }
+                }
+                extra = "splitId" to id
+            }
+            method == "DELETE" && parts.size == 2 && parts[0] == "splits" -> {
+                layout.spaces.firstOrNull { space -> space.splits.any { it.id == parts[1] } }
+                    ?.let { layout = layout.apply(SidebarOp.SeparateSplit(it.id, parts[1])) }
+            }
             else -> refuse(404, "not_found")
         }
         if (layout != before) {
@@ -147,6 +163,8 @@ class SidebarFixtureServer(
         if (item !in implicit) implicit = implicit + item
         val before = layout
         layout = layout.copy(spaces = layout.spaces.map { space ->
+            // Half of a split raises the split.
+            val item = space.splitOf(item)?.key ?: item
             if (space.widgetOf(item) != null || space.recents.firstOrNull() == item) space
             else space.copy(recents = listOf(item) + (space.recents - item), hidden = space.hidden - item)
         })
@@ -198,6 +216,13 @@ class SidebarFixtureServer(
             }
         }))
         put("hidden", JsonArray(layout.spaces.flatMap { space -> space.hidden.sorted().map { buildJsonObject { put("spaceId", space.id); put("item", it) } } }))
+        put("splits", JsonArray(layout.spaces.flatMap { space ->
+            space.splits.map { split ->
+                buildJsonObject {
+                    put("id", split.id); put("spaceId", space.id); put("items", JsonArray(split.items.map(::JsonPrimitive))); put("ratio", split.ratio)
+                }
+            }
+        }))
         put("revision", layout.revision)
         put("cursor", JsonPrimitive("c${layout.revision}"))
         extra?.let { (k, v) -> put(k, v) }

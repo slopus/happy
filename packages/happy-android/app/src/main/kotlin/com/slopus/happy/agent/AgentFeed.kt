@@ -66,6 +66,12 @@ sealed interface AgentFeedRow {
         override val key get() = "widget-${widget.id}"
     }
 
+    /** Split tabs in the new sidebar (`split:<id>`): two entries' rows as one row of two halves, each opening its own. Home lists none on its own. */
+    data class Split(val id: String, val leading: AgentFeedRow, val trailing: AgentFeedRow) : AgentFeedRow {
+        override val key get() = "split-$id"
+        val halves: List<AgentFeedRow> get() = listOf(leading, trailing)
+    }
+
     /** The person's inbox (§12), first among home's places: how many of its entries are unread. */
     data class Inbox(val unread: Int) : AgentFeedRow {
         override val key get() = "inbox"

@@ -23,4 +23,5 @@
     <string name="sidebar_layout_add_avatars">添加机器人大头像</string>
     <string name="sidebar_layout_remove_avatars">移除机器人大头像</string>
     <string name="sidebar_layout_empty_avatars">将机器人拖到这里即可固定为大头像</string>
+    <string name="sidebar_layout_separate_tabs">分开标签页</string>
 </resources>

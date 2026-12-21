@@ -25,6 +25,7 @@ import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.sidebar.SidebarFixtureServer
 import com.slopus.happy.sidebar.SidebarLayoutStore
 import com.slopus.happy.sidebar.SidebarSpace
+import com.slopus.happy.sidebar.SidebarSplit
 import com.slopus.happy.sidebar.SidebarWidget
 import com.slopus.happy.sidebar.SidebarWidgetKind
 import com.slopus.happy.ui.home.AccountMenu
@@ -46,7 +47,8 @@ import kotlinx.coroutines.launch
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.connection.SidebarFixturesActivity`;
  * `--es sidebar.space work` opens on Work, `--ez sidebar.empty true` with
- * nothing pinned on Home. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
+ * nothing pinned on Home, `--ez sidebar.split true` with split tabs in the
+ * pinned list, among the icons and in the recents. Sent again (`-f 0x20000000`), `--es sidebar.raise task:t3`
  * is new activity in an entry, `--ez sidebar.offline true|false` drops or
  * restores the connection (a change waits, shown, and goes once it is back),
  * `--ei sidebar.latency 1500` holds every answer back.
@@ -59,8 +61,9 @@ class SidebarFixturesActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val empty = intent.getBooleanExtra("sidebar.empty", false)
+        val split = intent.getBooleanExtra("sidebar.split", false)
         server.seed(
-            listOf(
+            if (split) listOf(SPLIT_SPACE) else listOf(
                 SidebarSpace(
                     "home", "Home",
                     if (empty) listOf(SidebarWidget("w-home", SidebarWidgetKind.List, emptyList()))
@@ -88,7 +91,7 @@ class SidebarFixturesActivity : ComponentActivity() {
             HappyTheme {
                 val list = rememberLazyListState()
                 val blocks = remember { HomeLayoutBlocks.of(FEED) }
-                val layout = rememberHomeLayout(store, true, list, blocks)
+                val layout = rememberHomeLayout(store, true, list, blocks, separates = true)
                 LaunchedEffect(Unit) { Log.i(TAG, "ready") }
                 AgentHomeScreen(
                     "Acme",
@@ -134,6 +137,19 @@ class SidebarFixturesActivity : ComponentActivity() {
     private companion object {
         const val TAG = "sidebar-fixture"
         val ACCOUNTS = AccountMenu(listOf(AccountMenuEntry("cloud", "Acme", agent = true, active = true)))
+        val SPLIT_SPACE = SidebarSpace(
+            "home", "Home",
+            listOf(
+                SidebarWidget("w-home", SidebarWidgetKind.List, listOf("nav:activity", "split:pins", "nav:artifacts")),
+                SidebarWidget("w-icons", SidebarWidgetKind.Icons, listOf("split:icons", "bot:notes")),
+            ),
+            listOf("task:t3", "split:recents", "task:t4"),
+            splits = listOf(
+                SidebarSplit("pins", "bot:chief", "task:t2"),
+                SidebarSplit("icons", "nav:pipelines", "channel:dm1"),
+                SidebarSplit("recents", "task:t1", "channel:general"),
+            ),
+        )
         val IMPLICIT = listOf("bot:chief", "bot:research", "bot:notes", "task:t1", "task:t2", "task:t3", "task:t4", "channel:general", "channel:design", "channel:dm1")
 
         val FEED = AgentFeed(
