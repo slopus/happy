@@ -555,6 +555,12 @@ public final class AgentClient: Sendable {
         (try? await served())?["capabilities"]?["privateTasks"]?.boolValue == true
     }
 
+    /// Whether the server makes private tasks, from the health already had;
+    /// nil before it is (`servesPrivateTasks` asks).
+    public var knownToServePrivateTasks: Bool? {
+        servedHealth.known.map { $0["capabilities"]?["privateTasks"]?.boolValue == true }
+    }
+
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).
     public func servesDailyUsage() async throws -> Bool {
         try await served()["capabilities"]?["dailyUsage"]?.boolValue == true
@@ -964,6 +970,9 @@ final class ServedHealth: @unchecked Sendable {
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
 
     func follow() { lock.withLock { followed = true } }
+
+    /// The health already had, without asking.
+    var known: JSONValue? { lock.withLock { health } }
 
     func take(_ health: JSONValue?) {
         let health = health ?? .object([:])

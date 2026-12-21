@@ -34,7 +34,9 @@ final class CompactComposerLayoutTests: XCTestCase {
         XCTAssertEqual(card(compact: false).size.height, 102)
         XCTAssertEqual(layout.add, CGRect(x: 10, y: 9, width: 42, height: 42))
         XCTAssertEqual(layout.inputContainer, CGRect(x: 54, y: 8, width: 742, height: 44))
-        XCTAssertEqual(layout.text, CGRect(x: 62, y: 15, width: 726, height: 30))
+        // The text starts beside add, not under its cross, and rises off
+        // the line's centre to meet the buttons' (Plex draws low).
+        XCTAssertEqual(layout.text, CGRect(x: 54, y: 15 - 1.5, width: 734, height: 30))
         XCTAssertNil(layout.options, "no settings in the one row")
         XCTAssertEqual(layout.primary, CGRect(x: 806, y: 9, width: 42, height: 42))
         XCTAssertEqual(layout.middleContent, .init())
@@ -55,10 +57,10 @@ final class CompactComposerLayoutTests: XCTestCase {
     func testDictatingKeepsTheCompactTextClearOfTheCircle() {
         var input = AgentInputCardLayout.Input(width: width, textContentHeight: 0, hasText: false, showsAdd: true,
                                                model: .init(labelSize: .zero), compact: true)
-        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 726)
+        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 734)
         input.recording = true
-        XCTAssertEqual(AgentInputCardLayout(input).text.width, 702)
-        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 702)
+        XCTAssertEqual(AgentInputCardLayout(input).text.width, 710)
+        XCTAssertEqual(AgentInputCardLayout.textWidth(input), 710)
     }
 
     func testNoChipsNoOptionsButton() {
@@ -86,7 +88,7 @@ final class CompactComposerLayoutTests: XCTestCase {
         // its two lines and no padding, centred where the padded one was.
         XCTAssertEqual(three.inputContainer.height, AgentInputCardLayout.compactTextCap(lineHeight: 22) + 8)
         XCTAssertEqual(three.text.height, 44)
-        XCTAssertEqual(three.text.minY, three.inputContainer.minY + 4 + 4 + 1)
+        XCTAssertEqual(three.text.minY, three.inputContainer.minY + 4 + 4 + 1 - 1.5)
         XCTAssertEqual(three.textPaddingTop, 0)
         XCTAssertEqual(three.textPaddingBottom, 0)
         XCTAssertEqual(card(text: 8 * 22 + 8, hasText: true, compact: false).textPaddingTop, 4, "the full card keeps its padding")

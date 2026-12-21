@@ -79,9 +79,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var committing = false
     private var restoringDraft = false
     private var lastDraftEdit: Double = 0
-    private var editor: ComposerEditorViewController?
     private let mentions: MentionPalette
     private let composerScrim = HeaderScrimView(edge: .bottom)
+    private let record = RecordButton(style: .composer)
+    private let fold = FoldWatch()
+    /// The text and selection before a recording, which its words follow.
+    private var dictationOriginal: (text: String, selection: NSRange)?
     private let keyboardTracker = UIView()
     private var keyboard: ChatUltraKeyboard?
     private var insetMotion: ChatUltraKeyboard.Change?
@@ -137,7 +140,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         self.channelId = channelId
         library = session.engine.messaging
         feed = session.engine.messaging.feed(for: channelId)
-        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, showsExpand: true))
+        // The agent chat's glass card, add and the microphone, as one row
+        // that grows with its text: never the full card, so no fold.
+        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, compact: true, compactLines: 5), metrics: .glass)
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
                                        maxFileBytes: MessagingRules.maxFileBytes, maxPhotoBytes: MessagingRules.maxPhotoBytes, maxItems: 10)
         mentions = MentionPalette(images: session.images)
@@ -205,7 +210,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         empty.textAlignment = .center
         empty.numberOfLines = 0
 
+        card.usesGlass = true
+        // The card's glass reads what is under it: no ground fading in
+        // behind it.
+        composerScrim.alpha = 0
         card.delegate = self
+        setUpRecord()
         card.textView.accessibilityIdentifier = "composer"
         card.accessibilityIdentifier = "input"
         pictures.host = { [weak self] in self }
@@ -244,12 +254,20 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        fold.changed = { [weak self] in
+            guard let self else { return }
+            keyboard?.bent = fold.bent
+            guard isViewLoaded, view.window != nil else { return }
+            view.setNeedsLayout()
+        }
+        fold.watch(view)
         keyboard = ChatUltraKeyboard(list: transcript.list, view: view,
             accessoryHeight: { [weak self] in
                 guard let self else { return 0 }
                 return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - card.frame.minY)
             }, hasInput: { [weak self] in self?.card.textView.isFirstResponder == true },
             changed: { [weak self] change in self?.followKeyboard(change) })
+        keyboard?.bent = fold.bent
         restoreDraft()
 
         // Back, the name's capsule and Compose, as an agent conversation
@@ -708,13 +726,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let maxWidth = ContentWidth.maxWidth
         let guide = keyboardTracker.frame.minY
         let safe = LayoutInsets(view.safeAreaInsets)
+        if keyboard?.followsGuide == true, let up = keyboardTop, up < view.bounds.maxY { keyboardTop = guide }
         let rest = keyboardTop ?? (guide < view.bounds.maxY - safe.bottom - 0.5 ? guide : .greatestFiniteMagnitude)
-        let compact = compactCard(rest: rest)
-        if card.configuration.compact != compact { card.configuration.compact = compact }
         keyboard?.prepareLayout(guideTop: guide)
         let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? rest
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
-        let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
+        let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, placement: .glass, cardHeight: card.height(fitting:))
         card.setLayoutFrame(layout.card)
         if !joinBar.isHidden {
             let height = min(card.frame.height, 50)
@@ -797,17 +814,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Reading
 
     private func scrolled() {
-        // Away with the keyboard down, then back at the newest: it opens.
-        if !scrolledAway, transcript.list.isTracking || transcript.list.isDecelerating, !card.isTextFocused,
-           transcript.distanceFromNewest > ChatScreenLayout.scrolledAway {
-            scrolledAway = true
-            scrolledBack = false
-            reshapeCard()
-        } else if scrolledAway, transcript.followsNewest {
-            scrolledAway = false
-            scrolledBack = true
-            reshapeCard()
-        }
         headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
         placeSticky()
         readLinkPreviews()
@@ -850,36 +856,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Composer
 
 
-    /// A phone's one-row card, until focus, text or pictures open it (or
-    /// any screen's, where the room above the keyboard at `rest` is too
-    /// short).
-    private func compactCard(rest: CGFloat) -> Bool {
-        let short = ChatScreenLayout.compacts(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboardTop: rest, maxContentWidth: ContentWidth.maxWidth, restingCardHeight: card.restingHeight(fitting:))
-        return ChatScreenLayout.compactCard(short: short, large: traitCollection.userInterfaceIdiom == .pad || ChatScreenLayout.isLarge(view.bounds.size), focused: card.isTextFocused, hasContent: !card.isEmpty || !card.configuration.attachments.isEmpty, scrolledBack: scrolledBack)
-    }
-
-    /// The person scrolled away from the newest row with the keyboard down.
-    private var scrolledAway = false
-    /// The person scrolled back down to the newest row: the card opens
-    /// until they scroll away again or leave it.
-    private var scrolledBack = false
-
-    /// Opens or closes the one-row card as focus and text come and go.
-    private var cardOpened = false
-    private func reshapeCard() {
-        let opened = card.isTextFocused || !card.isEmpty || !card.configuration.attachments.isEmpty || scrolledBack
-        guard opened != cardOpened else { return }
-        cardOpened = opened
-        UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
-    }
-
-    func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
-        if !card.isTextFocused { scrolledBack = false }
-        reshapeCard()
-    }
-
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
-        reshapeCard()
         updatePrimary()
         mentions.update(units: card.textUnits, selection: card.selectedRange)
         if !restoringDraft {
@@ -917,7 +894,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updatePrimary() {
         let hasContent = !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var configuration = card.configuration
-        configuration.primaryAction = hasContent ? .send : .idle
+        configuration.primaryAction = AgentInputPrimaryAction.resolve(
+            hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: false, canAbort: false, canRecord: true
+        )
         configuration.isPrimaryBusy = committing
         // A sent file's ring is on its tile in the transcript, as the agent
         // chat's is: the composer doesn't hold it too, so it doesn't shrink
@@ -927,6 +906,59 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         guard configuration != card.configuration else { return }
         card.configuration = configuration
+    }
+
+    /// The agent chat's microphone in send's place while the card is
+    /// empty: what is said goes as the next message, or, stopped while
+    /// locked, waits typed in; thrown away, the card is as it was.
+    private func setUpRecord() {
+        record.bar = { [weak self] in
+            guard let self, card.window != nil else { return nil }
+            let button = record.convert(record.bounds, to: nil)
+            let leading = card.convert(card.actionRowFrame, to: nil).minX
+            return RecordBar(frame: RecordOverlayLayout.capsule(button: button, leading: leading), cornerRadius: button.height / 2, ground: .grown)
+        }
+        record.onResult = { [weak self] result in self?.dictated(result) }
+        record.onRecording = { [weak self] recording in
+            guard let self else { return }
+            if recording { dictationOriginal = (card.text, card.selectedRange) }
+            card.isDictating = recording
+        }
+        record.onTranscript = { [weak self] finalized, volatile in
+            let words = finalized.isEmpty || volatile.isEmpty ? finalized + volatile : finalized + " " + volatile
+            self?.showDictation(words, volatileLength: (volatile as NSString).length)
+        }
+        record.onDiscard = { [weak self] in self?.discardDictation() }
+        record.multilingual = { [weak self] in self?.session.localSettings.multilingualDictation ?? true }
+        record.binSpot = { [weak self] in RecordBinSpot(icon: self?.card.addControl) }
+        card.recordButton = record
+    }
+
+    private func dictated(_ result: RecordButton.Result) {
+        let words: String
+        switch result {
+        case .send(let said), .draft(let said): words = said
+        }
+        showDictation(words, volatileLength: 0)
+        dictationOriginal = nil
+        card.recordEnded()
+        switch result {
+        case .send: send()
+        case .draft: card.focus()
+        }
+    }
+
+    private func showDictation(_ words: String, volatileLength: Int) {
+        guard let original = dictationOriginal else { return }
+        let separator = original.text.isEmpty || original.text.last?.isWhitespace == true || words.isEmpty ? "" : " "
+        card.setDictatedText(original.text + separator + words, volatileLength: volatileLength)
+    }
+
+    private func discardDictation() {
+        guard let original = dictationOriginal else { return }
+        dictationOriginal = nil
+        if card.text != original.text { card.setText(original.text, selection: original.selection) }
+        card.recordEnded()
     }
 
     private func restoreDraft() {
@@ -948,23 +980,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         lastDraftEdit = at
         let (store, id, mentions, everyone) = (session.drafts, channelId, picked, pickedChannel)
         Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, at: at) }
-    }
-
-    func agentInputCardDidPressExpand(_ card: AgentInputCardView) {
-        guard presentedViewController == nil else { return }
-        let keyboardY = keyboardTop.flatMap { $0 < view.bounds.maxY ? view.convert(CGPoint(x: 0, y: $0), to: nil).y : nil }
-        let editor = ComposerEditorViewController(text: card.text, selection: card.selectedRange, keyboardTop: keyboardY)
-        editor.onChange = { [weak self] text in self?.draftEdited(text) }
-        editor.onClose = { [weak self] text, selection, focused in
-            guard let self else { return }
-            restoringDraft = true
-            card.setText(text, selection: selection, animatesHeight: false)
-            restoringDraft = false
-            updatePrimary()
-            if focused { card.focus() }
-        }
-        self.editor = editor
-        present(editor, animated: true)
     }
 
     /// A member picked for the `@` word at the caret: "@Name" in the text,

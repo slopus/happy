@@ -17,7 +17,8 @@ final class SidebarTilesLayoutTests: XCTestCase {
             CGRect(x: 323.0 / 3, y: 100, width: 191 - 323.0 / 3, height: 52),
             CGRect(x: 199, y: 100, width: 848.0 / 3 - 199, height: 52),
             CGRect(x: 872.0 / 3, y: 100, width: 374 - 872.0 / 3, height: 52),
-            CGRect(x: 16, y: 160, width: 299.0 / 3 - 16, height: 52),
+            // Alone on its line, it is the line.
+            CGRect(x: 16, y: 160, width: 358, height: 52),
         ]
         XCTAssertEqual(frames.count, expected.count)
         for (frame, want) in zip(frames, expected) {
@@ -59,10 +60,30 @@ final class SidebarTilesLayoutTests: XCTestCase {
     }
 
     func testATileIsFoundUnderAFinger() {
-        let frames = SidebarTilesLayout.frames(count: 3, box: CGRect(x: 0, y: 0, width: 352, height: 52), scale: 1)
+        let frames = SidebarTilesLayout.frames(count: 4, box: CGRect(x: 0, y: 0, width: 352, height: 52), scale: 1)
         XCTAssertEqual(SidebarTilesLayout.index(at: CGPoint(x: 100, y: 20), frames: frames), 1)
         XCTAssertNil(SidebarTilesLayout.index(at: CGPoint(x: 86, y: 20), frames: frames), "the gap between two tiles")
-        XCTAssertNil(SidebarTilesLayout.index(at: CGPoint(x: 300, y: 20), frames: frames), "past the last tile")
+        XCTAssertNil(SidebarTilesLayout.index(at: CGPoint(x: 100, y: 60), frames: frames), "under the tiles")
+    }
+
+    /// A line short of four shares the whole width: three are a third
+    /// each, two half, one all of it.
+    func testAShortLineFillsTheWidth() {
+        let box = CGRect(x: 0, y: 0, width: 352, height: 52)
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 3, box: box, scale: 1), [
+            CGRect(x: 0, y: 0, width: 112, height: 52),
+            CGRect(x: 120, y: 0, width: 112, height: 52),
+            CGRect(x: 240, y: 0, width: 112, height: 52),
+        ])
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 2, box: box, scale: 1), [
+            CGRect(x: 0, y: 0, width: 172, height: 52),
+            CGRect(x: 180, y: 0, width: 172, height: 52),
+        ])
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 1, box: box, scale: 1), [box])
+        XCTAssertEqual(SidebarTilesLayout.frames(count: 6, box: box, scale: 1)[4...], [
+            CGRect(x: 0, y: 60, width: 172, height: 52),
+            CGRect(x: 180, y: 60, width: 172, height: 52),
+        ])
     }
 
     /// In the grouped list the tiles stand on the ground: no card, no

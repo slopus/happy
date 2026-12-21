@@ -47,7 +47,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         item.tintColor = UIColor(Palette.roundButtonFill)
         return item
     }()
-    /// Compose beside a vertical bar: home's own "+" at the foot of the
+    /// Compose beside a vertical bar: home's own button at the foot of the
     /// bar's column, under search (`RailComposeLayout`), in compose's
     /// prominent glass. Up the bar, UIKit moved it to the top after a push
     /// and back. It stands in the navigation's view, over the bar and under
@@ -56,7 +56,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// search is open, whose close takes its place.
     private lazy var railCompose: UIButton = {
         let button = UIButton(configuration: .prominentGlass())
-        button.configuration?.image = .icon(.ionicons("add"), size: 24)
+        button.configuration?.image = .newWorkIcon()
         button.configuration?.cornerStyle = .capsule
         button.configuration?.baseForegroundColor = UIColor(Palette.roundButtonText)
         button.tintColor = UIColor(Palette.roundButtonFill)
@@ -215,7 +215,6 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         v2.onArrangement = { [weak self] in self?.arrangementChanged() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.placesInDrawer = true }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
@@ -576,7 +575,27 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// Compose's "+" at the foot of the bar, in the navigation's view.
     private func placeRailCompose() {
         guard !railCompose.isHidden, let host = railCompose.superview else { return }
-        railCompose.setLayoutFrame(RailComposeLayout(size: host.bounds.size, safeArea: LayoutInsets(host.safeAreaInsets)).button)
+        railCompose.setLayoutFrame(RailComposeLayout(size: host.bounds.size, safeArea: LayoutInsets(host.safeAreaInsets), side: railSide).button)
+    }
+
+    /// The side the vertical bar stands on: the right upright, the left
+    /// turned sideways (its leading or trailing edge, as the trait says).
+    private var railSide: RailComposeLayout.Side {
+        var leading = false
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { leading = traitCollection.verticalBarEdge == .leading }
+        #endif
+        let rightToLeft = traitCollection.layoutDirection == .rightToLeft
+        return leading != rightToLeft ? .left : .right
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        // Turning, the bar changes sides: the "+" goes with it.
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            self?.railCompose.superview?.layoutIfNeeded()
+            self?.placeRailCompose()
+        })
     }
 
     /// The "+" comes and goes in place, with a push or pop (interactive

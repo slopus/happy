@@ -537,6 +537,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        // Bent or straightened, the system moves the keyboard to or from
+        // the lower half unannounced: the card follows the layout guide.
+        fold.changed = { [weak self] in
+            guard let self else { return }
+            ultraKeyboard?.bent = fold.bent
+            guard isViewLoaded, view.window != nil else { return }
+            view.setNeedsLayout()
+        }
+        fold.watch(view)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil)
         // Made after the screen's own observer, so a notification has set
         // where the keyboard rests before the list's keyboard moves.
@@ -547,6 +556,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 hasInput: { [weak self] in self?.hasKeyboard ?? false },
                 changed: { [weak self] change in self?.followUltraKeyboard(change) }
             )
+            ultraKeyboard?.bent = fold.bent
         }
 
         // The rows hear their own taps and presses; this one only ends a
@@ -1552,6 +1562,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func offerPrivate() {
         guard newWorkPanel != nil, !previewing else { return }
         let client = session.client
+        // Known already, as it nearly always is: there from the first frame.
+        if let known = client.knownToServePrivateTasks {
+            guard known else { return }
+            offersPrivate = true
+            privateItem.isPrivate = newTask?.choice.isPrivate == true
+            showHeader(animated: false)
+            return
+        }
         Task { @MainActor [weak self] in
             guard await client.servesPrivateTasks(), let self, !newWorkPanelGone else { return }
             offersPrivate = true
@@ -1850,6 +1868,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var saying: String?
     /// The microphone in the composer (`RecordButton`).
     private let record = RecordButton(style: .composer)
+    private let fold = FoldWatch()
     /// The composer as it was when the microphone was pressed, while
     /// dictation writes after it.
     private var dictationOriginal: (text: String, selection: NSRange)?
@@ -2653,6 +2672,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
         // From where the keyboard rests, not the finger dragging it: the
         // card keeps its shape through a drag and changes once it settles.
+        if ultraKeyboard?.followsGuide == true, keyboardTop < view.bounds.maxY {
+            keyboardTop = keyboardTracker.frame.minY
+        }
         let short = compacts
         let compact = compactCard(short: short)
         card.configuration.compact = compact

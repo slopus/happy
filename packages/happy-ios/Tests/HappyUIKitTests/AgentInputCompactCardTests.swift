@@ -68,7 +68,7 @@ final class AgentInputCompactCardTests: XCTestCase {
         XCTAssertNil(card.layout(width: width).options)
         XCTAssertLessThan(card.height(fitting: width), full)
         XCTAssertEqual(card.height(fitting: width), card.layout(width: width).size.height)
-        assertFrame(card.textView.frame, card.layout(width: width).text)
+        assertFrame(card.textView.frame, PixelGrid.snap(card.layout(width: width).text, scale: card.traitCollection.displayScale))
         // The text view is the same one, its text and selection kept.
         XCTAssertTrue(card.textView === textView)
         XCTAssertEqual(card.text, "hello there")

@@ -106,7 +106,11 @@ public struct ChatScreenLayout: Equatable, Sendable {
         let below = meter ? ContextMeterLayout.Metrics.height : placement.gap
         var rest = size.height - max(safeArea.bottom, tabBar) - below
         if let fromBottom = placement.fromBottom, !meter, tabBar == 0 { rest = size.height - fromBottom }
-        let bottom = min(keyboardTop - below, rest)
+        // A keyboard guide at the safe area's foot is no keyboard (as a swipe
+        // back starts, the guide is read there): the card keeps its rest,
+        // which the glass's stands lower than the guide.
+        let keyboardUp = keyboardTop < size.height - safeArea.bottom - 0.5
+        let bottom = keyboardUp ? min(keyboardTop - below, rest) : rest
         card = CGRect(x: column.x + placement.sides, y: bottom - height, width: width, height: height)
         self.meter = meter ? CGRect(
             x: card.maxX - ContextMeterLayout.Metrics.trailingInset - ContextMeterLayout.Metrics.width,

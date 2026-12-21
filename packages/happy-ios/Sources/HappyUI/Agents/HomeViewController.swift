@@ -99,13 +99,6 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
-    /// The phone's home, with the drawer beside it: the bots, tasks and
-    /// projects without the places and Surfaces (`Drawer.home`), which are
-    /// the drawer's.
-    var placesInDrawer = false {
-        didSet { if placesInDrawer != oldValue { sidebar.apply(listed(shownRows)) } }
-    }
-
     /// The rows home's list draws: the new sidebar's while the server
     /// keeps a layout (`HomeSnapshot.arranged`), else home's own.
     private var shownRows: [Row] = []
@@ -114,7 +107,10 @@ final class HomeViewController: UIViewController {
     /// places the drawer lists. A Space or an automaton shared with the
     /// person says by whom while it is new, in the screens' language.
     private func listed(_ rows: [Row]) -> [Row] {
-        let drawn = !placesInDrawer ? rows : agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
+        // The iPad's sidebar too: the new sidebar alone, search above it;
+        // the places open from New Tab, the app being tab first (Steve,
+        // 2026-12-20), as the phone's open from its drawer.
+        let drawn = agentHome.arranged != nil ? SidebarArrangementRows.withoutAbove(rows) : Drawer.home(rows)
         let forms = session?.forms.summariesByAgent ?? [:]
         return drawn.map { row in
             // Forms waiting say so first, in the label the server wrote.

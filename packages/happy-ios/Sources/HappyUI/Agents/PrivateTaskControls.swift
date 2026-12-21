@@ -36,6 +36,8 @@ final class TaskModeItem: UIBarButtonItem {
         }, for: .valueChanged)
         control.sizeToFit()
         customView = control
+        // The control is its own glass; the bar's around it made two.
+        if #available(iOS 26.0, *) { hidesSharedBackground = true }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

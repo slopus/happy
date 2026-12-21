@@ -6,6 +6,8 @@ import CoreGraphics
 /// The new sidebar's icons widget, as Arc pins its favourites (desktop's
 /// `SidebarIconGrid`): four equal tiles to a line, as wide as a card, each
 /// its item's mark on a quiet rounded square; as many lines as it takes.
+/// A line short of four shares the whole width (Steve): one tile is the
+/// line, two are half of it each.
 /// A carried row or tile lands before or after the tile nearest it.
 ///
 /// An avatars widget's tiles are the same grid drawn large (`Grid.avatars`,
@@ -29,9 +31,11 @@ public enum SidebarTilesLayout {
         public var radius: CGFloat
         /// A last line short of `columns` tiles stands centred across.
         public var centersShortLine = false
+        /// A last line short of `columns` tiles shares the whole width.
+        public var fillsShortLine = false
 
         /// An icons widget's.
-        public static let icons = Grid(columns: SidebarTilesLayout.columns, tileHeight: SidebarTilesLayout.tileHeight, radius: SidebarTilesLayout.radius)
+        public static let icons = Grid(columns: SidebarTilesLayout.columns, tileHeight: SidebarTilesLayout.tileHeight, radius: SidebarTilesLayout.radius, fillsShortLine: true)
         /// An avatars widget's: the bot's picture over one line of its name.
         public static let avatars = Grid(columns: 3, tileHeight: Avatar.top + Avatar.picture + Avatar.nameGap + Avatar.nameLine + Avatar.bottom, radius: Avatar.radius, centersShortLine: true)
     }
@@ -70,11 +74,19 @@ public enum SidebarTilesLayout {
         let width = max(0, (box.width - CGFloat(columns - 1) * gap) / CGFloat(columns))
         return (0..<max(0, count)).map { index in
             let column = CGFloat(index % columns), line = CGFloat(index / columns)
-            let inLine = grid.centersShortLine ? min(columns, count - index / columns * columns) : columns
-            let left = box.minX + CGFloat(columns - inLine) * (width + gap) / 2 + column * (width + gap)
+            let inLine = min(columns, count - index / columns * columns)
+            let y = box.minY + line * (grid.tileHeight + gap)
+            if grid.fillsShortLine, inLine < columns {
+                let shared = max(0, (box.width - CGFloat(inLine - 1) * gap) / CGFloat(inLine))
+                let left = box.minX + column * (shared + gap)
+                let x = pixel(left)
+                return CGRect(x: x, y: y, width: pixel(left + shared) - x, height: grid.tileHeight)
+            }
+            let shift = grid.centersShortLine ? CGFloat(columns - inLine) * (width + gap) / 2 : 0
+            let left = box.minX + shift + column * (width + gap)
             let x = pixel(left)
             let right = pixel(left + width)
-            return CGRect(x: x, y: box.minY + line * (grid.tileHeight + gap), width: right - x, height: grid.tileHeight)
+            return CGRect(x: x, y: y, width: right - x, height: grid.tileHeight)
         }
     }
 

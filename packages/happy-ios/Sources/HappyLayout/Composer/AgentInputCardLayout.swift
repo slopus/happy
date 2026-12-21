@@ -40,6 +40,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public static let attachmentSize: CGFloat = 64
         /// Between dictated words and the recording circle over send.
         public static let recordingTextGap: CGFloat = 8
+        /// How far the one row's text rises off its line's centre: Plex
+        /// draws its letters below the middle of the line (the capitals'
+        /// middle 0.7 under it, the lower case's 2), and beside the add
+        /// cross and send they read low.
+        public static let compactTextLift: CGFloat = 1.5
         public static let attachmentGap: CGFloat = 8
         public static let attachmentStripPaddingH: CGFloat = 4
         public static let attachmentStripMarginH: CGFloat = 8
@@ -298,11 +303,12 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             let containerHeight = max(minimum, text.height + metrics.inputPaddingTop + metrics.inputPaddingBottom)
             inputContainer = CGRect(x: columns.containerX, y: y, width: columns.containerWidth, height: containerHeight)
             var textFrame = CGRect(
-                x: columns.containerX + insets.inputContainerPaddingLeft,
+                x: columns.containerX + Self.compactTextLeading(columns, insets),
                 y: y + metrics.inputPaddingTop + (containerHeight - metrics.inputPaddingTop - metrics.inputPaddingBottom - text.height) / 2,
                 width: Self.textWidth(input),
                 height: text.height
             )
+            textFrame.origin.y -= M.compactTextLift
             textScrolls = text.scrollEnabled
             if textScrolls {
                 // Scrolled, the text shows its lines and nothing else: no
@@ -555,6 +561,13 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         return CompactColumns(add: add, containerX: containerX, containerWidth: max(0, containerMaxX - containerX), options: options, primary: primary)
     }
 
+    /// How far into its container the one row's text starts. Beside the
+    /// add button it starts at once, the button's own margin apart from
+    /// the cross; the full card's text lines up under the cross instead.
+    static func compactTextLeading(_ columns: CompactColumns, _ insets: AgentInputInsets) -> CGFloat {
+        columns.add == nil ? insets.inputContainerPaddingLeft : 0
+    }
+
     /// The width the text wraps at, inside its container: what its height
     /// is measured at.
     public static func textWidth(_ input: Input) -> CGFloat {
@@ -572,11 +585,14 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             containerWidth = max(0, input.width - 2 * border - 2 * metrics.shellInset)
             (containerX, primaryX) = (contentX, contentX + containerWidth - metrics.primaryActionSize)
         }
-        let width = max(0, containerWidth - insets.inputContainerPaddingLeft - insets.inputContainerPaddingRight)
+        let leading = input.compact
+            ? compactTextLeading(compactColumns(width: max(0, input.width), borderWidth: border, metrics: metrics, input: input), insets)
+            : insets.inputContainerPaddingLeft
+        let width = max(0, containerWidth - leading - insets.inputContainerPaddingRight)
         guard input.recording else { return width }
         // Send is the circle's centre; the words stop a gap short of it.
         let circleMinX = primaryX + metrics.primaryActionSize / 2 - RecordMotion.Metrics.innerDiameter / 2
-        let textX = containerX + insets.inputContainerPaddingLeft
+        let textX = containerX + leading
         return max(0, min(width, circleMinX - Metrics.recordingTextGap - textX))
     }
 

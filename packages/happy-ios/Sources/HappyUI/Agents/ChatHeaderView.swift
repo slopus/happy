@@ -141,13 +141,17 @@ final class ChatHeaderView: UIView {
     /// The status's line is this wide whatever it says.
     private lazy var reservedStatusWidth: CGFloat = reserved(statuses)
 
-    /// The bar's middle in this view: what the capsule centres on. Before
-    /// the bar has it, this view's own.
+    /// The middle of the content under the bar, in this view: what the
+    /// capsule centres on. Beside an iPhone Duo's vertical bar, folded, the
+    /// transcript stands left of it, so the title does too; open, the
+    /// transcript is centred on the screen, and so is the title
+    /// (`ChatScreenLayout.sides`). Before the bar has it, this view's own.
     private var barCenterX: CGFloat {
         var ancestor = superview
         while let view = ancestor, !(view is UINavigationBar) { ancestor = view.superview }
         guard let bar = ancestor else { return bounds.midX }
-        return convert(CGPoint(x: bar.bounds.midX, y: 0), from: bar).x
+        let content = ChatScreenLayout.sides(size: bar.bounds.size, safeArea: LayoutInsets(bar.safeAreaInsets)).sides(of: bar.bounds.size)
+        return convert(CGPoint(x: content.midX, y: 0), from: bar).x
     }
 
     private var layout: ChatHeaderLayout {
@@ -169,6 +173,12 @@ final class ChatHeaderView: UIView {
     /// Moved in the bar without a new size: the bar's middle moved in it.
     override var center: CGPoint {
         didSet { if center != oldValue { setNeedsLayout() } }
+    }
+
+    /// Turned, the vertical bar moved: the content's middle with it.
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
     }
 
     /// The name changed width: the capsule is placed again.

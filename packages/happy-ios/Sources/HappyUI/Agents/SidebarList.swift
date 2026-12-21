@@ -274,8 +274,13 @@ final class SidebarList: UIView {
     }
 
     /// Where the rows stand: this view less the safe area's sides, so a
-    /// phone held sideways keeps them off the camera.
-    private var band: CGRect { sidesBand }
+    /// phone held sideways keeps them off the camera. As the chat keeps them
+    /// (`ChatScreenLayout.sides`): on a screen wide enough, an iPhone Duo
+    /// open, the side away from its vertical bar gives up as much, so the
+    /// rows stay centred.
+    private var band: CGRect {
+        ChatScreenLayout.sides(size: bounds.size, safeArea: LayoutInsets(safeAreaInsets)).sides(of: bounds.size)
+    }
 
     /// The list in its band, laid out now: a new width goes in place,
     /// before an apply that brings rows or insets.

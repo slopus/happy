@@ -1147,3 +1147,24 @@ final class WorktreeTabStripLayoutTests: XCTestCase {
         XCTAssertEqual(L.revealOffset(tab: rect(480, 3, 100, 32), offset: 0, viewport: 300, contentWidth: 584), 284)
     }
 }
+
+final class ChatCardRestTests: XCTestCase {
+    /// As a swipe back starts the keyboard guide is read at the safe
+    /// area's foot: no keyboard, so the glass card stays where it rests,
+    /// 24 above the screen's foot, not 12 above the guide.
+    func testAGuideAtTheSafeAreasFootLeavesTheGlassCardAtRest() {
+        let size = CGSize(width: 951, height: 669)
+        let safe = LayoutInsets(top: 82, left: 0, bottom: 34, right: 84)
+        let rest = ChatScreenLayout(size: size, safeArea: safe, keyboardTop: .greatestFiniteMagnitude, placement: .glass) { _ in 84 }
+        let guide = ChatScreenLayout(size: size, safeArea: safe, keyboardTop: 669 - 34, placement: .glass) { _ in 84 }
+        XCTAssertEqual(rest.card.maxY, 669 - 24)
+        XCTAssertEqual(guide.card, rest.card)
+    }
+
+    func testAKeyboardUpStillLiftsTheCard() {
+        let size = CGSize(width: 951, height: 669)
+        let safe = LayoutInsets(top: 82, left: 0, bottom: 34, right: 84)
+        let up = ChatScreenLayout(size: size, safeArea: safe, keyboardTop: 400, placement: .glass) { _ in 84 }
+        XCTAssertEqual(up.card.maxY, 400 - 12)
+    }
+}
