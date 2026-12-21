@@ -2944,6 +2944,7 @@ extension PolishText {
     public var native_cloudOnboarding_step_computer: String { "Komputer" }
     public var native_cloudOnboarding_step_teammates: String { "Zespół" }
     public var native_cloudOnboarding_step_mobileApp: String { "Telefon" }
+    public var native_cloudOnboarding_step_notifications: String { "Powiadomienia" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Płatność" }
     public var native_cloudOnboarding_step_payment: String { "Środki" }
     public var native_cloudOnboarding_step_setup: String { "Konfiguracja" }
@@ -4957,6 +4958,8 @@ extension PolishText {
     public var native_setupSteps_checking: String { "Sprawdzanie " }
     public var native_setupSteps_importedResult: String { "Zaimportowano " }
     public var native_setupSteps_onThisPhone: String { "Powiadomienia włączone na tym iPhonie" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy jest na tym iPhonie" }
+    public var native_setupSteps_notificationsBody: String { "Włącz powiadomienia, aby wiedzieć, kiedy agent skończy lub będzie Cię potrzebować." }
     public func native_setupSteps_named(name: String) -> String {
         "Zapisano Twoje imię: \(name)"
     }
@@ -5014,7 +5017,6 @@ extension PolishText {
     public var native_setupSteps_words_37: String { "Zapisywanie" }
     public var native_setupSteps_words_38: String { "Dodaj je później w Ustawieniach." }
     public var native_setupSteps_words_39: String { "Powiadomienia" }
-    public var native_setupSteps_words_40: String { "Happy jest na tym iPhonie. Włącz powiadomienia, aby wiedzieć, kiedy agent skończy lub będzie Cię potrzebować." }
     public var native_setupSteps_words_41: String { "Włącz powiadomienia" }
     public var native_setupSteps_words_42: String { "Włączanie" }
     public var native_setupSteps_words_43: String { "Włączanie" }

@@ -4,8 +4,8 @@ import Foundation
 /// (happy-desktop `happyAgentOnboardingFlowDerive`,
 /// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps
 /// and their order are desktop's. A phone passes over what is only
-/// done on a computer (`passesOver`: adding a computer): never a step,
-/// never waited on.
+/// done on a computer, and what it does by being here (`passesOver`:
+/// adding a computer, getting the app): never a step, never waited on.
 ///
 /// The gate on screen stays there after it turns done until the person
 /// continues (`pinned`), so a step finished in the background still says so
@@ -58,7 +58,8 @@ public struct OnboardingPlan: Equatable, Sendable {
     }
 
     /// Done on a computer, so a phone never shows or waits on it: adding a
-    /// computer.
+    /// computer. Getting the app is done by this phone itself; Turn on
+    /// notifications is its own gate.
     ///
     /// Both payment gates are steps here, in every storefront. Phones used
     /// to pass over them under App Store guideline 3.1.1. Steve decided on
@@ -70,8 +71,11 @@ public struct OnboardingPlan: Equatable, Sendable {
     /// accepting the review risk under 3.1.1 for both. Billing only manages
     /// renewals from existing server credit (`BillingViewController`).
     public static func passesOver(_ gate: OnboardingGate) -> Bool {
-        if case .computer = gate.kind { return true }
-        return false
+        switch gate.kind {
+        // The app: this phone reports itself as it signs in (`AgentConnections.reportEnvironment`).
+        case .computer, .mobileApp: true
+        default: false
+        }
     }
 
     /// Whether the person can stand on this gate: one that holds them back

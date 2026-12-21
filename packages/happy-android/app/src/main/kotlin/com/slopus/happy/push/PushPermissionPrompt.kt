@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
  * Whether [connection]'s home asks for the notification permission
  * unprompted, where nothing else would: a paired Happy Agent, or a server
  * of the person's own, that this phone registers with ([cloudPushAccount]).
- * A Happy Cloud server asks in its onboarding (the mobileApp gate), and a
+ * A Happy Cloud server asks in its onboarding (the notifications gate), and a
  * Happy account at every foreground ([PushRegistrationEffect]); neither is
  * asked a second way. The same rule as iOS's.
  */

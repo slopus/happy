@@ -924,7 +924,7 @@ private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Uni
 /** What came of Turn on notifications. */
 enum class PushOutcome { Registered, Denied, Unsupported }
 
-/** The mobileApp gate's push: asking Android, then registering this phone on the server. */
+/** The notifications gate's push: asking Android, then registering this phone on the server. */
 class NotificationsHost(
     /** Asks for notifications where they can still be asked for, then registers; throws where the server didn't take it. */
     val turnOn: suspend () -> PushOutcome,
@@ -937,8 +937,8 @@ class NotificationsHost(
 )
 
 /**
- * The mobileApp gate, on the phone: the app is here already, so what the
- * server waits for is this phone's push registration. Turn on
+ * The notifications gate, on the phone: what the server waits for is a
+ * push registration from one of the person's phones. Turn on
  * notifications asks Android, then registers, and the server says the
  * gate is done. Turned off for Happy, it opens the settings, and coming
  * back registers quietly; a build without push offers Google Play's.
@@ -947,7 +947,7 @@ class NotificationsHost(
  * unless it holds the person ([com.slopus.happy.onboarding.withNotificationsDecided]).
  */
 @Composable
-internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mobileApp") {
+internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "notifications") {
     val host = actions.notifications
     val off = stringResource(R.string.cloud_onboarding_notifications_off)
     // Decided before the first frame, so the action never changes under the person without a tap.

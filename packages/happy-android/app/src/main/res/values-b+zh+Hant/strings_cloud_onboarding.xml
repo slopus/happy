@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">工具</string>
     <string name="cloud_onboarding_step_teammates">團隊</string>
     <string name="cloud_onboarding_step_mobile_app">手機</string>
+    <string name="cloud_onboarding_step_notifications">通知</string>
     <string name="cloud_onboarding_step_payment_method">付款</string>
     <string name="cloud_onboarding_step_payment">額度</string>
     <string name="cloud_onboarding_step_unknown">更多</string>

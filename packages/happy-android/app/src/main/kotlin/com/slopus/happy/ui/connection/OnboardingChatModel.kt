@@ -111,10 +111,10 @@ val OnboardingChatState.textReplyTo: String?
     }.takeUnless { closed }
 
 /**
- * The setup steps whose cards this phone can do: the profile, notifications (`mobileApp`) and payment steps through
- * their own pages ([com.slopus.happy.ui.gates.ChatGateRoute]).
+ * The setup steps whose cards this phone can do: the profile, notifications and payment steps through their own pages
+ * ([com.slopus.happy.ui.gates.ChatGateRoute]); the mobile app's is done by this phone being here.
  */
-private val PHONE_STEPS = setOf("computer", "inference", "plugins", "teammates", "profile", "mobileApp", "paymentMethod", "payment")
+private val PHONE_STEPS = setOf("computer", "inference", "plugins", "teammates", "profile", "mobileApp", "notifications", "paymentMethod", "payment")
 
 /** Whether this phone's card can do the step: the others are done elsewhere, and waiting on one would never end here. */
 val ChatInput.Step.doneHere: Boolean get() = step in PHONE_STEPS

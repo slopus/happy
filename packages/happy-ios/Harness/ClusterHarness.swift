@@ -715,7 +715,7 @@ actor ClusterServer: AgentTransport {
         var status: String { done == true ? "done" : skipped && !required ? "skipped" : done == nil ? "unavailable" : "open" }
         var blocking: Bool { required && (status == "open" || status == "unavailable") }
         var pending: Bool { blocking || (!required && status == "open" && canComplete) }
-        var scope: String { ["profile", "avatar", "mobileApp"].contains(id) ? "member" : "server" }
+        var scope: String { ["profile", "avatar", "mobileApp", "notifications"].contains(id) ? "member" : "server" }
     }
 
     init(manager: Bool = true, installed: Bool = true, nameless: Bool = false, gates: String? = nil, servesPlugins: Bool = true, servesPipelines: Bool = true, livePipelines: Bool = false,
@@ -765,7 +765,8 @@ actor ClusterServer: AgentTransport {
             case "teammates": return #"{"invited":false,"members":1}"#
             case "payment":
                 return #"{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":\#(gate.required),"hasCredit":\#(gate.done == true),"hasPaymentMethod":\#(self.gates?.first { $0.id == "paymentMethod" }?.done == true)}"#
-            case "mobileApp": return #"{"registered":false,"appStoreUrl":"https://apps.apple.com/us/app/happy-claude-code-client/id6748571505","playStoreUrl":"https://play.google.com/store/apps/details?id=com.ex3ndr.happy"}"#
+            case "notifications": return #"{"phone":true,"registered":\#(gate.done == true)}"#
+            case "mobileApp": return #"{"phone":true,"appStoreUrl":"https://apps.apple.com/us/app/happy-claude-code-client/id6748571505","playStoreUrl":"https://play.google.com/store/apps/details?id=com.ex3ndr.happy"}"#
             default: return "{}"
             }
         }
@@ -983,7 +984,7 @@ actor ClusterServer: AgentTransport {
             return ok(#"{"invite":{"id":"inv\#(next)","link":"https://acme.happy.engineering/join#inv\#(next)","expiresAt":"2026-11-20T00:00:00Z","role":"member"\#(delivery)}}"#, status: 201)
         case ("PUT", let path) where path.hasPrefix("/v0/cloud/push/registrations/"):
             guard sent?["token"]?.stringValue?.hasPrefix("HappyPushToken[") == true, sent?["platform"]?.stringValue == "ios" else { return refuse(400, "invalid", "Invalid push registration.") }
-            mark("mobileApp")
+            mark("notifications")
             return ok(#"{"registration":{"id":"\#(path.dropFirst("/v0/cloud/push/registrations/".count))","version":"7c1d8a5e-2f43-4c1b-9d0e-1f2a3b4c5d6e","expiresAt":1900000000000}}"#)
         case ("GET", "/v0/plugins"): return ok(PluginStoreFixture.catalog { self.install($0) })
         case ("GET", "/v0/plugins/installations"):

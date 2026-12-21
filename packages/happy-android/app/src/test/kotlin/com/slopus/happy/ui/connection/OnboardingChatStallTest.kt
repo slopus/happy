@@ -26,7 +26,7 @@ class OnboardingChatStallTest {
         assertTrue(elsewhere.offersNothing)
         assertEquals("a1", elsewhere.copy(stalled = true).textReplyTo)
         // Notifications, the profile and payment are this phone's to do on their own pages: never a field the server refuses.
-        for (step in listOf("computer", "mobileApp", "profile", "paymentMethod", "payment")) {
+        for (step in listOf("computer", "mobileApp", "notifications", "profile", "paymentMethod", "payment")) {
             val here = elsewhere.copy(input = ChatInput.Step(step))
             assertFalse(step, here.offersNothing)
             assertNull(step, here.copy(stalled = true).textReplyTo)

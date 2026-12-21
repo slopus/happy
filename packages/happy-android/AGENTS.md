@@ -2809,7 +2809,7 @@ until the same member signs in again.
 Who is asked for the permission, and when (one ask each, never two):
 a Happy account at every foreground while the system would still show its
 prompt (`PushRegistrationEffect`); a Happy Cloud server from its
-onboarding's mobileApp gate; a paired Happy Agent or a server of one's own
+onboarding's notifications gate; a paired Happy Agent or a server of one's own
 that registers, once, when its home is on screen and the system was never
 asked (`PushPermissionPromptEffect`, `asksForPushPermission`; iOS asks at
 the same moment), and a yes registers at once. After any answer only

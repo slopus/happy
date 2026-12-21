@@ -75,7 +75,7 @@ class OnboardingAccountBarTest {
     private val profile = gate("profile", Kind.Profile)
     private val inference = gate("inference", Kind.Inference(emptyList(), freeModel = true))
     private val teammates = gate("teammates", Kind.Teammates(invited = false, members = 1))
-    private val notifications = gate("mobileApp", Kind.MobileApp(false, null, null))
+    private val notifications = gate("notifications", Kind.Notifications(false))
 
     private fun actions(plan: OnboardingPlan) = OnboardingActions(
         skip = { asked += "skip $it" },

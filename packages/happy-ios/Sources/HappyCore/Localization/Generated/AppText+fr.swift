@@ -2944,6 +2944,7 @@ extension FrenchText {
     public var native_cloudOnboarding_step_computer: String { "Ordinateur" }
     public var native_cloudOnboarding_step_teammates: String { "Équipe" }
     public var native_cloudOnboarding_step_mobileApp: String { "Téléphone" }
+    public var native_cloudOnboarding_step_notifications: String { "Notifications" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Paiement" }
     public var native_cloudOnboarding_step_payment: String { "Crédits" }
     public var native_cloudOnboarding_step_setup: String { "Configuration" }
@@ -4957,6 +4958,8 @@ extension FrenchText {
     public var native_setupSteps_checking: String { "Vérification de " }
     public var native_setupSteps_importedResult: String { "Importé : " }
     public var native_setupSteps_onThisPhone: String { "Notifications activées pour cet iPhone" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy est sur cet iPhone" }
+    public var native_setupSteps_notificationsBody: String { "Activez les notifications pour savoir quand un agent a terminé ou a besoin de vous." }
     public func native_setupSteps_named(name: String) -> String {
         "Nom enregistré : \(name)"
     }
@@ -5014,7 +5017,6 @@ extension FrenchText {
     public var native_setupSteps_words_37: String { "Enregistrement" }
     public var native_setupSteps_words_38: String { "Vous pourrez l’ajouter plus tard dans les Réglages." }
     public var native_setupSteps_words_39: String { "Notifications" }
-    public var native_setupSteps_words_40: String { "Happy est sur cet iPhone. Activez les notifications pour savoir quand un agent a terminé ou a besoin de vous." }
     public var native_setupSteps_words_41: String { "Activer les notifications" }
     public var native_setupSteps_words_42: String { "Activation" }
     public var native_setupSteps_words_43: String { "Activation" }

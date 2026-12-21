@@ -81,6 +81,7 @@ import com.slopus.happy.onboarding.Screen
 import com.slopus.happy.onboarding.Top
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingPlan
+import com.slopus.happy.onboarding.playStoreUrl
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.rememberHomeAccountSwitch
@@ -383,7 +384,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     // A gate viewed open is done or skipped once the server says so.
     LaunchedEffect(onboarding) { onboarding.gates.forEach { graph.onboardingWalks.changed(connectionId, it, System.currentTimeMillis()) } }
     // Back from the notification settings, the foreground's registration completes the gate.
-    if (current?.kind is OnboardingGate.Kind.MobileApp) {
+    if (current?.kind is OnboardingGate.Kind.Notifications) {
         LaunchedEffect(connectionId) { graph.cloudPush.registered.filter { it == connectionId }.collect { runCatching { driver.check() } } }
     }
     // Create your profile prefilled, as iOS: the name the server has, read here when the profile isn't read yet.
@@ -526,7 +527,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 },
                 card = current?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let { gate -> rememberCardHost(session, driver, gate.id, bonus) },
                 credit = current?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let { gate -> rememberCreditHost(session, driver, gate.id, bonus) },
-                notifications = (current?.kind as? OnboardingGate.Kind.MobileApp)?.let { app -> rememberNotificationsHost(graph, connectionId, app) },
+                notifications = current?.takeIf { it.kind is OnboardingGate.Kind.Notifications }?.let { rememberNotificationsHost(graph, connectionId, onboarding.playStoreUrl) },
             ),
             switcher = if (header) { { WalkAccountBar(graph, session, accounts, barAction = it) } } else null,
             intro = if (!introducing) null else {
@@ -573,9 +574,12 @@ internal fun rememberCreditHost(session: AgentSession, driver: OnboardingDriver,
     )
 }
 
-/** Turn on notifications for [connectionId]'s server ([NotificationsStep]), the walk's and the onboarding chat's. */
+/**
+ * Turn on notifications for [connectionId]'s server ([NotificationsStep]), the walk's and the onboarding chat's;
+ * [playStoreUrl]: Google Play's page as the server names it.
+ */
 @Composable
-internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, app: OnboardingGate.Kind.MobileApp): NotificationsHost {
+internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, playStoreUrl: String?): NotificationsHost {
     val context = LocalContext.current
     val permission = rememberNotificationPermission(com.slopus.happy.analytics.PermissionSurface.Onboarding)
     val services = remember(context) { PushServices.get(context) }
@@ -597,7 +601,7 @@ internal fun rememberNotificationsHost(graph: AppGraph, connectionId: String, ap
             }
         },
         openSettings = permission::openSettings,
-        store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
+        store = { openUrl(context, playStoreUrl ?: PLAY_STORE) },
         // Shown while turned off only when it holds the person: the settings from the first frame.
         off = permission.info().let { !it.granted && !it.canAskAgain },
     )
@@ -631,7 +635,7 @@ class OnboardingActions(
     val plugins: PluginsHost? = null,
     /** The teammates gate's invites; null while it isn't shown. */
     val teammates: TeammatesHost? = null,
-    /** The mobileApp gate's push; null while it isn't shown. */
+    /** The notifications gate's push; null while it isn't shown. */
     val notifications: NotificationsHost? = null,
     /** The paymentMethod gate's card; null while it isn't shown. */
     val card: CardHost? = null,
@@ -890,7 +894,7 @@ private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server
         is OnboardingGate.Kind.Inference -> InferenceStep(gate, actions, server)
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
-        is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
+        is OnboardingGate.Kind.Notifications -> NotificationsStep(actions)
         OnboardingGate.Kind.PaymentMethod -> CardStep(actions)
         is OnboardingGate.Kind.Payment -> CreditStep(gate.kind, actions, gate.id)
         is OnboardingGate.Kind.ContinueOnComputer -> ContinueOnComputerStep(gate, server, actions)
@@ -956,7 +960,7 @@ private fun HeldScreen(gate: OnboardingGate, stance: OnboardingPlan.Stance?, own
             Notice(R.raw.state_owl, stringResource(R.string.cloud_onboarding_waiting_title), waitingBody(step, owners), check)
         else -> {
             val context = LocalContext.current
-            val store = (onboarding.gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.MobileApp })?.playStoreUrl ?: PLAY_STORE
+            val store = onboarding.playStoreUrl ?: PLAY_STORE
             Notice(
                 R.raw.state_magic_wand,
                 stringResource(R.string.cloud_onboarding_update_title),
@@ -990,6 +994,7 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
         is OnboardingGate.Kind.Computer, is OnboardingGate.Kind.ContinueOnComputer -> R.string.cloud_onboarding_step_computer
         is OnboardingGate.Kind.Teammates -> R.string.cloud_onboarding_step_teammates
         is OnboardingGate.Kind.MobileApp -> R.string.cloud_onboarding_step_mobile_app
+        is OnboardingGate.Kind.Notifications -> R.string.cloud_onboarding_step_notifications
         OnboardingGate.Kind.PaymentMethod -> R.string.cloud_onboarding_step_payment_method
         is OnboardingGate.Kind.Payment -> R.string.cloud_onboarding_step_payment
         OnboardingGate.Kind.Unknown -> R.string.cloud_onboarding_step_unknown

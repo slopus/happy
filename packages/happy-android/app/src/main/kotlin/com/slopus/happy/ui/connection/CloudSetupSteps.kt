@@ -283,8 +283,8 @@ internal class CloudSetupSteps(
             acts.value = true
             kept?.let(::save)
             // This phone is the app the mobileApp step asks for: the server counts it done once the phone reports
-            // itself, told now rather than only once this is the open connection, and its card turns done when the
-            // server says so. Its push registration is made where notifications are allowed already.
+            // itself, told now rather than only once this is the open connection. Its push registration, which the
+            // notifications step asks for, is made where notifications are allowed already.
             session?.client?.let(graph.userEnvironment::reportNow)
             runCatching { graph.cloudPush.refresh() }
             val driver = session?.onboarding ?: return@launch
@@ -482,8 +482,10 @@ internal class CloudSetupSteps(
                 }
                 SetupStepCard.Kind.Plugins -> page?.open?.invoke(PluginsRoute(session.connectionId))
                 // The walk's own screen for the gate, as outside the chat: the card turns once the server says it is done.
-                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit, SetupStepCard.Kind.MobileApp ->
+                SetupStepCard.Kind.Profile, SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit, SetupStepCard.Kind.Notifications ->
                     page?.open?.invoke(com.slopus.happy.ui.gates.ChatGateRoute(session.connectionId, card.step))
+                // This phone is the app: nothing to do.
+                SetupStepCard.Kind.MobileApp -> Unit
                 SetupStepCard.Kind.Teammates -> run(card) {
                     TeamInvites.invite(client, null).link?.let { page?.share?.invoke(it) }
                     refresh(session)

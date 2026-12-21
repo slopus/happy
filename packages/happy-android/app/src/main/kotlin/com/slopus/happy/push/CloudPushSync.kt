@@ -32,7 +32,7 @@ class CloudPushSync(
     private val appId: String,
     private val locale: () -> String,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    /** Each registration the server took: onboarding's mobileApp gate is done by it. */
+    /** Each registration the server took: onboarding's notifications gate is done by it. */
     private val registered: (CloudPushAccount) -> Unit = {},
     /** A forgotten pairing's own way to its daemon, made for one farewell; none means farewells stay queued. */
     private val farewell: ((CloudPushFarewellRoute) -> CloudPushFarewellLink)? = null,

@@ -2944,6 +2944,7 @@ extension CatalanText {
     public var native_cloudOnboarding_step_computer: String { "Ordinador" }
     public var native_cloudOnboarding_step_teammates: String { "Equip" }
     public var native_cloudOnboarding_step_mobileApp: String { "Telèfon" }
+    public var native_cloudOnboarding_step_notifications: String { "Notificacions" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Pagament" }
     public var native_cloudOnboarding_step_payment: String { "Crèdit" }
     public var native_cloudOnboarding_step_setup: String { "Configuració" }
@@ -4957,6 +4958,8 @@ extension CatalanText {
     public var native_setupSteps_checking: String { "Comprovant " }
     public var native_setupSteps_importedResult: String { "S’ha importat " }
     public var native_setupSteps_onThisPhone: String { "Notificacions activades en aquest iPhone" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy ja és en aquest iPhone" }
+    public var native_setupSteps_notificationsBody: String { "Activa les notificacions per saber quan un agent acaba o et necessita." }
     public func native_setupSteps_named(name: String) -> String {
         "S’ha desat el teu nom, \(name)"
     }
@@ -5014,7 +5017,6 @@ extension CatalanText {
     public var native_setupSteps_words_37: String { "Desant" }
     public var native_setupSteps_words_38: String { "Afegeix-lo més tard a Configuració." }
     public var native_setupSteps_words_39: String { "Notificacions" }
-    public var native_setupSteps_words_40: String { "Happy ja és en aquest iPhone. Activa les notificacions per saber quan un agent acaba o et necessita." }
     public var native_setupSteps_words_41: String { "Activa les notificacions" }
     public var native_setupSteps_words_42: String { "Activant" }
     public var native_setupSteps_words_43: String { "Activant" }

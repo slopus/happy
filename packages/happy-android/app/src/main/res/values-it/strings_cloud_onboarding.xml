@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">Strumenti</string>
     <string name="cloud_onboarding_step_teammates">Team</string>
     <string name="cloud_onboarding_step_mobile_app">Telefono</string>
+    <string name="cloud_onboarding_step_notifications">Notifiche</string>
     <string name="cloud_onboarding_step_payment_method">Pagamento</string>
     <string name="cloud_onboarding_step_payment">Credito</string>
     <string name="cloud_onboarding_step_unknown">Altro</string>

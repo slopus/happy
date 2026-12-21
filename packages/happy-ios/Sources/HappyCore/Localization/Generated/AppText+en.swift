@@ -2944,6 +2944,7 @@ extension EnglishText {
     public var native_cloudOnboarding_step_computer: String { "Computer" }
     public var native_cloudOnboarding_step_teammates: String { "Team" }
     public var native_cloudOnboarding_step_mobileApp: String { "Phone" }
+    public var native_cloudOnboarding_step_notifications: String { "Notifications" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Payment" }
     public var native_cloudOnboarding_step_payment: String { "Credit" }
     public var native_cloudOnboarding_step_setup: String { "Setup" }
@@ -4957,6 +4958,8 @@ extension EnglishText {
     public var native_setupSteps_checking: String { "Checking " }
     public var native_setupSteps_importedResult: String { "Imported " }
     public var native_setupSteps_onThisPhone: String { "Notifications on for this iPhone" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy is on this iPhone" }
+    public var native_setupSteps_notificationsBody: String { "Turn on notifications to know when an agent finishes or needs you." }
     public func native_setupSteps_named(name: String) -> String {
         "Saved your name, \(name)"
     }
@@ -5014,7 +5017,6 @@ extension EnglishText {
     public var native_setupSteps_words_37: String { "Saving" }
     public var native_setupSteps_words_38: String { "Add it later in Settings." }
     public var native_setupSteps_words_39: String { "Notifications" }
-    public var native_setupSteps_words_40: String { "Happy is on this iPhone. Turn on notifications to know when an agent finishes or needs you." }
     public var native_setupSteps_words_41: String { "Turn on notifications" }
     public var native_setupSteps_words_42: String { "Turning on" }
     public var native_setupSteps_words_43: String { "Turning on" }

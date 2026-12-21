@@ -180,7 +180,7 @@ public struct CloudPushIDs: Sendable {
 /// notification permission, this install's APNs token, the relay's
 /// `HappyPushToken` for it (asked again only when the APNs token
 /// changes), then the server's registration. A Happy Cloud server always
-/// takes it, and its onboarding's `mobileApp` gate asks for the
+/// takes it, and its onboarding's `notifications` gate asks for the
 /// permission. Any other (a paired computer's Happy Agent daemon, a
 /// team's own server) takes it when its health says
 /// `capabilities.pushRegistrations`, with the same routes, and having no

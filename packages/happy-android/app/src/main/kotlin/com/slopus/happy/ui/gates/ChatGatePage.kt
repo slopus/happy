@@ -31,6 +31,7 @@ import com.slopus.happy.agent.PaymentsSource
 import com.slopus.happy.agent.Promotion
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingGate
+import com.slopus.happy.onboarding.playStoreUrl
 import com.slopus.happy.ui.connection.CloudBar
 import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.GetHelpMenu
@@ -115,7 +116,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
         leave = leave,
         card = gate?.takeIf { it.kind == OnboardingGate.Kind.PaymentMethod }?.let { rememberCardHost(session, driver, it.id, bonus) },
         credit = gate?.takeIf { it.kind is OnboardingGate.Kind.Payment }?.let { rememberCreditHost(session, driver, it.id, bonus) },
-        notifications = (gate?.kind as? OnboardingGate.Kind.MobileApp)?.let { rememberNotificationsHost(graph, connectionId, it) },
+        notifications = gate?.takeIf { it.kind is OnboardingGate.Kind.Notifications }?.let { rememberNotificationsHost(graph, connectionId, onboarding?.playStoreUrl) },
     )
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     Box(Modifier.fillMaxSize().testTag(ChatGateTags.page(route.gateId))) {
@@ -156,7 +157,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
                 }
                 OnboardingGate.Kind.PaymentMethod -> CardStep(actions, gate.id)
                 is OnboardingGate.Kind.Payment -> CreditStep(kind, actions, gate.id)
-                is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions, gate.id)
+                is OnboardingGate.Kind.Notifications -> NotificationsStep(actions, gate.id)
                 else -> Unit
             }
         }

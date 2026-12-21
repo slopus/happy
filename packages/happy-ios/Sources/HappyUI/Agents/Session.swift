@@ -418,14 +418,14 @@ final class Session {
         renewPush()
         guard isCloud else { return }
         // Back in the foreground, too: a sign-in on another phone moves
-        // onboarding (`mobileApp`) without an event.
+        // onboarding (`mobileApp`, `notifications`) without an event.
         read([.onboarding, .permissions, .vaults])
     }
 
     /// This phone's push registration on the server, where it takes one
     /// (`CloudPush`): renewed quietly where notifications are allowed, and
     /// for a pairing only once its computer has said whose it is. On
-    /// a Happy Cloud server a new one completes onboarding's `mobileApp`
+    /// a Happy Cloud server a new one completes onboarding's `notifications`
     /// gate, which is read again for it.
     private func renewPush() {
         guard registersForPush, let push = SettingsHooks.cloudPush else { return }
@@ -434,7 +434,7 @@ final class Session {
         let cloud = isCloud
         Task { [weak self] in
             guard (try? await push.register(connection: connection, client: client, ask: false, cloud: cloud)) == .registered,
-                  let self, onboarding.flow.onboarding?.gate("mobileApp")?.isPending == true else { return }
+                  let self, onboarding.flow.onboarding?.gate("notifications")?.isPending == true else { return }
             read([.onboarding])
         }
     }

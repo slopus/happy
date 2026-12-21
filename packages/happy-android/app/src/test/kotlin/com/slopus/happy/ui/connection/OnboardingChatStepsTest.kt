@@ -86,6 +86,7 @@ class OnboardingChatStepsTest {
         assertEquals(SetupStepCard.Kind.Card, SetupStepCard("a", "paymentMethod").kind)
         assertEquals(SetupStepCard.Kind.Profile, SetupStepCard("a", "profile").kind)
         assertEquals(SetupStepCard.Kind.MobileApp, SetupStepCard("a", "mobileApp").kind)
+        assertEquals(SetupStepCard.Kind.Notifications, SetupStepCard("a", "notifications").kind)
         assertEquals(SetupStepCard.Kind.Other, SetupStepCard("a", "someday").kind)
     }
 

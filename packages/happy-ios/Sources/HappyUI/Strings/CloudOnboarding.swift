@@ -296,6 +296,7 @@ extension Strings {
             case .computer: L.native_cloudOnboarding_step_computer
             case .teammates: L.native_cloudOnboarding_step_teammates
             case .mobileApp: L.native_cloudOnboarding_step_mobileApp
+            case .notifications: L.native_cloudOnboarding_step_notifications
             case .paymentMethod: L.native_cloudOnboarding_step_paymentMethod
             case .payment: L.native_cloudOnboarding_step_payment
             case .setup: L.native_cloudOnboarding_step_setup

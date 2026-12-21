@@ -2944,6 +2944,7 @@ extension RussianText {
     public var native_cloudOnboarding_step_computer: String { "Компьютер" }
     public var native_cloudOnboarding_step_teammates: String { "Команда" }
     public var native_cloudOnboarding_step_mobileApp: String { "Телефон" }
+    public var native_cloudOnboarding_step_notifications: String { "Уведомления" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Оплата" }
     public var native_cloudOnboarding_step_payment: String { "Баланс" }
     public var native_cloudOnboarding_step_setup: String { "Настройка" }
@@ -4957,6 +4958,8 @@ extension RussianText {
     public var native_setupSteps_checking: String { "Проверка: " }
     public var native_setupSteps_importedResult: String { "Импортировано: " }
     public var native_setupSteps_onThisPhone: String { "Уведомления включены на этом iPhone" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy уже на этом iPhone" }
+    public var native_setupSteps_notificationsBody: String { "Включите уведомления, чтобы знать, когда агент закончил работу или нуждается в вас." }
     public func native_setupSteps_named(name: String) -> String {
         "Имя сохранено: \(name)"
     }
@@ -5014,7 +5017,6 @@ extension RussianText {
     public var native_setupSteps_words_37: String { "Сохранение" }
     public var native_setupSteps_words_38: String { "Добавьте его позже в Настройках." }
     public var native_setupSteps_words_39: String { "Уведомления" }
-    public var native_setupSteps_words_40: String { "Happy уже на этом iPhone. Включите уведомления, чтобы знать, когда агент закончил работу или нуждается в вас." }
     public var native_setupSteps_words_41: String { "Включить уведомления" }
     public var native_setupSteps_words_42: String { "Включение" }
     public var native_setupSteps_words_43: String { "Включение" }

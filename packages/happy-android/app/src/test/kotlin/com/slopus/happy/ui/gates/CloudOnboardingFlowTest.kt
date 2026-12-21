@@ -311,11 +311,11 @@ class CloudOnboardingFlowTest {
     private fun notifications(outcome: PushOutcome, opened: MutableList<String>): (OnboardingPlan) -> OnboardingActions =
         { plan -> actions(plan, notifications = NotificationsHost(turnOn = { outcome }, openSettings = { opened += "settings" }, store = { opened += "store" })) }
 
-    private val mobileAppGate = CloudOnboarding(false, gates = listOf(OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null))))
+    private val notificationsGate = CloudOnboarding(false, gates = listOf(OnboardingGate("notifications", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Notifications(false))))
 
     @Test
     fun notificationsTurnedOnRegisterAndTheServerIsReadAgain() {
-        show(mobileAppGate, build = notifications(PushOutcome.Registered, mutableListOf()))
+        show(notificationsGate, build = notifications(PushOutcome.Registered, mutableListOf()))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         assertEquals(listOf("check"), asked)
@@ -324,7 +324,7 @@ class CloudOnboardingFlowTest {
     @Test
     fun notificationsTurnedOffOpenTheSettingsAndABuildWithoutPushGooglePlay() {
         val opened = mutableListOf<String>()
-        show(mobileAppGate, build = notifications(PushOutcome.Denied, opened))
+        show(notificationsGate, build = notifications(PushOutcome.Denied, opened))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Notifications are off for Happy. Turn them on in Settings, then come back.").assertIsDisplayed()
@@ -336,7 +336,7 @@ class CloudOnboardingFlowTest {
     @Test
     fun aBuildWithoutPushOffersGooglePlay() {
         val opened = mutableListOf<String>()
-        show(mobileAppGate, build = notifications(PushOutcome.Unsupported, opened))
+        show(notificationsGate, build = notifications(PushOutcome.Unsupported, opened))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Open Google Play").performClick()

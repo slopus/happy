@@ -127,14 +127,14 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     public func gate(_ id: String) -> OnboardingGate? { gates.first { $0.id == id } }
 
     /// The phone's notification permission is decided, allowed or turned
-    /// off: Turn on notifications has nothing to ask, so the mobileApp gate
-    /// is passed over unless it holds the person back. Allowed, the phone
+    /// off: Turn on notifications has nothing to ask, so the notifications
+    /// gate is passed over unless it holds the person back. Allowed, the phone
     /// registers on its own and the server marks the gate done; finishing
     /// skips it otherwise.
     public func notificationsDecided(_ decided: Bool) -> Onboarding {
         guard decided else { return self }
         var shaped = self
-        shaped.gates.removeAll { if case .mobileApp = $0.kind { !$0.blocking } else { false } }
+        shaped.gates.removeAll { if case .notifications = $0.kind { !$0.blocking } else { false } }
         return shaped
     }
 
@@ -177,7 +177,13 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// computer, so a phone passes it over (`OnboardingPlan.passesOver`).
         case computer(Computer)
         case teammates(Teammates)
+        /// One of the person's phones or tablets has reported itself
+        /// (`PUT /v0/environment`): this phone does as it signs in, so a
+        /// phone passes it over (`OnboardingPlan.passesOver`).
         case mobileApp(MobileApp)
+        /// Turn on notifications: done by a live push registration from one
+        /// of the person's phones.
+        case notifications(Notifications)
         /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
         /// a card. Only owners (`payments.manage`) can complete it.
         case paymentMethod
@@ -425,11 +431,21 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         }
     }
 
-    /// `registered`: this person has a live push registration from a phone.
+    /// The stores' pages, where the server names them.
     public struct MobileApp: Decodable, Equatable, Sendable {
-        public var registered: Bool
         public var appStoreUrl: String?
         public var playStoreUrl: String?
+        public init(appStoreUrl: String? = nil, playStoreUrl: String? = nil) { self.appStoreUrl = appStoreUrl; self.playStoreUrl = playStoreUrl }
+    }
+
+    /// `registered`: this person has a live push registration from a phone.
+    public struct Notifications: Decodable, Equatable, Sendable {
+        public var registered: Bool
+        enum CodingKeys: String, CodingKey { case registered }
+        public init(registered: Bool = false) { self.registered = registered }
+        public init(from decoder: Decoder) throws {
+            registered = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .registered)) ?? false
+        }
     }
 
     public var id: String
@@ -472,7 +488,8 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case "inference": .inference(data(Inference.self) ?? Inference())
         case "plugins": .plugins(data(Plugins.self) ?? Plugins())
         case "teammates": .teammates(data(Teammates.self) ?? Teammates())
-        case "mobileApp": data(MobileApp.self).map(Kind.mobileApp) ?? .unknown
+        case "mobileApp": .mobileApp(data(MobileApp.self) ?? MobileApp())
+        case "notifications": .notifications(data(Notifications.self) ?? Notifications())
         case "paymentMethod": .paymentMethod
         case "payment": .payment(data(Payment.self) ?? Payment())
         default: .unknown

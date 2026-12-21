@@ -10,7 +10,7 @@ import Foundation
 public struct SetupStepCard: Equatable, Sendable, Identifiable {
     public enum Kind: Equatable, Sendable {
         case computer, inference, github, gitlab, plugins, teammates
-        case profile, mobileApp, paymentMethod, payment
+        case profile, mobileApp, notifications, paymentMethod, payment
         /// A gate this build has no card for: named, and skippable.
         case other(String)
     }
@@ -66,6 +66,7 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
         case ("teammates", _): .teammates
         case ("profile", _): .profile
         case ("mobileApp", _): .mobileApp
+        case ("notifications", _): .notifications
         case ("paymentMethod", _): .paymentMethod
         case ("payment", _): .payment
         default: .other(step)

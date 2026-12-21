@@ -2944,6 +2944,7 @@ extension JapaneseText {
     public var native_cloudOnboarding_step_computer: String { "コンピューター" }
     public var native_cloudOnboarding_step_teammates: String { "チーム" }
     public var native_cloudOnboarding_step_mobileApp: String { "スマートフォン" }
+    public var native_cloudOnboarding_step_notifications: String { "通知" }
     public var native_cloudOnboarding_step_paymentMethod: String { "お支払い" }
     public var native_cloudOnboarding_step_payment: String { "クレジット" }
     public var native_cloudOnboarding_step_setup: String { "セットアップ" }
@@ -4957,6 +4958,8 @@ extension JapaneseText {
     public var native_setupSteps_checking: String { "確認中: " }
     public var native_setupSteps_importedResult: String { "インポート済み: " }
     public var native_setupSteps_onThisPhone: String { "この iPhone の通知をオンにしました" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy はこの iPhone にあります" }
+    public var native_setupSteps_notificationsBody: String { "通知をオンにすると、エージェントの完了や応答待ちをお知らせします。" }
     public func native_setupSteps_named(name: String) -> String {
         "お名前「\(name)」を保存しました"
     }
@@ -5014,7 +5017,6 @@ extension JapaneseText {
     public var native_setupSteps_words_37: String { "保存中" }
     public var native_setupSteps_words_38: String { "後で設定から追加できます。" }
     public var native_setupSteps_words_39: String { "通知" }
-    public var native_setupSteps_words_40: String { "Happy はこの iPhone にあります。通知をオンにすると、エージェントの完了や応答待ちをお知らせします。" }
     public var native_setupSteps_words_41: String { "通知をオンにする" }
     public var native_setupSteps_words_42: String { "オンにしています" }
     public var native_setupSteps_words_43: String { "オンにしています" }

@@ -70,6 +70,7 @@ extension Strings {
 
         /// The phone's own step done: the app is here, notifications on.
         static var onThisPhone: String { L.native_setupSteps_onThisPhone }
+        static var appOnThisPhone: String { L.native_setupSteps_appOnThisPhone }
         /// The person's name saved.
         static func named(_ name: String) -> String { L.native_setupSteps_named(name: name) }
         /// Their name, asked over the chat.
@@ -148,9 +149,16 @@ extension Strings {
                 waiting = L.native_setupSteps_words_37
                 skippedResult = L.native_setupSteps_words_38
             case .mobileApp:
-                // The app is on this phone already: what is left is its notifications.
+                // The app is on this phone, so the step is done here (`ClientStepHost`): what it came to, in its foot.
+                name = L.native_cloudOnboarding_step_mobileApp
+                body = ""
+                primary = ""
+                busy = ""
+                waiting = ""
+                skippedResult = L.native_setupSteps_words_55
+            case .notifications:
                 name = L.native_setupSteps_words_39
-                body = L.native_setupSteps_words_40
+                body = L.native_setupSteps_notificationsBody
                 primary = L.native_setupSteps_words_41
                 busy = L.native_setupSteps_words_42
                 waiting = L.native_setupSteps_words_43

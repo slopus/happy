@@ -2944,6 +2944,7 @@ extension KoreanText {
     public var native_cloudOnboarding_step_computer: String { "컴퓨터" }
     public var native_cloudOnboarding_step_teammates: String { "팀" }
     public var native_cloudOnboarding_step_mobileApp: String { "휴대폰" }
+    public var native_cloudOnboarding_step_notifications: String { "알림" }
     public var native_cloudOnboarding_step_paymentMethod: String { "결제" }
     public var native_cloudOnboarding_step_payment: String { "크레딧" }
     public var native_cloudOnboarding_step_setup: String { "설정" }
@@ -4957,6 +4958,8 @@ extension KoreanText {
     public var native_setupSteps_checking: String { "확인 중: " }
     public var native_setupSteps_importedResult: String { "가져옴: " }
     public var native_setupSteps_onThisPhone: String { "이 iPhone의 알림 켜짐" }
+    public var native_setupSteps_appOnThisPhone: String { "이 iPhone에서 Happy를 사용 중입니다" }
+    public var native_setupSteps_notificationsBody: String { "알림을 켜면 에이전트가 작업을 마치거나 내 확인이 필요할 때 알 수 있습니다." }
     public func native_setupSteps_named(name: String) -> String {
         "이름을 \(name)(으)로 저장했습니다"
     }
@@ -5014,7 +5017,6 @@ extension KoreanText {
     public var native_setupSteps_words_37: String { "저장하는 중" }
     public var native_setupSteps_words_38: String { "나중에 설정에서 추가하십시오." }
     public var native_setupSteps_words_39: String { "알림" }
-    public var native_setupSteps_words_40: String { "이 iPhone에서 Happy를 사용 중입니다. 알림을 켜면 에이전트가 작업을 마치거나 내 확인이 필요할 때 알 수 있습니다." }
     public var native_setupSteps_words_41: String { "알림 켜기" }
     public var native_setupSteps_words_42: String { "켜는 중" }
     public var native_setupSteps_words_43: String { "켜는 중" }

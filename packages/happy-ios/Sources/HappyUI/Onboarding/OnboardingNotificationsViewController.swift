@@ -4,8 +4,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The mobileApp gate, on the phone: the app is here already, so what the
-/// server waits for is this phone's push registration. Turn On
+/// The notifications gate, on the phone: what the server waits for is a
+/// push registration from one of the person's phones. Turn On
 /// Notifications asks iOS, then registers (`CloudPush`), and the server
 /// says the gate is done. Turned off for Happy, it opens Settings, and
 /// coming back registers quietly (`Session.renewPush`). A build the relay

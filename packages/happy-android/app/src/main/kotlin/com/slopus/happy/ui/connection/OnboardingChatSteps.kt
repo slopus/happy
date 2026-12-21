@@ -36,7 +36,7 @@ data class SetupStepCard(
     /** The AI step: what a look at the person's own computers found to import, each with its Import. */
     val found: List<FoundSignIn> = emptyList(),
 ) {
-    enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Profile, MobileApp, Card, Credit, Other }
+    enum class Kind { Computer, Inference, GitHub, GitLab, Plugins, Teammates, Profile, MobileApp, Notifications, Card, Credit, Other }
 
     /** Where the step stands. Every phase draws in the same frame. */
     sealed interface Phase {
@@ -70,6 +70,7 @@ data class SetupStepCard(
             step == "teammates" -> Kind.Teammates
             step == "profile" -> Kind.Profile
             step == "mobileApp" -> Kind.MobileApp
+            step == "notifications" -> Kind.Notifications
             step == "paymentMethod" -> Kind.Card
             step == "payment" -> Kind.Credit
             else -> Kind.Other
@@ -182,6 +183,9 @@ fun setupCards(items: List<ChatItem>, live: Map<String, SetupStepLive> = emptyMa
             next.role == ChatRole.Agent -> SetupStepCard.Phase.Continued
             next.step?.skipped == true -> SetupStepCard.Phase.Skipped
             else -> SetupStepCard.Phase.Done(next.text)
+        }.let {
+            // This phone is the app the mobileApp step asks for: done here, whatever the server has heard yet.
+            if (step == "mobileApp" && (it == SetupStepCard.Phase.Pending || it == SetupStepCard.Phase.Working || it == SetupStepCard.Phase.Waiting)) SetupStepCard.Phase.Done() else it
         }
         val card = SetupStepCard(
             item.id, step, item.offersFocus, phase, known?.required ?: false, acts, trouble = trouble && !acts,

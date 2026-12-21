@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">Инструменты</string>
     <string name="cloud_onboarding_step_teammates">Команда</string>
     <string name="cloud_onboarding_step_mobile_app">Телефон</string>
+    <string name="cloud_onboarding_step_notifications">Уведомления</string>
     <string name="cloud_onboarding_step_payment_method">Оплата</string>
     <string name="cloud_onboarding_step_payment">Кредит</string>
     <string name="cloud_onboarding_step_unknown">Ещё</string>

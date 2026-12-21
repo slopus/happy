@@ -144,8 +144,13 @@ data class OnboardingGate(
          */
         data class Computer(val own: Boolean = false, val mine: Map<String, String?> = emptyMap()) : Kind
         data class Teammates(val invited: Boolean, val members: Int) : Kind
-        /** [registered]: a live push registration from a phone. */
-        data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
+        /**
+         * One of the person's phones or tablets has reported itself (`PUT /v0/environment`): this phone does as it
+         * signs in, so a phone passes it over ([OnboardingPlan.passesOver]). The stores' pages, where the server names them.
+         */
+        data class MobileApp(val appStoreUrl: String?, val playStoreUrl: String?) : Kind
+        /** Turn on notifications: done by a live push registration from one of the person's phones ([registered]). */
+        data class Notifications(val registered: Boolean) : Kind
         /**
          * A card on file for the server (`hasPaymentMethod`), added on Stripe's
          * page; only an owner (`payments.manage`) can. Any credit for it is the
@@ -248,7 +253,8 @@ data class OnboardingGate(
                 },
             )
             "teammates" -> Kind.Teammates(data["invited"].bool ?: false, data["members"].num?.toInt() ?: 1)
-            "mobileApp" -> Kind.MobileApp(data["registered"].bool ?: false, data["appStoreUrl"].str, data["playStoreUrl"].str)
+            "mobileApp" -> Kind.MobileApp(data["appStoreUrl"].str, data["playStoreUrl"].str)
+            "notifications" -> Kind.Notifications(data["registered"].bool ?: false)
             "paymentMethod" -> Kind.PaymentMethod
             "payment" -> Kind.Payment(
                 amounts = data["amounts"].arr.orEmpty().mapNotNull { it.long }
@@ -265,11 +271,14 @@ data class OnboardingGate(
 
 /**
  * The phone's notification permission is decided, allowed or turned off: Turn on notifications
- * has nothing to ask, so the mobileApp gate is passed over unless it holds the person back. Allowed,
+ * has nothing to ask, so the notifications gate is passed over unless it holds the person back. Allowed,
  * the phone registers on its own and the server marks the gate done; finishing skips it otherwise.
  */
 fun CloudOnboarding.withNotificationsDecided(decided: Boolean): CloudOnboarding =
-    if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.MobileApp && !it.blocking })
+    if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.Notifications && !it.blocking })
+
+/** Google Play's page for Happy, as the mobileApp gate names it; null where the server names none. */
+val CloudOnboarding.playStoreUrl: String? get() = gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.MobileApp }?.playStoreUrl
 
 /**
  * The server takes no payments now (`GET /v0/payments` says `enabled: false`), yet still reports both payment
@@ -320,8 +329,8 @@ fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
  * OnboardingPlan: desktop's flow (happy-desktop
  * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
  * steps and their order are desktop's. A phone passes over what is
- * only done on a computer ([passesOver]: adding a computer): never a
- * step, never waited on.
+ * only done on a computer, and what it does by being here ([passesOver]:
+ * adding a computer, getting the app): never a step, never waited on.
  *
  * The gate on screen stays there after it turns done until the person
  * continues ([pinned]), so a step finished in the background still says so
@@ -394,14 +403,16 @@ data class OnboardingPlan(
 
         /**
          * Done on a computer, so a phone never shows or waits on it: adding a
-         * computer. Both payment gates are steps here: Steve decided on
+         * computer. Getting the app is done by this phone itself, which
+         * reports itself as it signs in ([com.slopus.happy.agent.UserEnvironmentRuntime]);
+         * Turn on notifications is its own gate. Both payment gates are steps here: Steve decided on
          * 2026-12-15 that Cloud onboarding asks owners to add a card (for the
          * server's credit promotion), and on 2026-12-16 that it shows the
          * top-up too (Add credit, paid on Stripe's page, required while the
          * team runs on Happy Inference with no credit), on Android in every
          * country, accepting Google Play's billing-policy risk for both.
          */
-        fun passesOver(gate: OnboardingGate): Boolean = gate.kind is OnboardingGate.Kind.Computer
+        fun passesOver(gate: OnboardingGate): Boolean = gate.kind is OnboardingGate.Kind.Computer || gate.kind is OnboardingGate.Kind.MobileApp
 
         /**
          * Whether the person can stand on this gate: one that holds them

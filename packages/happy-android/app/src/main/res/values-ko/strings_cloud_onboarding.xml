@@ -22,6 +22,7 @@
     <string name="cloud_onboarding_step_plugins">도구</string>
     <string name="cloud_onboarding_step_teammates">팀</string>
     <string name="cloud_onboarding_step_mobile_app">휴대폰</string>
+    <string name="cloud_onboarding_step_notifications">알림</string>
     <string name="cloud_onboarding_step_payment_method">결제 수단</string>
     <string name="cloud_onboarding_step_payment">크레딧</string>
     <string name="cloud_onboarding_step_unknown">기타</string>

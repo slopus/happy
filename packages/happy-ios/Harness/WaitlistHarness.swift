@@ -46,7 +46,7 @@ final class WaitlistHarness {
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         let cloud = WaitlistCloud(active: arguments.contains("-letIn"))
         // `-gates`: the server's onboarding, as the cluster harness takes it
-        // (`profile:done,avatar,mobileApp`): its next step opens once let in.
+        // (`profile:done,avatar,notifications`): its next step opens once let in.
         let daemon = ClusterServer(gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
         // The already open account has finished onboarding. Only the newly
         // admitted server takes the steps provided by the fixture.

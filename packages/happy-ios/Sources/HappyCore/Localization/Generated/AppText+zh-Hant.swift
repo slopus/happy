@@ -2944,6 +2944,7 @@ extension TraditionalChineseText {
     public var native_cloudOnboarding_step_computer: String { "電腦" }
     public var native_cloudOnboarding_step_teammates: String { "團隊" }
     public var native_cloudOnboarding_step_mobileApp: String { "手機" }
+    public var native_cloudOnboarding_step_notifications: String { "通知" }
     public var native_cloudOnboarding_step_paymentMethod: String { "付款" }
     public var native_cloudOnboarding_step_payment: String { "額度" }
     public var native_cloudOnboarding_step_setup: String { "設定" }
@@ -4957,6 +4958,8 @@ extension TraditionalChineseText {
     public var native_setupSteps_checking: String { "正在檢查 " }
     public var native_setupSteps_importedResult: String { "已匯入 " }
     public var native_setupSteps_onThisPhone: String { "已為這支 iPhone 開啟通知" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy 已安裝在這支 iPhone 上" }
+    public var native_setupSteps_notificationsBody: String { "開啟通知，即可得知代理何時完成或需要你處理。" }
     public func native_setupSteps_named(name: String) -> String {
         "已儲存你的名稱 \(name)"
     }
@@ -5014,7 +5017,6 @@ extension TraditionalChineseText {
     public var native_setupSteps_words_37: String { "正在儲存" }
     public var native_setupSteps_words_38: String { "稍後可在「設定」中新增。" }
     public var native_setupSteps_words_39: String { "通知" }
-    public var native_setupSteps_words_40: String { "Happy 已安裝在這支 iPhone 上。開啟通知，即可得知代理何時完成或需要你處理。" }
     public var native_setupSteps_words_41: String { "開啟通知" }
     public var native_setupSteps_words_42: String { "正在開啟" }
     public var native_setupSteps_words_43: String { "正在開啟" }

@@ -3201,6 +3201,10 @@
     "t": "Phone",
     "note": "A gate, as desktop's step bar names it."
   },
+  "native.cloudOnboarding.step.notifications": {
+    "t": "Notifications",
+    "note": "A gate, as desktop's step bar names it."
+  },
   "native.cloudOnboarding.step.paymentMethod": {
     "t": "Payment",
     "note": "A gate, as desktop's step bar names it."
@@ -7019,6 +7023,14 @@
     "t": "Notifications on for this iPhone",
     "note": "The AI step while what it imported signs in. The AI step's name for what it imported before the chat says more. The phone's own step done: the app is here, notifications on."
   },
+  "native.setupSteps.appOnThisPhone": {
+    "t": "Happy is on this iPhone",
+    "note": "The app's own step done on the phone: the app is here."
+  },
+  "native.setupSteps.notificationsBody": {
+    "t": "Turn on notifications to know when an agent finishes or needs you.",
+    "note": "The notifications step's card: what turning them on is for."
+  },
   "native.setupSteps.named": {
     "t": "Saved your name, ${name}",
     "note": "The AI step's name for what it imported before the chat says more. The phone's own step done: the app is here, notifications on. The person's name saved."
@@ -7201,10 +7213,6 @@
   },
   "native.setupSteps.words_39": {
     "t": "Notifications",
-    "note": "The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat."
-  },
-  "native.setupSteps.words_40": {
-    "t": "Happy is on this iPhone. Turn on notifications to know when an agent finishes or needs you.",
     "note": "The phone's own step done: the app is here, notifications on. The person's name saved. Their name, asked over the chat."
   },
   "native.setupSteps.words_41": {

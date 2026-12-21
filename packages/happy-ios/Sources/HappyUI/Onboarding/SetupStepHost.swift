@@ -84,8 +84,10 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     /// The AI step's finds as its card shows them, and each import asked for here, by `FoundSignIn.id`.
     private var found: [FoundSignIn] = []
     private var imports: [String: FoundSignIn.State] = [:]
-    /// This phone's push registration was tried quietly for the mobileApp step.
+    /// This phone's push registration was tried quietly for the notifications step.
     private var pushTried = false
+    /// This phone's push registration was taken here: the notifications step, once done, says so.
+    private var pushOn = false
     /// One per host, so a repeated Add credit answers the same top-up and page.
     private let visit = UUID().uuidString.lowercased()
 
@@ -143,9 +145,15 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
             }
             next["inference"] = ai
         }
-        // The app is on this phone: once it takes notifications, so says the step.
-        if case .done(let label)? = next["mobileApp"]?.phase, label.isEmpty { next["mobileApp"]?.phase = .done(Strings.SetupSteps.onThisPhone) }
-        quietPush(next["mobileApp"])
+        // The app is on this phone: its step is done here, whatever the server has heard yet.
+        switch next["mobileApp"]?.phase {
+        case .pending?, .working?, .waiting?: next["mobileApp"]?.phase = .done(Strings.SetupSteps.appOnThisPhone)
+        case .done(let label)? where label.isEmpty: next["mobileApp"]?.phase = .done(Strings.SetupSteps.appOnThisPhone)
+        default: break
+        }
+        // Once this phone takes notifications, so says their step.
+        if pushOn, case .done(let label)? = next["notifications"]?.phase, label.isEmpty { next["notifications"]?.phase = .done(Strings.SetupSteps.onThisPhone) }
+        quietPush(next["notifications"])
         // A step done while its page is open over the chat: the page goes, as the gate screens' do.
         if let browser, case .done? = next[browser.key]?.phase, browser.page.presentingViewController != nil, !browser.page.isBeingDismissed {
             self.browser = nil
@@ -228,7 +236,9 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
                 connect(next.id, key: key, from: screen)
             case .teammates: Task { await self.invite(from: screen, key: key) }
             case .profile: Task { await self.name(from: screen, key: key) }
-            case .mobileApp: Task { await self.notifications(from: screen, key: key) }
+            // This phone is the app: nothing to do.
+            case .mobileApp: break
+            case .notifications: Task { await self.notifications(from: screen, key: key) }
             case .paymentMethod:
                 pay(key: key, from: screen, required: card.required) { [client] in try await client.paymentsSetup() }
             case .payment:
@@ -472,6 +482,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         let outcome = try? await NotificationPrompt.$surface.withValue(.onboarding) {
             try await push.register(connection: connection, client: client, ask: true, cloud: true)
         }
+        if outcome == .registered || outcome == .current { pushOn = true }
         switch outcome {
         case .denied?: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
         case .unsupported?: Self.tell(Text.notificationsUnsupported, from: screen)
@@ -489,6 +500,7 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         Task { [weak self, client] in
             let outcome = try? await push.register(connection: connection, client: client, ask: false, cloud: true)
             guard outcome == .registered || outcome == .current else { return }
+            self?.pushOn = true
             await self?.read()
         }
     }

@@ -2944,6 +2944,7 @@ extension SpanishText {
     public var native_cloudOnboarding_step_computer: String { "Ordenador" }
     public var native_cloudOnboarding_step_teammates: String { "Equipo" }
     public var native_cloudOnboarding_step_mobileApp: String { "Teléfono" }
+    public var native_cloudOnboarding_step_notifications: String { "Notificaciones" }
     public var native_cloudOnboarding_step_paymentMethod: String { "Pago" }
     public var native_cloudOnboarding_step_payment: String { "Crédito" }
     public var native_cloudOnboarding_step_setup: String { "Configuración" }
@@ -4957,6 +4958,8 @@ extension SpanishText {
     public var native_setupSteps_checking: String { "Comprobando " }
     public var native_setupSteps_importedResult: String { "Importado " }
     public var native_setupSteps_onThisPhone: String { "Notificaciones activadas en este iPhone" }
+    public var native_setupSteps_appOnThisPhone: String { "Happy está en este iPhone" }
+    public var native_setupSteps_notificationsBody: String { "Activa las notificaciones para saber cuándo un agente termina o te necesita." }
     public func native_setupSteps_named(name: String) -> String {
         "Se guardó tu nombre, \(name)"
     }
@@ -5014,7 +5017,6 @@ extension SpanishText {
     public var native_setupSteps_words_37: String { "Guardando" }
     public var native_setupSteps_words_38: String { "Añádelo más tarde en Configuración." }
     public var native_setupSteps_words_39: String { "Notificaciones" }
-    public var native_setupSteps_words_40: String { "Happy está en este iPhone. Activa las notificaciones para saber cuándo un agente termina o te necesita." }
     public var native_setupSteps_words_41: String { "Activar notificaciones" }
     public var native_setupSteps_words_42: String { "Activando" }
     public var native_setupSteps_words_43: String { "Activando" }

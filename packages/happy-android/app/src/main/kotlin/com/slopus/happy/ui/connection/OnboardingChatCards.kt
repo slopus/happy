@@ -258,11 +258,19 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
             waiting = s(R.string.cloud_chat_step_payment_waiting)
             skipped = s(R.string.cloud_chat_step_other_skipped)
         }
-        // This phone is the app: what it came to, one line ([SetupStepResultLine]); notifications, while it is open.
+        // This phone is the app, so the step is done here ([setupCards]): what it came to, one line ([SetupStepResultLine]).
         SetupStepCard.Kind.MobileApp -> {
             name = s(R.string.cloud_onboarding_step_mobile_app)
+            body = ""
+            primary = ""
+            busy = ""
+            waiting = s(R.string.cloud_chat_step_working)
+            skipped = s(R.string.cloud_chat_step_other_skipped)
+        }
+        SetupStepCard.Kind.Notifications -> {
+            name = s(R.string.cloud_onboarding_step_notifications)
             body = s(R.string.cloud_onboarding_notifications_body)
-            primary = s(R.string.cloud_onboarding_notifications_title)
+            primary = s(R.string.cloud_onboarding_turn_on_notifications)
             busy = s(R.string.cloud_chat_step_working)
             waiting = s(R.string.cloud_chat_step_working)
             skipped = s(R.string.cloud_chat_step_other_skipped)
@@ -700,6 +708,7 @@ private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
                 SetupStepCard.Kind.Teammates -> Ionicon.PeopleOutline
                 SetupStepCard.Kind.Profile -> Ionicon.PersonOutline
                 SetupStepCard.Kind.MobileApp -> Ionicon.PhonePortraitOutline
+                SetupStepCard.Kind.Notifications -> Ionicon.NotificationsOutline
                 SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> Ionicon.CardOutline
                 else -> Ionicon.CheckboxOutline
             },
