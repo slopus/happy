@@ -97,6 +97,16 @@ test('all native function vectors match JSON rendering', () => {
     }
 });
 
+test('collapsed diffs name the remaining lines in the right number', () => {
+    const lines = (code, count) => render(copy[code]['diff.showMoreLines'], { count });
+    assert.equal(lines('en', 1), 'Show 1 more line');
+    assert.equal(lines('en', 2), 'Show 2 more lines');
+    assert.equal(lines('pl', 1), 'Pokaż jeszcze 1 wiersz');
+    assert.equal(lines('pl', 22), 'Pokaż jeszcze 22 wiersze');
+    assert.equal(lines('pl', 12), 'Pokaż jeszcze 12 wierszy');
+    assert.equal(lines('ru', 21), 'Показать ещё 21 строку');
+});
+
 test('plural categories, exact counts, choices and interpolation', () => {
     const russian = { p: 'count', k: 'plural-ru', c: { one: '${count} one', few: '${count} few', many: '${count} many' }, x: { 0: 'none' } };
     for (const [count, expected] of [[0, 'none'], [1, '1 one'], [2, '2 few'], [11, '11 many'], [21, '21 one'], [102, '102 few'], [-2, '-2 few']]) {
