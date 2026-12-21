@@ -214,7 +214,11 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         // A change the server sees made is over, whether or not its page has closed.
         for (key, attempt) in attempts {
             // A plugin the gate doesn't itemise is done with its gate.
-            if case .done? = (next[key] ?? next[String(key.prefix { $0 != ":" })])?.phase { attempt.succeeded() }
+            switch (next[key] ?? next[String(key.prefix { $0 != ":" })])?.phase {
+            case .done?: attempt.succeeded()
+            case .skipped?: attempt.cancelled()
+            default: break
+            }
             if attempt.isEnded { attempts[key] = nil }
         }
         guard next != live else { return }
