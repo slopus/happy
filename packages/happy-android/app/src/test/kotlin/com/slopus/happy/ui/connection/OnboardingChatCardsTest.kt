@@ -53,7 +53,7 @@ class OnboardingChatCardsTest {
         SetupStepCard.Phase.Done("Paired Sam's MacBook Pro (scanned the colorful H from the phone)"), SetupStepCard.Phase.Skipped,
         SetupStepCard.Phase.Continued,
     )
-    // The computer's step has no card: its steps are in its message, its scan button under it (below).
+    // The computer card opens the handoff page, tested below.
     private val steps = listOf("inference" to null, "plugins" to "github", "plugins" to "gitlab", "plugins" to null, "teammates" to null, "payment" to null)
 
     @Test fun aCardIsOneSizeInEveryStateOfEveryStep() {
@@ -260,89 +260,40 @@ class OnboardingChatCardsTest {
         override fun keep(look: ChatLook) = Unit
     }
 
-    @Test fun theComputersStepIsTheOldScreensNumberedStepsInItsMessageWithTheScanButtonUnderIt() {
+    @Test fun continueOnDesktopOpensTheScannerAndSkipAnswersTheActiveCard() {
         val asked = mutableListOf<SetupStepAction>()
-        val steps = Steps(asked)
         val picked = mutableListOf<ChatOption>()
-        screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), steps, picked)
-        // No card: nothing of its title or of an H to scan.
-        rule.onNodeWithText("Your computer").assertDoesNotExist()
-        rule.onNodeWithText("colorful H", substring = true).assertDoesNotExist()
-        // The old screen's three steps, in its words, numbered, under the agent's own in the same bubble.
-        val words = rule.onNodeWithText("Happy works best paired with your computer.", useUnmergedTree = true).bounds
-        val list = rule.node(SetupStepCardTags.LIST).bounds
-        assertDp("the steps are a paragraph's gap under the words", 18, list.top - words.bottom)
-        assertDp("and start where the words do", words.left, list.left)
-        val first = rule.onNodeWithText("Download Happy from happy.engineering on your computer and open it.", useUnmergedTree = true).bounds
-        val second = rule.onNodeWithText("Switch to Happy Cloud at the top, then click the rainbow Continue mobile onboarding button.", useUnmergedTree = true).bounds
-        val third = rule.onNodeWithText("Tap the rainbow Scan QR code button below and scan the code your computer shows.", useUnmergedTree = true).bounds
-        listOf("1.", "2.", "3.").forEach { rule.onNodeWithText(it, useUnmergedTree = true).assertExists() }
-        assertEquals(true, first.bottom <= second.top && second.bottom <= third.top)
-        assertDp("the steps' words start on one line down the block", first.left, second.left)
-        assertDp("the steps' words start on one line down the block", first.left, third.left)
-        // Under the bubble, 8 on: the rainbow Scan QR code pill, the old screen's size, and a quiet Later beside it.
-        val foot = rule.node(SetupStepCardTags.card("a1")).bounds
-        val scan = rule.node(SetupStepCardTags.PRIMARY).bounds
-        assertEquals("the button is under the steps' bubble", true, foot.top > third.bottom)
-        assertDp("foot left", 20 + 28 + 8, foot.left)
-        assertDp("foot height", 50, foot.height)
-        assertDp("scan height", 50, scan.height)
-        // Across the agent's side, to the person's bubbles' trailing edge: the 371 column less the face's 36.
-        assertDp("foot width", 371 - 36, foot.width)
-        rule.onNodeWithText("Scan QR code", useUnmergedTree = true).assertExists()
+        screen(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder), Steps(asked), picked)
+        rule.node(HANDOFF_TAG).assertDoesNotExist()
+        val card = rule.node(SetupStepCardTags.card("a1")).bounds
+        assertDp("card width", 371 - 36, card.width)
         rule.node(SetupStepCardTags.PRIMARY).performClick()
-        rule.onNodeWithText("Later").performClick()
+        rule.node(HANDOFF_TAG).assertExists()
+        rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(listOf(SetupStepAction.Primary), asked)
-        // Later on the card the agent waits on answers the chat: it skips the step there, as Desktop's does.
+        rule.onNodeWithText("Skip").performClick()
+        rule.node(HANDOFF_TAG).assertDoesNotExist()
         assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
 
-    @Test fun theScanButtonsPlaceSaysWhatTheStepCameToAndNothingMoves() {
+    @Test fun approvedHandoffWaitsUntilCompletableAndCompletesOnce() {
         val steps = Steps(mutableListOf())
         var state by mutableStateOf(OnboardingChatState(items = computer, status = ChatStatus.Waiting, input = ChatInput.Step("computer"), awaiting = "a1", steady = true, avatar = ChatAvatar.Founder))
-        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {}, steps = steps) }
-        val foot = rule.node(SetupStepCardTags.card("a1")).bounds
-        val list = rule.node(SetupStepCardTags.LIST).bounds
-        val scan = rule.node(SetupStepCardTags.PRIMARY).bounds
-        fun same(what: String) {
-            rule.waitForIdle()
-            val now = rule.node(SetupStepCardTags.card("a1")).bounds
-            assertDp("$what foot left", foot.left, now.left)
-            assertDp("$what foot top", foot.top, now.top)
-            assertDp("$what foot width", foot.width, now.width)
-            assertDp("$what foot height", foot.height, now.height)
-            val steps = rule.node(SetupStepCardTags.LIST).bounds
-            assertDp("$what steps top", list.top, steps.top)
-            assertDp("$what steps height", list.height, steps.height)
-        }
-        // The scanner is open: the pill spins beside Cancel, as wide as it was beside Later.
-        steps.live.value = mapOf("computer" to SetupStepLive(SetupStepCard.Phase.Working))
-        same("working")
-        rule.onNodeWithText("Cancel").assertExists()
-        assertDp("the pill keeps its width", scan.width, rule.node(SetupStepCardTags.PRIMARY).bounds.width)
-        // Approved on this phone: it waits for the computer, with nothing left to press.
+        var completes = 0
+        rule.setHappyContent { OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = { completes++ }, onRetry = {}, onBack = {}, steps = steps) }
+        val card = rule.node(SetupStepCardTags.card("a1")).bounds
+        rule.node(SetupStepCardTags.PRIMARY).performClick()
         steps.live.value = mapOf("computer" to SetupStepLive(SetupStepCard.Phase.Waiting))
-        same("waiting")
-        rule.onNodeWithText("Waiting for your computer…").assertExists()
-        rule.node(SetupStepCardTags.PRIMARY).assertDoesNotExist()
-        // The server's own item: what it came to, where the button was, and never a bubble of its own.
-        state = state.copy(items = computer + ChatItem("u1", ChatRole.User, "Paired Sam's MacBook Pro", null, "t", step = ChatStepResult("computer", skipped = false)), input = ChatInput.None)
-        same("done")
-        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasText("Paired Sam's MacBook Pro"), useUnmergedTree = true).fetchSemanticsNodes().size)
-        // Skipped: it says so, in the same place.
-        state = state.copy(items = computer + ChatItem("u1", ChatRole.User, "Skipped", null, "t", step = ChatStepResult("computer", skipped = true)))
-        same("skipped")
-        rule.onNodeWithText("Skipped").assertExists()
-        // Offered again further down: the earlier one says where it went on, and the newer has the button.
-        state = state.copy(
-            items = computer + ChatItem("u2", ChatRole.User, "Can I do this later?", null, "t", "a1") + ChatItem("a2", ChatRole.Agent, "Yes. It is still here.", null, "t", offersStep = "computer"),
-            input = ChatInput.Step("computer"), awaiting = "a2",
-        )
-        steps.live.value = emptyMap()
+        rule.onNodeWithText("Continuing on your computer").assertExists()
+        rule.onNodeWithText("Scan QR code").assertDoesNotExist()
+        state = state.copy(items = computer + ChatItem("u1", ChatRole.User, "Paired", null, "t", step = ChatStepResult("computer", skipped = false)), status = ChatStatus.Working, input = ChatInput.None, awaiting = null)
+        rule.node(HANDOFF_TAG).assertExists()
+        assertEquals(0, completes)
+        state = state.copy(status = ChatStatus.Completable)
         rule.waitForIdle()
-        rule.onNodeWithText("Continued below").assertExists()
-        assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.hasTestTag(SetupStepCardTags.PRIMARY), useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertDp("the earlier foot is the size it was", foot.height, rule.node(SetupStepCardTags.card("a1")).bounds.height)
+        rule.node(HANDOFF_TAG).assertDoesNotExist()
+        assertEquals(1, completes)
+        assertDp("the result keeps its height", card.height, rule.node(SetupStepCardTags.card("a1")).bounds.height)
     }
 
     @Test fun optionsAreInlineOnTheAgentsSideBetweenItsBubblesAndThePersons() {

@@ -346,6 +346,11 @@ internal class CloudSetupSteps(
         looking.value = true
     }
 
+    override fun notificationCard(item: String) {
+        val id = connection.value ?: return
+        graph.notificationConsents.cards.update { it + (id to item) }
+    }
+
     override fun stopLookingForSignIns() {
         looking.value = false
     }
