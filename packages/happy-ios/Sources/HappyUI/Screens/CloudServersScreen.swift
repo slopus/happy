@@ -2484,7 +2484,7 @@ final class CloudField: UIView {
 public enum CloudScreensPreview {
     /// The v2 scenes' pictures by digest (`OnboardingChatFake.pictures`):
     /// faces from the avatar placeholders' shaders, and a photo for the tour.
-    @Sendable static func chatPicture(_ digest: String) async -> Data? {
+    @MainActor static func chatPicture(_ digest: String) async -> Data? {
         guard let name = OnboardingChatFake.pictures[digest] else { return nil }
         let image: UIImage? = if name == "tour" { UIImage.happy("onboarding_tools_ship.jpg") }
             else { await AvatarPlaceholderImages.image(seed: name + "-juno", side: 256, scale: 2) }
@@ -2535,7 +2535,7 @@ public enum CloudScreensPreview {
         case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails",
              "chatMulti", "chatAttachments", "chatAvatar", "chatTerms":
             let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
-            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: CloudScreensPreview.chatPicture)
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme", media: { digest in await CloudScreensPreview.chatPicture(digest) })
             driver.chatPending = .memory()
             driver.limit = nil
             driver.asks = { _ in
