@@ -802,11 +802,11 @@ internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: 
  * Where the words go on past an edge of their scroll, they fade out there rather than being cut. [bottomInset]: what
  * stands over the box's foot (the onboarding chat's field), in px: the words fade out over it, and nothing shows under it.
  */
-internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }): Modifier =
+internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, top: Boolean = true, bottomInset: () -> Float = { 0f }): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
-        val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
+        val fadeTop = top && if (reverse) scroll.canScrollForward else scroll.canScrollBackward
         val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
         val foot = (size.height - bottomInset()).coerceIn(0f, size.height)
         if (fadeTop) {
@@ -1252,13 +1252,20 @@ internal fun GetHelpMenu(ink: Color) {
  * [end]'s controls; Material's 64 tall, 16 in from the edges.
  */
 @Composable
-internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.() -> Unit)?) {
+internal fun CloudBar(
+    ink: Color,
+    onBack: (() -> Unit)?,
+    leadingClose: CloudAction? = null,
+    end: (@Composable RowScope.() -> Unit)?,
+    /** Back or close on the agent's bubble's ground ([agentBubble]) instead of glass: over a transcript passing under it. */
+    solid: Boolean = false,
+) {
     Row(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingClose != null || onBack != null) {
-            Box(Modifier.glass(CircleShape)) {
+            Box(if (solid) Modifier.agentBubble(CircleShape, ink) else Modifier.glass(CircleShape)) {
                 if (leadingClose != null) {
                     // A close of its own name records itself; an unnamed one is the generic close.
                     val close = if (leadingClose.control != null) leadingClose.onClick else ({ com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); leadingClose.onClick() })

@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -169,13 +176,19 @@ internal fun SteadyChatPage(
             maxRate = OnboardingChatSpec.SKY_RATE,
             held = { scroll.isScrollInProgress },
         )
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
+        // The transcript runs up under the status bar and the bar, which are see-through (Steve, 2026-12-20): only the
+        // sides and the floor keep out of the system's bars.
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val statusTop = bars.getTop(density)
+        Box(Modifier.fillMaxSize().windowInsetsPadding(bars.union(WindowInsets.ime).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val column = minOf(maxWidth, OnboardingChatSpec.columnMaxWidth) - OnboardingChatSpec.inset * 2
                 val bubbleMax = column * OnboardingChatSpec.WIDTH
                 val agentMax = minOf(bubbleMax, column - gutter)
                 val bar = if (canGoBack) CloudSpec.barHeight else 0.dp
-                val viewport = with(density) { (maxHeight - bar).roundToPx() }
+                // Over what is in sight: the status bar and the bar, the transcript passing under them.
+                val over = statusTop + with(density) { bar.roundToPx() }
+                val viewport = with(density) { maxHeight.roundToPx() } - over
                 // The keyboard (or anything) changing the column's height keeps the transcript's foot where it was.
                 LaunchedEffect(viewport) {
                     val was = room.viewport
@@ -225,8 +238,7 @@ internal fun SteadyChatPage(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .padding(top = bar)
-                        .fadedEdges(scroll, bottomInset = { if (fieldShown) room.field.toFloat() else 0f })
+                        .fadedEdges(scroll, top = false, bottomInset = { if (fieldShown) room.field.toFloat() else 0f })
                         .nestedScroll(dragDismiss)
                         .pointerInput(Unit) { detectTapGestures { dismiss() } }
                         .testTag(OnboardingChatTags.LIST)
@@ -238,6 +250,7 @@ internal fun SteadyChatPage(
                         batch = batch,
                         room = room,
                         viewport = viewport,
+                        over = over,
                         top = with(density) { 8.dp.roundToPx() },
                         under = under,
                     ) {
@@ -277,8 +290,16 @@ internal fun SteadyChatPage(
                 }
             }
         }
+        // A shadow over the top, under the status bar and the bar, so they read over whatever passes under them.
+        val shade = with(density) { statusTop.toDp() } + (if (canGoBack) CloudSpec.barHeight else 0.dp) + OnboardingChatSpec.shade
+        Box(
+            Modifier.fillMaxWidth().height(shade).background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = if (dark) OnboardingChatSpec.SHADE_DARK else OnboardingChatSpec.SHADE_LIGHT), 1f to Color.Transparent),
+            ),
+        )
         if (canGoBack) {
-            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { CloudBar(ink = ink, onBack = onBack, end = null) }
+            // Back on a ground of its own, the agent's bubble's, so it stands out over the transcript.
+            Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { CloudBar(ink = ink, onBack = onBack, end = null, solid = true) }
         }
     }
 }
@@ -334,6 +355,8 @@ private fun AnchoredTranscript(
     batch: String?,
     room: SteadyRoom,
     viewport: Int,
+    /** The room over what is in sight (the status bar and the bar, see-through over the transcript's top). */
+    over: Int,
     top: Int,
     under: Int,
     content: @Composable () -> Unit,
@@ -347,7 +370,7 @@ private fun AnchoredTranscript(
         }
         if (room.lead < 0 && viewport > 0) room.lead = maxOf(0, (viewport * AnchorSpec.SHARE).roundToInt() - top)
         val tops = HashMap<String, Int>(keys.size)
-        var y = top + maxOf(0, room.lead)
+        var y = over + top + maxOf(0, room.lead)
         placeables.forEachIndexed { index, placeable ->
             val key = keys.getOrNull(index) ?: return@forEachIndexed
             if (key == GHOST) return@forEachIndexed
@@ -359,10 +382,10 @@ private fun AnchoredTranscript(
         // brought into view where it is longer than what is under that, its top never above the column's.
         val target = batch?.let(tops::get)?.let { start ->
             val share = (viewport * AnchorSpec.SHARE).roundToInt()
-            val foot = end + under - viewport
-            maxOf(0, minOf(maxOf(start - share, foot), start - AnchorSpec.margin.roundToPx()))
+            val foot = end + under - (over + viewport)
+            maxOf(0, minOf(maxOf(start - over - share, foot), start - over - AnchorSpec.margin.roundToPx()))
         } ?: -1
-        val height = maxOf(room.height, viewport, end + under, if (target >= 0) target + viewport else 0)
+        val height = maxOf(room.height, over + viewport, end + under, if (target >= 0) target + over + viewport else 0)
         room.height = height
         val previous = room.tops
         // Kept for what leaves: its fade stands where it last was.

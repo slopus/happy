@@ -149,6 +149,10 @@ internal object OnboardingChatSpec {
     const val LANE_OUT = 140
     /** How far the transcript fades at its top edge, under the bar. */
     val fade = 24.dp
+    /** The shadow over the top runs this far under the bar, from black at this much (dark, light) to nothing. */
+    val shade = 28.dp
+    const val SHADE_DARK = 0.55f
+    const val SHADE_LIGHT = 0.22f
     /** The gradient's frames a second under the transcript's glass, as a list step's. */
     const val SKY_RATE = 30
 }
