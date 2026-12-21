@@ -130,23 +130,23 @@ class OnboardingChatContractTest {
         )
     }
 
-    @Test fun aYouTubeVideoIsReadWithItsIdAndStartAndNeverAsARecordingWithoutOne() {
+    @Test fun aVideoAtAYouTubeAddressIsYouTubesAndOneWithNoVideoIsALink() {
         val read = chat(
             """"input":null""",
             """{"id":"a1","role":"agent","text":"Watch.","created_at":"t","attachments":[
-                {"kind":"video","url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90","youtube":{"id":"dQw4w9WgXcQ","start":90},"title":"A tour"},
-                {"kind":"video","url":"https://youtu.be/aqz-KE-bpKQ","youtube":{"id":"aqz-KE-bpKQ"}},
-                {"kind":"video","url":"https://www.youtube.com/watch?v=bad","youtube":{"id":"bad"}},
+                {"kind":"video","url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90","title":"A tour"},
+                {"kind":"video","url":"https://youtu.be/aqz-KE-bpKQ"},
+                {"kind":"video","url":"https://www.youtube.com/@happy","title":"Our channel"},
                 {"kind":"video","url":"https://cdn.example.com/tour.mp4"}]}""",
         )
-        val (start, plain, refused, recording) = read.items.single().attachments
-        val tour = start as ChatAttachment.Video
-        assertEquals(ChatAttachment.YouTube("dQw4w9WgXcQ", 90), tour.youtube)
+        val (tour, plain, channel, recording) = read.items.single().attachments
+        assertEquals(ChatAttachment.YouTube("dQw4w9WgXcQ", 90), (tour as ChatAttachment.Video).youtube)
+        assertEquals("A tour", tour.title)
         assertEquals("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&start=90", tour.youtube?.embed)
         assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg", tour.youtube?.thumbnail)
         assertEquals("https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?rel=0", (plain as ChatAttachment.Video).youtube?.embed)
-        // An ID that isn't one: YouTube's address as a link, never a recording for our player.
-        assertEquals(ChatAttachment.Link("https://www.youtube.com/watch?v=bad"), refused)
+        // YouTube with no video: its link, never a recording for our player.
+        assertEquals(ChatAttachment.Link("https://www.youtube.com/@happy", "Our channel"), channel)
         assertNull((recording as ChatAttachment.Video).youtube)
     }
 }

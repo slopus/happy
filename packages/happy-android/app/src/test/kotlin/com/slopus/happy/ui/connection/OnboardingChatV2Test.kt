@@ -175,9 +175,7 @@ class OnboardingChatV2Test {
         assertEquals(pending, answers.load("srv"))
     }
 
-    private val tour = ChatAttachment.Video(
-        ChatImage("https://www.youtube.com/watch?v=aqz-KE-bpKQ", null), "Big Buck Bunny", ChatAttachment.YouTube("aqz-KE-bpKQ"),
-    )
+    private val tour = ChatAttachment.Video(ChatImage("https://www.youtube.com/watch?v=aqz-KE-bpKQ", null), "Big Buck Bunny", ChatAttachment.YouTube("aqz-KE-bpKQ"))
 
     @Test fun aLoneYouTubeVideoIsItsOwnPlayerAtTheMessagesWidthIn16By9AndNeverOurs() {
         val probed = mutableListOf<Any>()
