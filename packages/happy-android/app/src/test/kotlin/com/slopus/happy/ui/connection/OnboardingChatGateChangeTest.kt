@@ -120,6 +120,28 @@ class OnboardingChatGateChangeTest {
 
     private suspend fun until(what: () -> Boolean) = withTimeout(5_000) { while (!what()) delay(10) }
 
+    @Test fun aDelayedSkipDoesNotAnswerTheNextCard() = runBlocking {
+        val sent = CopyOnWriteArrayList<String>()
+        val api = object : OnboardingChatApi by WaitingChat() {
+            override suspend fun send(server: String, replyTo: String, message: ChatMessage): ChatAnswer {
+                sent += replyTo
+                return awaitCancellation()
+            }
+            override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
+                if (after != null) awaitCancellation()
+                return OnboardingChat(ChatStatus.Waiting, emptyList(), ChatInput.Step("computer"), SERVER, "c2", "a2")
+            }
+        }
+        val model = OnboardingChatModel(api, SERVER.id, answers)
+        val old = SetupStepCard("a1", "computer")
+        val delayed = { model.pick(SKIP_STEP, "Skip") }
+        launch(main) { model.show() }.join()
+        until { model.state.value.awaiting == "a2" }
+        launch(main) { delayed() }.join()
+        launch(main) { model.hide() }.join()
+        assertEquals(emptyList<String>(), sent.toList())
+    }
+
     @Test fun theLinkRunsForTheOpenConnectionAndForOneWhoseChatIsOnScreen() {
         // As ever: the open connection, in front.
         assertTrue(linkRuns(open = true, chatShown = false, front = true, keptProfile = false))
