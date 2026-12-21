@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">Nada neste telefone abre este tipo de arquivo.</string>
     <string name="conversation_media_failed">Não foi possível abrir. Toque para tentar de novo.</string>
     <string name="conversation_picture_close">Fechar imagem</string>
-    <string name="conversation_chief_unavailable">Não foi possível abrir o Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Não foi possível abrir %1$s</string>
     <string name="conversation_chief_missing">Não há um Chief of Staff neste computador.</string>
     <string name="conversation_mode_permission">Permissões</string>
     <string name="conversation_send">Enviar</string>

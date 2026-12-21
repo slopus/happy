@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">此手机上没有能打开此类文件的应用。</string>
     <string name="conversation_media_failed">无法打开。点按以重试。</string>
     <string name="conversation_picture_close">关闭图片</string>
-    <string name="conversation_chief_unavailable">无法打开 Chief of Staff</string>
+    <string name="conversation_chief_unavailable">无法打开 %1$s</string>
     <string name="conversation_chief_missing">此电脑上没有 Chief of Staff。</string>
     <string name="conversation_mode_permission">权限</string>
     <string name="conversation_send">发送</string>

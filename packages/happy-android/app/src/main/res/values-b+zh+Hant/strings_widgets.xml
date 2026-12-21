@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">小工具</string>
     <string name="widgets_create">建立小工具</string>
-    <string name="widgets_create_body">請你的 Chief of Staff 製作一個小工具：為你想留意的任何事物提供一張即時卡片</string>
+    <string name="widgets_create_body">請 %1$s 製作一個小工具：為你想留意的任何事物提供一張即時卡片</string>
     <string name="widgets_add_to_sidebar">加入側邊欄</string>
     <string name="widgets_remove_from_sidebar">從側邊欄移除</string>
     <string name="widgets_delete">刪除</string>

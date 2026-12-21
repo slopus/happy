@@ -6,7 +6,7 @@
 <resources>
     <string name="widgets_title">Widgets</string>
     <string name="widgets_create">Créer un widget</string>
-    <string name="widgets_create_body">Demandez à votre Chief of Staff de créer un widget : une carte en direct pour tout ce que vous voulez surveiller</string>
+    <string name="widgets_create_body">Demandez à %1$s de créer un widget : une carte en direct pour tout ce que vous voulez surveiller</string>
     <string name="widgets_add_to_sidebar">Ajouter à la barre latérale</string>
     <string name="widgets_remove_from_sidebar">Retirer de la barre latérale</string>
     <string name="widgets_delete">Supprimer</string>

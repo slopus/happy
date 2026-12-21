@@ -2,7 +2,7 @@
 <resources>
     <string name="widgets_title">Виджеты</string>
     <string name="widgets_create">Создать виджет</string>
-    <string name="widgets_create_body">Попросите Chief of Staff сделать виджет: живую карточку для всего, за чем вы хотите следить</string>
+    <string name="widgets_create_body">Попросите %1$s сделать виджет: живую карточку для всего, за чем вы хотите следить</string>
     <string name="widgets_add_to_sidebar">Добавить в боковую панель</string>
     <string name="widgets_remove_from_sidebar">Убрать из боковой панели</string>
     <string name="widgets_delete">Удалить</string>

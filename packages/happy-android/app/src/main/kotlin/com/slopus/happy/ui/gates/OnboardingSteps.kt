@@ -1326,11 +1326,13 @@ internal object AmountSpec {
 class ChiefIntro(
     /** Sends its first prompt, then the walk lands in its conversation. */
     val start: suspend () -> Unit,
+    /** Its name as the server calls it ([com.slopus.happy.agent.AgentSession.chiefOfStaffName]); null for the generic words. */
+    val name: String? = null,
 )
 
 /**
  * Its own default avatar, animated once ([ChiefOfStaffAvatar]; never a server
- * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet your Chief of Staff",
+ * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet" and its name,
  * one subtitle line, then three short points, each a glyph and a line, in
  * a compact block left-aligned under it (the same on every app), and one
  * action: Start, spinning while the first prompt goes. A failure, or no
@@ -1340,13 +1342,14 @@ class ChiefIntro(
 @Composable
 internal fun ChiefIntroStep(intro: ChiefIntro) {
     val runner = rememberRunner()
-    val failed = stringResource(R.string.cloud_onboarding_chief_failed)
+    val chief = intro.name ?: stringResource(R.string.conversation_chief_of_staff)
+    val failed = stringResource(R.string.cloud_onboarding_chief_failed, chief)
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     CloudFrame(
         pinActions = true,
         raised = true,
-        // Always these words, never the bot's name (Steve).
-        title = stringResource(R.string.cloud_onboarding_chief_title),
+        // Its name as the server calls it, the generic words until known (Steve).
+        title = stringResource(R.string.cloud_onboarding_chief_title, chief),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_chief_subtitle),
         bodyMinLines = 1,

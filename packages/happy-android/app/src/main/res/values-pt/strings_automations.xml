@@ -3,8 +3,8 @@
     <string name="automations_title">Automações</string>
     <string name="automations_loading">Carregando automações…</string>
     <string name="automations_empty">Ainda não há automações</string>
-    <string name="automations_empty_body">Automações são agentes que continuam trabalhando em algo para você. Peça ao Chief of Staff para configurar uma e ela aparecerá aqui.</string>
-    <string name="automations_ask_chief">Perguntar ao Chief of Staff</string>
+    <string name="automations_empty_body">Automações são agentes que continuam trabalhando em algo para você. Peça a %1$s para configurar uma e ela aparecerá aqui.</string>
+    <string name="automations_ask_chief">Perguntar a %1$s</string>
     <string name="automations_ask_chief_draft">"Configure uma automação que "</string>
     <string name="automations_restricted">Só algumas pessoas podem vê-la</string>
     <string name="automations_state_ongoing">Em andamento</string>

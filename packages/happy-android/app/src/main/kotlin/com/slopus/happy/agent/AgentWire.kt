@@ -184,6 +184,8 @@ data class WireDesktopBootstrap(
     val conversationReadsComplete: Boolean? = null,
     /** A computer's own setup (`completed`), as `GET /v0/onboarding` says it; null from one that doesn't say. */
     val onboarding: JsonObject? = null,
+    /** The server's Chief of Staff, `{ botId, name }` ([AgentCatalog.ChiefOfStaff]); null from a server without one, or older. */
+    val chiefOfStaff: JsonObject? = null,
 )
 
 /** `x` of [o] when it is a JSON string. */

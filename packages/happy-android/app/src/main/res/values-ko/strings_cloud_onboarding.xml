@@ -91,13 +91,13 @@
     <string name="cloud_onboarding_credit_unavailable">이 서버는 지금 결제를 받을 수 없습니다. 지금은 건너뛰고 나중에 크레딧을 충전하세요.</string>
     <string name="cloud_onboarding_credit_unavailable_later">이 서버는 지금 결제를 받을 수 없습니다. 나중에 다시 시도하세요.</string>
     <string name="cloud_onboarding_credit_failed">결제 페이지를 열지 못했습니다. 다시 시도하세요.</string>
-    <string name="cloud_onboarding_chief_title">Chief of Staff를 소개합니다</string>
+    <string name="cloud_onboarding_chief_title">%1$s 소개</string>
     <string name="cloud_onboarding_chief_subtitle">나만의 개인 에이전트입니다.</string>
     <string name="cloud_onboarding_chief_point_knows">나와 내 업무 방식을 알아 갑니다</string>
     <string name="cloud_onboarding_chief_point_sets_up">저장소, 컴퓨터, 도구를 설정합니다</string>
     <string name="cloud_onboarding_chief_point_hands_off">큰 작업은 다른 에이전트에게 맡깁니다</string>
     <string name="cloud_onboarding_chief_start">시작</string>
-    <string name="cloud_onboarding_chief_failed">Chief of Staff를 시작하지 못했습니다. 다시 시도하세요.</string>
+    <string name="cloud_onboarding_chief_failed">%1$s 시작에 실패했습니다. 다시 시도하세요.</string>
     <string name="cloud_onboarding_perk_ai_title">에이전트를 위한 AI</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference: API 키 없이 GPT, Gemini, Grok, DeepSeek, Kimi 사용</string>
     <string name="cloud_onboarding_perk_images_title">이미지 생성</string>

@@ -335,6 +335,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val driver = session.onboarding ?: return
     val flow by driver.flow.collectAsStateWithLifecycle()
+    val chiefName by session.chiefOfStaffName.collectAsStateWithLifecycle()
     val onboarding = flow.onboarding ?: return
     // The last step shown stays on screen as the walk leaves, and the intro as it lands in the Chief of Staff.
     val live = flow.plan?.takeIf { it.current != null }
@@ -531,6 +532,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             intro = if (!introducing) null else {
                 ChiefIntro(
                     start = { driver.startChief { grant -> OnboardingApi.startChief(session.onboardingClient(grant.generation), grant.binding) } },
+                    name = chiefName,
                 )
             },
         )

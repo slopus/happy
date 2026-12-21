@@ -3,8 +3,8 @@
     <string name="automations_title">自動化</string>
     <string name="automations_loading">正在載入自動化…</string>
     <string name="automations_empty">還沒有自動化</string>
-    <string name="automations_empty_body">自動化是持續為你處理某件事的代理。請 Chief of Staff 設定一個，它就會出現在這裡。</string>
-    <string name="automations_ask_chief">詢問 Chief of Staff</string>
+    <string name="automations_empty_body">自動化是持續為你處理某件事的代理。請 %1$s 設定一個，它就會出現在這裡。</string>
+    <string name="automations_ask_chief">詢問 %1$s</string>
     <string name="automations_ask_chief_draft">設定一個自動化：</string>
     <string name="automations_restricted">僅部分人可見</string>
     <string name="automations_state_ongoing">進行中</string>

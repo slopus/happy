@@ -80,7 +80,7 @@
     <string name="conversation_media_failed">Couldn\'t open this. Tap to try again.</string>
     <string name="conversation_picture_close">Close picture</string>
     <string name="conversation_chief_of_staff" translatable="false">Chief of Staff</string>
-    <string name="conversation_chief_unavailable">Can\'t open the Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Can\'t open %1$s</string>
     <string name="conversation_chief_missing">There\'s no Chief of Staff on this computer.</string>
     <string name="conversation_mode_permission">Permissions</string>
     <string name="conversation_send">Send</string>

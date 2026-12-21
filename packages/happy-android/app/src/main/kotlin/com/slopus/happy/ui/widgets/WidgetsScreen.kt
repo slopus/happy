@@ -101,6 +101,7 @@ private fun WidgetsPage(graph: AppGraph, nav: NavHostController, route: WidgetsR
     var alert by remember { mutableStateOf<Alert?>(null) }
     val deleteFailed = stringResource(R.string.widgets_delete_failed)
     val host = rememberWidgetHost(session, nav, route.connectionId, onOpenLink = { false }, opensLink = { false })
+    val chief by session.chiefOfStaffName.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(LocalWidgetHost provides host) {
         WidgetsScreen(
             widgets = state?.widgets.orEmpty(),
@@ -110,6 +111,7 @@ private fun WidgetsPage(graph: AppGraph, nav: NavHostController, route: WidgetsR
             focus = route.focus,
             onBack = { nav.popBackStack() },
             onCreate = if (permissions.canWrite) ({ nav.openChiefOfStaff(route.connectionId, Widget.ASK) }) else null,
+            chiefName = chief,
             // Into the shown space's first list widget, a new one where it has none.
             onAddToSidebar = { widget -> session.sidebarLayout.pin(Widget.item(widget.id), SidebarWidgetKind.List) },
             onRemoveFromSidebar = { widget -> session.sidebarLayout.remove(Widget.item(widget.id)) },
@@ -128,7 +130,8 @@ private fun WidgetsPage(graph: AppGraph, nav: NavHostController, route: WidgetsR
 /**
  * Desktop's Widgets page: "Create a widget" first, which opens the
  * person's Chief of Staff with "Create a widget that shows " typed in,
- * unsent; then every widget newest updated first, each its name, its
+ * unsent, and names it as the server calls it ([chiefName]; the generic
+ * words until known); then every widget newest updated first, each its name, its
  * description and its live card, with Add to sidebar or Remove from
  * sidebar where the server lays the sidebar out ([space], the shown one)
  * and Delete where [canDelete]. Empty, the placeholder alone.
@@ -141,6 +144,7 @@ fun WidgetsScreen(
     onBack: () -> Unit,
     focus: String? = null,
     onCreate: (() -> Unit)? = null,
+    chiefName: String? = null,
     onAddToSidebar: (Widget) -> Unit = {},
     onRemoveFromSidebar: (Widget) -> Unit = {},
     onDelete: (Widget) -> Unit = {},
@@ -162,7 +166,7 @@ fun WidgetsScreen(
             state = list,
             contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
         ) {
-            item(key = "create") { CreatePlaceholder(onCreate) }
+            item(key = "create") { CreatePlaceholder(onCreate, chiefName ?: stringResource(R.string.conversation_chief_of_staff)) }
             items(widgets, key = { it.id }) { widget ->
                 WidgetSection(
                     widget,
@@ -188,9 +192,9 @@ fun WidgetsScreen(
     }
 }
 
-/** "Create a widget": a quiet card, its glyph beside its title and what it does. */
+/** "Create a widget": a quiet card, its glyph beside its title and what it does, asking [chief]. */
 @Composable
-private fun CreatePlaceholder(onCreate: (() -> Unit)?) {
+private fun CreatePlaceholder(onCreate: (() -> Unit)?, chief: String) {
     val colors = HappyTheme.colors
     Box(Modifier.contentMaxWidth(LocalWindowLayout.current).padding(horizontal = WidgetsSpec.side)) {
         Row(
@@ -207,7 +211,7 @@ private fun CreatePlaceholder(onCreate: (() -> Unit)?) {
             Spacer(Modifier.width(WidgetsSpec.glyphGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.widgets_create), style = WidgetsSpec.createTitle, color = colors.text)
-                Text(stringResource(R.string.widgets_create_body), style = WidgetsSpec.detail, color = colors.textSecondary)
+                Text(stringResource(R.string.widgets_create_body, chief), style = WidgetsSpec.detail, color = colors.textSecondary)
             }
         }
     }

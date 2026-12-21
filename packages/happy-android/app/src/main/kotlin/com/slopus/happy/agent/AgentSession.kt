@@ -969,6 +969,15 @@ class AgentSession internal constructor(
         .stateIn(scope, SharingStarted.Eagerly, AgentFeed.derive(catalogState.value))
 
     /**
+     * The Chief of Staff's name as this server calls it ([AgentFeed.chiefOfStaffName]), live: bootstrap's,
+     * a rename by its `bot.updated`, and the kept catalog's before either; null for the generic words.
+     */
+    val chiefOfStaffName: StateFlow<String?> = feed
+        .map { it.chiefOfStaffName() }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, feed.value.chiefOfStaffName())
+
+    /**
      * Desktop's Hide projects for this person, live: an edit on the desktop
      * comes with `user_settings.updated`, one made here shows at once.
      */

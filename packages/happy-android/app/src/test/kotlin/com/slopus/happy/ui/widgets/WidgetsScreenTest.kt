@@ -49,13 +49,14 @@ class WidgetsScreenTest {
             WidgetsScreen(
                 listOf(deploys, weather), space, canDelete = { it.createdByUserId == "u-1" }, onBack = {},
                 onCreate = { did += "create" },
+                chiefName = "Happy",
                 onAddToSidebar = { did += "add ${it.id}" },
                 onRemoveFromSidebar = { did += "remove ${it.id}" },
                 onDelete = { did += "delete ${it.id}" },
             )
         }
         rule.onNodeWithText("Create a widget").assertIsDisplayed()
-        rule.onNodeWithText("Ask your Chief of Staff to make a widget: a live card for anything you want to keep an eye on").assertIsDisplayed()
+        rule.onNodeWithText("Ask Happy to make a widget: a live card for anything you want to keep an eye on").assertIsDisplayed()
         rule.onNodeWithText("About Deploys").assertIsDisplayed()
         rule.onNodeWithText("Body of Deploys").assertIsDisplayed()
         assertTrue("newest updated first", rule.node(WidgetTags.section("w1")).bounds.top < rule.node(WidgetTags.section("w2")).bounds.top)
@@ -76,6 +77,8 @@ class WidgetsScreenTest {
         rule.setHappyContent { WidgetsScreen(emptyList(), null, canDelete = { true }, onBack = {}, onCreate = {}) }
         rule.node(WidgetTags.CREATE).assertIsDisplayed()
         rule.node(WidgetTags.PAGE).assertIsDisplayed()
+        // The server's name unknown: the generic words.
+        rule.onNodeWithText("Ask Chief of Staff to make a widget: a live card for anything you want to keep an eye on").assertIsDisplayed()
         rule.onNodeWithText("Add to sidebar").assertDoesNotExist()
     }
 

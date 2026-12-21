@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">이 휴대폰에는 이 유형의 파일을 열 수 있는 앱이 없습니다.</string>
     <string name="conversation_media_failed">열지 못했습니다. 탭하여 다시 시도하세요.</string>
     <string name="conversation_picture_close">사진 닫기</string>
-    <string name="conversation_chief_unavailable">Chief of Staff를 열 수 없습니다</string>
+    <string name="conversation_chief_unavailable">%1$s 대화를 열 수 없습니다</string>
     <string name="conversation_chief_missing">이 컴퓨터에는 Chief of Staff가 없습니다.</string>
     <string name="conversation_mode_permission">권한</string>
     <string name="conversation_send">보내기</string>
