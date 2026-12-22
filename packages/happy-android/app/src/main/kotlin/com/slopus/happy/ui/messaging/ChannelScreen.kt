@@ -290,7 +290,7 @@ internal fun ChannelScreen(
     val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
     // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
-    // Emoji and stickers in the keyboard's place, where the server has stickers.
+    // Emoji and stickers in the keyboard's place, where the server has stickers and the member one to send.
     val stickers = LocalStickers.current
     val panel = rememberComposerPanel(keyboard)
     // Everything here is a bubble, so the page has a wallpaper under them ([ChannelWallpaperSpec]); the glass tints with its ground.
@@ -429,7 +429,7 @@ internal fun ChannelScreen(
                                 flight = flight,
                                 editing = editing,
                                 draft = draft,
-                                panel = panel.takeIf { stickers != null },
+                                panel = panel.takeIf { stickers?.available == true },
                                 barFoot = barFoot,
                                 draftFiles = draftFiles,
                                 onAddAttachments = onAddAttachments,
@@ -462,7 +462,7 @@ internal fun ChannelScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
-                    if (stickers != null && composes) ComposerPanelHost(panel) {
+                    if (stickers != null && composes) ComposerPanelHost(panel, offered = stickers.available) {
                         // A sticker can't go with a forward: with one waiting there are only emoji.
                         StickerPanel(stickers, panel, onInsert = { panel.field?.insert(it) }, onErase = { panel.field?.erase() }, sends = forwarding == null)
                     }

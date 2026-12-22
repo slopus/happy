@@ -17,6 +17,7 @@ import com.slopus.happy.conversation.ConversationSignal
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.stickers.Sticker
+import com.slopus.happy.stickers.StickerLibrary
 import com.slopus.happy.ui.components.PageBackHandler
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * `--ez forward true`: Grace's sticker from another channel waits over the composer to be forwarded;
  * Forward on a message of the channel puts that one there, as if this chat were picked for it.
  * `--ez offered false`: the server's stickers turned off, what was sent still drawn.
+ * `--el switched 6000`: the server's owners turn them all off that many ms in, on again after as long, and so on.
  */
 class StickerFixturesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,9 +68,10 @@ class StickerFixturesActivity : ComponentActivity() {
                             ),
                         )
                     }
+                    val available = StickerFixtures.switched(intent.getLongExtra("switched", 0))
                     val art = remember { StickerFixtures.art(this) }
                     val stickers = remember {
-                        StickerFixtures.ui(this, { library }, art = art, onOpenPack = { pack = it }, onSend = { sticker: Sticker ->
+                        StickerFixtures.ui(this, { if (available.value) library else StickerLibrary() }, art = art, available = { available.value }, onOpenPack = { pack = it }, onSend = { sticker: Sticker ->
                             library = library.used(sticker)
                             if (scenario != "channel") conversation.sendSticker(sticker) else {
                                 post("", listOf(MessagingFile.of(sticker)), replyTo = channel.replyToId)

@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -111,15 +112,26 @@ fun rememberComposerPanel(keyboard: KeyboardLift): ComposerPanel = remember(keyb
  * the way; opened from the keyboard it is there at once as the keyboard
  * leaves it uncovered. The composer's field taking the keyboard closes it
  * under the keyboard; Back closes it. While its own search has the
- * keyboard it stands over it.
+ * keyboard it stands over it. No longer [offered] (the server's owners
+ * turned stickers off), it closes as Back closes it, its search's keyboard
+ * with it.
  */
 @Composable
-internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, content: @Composable () -> Unit) {
+internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, content: @Composable () -> Unit) {
     val keyboard = panel.keyboard
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize.height
     val bar = WindowInsets.navigationBars.getBottom(density)
     val soft = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(panel, offered) {
+        if (offered || !panel.open) return@LaunchedEffect
+        if (panel.searching) {
+            focus.clearFocus()
+            soft?.hide()
+        }
+        panel.close()
+    }
     DisposableEffect(panel) {
         onDispose {
             panel.close()

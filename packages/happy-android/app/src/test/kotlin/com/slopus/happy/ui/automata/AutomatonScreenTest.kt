@@ -188,6 +188,23 @@ class AutomatonScreenTest {
         assertEquals(1, count(StickerPanelTags.SMILEY))
     }
 
+    @Test fun turnedOffByAnOwnerItsComposerHasNone() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        var available by mutableStateOf(true)
+        show(automatons = true, stickers = com.slopus.happy.ui.stickers.StickerFixtures.ui(context, available = { available }))
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(StickerPanelTags.PANEL))
+        available = false
+        rule.waitForIdle()
+        assertEquals(0, count(StickerPanelTags.PANEL))
+        assertEquals(0, count(StickerPanelTags.SMILEY))
+        available = true
+        rule.waitForIdle()
+        assertEquals(1, count(StickerPanelTags.SMILEY))
+        assertEquals("closed is closed", 0, count(StickerPanelTags.PANEL))
+    }
+
     @Test fun anOrdinaryChatIsAsItWas() {
         show(automatons = false)
         assertEquals(0, count(AutomatonToggleTags.TOGGLE))

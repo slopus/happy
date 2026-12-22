@@ -738,7 +738,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     )
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
     val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
-    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav, features.stickers) { sticker ->
+    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
         typing.stop()
         conversation.sendSticker(sticker)
     }

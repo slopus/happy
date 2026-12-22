@@ -87,6 +87,100 @@ class StickerLayoutTest {
         rule.onAllNodesWithTag(StickerTags.MENU_VIEW_PACK).assertCountEquals(0)
     }
 
+    private var available by mutableStateOf(true)
+
+    /** Where the server's owners turned stickers off and on: [page] is any chat with a composer. */
+    private fun switched(tab: PanelTab = PanelTab.Stickers, page: @androidx.compose.runtime.Composable () -> Unit) {
+        EmojiKeyboard.get(context).choose(tab)
+        rule.setHappyContent {
+            val ui = androidx.compose.runtime.remember {
+                StickerFixtures.ui(context, { if (available) StickerFixtures.library else StickerLibrary() }, onSend = { sent += it.id }, onOpenPack = { openedPack = it }, available = { available })
+            }
+            CompositionLocalProvider(LocalStickers provides ui, LocalStickerArt provides ui.art) { page() }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun gone(tag: String) = rule.onAllNodesWithTag(tag).assertCountEquals(0)
+    private fun pill() = rule.onNodeWithTag(ConversationComposerTags.PILL).fetchSemanticsNode().boundsInRoot
+
+    private fun closesAndComesBack() {
+        val rest = pill()
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(StickerPanelTags.PANEL).assertExists()
+        val lifted = pill()
+        rule.mainClock.autoAdvance = false
+        available = false
+        // As Back closes it: on its way down it holds what it showed, and the composer only ever goes down with it.
+        var last = lifted.bottom
+        var between = 0
+        repeat(40) {
+            rule.mainClock.advanceTimeByFrame()
+            val bottom = pill().bottom
+            org.junit.Assert.assertTrue("up from $last to $bottom", bottom >= last - 0.5f)
+            if (rule.onAllNodesWithTag(StickerPanelTags.PANEL).fetchSemanticsNodes().isNotEmpty()) {
+                between++
+                gone(StickerPanelTags.EMPTY)
+                gone(StickerPanelTags.LOADING)
+                rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
+            }
+            last = bottom
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue("it went in $between frames", between in 5..38)
+        gone(StickerPanelTags.PANEL)
+        gone(StickerPanelTags.SMILEY)
+        assertEquals(rest, pill())
+        rule.onNodeWithText("half a thought", useUnmergedTree = true).assertExists()
+        available = true
+        rule.waitForIdle()
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).assertExists()
+        gone(StickerPanelTags.PANEL)
+        assertEquals("the composer stands where it did", rest, pill())
+        rule.onNodeWithText("half a thought", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun turnedOffByAnOwnerTheChannelsPanelClosesAndTheDraftStays() {
+        switched { ChannelScreen(StickerFixtures.channel, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(), draftText = "half a thought", onAddAttachments = {}) }
+        closesAndComesBack()
+    }
+
+    @Test fun turnedOffByAnOwnerAnAgentsPanelClosesAndTheDraftStays() {
+        val state = com.slopus.happy.conversation.ConversationState(created = true, loaded = true, draft = "half a thought")
+        switched { com.slopus.happy.ui.conversation.ConversationScreen(state, com.slopus.happy.ui.conversation.ConversationScreenActions()) }
+        closesAndComesBack()
+    }
+
+    @Test fun turnedOffWhileItsSearchIsTypedInThePanelGoesToo() {
+        switched { ChannelScreen(StickerFixtures.channel, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(), draftText = "half a thought", onAddAttachments = {}) }
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.onNodeWithTag(StickerPanelTags.SEARCH).performTextInput("robot")
+        rule.waitForIdle()
+        available = false
+        rule.waitForIdle()
+        gone(StickerPanelTags.PANEL)
+        gone(StickerPanelTags.SEARCH)
+        rule.onNodeWithText("half a thought", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun withNoneToSendNothingIsOfferedButAPackIsStillOpened() {
+        available = false
+        switched { ChannelScreen(StickerFixtures.channel, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(), draftText = "👋", onAddAttachments = {}) }
+        gone(StickerPanelTags.SMILEY)
+        gone(StickerPanelTags.OFFERS)
+        assertEquals(180f, bounds("Sticker, A monkey covering its ears").width / density(), 0.6f)
+        rule.onNodeWithContentDescription("Sticker, A monkey covering its ears", useUnmergedTree = true).performTouchInput { longClick() }
+        rule.onNodeWithTag(StickerTags.MENU_VIEW_PACK).performClick()
+        rule.waitForIdle()
+        assertEquals("p-happy", openedPack)
+        available = true
+        rule.waitForIdle()
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).assertExists()
+        rule.onNodeWithTag(StickerPanelTags.OFFERS).assertExists()
+    }
+
     /** An agent's chat, its own sticker (an item of a tool's media) and the member's. */
     @Test fun turnedOffAnAgentsChatStillDrawsBoth() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)

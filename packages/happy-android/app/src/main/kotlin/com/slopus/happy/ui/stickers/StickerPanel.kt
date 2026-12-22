@@ -247,7 +247,9 @@ private fun EmojiPane(state: EmojiKeyboardState, onPick: (String) -> Unit) {
 
 @Composable
 private fun StickersPane(ui: StickersUi, panel: ComposerPanel?, hold: StickerHold) {
-    val library = ui.library
+    // None to send any more: the panel is on its way down, and goes as it was.
+    val last = remember(ui) { arrayOfNulls<StickerLibrary>(1) }
+    val library = if (ui.available) ui.library.also { last[0] = it } else last[0]
     if (library == null) {
         if (ui.failed) PanelRetry(ui.onRefresh) else PanelSpinner()
         return

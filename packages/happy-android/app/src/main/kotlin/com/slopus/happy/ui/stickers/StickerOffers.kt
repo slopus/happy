@@ -41,11 +41,11 @@ object StickerOffersSpec {
  * one row on the same glass, 72 cells, the member's recent ones first. A
  * tap sends that sticker and [onChosen] takes the emoji out of the
  * composer. Nothing where the draft is anything else or no sticker stands
- * for it.
+ * for it, or the member has none to send ([StickersUi.available]).
  */
 @Composable
 internal fun StickerOffersDock(draft: String, backdrop: GlassSource?, onChosen: () -> Unit) {
-    val ui = LocalStickers.current ?: return
+    val ui = LocalStickers.current?.takeIf { it.available } ?: return
     val library = ui.library ?: return
     val offered = remember(library, draft) { library.forDraft(draft) }
     if (offered.isEmpty()) return

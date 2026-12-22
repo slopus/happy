@@ -63,7 +63,7 @@ object StickerFixtures {
     )
 
     /** A member with no pack of their own. */
-    val library = StickerLibrary(packs, recent = listOf(wand, owl, ball, robot), serverRecent = listOf(robot, tickets, llama))
+    val library = StickerLibrary(packs, recent = listOf(wand, owl, ball, robot), serverRecent = listOf(robot, tickets, llama), available = true)
 
     /** The stickers' bytes by digest: a picture of this app's. */
     fun art(context: Context, work: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2)) = StickerArt(
@@ -79,7 +79,17 @@ object StickerFixtures {
     fun ui(
         context: Context, library: () -> StickerLibrary? = { StickerFixtures.library }, onSend: (Sticker) -> Unit = {}, onOpenPack: (String) -> Unit = {},
         onOpenAssistant: () -> Unit = {}, failed: () -> Boolean = { false }, onRefresh: () -> Unit = {}, art: StickerArt = art(context),
-    ) = StickersUi(library, art, EmojiKeyboard.get(context), onSend, onOpenPack, { "Happy" }, onOpenAssistant, onRefresh, failed)
+        available: () -> Boolean = { true },
+    ) = StickersUi(library, art, EmojiKeyboard.get(context), onSend, onOpenPack, { "Happy" }, onOpenAssistant, onRefresh, failed, available)
+
+    /** The server as its owners switch all stickers off [after] ms and on again after as long, over and over; as it is where [after] is 0. */
+    @androidx.compose.runtime.Composable
+    fun switched(after: Long): androidx.compose.runtime.State<Boolean> = androidx.compose.runtime.produceState(true, after) {
+        while (after > 0) {
+            kotlinx.coroutines.delay(after)
+            value = !value
+        }
+    }
 
     /** The mark a sent [sticker] of a pack anyone may open carries. */
     private fun sent(sticker: Sticker) = StickerMark(sticker.description, sticker.emoji, sticker.id, sticker.packId)

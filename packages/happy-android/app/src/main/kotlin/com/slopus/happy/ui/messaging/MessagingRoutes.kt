@@ -440,7 +440,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onJoin = callActions.onJoin,
         )
     }
-    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav, features.stickers) { sticker ->
+    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
         typing.stop()
         feed.sendSticker(sticker, answering())
     }

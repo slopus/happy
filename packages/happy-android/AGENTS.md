@@ -4646,13 +4646,19 @@ Words are in `strings_conversation_social.xml` in every locale. Tests:
 ### Stickers
 
 happy-cluster's docs/stickers.md, behind health's `capabilities.stickers`
-(`ConversationFeatures.stickers`). Without it `LocalStickers` is null: no smiley,
-panel, offers or View pack. What carries a `sticker` field draws as one either
+(`AgentSession.stickersAvailable`, kept for a start with no network). Without it `LocalStickers` is null: no smiley,
+panel, offers or View pack. The first three also need `available` of
+`GET /v0/stickers` (`StickersStore.available`), the server's word on whether the
+member has any to send: false when the server's owners turned them off (§8), and
+never worked out from the lists. It is live, kept on the phone for the next
+start, and none kept is no smiley until the first read; an open panel closes as
+Back closes it (`ComposerPanelHost`'s `offered`). View pack is the capability's
+alone. What carries a `sticker` field draws as one either
 way (`LocalStickerArt`), from its message's own file where the picture's route
 answers 404. Capabilities are read on connecting, so the smiley outlives the
 flag until then; a send meanwhile is a 404, said as `stickers.gone`. The app
 picks, sends and shows; making, adding and ordering are the Chief of Staff's
-tools, so there is no control for any of them here (Steve). Don't add one.
+tools, and the switches the owners' tools, so there is no control for any of them here (Steve). Don't add one.
 
 - **Wire** (`stickers/Stickers.kt`): a file, a channel attachment or a `media`
   presentation's item with `sticker` (`StickerMark`) and `animated` (`true` or
@@ -4669,8 +4675,8 @@ tools, so there is no control for any of them here (Steve). Don't add one.
   (`OriginalSticker`). No sticker goes with a forward (`sticker_alone`): with one
   waiting there are no offers, and the panel is emoji alone (`sends`).
 - **Reads** (`StickersStore`): `GET /v0/stickers` on connect,
-  `stickers.updated` and `stickers.recents.updated`. Pictures by digest are
-  kept in memory and on disk (`StickerImages`).
+  `stickers.updated` and `stickers.recents.updated`; a failed one changes
+  nothing. Pictures by digest are kept in memory and on disk (`StickerImages`).
 - **Drawing** (`StickerArt`, `ui/stickers/StickerView.kt`): the outline and
   shadow follow the alpha, worked out once per picture off the main thread. They
   are only ever those of the frame drawn: neither shows while one plays. It
@@ -4691,7 +4697,7 @@ tools, so there is no control for any of them here (Steve). Don't add one.
   none), never the description, which is the accessibility label.
 
 `StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
-true`, `--ez forward true`) shows it over a server in memory. Tests: `StickersTest`, `StickerArtTest`,
+true`, `--ez forward true`, `--el switched 6000`) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `StickerArtTest`,
 `StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
 `StickerShots` with `HAPPY_SHOTS_DIR`.
 

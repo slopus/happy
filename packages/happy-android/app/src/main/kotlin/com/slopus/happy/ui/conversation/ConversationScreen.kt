@@ -466,7 +466,7 @@ fun ConversationScreen(
     // frame, nothing laid out), and is in the layout only at one end, read where things are laid
     // out and placed: it settling composes nothing.
     val keyboard = rememberKeyboardLift()
-    // Emoji and stickers in the keyboard's place, where the server has stickers.
+    // Emoji and stickers in the keyboard's place, where the server has stickers and the member one to send.
     val panel = rememberComposerPanel(keyboard)
     // The composer's pictures, held here so the New Tab's row can send them with the words.
     val composerPictures = com.slopus.happy.ui.attachments.rememberComposerImages(enabled = true)
@@ -871,7 +871,7 @@ fun ConversationScreen(
                                 placeholder = automaton?.automaton?.name?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.messaging_message_dm_placeholder, it) }
                                     ?: stringResource(R.string.session_input_placeholder),
                                 onOpenChange = { composerOpen = it },
-                                panel = panel.takeIf { stickers != null && tab?.sendsElsewhere != true },
+                                panel = panel.takeIf { stickers?.available == true && tab?.sendsElsewhere != true },
                             )
                         }
                     }
@@ -880,7 +880,7 @@ fun ConversationScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
-                    if (stickers != null) ComposerPanelHost(panel) {
+                    if (stickers != null) ComposerPanelHost(panel, offered = stickers.available) {
                         StickerPanel(stickers, panel, onInsert = { panel.field?.insert(it) }, onErase = { panel.field?.erase() }, sends = forwarding == null)
                     }
                     PictureViewerHost(pictures, store)

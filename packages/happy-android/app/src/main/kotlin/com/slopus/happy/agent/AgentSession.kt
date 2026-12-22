@@ -625,9 +625,15 @@ class AgentSession internal constructor(
 
     /** Whether the server has stickers (docs/stickers.md): bootstrap health's `capabilities.stickers`. */
     private val stickersAvailability = keptCapability(STICKERS_AVAILABLE)
+    /** Kept from the last run until health is read, unlike [ConversationFeatures.stickers]: a start with no network has the smiley it had. */
+    val stickersAvailable: StateFlow<Boolean> get() = stickersAvailability.available
 
     /** The stickers the member may send, followed while health says `stickers`. */
-    val stickers = com.slopus.happy.stickers.StickersStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+    val stickers = com.slopus.happy.stickers.StickersStore(
+        { method, path, body -> client.decode<JsonObject>(method, path, body) }, events,
+        kept = { keptFlag(STICKERS_TO_SEND) },
+        keep = { value -> keepFlag(STICKERS_TO_SEND, value) },
+    )
 
     /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
     val stickerArt = com.slopus.happy.stickers.StickerArt(
@@ -664,10 +670,17 @@ class AgentSession internal constructor(
     /** A capability kept in the connection's resources under [resource], so home's row doesn't come and go on each start. */
     private fun keptCapability(resource: String) = CapabilityAvailability(
         probe = null,
-        kept = { withContext(Dispatchers.IO) { (cachedResource(resource)?.get("available") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() } },
-        keep = { value -> withContext(Dispatchers.IO) { keepResource(resource, JsonObject(mapOf("available" to kotlinx.serialization.json.JsonPrimitive(value)))) } },
+        kept = { keptFlag(resource) },
+        keep = { value -> keepFlag(resource, value) },
         scope = scope,
     )
+
+    private suspend fun keptFlag(resource: String): Boolean? =
+        withContext(Dispatchers.IO) { (cachedResource(resource)?.get("available") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() }
+
+    private suspend fun keepFlag(resource: String, value: Boolean) {
+        withContext(Dispatchers.IO) { keepResource(resource, JsonObject(mapOf("available" to kotlinx.serialization.json.JsonPrimitive(value)))) }
+    }
 
     private val setupState = MutableStateFlow<Boolean?>(null)
 
@@ -2461,6 +2474,8 @@ class AgentSession internal constructor(
         const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
         const val GENUI_FORMS_AVAILABLE = "genui-forms-available"
         const val STICKERS_AVAILABLE = "stickers-available"
+        /** [com.slopus.happy.stickers.StickersStore.available], which the server's owners switch; [STICKERS_AVAILABLE] is the capability. */
+        const val STICKERS_TO_SEND = "stickers-to-send"
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"
