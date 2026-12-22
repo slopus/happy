@@ -19,6 +19,9 @@ public struct DictationInsertion: Equatable, Sendable {
     /// What the person typed right at the words' end, ahead of the space
     /// before `tail`: "," after "fresh" in "Buy fresh milk".
     private var suffix = ""
+    /// The space `closeUp` put between the text before and what was typed
+    /// at the words, which are gone.
+    private var joined = 0
     /// The person edited at the words' start: the space there, or none, is
     /// theirs, and in `head`.
     private var leadEdited = false
@@ -51,16 +54,22 @@ public struct DictationInsertion: Equatable, Sendable {
         self.selection = selection
     }
 
-    /// Where the text after the words starts, past what was typed right at
-    /// them: an offset beyond it moves with that text.
-    public var tailStart: Int { end + suffix.utf16.count }
-
     /// How much of `text` comes after the words.
     public var trailingLength: Int { text.utf16.count - end }
+
+    /// Where `offset`, past the words in `previous.text`, is after the one
+    /// `say` since: in what was typed right at the words it stays in that,
+    /// wherever it stands now; beyond, it moves with the text after them.
+    public func offset(_ offset: Int, from previous: Self) -> Int {
+        let typed = offset - previous.end
+        if typed <= previous.suffix.utf16.count { return end + joined + typed }
+        return offset + text.utf16.count - previous.text.utf16.count
+    }
 
     /// The words so far, in place of those before.
     public mutating func say(_ words: String) {
         self.words = words
+        joined = 0
         if words.isEmpty { closeUp() }
         render()
     }
@@ -164,7 +173,9 @@ public struct DictationInsertion: Equatable, Sendable {
         if head.hasSuffix(" "), let next = rest.unicodeScalars.first, next.properties.isWhitespace || Self.closing.contains(next) {
             head.removeLast()
         }
-        tail = suffix.isEmpty ? rest : Self.separator(head, rest) + rest
+        let space = suffix.isEmpty ? "" : Self.separator(head, rest)
+        joined = space.utf16.count
+        tail = space + rest
         suffix = ""
         leadEdited = false
     }

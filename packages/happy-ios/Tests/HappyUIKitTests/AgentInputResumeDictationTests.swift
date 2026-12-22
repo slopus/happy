@@ -193,7 +193,7 @@ final class AgentInputResumeDictationTests: XCTestCase {
     /// "more" begins as "milk" does: the caret after its "m" stays there.
     func testACaretStaysInTextTheWordsBeginLike() {
         let card = card("Buy milk", caret: 5)
-        card.setDictatedText("Buy more milk", volatileLength: 0, trailingLength: 5, previousEnd: 4, previousTail: 4)
+        card.setDictatedText("Buy more milk", volatileLength: 0, trailingLength: 5, previousEnd: 4)
         XCTAssertEqual(card.selectedRange, NSRange(location: 10, length: 0))
     }
 

@@ -487,6 +487,21 @@ final class HostedDictationResumeTests: XCTestCase {
         XCTAssertFalse(record.holdsFirst)
     }
 
+    /// A private task is a thread, though the page behind it remembers a channel.
+    func testAPrivateTaskDictatesAsAThreadWhateverTheHiddenStart() async throws {
+        try await open()
+        let session = try XCTUnwrap(self.session)
+        let task = await session.store.newTask(drafts: session.drafts)
+        task.choice = NewTask.Choice(kind: .task, isPrivate: true)
+        let new = NewWork.chat(session, task: task)
+        new.loadViewIfNeeded()
+        let tab = try XCTUnwrap(new.newTab)
+        tab.view.start = .channel
+        tab.onStart?(.channel)
+        new.card.setText("Buy milk", selection: NSRange(location: 8, length: 0))
+        XCTAssertTrue(try XCTUnwrap(new.card.recordButton).holdsFirst)
+    }
+
     /// Said to one place, the words don't go to another picked meanwhile.
     func testWordsStayADraftWhenTheNewTabTurnsElsewhere() async throws {
         try await open()
@@ -515,6 +530,11 @@ final class HostedDictationResumeTests: XCTestCase {
         while await session.drafts.draft(task.agentId)?.text != "Buy milk", ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         let kept = await session.drafts.draft(task.agentId)?.text
         XCTAssertEqual(kept, "Buy milk")
+        // Left, and Compose again: the same work, the words in it.
+        chat.navigationController?.popViewController(animated: false)
+        let (again, same) = try await newWork()
+        XCTAssertEqual(same.agentId, task.agentId)
+        try await wait("the words were lost") { again.card.text == "Buy milk" }
     }
 
     /// Read, the conversation is what counts, not what home had last heard.

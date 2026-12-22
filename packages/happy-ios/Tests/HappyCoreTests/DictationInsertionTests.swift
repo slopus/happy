@@ -272,4 +272,26 @@ final class DictationInsertionTests: XCTestCase {
         XCTAssertEqual(place.text, "Else words")
         XCTAssertTrue(place.continuesDraft)
     }
+
+    /// A caret past the words: with what was typed right at them, also once
+    /// they are gone, or with the text after them.
+    func testAnOffsetPastTheWordsMovesWithTheTextItIsIn() {
+        func moved(_ text: String, _ caret: Int, said: String, typed live: String, then words: String, _ offset: Int) -> (String, Int) {
+            var place = DictationInsertion(text: text, selection: at(caret))
+            place.say(said)
+            XCTAssertTrue(place.rebase(onto: live))
+            let before = place
+            place.say(words)
+            return (place.text, place.offset(offset, from: before))
+        }
+        // "milk" typed against "oat", which is thrown away: after the "k".
+        XCTAssertTrue(moved("Buy", 3, said: "oat", typed: "Buy oatmilk", then: "", 11) == ("Buy milk", 8))
+        XCTAssertTrue(moved("Buy", 3, said: "oat", typed: "Buy oatmilk", then: "", 9) == ("Buy milk", 6))
+        // After the comma, and in the text behind it.
+        XCTAssertTrue(moved("Buy milk", 4, said: "fresh", typed: "Buy fresh, milk", then: "", 10) == ("Buy, milk", 4))
+        XCTAssertTrue(moved("Buy milk", 4, said: "fresh", typed: "Buy fresh, milk", then: "", 12) == ("Buy, milk", 6))
+        XCTAssertTrue(moved("Buy milk", 4, said: "fresh", typed: "Buy fresh, milk", then: "fresh oat", 10) == ("Buy fresh oat, milk", 14))
+        // A typed space takes the place of the one put there.
+        XCTAssertTrue(moved("Buy milk", 4, said: "fresh", typed: "Buy fresh  milk", then: "fresh", 10) == ("Buy fresh milk", 10))
+    }
 }

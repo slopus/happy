@@ -872,9 +872,9 @@ public final class AgentInputCardView: UIView {
     /// Words that go into the middle have `trailingLength` units of text
     /// after them, never redrawn, and ended at `previousEnd` before this
     /// reading: a caret there goes on with them, one in the text after
-    /// them moves along with it. Past `previousTail` that text began: one
-    /// between the two is in what was typed right at the words.
-    func setDictatedText(_ text: String, volatileLength: Int, trailingLength: Int = 0, previousEnd: Int? = nil, previousTail: Int? = nil) {
+    /// them moves along with it, or as `moving` says, where something was
+    /// typed right at the words (`DictationInsertion.offset`).
+    func setDictatedText(_ text: String, volatileLength: Int, trailingLength: Int = 0, previousEnd: Int? = nil, moving: ((Int) -> Int)? = nil) {
         let storage = textView.textStorage
         let units = text as NSString
         let oldLength = storage.length
@@ -908,13 +908,11 @@ public final class AgentInputCardView: UIView {
         if followsWords {
             textView.selectedRange = NSRange(location: wordsEnd, length: 0)
         } else {
-            // Past the words, with the text it is in: what follows them, or
-            // what was typed right at them, which keeps its distance to
-            // them where a space after it goes. Never by what was replaced
-            // above: words may begin as the text after them does.
+            // Past the words, with the text it is in. Never by what was
+            // replaced above: words may begin as the text after them does.
             var location = selection.location
             if let previousEnd, location > previousEnd {
-                location += location > previousTail ?? previousEnd ? units.length - oldLength : wordsEnd - previousEnd
+                location = max(0, moving?(location) ?? location + units.length - oldLength)
             }
             location = min(location, units.length)
             textView.selectedRange = NSRange(location: location, length: min(selection.length, units.length - location))

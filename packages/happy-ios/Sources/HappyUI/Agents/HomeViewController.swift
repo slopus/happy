@@ -1387,8 +1387,10 @@ final class HomeViewController: UIViewController {
             let made = await task.isMade
             guard !made, let self,
                   navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
-            // Not saved: the words come back typed in, to send again.
-            let chat = NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words, isSaid: true))
+            // Not saved: the words come back typed in, to send again, in the
+            // new work Compose opens too, so leaving it loses nothing.
+            guard accepted else { return makeNewWork(draft: words) }
+            let chat = NewWork.chat(session, task: task)
             navigationController?.pushViewController(chat, animated: true)
         }
     }

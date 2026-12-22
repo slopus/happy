@@ -1504,8 +1504,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     /// Whom the composer's words go to in place of an agent: the New Tab
-    /// page's channel or DM.
-    private var destination: NewTabController.Destination? { newWorkPanelGone ? nil : newTab?.destination }
+    /// page's channel or DM. A private task is a thread, whatever Start the
+    /// page hidden behind it remembers.
+    private var destination: NewTabController.Destination? {
+        newWorkPanelGone || newWorkPanel?.isPrivate == true ? nil : newTab?.destination
+    }
 
     /// The microphone for where the words go now (`destination`).
     private func followDestination() {
@@ -1618,6 +1621,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanel.setPrivate(on)
         newTask.choice = newWorkPanel.choice
         applyHomeCards()
+        followDestination()
         Task { try? await newTask.settlePrivacy() }
     }
 
@@ -3246,11 +3250,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if card.hasMarkedText { card.textView.unmarkText() }
         followDictationEdit()
         guard var place = dictationPlace, !place.isAbandoned else { return }
-        let (previousEnd, previousTail) = (place.end, place.tailStart)
+        let before = place
         place.say(words)
         dictationPlace = place
         writingDictation = true
-        card.setDictatedText(place.text, volatileLength: volatileLength, trailingLength: place.trailingLength, previousEnd: previousEnd, previousTail: previousTail)
+        card.setDictatedText(place.text, volatileLength: volatileLength, trailingLength: place.trailingLength, previousEnd: before.end,
+                             moving: { place.offset($0, from: before) })
         writingDictation = false
     }
 
@@ -3345,7 +3350,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
         // A channel's or a DM's message, from the New Tab page.
-        if !newWorkPanelGone, newTab?.send() == true { return }
+        if destination != nil, newTab?.send() == true { return }
         typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
