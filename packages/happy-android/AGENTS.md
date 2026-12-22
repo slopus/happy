@@ -4583,7 +4583,10 @@ before the chat opened can't make it ordinary.
   arrow to it, isn't shown. `CanvasWebView` scales touches back to the page.
 - **Fixture:** debug `ui.automata.AutomataFixturesActivity`, `--es
   automata.scene automations|chat|canvas|toggle|agent`, `--el automata.cold
-  <ms>` for a late list.
+  <ms>` for a late list. `AutomataAppActivity` is the whole app over
+  `AutomataAppServer`, a Happy Cloud server in memory with no model set up, for
+  every way in: search, a share, the inbox, a `happy://` link, a notification
+  and a tablet; its KDoc lists the extras (offline, a failing or late list).
 - Words are `strings_automata.xml` in every locale. Tests:
   `AutomatonLookupTest`, `AutomataTest`, `AutomatonTranscriptTest`,
   `AutomatonScreenTest`.

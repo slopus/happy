@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -194,6 +195,7 @@ class AutomatonTranscriptTest {
         errorShown = { _, _ -> },
         outbox = outbox,
         cloudFiles = outbox != null,
+        deliveryPhase = outbox?.let { kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.SyncPhase.Verified) },
         automaton = { automaton },
     ).also { it.start() }
 
@@ -239,7 +241,8 @@ class AutomatonTranscriptTest {
             outbox.load()
             // Written while the chat was known for an automaton's, then sent by a new process that doesn't know yet.
             outbox.enqueue(CloudSend("root", "s1", "Ship it", 1L, automaton = true), null, emptyList(), emptyList(), emptyList())
-            modelless(automaton = false, outbox = CloudOutbox(folder))
+            val chat = modelless(automaton = false, outbox = CloudOutbox(folder))
+            jobs += launch { chat.restoreSends() }
             settle { sends.isNotEmpty() }
             assertFalse("mode" in sends.single())
             assertEquals("\"s1\"", sends.single()["id"].toString())
