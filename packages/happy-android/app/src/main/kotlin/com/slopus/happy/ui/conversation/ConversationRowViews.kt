@@ -316,7 +316,7 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * line in textSecondary, then Report bug (13/18 semibold, link colour).
  */
 @Composable
-fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier) {
+fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier, run: AgentRun? = null) {
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeRow(row.key))
     val content = Modifier.contentMaxWidth(LocalWindowLayout.current)
     // A message the server holds offers its own actions when held: never one still on its way.
@@ -325,83 +325,94 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
         is ConversationRow.Text -> actions.messageExtras(row.key.substringBefore(':'), false)
         else -> null
     }
-    androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier) }
+    androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier, run) }
 }
 
 @Composable
-private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier) {
+private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier, run: AgentRun?) {
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
-        when (row) {
-            is ConversationRow.User -> UserRow(row, bubble, actions, content)
-            ConversationRow.UnreadDivider -> SeparatorRow(
-                stringResource(R.string.messaging_new_messages), SeparatorSpec.unread(HappyTheme.colors.dark), SeparatorTags.UNREAD, SeparatorTags.UNREAD_PILL, content,
-            )
-            is ConversationRow.Day -> SeparatorRow(
-                dayLabel(row.epochDay), HappyTheme.colors.textSecondary, SeparatorTags.DAY, SeparatorTags.DAY_PILL, content,
-                under = if (row.tight) 0.dp else SeparatorSpec.under,
-                // Stuck under the bar, the sticky pill is drawn in its place.
-                pill = LocalStuckDay.current?.let { stuck -> Modifier.graphicsLayer { alpha = if (stuck.value == row.epochDay) 0f else 1f } } ?: Modifier,
-            )
-            is ConversationRow.Beginning -> Text(
-                row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
-                style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
-                modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
-            )
-            is ConversationRow.Text -> TextRow(row, actions, content)
-            is ConversationRow.Tool -> {
-                val preview = row.tool.preview
-                val opener = if (preview != null) LocalPreviews.current else null
-                val space = row.tool.space
-                if (space != null && actions.onOpenSpace != null) {
-                    com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content)
-                } else if (preview != null && opener != null) {
-                    ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
-                } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
-            }
-            is ConversationRow.Section -> ToolSectionRow(row, actions, content)
-            is ConversationRow.Reasoning -> ReasoningProse(row, content)
-            is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {
-                InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
-            }
-            is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
-            // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
-            is ConversationRow.GenUi -> com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
-                com.slopus.happy.ui.genui.GenUiMessageBlock(
-                    row.key, row.document, actions.genUi, modifier,
-                    callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,
-                )
-            }
-            // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
-            is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
-            is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
-            is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
-            is ConversationRow.Failure -> FailureRow(row, actions, content)
-            is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
-            is ConversationRow.Ask -> AskRow(row, actions.asks, content)
-            is ConversationRow.FormRecord -> com.slopus.happy.ui.forms.FormRecordRow(row.form, row.ref, content)
-            is ConversationRow.TurnEnd -> TurnEndRow(row, content)
-            is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
-            is ConversationRow.Notice -> Text(
-                stringResource(
-                    when (row.kind) {
-                        NoticeKind.Compacting -> R.string.conversation_compacting
-                        NoticeKind.Compacted -> R.string.conversation_compacted
-                        NoticeKind.CompactionFailed -> R.string.conversation_compaction_failed
-                    },
-                ),
-                style = ConversationRowSpec.notice,
-                color = HappyTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = content
-                    .fillMaxWidth()
-                    .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
-                    .testTag(ConversationRowTags.NOTICE),
-            )
-            is ConversationRow.Change -> ChangeRow(row.change, content)
-            is ConversationRow.Service -> ServiceRow(row, actions, content)
-            is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
-            is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
+        when {
+            run == null -> RowContent(row, bubble, actions, content)
+            row is ConversationRow.Text -> TextRow(row, actions, content, run)
+            run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
+            else -> CardBubble(run, content) { RowContent(row, bubble, actions, Modifier) }
         }
+    }
+}
+
+/** What a row draws, in its bubble or on the page. */
+@Composable
+private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier) {
+    when (row) {
+        is ConversationRow.User -> UserRow(row, bubble, actions, content)
+        ConversationRow.UnreadDivider -> SeparatorRow(
+            stringResource(R.string.messaging_new_messages), SeparatorSpec.unread(HappyTheme.colors.dark), SeparatorTags.UNREAD, SeparatorTags.UNREAD_PILL, content,
+        )
+        is ConversationRow.Day -> SeparatorRow(
+            dayLabel(row.epochDay), HappyTheme.colors.textSecondary, SeparatorTags.DAY, SeparatorTags.DAY_PILL, content,
+            under = if (row.tight) 0.dp else SeparatorSpec.under,
+            // Stuck under the bar, the sticky pill is drawn in its place.
+            pill = LocalStuckDay.current?.let { stuck -> Modifier.graphicsLayer { alpha = if (stuck.value == row.epochDay) 0f else 1f } } ?: Modifier,
+        )
+        is ConversationRow.Beginning -> Text(
+            row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
+            style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
+            modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
+        )
+        is ConversationRow.Text -> TextRow(row, actions, content)
+        is ConversationRow.Tool -> {
+            val preview = row.tool.preview
+            val opener = if (preview != null) LocalPreviews.current else null
+            val space = row.tool.space
+            if (space != null && actions.onOpenSpace != null) {
+                com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content)
+            } else if (preview != null && opener != null) {
+                ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
+            } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
+        }
+        is ConversationRow.Section -> ToolSectionRow(row, actions, content)
+        is ConversationRow.Reasoning -> ReasoningProse(row, content)
+        is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {
+            InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
+        }
+        is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
+        // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
+        is ConversationRow.GenUi -> com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
+            com.slopus.happy.ui.genui.GenUiMessageBlock(
+                row.key, row.document, actions.genUi, modifier,
+                callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,
+            )
+        }
+        // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
+        is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
+        is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
+        is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
+        is ConversationRow.Failure -> FailureRow(row, actions, content)
+        is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
+        is ConversationRow.Ask -> AskRow(row, actions.asks, content)
+        is ConversationRow.FormRecord -> com.slopus.happy.ui.forms.FormRecordRow(row.form, row.ref, content)
+        is ConversationRow.TurnEnd -> TurnEndRow(row, content)
+        is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
+        is ConversationRow.Notice -> Text(
+            stringResource(
+                when (row.kind) {
+                    NoticeKind.Compacting -> R.string.conversation_compacting
+                    NoticeKind.Compacted -> R.string.conversation_compacted
+                    NoticeKind.CompactionFailed -> R.string.conversation_compaction_failed
+                },
+            ),
+            style = ConversationRowSpec.notice,
+            color = HappyTheme.colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = content
+                .fillMaxWidth()
+                .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
+                .testTag(ConversationRowTags.NOTICE),
+        )
+        is ConversationRow.Change -> ChangeRow(row.change, content)
+        is ConversationRow.Service -> ServiceRow(row, actions, content)
+        is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
+        is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
     }
 }
 
@@ -520,13 +531,14 @@ private fun speedName(tier: String?): String = when (tier) {
  * nothing else; [rememberTextReveal] draws them in.
  */
 @Composable
-private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier) {
+private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier, run: AgentRun? = null) {
     val live = row.live?.let { framed(it) }
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeText(row.key))
     val reveal = rememberTextReveal(row.key, streaming = row.live != null) { row.live?.isFresh() == true }
     val text = live?.text ?: row.text
     val blocks = live?.blocks ?: row.blocks
-    AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal, copies = row.copies)
+    if (run != null) WordsBubble(ProseSource(row.key, ProseKind.AgentBubble, text, blocks), run, actions.legacy, modifier, reveal)
+    else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
 }
 
 /**

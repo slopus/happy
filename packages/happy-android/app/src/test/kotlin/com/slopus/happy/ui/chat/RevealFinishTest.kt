@@ -50,10 +50,10 @@ class RevealFinishTest {
         assertNull("followed by a tool call, no more words come to it", text.live)
     }
 
-    /** Inked pixels in the bottom fifth of the answer's words, above its copy button: its last line, out or not yet. */
+    /** Inked pixels in the bottom fifth of the answer's words: its last line, out or not yet. */
     private fun lastLineInk(): Int {
         val box = rule.node(MessageTags.AGENT).bounds
-        val words = rule.node(MessageTags.AGENT_COPY).bounds.top - box.top
+        val words = rule.node(MarkdownTags.TEXT).bounds.bottom - box.top
         val image = rule.node(MessageTags.AGENT).captureToImage().asAndroidBitmap()
         val bottom = (image.height * (words / (box.bottom - box.top))).toInt()
         val ground = image.getPixel(0, 0)

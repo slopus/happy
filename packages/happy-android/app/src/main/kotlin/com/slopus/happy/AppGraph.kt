@@ -213,6 +213,9 @@ class AppGraph(
     /** Group tool calls in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
     val toolCallsGrouped = com.slopus.happy.config.ToolCallsGroupedSetting(context.getSharedPreferences(com.slopus.happy.config.ToolCallsGroupedSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
+    /** Always use bubbles in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
+    val alwaysBubbles = com.slopus.happy.config.AlwaysBubblesSetting(context.getSharedPreferences(com.slopus.happy.config.AlwaysBubblesSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
     /** Show thinking in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
     val messageSound = com.slopus.happy.config.MessageSoundSetting(context.getSharedPreferences(com.slopus.happy.config.MessageSoundSetting.PREFS_NAME, Context.MODE_PRIVATE))
     private val humanSound by lazy { com.slopus.happy.messaging.HumanSound(appContext) }

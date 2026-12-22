@@ -105,6 +105,8 @@ data class ConversationState(
     /** When the agent's history was last read in full (ms since 1970), here or by what was kept; null if never. */
     val syncedAt: Long? = null,
     val rows: List<ConversationRow> = emptyList(),
+    /** When each of the agent's messages in [rows] was written (ms since 1970), by its ID: a bubble's time. */
+    val times: Map<String, Long> = emptyMap(),
     val hasMore: Boolean = false,
     val loadingOlder: Boolean = false,
     /** The last page of older history failed; it waits for Retry rather than asking again by itself. */
@@ -2569,12 +2571,11 @@ class Conversation(
                 rows += turn
                 continue
             }
-            // Ended: how, after how long, and the answer to copy (desktop's `turnStatus`); then it folds.
+            // Ended: how, after how long, and its answer (desktop's `turnStatus`); then it folds.
             val endedAt = info?.endedAt
             if (endedAt == null) unended += runId else if (unended.remove(runId)) settling += runId
             if (endedAt != null) {
-                val at = turn.indexOfLast { it is ConversationRow.Text }
-                val answer = (turn.getOrNull(at) as? ConversationRow.Text)?.text
+                val answer = (turn.lastOrNull { it is ConversationRow.Text } as? ConversationRow.Text)?.text
                 val ended = ConversationRow.TurnEnd(
                     key = "$runId:status",
                     turn = runId,
@@ -2584,16 +2585,7 @@ class Conversation(
                     copyText = answer,
                     endedAt = endedAt,
                 )
-                // Its copy is how the turn ended, as desktop's: the answer keeps no button of its own.
-                if (ended.complete && answer != null) turn[at] = (turn[at] as ConversationRow.Text).copy(copies = false)
                 turn += ended
-            }
-            if (grouped) {
-                // One copy button a turn: its end's, or, where the end offers none, its last words'. A turn still
-                // running shows none, so words never lose a button (and their row its height) as more come.
-                val end = turn.lastOrNull() as? ConversationRow.TurnEnd
-                val last = if (end != null && !end.complete) turn.indexOfLast { it is ConversationRow.Text } else -1
-                for (i in turn.indices) (turn[i] as? ConversationRow.Text)?.takeIf { it.copies && i != last }?.let { turn[i] = it.copy(copies = false) }
             }
             val folded = TurnFold.fold(runId, turn, runId in expanded, grouped, quiet = grouped && runId in settling)
             if (grouped && runId in expanded) folded.forEach { apart += it.key }
@@ -2651,6 +2643,7 @@ class Conversation(
             created = created,
             newWork = if (created && !draftPending) null else NewWork(choice, locked, makesBots, privateTasks()),
             rows = newestFirst,
+            times = messages.values.filter { it.role == "agent" && it.createdAt > 0 }.associate { it.id to it.createdAt },
             agent = agent,
             mode = mode,
             catalog = catalog,

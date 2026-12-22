@@ -2721,8 +2721,8 @@ class ConversationTest {
         val ended = chat.state.value.rows[0] as ConversationRow.TurnEnd
         assertEquals(ConversationRow.TurnEnd("r1:status", "r1", "completed", 12_000, 2, "Done", endedAt = 13_000), ended)
         assertTrue(ended.complete)
-        // Its copy is the turn's: the answer has none of its own.
-        assertFalse((chat.state.value.rows[1] as ConversationRow.Text).copies)
+        // When the agent's message was written, for its bubble's foot.
+        assertEquals(mapOf("m2" to 2L), chat.state.value.times)
         assertEquals(ConversationRow.Trace("r1:trace", "r1", false, 2), chat.state.value.rows[2])
         val edit = (chat.state.value.rows[3] as ConversationRow.Tool).tool
         assertEquals("apply_patch", edit.name)

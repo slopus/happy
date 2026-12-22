@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.slopus.happy.connection.LinkState
-import com.slopus.happy.ui.chat.CodeCopy
-import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
@@ -286,6 +284,8 @@ fun ConversationScreen(
     formTray: @Composable () -> Unit = {},
     /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
     newTab: NewTabShown? = null,
+    /** Always use bubbles: the agent's words and work are bubbles too ([AgentBubbles]), over the channels' wallpaper. */
+    bubbles: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -339,9 +339,12 @@ fun ConversationScreen(
     // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
     // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val shownRows = remember(state.rows, self, people, someone, receipts) {
+    val placedRows = remember(state.rows, self, people, someone, receipts) {
         com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone), receipts?.states, receipts?.enabled == true)
     }
+    Typesetter.of(androidx.compose.ui.platform.LocalContext.current).bubbles = bubbles
+    val shown = remember(placedRows, state.times, bubbles) { if (bubbles) AgentBubbles.of(placedRows, state.times) else AgentBubbles(placedRows, emptyMap()) }
+    val shownRows = shown.rows
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
@@ -349,7 +352,7 @@ fun ConversationScreen(
     val videos = rememberVideoOpening(store::video)
     val exporter = rememberMediaExporter()
     val mediaDirectory = mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
-    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter) {
+    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter, bubbles) {
         ConversationRowActions(
             legacy = legacy,
             onRetryFailure = actions.onRetryFailure,
@@ -381,6 +384,7 @@ fun ConversationScreen(
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             messageExtras = actions.messageExtras,
+            wallpaper = bubbles,
             reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
             exports = MediaExports(
@@ -400,7 +404,9 @@ fun ConversationScreen(
     // The dock floats over the transcript, which scrolls on under its glass; the list keeps the
     // dock's height free at its newest end, so the last message is never left under it. The bar
     // is glass too, over the same recording: older messages scroll on under it, softened.
-    val glass = rememberGlassSource(colors.surface)
+    val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
+    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors.dark) else null
+    val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     var dock by remember { mutableIntStateOf(0) }
     // The keyboard draws the dock and the transcript higher while it animates (a translation each
@@ -458,10 +464,11 @@ fun ConversationScreen(
         CompositionLocalProvider(LocalMessageLift provides lift) {
             GlassBarLayout(
                 // Under the editor, TalkBack has the editor alone.
-                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(colors.surface)
+                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
                     .then(if (editorAt != null) Modifier.clearAndSetSemantics {} else Modifier),
-                ground = colors.surface,
+                ground = ground,
                 source = glass,
+                backdrop = wallpaper?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows,
                 // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).
@@ -528,11 +535,12 @@ fun ConversationScreen(
                 },
             ) { top ->
                 Box(Modifier.fillMaxSize().onSizeChanged { screenHeight = it.height }) {
+                    if (wallpaper != null) com.slopus.happy.ui.messaging.ChannelWallpaper(wallpaper, Modifier.matchParentSize())
                     val barFoot = top - GlassSpec.feather
                     // The loader fades into the transcript, and every state into the next.
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
-                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { shown ->
-                        when (shown) {
+                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { at ->
+                        when (at) {
                             TranscriptPhase.Loading -> LoadingIndicator(
                                 Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
                             )
@@ -561,6 +569,7 @@ fun ConversationScreen(
                                 focus = state.focus,
                                 newer = if (state.newerHidden) NewerEnd(state.loadingNewer, actions.onLoadNewer) else null,
                                 onOwnShown = actions.onOwnShown.takeIf { receipts != null },
+                                runs = shown.runs,
                             )
                         }
                     }
@@ -610,7 +619,7 @@ fun ConversationScreen(
                             .aboveKeyboard(keyboard)
                             .fillMaxWidth()
                             .height(dockHeight)
-                            .glassFade(glass, colors.surface, blurs)
+                            .glassFade(glass, ground, blurs)
                             .testTag(ConversationScreenTags.FADE),
                     )
                     if (phase == TranscriptPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) {
@@ -628,7 +637,7 @@ fun ConversationScreen(
                     ) {
                         RecomposeProbe.mark(ConversationScreenTags.PROBE_DOCK)
                         if (phase == TranscriptPhase.Rows && state.error != null && !state.syncing) {
-                            Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().background(ground).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.conversation_load_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                                 TextButton(onClick = actions.onRetryLoad, modifier = Modifier.testTag(ConversationScreenTags.ERROR)) {
                                     Text(stringResource(R.string.common_retry))
@@ -766,7 +775,7 @@ fun ConversationScreen(
                 }
             }
         }
-        CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        CompositionLocalProvider(LocalMessageLift provides null) { MessageLiftOverlay(lift) }
         ComposerEditor(
             opened = editorAt,
             text = text,
@@ -806,6 +815,8 @@ internal fun ConversationTranscript(
     newer: NewerEnd? = null,
     /** Told the reader's own messages the server holds as they come on screen ([com.slopus.happy.conversation.ownCommitted]); null asks nothing. */
     onOwnShown: ((List<String>) -> Unit)? = null,
+    /** How each of the agent's rows stands among its bubbles ([AgentBubbles.runs]); empty where it has none. */
+    runs: Map<String, AgentRun> = emptyMap(),
 ) {
     if (onOwnShown != null) {
         val shown by rememberUpdatedState(onOwnShown)
@@ -845,9 +856,8 @@ internal fun ConversationTranscript(
     val shown by rememberUpdatedState(rows)
     val lead = if (newer != null) 1 else 0
     LaunchedEffect(focus) { if (focus != null) focused.show(focus, shown, listState, lead) }
-    // Code blocks offer desktop's quiet copy icon here, not the relay chat's pill.
-    CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight, LocalCodeCopy provides CodeCopy.Icon) {
-        TranscriptList(rows, loadingOlder, olderFailed, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place, modifier, ridesKeyboard, focused, newer)
+    CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight) {
+        TranscriptList(rows, loadingOlder, olderFailed, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place, modifier, ridesKeyboard, focused, newer, runs)
     }
 }
 
@@ -876,6 +886,7 @@ private fun TranscriptList(
     ridesKeyboard: Boolean,
     focus: TranscriptFocus,
     newer: NewerEnd?,
+    runs: Map<String, AgentRun>,
 ) {
     val density = LocalDensity.current
     val tint = HappyTheme.colors.textLink
@@ -906,7 +917,7 @@ private fun TranscriptList(
                 motion.entering(row.key) -> motion.enter(row.key)
                 else -> Modifier
             }
-            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint))
+            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint), run = runs[row.key])
         }
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {

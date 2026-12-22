@@ -38,8 +38,6 @@ import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.MessagingDraftFile
-import com.slopus.happy.ui.chat.CodeCopy
-import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
@@ -419,7 +417,7 @@ internal fun ChannelScreen(
                 }
             }
         }
-        CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        CompositionLocalProvider(LocalMessageLift provides null) { MessageLiftOverlay(lift) }
         ChannelComposerEditor(draft)
         if (callConfirm && call != null) {
             ChannelCallConfirm(join = false, busy = call.busyElsewhere, onConfirm = callActions.onStart, onDismiss = { callConfirm = false })

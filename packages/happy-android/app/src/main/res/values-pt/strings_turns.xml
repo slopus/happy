@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Falhou após %1$s</string>
     <string name="turn_worked">Trabalhou</string>
     <string name="turn_worked_for">Trabalhou por %1$s</string>
-    <string name="turn_copy_final">Copiar mensagem final</string>
-    <string name="turn_final_copied">Mensagem final copiada</string>
     <string name="turn_view_traces">Ver rastros</string>
     <string name="turn_hide_traces">Ocultar rastros</string>
     <plurals name="turn_tools">
@@ -81,8 +79,6 @@
     <string name="turn_tool_workflow">Fluxo de trabalho</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Mostrar tudo</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">Copiar código</string>
     <string name="agent_settings_completion_sound">Som de conclusão</string>
     <string name="agent_settings_completion_sound_always">Sempre</string>
     <string name="agent_settings_completion_sound_focused">Quando em foco</string>
@@ -109,6 +105,8 @@
     <string name="agent_settings_highlight_subtasks_footer">A linha de uma subtarefa no início mostra o ponto de não lido, como a de uma tarefa. Desligado, só tarefas e bots o mostram.</string>
     <string name="agent_settings_show_thinking">Mostrar raciocínio</string>
     <string name="agent_settings_show_thinking_footer">O raciocínio do agente aparece como uma citação sob “Pensando”, sempre aberto. Desligado, os chats não o mostram.</string>
+    <string name="agent_settings_always_bubbles">Sempre usar balões</string>
+    <string name="agent_settings_always_bubbles_footer">No chat de um agente, as respostas e chamadas de ferramentas também são balões, sobre o papel de parede dos canais e mensagens diretas. Ligado por padrão.</string>
     <string name="agent_settings_message_sound">Som de mensagem</string>
     <string name="agent_settings_message_sound_footer">Um som quando uma pessoa escreve num canal ou mensagem direta que notifica você. Não é o aviso do agente, e fica em silêncio na conversa aberta e com o telefone no silencioso.</string>
     <string name="notification_channel_humans">Mensagens de pessoas</string>

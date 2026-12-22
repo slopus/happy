@@ -74,18 +74,35 @@ enum class ProseKind {
     Reasoning,
     /** A bubble between people (a channel, a DM), anybody's: the Markdown in a bubble a share of the column wide ([PeerSpec.bubbleWidth]). */
     Peer,
+    /** The agent's words in their bubble (Always use bubbles, [AgentBubbles]): [Peer]'s, as wide as [AgentBubbleSpec.inner]. */
+    AgentBubble,
+    /** [Collaborator] and [Reasoning] in the agent's work's bubble, as wide. */
+    CollaboratorBubble,
+    ReasoningBubble,
     ;
+
+    /** This kind as Always use bubbles draws it. */
+    val bubbled: ProseKind get() = when (this) {
+        Answer -> AgentBubble
+        Collaborator -> CollaboratorBubble
+        Reasoning -> ReasoningBubble
+        else -> this
+    }
+
+    /** Wraps its words: its lines are a bubble's, no wider than their longest. */
+    internal val tight: Boolean get() = this == Peer || this == AgentBubble
 
     /** Between the column's edges and the text, both sides together. */
     fun margins(geometry: ProseGeometry): Int = when (this) {
         User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
-        Peer -> geometry.column - available(geometry)
+        Peer, AgentBubble, CollaboratorBubble, ReasoningBubble -> geometry.column - available(geometry)
         else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
     fun available(geometry: ProseGeometry): Int = when (this) {
         Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+        AgentBubble, CollaboratorBubble, ReasoningBubble -> AgentBubbleSpec.inner(geometry.column, geometry.density)
         else -> (geometry.column - margins(geometry)).coerceAtLeast(1)
     }
 
@@ -94,7 +111,10 @@ enum class ProseKind {
      * own width. A bubble between people is a share of the column, which its
      * width doesn't give back to the pixel: its row reports the column itself.
      */
-    val reportsColumn: Boolean get() = this != Peer
+    val reportsColumn: Boolean get() = when (this) {
+        Peer, AgentBubble, CollaboratorBubble, ReasoningBubble -> false
+        else -> true
+    }
 }
 
 /**
@@ -309,11 +329,11 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
             drawn += part
         }
         when (source.kind) {
-            ProseKind.Reasoning -> add(reasoning(source.text, geometry, available))
+            ProseKind.Reasoning, ProseKind.ReasoningBubble -> add(reasoning(source.text, geometry, available))
             else -> {
                 source.label?.let { label -> add(reusedLabel ?: label(label, geometry, available)) }
                 for (block in source.blocks) {
-                    val part = reuse[block] ?: part(block, geometry, available, tight = source.kind == ProseKind.Peer)
+                    val part = reuse[block] ?: part(block, geometry, available, tight = source.kind.tight)
                     if (part == null) {
                         flush()
                         segments += ComposedSegment(block)

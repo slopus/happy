@@ -131,6 +131,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentPagesTags.SEND_RECEIPTS_ROW, stringResource(R.string.receipts_send), Ionicon.CheckmarkDoneOutline, AgentSettingsPlace.Appearance).takeIf { receiptsAvailable },
         row(AgentPagesTags.GROUP_TOOL_CALLS_ROW, stringResource(R.string.agent_settings_group_tool_calls), Ionicon.LayersOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.SHOW_THINKING_ROW, stringResource(R.string.agent_settings_show_thinking), Ionicon.BulbOutline, AgentSettingsPlace.Appearance),
+        row(AgentPagesTags.ALWAYS_BUBBLES_ROW, stringResource(R.string.agent_settings_always_bubbles), Ionicon.ChatbubblesOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW, stringResource(R.string.agent_settings_highlight_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.MESSAGE_SOUND_ROW, stringResource(R.string.agent_settings_message_sound), Ionicon.ChatbubbleEllipsesOutline, AgentSettingsPlace.Appearance).takeIf { cloud },
         row(AgentSettingsTags.PROFILE, stringResource(R.string.settings_account_profile), Ionicon.PersonCircleOutline),
@@ -678,6 +679,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val toolCallsGrouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
     val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
     val thinkingShown by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+    val alwaysBubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
     val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
     val language by graph.language.selected.collectAsStateWithLifecycle()
     // Read every time the page shows, as iOS's Profile row is.
@@ -757,6 +759,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
             thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,
+            alwaysBubbles = alwaysBubbles, onAlwaysBubbles = graph.alwaysBubbles::set,
             messageSound = messageSound.takeIf { session?.messaging != null }, onMessageSound = graph.messageSound::set,
             subtasksHidden = subtasksHidden.takeIf { subtasksKept }, onSubtasksHidden = { session?.setSubtasksHidden(it) },
             receiptsSent = receiptsSent.takeIf { receiptsKept }, onReceiptsSent = { session?.setReceiptsSent(it) },

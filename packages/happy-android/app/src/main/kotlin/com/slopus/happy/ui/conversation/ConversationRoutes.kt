@@ -543,6 +543,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val typesetter = Typesetter.of(LocalContext.current)
     // Before the conversation's lane lays out its first rows, which it draws ahead in these colours.
     typesetter.reportPalette(ProsePalette.of(HappyTheme.colors))
+    val bubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
+    typesetter.bubbles = bubbles
     com.slopus.happy.ui.references.ProvideReferenceWords(session.references)
     val holder = viewModel(key = "conversation") { ConversationHolder(session, route, createSavedStateHandle(), typesetter) }
     val conversation = holder.conversation
@@ -732,6 +734,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
+            bubbles = bubbles,
             actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, you, someone) {
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(

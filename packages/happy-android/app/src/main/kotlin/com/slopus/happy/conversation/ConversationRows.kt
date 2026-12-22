@@ -231,8 +231,6 @@ sealed interface ConversationRow {
         val text: String,
         val blocks: List<MarkdownBlock>,
         val live: LiveText? = null,
-        /** Its own copy button; a finished turn's answer has its turn's instead ([TurnEnd.copyText]). */
-        val copies: Boolean = true,
     ) : ConversationRow {
         val current: String get() = live?.content?.value?.text ?: text
     }
@@ -415,7 +413,7 @@ sealed interface ConversationRow {
 
     /**
      * How a finished turn ended (desktop's `TurnSummary`): "Completed in
-     * 12s", led by a copy of its final answer ([copyText]) when complete.
+     * 12s". [copyText] is its final answer, which a call reads out.
      * [afterStep]: it follows a step of the turn, kept 4 more from it.
      */
     data class TurnEnd(
@@ -431,7 +429,7 @@ sealed interface ConversationRow {
         /** When the run ended (ms); null where it isn't known. */
         val endedAt: Long? = null,
     ) : ConversationRow {
-        /** A steered, stopped or failed turn says so and offers no copy. */
+        /** A steered, stopped or failed turn says so. */
         val complete: Boolean get() = reason == "completed" || reason == "compaction"
     }
 
