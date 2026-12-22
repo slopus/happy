@@ -27,11 +27,12 @@ public protocol MessagingRoutes: Sendable {
     func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
     func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer
     func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
-    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
-    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
+    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
@@ -390,6 +391,28 @@ public actor MessagingLibrary {
     /// The account's feed for this channel, shared by the transcript and outbox.
     public nonisolated func feed(for channelId: String) -> ChannelFeed {
         feeds.feed(channelId) { ChannelFeed(channelId: channelId, routes: routes, library: self, keep: keep) }
+    }
+
+    /// Sends `forward` to the chats it hasn't reached yet, each on its own
+    /// and all at once: its comment, where it has one, as an ordinary
+    /// message first, then the message forwarded. What each chat answers
+    /// is laid into its transcript where that is held. The result says
+    /// which are done; those that failed go again under the same IDs.
+    public func forward(_ forward: MessageForward) async -> MessageForward {
+        let routes = routes
+        var next = forward
+        await withTaskGroup(of: (MessageForward.Target, [MessagingWire.MessageAnswer]).self) { group in
+            for target in forward.targets where !target.done {
+                group.addTask { await forward.send(to: target, through: routes) }
+            }
+            for await (target, answers) in group {
+                if let index = next.targets.firstIndex(where: { $0.channelId == target.channelId }) { next.targets[index] = target }
+                if let feed = feeds.existing(target.channelId) {
+                    for answer in answers { await feed.posted(answer) }
+                }
+            }
+        }
+        return next
     }
 
     /// Read up to `seq`, shown at once.

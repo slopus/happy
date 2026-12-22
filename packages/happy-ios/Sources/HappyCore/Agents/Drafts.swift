@@ -14,8 +14,11 @@ public struct Draft: Codable, Equatable, Sendable {
     public var mentions: [String: String]?
     /// `@channel` was picked in a channel's draft, kept locally like `mentions`.
     public var mentionsChannel: Bool?
+    /// The message a channel's draft answers, whole, so its bar reads at once.
+    public var replyTo: MessagingWire.Message?
 
-    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil) {
+    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil, replyTo: MessagingWire.Message? = nil) {
+        self.replyTo = replyTo
         self.text = text
         self.updatedAt = updatedAt
         self.synced = synced
@@ -44,10 +47,10 @@ public actor Drafts {
         loaded()[agentId]
     }
 
-    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], mentionsChannel: Bool = false, at: Double) {
+    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], mentionsChannel: Bool = false, replyTo: MessagingWire.Message? = nil, at: Double) {
         let key = "messaging:" + channelId
         guard (loaded()[key]?.updatedAt ?? -.infinity) < at else { return }
-        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions, mentionsChannel: mentionsChannel ? true : nil))
+        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions, mentionsChannel: mentionsChannel ? true : nil, replyTo: replyTo))
     }
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }
