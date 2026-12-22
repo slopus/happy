@@ -4529,7 +4529,8 @@ Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
 `AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
 `SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
 when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
-and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+and on any `automaton.*` but `automaton.canvas`, and kept on the phone. It is
+the only list of automata (see "An automaton's chat and canvas"). Mobile never reads `GET /v0/sidebar`. Opening a
 shared item (`SharesStore.seen`) clears its New at once, and `POST
 /v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
 viewers stream naming the item clears it on the server too.
@@ -4550,6 +4551,32 @@ stream names `{type:"space"}` or `{type:"automaton"}`
 `ViewersSlot`. Search finds open and shared Spaces and the automata locally
 (`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
 results are. Words are `strings_shares.xml` in every locale.
+
+### An automaton's chat and canvas
+
+An automaton's conversation is its root agent's, shown reduced. The
+conversation route decides it from the agent ID alone (`AutomatonLookup`,
+`rememberAutomatonChat`), so no way in has to say so. An agent the catalog
+knows the owner of is ordinary at once; one neither the catalog nor the kept
+list knows shows only the bar and a spinner (`deciding`) until the list is
+read, for at most 8 s and never offline.
+
+- **Chat:** `TranscriptDisplay.AutomatonReplies` keeps people's messages, each
+  `automaton_reply` as text and each `gen_ui` card, signed
+  (`ConversationRow.Signature`) where the automaton's run begins. No model
+  chips, no Stop, and the title opens nothing. Thinking follows
+  `replyPending`, and the person's own send until the automaton's `version`
+  changes.
+- **Canvas:** `automata/` reads and follows it (`AutomatonCanvasSource`),
+  `ui/automata/` draws it. One `graphicsLayer` holds every widget, so a pan or
+  a pinch composes nothing. A completed or missing activity's card, and every
+  arrow to it, isn't shown. `CanvasWebView` scales touches back to the page.
+- **Fixture:** debug `ui.automata.AutomataFixturesActivity`, `--es
+  automata.scene automations|chat|canvas|toggle|agent`, `--el automata.cold
+  <ms>` for a late list.
+- Words are `strings_automata.xml` in every locale. Tests:
+  `AutomatonLookupTest`, `AutomataTest`, `AutomatonTranscriptTest`,
+  `AutomatonScreenTest`.
 
 ### Read receipts
 

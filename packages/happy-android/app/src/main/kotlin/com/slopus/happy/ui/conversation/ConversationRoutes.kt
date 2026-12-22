@@ -353,6 +353,9 @@ internal fun AgentSession.makeConversation(
         sentToAgents.tryEmit(agentId)
         clearPushes(agentId, emptyList())
     },
+    // An automaton's shows its replies alone from the first row; one found out later is switched by its screen.
+    initialDisplay = if (newTask == null && automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found) com.slopus.happy.conversation.TranscriptDisplay.AutomatonReplies
+        else com.slopus.happy.conversation.TranscriptDisplay.Full,
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */
@@ -725,6 +728,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     com.slopus.happy.ui.share.SharedWords(session, conversation)
     val joinedChannels by (session.messaging?.list ?: NoChannels).collectAsStateWithLifecycle()
     val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
+    val automaton = com.slopus.happy.ui.automata.rememberAutomatonChat(
+        session, conversation, state, exists = route.agentId != null, network = network,
+        onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
+    )
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
     val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
     // A command's artwork is read and kept as the agent's other pictures are.
@@ -758,6 +765,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
+            automaton = automaton.pane,
+            deciding = automaton.deciding,
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,

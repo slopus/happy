@@ -154,6 +154,12 @@ data class ConversationState(
     val loadingNewer: Boolean = false,
     /** A bot's own conversation: the bot's name, which heads it in place of the agent's title. */
     val botName: String? = null,
+    /** How much of the transcript [rows] show. */
+    val display: TranscriptDisplay = TranscriptDisplay.Full,
+    /** An automaton's log as its messages hold it, oldest first ([TranscriptDisplay.AutomatonReplies] only). */
+    val log: List<AutomatonLogLine> = emptyList(),
+    /** Since when an automaton's reply is owed (ms since 1970), which its Thinking line counts from; null while none is. */
+    val thinkingSince: Long? = null,
 ) {
     val title: String? get() = botName?.takeIf { it.isNotBlank() } ?: agent?.title?.takeIf { it.isNotBlank() } ?: knownTitle?.takeIf { it.isNotBlank() }
     /** As the agent says ([AgentInfo.sendable]): an internal subagent, driven by its parent, or an archived chat takes no messages. */
@@ -259,7 +265,16 @@ class Conversation(
     private val deliveryPhase: StateFlow<SyncPhase>? = null,
     /** The reader's user ID, whose reactions are theirs ([Reactions.mine]); null where nobody is signed in by one. */
     private val self: () -> String? = { null },
+    /** How much of the transcript shows at first ([setDisplay]). */
+    initialDisplay: TranscriptDisplay = TranscriptDisplay.Full,
 ) {
+    /** [setDisplay]'s. */
+    private var display: TranscriptDisplay = initialDisplay
+    /** What the server says of the reply owed here: since when, and the automaton's version that says so ([setReplyPending]). */
+    private var replyPending: Pair<Long?, String>? = null
+    /** The person wrote at this time while the automaton was at this version: a reply is owed until the server says anything newer. */
+    private var replyAwaited: Pair<Long, String>? = null
+
     /**
      * A send on its way: the person's [text], its pictures and its [files].
      * To a computer that takes attachments every one goes as one
@@ -324,6 +339,7 @@ class Conversation(
             knownTitle = knownTitle,
             newWork = newTask?.let { NewWork(initialChoice.takeIf { makesBots || it.kind != WorkKind.Bot } ?: WorkChoice(), bots = makesBots, privateTasks = privateTasks()) },
             // New work opens with the keyboard down (Steve): the composer takes focus only when tapped.
+            display = initialDisplay,
         ),
     )
     val state: StateFlow<ConversationState> = _state.asStateFlow()
@@ -336,6 +352,7 @@ class Conversation(
         hasPage = hasSettingsPage
         here = this@Conversation.here
         self = this@Conversation.self
+        display = this@Conversation.display
     }
     private val runs = ArrayList<Pair<String, MutableList<String>>>()
     /** Each run's status, start and end as last read, so it is kept as it came. */
@@ -443,6 +460,39 @@ class Conversation(
     private var reconcileBeforeSend = false
     private var deliveryFailures = 0
     private var readRetry: Job? = null
+
+    /** Shows the transcript as [display] says: the chat found to be an automaton's after it opened is built again as its replies. */
+    fun setDisplay(display: TranscriptDisplay) {
+        scope.launch(lane) {
+            if (this@Conversation.display == display) return@launch
+            this@Conversation.display = display
+            builder.display = display
+            builder.forget(emptySet())
+            publish { it.copy(display = display) }
+        }
+    }
+
+    /** An automaton at [version] owes a reply since [since] (ms since 1970), or owes none (null). */
+    fun setReplyPending(since: Long?, version: String) {
+        scope.launch(lane) {
+            if (replyPending == since to version) return@launch
+            replyPending = since to version
+            publish()
+        }
+    }
+
+    /** The person just wrote to the automaton, here or on its canvas: it is thinking before the server says so. */
+    fun awaitReply() {
+        scope.launch(lane) {
+            replyIsAwaited()
+            publish()
+        }
+    }
+
+    private fun replyIsAwaited() {
+        val (since, version) = replyPending ?: return
+        if (display == TranscriptDisplay.AutomatonReplies && since == null) replyAwaited = now() to version
+    }
 
     /** Restores before any submission or read can overtake a send left by the previous process. */
     internal suspend fun restoreSends() = withContext(lane) {
@@ -2250,6 +2300,7 @@ class Conversation(
         val newWork = starting && outgoing.isEmpty()
         val steering = !newWork && (running || agent?.isWorking == true || outgoing.any { it.failure == null && it.action == null })
         outgoing += send
+        replyIsAwaited()
         sent()
         recordSent(send, mode ?: catalog?.let(::defaultMode), newWork, steering)
     }
@@ -2626,7 +2677,76 @@ class Conversation(
         }
     }
 
+    /**
+     * [derive] for an automaton's chat ([TranscriptDisplay.AutomatonReplies]):
+     * its rows as they come, signed where the agent's words begin after a
+     * person's, with no turn ends, folds or sections; Thinking only while a
+     * reply is owed; never working, so the composer offers no Stop.
+     */
+    private fun deriveReplies(base: ConversationState): ConversationState {
+        builder.catalog = catalog
+        val ordered = runs.flatMap { (_, ids) -> ids.mapNotNull(messages::get) }
+        val said = ordered.flatMap { sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
+        val rows = ArrayList(withReactions(said))
+        if (!detached) rows += unsettled()
+        if (opened.isNotEmpty()) rows.replaceAll { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
+        builder.forget(messages.keys)
+        val newestFirst = AutomatonTranscript.signed(rows).asReversed().toList()
+        typesetter?.prepare(newestFirst)
+        // A message that didn't go is owed nothing.
+        val awaited = replyAwaited?.takeIf { it.second == replyPending?.second && outgoing.none { send -> send.failure != null } }
+        val since = replyPending?.first ?: awaited?.first
+        return base.copy(
+            created = created,
+            newWork = null,
+            rows = newestFirst,
+            agent = agent,
+            mode = mode,
+            catalog = catalog,
+            working = false,
+            activity = if (since != null) Activity.Thinking else null,
+            draft = draft,
+            unsettledSends = outgoing.any { !it.accepted && it.action == null },
+            newerHidden = detached,
+            actionResults = actionResults(),
+            log = AutomatonTranscript.log(ordered),
+            thinkingSince = since,
+        )
+    }
+
+    /** [rows] with each message's reactions under it, whose side is as the screen places it ([peopleRows]): no reader or no author is the reader's own. */
+    private fun withReactions(rows: List<ConversationRow>): List<ConversationRow> {
+        val me = self()
+        return withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
+            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
+            val author = messages[user.messageId]?.userId
+            if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
+        }
+    }
+
+    /** The rows past the runs: what the agent hasn't taken yet, then what is on its way. */
+    private fun unsettled(): List<ConversationRow> {
+        val rows = ArrayList<ConversationRow>()
+        for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
+        for (send in outgoing) {
+            val action = send.action
+            if (action != null) {
+                if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)
+                continue
+            }
+            val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
+            val time = shownAt.getOrPut(send.id) { send.sentAt }
+            val text = shown(send)
+            rows += sending(send, text, delivery, time)
+        }
+        return rows
+    }
+
+    private fun actionResults(): List<GenUiActionResult> =
+        messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action }
+
     private fun derive(base: ConversationState): ConversationState {
+        if (display == TranscriptDisplay.AutomatonReplies) return deriveReplies(base)
         val agent = agent
         val working = running || agent?.isWorking == true || outgoing.any { it.accepted }
         val parentAgentId = agent?.parentAgentId
@@ -2688,25 +2808,8 @@ class Conversation(
             val sections = ToolSections.group(rows, working, sectionsEnded, apart) { row -> messages[row.key.substringBeforeLast(':')]?.createdAt?.takeIf { it > 0 } }
             rows = ArrayList(sections)
         }
-        // Whose a person's message is, as the screen places it ([peopleRows]): no reader or no author is the reader's own.
-        val me = self()
-        rows = ArrayList(withReactionBars(rows, { id -> messages[id]?.reactions }) { row ->
-            val user = row as? ConversationRow.User ?: return@withReactionBars ReactionSide.Agent
-            val author = messages[user.messageId]?.userId
-            if (me == null || author == null || author == me) ReactionSide.Own else ReactionSide.Faced
-        })
-        if (!detached) for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
-        if (!detached) for (send in outgoing) {
-            val action = send.action
-            if (action != null) {
-                if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)
-                continue
-            }
-            val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
-            val time = shownAt.getOrPut(send.id) { send.sentAt }
-            val text = shown(send)
-            rows += sending(send, text, delivery, time)
-        }
+        rows = ArrayList(withReactions(rows))
+        if (!detached) rows += unsettled()
         if (opened.isNotEmpty()) rows.replaceAll { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
         builder.forget(messages.keys)
         val produced = running &&
@@ -2735,7 +2838,7 @@ class Conversation(
             draft = draft,
             unsettledSends = outgoing.any { !it.accepted && it.action == null },
             newerHidden = detached,
-            actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
+            actionResults = actionResults(),
         )
     }
 

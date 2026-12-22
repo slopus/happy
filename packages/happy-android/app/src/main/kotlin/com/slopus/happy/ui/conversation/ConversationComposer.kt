@@ -246,6 +246,8 @@ internal fun ConversationComposer(
     /** The agent's workspace: the attach sheet's File tab can name one of its files. */
     workspace: com.slopus.happy.ui.files.WorkspaceSource? = null,
     placeholder: String = stringResource(R.string.session_input_placeholder),
+    /** The model, effort and permission chips and their picker; an automaton's are its own settings, never a message's. */
+    choosesMode: Boolean = true,
     attachments: ComposerAttachmentBridge? = null,
     extraContent: Boolean = false,
     showAttach: Boolean = true,
@@ -388,7 +390,7 @@ internal fun ConversationComposer(
     val minimumField = lineHeight + 24.dp
     val minimumActions = maxOf(ConversationComposerSpec.rest, labelHeight + 24.dp)
     val minimumCompact = maxOf(minimumField, minimumActions)
-    val warning = state?.catalog?.let { catalog -> (state.mode ?: catalog.defaults)?.let { usage[it.providerId]?.warning } }
+    val warning = state?.takeIf { choosesMode }?.catalog?.let { catalog -> (state.mode ?: catalog.defaults)?.let { usage[it.providerId]?.warning } }
     ComposerViewport(
         minimumField + minimumActions + if (attached.isEmpty()) 0.dp else 76.dp,
         minimumCompact,
@@ -461,7 +463,7 @@ internal fun ConversationComposer(
                         .testTag(ConversationComposerTags.INPUT),
                 )
                 if (expands) ExpandButton(reduceMotion, Modifier.layoutId(Slot.EXPAND)) { onExpand?.invoke(field.selection) }
-                if (open && state != null) {
+                if (open && state != null && choosesMode) {
                     ConversationModelChips(
                         catalog = state.catalog,
                         mode = state.mode,
@@ -549,7 +551,7 @@ internal fun ConversationComposer(
             workspace = workspace,
             takesPhotos = pictures != null || attachments != null,
         )
-        if (state != null) ModelPicker(
+        if (state != null && choosesMode) ModelPicker(
             open = picker,
             catalog = state.catalog,
             mode = state.mode,

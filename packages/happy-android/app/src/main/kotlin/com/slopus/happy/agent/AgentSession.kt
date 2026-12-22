@@ -514,10 +514,32 @@ class AgentSession internal constructor(
         if (client.cloud) com.slopus.happy.inbox.InboxStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope, me = { catalogState.value.userId }) else null
 
     /** What was shared with the person and the automata they see, followed while health says `shares`. */
-    val shares = com.slopus.happy.shares.SharesStore(com.slopus.happy.shares.SharesClient { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope)
+    val shares = com.slopus.happy.shares.SharesStore(com.slopus.happy.shares.SharesClient { method, path, body -> client.decode<JsonObject>(method, path, body) }, events, scope,
+        kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE, value) } },
+    )
 
     /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
     val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
+
+    /**
+     * Whether [agentId]'s conversation is an automaton's, as [com.slopus.happy.automata.AutomatonLookup] decides it:
+     * the one place that does, whatever opened the conversation.
+     */
+    fun automatonLookup(agentId: String): Flow<com.slopus.happy.automata.AutomatonLookup> =
+        combine(client.healthRead, client.conversationFeatures, shares.state, catalogState) { read, features, state, catalog ->
+            com.slopus.happy.automata.AutomatonLookup.of(agentId, client.cloud, features.shares.takeIf { read }, state, catalog)
+        }.distinctUntilChanged()
+
+    /** [automatonLookup] as it stands now. */
+    fun automatonLookupNow(agentId: String): com.slopus.happy.automata.AutomatonLookup =
+        com.slopus.happy.automata.AutomatonLookup.of(
+            agentId, client.cloud, client.conversationFeatures.value.shares.takeIf { client.healthRead.value }, shares.state.value, catalogState.value,
+        )
+
+    /** An automaton's canvas, followed by the screen that shows it. */
+    internal fun automatonCanvas(automatonId: String) =
+        com.slopus.happy.automata.AutomatonCanvasSource(automatonId, com.slopus.happy.automata.ClusterAutomata(client), events, conversationScope)
 
     /** What was shared, while the server has shares. */
     private val sharedEntries: Flow<List<com.slopus.happy.shares.SharedEntry>> =
@@ -1591,6 +1613,7 @@ class AgentSession internal constructor(
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
+        if (client.cloud) scope.launch { shares.restore() }
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }

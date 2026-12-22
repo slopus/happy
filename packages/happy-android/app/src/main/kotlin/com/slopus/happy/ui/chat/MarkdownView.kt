@@ -491,6 +491,7 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
             background = messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
+            textDecoration = strikeThrough(span),
         )
         val url = span.url
         if (url != null && com.slopus.happy.references.HappyReferences.mention(url)) {
@@ -504,6 +505,13 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
             withStyle(style) { appendSpan() }
         }
     }
+}
+
+/** `~~struck~~` words' line, with a link's own under it, which it would otherwise replace; null for any other. */
+internal fun strikeThrough(span: MarkdownSpan): TextDecoration? = when {
+    SpanStyle.Strikethrough !in span.styles -> null
+    span.url != null -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+    else -> TextDecoration.LineThrough
 }
 
 internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
