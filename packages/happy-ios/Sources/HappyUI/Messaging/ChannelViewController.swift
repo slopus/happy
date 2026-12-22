@@ -1178,6 +1178,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     // MARK: Messages
 
+    /// The same, for the harness and tests.
+    func heldActions(_ id: String) -> [MenuItem] { actions(id) }
+
     /// What a hold on message `id` offers besides Copy and Select.
     private func actions(_ id: String) -> [MenuItem] {
         if let pending = feedState.pending.first(where: { $0.id == id }) {
