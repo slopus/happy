@@ -112,6 +112,7 @@ class ShareFlowTest {
     private fun waitFor(what: String, check: () -> Boolean) = try {
         rule.waitUntil(20_000) { check() }
     } catch (e: Throwable) {
+        runCatching { shot("failed") }
         throw AssertionError("$what; at ${nav?.currentBackStackEntry?.destination?.route}, waiting ${SharedInbox.pending.value != null}", e)
     }
 
