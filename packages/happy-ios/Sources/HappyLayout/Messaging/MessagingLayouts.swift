@@ -106,6 +106,11 @@ public struct AgentReplyLayout: Equatable, Sendable {
     public var face: CGRect?
 
     /// The widest the bubble's runs are, in a row `width` wide.
+    /// The narrowest screen an agent's conversation shows its agent's face
+    /// on (the Chief of Staff's): under it (iPhone SE, mini) the lane's room
+    /// is the words'. A tablet's or a split's column counts as its width.
+    public static let faceWidth: CGFloat = 380
+
     public static func inner(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool) -> CGFloat {
         max(0, maxBubble(width: width, maxContentWidth: maxContentWidth, faces: faces) - 2 * MessageLayout.Metrics.messagingPaddingH)
     }
@@ -227,25 +232,28 @@ public struct AgentReplyLayout: Equatable, Sendable {
 public struct QuietBubbleLayout: Equatable, Sendable {
     public var size: CGSize
     public var bubble: CGRect
+    public var face: CGRect?
     /// How far the row moves to stand in the bubble.
     public var offset: CGPoint
 
     /// The width to plan the row at: the widest bubble's inside between a
     /// row's own margins.
-    public static func rowWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
-        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: false) + 2 * MessageLayout.Metrics.marginH
+    public static func rowWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false) -> CGFloat {
+        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces) + 2 * MessageLayout.Metrics.marginH
     }
 
     /// `right`: where the row's marks end, in the row planned at
     /// `rowWidth`, which the bubble hugs; nil takes the widest. `height`:
-    /// the row's. `foot`: more room under it, for a row with none.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, right: CGFloat?, height: CGFloat, foot: CGFloat = 0, top: CGFloat, bottom: CGFloat) {
+    /// the row's. `foot`: more room under it, for a row with none. `faces`:
+    /// it stands after the face's lane, `showsFace` with the face beside it.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool = false, showsFace: Bool = false, right: CGFloat?, height: CGFloat, foot: CGFloat = 0, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
-        let inner = AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: false)
+        let inner = AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces)
         let content = right.map { min(inner, max(0, ($0 - M.marginH).rounded(.up))) } ?? inner
-        bubble = CGRect(x: column.x + M.plainEdge, y: top, width: content + 2 * M.messagingPaddingH, height: height + foot)
+        bubble = CGRect(x: column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge), y: top, width: content + 2 * M.messagingPaddingH, height: height + foot)
         offset = CGPoint(x: bubble.minX + M.messagingPaddingH - M.marginH, y: top)
+        face = faces && showsFace ? CGRect(x: column.x + M.faceInset, y: bubble.maxY - M.face, width: M.face, height: M.face) : nil
         size = CGSize(width: max(0, width), height: bubble.maxY + bottom)
     }
 }

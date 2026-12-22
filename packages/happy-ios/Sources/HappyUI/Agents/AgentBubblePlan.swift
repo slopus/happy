@@ -6,22 +6,23 @@ import UIKit
 extension ChatPlanner {
     /// The agent's message with Always use bubbles (`AgentReplyLayout`):
     /// another person's bubble at the left, as a channel draws a member's
-    /// @happy agent's, without the name, the quote or the face, since the
-    /// whole conversation is the agent's. What it says is drawn as an
+    /// @happy agent's, without the name or the quote, since the whole
+    /// conversation is the agent's, and the face only the Chief of Staff's
+    /// (`Key.faces`). What it says is drawn as an
     /// agent's message is, its Markdown, pictures, cards, proposals and Gen
     /// UI live, still revealed as it streams, and at its foot the time and,
     /// where it ended its turn, how (`endsInBubbles`).
     static func agentBubble(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown]) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
-        let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: false)
+        let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
         let time = item.edited ? MessageTime.edited(item.time, ink: Palette.textSecondary, in: environment) : MessageTime.text(item.time, ink: Palette.textSecondary, in: environment)
         let ended = item.ended.map { Self.endedText($0, in: environment) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, inner: inner) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: false, name: nil, quote: nil, parts: parts,
-                                          time: time?.size ?? .zero, ended: ended?.size, showsFace: false, top: margins.top, bottom: margins.bottom)
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: nil, quote: nil, parts: parts,
+                                          time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
         }
@@ -31,6 +32,7 @@ extension ChatPlanner {
         items += body.items
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
+        if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
         // Said after its words, as it is drawn: what streamed only grew.
         let spoken = [body.accessibilityLabel, item.ended.map { $0.label(turnWords) }].compactMap { $0 }.joined(separator: "\n\n")
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: spoken, proposals: body.proposals,
@@ -42,17 +44,30 @@ extension ChatPlanner {
     /// `fills`: the widest bubble, whatever is in it. `foot`: `plan`'s row
     /// keeps no room under itself, so the bubble adds it.
     static func quietBubble(_ item: ChatItem, key: Key, fills: Bool = false, foot: CGFloat = 0, plan: (Key) -> ChatRowPlan) -> ChatRowPlan {
+        bubble(item, key: key, words: false, fills: fills, foot: foot, plan: plan)
+    }
+
+    /// What the agent asks or can't say (a question, a failure, a message
+    /// that failed to display), whatever `plan` draws, in its words' bubble.
+    static func groundBubble(_ item: ChatItem, key: Key, fills: Bool = false, plan: (Key) -> ChatRowPlan) -> ChatRowPlan {
+        bubble(item, key: key, words: true, fills: fills, foot: 0, plan: plan)
+    }
+
+    private static func bubble(_ item: ChatItem, key: Key, words: Bool, fills: Bool, foot: CGFloat, plan: (Key) -> ChatRowPlan) -> ChatRowPlan {
         guard key.bubbles else { return plan(key) }
         var inside = key
-        inside.width = QuietBubbleLayout.rowWidth(width: key.width, maxContentWidth: key.maxContentWidth)
+        inside.width = QuietBubbleLayout.rowWidth(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
         inside.maxContentWidth = .greatestFiniteMagnitude
         let row = plan(inside)
         guard row.size.height > 0 else { return ChatRowPlan(id: row.id, size: CGSize(width: key.width, height: 0), items: []) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
-        let layout = QuietBubbleLayout(width: key.width, maxContentWidth: key.maxContentWidth, right: fills ? nil : row.items.map(\.right).max(), height: row.size.height, foot: foot,
+        let layout = QuietBubbleLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, showsFace: item.closesAgent, right: fills ? nil : row.items.map(\.right).max(), height: row.size.height, foot: foot,
                                        top: margins.top, bottom: margins.bottom)
         let corners = MessageLayout.Corners.run(own: false, opens: !item.continues, closes: item.endsRun)
-        let ground = ChatBox(frame: layout.bubble, fill: Palette.quietBubble, border: Palette.quietBubbleEdge, borderWidth: 1, radius: MessageLayout.Metrics.messagingRadius, radii: corners)
+        let radius = MessageLayout.Metrics.messagingRadius
+        let ground = words
+            ? ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)
+            : ChatBox(frame: layout.bubble, fill: Palette.quietBubble, border: Palette.quietBubbleEdge, borderWidth: 1, radius: radius, radii: corners)
         let (dx, dy) = (layout.offset.x, layout.offset.y)
         // A line's tap takes its row's whole width: here, its bubble's.
         let reach = layout.bubble.insetBy(dx: 0, dy: -8)
@@ -60,7 +75,9 @@ extension ChatPlanner {
             let frame = hit.frame.offsetBy(dx: dx, dy: dy).intersection(reach)
             return frame.isEmpty ? nil : ChatHit(frame: frame, action: hit.action, hold: hit.hold)
         }
-        return ChatRowPlan(id: row.id, size: layout.size, items: [.box(ground)] + row.items.map { $0.moved(dx: dx, dy: dy) }, hits: hits, accessibilityLabel: row.accessibilityLabel,
+        var items: [ChatDrawItem] = [.box(ground)] + row.items.map { $0.moved(dx: dx, dy: dy) }
+        if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
+        return ChatRowPlan(id: row.id, size: layout.size, items: items, hits: hits, accessibilityLabel: row.accessibilityLabel,
                            proposals: row.proposals.map { ($0.artifactId, $0.layout, $0.frame.offsetBy(dx: dx, dy: dy)) }, toggles: row.toggles, selection: row.selection?.moved(dx: dx, dy: dy))
     }
 }
@@ -78,12 +95,18 @@ extension ChatItem {
     /// anything that stands in neither.
     var agentBubble: AgentBubble? {
         switch role {
-        case .agent: .words
+        case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
         case .own(_, let run): run == nil ? .work : nil
         default: nil
         }
+    }
+
+    /// The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended.
+    var isAnswer: Bool {
+        guard !pieces.isEmpty else { return false }
+        return role == .agent || isReplyCard
     }
 
     /// A direct Gen UI or an artifact's card: the reply itself, no call's line over it.

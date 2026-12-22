@@ -87,6 +87,35 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(runs.map(\.endsRun), [false, true, true, true])
     }
 
+    /// The Chief of Staff's face is beside the last of its bubbles, words or
+    /// work, every one of them starting after its lane; on a narrow phone,
+    /// and for any other agent, there is neither.
+    func testTheChiefOfStaffsFaceShowsWhereTheScreenIsWideEnough() async {
+        func item(_ id: String, _ role: ChatItem.Role, _ pieces: [ChatItem.Piece] = []) -> ChatItem {
+            ChatItem(id: id, role: role, pieces: pieces, delivery: .sent, turn: "r", time: role == .user ? Self.start : nil, madeAt: Self.start)
+        }
+        let items = [item("t", .trace(.init(turn: "r", open: false, tools: 2))), item("a", .agent, [.text("Done.")]), item("u", .user, [.text("ok")]), item("b", .agent, [.text("Sure.")])]
+        func plans(_ width: CGFloat, _ face: Row.Mark?) async -> [ChatRowPlan] {
+            var key = ChatPlanner.Key(width: width, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+            key.bubbles = true
+            key.agentFace = face
+            return await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        }
+        func faces(_ plans: [ChatRowPlan]) -> [String] {
+            plans.filter { $0.items.contains { if case .face = $0 { true } else { false } } }.map(\.id)
+        }
+        func starts(_ plans: [ChatRowPlan]) -> Set<CGFloat> {
+            Set(plans.filter { $0.id != "u" }.compactMap { plan in plan.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame.minX } else { nil } }.first })
+        }
+        let wide = await plans(393, .happy), narrow = await plans(375, .happy), other = await plans(393, nil)
+        XCTAssertEqual(faces(wide), ["a", "b"])
+        XCTAssertEqual(starts(wide), [48])
+        XCTAssertEqual(faces(narrow), [])
+        XCTAssertEqual(starts(narrow), [20])
+        XCTAssertEqual(faces(other), [])
+        XCTAssertEqual(starts(other), [20])
+    }
+
     /// A turn with Always use bubbles: its fold control and calls in quiet
     /// bubbles of their own, its answer in another person's with how the
     /// turn ended at the foot, and no row for the end.

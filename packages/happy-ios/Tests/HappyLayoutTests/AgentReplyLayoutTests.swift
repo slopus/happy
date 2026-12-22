@@ -86,7 +86,7 @@ final class AgentReplyLayoutTests: XCTestCase {
         }
         let plain = layout(nil), ended = layout(CGSize(width: 110, height: 16))
         XCTAssertNil(plain.ended)
-        XCTAssertEqual(ended.bubble.width, 110 + gap + 50 + 22)
+        XCTAssertEqual(ended.bubble.width, 110 + gap + 50 + 1 + 22, "one over, as every bubble of words has")
         XCTAssertEqual(ended.ended?.minX, 31)
         XCTAssertEqual(ended.ended?.midY, ended.time.midY)
         XCTAssertEqual(ended.time.maxX, ended.bubble.maxX - 11)
@@ -106,6 +106,10 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertEqual(layout.size, CGSize(width: 390, height: 37))
         let whole = QuietBubbleLayout(width: 390, right: nil, height: 24, foot: 8, top: 1, bottom: 4)
         assertRect(whole.bubble, CGRect(x: 20, y: 1, width: 358, height: 32))
+        let faced = QuietBubbleLayout(width: 390, faces: true, showsFace: true, right: 116, height: 32, top: 4, bottom: 1)
+        assertRect(faced.bubble, CGRect(x: 48, y: 4, width: 122, height: 32))
+        XCTAssertEqual(faced.face, CGRect(x: 12, y: 8, width: 28, height: 28))
+        XCTAssertNil(layout.face)
         let wide = QuietBubbleLayout(width: 1200, maxContentWidth: 800, right: 5_000, height: 32, top: 0, bottom: 0)
         assertRect(wide.bubble, CGRect(x: 220, y: 0, width: 480, height: 32))
     }

@@ -154,6 +154,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private lazy var groupsToolCalls = session.localSettings.groupsToolCalls
     /// Settings › Appearance › Always use bubbles, as this screen last read it.
     private lazy var bubbles = session.localSettings.alwaysBubbles
+    /// The picture the rows were last planned with (`Session.agentFace`).
+    private var agentFace: Row.Mark?
     /// The channels' wallpaper under the transcript, with Always use bubbles.
     private let wallpaper = ChannelWallpaperView()
     /// The tool sections this screen saw end and the questions it saw
@@ -1725,6 +1727,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if snapshot.allRows != sidebarRows {
             sidebarRows = snapshot.allRows
             proposals.spacesChanged()
+            // The Chief of Staff's picture, once known or changed, is beside its bubbles.
+            if bubbles, session.agentFace(media.agentId) != agentFace { replan() }
         }
         if let workspaceId = SidebarRows.row(agentId: media.agentId, spaceId: spaceId, in: snapshot.allRows)?.workspaceId {
             showChanges(workspaceId: workspaceId)
@@ -2051,6 +2055,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         key.people = teammates
         key.bubbles = bubbles
+        if bubbles { key.agentFace = session.agentFace(media.agentId) }
         return key
     }
 
@@ -2387,6 +2392,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         var key = planKey
         // Nothing is planned from history not yet read.
         guard key.width > 0, !reading(chat) else { return }
+        agentFace = key.agentFace
         // Ticks outlive only the question they were for.
         if !picks.isEmpty {
             let waiting = waitingQuestion?.question.id

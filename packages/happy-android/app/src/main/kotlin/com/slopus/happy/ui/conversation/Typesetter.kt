@@ -90,7 +90,11 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
     @Volatile
     var bubbles: Boolean = false
 
-    private fun kind(kind: ProseKind): ProseKind = if (bubbles) kind.bubbled else kind
+    /** With [bubbles], the chat's agent has a face beside them ([LocalAgentFace]). */
+    @Volatile
+    var faced: Boolean = false
+
+    private fun kind(kind: ProseKind): ProseKind = if (bubbles) kind.bubbled(faced) else kind
 
     private val _version = mutableIntStateOf(0)
 

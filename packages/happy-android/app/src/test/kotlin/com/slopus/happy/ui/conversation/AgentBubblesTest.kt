@@ -76,10 +76,10 @@ class AgentBubblesTest {
 
     private fun rows(open: Boolean) = TurnFold.fold("r1", turn, open).asReversed()
 
-    private fun show(open: Boolean = false, dark: Boolean = false, bubbles: Boolean = true, rows: List<ConversationRow> = rows(open)) {
+    private fun show(open: Boolean = false, dark: Boolean = false, bubbles: Boolean = true, chief: Boolean = false, rows: List<ConversationRow> = rows(open)) {
         rule.setHappyContent(dark) {
             ProvideWindowLayout {
-                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles)
+                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles, face = if (chief) com.slopus.happy.ui.connection.chiefFace(null, null) else null)
             }
         }
     }
@@ -188,6 +188,39 @@ class AgentBubblesTest {
         show(rows = grouped, dark = true)
         rule.mainClock.advanceTimeBy(1_000)
         shot("bubbles-sections-dark")
+    }
+
+    @Test fun `the Chief of Staff's face is beside the last of its bubbles, all after its lane`() {
+        show(open = true, chief = true)
+        val faces = all(AgentBubbleTags.FACE)
+        assertEquals(1, faces.size)
+        val bubbles = all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)
+        for (bubble in bubbles) assertDp("after the lane", 48.dp, bubble.left)
+        val face = faces.single()
+        assertDp("lane", 12.dp, face.left)
+        assertDp("28 round", 28.dp, face.right - face.left)
+        assertDp("level with the answer's foot", bubbles.maxOf { it.bottom }, face.bottom)
+        shot("bubbles-chief-light")
+    }
+
+    @Test fun `the Chief of Staff, dark`() {
+        show(dark = true, chief = true)
+        shot("bubbles-chief-dark")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun `a narrow phone has no face, nor its lane`() {
+        show(open = true, chief = true)
+        assertEquals(0, all(AgentBubbleTags.FACE).size)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertDp("the plain edge", 20.dp, bubble.left)
+    }
+
+    @Test fun `what the agent asks and can't show start where its words do`() {
+        val question = ConversationRow.Undisplayable("m9", "m9", "unknown")
+        show(rows = listOf<ConversationRow>(question) + rows(open = false))
+        val words = all(AgentBubbleTags.WORDS)
+        assertDp("the same edge", words.first().left, rule.node(ConversationRowTags.UNDISPLAYABLE).bounds.left + 5.dp)
+        assertEquals(1, words.map { it.left }.distinct().size)
     }
 
     /** A bubble's own fill, clear of its corners, edge and words. */

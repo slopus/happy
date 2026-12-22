@@ -260,6 +260,7 @@ final class Session {
         models.load()
         homeCards = HomeCards(client: client)
         forms = FormInbox.fixtures ?? FormInbox()
+        warm.agentFace = { [weak self] in self?.agentFace($0) }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -631,6 +632,15 @@ final class Watch {
         } else {
             DispatchQueue.main.async { cancel() }
         }
+    }
+}
+
+extension Session {
+    /// The picture beside an agent's bubbles in its conversation: the Chief
+    /// of Staff's, as its row wears it; nil for every other agent.
+    func agentFace(_ agentId: String) -> Row.Mark? {
+        let row = snapshot.allRows.first { $0.isHappy && $0.agentId == agentId } ?? home.allRows.first { $0.isHappy && $0.agentId == agentId }
+        return row?.mark ?? (snapshot.happyAgentId == agentId ? .happy : nil)
     }
 }
 #endif

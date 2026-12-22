@@ -36,7 +36,7 @@ private enum ToolSectionsScript {
     }
 
     static func search(_ id: String, _ query: String, status: String = "completed") -> JSONValue {
-        call(id, "exec_command", status: status, ["type": .string("exploration"), "operations": .array([.object(["kind": .string("search"), "query": .string(query), "path": .string("Sources")])])])
+        call(id, "exec_command", status: status, ["type": .string("exploration"), "operations": .array([.object(["kind": .string("search"), "command": .string("rg \(query) Sources"), "query": .string(query), "path": .string("Sources")])])])
     }
 
     static let question: JSONValue = .object([
@@ -59,6 +59,9 @@ private enum ToolSectionsScript {
 /// each replacing the last on the section's line, until the turn ends.
 private struct ToolSectionsComputer: AgentTransport {
     let started: Double
+    /// The agent is the Chief of Staff's (`-chief`), whose face is beside its bubbles.
+    var chief = false
+    private static let health: JSONValue = .object(["ready": .bool(true), "version": .object(["protocol": .number(27)]), "capabilities": .object(["sidebarOperations": .bool(true)])])
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         typealias S = ToolSectionsScript
@@ -88,6 +91,17 @@ private struct ToolSectionsComputer: AgentTransport {
             value = .object(["hasMore": .bool(false), "runs": .array([earlier, live])])
         } else if path.hasSuffix("/agents/sections/bootstrap") {
             value = .object(["agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "status": .string("working")]), "pending": .array([])])
+        } else if chief, path.hasPrefix("/v0/health") {
+            value = Self.health
+        } else if chief, path.hasPrefix("/v0/bootstrap/desktop") {
+            let bot: [String: JSONValue] = [
+                "id": .string("happy"), "name": .string("Happy"), "systemKey": .string("chief_of_staff"), "status": .string("active"),
+                "agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "title": .string("Happy"), "status": .string("working"), "subtasks": .array([]), "lastActivityAt": .number(started.rounded())]),
+            ]
+            value = .object([
+                "cursor": .string("c1"), "health": Self.health, "profile": .object(["userId": .null]), "userSettings": .array([]),
+                "bots": .array([.object(bot)]), "tasks": .array([]), "taskMemberships": .array([]), "surfaces": .array([]), "projects": .array([]), "workspaces": .array([]),
+            ])
         } else {
             throw URLError(.cannotConnectToHost)
         }
@@ -95,6 +109,11 @@ private struct ToolSectionsComputer: AgentTransport {
     }
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
+        if chief {
+            let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+            continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true}\n\n".utf8))
+            return HTTP1Stream(status: 200, body: body)
+        }
         throw URLError(.cannotConnectToHost)
     }
 
@@ -106,7 +125,8 @@ private struct ToolSectionsComputer: AgentTransport {
 /// running turn with sections already ended, then a run of calls played
 /// in through the store's events, as the daemon sends them. `-ungrouped`
 /// turns Group tool calls off first; `-still` plays nothing; `-finish`
-/// ends the turn after the run, folding it; `-settings` opens Settings
+/// ends the turn after the run, folding it; `-chief` makes the agent the
+/// Chief of Staff; `-settings` opens Settings
 /// at the toggle instead.
 @MainActor
 final class ToolSectionsHarness {
@@ -121,12 +141,12 @@ final class ToolSectionsHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/tool-sections",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ToolSectionsHTTP(), connector: ToolSectionsSockets()
         )
         self.account = account
         do {
-            await account.agentConnections.setForeground(false)
+            await account.agentConnections.setForeground(arguments.contains("-chief"))
             let connection = try await account.agentConnections.add(.init(address: "tool-sections", port: 1, deviceID: UUID().uuidString, deviceToken: "fixture"), name: "Studio Mac")
             account.localSettings.groupsToolCalls = !arguments.contains("-ungrouped")
             let context = AppContext(account: account, variant: .development, version: "tool-sections")
@@ -147,7 +167,7 @@ final class ToolSectionsHarness {
                 }
                 return
             }
-            let chat = ChatViewController(session: session, agentId: "sections", title: "Cache", spaceId: nil, intro: nil)
+            let chat = ChatViewController(session: session, agentId: "sections", title: arguments.contains("-chief") ? "Happy" : "Cache", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             guard !arguments.contains("-still") else { return }
             try await Task.sleep(for: .seconds(4))

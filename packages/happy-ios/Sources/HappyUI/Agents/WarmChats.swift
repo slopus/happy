@@ -74,6 +74,8 @@ final class WarmChats {
     var showsThinking: @Sendable () -> Bool = { false }
     /// Settings › Appearance › Always use bubbles, as a screen opening now reads it.
     var bubbles: @Sendable () -> Bool = { false }
+    /// The picture a conversation's agent has beside its bubbles (`Session.agentFace`).
+    var agentFace: @MainActor (String) -> Row.Mark? = { _ in nil }
     private var references = References()
     /// The server and installation the conversations are on, which their
     /// screens plan with too (`ChatPlanner.Key`), so what is planned here is taken.
@@ -388,6 +390,7 @@ final class WarmChats {
         key.server = server
         key.agentId = chat.agentId
         key.bubbles = bubbles()
+        if key.bubbles { key.agentFace = agentFace(chat.agentId) }
         if chat.plans?.items == items, chat.plans?.key == key { return }
         chat.planning?.cancel()
         let planner = chat.planner

@@ -27,7 +27,13 @@ that is the reply itself, in another person's bubble (`agentBubble`,
 control, thinking, in flat outlined ones in quieter colors (`quietBubble`,
 `QuietBubbleLayout`, `Palette.quietBubble`). How a turn ended is said at the
 foot of its answer's bubble, in small light italics (`endsInBubbles`); a turn
-that ended on anything else keeps a row for it. No chat has copy buttons: a
+that ended on anything else keeps a row for it. A question, a failure and a
+message that can't be displayed are in the words' bubble as well
+(`groundBubble`), so everything the agent says starts at one edge. In the
+Chief of Staff's own conversation its face is beside the last of its bubbles
+(`Key.agentFace`, `ChatItem.closesAgent`), which all start after its lane; a
+chat under 380 wide has neither (`AgentReplyLayout.faceWidth`, Android
+`AgentBubbleSpec.faceWidth`). No other agent's face shows. No chat has copy buttons: a
 long press copies and selects.
 
 The legacy chat consumes the off-main `ChatRows` pipeline, rendered history

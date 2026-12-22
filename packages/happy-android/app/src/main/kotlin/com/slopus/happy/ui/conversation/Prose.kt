@@ -79,30 +79,38 @@ enum class ProseKind {
     /** [Collaborator] and [Reasoning] in the agent's work's bubble, as wide. */
     CollaboratorBubble,
     ReasoningBubble,
+    /** The three above after the Chief of Staff's face's lane, where the column has one ([AgentBubbleSpec.side]). */
+    FacedAgentBubble,
+    FacedCollaboratorBubble,
+    FacedReasoningBubble,
     ;
 
-    /** This kind as Always use bubbles draws it. */
-    val bubbled: ProseKind get() = when (this) {
-        Answer -> AgentBubble
-        Collaborator -> CollaboratorBubble
-        Reasoning -> ReasoningBubble
+    /** This kind as Always use bubbles draws it, [faced] in a conversation whose agent's face shows. */
+    fun bubbled(faced: Boolean): ProseKind = when (this) {
+        Answer -> if (faced) FacedAgentBubble else AgentBubble
+        Collaborator -> if (faced) FacedCollaboratorBubble else CollaboratorBubble
+        Reasoning -> if (faced) FacedReasoningBubble else ReasoningBubble
         else -> this
     }
 
+    /** One of the agent's bubbles, laid out for the face's lane. */
+    private val faced: Boolean get() = this == FacedAgentBubble || this == FacedCollaboratorBubble || this == FacedReasoningBubble
+    private val agents: Boolean get() = faced || this == AgentBubble || this == CollaboratorBubble || this == ReasoningBubble
+
     /** Wraps its words: its lines are a bubble's, no wider than their longest. */
-    internal val tight: Boolean get() = this == Peer || this == AgentBubble
+    internal val tight: Boolean get() = this == Peer || this == AgentBubble || this == FacedAgentBubble
 
     /** Between the column's edges and the text, both sides together. */
-    fun margins(geometry: ProseGeometry): Int = when (this) {
-        User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
-        Peer, AgentBubble, CollaboratorBubble, ReasoningBubble -> geometry.column - available(geometry)
+    fun margins(geometry: ProseGeometry): Int = when {
+        this == User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
+        this == Peer || agents -> geometry.column - available(geometry)
         else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
-    fun available(geometry: ProseGeometry): Int = when (this) {
-        Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
-        AgentBubble, CollaboratorBubble, ReasoningBubble -> AgentBubbleSpec.inner(geometry.column, geometry.density)
+    fun available(geometry: ProseGeometry): Int = when {
+        this == Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+        agents -> AgentBubbleSpec.inner(geometry.column, geometry.density, faced)
         else -> (geometry.column - margins(geometry)).coerceAtLeast(1)
     }
 
@@ -111,10 +119,7 @@ enum class ProseKind {
      * own width. A bubble between people is a share of the column, which its
      * width doesn't give back to the pixel: its row reports the column itself.
      */
-    val reportsColumn: Boolean get() = when (this) {
-        Peer, AgentBubble, CollaboratorBubble, ReasoningBubble -> false
-        else -> true
-    }
+    val reportsColumn: Boolean get() = this != Peer && !agents
 }
 
 /**
@@ -329,7 +334,7 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
             drawn += part
         }
         when (source.kind) {
-            ProseKind.Reasoning, ProseKind.ReasoningBubble -> add(reasoning(source.text, geometry, available))
+            ProseKind.Reasoning, ProseKind.ReasoningBubble, ProseKind.FacedReasoningBubble -> add(reasoning(source.text, geometry, available))
             else -> {
                 source.label?.let { label -> add(reusedLabel ?: label(label, geometry, available)) }
                 for (block in source.blocks) {
