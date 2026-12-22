@@ -6560,6 +6560,7 @@ extension TraditionalChineseText {
         "未包含：\(TextNumber.format(count, "zh-Hant")) 項。一則訊息最多可帶 \(TextNumber.format(max, "zh-Hant")) 個附件。"
     }
     public var native_share_message: String { "訊息" }
+    public var native_share_unsupported: String { "此工作階段不支援這種檔案類型或大小。" }
     public var native_share_failed: String { "未傳送。請檢查網路連線後再試一次。" }
     public var native_share_refused: String { "未傳送。你可能已無法存取此聊天。" }
     public var native_share_tryAgain: String { "再試一次" }

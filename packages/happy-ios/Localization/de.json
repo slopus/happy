@@ -4497,6 +4497,7 @@
   "native.share.item": "Objekt",
   "native.share.leftOut": "Weggelassen: ${count}. Eine Nachricht fasst höchstens ${max} Anhänge.",
   "native.share.message": "Nachricht",
+  "native.share.unsupported": "Diese Sitzung unterstützt diesen Dateityp oder diese Größe nicht.",
   "native.share.failed": "Nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
   "native.share.refused": "Nicht gesendet. Vielleicht hast du keinen Zugriff mehr auf diesen Chat.",
   "native.share.tryAgain": "Erneut versuchen",

@@ -4576,6 +4576,7 @@
   "native.share.item": "Element",
   "native.share.leftOut": "Sense incloure: ${count}. Un missatge admet ${max} adjunts com a màxim.",
   "native.share.message": "Missatge",
+  "native.share.unsupported": "Aquesta sessió no admet aquest tipus o mida de fitxer.",
   "native.share.failed": "No s’ha enviat. Comprova la connexió i torna-ho a provar.",
   "native.share.refused": "No s’ha enviat. Potser ja no tens accés a aquest xat.",
   "native.share.tryAgain": "Torna-ho a provar",
