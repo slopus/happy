@@ -52,7 +52,6 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.EntityIconCatalog
-import com.slopus.happy.agent.EntityIconColors
 import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.ui.call.SheetStatusIcons
 import com.slopus.happy.ui.components.HappyTextField
@@ -72,8 +71,7 @@ object EntityIconPickerTags {
     const val UPLOAD = "entityIconPicker.upload"
     const val REMOVE = "entityIconPicker.remove"
     fun icon(name: String) = "entityIconPicker.icon.$name"
-    fun shape(index: Int) = "entityIconPicker.shape.$index"
-    fun fill(index: Int) = "entityIconPicker.fill.$index"
+    fun color(index: Int) = "entityIconPicker.color.$index"
 }
 
 /** The picker's measures: 24 inset as a sheet's form, 52 tiles drawing a 40 icon at least 6 apart, 32 swatches in a 2 ring. */
@@ -100,9 +98,8 @@ data class EntityIconTarget(val id: String, val name: String, val icon: EntityIc
  * Change icon… where the server offers its built-in icons (`capabilities.entityIcons`), as
  * desktop's picker: the current icon beside the name (editable where [onRename] is given), the
  * server's icons in its order with an Upload tile last (the photo picker, [onUpload]), then the
- * palette's shape colours and fill colours. Choosing a shape moves the fill to its pair until the
- * person chooses a fill. The icons are drawn by the server in the chosen colours
- * (`GET /v0/entity-icons/{name}.png`), read again when a colour changes. Save hands the changes
+ * server's colours in one row. The icons are drawn by the server in the chosen colour, two-tone as
+ * Material's (`GET /v0/entity-icons/{name}.png`), read again when the colour changes. Save hands the changes
  * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,16 +157,9 @@ internal fun EntityIconPickerForm(
     val now = target.icon?.look
     var title by rememberSaveable(target.id) { mutableStateOf(target.name) }
     var name by rememberSaveable(target.id) { mutableStateOf(now?.name) }
-    var primary by rememberSaveable(target.id) { mutableStateOf(now?.primary) }
-    var secondary by rememberSaveable(target.id) { mutableStateOf(now?.secondary) }
-    // A fill the person chose stays when the shape colour changes; the current icon's counts as chosen when it isn't its shape's pair.
-    var fillChosen by rememberSaveable(target.id) { mutableStateOf<Boolean?>(null) }
-    val palette = offered?.palette.orEmpty()
-    val first = palette.firstOrNull()
-    val shape = primary ?: first?.primary
-    val fill = secondary ?: palette.firstOrNull { it.primary == shape }?.secondary ?: first?.secondary
-    val chosenFill = fillChosen ?: (now != null && palette.none { it.primary == now.primary && it.secondary == now.secondary })
-    val look = name?.let { n -> if (shape != null && fill != null) EntityIconLook(n, shape, fill) else null }
+    var chosen by rememberSaveable(target.id) { mutableStateOf(now?.color) }
+    val color = chosen ?: offered?.colors?.firstOrNull()
+    val look = name?.let { n -> color?.let { EntityIconLook(n, it) } }
     val renamed = onRename != null && title.isNotBlank() && title.trim() != target.name
     val changed = look != null && look != now
     fun save() {
@@ -228,7 +218,7 @@ internal fun EntityIconPickerForm(
                 val gap = if (columns > 1) with(density) { kotlin.math.floor(((maxWidth - EntityIconPickerSpec.tile * columns) / (columns - 1)).toPx()).toDp() } else 0.dp
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), maxItemsInEachRow = columns) {
                     for (icon in offered.icons) {
-                        val tile = if (shape != null && fill != null) EntityIconLook(icon, shape, fill) else null
+                        val tile = color?.let { EntityIconLook(icon, it) }
                         Tile(selected = icon == name, tag = EntityIconPickerTags.icon(icon), onClick = { name = icon }) {
                             if (tile != null) AgentPicture(tile.path, null, Modifier.size(EntityIconPickerSpec.tileIcon), RoundedCornerShape(0.dp), background = Color.Transparent)
                         }
@@ -238,15 +228,8 @@ internal fun EntityIconPickerForm(
                     }
                 }
                 }
-                Swatches(stringResource(R.string.entity_icon_shape), palette.map { it.primary }, shape, EntityIconPickerTags::shape) { index ->
-                    val pair = palette[index]
-                    primary = pair.primary
-                    if (!chosenFill) secondary = pair.secondary
-                    fillChosen = chosenFill
-                }
-                Swatches(stringResource(R.string.entity_icon_fill), palette.map(EntityIconColors::secondary), fill, EntityIconPickerTags::fill) { index ->
-                    secondary = palette[index].secondary
-                    fillChosen = true
+                Swatches(stringResource(R.string.entity_icon_color), offered.colors, color, EntityIconPickerTags::color) { index ->
+                    chosen = offered.colors[index]
                 }
             }
         }
@@ -277,7 +260,7 @@ private fun Tile(selected: Boolean, tag: String, onClick: () -> Unit, content: @
     ) { content() }
 }
 
-/** A row of the palette's colours under its [title]; [chosen] wears a ring. */
+/** A row of the server's colours under its [title]; [chosen] wears a ring. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Swatches(title: String, colours: List<String>, chosen: String?, tag: (Int) -> String, onPick: (Int) -> Unit) {
@@ -304,6 +287,6 @@ private fun Swatches(title: String, colours: List<String>, chosen: String?, tag:
     }
 }
 
-/** A palette colour as the server wrote it, `#rrggbb`. */
+/** A colour as the server wrote it, `#rrggbb`. */
 private fun swatchColor(hex: String): Color =
     hex.removePrefix("#").toLongOrNull(16)?.takeIf { hex.length == 7 }?.let { Color(0xFF000000 or it) } ?: Color.Transparent

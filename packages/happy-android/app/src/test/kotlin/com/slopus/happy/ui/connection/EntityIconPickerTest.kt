@@ -18,7 +18,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.EntityIconCatalog
-import com.slopus.happy.agent.EntityIconColors
 import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
@@ -39,7 +38,7 @@ import java.io.File
 
 /**
  * The icon picker ([EntityIconPickerForm]) against [EntityIconPickerSpec]: its tiles and swatches,
- * the fill following the shape colour until the person picks one, and what Save hands on.
+ * the colour chosen, and what Save hands on.
  * With HAPPY_SHOTS_DIR set it also writes `entity-icon-picker-{light,dark}.png`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -51,11 +50,7 @@ class EntityIconPickerTest {
 
     private val catalog = EntityIconCatalog(
         listOf("rocket", "star", "heart", "bolt", "flame", "house", "briefcase", "folder", "book", "bulb", "chat", "mail", "bell", "megaphone", "phone", "code", "terminal", "bug", "gear", "wrench"),
-        listOf(
-            EntityIconColors("#5f6368", "#dadce0"), EntityIconColors("#d93025", "#f6aea9"), EntityIconColors("#e8710a", "#fdc69c"),
-            EntityIconColors("#f9ab00", "#fde293"), EntityIconColors("#188038", "#a8dab5"), EntityIconColors("#12858a", "#a0dfe0"),
-            EntityIconColors("#1a73e8", "#aecbfa"), EntityIconColors("#9334e6", "#d7aefb"), EntityIconColors("#d01884", "#fdcfe8"),
-        ),
+        listOf("#5f6368", "#d93025", "#e8710a", "#f9ab00", "#188038", "#12858a", "#1a73e8", "#9334e6", "#d01884"),
     )
     private var icons = ArrayList<EntityIconLook>()
     private var names = ArrayList<String>()
@@ -65,7 +60,7 @@ class EntityIconPickerTest {
     private fun show(icon: EntityIcon?, dark: Boolean = false) {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
-            for (name in catalog.icons) pictures.read(EntityIconLook(name, icon?.look?.primary ?: "#5f6368", icon?.look?.secondary ?: "#dadce0").path, null)
+            for (name in catalog.icons) pictures.read(EntityIconLook(name, icon?.look?.color ?: catalog.colors.first()).path, null)
         }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
@@ -90,31 +85,28 @@ class EntityIconPickerTest {
         assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0f)
         assertTrue("row end", rule.node(EntityIconPickerTags.icon("house")).bounds.right.value in 385f..387f)
         assertDp("inset", EntityIconPickerSpec.inset, first.left)
-        val swatch = rule.node(EntityIconPickerTags.shape(0)).bounds
+        val swatch = rule.node(EntityIconPickerTags.color(0)).bounds
         assertDp("swatch", EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3, swatch.right - swatch.left)
         rule.node(EntityIconPickerTags.UPLOAD).assertExists()
         rule.node(EntityIconPickerTags.REMOVE).assertDoesNotExist()
     }
 
-    @Test fun fillFollowsShapeUntilChosen() {
+    @Test fun savesTheChosenIconAndColour() {
         show(null)
-        rule.node(EntityIconPickerTags.shape(6)).performClick()
-        rule.node(EntityIconPickerTags.fill(6)).assertIsSelected()
-        rule.node(EntityIconPickerTags.fill(0)).performClick()
-        rule.node(EntityIconPickerTags.shape(1)).performClick()
-        rule.node(EntityIconPickerTags.fill(0)).assertIsSelected()
-        rule.node(EntityIconPickerTags.fill(1)).assertIsNotSelected()
+        rule.node(EntityIconPickerTags.color(0)).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(6)).performClick()
+        rule.node(EntityIconPickerTags.color(6)).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(0)).assertIsNotSelected()
         rule.node(EntityIconPickerTags.icon("bolt")).performClick()
         rule.node(EntityIconPickerTags.SAVE).performClick()
-        assertEquals(listOf(EntityIconLook("bolt", "#d93025", "#dadce0")), icons)
+        assertEquals(listOf(EntityIconLook("bolt", "#1a73e8")), icons)
         assertEquals(emptyList<String>(), names)
     }
 
     @Test fun currentIconPreselected() {
-        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("gear", "#188038", "#a8dab5")))
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("gear", "#188038")))
         rule.node(EntityIconPickerTags.icon("gear")).assertIsSelected()
-        rule.node(EntityIconPickerTags.shape(4)).assertIsSelected()
-        rule.node(EntityIconPickerTags.fill(4)).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(4)).assertIsSelected()
         rule.node(EntityIconPickerTags.REMOVE).assertExists()
         // Nothing changed: Save hands on nothing.
         rule.node(EntityIconPickerTags.SAVE).performClick()
@@ -128,7 +120,7 @@ class EntityIconPickerTest {
 
     private fun shot(dark: Boolean) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
-        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("rocket", "#1a73e8", "#aecbfa")), dark)
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("rocket", "#1a73e8")), dark)
         settle()
         save(dir, "entity-icon-picker-${if (dark) "dark" else "light"}")
     }
@@ -147,18 +139,18 @@ class EntityIconPickerTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** What the server would serve for [path]: a fill disc in `secondary` and a mark in `primary`, 160 px. */
+    /** What the server would serve for [path]: Material's two-tone, a fill at 30% of `color` under a mark in it, 160 px. */
     private fun drawn(path: String): ByteArray {
         val query = path.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-        fun colour(key: String) = (0xFF000000 or (query[key]?.removePrefix("#")?.toLongOrNull(16) ?: 0x888888L)).toInt()
+        val rgb = (query["color"]?.removePrefix("#")?.toLongOrNull(16) ?: 0x888888L).toInt()
         val size = 160
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = colour("secondary")
+        paint.color = (0x4D shl 24) or rgb
         canvas.drawRoundRect(RectF(16f, 16f, 144f, 144f), 36f, 36f, paint)
-        paint.color = colour("primary")
-        val turn = (path.hashCode() and 3) * 90f
+        paint.color = (0xFF shl 24) or rgb
+        val turn = (path.substringBefore('?').hashCode() and 3) * 90f
         canvas.rotate(turn, 80f, 80f)
         canvas.drawRoundRect(RectF(52f, 40f, 108f, 120f), 14f, 14f, paint)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()

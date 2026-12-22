@@ -6,7 +6,6 @@
     <string name="entity_icon_failed_unnamed">No s\'ha pogut canviar la icona.</string>
     <string name="entity_icon_name">Nom</string>
     <string name="entity_icon_upload">Puja</string>
-    <string name="entity_icon_shape">Forma</string>
-    <string name="entity_icon_fill">Emplenament</string>
+    <string name="entity_icon_color">Color</string>
     <string name="entity_icon_catalog_failed">No s\'han pogut carregar les icones.</string>
 </resources>

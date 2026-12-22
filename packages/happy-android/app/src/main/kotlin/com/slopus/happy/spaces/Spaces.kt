@@ -45,17 +45,16 @@ data class Space(
         val kind: String,
         val thumbhash: String? = null,
         val source: String? = null,
-        /** A built-in icon's (`kind: "icon"`): its name and two colours. */
+        /** A built-in icon's (`kind: "icon"`): its name and colour. */
         val name: String? = null,
-        val primary: String? = null,
-        val secondary: String? = null,
+        val color: String? = null,
     )
 
     /** What it wears in place of the Spaces glyph: its own picture or built-in icon, served at `GET /v0/spaces/:id/avatar`. */
     val icon: EntityIcon? get() = avatar?.let { a ->
         when (a.kind) {
             "image" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash)
-            "icon" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook(a.name ?: return@let null, a.primary ?: return@let null, a.secondary ?: return@let null))
+            "icon" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook(a.name ?: return@let null, a.color ?: return@let null))
             else -> null
         }
     }

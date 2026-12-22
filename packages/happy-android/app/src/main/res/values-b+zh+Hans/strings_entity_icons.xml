@@ -6,7 +6,6 @@
     <string name="entity_icon_failed_unnamed">无法更改图标。</string>
     <string name="entity_icon_name">名称</string>
     <string name="entity_icon_upload">上传</string>
-    <string name="entity_icon_shape">形状</string>
-    <string name="entity_icon_fill">填充</string>
+    <string name="entity_icon_color">颜色</string>
     <string name="entity_icon_catalog_failed">无法加载图标。</string>
 </resources>

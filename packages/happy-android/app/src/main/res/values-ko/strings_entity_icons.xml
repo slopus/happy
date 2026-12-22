@@ -6,7 +6,6 @@
     <string name="entity_icon_failed_unnamed">아이콘을 바꾸지 못했어요.</string>
     <string name="entity_icon_name">이름</string>
     <string name="entity_icon_upload">업로드</string>
-    <string name="entity_icon_shape">모양</string>
-    <string name="entity_icon_fill">채우기</string>
+    <string name="entity_icon_color">색상</string>
     <string name="entity_icon_catalog_failed">아이콘을 불러오지 못했습니다.</string>
 </resources>

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.buildJsonObject
  * The icon of its own a task, a Happy Space or a channel wears (happy-cluster
  * API.md "Pictures of tasks, Spaces and channels"): the wire's `avatar`, a picture
  * (`{ kind: "image", thumbhash, source }`) or one of the server's built-in icons
- * (`{ kind: "icon", name, primary, secondary, thumbhash }`, [look]). Either is read from
+ * (`{ kind: "icon", name, color, thumbhash }`, [look]). Either is read from
  * [path], which serves an icon already drawn in its colours, as bots' pictures are
  * ([AgentPictures]) over its [thumbhash]. Null where it has none, or where the server
  * says nothing of one (before `capabilities.entityAvatars`).
@@ -38,35 +38,33 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
     }
 }
 
-/** A built-in icon in its two colours (lower-case `#rrggbb`): [primary] its shape, [secondary] its fill. */
+/**
+ * A built-in icon in its one [color] (lower-case `#rrggbb`), drawn two-tone by the server as
+ * Material's two-tone icons are: the shape in the colour, its fill the same colour at 30%.
+ */
 @Immutable
-data class EntityIconLook(val name: String, val primary: String, val secondary: String) {
+data class EntityIconLook(val name: String, val color: String) {
     /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles. */
-    val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?primary=${AgentClient.escape(primary)}&secondary=${AgentClient.escape(secondary)}"
+    val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?color=${AgentClient.escape(color)}"
 
     companion object {
-        fun of(o: JsonObject): EntityIconLook? =
-            EntityIconLook(o.string("name") ?: return null, o.string("primary") ?: return null, o.string("secondary") ?: return null)
+        fun of(o: JsonObject): EntityIconLook? = EntityIconLook(o.string("name") ?: return null, o.string("color") ?: return null)
     }
 }
 
-/** A shape colour and the fill it pairs with, from the server's palette. */
+/** The icons and colours a server offers, in its order (`GET /v0/entity-icons`, `capabilities.entityIcons`). */
 @Immutable
-data class EntityIconColors(val primary: String, val secondary: String)
-
-/** The icons a server offers and its palette, in its order (`GET /v0/entity-icons`, `capabilities.entityIcons`). */
-@Immutable
-data class EntityIconCatalog(val icons: List<String>, val palette: List<EntityIconColors>) {
+data class EntityIconCatalog(val icons: List<String>, val colors: List<String>) {
     companion object {
         const val PATH = "/v0/entity-icons"
 
         fun of(o: JsonObject): EntityIconCatalog = EntityIconCatalog(
-            icons = (o["icons"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content },
-            palette = (o["palette"] as? JsonArray).orEmpty().mapNotNull { pair ->
-                val p = pair as? JsonObject ?: return@mapNotNull null
-                EntityIconColors(p.string("primary") ?: return@mapNotNull null, p.string("secondary") ?: return@mapNotNull null)
-            },
+            icons = (o["icons"] as? JsonArray).strings(),
+            colors = (o["colors"] as? JsonArray).strings(),
         )
+
+        private fun JsonArray?.strings(): List<String> =
+            orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
     }
 }
 
@@ -85,8 +83,7 @@ sealed interface EntityAvatarChange {
             is Icon -> client.send("PUT", path, buildJsonObject {
                 put("kind", JsonPrimitive("icon"))
                 put("name", JsonPrimitive(change.look.name))
-                put("primary", JsonPrimitive(change.look.primary))
-                put("secondary", JsonPrimitive(change.look.secondary))
+                put("color", JsonPrimitive(change.look.color))
             }, headers = mapOf("Content-Type" to "application/json"))
         }
     }
