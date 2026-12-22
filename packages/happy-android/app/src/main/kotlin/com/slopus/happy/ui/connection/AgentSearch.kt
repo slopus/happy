@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -812,23 +813,7 @@ fun AgentSearchResults(
                 // A search result is drawn as the phone's row where it has one, else as the daemon's.
                 val result = if (found is AgentSearchResult.Found) found.drawn ?: found else found
                 when (result) {
-                    is AgentSearchResult.Heading -> Box(
-                        modifier = Modifier
-                            .contentMaxWidth(LocalWindowLayout.current)
-                            .padding(top = AgentSearchSpec.headingGap)
-                            .height(AgentSearchSpec.headingHeight)
-                            .padding(start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset, end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd, bottom = AgentSearchSpec.headingBottom),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        Text(
-                            result.title,
-                            style = AgentSearchSpec.heading,
-                            color = colors.grouped.sectionTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
+                    is AgentSearchResult.Heading -> SearchHeading(result.title)
                     is AgentSearchResult.Home -> AgentHomeCardRow(
                         item = result.item,
                         modifier = Modifier,
@@ -895,23 +880,44 @@ fun AgentSearchResults(
             }
         }
         if (query.isNotBlank() && results.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = AgentSearchSpec.nothingFoundGap - AgentSearchSpec.pillVertical, start = AgentSearchSpec.nothingFoundSide, end = AgentSearchSpec.nothingFoundSide)
-                    .clip(CircleShape)
-                    .background(colors.surfaceHigh)
-                    .padding(horizontal = AgentSearchSpec.pillHorizontal, vertical = AgentSearchSpec.pillVertical),
-            ) {
-                Text(
-                    stringResource(R.string.settings_nothing_found),
-                    style = AgentSearchSpec.nothingFound,
-                    color = colors.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag(AgentSearchTags.NO_RESULTS),
-                )
-            }
+            SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter))
         }
+    }
+}
+
+/** A section's title over its card, in search and in the chat picker. */
+@Composable
+internal fun SearchHeading(title: String) {
+    Box(
+        modifier = Modifier
+            .contentMaxWidth(LocalWindowLayout.current)
+            .padding(top = AgentSearchSpec.headingGap)
+            .heightIn(min = AgentSearchSpec.headingHeight)
+            .padding(start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset, end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd, bottom = AgentSearchSpec.headingBottom),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            title,
+            style = AgentSearchSpec.heading,
+            color = HappyTheme.colors.grouped.sectionTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
+/** Nothing answers what was typed: one line in a capsule, where the results would start. */
+@Composable
+internal fun SearchNothingFound(text: String, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(top = AgentSearchSpec.nothingFoundGap - AgentSearchSpec.pillVertical, start = AgentSearchSpec.nothingFoundSide, end = AgentSearchSpec.nothingFoundSide)
+            .clip(CircleShape)
+            .background(HappyTheme.colors.surfaceHigh)
+            .padding(horizontal = AgentSearchSpec.pillHorizontal, vertical = AgentSearchSpec.pillVertical),
+    ) {
+        Text(text, style = AgentSearchSpec.nothingFound, color = HappyTheme.colors.text, textAlign = TextAlign.Center, modifier = Modifier.testTag(tag))
     }
 }
 

@@ -273,16 +273,23 @@ data class ReadState(
     }
 }
 
-/** A channel the reader is in: it, their membership and where they are in it. */
+/**
+ * A channel the reader is in: it, their membership and where they are in it.
+ * [lastMessage] is its newest message where one is known (the joined list's
+ * `lastMessage`, then the events'); [preview] while nothing newer than it is.
+ */
 @Immutable
-data class JoinedChannel(val channel: Channel, val membership: Membership, val read: ReadState) {
+data class JoinedChannel(val channel: Channel, val membership: Membership, val read: ReadState, val lastMessage: ChannelMessage? = null) {
     val id: String get() = channel.id
+
+    /** What the channel's last line reads: null in an empty channel, and where its newest message isn't known. */
+    val preview: ChannelMessage? get() = lastMessage?.takeIf { it.seq >= channel.lastSeq }
 
     companion object {
         fun parse(value: JsonElement?): JoinedChannel? {
             val o = value.obj ?: return null
             val channel = Channel.parse(o["channel"]) ?: return null
-            return JoinedChannel(channel, Membership.parse(o["membership"], channel.kind) ?: Membership.default(channel.kind), ReadState.parse(o["read"]) ?: ReadState())
+            return JoinedChannel(channel, Membership.parse(o["membership"], channel.kind) ?: Membership.default(channel.kind), ReadState.parse(o["read"]) ?: ReadState(), ChannelMessage.parse(o["lastMessage"])?.forLastLine())
         }
     }
 }

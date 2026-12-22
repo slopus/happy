@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Reenviado de %1$s</string>
     <string name="messaging_forwarded_from_in">Reenviado de %1$s en #%2$s</string>
     <string name="messaging_forward_to">Reenviar a…</string>
-    <string name="messaging_forward_search">Buscar chats</string>
-    <string name="messaging_forward_comment">Añade un mensaje</string>
-    <string name="messaging_forward_empty">No se encontraron chats</string>
-    <string name="messaging_forwarded">Mensaje reenviado</string>
-    <string name="messaging_forward_done">Reenviado</string>
-    <string name="messaging_forward_failed">No se pudo reenviar a %1$s.</string>
+    <string name="messaging_forwarding_from">Reenviando de %1$s</string>
+    <string name="messaging_forward_cancel">Cancelar reenvío</string>
+    <string name="messaging_forward_gone">El mensaje se eliminó.</string>
 </resources>

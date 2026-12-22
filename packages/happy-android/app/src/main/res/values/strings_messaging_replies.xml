@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Replies and forwards in Happy Messaging (messaging/, ui/messaging/): a message's Reply and Forward, the
-  composer's reply bar, a reply's quote, the "Forwarded from" line and the forward picker. The English is
+  composer's reply bar, a reply's quote, the "Forwarded from" line and the bar over the composer that forwards. The English is
   every platform's. Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -19,10 +19,7 @@
     <string name="messaging_forwarded_from">Forwarded from %1$s</string>
     <string name="messaging_forwarded_from_in">Forwarded from %1$s in #%2$s</string>
     <string name="messaging_forward_to">Forward to…</string>
-    <string name="messaging_forward_search">Search chats</string>
-    <string name="messaging_forward_comment">Add a message</string>
-    <string name="messaging_forward_empty">No chats found</string>
-    <string name="messaging_forwarded">Message forwarded</string>
-    <string name="messaging_forward_done">Forwarded</string>
-    <string name="messaging_forward_failed">Couldn\'t forward to %1$s.</string>
+    <string name="messaging_forwarding_from">Forwarding from %1$s</string>
+    <string name="messaging_forward_cancel">Cancel forward</string>
+    <string name="messaging_forward_gone">The message was deleted.</string>
 </resources>

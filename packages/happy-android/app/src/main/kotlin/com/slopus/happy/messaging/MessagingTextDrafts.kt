@@ -16,8 +16,9 @@ import kotlinx.serialization.json.put
 /**
  * What is unsent is local to the connection and channel, not to the page on
  * the stack: each channel's words ([text]) and the message they answer
- * ([replies], by its ID), either without the other. On disk a channel with
- * no reply is its words alone, as every version wrote it.
+ * ([replies], by its ID) or the one that goes with them to be forwarded
+ * there ([forwards]), never both: the newer takes the other's place. On disk
+ * a channel with neither is its words alone, as every version wrote it.
  */
 internal class MessagingTextDrafts(
     scope: CoroutineScope,
@@ -28,9 +29,12 @@ internal class MessagingTextDrafts(
     val text = state.asStateFlow()
     private val replyState = MutableStateFlow<Map<String, String>>(emptyMap())
     val replies = replyState.asStateFlow()
+    private val forwardState = MutableStateFlow<Map<String, PendingForward>>(emptyMap())
+    val forwards = forwardState.asStateFlow()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val changedWhileLoading = mutableSetOf<String>()
-    private val repliesChangedWhileLoading = mutableSetOf<String>()
+    /** Whose reply or forward changed before the disk was read. */
+    private val attachedWhileLoading = mutableSetOf<String>()
     private var loaded = false
 
     init {
@@ -38,12 +42,13 @@ internal class MessagingTextDrafts(
             val saved = kept().orEmpty()
             synchronized(this@MessagingTextDrafts) {
                 state.value = saved.pick { it.str ?: it.obj?.get(TEXT).str }.filterKeys { it !in changedWhileLoading } + state.value
-                replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in repliesChangedWhileLoading } + replyState.value
+                replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in attachedWhileLoading } + replyState.value
+                forwardState.value = saved.mapNotNull { (id, value) -> PendingForward.parse(value.obj?.get(FORWARD))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + forwardState.value
                 loaded = true
                 changedWhileLoading.clear()
-                repliesChangedWhileLoading.clear()
+                attachedWhileLoading.clear()
             }
-            for (change in changes) keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value) })
+            for (change in changes) keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value) })
         }
     }
 
@@ -60,9 +65,19 @@ internal class MessagingTextDrafts(
     /** What channel [id]'s next message answers: [messageId], or nothing with null. */
     @Synchronized
     fun reply(id: String, messageId: String?) {
-        if (!loaded) repliesChangedWhileLoading += id
+        if (!loaded) attachedWhileLoading += id
         if (loaded && replyState.value[id] == messageId) return
         replyState.value = if (messageId == null) replyState.value - id else replyState.value + (id to messageId)
+        if (messageId != null) forwardState.value -= id
+        changes.trySend(Unit)
+    }
+
+    /** What goes to channel [id] with its next message: [forward], or nothing with null. */
+    @Synchronized
+    fun forward(id: String, forward: PendingForward?) {
+        if (!loaded) attachedWhileLoading += id
+        forwardState.value = if (forward == null) forwardState.value - id else forwardState.value + (id to forward)
+        if (forward != null) replyState.value -= id
         changes.trySend(Unit)
     }
 
@@ -70,14 +85,18 @@ internal class MessagingTextDrafts(
         const val RESOURCE = "messagingDrafts"
         private const val TEXT = "text"
         private const val REPLY = "replyToId"
+        private const val FORWARD = "forward"
 
-        private fun toJson(text: Map<String, String>, replies: Map<String, String>) = JsonObject(
-            (text.keys + replies.keys).associateWith { id ->
+        private fun toJson(text: Map<String, String>, replies: Map<String, String>, forwards: Map<String, PendingForward>) = JsonObject(
+            (text.keys + replies.keys + forwards.keys).associateWith { id ->
                 val words = text[id].orEmpty()
-                val reply = replies[id] ?: return@associateWith JsonPrimitive(words)
+                val reply = replies[id]
+                val forward = forwards[id]
+                if (reply == null && forward == null) return@associateWith JsonPrimitive(words)
                 buildJsonObject {
                     put(TEXT, words)
-                    put(REPLY, reply)
+                    reply?.let { put(REPLY, it) }
+                    forward?.let { put(FORWARD, it.toJson()) }
                 }
             },
         )

@@ -81,6 +81,8 @@ object ChannelTags {
     const val EDIT_CANCEL = "channel.editCancel"
     const val REPLYING = "channel.replying"
     const val REPLY_CANCEL = "channel.replyCancel"
+    const val FORWARDING = "channel.forwarding"
+    const val FORWARD_CANCEL = "channel.forwardCancel"
     const val JOIN = "channel.join"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
     fun message(id: String) = "channel.message.$id"
@@ -115,6 +117,8 @@ class ChannelScreenActions(
     val onReply: ((ChannelMessage?) -> Unit)? = null,
     /** Picks where to forward a message; null where the server forwards none. */
     val onForward: ((ChannelMessage) -> Unit)? = null,
+    /** Takes away what the next send was to forward here ([com.slopus.happy.messaging.ChannelFeed.dropForward]). */
+    val onDropForward: () -> Unit = {},
     /** Opens a forwarded message's original in its own channel. */
     val onOpenForwarded: ((com.slopus.happy.conversation.ConversationRow.Forwarded) -> Unit)? = null,
     val onMarkUnread: (ChannelMessage) -> Unit = {},
@@ -161,6 +165,11 @@ internal fun agentThinkingWords(owners: List<String>): String? = when (owners.si
     else -> pluralStringResource(R.plurals.messaging_agents_thinking, owners.size, owners.size)
 }
 
+/** The picture the bar over the composer shows of [message]: its first photo, or its first recording's first frame. */
+private fun barFile(message: ChannelMessage?) = message?.attachments?.firstOrNull { it.kind != com.slopus.happy.messaging.MessagingFileKind.Document }
+
+private fun barPicture(message: ChannelMessage) = barFile(message)?.let { MessagingMediaAccess.ref("bar/${message.channelId}", message.id, 0, it) }
+
 /** What the page under the bar shows. */
 private enum class ChannelPhase { Missing, Failed, Loading, Rows }
 
@@ -185,7 +194,8 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  * - **Dock**: the agent chat's composer ("Message #name") floating over
  *   the transcript on glass, riding the keyboard, there while the messages
  *   load so nothing moves when they come; `@` offers the members. While
- *   the next message answers one, a bar over it says so ([ReplyBar]).
+ *   the next message answers one, or forwards one here, a bar over it
+ *   says so ([AttachedBar]).
  * - **Bubbles**: the reader's own filled blue with white words
  *   ([OwnPeerBubble]); everyone else's neutral ([peerBubblePalette]).
  * - **Wallpaper**: a tile repeated over the whole page under the bar, the
@@ -202,8 +212,6 @@ internal fun ChannelScreen(
     people: Map<String, TeamUser>,
     actions: ChannelScreenActions,
     notice: String? = null,
-    /** A quiet word that something was done ("Message forwarded"), where no [notice] says otherwise. */
-    said: String? = null,
     listState: LazyListState = rememberLazyListState(),
     draftFiles: List<MessagingDraftFile> = emptyList(),
     draftText: String? = null,
@@ -238,6 +246,8 @@ internal fun ChannelScreen(
     receipts: com.slopus.happy.conversation.ReceiptBoard? = null,
     /** The channels the reader is in, by ID: what a forwarded message's original channel is called. */
     channelNames: Map<String, String> = emptyMap(),
+    /** Counts each time a message to forward was just brought here: the composer takes the focus. */
+    composeAsks: Int = 0,
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -266,7 +276,13 @@ internal fun ChannelScreen(
     // The message the next one answers, kept with the draft; a member's, and never an edit's.
     val replies = actions.onReply.takeIf { view.joined != null }
     var replyAsks by remember { mutableIntStateOf(0) }
-    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references) }?.takeUnless { it.deleted }
+    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references, ::barPicture) }?.takeUnless { it.deleted }
+    val forwarding = view.forward?.takeIf { view.joined != null && editing == null }?.let { forward ->
+        val from = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+        replyQuote(forward.message.id, forward.message, nameOf, references, ::barPicture).copy(author = from)
+    }
+    val attached = forwarding?.let { ComposerAttached(ComposerAttached.Kind.Forward, it) } ?: replying?.let { ComposerAttached(ComposerAttached.Kind.Reply, it) }
+    val attachedFile = barFile(forwarding?.let { view.forward?.message } ?: view.replyToId?.let(view::quoted))
     val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
     // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
@@ -412,9 +428,10 @@ internal fun ChannelScreen(
                                 onRemoveAttachment = onRemoveAttachment,
                                 onRetryAttachment = onRetryAttachment,
                                 onCancelEdit = { editingId = null },
-                                replying = replying,
-                                replyAsks = replyAsks,
-                                onCancelReply = { replies?.invoke(null) },
+                                attached = attached,
+                                loadPicture = if (media == null || attachedFile == null) null else { _ -> media.thumbnail(attachedFile) ?: throw IllegalStateException("No preview") },
+                                attachAsks = replyAsks + composeAsks,
+                                onCancelAttached = { if (attached?.kind == ComposerAttached.Kind.Forward) actions.onDropForward() else replies?.invoke(null) },
                                 onSend = { text, mentions, everyone ->
                                     val edited = editing
                                     if (edited != null) {
@@ -441,7 +458,7 @@ internal fun ChannelScreen(
         }
         CompositionLocalProvider(LocalMessageLift provides null) { MessageLiftOverlay(lift) }
         // Over the bar, which is drawn over the page's content and would hide them.
-        Toast(notice ?: said, actions.onNoticeClosed, tone = if (notice != null) com.slopus.happy.ui.components.ToastTone.Warning else com.slopus.happy.ui.components.ToastTone.Notice)
+        Toast(notice, actions.onNoticeClosed)
         call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
         ChannelComposerEditor(draft)
         if (callConfirm && call != null) {

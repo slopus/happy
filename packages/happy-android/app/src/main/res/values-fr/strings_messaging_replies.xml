@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Transféré de %1$s</string>
     <string name="messaging_forwarded_from_in">Transféré de %1$s dans #%2$s</string>
     <string name="messaging_forward_to">Transférer à…</string>
-    <string name="messaging_forward_search">Rechercher des discussions</string>
-    <string name="messaging_forward_comment">Ajouter un message</string>
-    <string name="messaging_forward_empty">Aucune discussion trouvée</string>
-    <string name="messaging_forwarded">Message transféré</string>
-    <string name="messaging_forward_done">Transféré</string>
-    <string name="messaging_forward_failed">Impossible de transférer à %1$s.</string>
+    <string name="messaging_forwarding_from">Transfert de %1$s</string>
+    <string name="messaging_forward_cancel">Annuler le transfert</string>
+    <string name="messaging_forward_gone">Le message a été supprimé.</string>
 </resources>

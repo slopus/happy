@@ -202,6 +202,8 @@ internal fun channelRows(
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
             reply = pending.replyToId?.let(::quote),
+            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName) },
+            embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
         )
         mine = true
     }
