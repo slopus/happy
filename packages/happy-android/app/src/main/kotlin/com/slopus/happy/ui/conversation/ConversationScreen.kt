@@ -521,9 +521,10 @@ fun ConversationScreen(
                 // Under the editor, TalkBack has the editor alone.
                 modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
                     .then(if (editorAt != null) Modifier.clearAndSetSemantics {} else Modifier),
-                ground = ground,
+                // A canvas is on the plain page, wallpaper or not.
+                ground = if (canvasShown) colors.surface else ground,
                 source = glass,
-                backdrop = wallpaper?.let { { drawRect(it) } },
+                backdrop = wallpaper?.takeIf { !canvasShown }?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows || canvasShown,
                 // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).

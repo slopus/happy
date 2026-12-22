@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.automata
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ object AutomatonChatSpec {
 
 object AutomatonChatTags {
     const val SIGNATURE = "automaton.signature"
+    const val SIGNATURE_FACE = "automaton.signature.face"
 }
 
 /** An automaton's picture, or the placeholder its ID picks, at [size]. */
@@ -61,19 +63,19 @@ fun AutomatonFace(sign: AutomatonSign, size: Dp, radius: Dp = size * 0.3f) {
     else PlaceholderAvatar(sign.seed, size, shape = RoundedCornerShape(radius))
 }
 
-/** The automaton's face and name over its replies, where they begin after a person's. */
+/** The automaton's face and name over its replies, where they begin after a person's; [start] is where those begin. */
 @Composable
-fun AutomatonSignature(modifier: Modifier = Modifier) {
+fun AutomatonSignature(modifier: Modifier = Modifier, start: Dp = ConversationRowSpec.marginHorizontal) {
     val sign = LocalAutomatonSign.current ?: return
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = ConversationRowSpec.marginHorizontal, end = ConversationRowSpec.marginHorizontal, top = AutomatonChatSpec.top)
+            .padding(start = start, end = ConversationRowSpec.marginHorizontal, top = AutomatonChatSpec.top)
             .testTag(AutomatonChatTags.SIGNATURE),
         horizontalArrangement = Arrangement.spacedBy(AutomatonChatSpec.gap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AutomatonFace(sign, AutomatonChatSpec.face, AutomatonChatSpec.faceRadius)
+        Box(Modifier.testTag(AutomatonChatTags.SIGNATURE_FACE)) { AutomatonFace(sign, AutomatonChatSpec.face, AutomatonChatSpec.faceRadius) }
         Text(sign.name, style = ConversationRowSpec.label, color = HappyTheme.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
