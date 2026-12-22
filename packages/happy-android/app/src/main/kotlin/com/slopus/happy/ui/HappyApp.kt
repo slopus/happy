@@ -370,9 +370,9 @@ fun HappyApp(
                 com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.
                 com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboarding, dissolve.dissolving)
-                }
                 com.slopus.happy.ui.share.ShareEffect(graph, nav, open, opened, onboarding)
                 com.slopus.happy.ui.share.ShareTargetsEffect(graph, opened)
+                }
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
