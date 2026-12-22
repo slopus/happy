@@ -134,8 +134,9 @@ extension AgentTransport {
 /// `TailcatClients`: one client for the event stream and queries, up to
 /// three for files and the browser, and `server.tailcat` is a logical
 /// authority, never a DNS lookup. A request over Tailcat goes on a flow its
-/// client kept open from an earlier one (`IdleFlows`), or a new one; over
-/// HTTPS each request owns a fresh stream, closed once answered. A query
+/// client kept open from an earlier one (`IdleFlows`), or a new one. Cloud
+/// pools API reads, message sends and events. Other HTTPS traffic owns a
+/// fresh stream, closed once answered. A query
 /// must be answered within 35 seconds, a file within 15 minutes.
 public final class AgentHTTPTransport: SelfMeteringTransport {
     let port: UInt16
@@ -146,6 +147,7 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     let meter: MeterSlot
     let clients: TailcatClients<Tunnel>
     private let publicFlows = PublicFlows()
+    let cloudPool: CloudHTTPPool?
 
     /// One Tailcat client, its id with the recorder while it is up, and
     /// the flows it keeps open between requests.
@@ -177,8 +179,11 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     static let mapCache = FileDERPMapCache(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("tailcat", isDirectory: true))
 
     /// `connect` makes one client of `category` with its own node key.
-    init(port: UInt16, publicUrl: String? = nil, tailcatAvailable: Bool = true, connect: @escaping @Sendable (RequestCategory, NodePrivateKey) async throws -> TailcatClient) {
+    init(port: UInt16, publicUrl: String? = nil, tailcatAvailable: Bool = true, pool: CloudHTTPPool? = nil, connect: @escaping @Sendable (RequestCategory, NodePrivateKey) async throws -> TailcatClient) {
         self.port = port; self.publicUrl = publicUrl; self.tailcatAvailable = tailcatAvailable
+        if let pool { cloudPool = pool }
+        else if let publicUrl, HappyCloud.isCloud(publicUrl), let origin = try? AgentOrigin(publicUrl) { cloudPool = CloudHTTPPool(origin: origin) }
+        else { cloudPool = nil }
         authority = publicUrl.map { String($0.dropFirst("https://".count)) } ?? "server.tailcat:\(port)"
         let meter = MeterSlot()
         self.meter = meter
@@ -199,6 +204,14 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
             await tunnel.client.wake()
         })
     }
+
+    /// Simulator fixture with a system-trusted loopback TLS endpoint.
+    convenience init(cloudOrigin: String) throws {
+        let origin = try AgentOrigin(cloudOrigin)
+        self.init(port: origin.port, publicUrl: origin.value, tailcatAvailable: false, pool: CloudHTTPPool(origin: origin)) { _, _ in throw PairingError.unavailable }
+    }
+
+    deinit { cloudPool?.reset(close: true) }
 
     public func attach(_ metrics: ConnectionMetrics) { meter.metrics = metrics }
 
@@ -222,6 +235,7 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     }
 
     public func close() async {
+        cloudPool?.reset(close: true)
         await clients.close()
         await publicFlows.shut()
     }
@@ -236,6 +250,7 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
     /// `.realtime` and `.query` share a Tailcat client: resetting either
     /// lets go of both.
     public func reset(_ category: RequestCategory) async {
+        if category != .file { cloudPool?.reset(category) }
         await clients.reset(category)
         await publicFlows.close(category)
     }
@@ -317,6 +332,9 @@ public final class AgentHTTPTransport: SelfMeteringTransport {
 
     private func perform(method: String, path: String, credential: String, body: Data?, headers: [String: String], category: RequestCategory, sent: (@Sendable (Int) -> Void)?) async throws -> HTTP1Response {
         guard ["GET", "POST", "PATCH", "PUT", "DELETE"].contains(method), Self.safe(path: path, credential: credential, headers: headers) else { throw PairingError.invalidResponse }
+        if let cloudPool, CloudHTTPPool.eligible(method: method, path: path, category: category, body: body, progress: sent != nil) {
+            return try await cloudPool.request(method: method, path: path, credential: credential, body: body, headers: headers, metrics: meter.metrics)
+        }
         let lease = try await lease(category)
         defer { lease?.release() }
         do {
