@@ -10,7 +10,7 @@ extension ChatPlanner {
     /// quote of what it answers (a tap goes there), then what it posted as
     /// an agent's message is drawn, its Markdown, pictures, cards and Gen UI
     /// (display only), and the time at its foot.
-    static func channelAgent(_ item: ChatItem, owner: String, key: Key, syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
+    static func channelAgent(_ item: ChatItem, owner: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         let environment = key.environment
         let people = key.people
         let ownerName = owner == people?.me ? Strings.Messaging.forYou : people?.name(owner) ?? ""
@@ -22,14 +22,14 @@ extension ChatPlanner {
             return MeasuredText(line, maxLines: 1)
         }()
         return channelMarkdown(item, own: false, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
-                               key: key, syntax: syntax, copied: copied)
+                               key: key, syntax: syntax)
     }
 
     /// An agent's message a person forwarded: drawn as the agent's is, in
     /// the forwarder's bubble with their name and face, "Forwarded from
     /// Happy (for Olga)" over it. The reader's own is at the right with its
     /// checks, on the quiet ground Markdown and cards are drawn for.
-    static func channelForward(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
+    static func channelForward(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         let people = key.people
         // On its way, or outside a team, an agent's conversation names nobody.
         let own = people == nil || item.author == nil || item.author == people?.me
@@ -38,12 +38,12 @@ extension ChatPlanner {
         let name = own || item.continues || people?.showsAuthors != true ? nil
             : MeasuredText(ChatTextStyles.personName.string(personName, color: Palette.personName(hue: MessagingRules.nameHue(author)), lineBreakMode: .byTruncatingTail, in: key.environment), maxLines: 1)
         let face = ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author))
-        return channelMarkdown(item, own: own, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax, copied: copied)
+        return channelMarkdown(item, own: own, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax)
     }
 
     /// `person`: whose profile the name and face open; nil for none.
     private static func channelMarkdown(_ item: ChatItem, own: Bool, name: MeasuredText?, face: ChatPersonFace, person: String? = nil, said: String, key: Key,
-                                        syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
+                                        syntax: CodeSyntaxService) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
         let faces = key.people?.showsAuthors == true
@@ -56,7 +56,7 @@ extension ChatPlanner {
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         let nameSize = name?.layout(width: inner).size
         var placed: AgentReplyLayout?
-        let body = Self.body(item, key: key, syntax: syntax, proposals: [:], copied: copied, inner: inner, displayOnly: true) { parts in
+        let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: inner, displayOnly: true) { parts in
             let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own, name: nameSize, lead: lead?.lead, parts: parts,
                                           time: status?.size ?? time?.size ?? .zero, showsFace: item.endsRun, top: margins.top, bottom: margins.bottom)
             placed = layout

@@ -339,7 +339,7 @@ actor ChatPlanner {
             // An agent's message a person forwarded: its Markdown and
             // cards, in the forwarder's bubble.
             if !item.deleted, item.forwarded?.byAgent == true || (key.people?.messaging == true && item.pieces.contains(where: \.isCard)) {
-                return Self.channelForward(item, key: key, syntax: syntax, copied: copied)
+                return Self.channelForward(item, key: key, syntax: syntax)
             }
             // Desktop's own message: the text as written (Figtree 16/24), lines and all, in
             // the accent bubble at the right, its photos under it, whole.
