@@ -262,7 +262,7 @@ public struct Automaton: Equatable, Sendable, Decodable {
 
     /// A status as desktop reads it: a known state, its words and its
     /// time; `completed` comes with an outcome and nothing else does.
-    static func status(_ value: JSONValue) -> Status? {
+    public static func status(_ value: JSONValue) -> Status? {
         guard let state = value["state"]?.stringValue.flatMap(Status.State.init(rawValue:)),
               let title = value["title"]?.stringValue, let updatedAt = value["updatedAt"]?.numberValue else { return nil }
         let outcome = value["outcome"]?.stringValue.flatMap(Status.Outcome.init(rawValue:))
