@@ -151,8 +151,10 @@ object CloudProvidersTags {
 
 fun NavGraphBuilder.cloudProviderRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudProvidersRoute> { entry ->
-        val route = entry.toRoute<CloudProvidersRoute>()
-        CloudProvidersPage(graph, nav, route.connectionId, route.choose || route.chatGpt, route.to, route.chatGpt)
+        com.slopus.happy.ui.shares.SettingsPageShare("providers") {
+            val route = entry.toRoute<CloudProvidersRoute>()
+            CloudProvidersPage(graph, nav, route.connectionId, route.choose || route.chatGpt, route.to, route.chatGpt)
+        }
     }
     page<CloudClaudeRoute> { entry ->
         val route = entry.toRoute<CloudClaudeRoute>()

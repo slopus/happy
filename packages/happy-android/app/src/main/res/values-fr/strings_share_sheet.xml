@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Partager</string>
+    <string name="share_sheet_copy_link">Copier le lien</string>
+    <string name="share_sheet_link_copied">Lien copié</string>
+    <string name="share_sheet_share_via">Partager via…</string>
+    <string name="share_sheet_send_to">Envoyer à des personnes</string>
+    <string name="share_sheet_note">Ajouter une note (facultatif)</string>
+    <string name="share_sheet_send">Envoyer</string>
+    <string name="share_sheet_sent">Envoyé</string>
+    <string name="share_sheet_failed">Impossible d’envoyer à %1$s. Réessayez.</string>
+    <string name="share_sheet_no_link">Cet élément n’a pas de lien sur ce serveur.</string>
+    <string name="share_preview_unavailable">Impossible de l’ouvrir. Réessayez.</string>
+    <string name="share_preview_no_access">Pas d’accès</string>
+    <string name="share_preview_working">En cours</string>
+    <string name="share_kind_task">Tâche</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Sous-tâche</string>
+    <string name="share_kind_subagent">Sous-agent</string>
+    <string name="share_kind_session">Conversation</string>
+    <string name="share_kind_artifact">Artefact</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Canal</string>
+    <string name="share_kind_dm">Message direct</string>
+    <string name="share_kind_person">Personne</string>
+    <string name="share_kind_vault">Coffre</string>
+    <string name="share_kind_surface">Élément partagé</string>
+    <string name="share_kind_file">Fichier</string>
+    <string name="share_kind_message">Message</string>
+    <string name="share_kind_settings">Réglages</string>
+    <string name="share_kind_workspace">Espace de travail</string>
+    <string name="share_kind_project">Projet</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d membre</item>
+        <item quantity="many">%d membres</item>
+        <item quantity="other">%d membres</item>
+    </plurals>
+</resources>

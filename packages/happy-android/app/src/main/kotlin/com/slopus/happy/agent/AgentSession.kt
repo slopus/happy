@@ -1319,6 +1319,17 @@ class AgentSession internal constructor(
             readChannels = { messaging?.askPublic() },
             spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
             readSpaces = ::readMentionSpaces,
+            // Channels and DMs by Surface ID, as a share link (`surfaces/<id>`) names them.
+            chats = messaging?.let { source ->
+                combine(source.list, team.users) { list, people ->
+                    val me = catalogState.value.userId
+                    list.channels.associate { joined ->
+                        val channel = joined.channel
+                        channel.id to (channel.name?.takeIf { !channel.isDm && it.isNotBlank() }?.let { "#$it" }
+                            ?: channel.others(me).mapNotNull { people[it]?.name?.ifBlank { null } }.joinToString(", "))
+                    }
+                }
+            } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
         )
     }
 

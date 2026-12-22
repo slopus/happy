@@ -162,6 +162,7 @@ object HappyReferences {
             when (val target = url.link) {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
+                is HappyLink.SurfaceFile -> if (match.button) null else link(label(target.path.substringAfterLast('/')))
                 // No URL names a channel; parsing never makes one.
                 is HappyLink.Channel, is HappyLink.Message -> null
                 // A Space the reader joined reads as its title now, a chip; any other keeps its words.
@@ -250,6 +251,44 @@ object HappyReferences {
                         val bare = BARE_LINK.matchAt(text, index)?.takeIf { match -> links.none { index >= it.start && index < it.end } }
                         if (bare != null) {
                             take(index, target(bare.value.trimEnd('.', ',', ')', ';', ':', '!', '?')))
+                            index = bare.range.last + 1
+                        } else {
+                            index++
+                        }
+                    }
+                    else -> index++
+                }
+            }
+        }
+        return found?.second
+    }
+
+/**
+     * The first Happy link [text] shares, as written, for its preview card: a Markdown link (not a
+     * picture) or a bare share or web app link, to anything the grammar names, outside code. A
+     * mention (`happy://users/…` written as a link) is no share and has none; nor has a tag.
+     */
+    fun firstLink(text: String): String? {
+        if (!References.mayHold(text)) return null
+        var found: Pair<Int, String>? = null
+        fun take(at: Int, url: String) {
+            val target = target(url) ?: return
+            if (target.link is HappyLink.Channel) return
+            if (url.startsWith("happy:", ignoreCase = true) && (target.link as? HappyLink.Reference)?.kind == HappyReferenceKind.User) return
+            if ((found?.first ?: Int.MAX_VALUE) > at) found = at to url
+        }
+        val links = HappyMarkdownLinks.matches(text)
+        for (match in links) if (!match.image && !match.button && match.link != null) take(match.start, match.url)
+        for ((start, end) in textBlocks(text)) {
+            var index = start
+            while (index < end) {
+                when (text[index]) {
+                    '\\' -> index += 2
+                    '`' -> index = skipCodeSpan(text, index, end, open = false)
+                    'h' -> {
+                        val bare = BARE_LINK.matchAt(text, index)?.takeIf { match -> links.none { index >= it.start && index < it.end } }
+                        if (bare != null) {
+                            take(index, bare.value.trimEnd('.', ',', ')', ';', ':', '!', '?'))
                             index = bare.range.last + 1
                         } else {
                             index++

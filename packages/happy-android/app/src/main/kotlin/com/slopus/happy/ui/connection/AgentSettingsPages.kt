@@ -153,17 +153,19 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         }
     }
     page<AgentVoiceRoute> { entry ->
-        val scope = rememberCoroutineScope()
-        var restored by remember { mutableStateOf<RestoreResult?>(null) }
-        ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
-            AgentVoiceScreen(
-                rememberAgentVoiceSummary(graph.offers, graph.subscription),
-                onSubscribe = { nav.navigate(SupportRoute) },
-                onRestore = { scope.launch { restored = graph.offers.restore() } },
-                onBack = { nav.popBackStack() },
-            )
+        com.slopus.happy.ui.shares.SettingsPageShare("voice") {
+            val scope = rememberCoroutineScope()
+            var restored by remember { mutableStateOf<RestoreResult?>(null) }
+            ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
+                AgentVoiceScreen(
+                    rememberAgentVoiceSummary(graph.offers, graph.subscription),
+                    onSubscribe = { nav.navigate(SupportRoute) },
+                    onRestore = { scope.launch { restored = graph.offers.restore() } },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            restored?.let { RestoreAlert(it) { restored = null } }
         }
-        restored?.let { RestoreAlert(it) { restored = null } }
     }
     page<SupportRoute> {
         val offer by graph.offers.offers.collectAsStateWithLifecycle()
@@ -199,8 +201,10 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
-        val route = entry.toRoute<AgentSharingRoute>()
-        AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        com.slopus.happy.ui.shares.SettingsPageShare("sharing") {
+            val route = entry.toRoute<AgentSharingRoute>()
+            AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        }
     }
     page<AgentAgentsRoute> { entry ->
         val id = entry.toRoute<AgentAgentsRoute>().connectionId
@@ -227,9 +231,11 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         )
     }
     page<AgentProfileRoute> { entry ->
-        val id = entry.toRoute<AgentProfileRoute>().connectionId
-        val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@page
-        AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+        com.slopus.happy.ui.shares.SettingsPageShare("account") {
+            val id = entry.toRoute<AgentProfileRoute>().connectionId
+            val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@SettingsPageShare
+            AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+        }
     }
 }
 

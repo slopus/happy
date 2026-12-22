@@ -15,6 +15,7 @@ import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.documents.DocumentHistoryScreen
 import com.slopus.happy.ui.documents.DocumentVersionScreen
 import com.slopus.happy.ui.page
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -31,7 +32,14 @@ import kotlinx.serialization.json.JsonObject
 fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SurfaceRoute> { entry ->
         val route = entry.toRoute<SurfaceRoute>()
-        SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) }, artifact = { ArtifactEntry(graph, nav, it) })
+        val named = graph.agentSessions.session(route.connectionId)?.surfaces?.collectAsStateWithLifecycle()?.value?.get(route.surfaceId)?.name
+        val share = com.slopus.happy.ui.shares.Shareable(
+            com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Surface, route.surfaceId),
+            named?.ifBlank { null } ?: route.name,
+        )
+        androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.shares.LocalPageShare provides share) {
+            SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) }, artifact = { ArtifactEntry(graph, nav, it) })
+        }
     }
     page<DocumentHistoryRoute> { entry ->
         val route = entry.toRoute<DocumentHistoryRoute>()

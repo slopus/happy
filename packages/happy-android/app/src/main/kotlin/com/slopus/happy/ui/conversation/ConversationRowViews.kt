@@ -782,7 +782,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = listOfNotNull(viewPack) + if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
-                closing = closingCards(row.artifact, embeds, actions),
+                closing = closingCards(row.artifact, embeds, actions, row.link),
             )
         }
     } else if (media) {
@@ -799,12 +799,18 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
  * each artifact and Space an agent posted, [MessageEmbedSpec.cardGap] apart;
  * null for none.
  */
-private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationRow.Embeds?, actions: ConversationRowActions): (@Composable () -> Unit)? {
+private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationRow.Embeds?, actions: ConversationRowActions, link: String? = null): (@Composable () -> Unit)? {
     val artifacts = listOfNotNull(named) + embeds?.artifacts.orEmpty()
     val spaces = embeds?.spaces.orEmpty()
-    if (artifacts.isEmpty() && spaces.isEmpty()) return null
+    // The link's own card, unless the artifact it names already has one.
+    val shared = link?.takeUnless { url ->
+        val target = com.slopus.happy.references.HappyReferences.target(url)?.link as? com.slopus.happy.agent.HappyLink.Reference
+        target?.kind == com.slopus.happy.agent.HappyReferenceKind.Artifact && artifacts.any { it.artifactId == target.id }
+    }
+    if (artifacts.isEmpty() && spaces.isEmpty() && shared == null) return null
     return {
         Column(verticalArrangement = Arrangement.spacedBy(MessageEmbedSpec.cardGap)) {
+            shared?.let { com.slopus.happy.ui.shares.HappyLinkCard(it, actions.artifactThumbnails, actions.artifactCovers) }
             artifacts.forEach { ArtifactLinkCard(it, actions) }
             spaces.forEach { SpaceLinkCard(it, actions.onOpenSpace) }
         }

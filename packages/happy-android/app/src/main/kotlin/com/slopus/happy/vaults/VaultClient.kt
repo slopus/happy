@@ -64,6 +64,28 @@ class VaultClient(private val client: AgentClient) {
         return VaultPage(list(body, "items"), next(body))
     }
 
+    /**
+     * The live entry at [path] from the vault's root (its names, `/`-separated, as a
+     * `happy://surfaces/<id>/files/<path>` link names it), read folder by folder; null where no entry is.
+     */
+    suspend fun find(surfaceId: String, path: String): VaultItem? {
+        var parent: String? = null
+        var found: VaultItem? = null
+        for (name in path.split('/')) {
+            if (found != null && !found.isFolder) return null
+            var page: String? = null
+            var next: VaultItem? = null
+            do {
+                val read = children(surfaceId, parent, page)
+                next = read.items.firstOrNull { it.name == name && it.deletedAt == null }
+                page = read.next
+            } while (next == null && page != null)
+            found = next ?: return null
+            parent = next.id
+        }
+        return found
+    }
+
     /** Where a folder ([folder]) or a file is, and whether it is in the Trash. */
     suspend fun location(surfaceId: String, itemId: String, folder: Boolean): VaultLocation {
         val body = read(if (folder) folderPath(surfaceId, itemId) else filePath(surfaceId, itemId))

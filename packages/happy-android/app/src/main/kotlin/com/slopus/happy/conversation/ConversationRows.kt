@@ -162,6 +162,8 @@ sealed interface ConversationRow {
         val forwardedFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
         /** What was forwarded, over the sender's own words; null where they added none and the row is the original's alone. */
         val original: Original? = null,
+        /** The first Happy link the words share ([com.slopus.happy.references.HappyReferences.firstLink]), closing the bubble as its preview card; null for none. */
+        val link: String? = null,
     ) : ConversationRow
 
     /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
@@ -759,6 +761,7 @@ class ConversationRowBuilder(
                     ConversationRow.User(
                         "$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files,
                         artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
+                        link = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written),
                         forwardedFrom = forwarded?.from,
                         original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
                             ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead })

@@ -379,6 +379,13 @@ fun ChannelSettingsScreen(
     Screen(
         header = {
             StackHeader(stringResource(if (channel.isDm) R.string.messaging_details else R.string.messaging_settings_title), actions.onBack) {
+                // A channel or DM is shared by its Surface link (`surfaces/<id>`), as on every client.
+                com.slopus.happy.ui.shares.ShareButton(
+                    com.slopus.happy.ui.shares.Shareable(
+                        com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Surface, channel.id),
+                        channel.name?.takeIf { it.isNotBlank() }?.let { "#$it" } ?: stringResource(R.string.share_kind_dm),
+                    ),
+                )
                 if (admin) {
                     BarAction(stringResource(R.string.common_save), changed, busy) {
                         actions.onSave(ChannelChange(name = name.takeIf { it != channel.name }, topic = topic.trim().takeIf { it != channel.topic }))

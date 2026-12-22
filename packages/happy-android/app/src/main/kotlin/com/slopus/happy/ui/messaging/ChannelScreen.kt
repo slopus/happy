@@ -97,6 +97,7 @@ object ChannelTags {
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
     const val MENU_COPY_LINK = "channel.menu.copyLink"
+    const val MENU_SHARE = "channel.menu.share"
     const val MENU_PIN = "channel.menu.pin"
     const val MENU_AGENT = "channel.menu.agent"
     const val START = "channel.start"

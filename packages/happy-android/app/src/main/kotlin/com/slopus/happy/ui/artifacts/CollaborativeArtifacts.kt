@@ -65,6 +65,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 object ArtifactMenuTags {
+    const val SHARE = "artifact.menu.share"
     const val MORE = "artifact.more"
     const val RENAME = "artifact.menu.rename"
     const val PICTURE = "artifact.menu.picture"
@@ -251,6 +252,10 @@ internal fun ArtifactMenu(
                     onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
                     modifier = Modifier.testTag(ArtifactMenuTags.LINK),
                 )
+                val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+                com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }?.let { shareable ->
+                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                }
             }
             if (end != null) {
                 if (extra != null || shareLink != null || (writes && (renames || pictures))) HappyMenuDivider()

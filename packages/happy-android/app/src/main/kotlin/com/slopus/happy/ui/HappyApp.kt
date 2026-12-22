@@ -189,10 +189,12 @@ fun HappyApp(
             val signInToServer = remember(nav) { { invite: ServerInvite -> nav.signInToServer(graph, invite) } }
             // Happy URLs (edge SSO §7): external ones only on their own installation's connection.
             val happyLinks = rememberHappyLinks(graph, nav, agent)
+            // The one share sheet every Share in this stack opens (ui/shares/ShareSheet).
+            val shareSheet = com.slopus.happy.ui.shares.rememberShareSheet(graph, agent)
             // Every scanner, signed in or out, sends happy://direct? codes here.
             val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
             val openSpaces = com.slopus.happy.ui.spaces.rememberOpenedSpaces(graph, nav, connections.firstOrNull { it.id == agent })
-            CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks,
+            CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet,
                 com.slopus.happy.ui.spaces.LocalOpenedSpaces provides openSpaces) {
               // Happy Cloud's sign-in or servers (the first screen's Start on Happy Cloud).
               val cloud = rememberCloudConnect(graph, nav)
@@ -350,7 +352,9 @@ fun HappyApp(
                         page<HomeRoute> { if (LocalHomeInSidebar.current) MainPanelPlaceholder() else home(MainPanelOpener.Push) }
                         // The open account's Settings, of either kind; a switch made here changes it in place.
                         page<SettingsRoute> { entry ->
-                            ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) }
+                            // An agent connection's Settings is `happy://settings/general`; a Happy CLI account's has no link.
+                            if (open is OpenAccount.Agent) com.slopus.happy.ui.shares.SettingsPageShare("general") { ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) } }
+                            else ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) }
                         }
                         page<ServerRoute> { Server(graph, nav) }
                         page<RestoreManualRoute> { RestoreManual(graph, nav) }

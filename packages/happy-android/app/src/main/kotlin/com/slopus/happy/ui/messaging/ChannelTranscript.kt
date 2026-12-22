@@ -183,6 +183,7 @@ internal fun channelRows(
             // An artifact the agent posted is its card already.
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
                 ?.takeUnless { card -> embeds?.artifacts?.any { it.artifactId == card.artifactId } == true },
+            link = com.slopus.happy.references.HappyReferences.firstLink(words),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
             forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName) },
             embeds = embeds,
@@ -203,6 +204,7 @@ internal fun channelRows(
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
+            link = com.slopus.happy.references.HappyReferences.firstLink(pending.text),
             reply = pending.replyToId?.let(::quote),
             forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName) },
             embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
@@ -475,10 +477,11 @@ internal fun ChannelTranscript(
             if (messages[messageId]?.deleted != false) null
             else {
                 val link = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_COPY_LINK) else null
+                val share = if (com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow) com.slopus.happy.ui.conversation.shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId), ChannelTags.MENU_SHARE) else null
                 val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
                 val info = receiptBoard?.let { com.slopus.happy.ui.conversation.receiptsInfo(it, messageId, own) { id -> readsOf = id } }
                 val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
-                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, pin, info), reactions)
+                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, share, pin, info), reactions)
             }
         },
         reactions = actions.reactions,

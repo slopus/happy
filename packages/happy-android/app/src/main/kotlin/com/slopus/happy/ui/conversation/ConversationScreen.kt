@@ -138,6 +138,7 @@ object ConversationScreenTags {
     const val OLDER = "conversation.older"
     const val NEWER = "conversation.newer"
     const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_SHARE = "conversation.menu.share"
     const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
     const val OLDER_RETRY = "conversation.older.retry"

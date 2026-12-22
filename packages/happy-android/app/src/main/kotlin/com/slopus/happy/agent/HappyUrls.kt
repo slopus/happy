@@ -11,8 +11,8 @@ import java.nio.charset.CodingErrorAction
  * writes them, so the phone agrees with the daemon and every other client
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
- * `happy://settings/providers`, `happy://channels/<c>`, `happy://agents/<a>/messages/<m>` and the
- * API's `happy-file://agents/<a>/<path>`.
+ * `happy://settings/providers`, `happy://channels/<c>`, `happy://agents/<a>/messages/<m>`, a vault's
+ * file `happy://surfaces/<s>/files/<path>` and the API's `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
  * `happy://<instanceId>/<remainder>`, the remainder exactly an internal
@@ -70,6 +70,13 @@ sealed interface HappyLink {
      */
     data class Message(val conversation: MessagePlace, val messageId: String) : HappyLink
 
+    /**
+     * One file of a vault Surface, by its [path] from the vault's root, decoded
+     * (`happy://surfaces/<surfaceId>/files/<url-encoded path>`): what the share
+     * sheet writes for a vault's file, the same on every client.
+     */
+    data class SurfaceFile(val surfaceId: String, val path: String) : HappyLink
+
     /** Where a [Message] is: an agent's conversation or a channel (or DM). */
     sealed interface MessagePlace {
         data class Agent(val agentId: String) : MessagePlace
@@ -117,6 +124,7 @@ object HappyUrls {
     private val FILE = Regex("happy://(agents|workspaces)/($ID)/files/($ENCODED_PATH)(?:$LINES)?")
     private val HAPPY_FILE = Regex("happy-file://(agents|workspaces)/($ID)/($ENCODED_PATH)(?:$LINES)?")
     private val MESSAGE = Regex("happy://(agents|channels)/($ID)/messages/($ID)")
+    private val SURFACE_FILE = Regex("happy://surfaces/($ID)/files/($ENCODED_PATH)")
     private val SETTINGS = Regex("happy://settings/(.+)")
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
@@ -172,6 +180,11 @@ object HappyUrls {
             val (workspaceId, id) = service.destructured
             return HappyLink.Reference(HappyReferenceKind.Service, id, workspaceId = workspaceId)
         }
+        SURFACE_FILE.matchEntire(url)?.let { file ->
+            val (surfaceId, encodedPath) = file.destructured
+            val path = decodePath(encodedPath) ?: return null
+            return HappyLink.SurfaceFile(surfaceId, path).takeIf { validPath(it.path) }
+        }
         val file = FILE.matchEntire(url) ?: HAPPY_FILE.matchEntire(url) ?: return null
         val (host, id, encodedPath, start, end) = file.destructured
         val path = decodePath(encodedPath) ?: return null
@@ -194,6 +207,11 @@ object HappyUrls {
                 "happy://spaces/${link.id}" + if (link.preview) "?preview=true" else ""
             }
             is HappyLink.File -> file(link, fileScheme = false)
+            is HappyLink.SurfaceFile -> {
+                require(ID_PATTERN.matches(link.surfaceId) && validPath(link.path)) { "The Happy file link is invalid." }
+                val path = link.path.split('/').joinToString("/") { encodeSegment(it) ?: throw IllegalArgumentException("The Happy file link is invalid.") }
+                "happy://surfaces/${link.surfaceId}/files/$path".also { require(it.length <= MAX_LENGTH) { "The Happy file link is too long." } }
+            }
             is HappyLink.Settings -> {
                 require(link.page in SETTINGS_PAGES) { "The settings page is unknown." }
                 val query = SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
@@ -244,10 +262,11 @@ object HappyUrls {
         }
         val lines = file.lines
         return ID_PATTERN.matches(id) &&
-            file.path.length <= MAX_LENGTH &&
-            file.path.split('/').all(::isSegment) &&
+            validPath(file.path) &&
             (lines == null || (lines.first in 1..MAX_NUMBER && lines.last in 1..MAX_NUMBER && lines.last >= lines.first))
     }
+
+    private fun validPath(path: String): Boolean = path.length <= MAX_LENGTH && path.split('/').all(::isSegment)
 
     /** A decoded path segment: never `.` or `..`, and no `/`, `\`, or control character. */
     private fun isSegment(segment: String): Boolean =

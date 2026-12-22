@@ -61,6 +61,8 @@ class ReferenceReader(
     spaces: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** Asks for the Spaces, once, when a message links one [spaces] doesn't name. */
     private val readSpaces: () -> Unit = {},
+    /** The channels and DMs the person is in, by ID, as named: a channel's or DM's link (`surfaces/<id>`) reads as it. */
+    chats: Flow<Map<String, String>> = flowOf(emptyMap()),
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -91,14 +93,14 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), ::Pair), ::Pair),
+        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), ::Triple), ::Pair),
         combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
     ) { entities, (read, places), users, missing, words ->
-        val (channels, spaces) = places
+        val (channels, spaces, chats) = places
         val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
-            surfaces = entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces,
+            surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces,
         )
     }
         .distinctUntilChanged()

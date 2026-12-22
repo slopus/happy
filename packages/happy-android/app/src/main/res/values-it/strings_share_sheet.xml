@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Condividi</string>
+    <string name="share_sheet_copy_link">Copia link</string>
+    <string name="share_sheet_link_copied">Link copiato</string>
+    <string name="share_sheet_share_via">Condividi tramite…</string>
+    <string name="share_sheet_send_to">Invia a persone</string>
+    <string name="share_sheet_note">Aggiungi una nota (facoltativa)</string>
+    <string name="share_sheet_send">Invia</string>
+    <string name="share_sheet_sent">Inviato</string>
+    <string name="share_sheet_failed">Impossibile inviare a %1$s. Riprova.</string>
+    <string name="share_sheet_no_link">Questo elemento non ha un link su questo server.</string>
+    <string name="share_preview_unavailable">Impossibile aprirlo. Riprova.</string>
+    <string name="share_preview_no_access">Nessun accesso</string>
+    <string name="share_preview_working">Al lavoro</string>
+    <string name="share_kind_task">Attività</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Sottoattività</string>
+    <string name="share_kind_subagent">Subagente</string>
+    <string name="share_kind_session">Conversazione</string>
+    <string name="share_kind_artifact">Artefatto</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Canale</string>
+    <string name="share_kind_dm">Messaggio diretto</string>
+    <string name="share_kind_person">Persona</string>
+    <string name="share_kind_vault">Archivio</string>
+    <string name="share_kind_surface">Elemento condiviso</string>
+    <string name="share_kind_file">File</string>
+    <string name="share_kind_message">Messaggio</string>
+    <string name="share_kind_settings">Impostazioni</string>
+    <string name="share_kind_workspace">Area di lavoro</string>
+    <string name="share_kind_project">Progetto</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d membro</item>
+        <item quantity="many">%d membri</item>
+        <item quantity="other">%d membri</item>
+    </plurals>
+</resources>

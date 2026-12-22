@@ -245,6 +245,11 @@ fun ArtifactScreen(
                         modifier = Modifier.testTag(ArtifactMenuTags.LINK),
                     )
                 }
+                val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+                val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }
+                if (sheet != null && shareable != null) {
+                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                }
                 if (showsHistory) HappyMenuItem(stringResource(R.string.artifact_history), onClick = { close(); versions = true }, modifier = Modifier.testTag(ArtifactHistoryTags.ACTION))
                 if (listsFiles) HappyMenuItem(stringResource(R.string.common_files), onClick = { close(); filesOpen = true }, modifier = Modifier.testTag(ArtifactFilesTags.ACTION))
             })
