@@ -9817,5 +9817,37 @@
   "native.share.remove": {
     "t": "Remove ${name}",
     "note": "VoiceOver label of the button that takes an attachment out of the message. name is its file name."
+  },
+  "native.shares.copyLink": "Copy Link",
+  "native.shares.sendToPeople": "Send to People…",
+  "native.shares.fileGoneTitle": "Can’t Open File",
+  "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
+  "native.happyCards.noAccess": "No access",
+  "native.happyCards.noAccessDetail": "You don’t have access to this.",
+  "native.happyCards.loading": "Loading…",
+  "native.happyCards.message": "Message",
+  "native.happyCards.messageIn": "In ${name}",
+  "native.happyCards.file": "File",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "Task",
+  "native.happyCards.bot": "Bot",
+  "native.happyCards.subtask": "Subtask",
+  "native.happyCards.conversation": "Conversation",
+  "native.happyCards.untitled": "Untitled",
+  "native.happyCards.working": "Working",
+  "native.happyCards.artifact": "Artifact",
+  "native.happyCards.person": "Person",
+  "native.happyCards.you": "You",
+  "native.happyCards.directMessage": "Direct message",
+  "native.happyCards.channel": "Channel",
+  "native.happyCards.vault": "Vault",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "${count} member",
+    "other": "${count} members"
   }
 }

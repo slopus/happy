@@ -6612,4 +6612,33 @@ extension CatalanText {
     public func native_share_remove(name: String) -> String {
         "Elimina \(name)"
     }
+    public var native_shares_copyLink: String { "Copia l’enllaç" }
+    public var native_shares_sendToPeople: String { "Envia a persones…" }
+    public var native_shares_fileGoneTitle: String { "No es pot obrir el fitxer" }
+    public var native_shares_fileGone: String { "Aquest fitxer ja no és a la caixa forta o no el pots obrir." }
+    public var native_happyCards_noAccess: String { "Sense accés" }
+    public var native_happyCards_noAccessDetail: String { "No hi tens accés." }
+    public var native_happyCards_loading: String { "S’està carregant…" }
+    public var native_happyCards_message: String { "Missatge" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "A \(name)"
+    }
+    public var native_happyCards_file: String { "Fitxer" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Tasca" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtasca" }
+    public var native_happyCards_conversation: String { "Conversa" }
+    public var native_happyCards_untitled: String { "Sense títol" }
+    public var native_happyCards_working: String { "Treballant" }
+    public var native_happyCards_artifact: String { "Artefacte" }
+    public var native_happyCards_person: String { "Persona" }
+    public var native_happyCards_you: String { "Tu" }
+    public var native_happyCards_directMessage: String { "Missatge directe" }
+    public var native_happyCards_channel: String { "Canal" }
+    public var native_happyCards_vault: String { "Caixa forta" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")
+    }
 }

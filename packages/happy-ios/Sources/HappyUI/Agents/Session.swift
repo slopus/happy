@@ -112,6 +112,8 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// The channels and DMs home lists, as links in messages read them.
+    private var channels: [String: References.Channel] = [:]
     /// Automata named by what was opened from (the inbox, a search), by
     /// agent, for a chat opened before home has read them.
     var namedAutomata: [String: Automaton] = [:]
@@ -271,6 +273,9 @@ final class Session {
                 guard let self else { return }
                 // Back after a gap: the pictures it couldn't read then.
                 if snapshot.live, !self.snapshot.live { images.retryFailed(); reconnected() }
+                var snapshot = snapshot
+                // Its links name the person's channels and DMs too, as home lists them.
+                snapshot.references.channels = self.channels
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
             }
@@ -588,6 +593,12 @@ final class Session {
         let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         home = snapshot
         if automata { warm.automataChanged() }
+        let channels = References.Channel.all(in: snapshot.allRows)
+        if channels != self.channels {
+            self.channels = channels
+            self.snapshot.references.channels = channels
+            for watcher in watchers.values { watcher(self.snapshot) }
+        }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)

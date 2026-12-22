@@ -44,17 +44,22 @@ final class MembersViewController: DirectoryPageViewController {
     /// teams are someone else's to change.
     private var changesMembers: Bool { managesMembers || managesTeams || isOwner }
 
+    /// Settings › Members' link, `happy://settings/members`.
+    private lazy var shareItem = SettingsLinks.shareItem(.members, title: Strings.Members.title, session: session, from: self)
+    private var invitesItem: UIBarButtonItem?
+
     override func updateBar() {
         guard managesMembers else {
-            navigationItem.rightBarButtonItem = nil
+            navigationItem.rightBarButtonItems = [shareItem].compactMap { $0 }
             return
         }
-        let item = navigationItem.rightBarButtonItem ?? UIBarButtonItem(title: Strings.Invites.title, style: .plain, target: self, action: #selector(openInvites))
+        let item = invitesItem ?? UIBarButtonItem(title: Strings.Invites.title, style: .plain, target: self, action: #selector(openInvites))
+        invitesItem = item
         item.accessibilityIdentifier = "members-invites"
         let pending = directory.invites?.filter { $0.stage == .pending }.count ?? 0
         item.badge = pending > 0 ? .count(pending) : nil
         item.accessibilityValue = pending > 0 ? Strings.Invites.pendingCount(pending) : nil
-        navigationItem.rightBarButtonItem = item
+        navigationItem.rightBarButtonItems = [item, shareItem].compactMap { $0 }
     }
 
     override func makeRows() -> [[SettingsRow]] {

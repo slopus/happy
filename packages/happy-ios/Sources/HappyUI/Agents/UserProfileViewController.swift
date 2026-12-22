@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 
 /// Someone's profile on a Happy Cloud server, opened from a person search
@@ -65,6 +66,11 @@ final class UserProfileViewController: UIViewController {
         tasksCard.onSelect = { [weak self] index in self?.openTask(index) }
         scroll.addSubview(tasksCard)
         navigationItem.largeTitleDisplayMode = .never
+        // Their profile's link, sent or copied (`users/<id>`).
+        navigationItem.rightBarButtonItem = ShareActions.barItem(identifier: "user-profile-share", session: session, from: self) { [weak self] in
+            guard let self else { return nil }
+            return ShareSubject(.reference(.init(kind: .user, id: userId)), title: user.name)
+        }
         apply()
         load()
     }

@@ -6612,4 +6612,33 @@ extension GermanText {
     public func native_share_remove(name: String) -> String {
         "\(name) entfernen"
     }
+    public var native_shares_copyLink: String { "Link kopieren" }
+    public var native_shares_sendToPeople: String { "An Personen senden…" }
+    public var native_shares_fileGoneTitle: String { "Datei kann nicht geöffnet werden" }
+    public var native_shares_fileGone: String { "Diese Datei ist nicht mehr im Tresor, oder du kannst sie nicht öffnen." }
+    public var native_happyCards_noAccess: String { "Kein Zugriff" }
+    public var native_happyCards_noAccessDetail: String { "Du hast keinen Zugriff darauf." }
+    public var native_happyCards_loading: String { "Wird geladen…" }
+    public var native_happyCards_message: String { "Nachricht" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "In \(name)"
+    }
+    public var native_happyCards_file: String { "Datei" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Aufgabe" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Unteraufgabe" }
+    public var native_happyCards_conversation: String { "Unterhaltung" }
+    public var native_happyCards_untitled: String { "Ohne Titel" }
+    public var native_happyCards_working: String { "Arbeitet" }
+    public var native_happyCards_artifact: String { "Artefakt" }
+    public var native_happyCards_person: String { "Person" }
+    public var native_happyCards_you: String { "Du" }
+    public var native_happyCards_directMessage: String { "Direktnachricht" }
+    public var native_happyCards_channel: String { "Kanal" }
+    public var native_happyCards_vault: String { "Tresor" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.german(count, one: "\(TextNumber.format(count, "de")) Mitglied", other: "\(TextNumber.format(count, "de")) Mitglieder")
+    }
 }

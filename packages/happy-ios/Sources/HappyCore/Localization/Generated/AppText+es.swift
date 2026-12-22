@@ -6612,4 +6612,33 @@ extension SpanishText {
     public func native_share_remove(name: String) -> String {
         "Quitar \(name)"
     }
+    public var native_shares_copyLink: String { "Copiar enlace" }
+    public var native_shares_sendToPeople: String { "Enviar a personas…" }
+    public var native_shares_fileGoneTitle: String { "No se puede abrir el archivo" }
+    public var native_shares_fileGone: String { "Este archivo ya no está en la bóveda o no puedes abrirlo." }
+    public var native_happyCards_noAccess: String { "Sin acceso" }
+    public var native_happyCards_noAccessDetail: String { "No tienes acceso a esto." }
+    public var native_happyCards_loading: String { "Cargando…" }
+    public var native_happyCards_message: String { "Mensaje" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "En \(name)"
+    }
+    public var native_happyCards_file: String { "Archivo" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Tarea" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtarea" }
+    public var native_happyCards_conversation: String { "Conversación" }
+    public var native_happyCards_untitled: String { "Sin título" }
+    public var native_happyCards_working: String { "Trabajando" }
+    public var native_happyCards_artifact: String { "Artefacto" }
+    public var native_happyCards_person: String { "Persona" }
+    public var native_happyCards_you: String { "Tú" }
+    public var native_happyCards_directMessage: String { "Mensaje directo" }
+    public var native_happyCards_channel: String { "Canal" }
+    public var native_happyCards_vault: String { "Bóveda" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.spanish(count, one: "\(TextNumber.format(count, "es")) miembro", many: "\(TextNumber.format(count, "es")) de miembros", other: "\(TextNumber.format(count, "es")) miembros")
+    }
 }

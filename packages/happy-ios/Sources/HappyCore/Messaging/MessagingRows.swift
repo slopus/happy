@@ -82,6 +82,7 @@ public enum MessagingRows {
         var row = Row(id: id, nodeId: id, kind: .space, label: label, mark: mark, unread: badge != .none, targetKind: channelKind)
         row.targetId = channel.id
         row.isChannel = channel.kind == .channel
+        row.memberCount = channel.memberCount > 0 ? channel.memberCount : nil
         row.ownIcon = row.isChannel && channel.avatar?.kind == "image"
         row.channelAdmin = joined.membership.role == .admin
         row.badge = badge

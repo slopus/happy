@@ -4440,5 +4440,32 @@
   "native.share.failed": "未发送。请检查网络连接后重试。",
   "native.share.refused": "未发送。你可能已无法访问此聊天。",
   "native.share.tryAgain": "重试",
-  "native.share.remove": "移除 ${name}"
+  "native.share.remove": "移除 ${name}",
+  "native.shares.copyLink": "复制链接",
+  "native.shares.sendToPeople": "发送给成员…",
+  "native.shares.fileGoneTitle": "无法打开文件",
+  "native.shares.fileGone": "此文件已不在保险库中，或者你无法打开它。",
+  "native.happyCards.noAccess": "无访问权限",
+  "native.happyCards.noAccessDetail": "你无权访问此内容。",
+  "native.happyCards.loading": "正在加载…",
+  "native.happyCards.message": "消息",
+  "native.happyCards.messageIn": "在 ${name} 中",
+  "native.happyCards.file": "文件",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "任务",
+  "native.happyCards.bot": "机器人",
+  "native.happyCards.subtask": "子任务",
+  "native.happyCards.conversation": "对话",
+  "native.happyCards.untitled": "未命名",
+  "native.happyCards.working": "进行中",
+  "native.happyCards.artifact": "工件",
+  "native.happyCards.person": "成员",
+  "native.happyCards.you": "你",
+  "native.happyCards.directMessage": "私信",
+  "native.happyCards.channel": "频道",
+  "native.happyCards.vault": "保险库",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "other": "${count} 位成员"
+  }
 }

@@ -82,6 +82,30 @@ public struct References: Equatable, Sendable {
         }
     }
 
+    /// A channel or DM the person is in, as their sidebar names it.
+    public struct Channel: Equatable, Sendable {
+        public var name: String
+        public var isDM: Bool
+        /// Its members, when the server said.
+        public var memberCount: Int?
+
+        public init(name: String, isDM: Bool, memberCount: Int? = nil) {
+            self.name = name
+            self.isDM = isDM
+            self.memberCount = memberCount
+        }
+
+        /// Its channels' and DMs' rows (`MessagingRows`), by channel ID.
+        public static func all(in rows: [Row]) -> [String: Channel] {
+            var channels: [String: Channel] = [:]
+            for row in rows where row.targetKind == MessagingRows.channelKind {
+                guard let id = row.targetId else { continue }
+                channels[id] = Channel(name: row.label, isDM: !row.isChannel, memberCount: row.memberCount)
+            }
+            return channels
+        }
+    }
+
     public var agents: [String: Entity] = [:]
     public var workspaces: [String: Entity] = [:]
     public var artifacts: [String: Artifact] = [:]
@@ -109,6 +133,9 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    /// The channels and DMs the person is in, by ID: a channel is a
+    /// Surface, so `happy://surfaces/<id>` names one too and opens it.
+    public var channels: [String: Channel] = [:]
     public var servesSpaces = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
@@ -351,6 +378,10 @@ public struct References: Equatable, Sendable {
             }
             return .mention("@" + name, me: reference.id == me)
         case "surface":
+            if surfaces[reference.id] == nil, let channel = channels[reference.id] {
+                let name = channel.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                return .link(channel.isDM ? name : "# " + name)
+            }
             guard let surface = surfaces[reference.id] else {
                 // A todo list, document or calendar kept its ID when it became an artifact.
                 guard case .active = artifacts[reference.id] else { return inert }

@@ -31,11 +31,41 @@ final class ShareLinksTests: XCTestCase {
             ("happy://\(i)/workspaces/ws_1/services/web-2", "1/\(i)/workspaces/ws_1/services/web-2", nil),
             ("happy://\(i)/agents/\(id)/files/src/main.ts#L42", "1/\(i)/agents/\(id)/files/src/main.ts?lines=42", nil),
             ("happy://\(i)/workspaces/\(id)/files/docs/My%20Notes.md#L3-L9", "1/\(i)/workspaces/\(id)/files/docs/My%20Notes.md?lines=3-9", nil),
+            // Share anything: a Space, one message, a vault's file.
+            ("happy://\(i)/spaces/\(id)", "1/\(i)/spaces/\(id)", nil),
+            ("happy://\(i)/agents/\(id)/messages/msg_1", "1/\(i)/agents/\(id)/messages/msg_1", nil),
+            ("happy://\(i)/channels/\(id)/messages/msg_1", "1/\(i)/channels/\(id)/messages/msg_1", nil),
+            ("happy://\(i)/surfaces/\(id)/files/Reports/Q3%20plan.pdf", "1/\(i)/surfaces/\(id)/files/Reports/Q3%20plan.pdf", nil),
         ]
         for (url, payload, role) in cases {
             XCTAssertEqual(HappyShareLink.format(url, as: role), Self.page + payload, payload)
             XCTAssertEqual(HappyShareLink.parse(Self.page + payload), .init(url: url, instanceId: i, role: role), payload)
         }
+    }
+
+    /// A shared link in a person's message closes it with a card of what
+    /// it names, from what the phone holds; nothing for a `happy://` link
+    /// (a mention) or another server's.
+    func testASharedLinkClosesAPersonsMessageWithWhatItNames() {
+        let i = Self.instance
+        var references = References()
+        references.instanceId = i
+        references.agents["a1"] = .init(label: "Fix login crash", agentId: "a1")
+        references.busy = ["a1"]
+        references.channels["c1"] = .init(name: "general", isDM: false, memberCount: 3)
+        references.users["u1"] = "Olga"
+        let task = references.happyCard(in: "Look: [x](\(Self.page)1/\(i)/agents/a1?as=task) please")
+        XCTAssertEqual(task?.siteName, "Task")
+        XCTAssertEqual(task?.title, "Fix login crash")
+        XCTAssertEqual(task?.description, "Working")
+        let channel = references.happyCard(in: "\(Self.page)1/\(i)/surfaces/c1")
+        XCTAssertEqual(channel?.title, "# general")
+        XCTAssertEqual(channel?.description, "3 members")
+        XCTAssertEqual(references.happyCard(in: "\(Self.page)1/\(i)/users/u1")?.title, "Olga")
+        XCTAssertEqual(references.happyCard(in: "\(Self.page)1/\(i)/channels/c1/messages/m1")?.title, "In # general")
+        XCTAssertEqual(references.happyCard(in: "\(Self.page)1/\(i)/surfaces/gone")?.title, "No access")
+        XCTAssertNil(references.happyCard(in: "\(Self.page)1/\(Self.other)/agents/a1"))
+        XCTAssertNil(references.happyCard(in: "[@Olga](happy://users/u1)"))
     }
 
     func testRefusesWhateverIsNotExactlyAShareLink() {
@@ -89,6 +119,12 @@ final class ShareLinksTests: XCTestCase {
             "1/\u{301}\(i)/agents/\(id)",
             "1/\(i)/\u{301}agents/\(id)",
             "1/\(i)/agents/\(id)/files/a%+F",
+            "1/\(i)/spaces/\(id)?as=task",
+            "1/\(i)/spaces/\(id)?preview=true",
+            "1/\(i)/channels/\(id)",
+            "1/\(i)/channels/\(id)/messages/",
+            "1/\(i)/agents/\(id)/messages/m1?version=2",
+            "1/\(i)/surfaces/\(id)/files/a/../b",
         ]
         for fragment in fragments {
             XCTAssertNil(HappyShareLink.parse(Self.page + fragment), String(fragment.prefix(80)))

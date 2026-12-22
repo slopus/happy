@@ -144,7 +144,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // opened inside it has no link of its own.
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
-            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
+            let share = ShareActions.barItem(identifier: "artifact-share", session: session, from: self) { [weak self] in
+                guard let self else { return nil }
+                return ShareSubject(target, title: artifact.title)
+            }
+            navigationItem.rightBarButtonItems = [CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link"), share].compactMap { $0 }
             offerIcon()
         }
         loading = Task { [weak self] in await self?.load() }

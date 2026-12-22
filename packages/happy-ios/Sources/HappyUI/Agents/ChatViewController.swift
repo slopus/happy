@@ -1633,7 +1633,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Compose is home's alone (Steve), never a conversation's.
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
-        if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
+        if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty ? nil : conversationShare) { items[.share] = share }
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
@@ -1641,6 +1641,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private var headerShown: Bool { newTask == nil || newWorkPanelGone }
+
+    /// Every other conversation's Share: its link, sent or copied, saying
+    /// what it is as its row does (a task, a bot, a subtask).
+    private lazy var conversationShare: UIBarButtonItem? = {
+        ShareActions.barItem(identifier: "chat-share", session: session, from: self) { [weak self] in
+            guard let self, !media.agentId.isEmpty else { return nil }
+            let agentId = media.agentId
+            let row = sidebarRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == agentId }
+            return ShareSubject(.reference(.init(kind: .agent, id: agentId)), as: row.flatMap { HappyShareLink.Role($0) }, title: title ?? "")
+        }
+    }()
 
     /// The viewers of `agentId`, over the header's edge, under the
     /// screen's other floating parts.
@@ -3139,7 +3150,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
         let messageId = String(id.prefix { $0 != "/" })
-        return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId))
+        return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
+    }
+
+    /// A held message's Share…: its link sent, copied or shared, as the
+    /// sheet every Share opens; a photo or file in it is shared as it.
+    private func share(forPlan id: String) -> MenuItem? {
+        guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
+              !media.agentId.isEmpty else { return nil }
+        let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: String(id.prefix { $0 != "/" }))
+        return ShareActions.holdItem(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
     }
 
     /// A person's profile, where the server has profiles.
@@ -4492,7 +4512,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let actions = [packItem(plan), link(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let actions = [packItem(plan), link(forPlan: plan.id), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
                 if !selection.hasWords, actions.isEmpty, reactions == nil { return }
@@ -4510,7 +4530,14 @@ extension ChatViewController: AgentChatTranscriptHost {
         if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
             let label = media.media(key)?.item.name
             let media = media
-            present(MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }, animated: true)
+            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }
+            // Its link: the message it is in, which opens on it (Share anything).
+            if let plan = (view as? ChatPlanView)?.plan, !previewing {
+                for item in [link(forPlan: plan.id), share(forPlan: plan.id)].compactMap({ $0 }) {
+                    sheet.addAction(UIAlertAction(title: item.title, style: .default) { _ in item.run() })
+                }
+            }
+            present(sheet, animated: true)
             return
         }
         hold(action)

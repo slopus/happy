@@ -3,6 +3,7 @@ import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
+import HappyWire
 import UIKit
 import UltraView
 
@@ -171,13 +172,26 @@ final class VaultViewController: UIViewController {
         more.accessibilityLabel = Strings.Vaults.more
         more.accessibilityIdentifier = "vault-more"
         guard !state.inTrash, state.status != .missing, writable else {
-            navigationItem.rightBarButtonItems = [more] + viewers
+            navigationItem.rightBarButtonItems = [more, shareItem] + viewers
             return
         }
         let add = UIBarButtonItem(image: .icon(.ionicons("add"), size: 26), menu: addMenu())
         add.accessibilityLabel = Strings.Vaults.add
         add.accessibilityIdentifier = "vault-add"
-        navigationItem.rightBarButtonItems = [more, add] + viewers
+        navigationItem.rightBarButtonItems = [more, shareItem, add] + viewers
+    }
+
+    /// The vault's or this folder's Share: its link, sent or copied.
+    private lazy var shareItem: UIBarButtonItem = ShareActions.barItem(identifier: "vault-share", session: session, from: self) { [weak self] in
+        guard let self else { return nil }
+        guard let folder else { return ShareSubject(.reference(.init(kind: .surface, id: surfaceId)), title: vaultName) }
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: ancestors.map(\.name), entry: folder), title: folder.shownName)
+    }
+
+    /// A file's or folder's link in this one.
+    private func shareSubject(_ entry: VaultEntry) -> ShareSubject {
+        let folders = folder.map { ancestors.map(\.name) + [$0.name] } ?? []
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: folders, entry: entry), title: entry.shownName)
     }
 
     private func addMenu() -> UIMenu {
@@ -422,6 +436,8 @@ final class VaultViewController: UIViewController {
         open.append(UIAction(title: entry.kind == .file ? Strings.Vaults.share : Strings.Vaults.downloadZip, image: Glyphs.image("share-outline", size: 20)) { [weak self] _ in
             self?.actions.share(entry, view: view)
         })
+        let links = ShareActions.actions(shareSubject(entry), session: session, from: self, source: view)
+        if !links.isEmpty { open.append(UIMenu(title: Strings.Shares.shareLink, image: Glyphs.image("link-outline", size: 20), children: links)) }
         if !entry.isFolder {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }

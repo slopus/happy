@@ -6612,4 +6612,33 @@ extension PolishText {
     public func native_share_remove(name: String) -> String {
         "Usuń \(name)"
     }
+    public var native_shares_copyLink: String { "Kopiuj link" }
+    public var native_shares_sendToPeople: String { "Wyślij do osób…" }
+    public var native_shares_fileGoneTitle: String { "Nie można otworzyć pliku" }
+    public var native_shares_fileGone: String { "Tego pliku nie ma już w sejfie albo nie masz do niego dostępu." }
+    public var native_happyCards_noAccess: String { "Brak dostępu" }
+    public var native_happyCards_noAccessDetail: String { "Nie masz do tego dostępu." }
+    public var native_happyCards_loading: String { "Wczytywanie…" }
+    public var native_happyCards_message: String { "Wiadomość" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "W \(name)"
+    }
+    public var native_happyCards_file: String { "Plik" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Zadanie" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Podzadanie" }
+    public var native_happyCards_conversation: String { "Rozmowa" }
+    public var native_happyCards_untitled: String { "Bez tytułu" }
+    public var native_happyCards_working: String { "Pracuje" }
+    public var native_happyCards_artifact: String { "Artefakt" }
+    public var native_happyCards_person: String { "Osoba" }
+    public var native_happyCards_you: String { "Ty" }
+    public var native_happyCards_directMessage: String { "Wiadomość prywatna" }
+    public var native_happyCards_channel: String { "Kanał" }
+    public var native_happyCards_vault: String { "Sejf" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.polish(count, one: "\(TextNumber.format(count, "pl")) członek", few: "\(TextNumber.format(count, "pl")) członków", many: "\(TextNumber.format(count, "pl")) członków", other: "\(TextNumber.format(count, "pl")) członka")
+    }
 }

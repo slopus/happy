@@ -38,7 +38,9 @@ public struct HappyLink: Equatable, Sendable {
     }
 
     public struct File: Equatable, Sendable {
-        public enum Target: Equatable, Sendable { case agent(String), workspace(String) }
+        /// An agent's workspace, a workspace, or a vault (`surfaces/<id>`),
+        /// whose files are its own.
+        public enum Target: Equatable, Sendable { case agent(String), workspace(String), surface(String) }
         public var target: Target
         /// Decoded, relative to the workspace root.
         public var path: String
@@ -206,7 +208,7 @@ public struct HappyLink: Equatable, Sendable {
     private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|surfaces|users)/(\(id))(?:\\?version=(\(number)))?$")
     private static let space = try! NSRegularExpression(pattern: #"^happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?\z"#)
     private static let service = try! NSRegularExpression(pattern: "^happy://workspaces/(\(id))/services/(\(id))$")
-    private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
+    private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces|surfaces)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
     private static let settings = try! NSRegularExpression(pattern: "^happy://settings/(.+)$")
     private static let message = try! NSRegularExpression(pattern: "^happy://(agents|channels)/(\(id))/messages/(\(id))$")
     private static let owned = try! NSRegularExpression(
@@ -246,7 +248,7 @@ public struct HappyLink: Equatable, Sendable {
         guard let parts = groups(file, text) ?? groups(happyFile, text),
               let host = parts[1], let id = parts[2], let encoded = parts[3],
               let path = decode(encoded) else { return nil }
-        var link = File(target: host == "agents" ? .agent(id) : .workspace(id), path: path)
+        var link = File(target: host == "agents" ? .agent(id) : host == "surfaces" ? .surface(id) : .workspace(id), path: path)
         if let start = parts[4].flatMap({ Int($0) }) {
             let end = parts[5].flatMap { Int($0) } ?? start
             guard end >= start else { return nil }
@@ -284,7 +286,7 @@ public struct HappyLink: Equatable, Sendable {
 
     private static func isValid(_ file: File) -> Bool {
         let targetID: String
-        switch file.target { case .agent(let id), .workspace(let id): targetID = id }
+        switch file.target { case .agent(let id), .workspace(let id), .surface(let id): targetID = id }
         guard isID(targetID), file.path.utf16.count <= maxLength else { return false }
         if let lines = file.lines, lines.lowerBound < 1 || lines.upperBound > 999_999_999 { return false }
         // Never `.` or `..`, and no `\` or control character.
@@ -326,6 +328,7 @@ public struct HappyLink: Equatable, Sendable {
         let target = switch file.target {
         case .agent(let id): "agents/\(id)"
         case .workspace(let id): "workspaces/\(id)"
+        case .surface(let id): "surfaces/\(id)"
         }
         let path = file.path.split(separator: "/").map(encode).joined(separator: "/")
         let lines = file.lines.map { $0.lowerBound == $0.upperBound ? "#L\($0.lowerBound)" : "#L\($0.lowerBound)-L\($0.upperBound)" } ?? ""
