@@ -128,7 +128,7 @@ class AutomataAppServer(private val now: Long) : Transport {
 
     private fun bootstrap() = """{"profile":{"userId":"$ME"},"projects":[],"bots":[],
         "tasks":[{"id":"task-checkout","name":"Fix the checkout total","status":"active","version":"v1","agent":${agentJson(TASK_AGENT, "Fix the checkout total")}}],
-        "taskMemberships":[{"taskId":"task-checkout","orderKey":"1"}],"cursor":"c0"}"""
+        "taskMemberships":[{"taskId":"task-checkout","orderKey":"1"}],"health":$HEALTH,"cursor":"c0"}"""
 
     /** Ada is on whatever the person has open, and Ben was a few minutes ago. */
     private fun viewers(asked: JsonObject): String {
