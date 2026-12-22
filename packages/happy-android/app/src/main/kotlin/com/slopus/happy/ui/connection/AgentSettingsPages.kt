@@ -740,11 +740,13 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
 }
 
 /**
- * The system photo picker for a profile picture, as Settings › Profile and
- * Create your profile open it: the pick prepared as a picture is sent
- * ([ProfilePhoto.prepare]: upright, its middle square, JPEG) and handed to
- * [onPicked]; [onFailed] when it can't be read as an image. Nothing happens
- * when the picker is closed. Returns what opens it.
+ * The system photo picker for an avatar, wherever one is set (a profile, a
+ * bot, a task, Space, channel or artifact, a new server): the pick opens in
+ * the crop held square ([PhotoEditor], `locked` 1) for the person to choose
+ * its square; what they chose goes up as a picture is sent
+ * ([ProfilePhoto.encode]: at most 512 across, JPEG) to [onPicked]. [onFailed]
+ * when it can't be read as an image. Closing the picker or the crop sets
+ * nothing. Returns what opens it.
  */
 @Composable
 internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed: (Exception) -> Unit): () -> Unit {
@@ -755,8 +757,8 @@ internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed:
 /**
  * [rememberProfilePhotoPicker] for one of many (a bot by its ID): what it
  * was opened for is kept across the activity's recreation and taken as the
- * pick comes back, before it is prepared, so a picture goes only where it
- * was picked for, however long preparing it takes.
+ * pick comes back, before it is cropped, so a picture goes only where it
+ * was picked for, however long cropping and preparing it take.
  */
 @Composable
 internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String) -> Unit {
@@ -765,21 +767,55 @@ internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Uni
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
     var target by rememberSaveable { mutableStateOf<String?>(null) }
+    // The pick in the crop: what it is for, and the photo once it is read.
+    var cropping by remember { mutableStateOf<Pair<String, android.graphics.Bitmap?>?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val forTarget = target
         target = null
         if (uri == null || forTarget == null) return@rememberLauncherForActivityResult
+        cropping = forTarget to null
         scope.launch {
-            val jpeg = try {
-                withContext(Dispatchers.IO) { ProfilePhoto.prepare { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") } }
+            val photo = try {
+                withContext(Dispatchers.IO) { ProfilePhoto.read({ context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                cropping = null
                 failed(e)
                 return@launch
             }
-            picked(forTarget, jpeg)
+            if (cropping?.first == forTarget) cropping = forTarget to photo
         }
+    }
+    cropping?.let { (forTarget, photo) ->
+        com.slopus.happy.ui.photoedit.PhotoEditor(
+            photo = photo,
+            edit = null,
+            mode = com.slopus.happy.ui.photoedit.PhotoEditMode.Crop,
+            saving = saving,
+            locked = 1f,
+            onCancel = { if (!saving) cropping = null },
+            onDone = { edit ->
+                if (photo != null && !saving) {
+                    saving = true
+                    scope.launch {
+                        val jpeg = try {
+                            withContext(Dispatchers.Default) { ProfilePhoto.encode(com.slopus.happy.ui.photoedit.PhotoPainting.render(photo, edit)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed(e)
+                            null
+                        } finally {
+                            saving = false
+                            cropping = null
+                        }
+                        if (jpeg != null) picked(forTarget, jpeg)
+                    }
+                }
+            },
+        )
     }
     return { forTarget ->
         target = forTarget
