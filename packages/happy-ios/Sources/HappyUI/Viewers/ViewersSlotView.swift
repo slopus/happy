@@ -395,7 +395,8 @@ final class ViewerFaceView: UIView {
         let rect = CGRect(x: 0, y: 0, width: side, height: side)
         return UIGraphicsImageRenderer(size: rect.size).image { _ in
             UIBezierPath(ovalIn: rect).addClip()
-            image.draw(in: rect)
+            // Cropped to its middle, never stretched.
+            image.draw(in: AttachPreviewLayout.fill(image.size, in: rect.size))
         }.withRenderingMode(.alwaysOriginal)
     }
 

@@ -77,6 +77,15 @@ public final class Images {
         return thumbnail(source, maxPixels: maxPixels)
     }
 
+    /// An avatar's picture as the system draws it from bytes (the share
+    /// sheet's people): its middle square, so nothing stretches it.
+    public nonisolated static func decodeSquare(_ data: Data, maxPixels: Int) -> UIImage? {
+        guard let image = decode(data, maxPixels: maxPixels)?.cgImage else { return nil }
+        let side = min(image.width, image.height)
+        let middle = CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)
+        return image.cropping(to: middle).map { UIImage(cgImage: $0) }
+    }
+
     private nonisolated static func thumbnail(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

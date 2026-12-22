@@ -191,7 +191,7 @@ public final class ShareExtensionFeed {
             let kept = file.pictures(of: id, writes: true)
             for mark in marks where kept.picture(mark.path, thumbhash: mark.thumbhash) == nil {
                 autoreleasepool {
-                    guard let data = offline.picture(mark.path, thumbhash: mark.thumbhash), let small = Images.decode(data, maxPixels: Int(Metrics.mark * 3))?.pngData() else { return }
+                    guard let data = offline.picture(mark.path, thumbhash: mark.thumbhash), let small = Images.decodeSquare(data, maxPixels: Int(Metrics.mark * 3))?.pngData() else { return }
                     kept.keepPicture(small, path: mark.path, thumbhash: mark.thumbhash)
                 }
             }
