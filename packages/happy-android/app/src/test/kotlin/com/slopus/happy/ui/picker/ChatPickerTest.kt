@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.shares.AutomatonInfo
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
@@ -91,6 +92,20 @@ class ChatPickerTest {
         assertEquals("Grace has one already, Graham doesn't", listOf(Person("u-graham")), gra.second)
         assertEquals(emptyList<ChatDestination>() to emptyList<ChatDestination>(), found("zebra"))
         assertEquals("never the reader", emptyList<ChatDestination>(), found("ada").second)
+    }
+
+    @Test
+    fun anAutomatonNobodySharedIsFoundByItsName() {
+        val automata = listOf(
+            AutomatonInfo("au1", "Weekly digest", "a-digest"), AutomatonInfo("au2", "Release captain", "a-release"),
+            AutomatonInfo("au3", "Release archive", "a-old", archived = true), AutomatonInfo("au4", "Release unseen", null),
+        )
+        fun found(kinds: ChatPickerKinds, query: String) = fixtures.content(kinds, automata = automata).found(query).first.map { it.destination }
+        assertEquals(listOf(Agent("a-release")), found(ChatPickerKinds.MessagingAndAgents, "release c"))
+        assertEquals("the shared one once", listOf(Agent("a-digest")), found(ChatPickerKinds.MessagingAndAgents, "digest"))
+        assertTrue("none archived, none without a conversation", found(ChatPickerKinds.MessagingAndAgents, "release").none { it == Agent("a-old") })
+        assertEquals("only where agents take forwards", emptyList<ChatDestination>(), found(ChatPickerKinds.Messaging, "release c"))
+        assertTrue("home doesn't list it", Agent("a-release") !in fixtures.content(ChatPickerKinds.MessagingAndAgents, automata = automata).order.recent)
     }
 
     @Test

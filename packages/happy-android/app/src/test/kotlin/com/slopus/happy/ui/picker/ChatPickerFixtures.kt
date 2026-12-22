@@ -65,5 +65,6 @@ internal object ChatPickerFixtures {
 
     fun content(
         kinds: ChatPickerKinds = ChatPickerKinds.Messaging, messaging: MessagingList = list, space: SidebarSpace? = this.space, leftOut: ChatDestination? = null, feed: AgentFeed = this.feed,
-    ) = chatPickerContent(kinds, feed, messaging, space, people, ME, words(), leftOut)
+        automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
+    ) = chatPickerContent(kinds, feed, messaging, space, people, ME, words(), leftOut, automata = automata)
 }

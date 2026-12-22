@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -147,12 +149,15 @@ class AutomatonScreenTest {
         val quote = ConversationRow.ReplyQuote("m-rel", "Grace Hopper", "The budget is ready.", "u-grace")
         show(automatons = true, bubbles = true, forwarding = ForwardingShown(ComposerAttached(ComposerAttached.Kind.Forward, quote), asks = 1))
         assertEquals(1, count(ChannelTags.FORWARDING))
+        fun focused() = rule.onAllNodes(isFocused() and hasSetTextAction(), useUnmergedTree = true).fetchSemanticsNodes().size
+        assertEquals("put there, it brings the keyboard", 1, focused())
         rule.onNodeWithTag(AutomatonToggleTags.CANVAS, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals("over the canvas nothing of the composer stays", 0, count(ChannelTags.FORWARDING))
         rule.onNodeWithTag(AutomatonToggleTags.CHAT, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(1, count(ChannelTags.FORWARDING))
+        assertEquals("but not again on the way back", 0, focused())
         rule.onNodeWithTag(ConversationComposerTags.PRIMARY, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals("it needs no words", listOf(""), sent)
