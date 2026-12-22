@@ -294,7 +294,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         }
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
         if space.sharing != nil, EntityIconActions.offered(session) {
-            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.space(id), name: space.title, set: space.icon != nil)))
+            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title, renamable: false, mark: space.icon,
+                                                                                             icon: space.avatar?.builtIn, removable: space.icon != nil))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

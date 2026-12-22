@@ -6491,6 +6491,15 @@ extension SpanishText {
         "No se pudo cambiar el icono de “\(name)”."
     }
     public var native_entityIcons_failedUnnamed: String { "No se pudo cambiar el icono." }
+    public var native_entityIcons_title: String { "Icono" }
+    public var native_entityIcons_name: String { "Nombre" }
+    public var native_entityIcons_shape: String { "Forma" }
+    public var native_entityIcons_fill: String { "Relleno" }
+    public var native_entityIcons_icons: String { "Iconos" }
+    public var native_entityIcons_upload: String { "Subir" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "No se pudo cambiar el nombre de «\(name)»."
+    }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Buscar en el manual" }
     public var native_handbook_private: String { "Privado" }

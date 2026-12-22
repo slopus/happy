@@ -6491,6 +6491,15 @@ extension SimplifiedChineseText {
         "无法更改“\(name)”的图标。"
     }
     public var native_entityIcons_failedUnnamed: String { "无法更改图标。" }
+    public var native_entityIcons_title: String { "图标" }
+    public var native_entityIcons_name: String { "名称" }
+    public var native_entityIcons_shape: String { "形状" }
+    public var native_entityIcons_fill: String { "填充" }
+    public var native_entityIcons_icons: String { "图标" }
+    public var native_entityIcons_upload: String { "上传" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "无法重命名“\(name)”。"
+    }
     public var native_handbook_title: String { "手册" }
     public var native_handbook_search: String { "搜索手册" }
     public var native_handbook_private: String { "私人" }

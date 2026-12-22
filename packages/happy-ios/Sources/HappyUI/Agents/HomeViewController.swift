@@ -1262,7 +1262,8 @@ final class HomeViewController: UIViewController {
     private func iconMenu(_ row: Row) -> [[MenuItem]] {
         guard let entityIcons, let session, EntityIconActions.offered(session), let id = row.targetId else { return [] }
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
-            return [entityIcons.menuItems(.task(id), name: row.label, set: row.ownIcon)]
+            return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark,
+                                                icon: row.builtInIcon, removable: row.ownIcon))]
         }
         if row.isChannel {
             let owner: Bool = switch session.gate {
@@ -1270,7 +1271,8 @@ final class HomeViewController: UIViewController {
             case .cloud(let permissions): permissions?.owner == true
             }
             guard owner || row.channelAdmin else { return [] }
-            return [entityIcons.menuItems(.channel(id), name: "#" + row.label, set: row.ownIcon)]
+            return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark,
+                                                icon: row.builtInIcon, removable: row.ownIcon))]
         }
         return []
     }

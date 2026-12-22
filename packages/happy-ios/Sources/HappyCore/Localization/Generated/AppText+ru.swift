@@ -6491,6 +6491,15 @@ extension RussianText {
         "Не удалось изменить значок «\(name)»."
     }
     public var native_entityIcons_failedUnnamed: String { "Не удалось изменить значок." }
+    public var native_entityIcons_title: String { "Значок" }
+    public var native_entityIcons_name: String { "Название" }
+    public var native_entityIcons_shape: String { "Фигура" }
+    public var native_entityIcons_fill: String { "Заливка" }
+    public var native_entityIcons_icons: String { "Значки" }
+    public var native_entityIcons_upload: String { "Загрузить" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "Не удалось переименовать «\(name)»."
+    }
     public var native_handbook_title: String { "Справочник" }
     public var native_handbook_search: String { "Поиск по справочнику" }
     public var native_handbook_private: String { "Личное" }

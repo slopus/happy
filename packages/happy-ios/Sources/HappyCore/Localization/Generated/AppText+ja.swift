@@ -6491,6 +6491,15 @@ extension JapaneseText {
         "「\(name)」のアイコンを変更できませんでした。"
     }
     public var native_entityIcons_failedUnnamed: String { "アイコンを変更できませんでした。" }
+    public var native_entityIcons_title: String { "アイコン" }
+    public var native_entityIcons_name: String { "名前" }
+    public var native_entityIcons_shape: String { "形" }
+    public var native_entityIcons_fill: String { "塗り" }
+    public var native_entityIcons_icons: String { "アイコン" }
+    public var native_entityIcons_upload: String { "アップロード" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "「\(name)」の名前を変更できませんでした。"
+    }
     public var native_handbook_title: String { "ハンドブック" }
     public var native_handbook_search: String { "ハンドブックを検索" }
     public var native_handbook_private: String { "プライベート" }

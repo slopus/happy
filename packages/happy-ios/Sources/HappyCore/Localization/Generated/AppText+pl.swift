@@ -6491,6 +6491,15 @@ extension PolishText {
         "Nie udało się zmienić ikony „\(name)”."
     }
     public var native_entityIcons_failedUnnamed: String { "Nie udało się zmienić ikony." }
+    public var native_entityIcons_title: String { "Ikona" }
+    public var native_entityIcons_name: String { "Nazwa" }
+    public var native_entityIcons_shape: String { "Kształt" }
+    public var native_entityIcons_fill: String { "Wypełnienie" }
+    public var native_entityIcons_icons: String { "Ikony" }
+    public var native_entityIcons_upload: String { "Prześlij" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "Nie udało się zmienić nazwy „\(name)”."
+    }
     public var native_handbook_title: String { "Podręcznik" }
     public var native_handbook_search: String { "Szukaj w podręczniku" }
     public var native_handbook_private: String { "Prywatne" }

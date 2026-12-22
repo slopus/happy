@@ -152,6 +152,9 @@ public struct References: Equatable, Sendable {
     /// Whether the server keeps icons of their own on tasks, Spaces and
     /// channels (`capabilities.entityAvatars`), as its health last said.
     public var servesEntityAvatars = false
+    /// Whether it has built-in icons to set on them too
+    /// (`capabilities.entityIcons`): the picker's grid.
+    public var servesEntityIcons = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?
