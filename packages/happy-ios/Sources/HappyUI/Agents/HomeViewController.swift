@@ -581,6 +581,11 @@ final class HomeViewController: UIViewController {
         let names = searchNames()
         // A Space found opens only where the computer serves Spaces.
         let servesSpaces = servesSpacesNow
+        // One opened from here is an automation's from its first frame.
+        for result in answer ?? [] where result.type == "automaton" {
+            guard let agentId = result.agentId, let id = result.automatonId else { continue }
+            session?.namedAutomata[agentId] = .hint(id: id, name: result.name ?? "", agentId: agentId)
+        }
         let remote = (answer ?? []).filter { $0.type != "space" || servesSpaces }.compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
         let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { (HappyCore.Search.fusionKey($0.result), $0.result.rank) })
         var rows: [Row] = []

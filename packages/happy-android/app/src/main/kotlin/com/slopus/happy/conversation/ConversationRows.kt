@@ -173,17 +173,18 @@ sealed interface ConversationRow {
      * among the messages read (the quote then says only that it replies).
      * [colorKey] picks the author's name colour ([com.slopus.happy.ui.chat.PersonColors]).
      * One with no words says what it is instead ([kind]), and one with a
-     * picture or a recording shows its first, [media], small. [deleted]: the
+     * picture or a recording shows its first, [media], small. A sticker is
+     * said by its first emoji, [emoji], and the word. [deleted]: the
      * original is gone, and there is nothing to bring on screen.
      */
     @Immutable
     data class ReplyQuote(
         val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null,
-        val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false,
+        val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false, val emoji: String? = null,
     )
 
     /** What a quoted message with no words is: its first attachment, or an agent's card. A file goes by its name. */
-    enum class QuoteKind { Photo, Video, Card }
+    enum class QuoteKind { Photo, Video, Card, Sticker }
 
     /**
      * Whose words a forwarded message holds: [author]'s, or the @happy
@@ -360,6 +361,13 @@ sealed interface ConversationRow {
         /** The person's answer to a Gen UI form (`metadata.genUiForm`): "Form answered", its words under it when opened. */
         val formAnswer: Boolean = false,
     ) : ConversationRow
+
+    /**
+     * An automaton's name and face over the replies and cards under it
+     * ([TranscriptDisplay.AutomatonReplies]), where its words begin after a
+     * person's; the screen knows whose they are.
+     */
+    data class Signature(override val key: String) : ConversationRow
 
     /** Another agent writing to this one: a collaborator or subtask reporting. */
     data class Collaborator(override val key: String, val senderAgentId: String, val text: String, val blocks: List<MarkdownBlock>) : ConversationRow
@@ -548,6 +556,9 @@ class ConversationRowBuilder(
     /** The computer's models, which name what a configuration record changed; null leaves their IDs. */
     var catalog: ModeCatalog? = null
 
+    /** How much of the transcript its rows show; a change needs [forget] of every message. */
+    var display: TranscriptDisplay = TranscriptDisplay.Full
+
     /** Whether the server a locked link names is the conversation's connection: its share and web app links read as its Happy links. Null leaves them web addresses. */
     var here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null
 
@@ -575,7 +586,7 @@ class ConversationRowBuilder(
         val here = here
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
-            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog)
+            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
                 .let { built -> self?.invoke()?.let { me -> ownMentions(built, me) } ?: built }
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
@@ -663,8 +674,18 @@ class ConversationRowBuilder(
             here: ((com.slopus.happy.agent.HappyUrl) -> Boolean)? = null,
             /** [ConversationRowBuilder.catalog]. */
             catalog: ModeCatalog? = null,
+            /** [ConversationRowBuilder.display]. */
+            display: TranscriptDisplay = TranscriptDisplay.Full,
         ): List<ConversationRow> {
             val id = message.id
+            // An automaton's chat: people's messages, and its agent's replies and cards; nothing else of it.
+            if (display == TranscriptDisplay.AutomatonReplies) {
+                val sender = message.senderAgentId
+                if (message.role == "agent" && (sender == null || sender == agentId)) {
+                    return AutomatonTranscript.rows(message, { key, call -> toolRows(key, call, references, agentId) }, hasPage)
+                }
+                if (message.role != "user" || sender != null) return emptyList()
+            }
             message.undisplayable?.let { return listOf(undisplayable(id, it)) }
             if (message.role == "service") {
                 failureOf(message)?.let { return listOf(it) }

@@ -284,6 +284,13 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     /// the compact card a row in the options menu. The delegate hears
     /// `agentInputCardDidToggleRow`; its owner sets `compact`.
     public var offersRowToggle: Bool
+    /// The smiley at the text's end, which opens the emoji and stickers
+    /// panel; the delegate hears `agentInputCardDidPressEmoji`. Not on the
+    /// flat panel.
+    public var showsEmoji: Bool
+    /// That panel is up: the smiley is a keyboard, which brings the
+    /// system's back.
+    public var emojiPanelUp: Bool
 
     public init(
         placeholder: String,
@@ -308,7 +315,9 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         showsExpand: Bool = false,
         compact: Bool = false,
         compactLines: Int = 2,
-        offersRowToggle: Bool = false
+        offersRowToggle: Bool = false,
+        showsEmoji: Bool = false,
+        emojiPanelUp: Bool = false
     ) {
         self.placeholder = placeholder
         self.isEditable = isEditable
@@ -333,6 +342,8 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         self.compact = compact
         self.compactLines = compactLines
         self.offersRowToggle = offersRowToggle
+        self.showsEmoji = showsEmoji
+        self.emojiPanelUp = emojiPanelUp
     }
 }
 
@@ -374,6 +385,8 @@ public protocol AgentInputCardDelegate: AnyObject {
     /// The full card's collapse button, or the compact card's way back
     /// (`offersRowToggle`): the owner flips `compact`.
     func agentInputCardDidToggleRow(_ card: AgentInputCardView)
+    /// The smiley (`showsEmoji`).
+    func agentInputCardDidPressEmoji(_ card: AgentInputCardView)
 }
 
 extension AgentInputCardDelegate {
@@ -394,6 +407,7 @@ extension AgentInputCardDelegate {
     public func agentInputCardDidRefuse(_ card: AgentInputCardView, control: AgentInputControl) {}
     public func agentInputCardDidPressExpand(_ card: AgentInputCardView) {}
     public func agentInputCardDidToggleRow(_ card: AgentInputCardView) {}
+    public func agentInputCardDidPressEmoji(_ card: AgentInputCardView) {}
 }
 
 /// The card. Give it a frame from `height(fitting:)`; it lays itself out.
@@ -462,6 +476,7 @@ public final class AgentInputCardView: UIView {
     private let expandButton = ComposerLineIconButton(.expand, size: AgentInputCardLayout.Metrics.expandIconSize)
     private let attachmentStrip = AttachmentStripView()
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
+    private let emojiButton = ComposerIconButton(icon: .ionicons("happy-outline"), size: AgentInputCardLayout.Metrics.emojiIconSize)
     /// The "+", for what it opens to sit over (the iPad's attachment card).
     var addControl: UIView { addButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
@@ -689,6 +704,14 @@ public final class AgentInputCardView: UIView {
         addButton.accessibilityLabel = Strings.Composer.addPhoto
         addButton.addTarget(self, action: #selector(addTapped), for: .touchUpInside)
         actionsGroup.addSubview(addButton)
+
+        emojiButton.accessibilityIdentifier = "composer-emoji"
+        emojiButton.tint = Palette.textSecondary
+        emojiButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            delegate?.agentInputCardDidPressEmoji(self)
+        }, for: .touchUpInside)
+        actionsGroup.addSubview(emojiButton)
 
         middle.clipsToBounds = true
         actionsGroup.addSubview(middle)
@@ -1451,7 +1474,8 @@ public final class AgentInputCardView: UIView {
             compact: compact,
             compactLines: config.compactLines,
             offersRowToggle: config.offersRowToggle,
-            recording: isDictating
+            recording: isDictating,
+            showsEmoji: config.showsEmoji
         )
     }
 
@@ -1518,6 +1542,10 @@ public final class AgentInputCardView: UIView {
         if let add = layout.add {
             addButton.setLayoutFrame(add)
         }
+        emojiButton.isHidden = layout.emoji == nil
+        if let emoji = layout.emoji {
+            emojiButton.setLayoutFrame(emoji)
+        }
         optionsButton.isHidden = layout.options == nil
         if let options = layout.options {
             optionsButton.setLayoutFrame(options)
@@ -1555,6 +1583,7 @@ public final class AgentInputCardView: UIView {
         typealias M = AgentInputDesktopLayout.Metrics
         layer.shadowPath = nil
         expandButton.isHidden = true
+        emojiButton.isHidden = true
         optionsButton.isHidden = true
         collapseButton.isHidden = true
         setTextTrailingInset(0)
@@ -1679,6 +1708,8 @@ public final class AgentInputCardView: UIView {
         // The glyph turns blue while pictures are attached.
         addButton.tint = config.attachments.isEmpty ? Palette.text : Palette.radioActive
         attachmentStrip.attachments = config.attachments
+        emojiButton.icon = .ionicons(config.emojiPanelUp ? "keypad-outline" : "happy-outline")
+        emojiButton.accessibilityLabel = config.emojiPanelUp ? Strings.Stickers.keyboard : Strings.Stickers.open
 
         for chip in [permissionChip, modelChip, effortChip] {
             chip.refuses = config.refusesControls
@@ -1721,6 +1752,7 @@ public final class AgentInputCardView: UIView {
             || previous.compact != config.compact
             || previous.compactLines != config.compactLines
             || previous.offersRowToggle != config.offersRowToggle
+            || previous.showsEmoji != config.showsEmoji
             || Self.panelShape(previous.desktop) != Self.panelShape(config.desktop) {
             // Chips that come with the session's record, the panel: the
             // card takes its new height at once. What is typed, and a
@@ -1730,7 +1762,7 @@ public final class AgentInputCardView: UIView {
                 && previous.permission == config.permission && previous.model == config.model
                 && previous.effort == config.effort && previous.zenMode == config.zenMode
                 && previous.compact == config.compact && previous.compactLines == config.compactLines
-                && previous.offersRowToggle == config.offersRowToggle && Self.panelShape(previous.desktop) == Self.panelShape(config.desktop)
+                && previous.offersRowToggle == config.offersRowToggle && previous.showsEmoji == config.showsEmoji && Self.panelShape(previous.desktop) == Self.panelShape(config.desktop)
             reportHeightChange(animated: picturesOnly && window != nil)
             setNeedsLayout()
         }
@@ -1740,7 +1772,7 @@ public final class AgentInputCardView: UIView {
     /// stretches over them, as Telegram's attach button does under its
     /// recording panel, and come back as it shrinks away.
     private func fadeRow(recording: Bool) {
-        let row: [UIView?] = [addButton, middle, optionsButton, collapseButton, installedDesktopControls]
+        let row: [UIView?] = [addButton, emojiButton, middle, optionsButton, collapseButton, installedDesktopControls]
         UIView.animate(withDuration: recording ? 0.15 : 0.25, delay: recording ? 0 : 0.1, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for view in row { view?.alpha = recording ? 0 : 1 }
         }
@@ -1973,6 +2005,11 @@ final class ComposerIconButton: ComposerPressableButton {
 
     var tint: ColorToken = Palette.text {
         didSet { iconView.tintColor = UIColor(tint) }
+    }
+
+    var icon: Icon? {
+        get { iconView.icon }
+        set { iconView.icon = newValue }
     }
 
     init(icon: Icon, size: CGFloat) {

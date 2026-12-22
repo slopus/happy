@@ -70,6 +70,11 @@ final class ChatRowPlan: @unchecked Sendable {
     var preparedRevealMap: RevealMap? { revealable ? reveal.prepared : nil }
 
     func warmReveal() { _ = revealMap }
+
+    /// The pack a sticker of this row says anybody may open.
+    var stickerPack: String? {
+        items.lazy.compactMap { if case .sticker(let sticker, _) = $0 { sticker.pack } else { nil } }.first
+    }
 }
 
 /// A value worked out once, on any thread.
@@ -119,6 +124,14 @@ struct ChatSelectable {
     var frame: CGRect
     /// No bubble of its own (an agent's words): it lifts on a card.
     var card: Bool
+
+    /// A message with no words to select or copy (a sticker): it lifts
+    /// for its actions alone.
+    static func wordless(_ frame: CGRect) -> ChatSelectable {
+        ChatSelectable(texts: [], whole: "", frame: frame, card: false)
+    }
+
+    var hasWords: Bool { !texts.isEmpty }
 
     var run: SelectionText {
         SelectionText(texts.map {
@@ -232,6 +245,8 @@ enum ChatDrawItem {
     case face(ChatPersonFace, frame: CGRect)
     /// An artifact's picture across its card's top (`ChatCoverView`).
     case cover(ChatCover, frame: CGRect)
+    /// A sticker, its line and shadow within the frame (`StickerView`).
+    case sticker(ChatSticker, frame: CGRect)
 }
 
 /// An artifact's picture as its card shows it: filling the frame, its top
@@ -296,6 +311,14 @@ struct ChatMedia: Equatable, Sendable {
     /// Small in the quote of a message: a picture only, with no ring,
     /// badge or element of its own.
     var thumbnail = false
+
+    /// Small beside a quote's words: a picture fills its square, and a
+    /// sticker, which has a shape and no ground, stands whole in it.
+    static func thumbnail(_ media: Media) -> ChatMedia {
+        let sticker = media.item.isSticker
+        return ChatMedia(key: media.key, isVideo: false, thumbhash: sticker ? nil : media.item.thumbhash, label: "", covers: !sticker,
+                         corners: MessageLayout.Corners(sticker ? 0 : MessagingMetrics.quoteThumbnailRadius), thumbnail: true)
+    }
 }
 
 /// A picture or video of a message on its way: how far it is lives on
@@ -405,6 +428,8 @@ enum ChatRowAction: Equatable, Sendable {
     /// "Forwarded from" over a channel's message: the original, in the
     /// public channel it was in.
     case openForwarded(channelId: String, messageId: String)
+    /// An animated sticker, by its `ChatSticker.id`: it plays once more.
+    case playSticker(String)
 
     // Long presses
 

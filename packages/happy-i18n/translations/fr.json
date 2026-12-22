@@ -1211,6 +1211,41 @@
     "cloudInvites.revokeMessage": {
       "t": "L’invitation destinée à ${email} ne sera plus valable. Vous pourrez en envoyer une autre plus tard."
     },
-    "cloudInvites.revokeLinkMessage": "Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard."
+    "cloudInvites.revokeLinkMessage": "Ce lien d’invitation ne fonctionnera plus. Vous pourrez en créer un autre plus tard.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Stickers",
+    "stickers.open": "Emoji et stickers",
+    "stickers.keyboard": "Clavier",
+    "stickers.search": "Rechercher des stickers",
+    "stickers.clearSearch": "Effacer la recherche",
+    "stickers.recent": "Utilisés récemment",
+    "stickers.serverRecent": "Utilisés sur ce serveur",
+    "stickers.noResults": "Aucun sticker trouvé",
+    "stickers.assistant": {
+      "t": "${name} crée et ajoute des stickers"
+    },
+    "stickers.loadFailed": "Impossible de charger les stickers",
+    "stickers.sticker": "Sticker",
+    "stickers.described": {
+      "t": "Sticker, ${description}"
+    },
+    "stickers.excerpt": "🎉 Sticker",
+    "stickers.viewPack": "Voir le pack",
+    "stickers.pack": "Pack de stickers",
+    "stickers.packAuthor": {
+      "t": "Par ${name}"
+    },
+    "stickers.packUnavailable": "Ce pack de stickers n’est plus disponible",
+    "stickers.gone": "Ce sticker n’est plus disponible",
+    "stickers.backspace": "Retour arrière",
+    "stickers.emojiPeople": "Visages et personnes",
+    "stickers.emojiNature": "Animaux et nature",
+    "stickers.emojiFood": "Nourriture et boissons",
+    "stickers.emojiTravel": "Voyages et lieux",
+    "stickers.emojiActivities": "Activités",
+    "stickers.emojiObjects": "Objets",
+    "stickers.emojiSymbols": "Symboles",
+    "stickers.emojiFlags": "Drapeaux",
+    "stickers.offers": "Stickers pour cet emoji"
   }
 }

@@ -126,6 +126,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// gone, as the `gen_ui` snapshot it carries (`snapshot`, a `.genUI`).
         /// `name` as it was presented.
         indirect case widget(widgetId: String, name: String, snapshot: Piece)
+        /// A sticker, drawn alone with no bubble (`AgentWire.MediaItem.isSticker`).
+        /// Several in a row stay apart, never an album.
+        case sticker(Media)
         /// A Space an agent posted to a channel, as a card that opens it.
         case space(id: String, title: String)
     }
@@ -242,6 +245,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The last of the agent's bubbles before anyone else's: the agent's
     /// face, where one shows, is beside it (Always use bubbles).
     public var closesAgent = false { didSet { revision = 0 } }
+    /// The first of the agent's bubbles after anyone else's: an
+    /// automation's name, where its replies are signed, is over it.
+    public var opensAgent = true { didSet { revision = 0 } }
     /// Emoji reactions on the message, under its last row; empty without.
     public var reactions: [Reaction] = [] { didSet { revision = 0 } }
     /// The message the reactions are on (an agent's words after a tool
@@ -311,7 +317,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
-            && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent
+            && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
             && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
@@ -399,6 +405,11 @@ public struct Media: Equatable, Sendable {
 
     /// A channel message's file, by its digest.
     public init(channelFile file: MessagingWire.File) {
+        if let sticker = file.stickerItem {
+            self.init(toolCallId: "", index: 0, item: sticker)
+            attachment = file.digest
+            return
+        }
         let kind = switch file.kind { case .photo: "image"; case .video: "video"; case .document: "document" }
         let width = file.photo?.width ?? file.video?.width
         let height = file.photo?.height ?? file.video?.height
@@ -587,6 +598,17 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// the bootstrap's, replaced whole by `agent.slash_commands.updated`,
     /// and kept with the conversation for when the computer is away.
     public var slashCommands: [AgentWire.SlashCommand] = []
+    /// How much of the transcript `items` holds (`Conversation.setDisplay`).
+    /// With `automatonReplies` the screen offers no Stop, and `activity`
+    /// is the pending reply's alone.
+    public var display: TranscriptDisplay = .full
+    /// An automaton's log (`AutomatonTranscript.log`), oldest first; empty
+    /// for a conversation shown whole.
+    public var log: [AutomatonLogLine] = []
+    /// The agent that made this one; nil for a root, or before it is read.
+    public var parentAgentId: String?
+    /// Kept as no automaton's conversation (`Conversation.setOrdinary`).
+    public var wasOrdinary = false
 
     public init() {}
 }
@@ -655,6 +677,7 @@ public actor Conversation {
             var at: Double?
             var toolRequest: AgentWire.ToolCallRequest?
             var forward: MessageForward?
+            var sticker: Sticker?
         }
         var runs: [Run]
         var messages: [String: AgentWire.Message]
@@ -669,6 +692,8 @@ public actor Conversation {
         /// before messages were checked against the schema (absent), its
         /// history is read again in full once (`refreshesInFull`).
         var schema: Int?
+        /// It is no automaton's (`setOrdinary`); absent where not known.
+        var ordinary: Bool?
 
         static let schema = 1
 
@@ -782,6 +807,8 @@ public actor Conversation {
     private var outgoingFiles: [String: [QueuedFile]] = [:]
     private var outgoingTools: [String: AgentWire.ToolCallRequest] = [:]
     private var outgoingForwards: [String: MessageForward] = [:]
+    /// Sends that are a sticker, which have no words or files.
+    private var outgoingStickers: [String: Sticker] = [:]
     /// When each send was made, in ms, for its bubble's time.
     private var outgoingTimes: [String: Double] = [:]
     /// Optimistic Gen UI action messages, drawn until the server's copy
@@ -847,6 +874,13 @@ public actor Conversation {
     private var showsThinking = false { didSet { if showsThinking != oldValue { itemContext += 1 } } }
     /// On screen, the reader at the newest message and at rest.
     private var readsNewest = false
+    /// How much of the transcript is shown (`TranscriptDisplay`).
+    private var display: TranscriptDisplay = .full
+    /// An automaton's reply awaited since, in ms (`automatonReplies` only).
+    private var replyPendingSince: Double?
+    /// Older pages read because the newest showed little of an automaton's chat.
+    private var filled = 0
+    private var filling = false
 
     /// The draft as desktop keeps it (`connectHappyAgent` `setDraft`): this
     /// phone's copy first, saved to the computer 300 ms after the last
@@ -948,6 +982,51 @@ public actor Conversation {
         if snapshot.loaded { publish() }
     }
 
+    /// Shows the transcript as `display` has it: an automaton's chat is
+    /// `automatonReplies` (`AutomatonTranscript`), set before it is shown.
+    public func setDisplay(_ display: TranscriptDisplay) {
+        guard display != self.display else { return }
+        self.display = display
+        if display == .automatonReplies { snapshot.wasOrdinary = false }
+        filled = 0
+        publish()
+    }
+
+    /// It is known to be no automaton's: kept, so it opens whole from now
+    /// on, connected or not.
+    public func setOrdinary() {
+        guard !snapshot.wasOrdinary, display == .full else { return }
+        snapshot.wasOrdinary = true
+        keepConversation()
+    }
+
+    /// Since when an automaton's reply is awaited (`ReplyWait.since`): the
+    /// working line shows "Thinking" from then while it is set, and only then.
+    public func setReplyPending(since: Double?) {
+        guard since != replyPendingSince else { return }
+        replyPendingSince = since
+        guard display == .automatonReplies else { return }
+        snapshot.activity = AutomatonTranscript.activity(replyPendingSince: since)
+        continuation.yield(snapshot)
+    }
+
+    /// An automaton works for hours between replies, so a page of its
+    /// transcript may show next to nothing: older ones are read until there
+    /// is a screen of messages, `AutomatonTranscript.fillPages` at most.
+    private func fillReplies() {
+        guard display == .automatonReplies, visible, !filling, snapshot.loaded, snapshot.hasMore, heldEvents == nil,
+              filled < AutomatonTranscript.fillPages, snapshot.items.count < AutomatonTranscript.fillsTo else { return }
+        filling = true
+        filled += 1
+        let first = transcript.runs.first?.id
+        Task {
+            await loadOlder()
+            filling = false
+            // A read that failed is left for the reader's own scroll.
+            if transcript.runs.first?.id != first { fillReplies() }
+        }
+    }
+
     /// The reader is at the newest message and the scroll at rest: a run's
     /// end may trim what is above, as nothing read is there.
     public func setReadsNewest(_ readsNewest: Bool) {
@@ -1019,6 +1098,7 @@ public actor Conversation {
                     outgoingFiles[queued.id] = queued.files
                     outgoingTools[queued.id] = queued.toolRequest
                     outgoingForwards[queued.id] = queued.forward
+                    outgoingStickers[queued.id] = queued.sticker
                     if outgoingTimes[queued.id] == nil { outgoingTimes[queued.id] = Date().timeIntervalSince1970 * 1000 }
                 }
                 if !outgoing.isEmpty { publish() }
@@ -1819,7 +1899,7 @@ public actor Conversation {
     /// channel message sent on with it, `text` being the comment, if any.
     @discardableResult
     public func send(id: String = ClientID.make(), text: String, pictures: [(mimeType: String, data: Data)] = [], attachments: [OutgoingAttachment] = [],
-                     previews: [PreviewAttachment] = [], toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil) async -> Bool {
+                     previews: [PreviewAttachment] = [], toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil, sticker: Sticker? = nil) async -> Bool {
         // A Cloud message is accepted only with all of its owned bytes.
         guard persistence?.cloud != true || previews.isEmpty else { return false }
         guard !outgoing.contains(where: { $0.id == id }), transcript[message: id] == nil else { return false }
@@ -1849,6 +1929,7 @@ public actor Conversation {
         outgoingFiles[id] = files
         outgoingTools[id] = toolRequest
         outgoingForwards[id] = forward
+        outgoingStickers[id] = sticker
         if !previews.isEmpty { held[id] = previews }
         outgoing.append((id, text, inline, false, nil))
         outgoingModes[id] = mode
@@ -1871,6 +1952,7 @@ public actor Conversation {
                 outgoingTimes[id] = nil
                 outgoingTools[id] = nil
                 outgoingForwards[id] = nil
+                outgoingStickers[id] = nil
                 attachmentCleanup.insert(id)
                 snapshot.error = L.native_conversation_couldNotSaveThis
                 publish()
@@ -2114,8 +2196,9 @@ public actor Conversation {
                     try await persistence.enqueueMessage(queuedMessage(id: id, text: send.text, pictures: send.pictures))
                     return
                 }
-                let mode: AgentWire.Mode
+                let mode: AgentWire.Mode?
                 if let selected = outgoingModes[id] { mode = selected }
+                else if display == .automatonReplies { mode = nil }
                 else {
                     mode = try await sendingMode(); outgoingModes[id] = mode
                     guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
@@ -2157,8 +2240,10 @@ public actor Conversation {
     }
 
     private func queuedMessage(id: String, text: String, pictures: [(mimeType: String, data: Data)]) -> QueuedMessage {
-        QueuedMessage(id: id, agentID: agentId, text: text, pictures: pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, mode: outgoingModes[id], files: outgoingFiles[id],
-                      toolRequest: outgoingTools[id], forward: outgoingForwards[id])
+        var message = QueuedMessage(id: id, agentID: agentId, text: text, pictures: pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, mode: outgoingModes[id], files: outgoingFiles[id],
+                                    toolRequest: outgoingTools[id], forward: outgoingForwards[id], sticker: outgoingStickers[id])
+        if display == .automatonReplies { message.modeless = true }
+        return message
     }
 
     private func restoreConversation() async {
@@ -2175,11 +2260,13 @@ public actor Conversation {
         outgoingTimes = Dictionary(kept.outgoing.compactMap { send in send.at.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingTools = Dictionary(kept.outgoing.compactMap { send in send.toolRequest.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingForwards = Dictionary(kept.outgoing.compactMap { send in send.forward.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        outgoingStickers = Dictionary(kept.outgoing.compactMap { send in send.sticker.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         if let commands = kept.slashCommands { snapshot.slashCommands = commands }
         mode = picked ?? kept.mode
         snapshot.mode = mode
         snapshot.hasMore = kept.hasMore
         snapshot.syncedAt = kept.syncedAt
+        if kept.ordinary == true, display == .full { snapshot.wasOrdinary = true }
         snapshot.loaded = true
         lastKept = kept
         publish()
@@ -2245,8 +2332,8 @@ public actor Conversation {
         let window = Self.kept(runs: transcript.runs.map { ($0.id, $0.messageIds) }, messages: transcript.messages, pending: transcript.pending)
         let kept = KeptConversation(runs: window.runs.map { .init(id: $0.id, messageIds: $0.messageIds, time: transcript.times[$0.id]) }, messages: window.messages, pending: transcript.pending,
             outgoing: outgoing.filter({ held[$0.id] == nil && (!persistence.cloud || !admitting.contains($0.id)) }).map { .init(id: $0.id, text: $0.text, pictures: $0.pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, accepted: $0.accepted, failure: $0.failure, mode: outgoingModes[$0.id], files: outgoingFiles[$0.id], at: outgoingTimes[$0.id],
-                toolRequest: outgoingTools[$0.id], forward: outgoingForwards[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
-            schema: KeptConversation.schema)
+                toolRequest: outgoingTools[$0.id], forward: outgoingForwards[$0.id], sticker: outgoingStickers[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
+            schema: KeptConversation.schema, ordinary: snapshot.wasOrdinary ? true : nil)
         // When it was last read rides along with what changed, never a write of its own.
         var compared = kept
         compared.syncedAt = lastKept?.syncedAt
@@ -2977,6 +3064,7 @@ public actor Conversation {
                 continue
             }
             var pieces: [ChatItem.Piece] = send.text.isEmpty ? [] : [.text(send.text)]
+            if let sticker = outgoingStickers[send.id] { pieces = [.sticker(sticker.media)] }
             for (offset, picture) in send.pictures.enumerated() {
                 pieces.append(.picture(id: "\(send.id):\(offset + 1)", mimeType: picture.mimeType, data: picture.data))
             }
@@ -3008,6 +3096,13 @@ public actor Conversation {
             snapshot.actionResults.append(notice.result)
         }
         attachReactions(&items)
+        snapshot.display = display
+        if display == .automatonReplies {
+            snapshot.log = AutomatonTranscript.log(items)
+            items = AutomatonTranscript.shown(items)
+        } else {
+            snapshot.log = []
+        }
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
@@ -3026,7 +3121,12 @@ public actor Conversation {
             working: snapshot.working, status: status, wait: wait, retrying: retrying, question: question,
             subagentsRunning: subagentsRunning, produced: produced, startedAt: activeRun?.startedAt
         )
+        if display == .automatonReplies {
+            snapshot.activity = AutomatonTranscript.activity(replyPendingSince: replyPendingSince)
+            snapshot.queued = 0
+        }
         continuation.yield(snapshot)
+        fillReplies()
     }
 
     /// The turn is over: nothing of it carries into the next one.
@@ -3048,6 +3148,7 @@ public actor Conversation {
         subagentsRunning = agent.subagents?.running ?? 0
         if agent.id == agentId {
             parentAgentId = agent.parentAgentId
+            snapshot.parentAgentId = agent.parentAgentId
             snapshot.title = agent.title
         }
     }
@@ -3214,7 +3315,9 @@ public actor Conversation {
         }
         // A message's pictures and videos are one gallery, its other files cards.
         func appendMedia(_ one: Media) {
-            if one.isVisual, case .gallery(let media, let columns) = pieces.last, media.allSatisfy(\.isMessageMedia) {
+            if one.item.isSticker {
+                pieces.append(.sticker(one))
+            } else if one.isVisual, case .gallery(let media, let columns) = pieces.last, media.allSatisfy(\.isMessageMedia) {
                 pieces[pieces.count - 1] = .gallery(media + [one], columns: columns)
             } else {
                 pieces.append(one.isVisual ? .gallery([one], columns: 0) : .file(one))
@@ -3380,8 +3483,9 @@ public actor Conversation {
         }
         if let tree = MediaTree.decode(presentation.layout, itemCount: media.count) { return [.tree(media, tree)] }
         var pieces: [ChatItem.Piece] = []
-        let visual = media.filter(\.isVisual)
+        let visual = media.filter { $0.isVisual && !$0.item.isSticker }
         if !visual.isEmpty { pieces.append(.gallery(visual, columns: columns(presentation.layout, count: visual.count))) }
+        for one in media where one.item.isSticker { pieces.append(.sticker(one)) }
         for one in media where !one.isVisual { pieces.append(.file(one)) }
         return pieces
     }

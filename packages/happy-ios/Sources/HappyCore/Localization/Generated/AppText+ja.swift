@@ -928,6 +928,41 @@ extension JapaneseText {
     public var status_syncing: String { "同期中" }
     public var status_unknown: String { "不明" }
     public var status_unread: String { "新しい結果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name)がステッカーを作成・追加します"
+    }
+    public var stickers_backspace: String { "1文字削除" }
+    public var stickers_clearSearch: String { "検索をクリア" }
+    public func stickers_described(description: String) -> String {
+        "ステッカー、\(description)"
+    }
+    public var stickers_emojiActivities: String { "アクティビティ" }
+    public var stickers_emojiFlags: String { "旗" }
+    public var stickers_emojiFood: String { "食べ物と飲み物" }
+    public var stickers_emojiNature: String { "動物と自然" }
+    public var stickers_emojiObjects: String { "物" }
+    public var stickers_emojiPeople: String { "顔と人" }
+    public var stickers_emojiSymbols: String { "記号" }
+    public var stickers_emojiTravel: String { "旅行と場所" }
+    public var stickers_excerpt: String { "🎉 ステッカー" }
+    public var stickers_gone: String { "このステッカーは利用できなくなりました" }
+    public var stickers_keyboard: String { "キーボード" }
+    public var stickers_loadFailed: String { "ステッカーを読み込めませんでした" }
+    public var stickers_noResults: String { "ステッカーが見つかりません" }
+    public var stickers_offers: String { "この絵文字のステッカー" }
+    public var stickers_open: String { "絵文字とステッカー" }
+    public var stickers_pack: String { "ステッカーパック" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作成者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "このステッカーパックは利用できなくなりました" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "ステッカーを検索" }
+    public var stickers_serverRecent: String { "このサーバーで使用" }
+    public var stickers_sticker: String { "ステッカー" }
+    public var stickers_tabEmoji: String { "絵文字" }
+    public var stickers_tabStickers: String { "ステッカー" }
+    public var stickers_viewPack: String { "パックを見る" }
     public var tabs_inbox: String { "受信トレイ" }
     public var tabs_sessions: String { "セッション" }
     public var tabs_settings: String { "設定" }
@@ -1132,6 +1167,12 @@ extension JapaneseText {
     public var native_automations_failure: String { "失敗" }
     public var native_automations_canceled: String { "キャンセル" }
     public var native_automations_restricted: String { "一部の人だけが見られます" }
+    public var native_automations_showCanvas: String { "キャンバスを表示" }
+    public var native_automations_showChat: String { "チャットを表示" }
+    public var native_automations_needsInput: String { "あなたの入力が必要です" }
+    public var native_automations_recenter: String { "オートメーションを中央に表示" }
+    public var native_automations_updateToSee: String { "表示するには Happy をアップデートしてください" }
+    public var native_automations_archived: String { "このオートメーションはアーカイブ済みのため、メッセージを受け取りません。" }
     public var native_automations_updatedJustNow: String { "たった今更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "ja"))秒前に更新"
@@ -6600,5 +6641,38 @@ extension JapaneseText {
     public var native_chatPicker_recent: String { "最近" }
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "送信先…" }
+    public var native_share_openHappy: String { "先にHappyを開いてください" }
+    public var native_share_openHappyBody: String { "Happyを開いてからここに戻り、「再試行」をタップしてください。共有する内容はここに残ります。" }
+    public var native_share_signIn: String { "先にHappyにサインインしてください" }
+    public var native_share_signInBody: String { "Happyを開いてサインインしてからここに戻り、「再試行」をタップしてください。" }
+    public var native_share_unavailable: String { "ここでは共有できません" }
+    public var native_share_unavailableBody: String { "このエージェントに接続できません。接続を確認してもう一度お試しください。" }
+    public var native_share_nothing: String { "Happyでは開けません。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：写真は\(TextNumber.format(maxMb, "ja")) MBまでです"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：ファイルは\(TextNumber.format(maxMb, "ja")) MBまでです"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：読み込めませんでした"
+    }
+    public var native_share_picture: String { "画像" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) は大きすぎるため、ここから共有できません。Happy で直接添付してください。"
+    }
+    public var native_share_item: String { "項目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "含まれない項目：\(TextNumber.format(count, "ja"))件。1件のメッセージに添付できるのは\(TextNumber.format(max, "ja"))件までです。"
+    }
+    public var native_share_message: String { "メッセージ" }
+    public var native_share_unsupported: String { "このセッションでは、この種類またはサイズのファイルは使用できません。" }
+    public var native_share_failed: String { "送信できませんでした。接続を確認して、もう一度お試しください。" }
+    public var native_share_refused: String { "送信できませんでした。このチャットにアクセスできなくなった可能性があります。" }
+    public var native_share_tryAgain: String { "再試行" }
+    public func native_share_remove(name: String) -> String {
+        "\(name)を削除"
     }
 }

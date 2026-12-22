@@ -48,6 +48,8 @@ public final class AgentClient: Sendable {
     public let chatReads = ChatReads()
     /// Routes of a feature the person turned off for their account.
     public let featureRefusals = FeatureRefusals()
+    /// Stickers the server no longer lets this member send.
+    public let stickerRefusals = StickerRefusals()
     /// Gen UI `plugin` and `handbook_apply` elements' submissions: one each, under the same IDs.
     public let actionSubmissions = GenUIActionSubmissions()
     /// Gen UI forms' answers: one each, under the same ID on every try.
@@ -590,8 +592,9 @@ public final class AgentClient: Sendable {
     /// `files` are `file` blocks naming attachments already uploaded;
     /// `forward` a channel message sent on with it, of which `text`, which
     /// may then be empty, is the comment.
+    /// `mode` is left out only to an automaton's own agent (API.md, "Automata").
     public func sendMessage(_ agentId: String, id: String, text: String, images: [(mimeType: String, data: Data)], files: [JSONValue] = [], toolRequest: AgentWire.ToolCallRequest? = nil,
-        forward: MessagingWire.ForwardSource? = nil,        mode: AgentWire.Mode, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
+        forward: MessagingWire.ForwardSource? = nil, mode: AgentWire.Mode?, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
         guard images.allSatisfy({ $0.data.count <= AttachmentRules.maxInlineImageBytes }),
               images.reduce(0, { $0 + $1.data.count }) <= AttachmentRules.maxInlineImageTotalBytes else {
             throw AttachmentRules.invalid("Inline images exceed the model's image limit.")
@@ -609,7 +612,7 @@ public final class AgentClient: Sendable {
             } + files + (toolRequest.map { [$0.json] } ?? []))
         }
         if let forward { object["forward"] = .object(["channelId": .string(forward.channelId), "messageId": .string(forward.messageId)]) }
-        object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode))
+        if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
         // Only to a computer that takes it: an older one refuses the whole send.
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
         let path = "/v0/agents/\(Self.escape(agentId))/send"
@@ -627,6 +630,20 @@ public final class AgentClient: Sendable {
         let ranges = UploadRanges(body: body, encoded: encoded)
         progress(ranges.shares(sent: 0))
         _ = try await send("POST", path, raw: body, category: category, sent: { progress(ranges.shares(sent: $0)) })
+    }
+
+    /// A sticker is a message of its own: no words and no other block. The
+    /// server makes the image and its description from `stickerId`.
+    func sendSticker(_ agentId: String, id: String, stickerId: String, mode: AgentWire.Mode?) async throws {
+        var object: [String: JSONValue] = [
+            "id": .string(id), "text": .string(""), "delivery": .string("steer"),
+            "clientMetadata": .object(["composer": .string("mobile")]),
+            "content": .array([.object(["type": .string("sticker"), "stickerId": .string(stickerId)])]),
+        ]
+        if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
+        if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
+        let body = JSONValue.object(object)
+        _ = try await sendingSticker { try await send("POST", "/v0/agents/\(Self.escape(agentId))/send", json: body) }
     }
 
     /// Runs one slash command on the module that offers it

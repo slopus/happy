@@ -125,6 +125,16 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         return image
     }
 
+    func stickerData(_ key: String) async -> Data? {
+        if let file = file(key) {
+            let (id, source) = source(file)
+            return try? await library.downloads.data(id, source: source)
+        }
+        // Still on its way: the channel doesn't hold it yet, the picker does.
+        guard key.hasPrefix("attachment/") else { return nil }
+        return try? await client.image(AgentClient.stickerImagePath(StickerRules.digest(String(key.dropFirst("attachment/".count)))))
+    }
+
     /// A recording's download, which its tile's ring shows, and its length for the badge.
     func download(_ key: String) -> ChatDownload? {
         guard let file = file(key), let video = file.video else { return nil }

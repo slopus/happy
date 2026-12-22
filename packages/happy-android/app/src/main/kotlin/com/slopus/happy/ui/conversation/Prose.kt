@@ -253,6 +253,7 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             background = com.slopus.happy.ui.chat.messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
+            textDecoration = com.slopus.happy.ui.chat.strikeThrough(span),
         )
         val url = span.url
         if (url != null && HappyReferences.mention(url) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
@@ -262,7 +263,7 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             // A person: in the strong face, opening nothing (desktop's MessageMention).
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) }
         } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
-            withLink(LinkAnnotation.Url(url)) { withStyle(style.merge(LinkUnderline)) { append(span.text) } }
+            withLink(LinkAnnotation.Url(url)) { withStyle(LinkUnderline.merge(style)) { append(span.text) } }
         } else if (SpanStyle.Code in span.styles) {
             // A long press on it takes it whole (desktop 3e08585d), not the word under the finger.
             pushStringAnnotation(INLINE_CODE, "")

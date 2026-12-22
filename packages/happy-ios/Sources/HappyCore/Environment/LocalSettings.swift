@@ -193,6 +193,18 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? nil : "false", forKey: Keys.alwaysBubbles) }
     }
 
+    /// The tab the composer's emoji and stickers panel was last on.
+    public var composerPanelStickers: Bool {
+        get { storage.string(forKey: Keys.composerPanel) == "stickers" }
+        set { storage.set(newValue ? "stickers" : nil, forKey: Keys.composerPanel) }
+    }
+
+    /// The emoji last put into a message from that panel, the newest first.
+    public var recentEmoji: [String] {
+        get { storage.string(forKey: Keys.recentEmoji)?.split(separator: " ").map(String.init) ?? [] }
+        set { storage.set(newValue.isEmpty ? nil : newValue.joined(separator: " "), forKey: Keys.recentEmoji) }
+    }
+
     /// The projects showing every worktree on the grouped home list
     /// (localSettings.ts `expandedProjects`, keyed by project id).
     public var expandedProjects: Set<String> {
@@ -238,7 +250,7 @@ public final class LocalSettings: Sendable {
     }
 
     public func clear() {
-        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, Keys.alwaysBubbles, NewSessionDraft.storageKey] {
+        for key in [Keys.linkComputerChecklist, Keys.composerPanel, Keys.recentEmoji, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, Keys.alwaysBubbles, NewSessionDraft.storageKey] {
             storage.set(nil, forKey: key)
         }
     }
@@ -274,5 +286,7 @@ public final class LocalSettings: Sendable {
         static let subtasksHighlighted = "subtasksHighlighted"
         static let thinkingShown = "thinkingShown"
         static let alwaysBubbles = "alwaysBubbles"
+        static let composerPanel = "composerPanel"
+        static let recentEmoji = "recentEmoji"
     }
 }

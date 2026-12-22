@@ -1195,6 +1195,41 @@
     "cloudInvites.revokeMessage": {
       "t": "Die Einladung für ${email} wird ungültig. Du kannst später eine neue Einladung senden."
     },
-    "cloudInvites.revokeLinkMessage": "Dieser Einladungslink wird ungültig. Du kannst später einen neuen Link erstellen."
+    "cloudInvites.revokeLinkMessage": "Dieser Einladungslink wird ungültig. Du kannst später einen neuen Link erstellen.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Sticker",
+    "stickers.open": "Emoji und Sticker",
+    "stickers.keyboard": "Tastatur",
+    "stickers.search": "Sticker suchen",
+    "stickers.clearSearch": "Suche löschen",
+    "stickers.recent": "Zuletzt verwendet",
+    "stickers.serverRecent": "Auf diesem Server verwendet",
+    "stickers.noResults": "Keine Sticker gefunden",
+    "stickers.assistant": {
+      "t": "${name} erstellt Sticker und fügt sie hinzu"
+    },
+    "stickers.loadFailed": "Sticker konnten nicht geladen werden",
+    "stickers.sticker": "Sticker",
+    "stickers.described": {
+      "t": "Sticker, ${description}"
+    },
+    "stickers.excerpt": "🎉 Sticker",
+    "stickers.viewPack": "Paket ansehen",
+    "stickers.pack": "Stickerpaket",
+    "stickers.packAuthor": {
+      "t": "Von ${name}"
+    },
+    "stickers.packUnavailable": "Dieses Stickerpaket ist nicht mehr verfügbar",
+    "stickers.gone": "Dieser Sticker ist nicht mehr verfügbar",
+    "stickers.backspace": "Rücktaste",
+    "stickers.emojiPeople": "Smileys und Personen",
+    "stickers.emojiNature": "Tiere und Natur",
+    "stickers.emojiFood": "Essen und Trinken",
+    "stickers.emojiTravel": "Reisen und Orte",
+    "stickers.emojiActivities": "Aktivitäten",
+    "stickers.emojiObjects": "Objekte",
+    "stickers.emojiSymbols": "Symbole",
+    "stickers.emojiFlags": "Flaggen",
+    "stickers.offers": "Sticker für dieses Emoji"
   }
 }

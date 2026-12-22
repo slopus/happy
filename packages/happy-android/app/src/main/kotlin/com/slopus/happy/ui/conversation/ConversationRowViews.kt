@@ -111,6 +111,13 @@ import com.slopus.happy.ui.components.onSeen
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.stickers.AgentSticker
+import com.slopus.happy.ui.stickers.LocalStickerArt
+import com.slopus.happy.ui.stickers.StickerBubble
+import com.slopus.happy.ui.stickers.StickerPlay
+import com.slopus.happy.ui.stickers.sticker
+import com.slopus.happy.ui.stickers.OriginalSticker
+import com.slopus.happy.ui.stickers.viewPackAction
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
@@ -326,10 +333,12 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
 fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier, run: AgentRun? = null) {
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeRow(row.key))
     val content = Modifier.contentMaxWidth(LocalWindowLayout.current)
+    val stickers = LocalStickerArt.current
     // A message the server holds offers its own actions when held: never one still on its way.
     val extras = when (row) {
         is ConversationRow.User -> if (row.delivery is Delivery.Sending || row.delivery is Delivery.Failed) null else actions.messageExtras(row.messageId, row.person?.own ?: true)
         is ConversationRow.Text -> actions.messageExtras(row.key.substringBefore(':'), false)
+        is ConversationRow.Media -> if (stickers != null && row.items.any { it.item.sticker != null }) actions.messageExtras(row.key.substringBefore(':'), false) else null
         else -> null
     }
     androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier, run) }
@@ -341,8 +350,24 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
         when {
             run == null -> RowContent(row, bubble, actions, content)
             row is ConversationRow.Text -> TextRow(row, actions, content, run)
+            run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
             run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
             else -> CardBubble(run, content) { RowContent(row, bubble, actions, Modifier) }
+        }
+    }
+}
+
+/** An agent's stickers with Always use bubbles: bare, and whatever else their call showed in its work's bubble under them. */
+@Composable
+private fun StickerRun(row: ConversationRow.Media, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, run: AgentRun) {
+    val stickers = LocalStickerArt.current ?: return
+    val (sent, rest) = remember(row) { row.items.partition { it.item.sticker != null } }
+    Column {
+        StickerLane(if (rest.isEmpty()) run else run.copy(closes = false), content) {
+            sent.forEach { ref -> key(ref.key) { AgentSticker(stickers, row.key, ref, actions.loadMedia, bare = true) } }
+        }
+        if (rest.isNotEmpty()) WorkBubble(run.copy(work = true, starts = true, ends = true, sticker = false), content) {
+            RowContent(row.copy(items = rest), bubble, actions, Modifier)
         }
     }
 }
@@ -382,7 +407,20 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
         is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {
             InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
         }
-        is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
+        is ConversationRow.Media -> {
+            val stickers = LocalStickerArt.current
+            val sent = if (stickers == null) emptyList() else row.items.filter { it.item.sticker != null }
+            if (stickers == null || sent.isEmpty()) {
+                ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
+            } else {
+                // Its stickers are the agent's words, not a tool's result: each alone, no call line over them.
+                Column(content) {
+                    sent.forEach { ref -> key(ref.key) { AgentSticker(stickers, row.key, ref, actions.loadMedia) } }
+                    val rest = row.items - sent.toSet()
+                    if (rest.isNotEmpty()) ToolResult(row.tool, actions, Modifier) { MediaRow(row.copy(items = rest), actions, it) }
+                }
+            }
+        }
         // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
         is ConversationRow.GenUi -> com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
             com.slopus.happy.ui.genui.GenUiMessageBlock(
@@ -393,6 +431,7 @@ private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: Con
         // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
         is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
         is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
+        is ConversationRow.Signature -> com.slopus.happy.ui.automata.AutomatonSignature(content, if (actions.wallpaper) PeerSpec.sideDirect else ConversationRowSpec.marginHorizontal)
         is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
         is ConversationRow.Failure -> FailureRow(row, actions, content)
         is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
@@ -607,8 +646,15 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val originalProse = if (original != null && original.text.isNotEmpty()) rememberProse(ProseSource("${row.key}:original", row.proseKind, original.text, original.blocks)) else null
     val originalCut = remember(originalProse) { originalProse?.cut(UserFold.FOLD_LINES) }
     val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
+    // A sticker is a message of its own, with no bubble, whether or not the server offers them now.
+    val stickers = LocalStickerArt.current
+    val sticker = if (stickers == null || person?.deleted == true || row.text.isNotEmpty()) null else row.files.sticker()
+    val stickerPlay = if (sticker != null) remember(row.key) { StickerPlay() } else null
+    // One forwarded over the sender's own words stands in their bubble.
+    val originalSticker = if (stickers == null) null else original?.files?.sticker()
+    val viewPack = viewPackAction((sticker ?: originalSticker)?.item?.sticker)
     // A refused one keeps a bubble to say so and be sent again.
-    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.forwarded == null && row.embeds == null &&
+    val mediaOnly = sticker != null || person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.forwarded == null && row.embeds == null &&
         (visual.isNotEmpty() || row.pictures.isNotEmpty())
     val named = person != null && person.faced && person.startsGroup
     val colors = HappyTheme.colors
@@ -635,6 +681,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             edited = it.edited,
             deleted = it.deleted,
             mediaOnly = mediaOnly,
+            sticker = sticker != null,
             onOpen = if (it.own || agent != null) null else actions.onOpenPerson?.let { open -> { open(it.id) } },
             note = agent?.let { a -> stringResource(R.string.messaging_agent_for, a.ownerName) },
         )
@@ -660,6 +707,21 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 onDiscard = if (failed) ({ actions.legacy.onDiscard(row.messageId) }) else null,
                 attachments = when {
                     !media && embeds?.cards.isNullOrEmpty() -> null
+                    stickers != null && sticker != null && stickerPlay != null -> { {
+                        val time = peerTime(rememberMessageTime(row.createdAt), peer)
+                        val mine = person?.own != false
+                        StickerBubble(
+                            stickers, sticker, place = row.key, play = stickerPlay, load = actions.loadMedia, own = mine,
+                            name = peer?.name, nameColor = nameColor, onOpenName = peer?.onOpen, nameNote = peer?.note,
+                            ground = if (actions.wallpaper) peerBubblePalette(colors).background else com.slopus.happy.ui.chat.userMessageBubblePalette("gray", colors).background,
+                            forwarded = row.forwarded?.let { from -> { ForwardedLine(from, actions.onOpenForwarded) } },
+                            reply = row.reply?.let { quote ->
+                                { ReplyQuoteLine(quote, quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor, actions.onOpenReply, actions.loadMedia) }
+                            },
+                        ) {
+                            if (mine) MessageStatus(time, delivery, Color.White, deliveryScale(), accent = com.slopus.happy.ui.chat.DeliverySpec.readOnMedia) else PeerTime(time, Color.White)
+                        }
+                    } }
                     mediaOnly -> { {
                         val time = peerTime(rememberMessageTime(row.createdAt), peer)
                         PeerMediaBubble(
@@ -671,7 +733,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             shape = peer?.shape ?: androidx.compose.foundation.shape.RoundedCornerShape(PeerSpec.radius),
                             modifier = Modifier.peerWidth(peer?.maxWidth ?: Int.MAX_VALUE),
                             status = {
-                                if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale(), accent = com.slopus.happy.ui.chat.DeliverySpec.readOnMedia) else PeerTime(time, Color.White)
+                                if (person?.own != false) MessageStatus(time, delivery, Color.White, deliveryScale(), accent = com.slopus.happy.ui.chat.DeliverySpec.readOnMedia) else PeerTime(time, Color.White)
                             },
                         ) { CompositionLocalProvider(LocalMediaBare provides true) { photos(row, actions, true) } }
                     } }
@@ -697,7 +759,8 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                                         UserProse(row, originalProse, originalCut, actions.legacy)
                                     }
                                     if (original.files.isNotEmpty()) Box(Modifier.padding(top = if (originalProse == null) PeerSpec.attachmentsGap else 0.dp)) {
-                                        AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
+                                        if (stickers != null && originalSticker != null) OriginalSticker(stickers, originalSticker, actions.loadMedia)
+                                        else AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
                                     }
                                 }
                             }
@@ -710,10 +773,14 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         }
                     }
                 },
-                onTap = if (cut != null || originalCut != null) ({ actions.onToggleMessage(row.key) }) else null,
+                onTap = when {
+                    stickerPlay != null -> if (failed) ({ actions.legacy.onRetry(row.messageId) }) else stickerPlay::play
+                    cut != null || originalCut != null -> ({ actions.onToggleMessage(row.key) })
+                    else -> null
+                },
                 tapLabel = toggle,
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
-                menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
+                menuExtras = listOfNotNull(viewPack) + if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
                 closing = closingCards(row.artifact, embeds, actions),
             )

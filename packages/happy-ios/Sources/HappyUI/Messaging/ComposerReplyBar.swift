@@ -87,9 +87,7 @@ final class ComposerReplyBar: UIView {
     }
 
     private func show(_ message: MessagingWire.Message, title: String, close: String, references: References) {
-        let media = MessageExcerpt.thumbnail(message).map(ChannelChat.media).map {
-            ChatMedia(key: $0.key, isVideo: false, thumbhash: $0.item.thumbhash, label: "", covers: true, corners: .init(MessagingMetrics.quoteThumbnailRadius), thumbnail: true)
-        }
+        let media = MessageExcerpt.thumbnail(message).map(ChannelChat.media).map(ChatMedia.thumbnail)
         show(.init(title: title, words: ChannelChat.excerpt(message, references: references), media: media, close: close))
     }
 

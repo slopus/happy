@@ -214,7 +214,8 @@ internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.
     ) {
         Icon(if (forward) Ionicon.ArrowRedoOutline else Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
         val picture = quote.media
-        if (picture != null && loadPicture != null) Box(Modifier.padding(start = 6.dp, end = 2.dp)) { QuotePicture(picture, loadPicture) }
+        // A sticker is read by its digest wherever it is from.
+        if (picture != null && (loadPicture != null || picture.item.sticker != null)) Box(Modifier.padding(start = 6.dp, end = 2.dp)) { QuotePicture(picture, loadPicture ?: { throw IllegalStateException("No preview") }) }
         Column(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(
                 when {
@@ -245,6 +246,8 @@ internal fun ChannelComposerDock(
     flight: SendFlight,
     editing: ChannelMessage?,
     draft: ChannelDraft,
+    /** The emoji and sticker panel; none while a message is edited, which no sticker can become. */
+    panel: com.slopus.happy.ui.stickers.ComposerPanel? = null,
     /** The bar's foot: sideways with the keyboard up, the composer keeps the transcript its room under it. */
     barFoot: androidx.compose.ui.unit.Dp,
     draftFiles: List<MessagingDraftFile>,
@@ -283,7 +286,12 @@ internal fun ChannelComposerDock(
         }
         return sent
     }
-    LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
+    LaunchedEffect(editing?.id) {
+        if (editing != null) {
+            panel?.close()
+            focusAsks++
+        }
+    }
     LaunchedEffect(attachAsks) { if (attachAsks > 0) focusAsks++ }
     LaunchedEffect(queuedCaption, text, editing?.id, draftFiles) {
         val caption = queuedCaption ?: return@LaunchedEffect
@@ -323,6 +331,8 @@ internal fun ChannelComposerDock(
     )
     Column(modifier.fillMaxWidth()) {
         ComposerSuggestionDock(autocomplete, backdrop = glass)
+        // A sticker is a message alone: none goes with a forward.
+        if (editing == null && attached?.kind != ComposerAttached.Kind.Forward) com.slopus.happy.ui.stickers.StickerOffersDock(text, backdrop = glass) { changeText("") }
         if (editing != null) {
             Row(
                 Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(ChannelTags.EDITING),
@@ -357,6 +367,7 @@ internal fun ChannelComposerDock(
             extraContent = if (editing != null) editing.attachments.isNotEmpty() else attached?.kind == ComposerAttached.Kind.Forward,
             showAttach = transfers != null,
             savingEdit = editing != null,
+            panel = panel.takeIf { editing == null },
         )
     }
 }

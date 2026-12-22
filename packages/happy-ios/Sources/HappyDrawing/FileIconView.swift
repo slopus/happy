@@ -5,8 +5,8 @@ import UIKit
 
 /// components/FileIcon.tsx: the Seti icon for a file name, filled with its
 /// theme colour, fitted into the view's bounds (`size` square in RN).
-final class FileIconView: UIView {
-    var fileName = "" {
+public final class FileIconView: UIView {
+    public var fileName = "" {
         didSet {
             guard fileName != oldValue else { return }
             graphic = FileIcons.icon(for: fileName)
@@ -16,7 +16,7 @@ final class FileIconView: UIView {
 
     private var graphic: FileIconGraphic?
 
-    override init(frame: CGRect) {
+    public override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
         contentMode = .redraw
@@ -26,11 +26,11 @@ final class FileIconView: UIView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    public required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
 
-    static func color(_ color: SetiColor) -> ColorToken {
+    public static func color(_ color: SetiColor) -> ColorToken {
         switch color {
         case .blue: FileIconPalette.blue
         case .grey: FileIconPalette.grey
@@ -46,7 +46,7 @@ final class FileIconView: UIView {
         }
     }
 
-    override func draw(_ rect: CGRect) {
+    public override func draw(_ rect: CGRect) {
         guard let graphic, let context = UIGraphicsGetCurrentContext() else { return }
         let fill = UIColor(Self.color(graphic.color)).resolvedColor(with: traitCollection)
         for shape in graphic.fitted(into: bounds) {

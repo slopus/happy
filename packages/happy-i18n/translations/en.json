@@ -1195,6 +1195,41 @@
     "cloudInvites.revokeMessage": {
       "t": "The invitation for ${email} will no longer work. You can send a new invitation later."
     },
-    "cloudInvites.revokeLinkMessage": "This invitation link will no longer work. You can create a new link later."
+    "cloudInvites.revokeLinkMessage": "This invitation link will no longer work. You can create a new link later.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Stickers",
+    "stickers.open": "Emoji and stickers",
+    "stickers.keyboard": "Keyboard",
+    "stickers.search": "Search stickers",
+    "stickers.clearSearch": "Clear search",
+    "stickers.recent": "Recently used",
+    "stickers.serverRecent": "Used on this server",
+    "stickers.noResults": "No stickers found",
+    "stickers.assistant": {
+      "t": "${name} makes and adds stickers"
+    },
+    "stickers.loadFailed": "Couldn’t load stickers",
+    "stickers.sticker": "Sticker",
+    "stickers.described": {
+      "t": "Sticker, ${description}"
+    },
+    "stickers.excerpt": "🎉 Sticker",
+    "stickers.viewPack": "View pack",
+    "stickers.pack": "Sticker pack",
+    "stickers.packAuthor": {
+      "t": "By ${name}"
+    },
+    "stickers.packUnavailable": "This sticker pack is no longer available",
+    "stickers.gone": "This sticker is no longer available",
+    "stickers.backspace": "Backspace",
+    "stickers.emojiPeople": "Smileys and people",
+    "stickers.emojiNature": "Animals and nature",
+    "stickers.emojiFood": "Food and drink",
+    "stickers.emojiTravel": "Travel and places",
+    "stickers.emojiActivities": "Activities",
+    "stickers.emojiObjects": "Objects",
+    "stickers.emojiSymbols": "Symbols",
+    "stickers.emojiFlags": "Flags",
+    "stickers.offers": "Stickers for this emoji"
   }
 }

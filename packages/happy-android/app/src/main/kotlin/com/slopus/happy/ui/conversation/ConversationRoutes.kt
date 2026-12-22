@@ -97,6 +97,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import com.slopus.happy.ui.stickers.stickerRoutes
 import com.slopus.happy.ui.viewers.ViewersSlot
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.viewers.ViewerTarget
@@ -155,6 +156,7 @@ fun NavGraphBuilder.conversationRoutes(graph: AppGraph, nav: NavHostController) 
         val route = entry.toRoute<WorkspaceChangesRoute>()
         WorkspaceChangesEntry(graph, nav, route)
     }
+    stickerRoutes(graph, nav)
     page<com.slopus.happy.ui.bots.BotSettingsRoute> { entry ->
         com.slopus.happy.ui.bots.BotSettingsEntry(graph, nav, entry.toRoute())
     }
@@ -341,6 +343,7 @@ internal fun AgentSession.makeConversation(
     here = ::isHere,
     preferences = modelPreferences,
     onStarted = ::recordStart,
+    onStickerGone = stickers::refresh,
     address = { ChatAddress.of(catalog.value, agentId) },
     // The conversation's account, whichever is on screen when it sends.
     record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
@@ -353,6 +356,10 @@ internal fun AgentSession.makeConversation(
         sentToAgents.tryEmit(agentId)
         clearPushes(agentId, emptyList())
     },
+    // An automaton's shows its replies alone from the first row; one found out later is switched by its screen.
+    initialDisplay = if (newTask == null && automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found) com.slopus.happy.conversation.TranscriptDisplay.AutomatonReplies
+        else com.slopus.happy.conversation.TranscriptDisplay.Full,
+    automaton = { automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found },
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */
@@ -725,10 +732,18 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     com.slopus.happy.ui.share.SharedWords(session, conversation)
     val joinedChannels by (session.messaging?.list ?: NoChannels).collectAsStateWithLifecycle()
     val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
+    val automaton = com.slopus.happy.ui.automata.rememberAutomatonChat(
+        session, conversation, state, exists = route.agentId != null, network = network,
+        onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
+    )
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
     val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
+    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav, features.stickers) { sticker ->
+        typing.stop()
+        conversation.sendSticker(sticker)
+    }
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             opensAttach = route.attach,
@@ -758,6 +773,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
+            automaton = automaton.pane,
+            deciding = automaton.deciding,
+            onDecide = automaton.onDecide,
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,

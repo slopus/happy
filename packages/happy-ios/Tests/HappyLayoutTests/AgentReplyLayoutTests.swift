@@ -156,6 +156,32 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertTrue(layout.bubble.contains(layout.time))
     }
 
+    /// An automation's name is in the message's first bubble, in one of its
+    /// own over a table that opens it; its face is beside the last.
+    func testAnAutomationsNameIsOverTheFirstBubble() {
+        let name = CGSize(width: 60, height: 18), time = CGSize(width: 50, height: 14)
+        let table = table([100, 100])
+        func layout(_ blocks: [MarkdownLayout.Block]) -> AgentReplyLayout {
+            AgentReplyLayout(width: 390, faces: true, name: name, tables: [.markdown(blocks)], time: time, showsFace: true, top: 4, bottom: 4)
+        }
+        // No table: as a member's.
+        let words = layout([.text(fixed(100, 24))])
+        XCTAssertEqual(words.bubbles.count, 1)
+        assertRect(words.name, CGRect(x: 59, y: 10, width: 60, height: 18))
+        // Parted by a table: in the first bubble alone, the face by the last.
+        let parted = layout([.text(fixed(100, 24)), table, .text(fixed(100, 24))])
+        XCTAssertEqual(parted.bubbles.count, 2)
+        assertRect(parted.name, CGRect(x: 59, y: 10, width: 60, height: 18))
+        XCTAssertEqual(parted.face?.maxY ?? 0, parted.bubbles[1].frame.maxY, accuracy: 0.001)
+        // Opened by a table: a bubble of its own over it.
+        let opened = layout([table, .text(fixed(100, 24))])
+        XCTAssertEqual(opened.bubbles.count, 2)
+        XCTAssertTrue(opened.bubbles[0].frame.contains(opened.name ?? .null))
+        guard case .table(let card)? = blocks(opened).first else { return XCTFail("no table") }
+        XCTAssertGreaterThan(card.frame.minY, opened.bubbles[0].frame.maxY)
+        XCTAssertLessThan(card.frame.maxY, opened.bubbles[1].frame.minY)
+    }
+
     /// With no table the message is laid out as before.
     func testWordsWithNoTableAreOneBubble() {
         let blocks: [MarkdownLayout.Block] = [.text(fixed(100, 24)), .quote([table([100, 100])])]

@@ -4529,7 +4529,8 @@ Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
 `AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
 `SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
 when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
-and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+and on any `automaton.*` but `automaton.canvas`, and kept on the phone. It is
+the only list of automata (see "An automaton's chat and canvas"). Mobile never reads `GET /v0/sidebar`. Opening a
 shared item (`SharesStore.seen`) clears its New at once, and `POST
 /v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
 viewers stream naming the item clears it on the server too.
@@ -4550,6 +4551,50 @@ stream names `{type:"space"}` or `{type:"automaton"}`
 `ViewersSlot`. Search finds open and shared Spaces and the automata locally
 (`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
 results are. Words are `strings_shares.xml` in every locale.
+
+### An automaton's chat and canvas
+
+An automaton's conversation is its root agent's, shown reduced. The
+conversation route decides it from the agent ID alone (`AutomatonLookup`,
+`rememberAutomatonChat`), so no way in has to say so. An agent the catalog
+knows the owner of is ordinary at once, and an automaton on the kept list is
+one at once. Other evidence is kept in `AgentKinds`, so it works offline too: a
+share or a search result naming an automaton, a search result's or an inbox
+entry's task or bot, and every ordinary chat opened before. An inbox entry's
+`automatonId` is its root agent's owner, so the agent's own record first says
+whether it is a subtask. A chat nothing knows shows only the bar and a spinner
+(`deciding`) until the list, asked for as it opened, answers. **It never falls
+back to the whole agent**: offline, after a failed read or after 8 s
+(`stalled`) the load-failed page offers Retry, which asks again. A list read
+before the chat opened can't make it ordinary.
+
+- **Chat:** `TranscriptDisplay.AutomatonReplies` keeps people's messages, each
+  `automaton_reply` as text and each `gen_ui` card, signed
+  (`ConversationRow.Signature`) where the automaton's run begins. With Always
+  use bubbles they are in the words' bubbles, the signature starting where
+  those do; the canvas stays on the plain page. No model
+  chips, no Stop, and the title opens nothing. A send needs no model: the
+  server runs the automaton's own, so `mode` is left out where none is known
+  (`CloudSend.automaton` in the outbox). Any other chat still needs one.
+  A channel message is forwarded here as to any agent, `mode` left out too, and
+  a sticker is sent so. Of its agent's tools `send_sticker` shows too, as the
+  sticker, under the signature.
+  Thinking follows
+  `replyPending`, and the person's own send until the automaton's `version`
+  changes.
+- **Canvas:** `automata/` reads and follows it (`AutomatonCanvasSource`),
+  `ui/automata/` draws it. One `graphicsLayer` holds every widget, so a pan or
+  a pinch composes nothing. A completed or missing activity's card, and every
+  arrow to it, isn't shown. `CanvasWebView` scales touches back to the page.
+- **Fixture:** debug `ui.automata.AutomataFixturesActivity`, `--es
+  automata.scene automations|chat|canvas|toggle|agent`, `--el automata.cold
+  <ms>` for a late list. `AutomataAppActivity` is the whole app over
+  `AutomataAppServer`, a Happy Cloud server in memory with no model set up, for
+  every way in: search, a share, the inbox, a `happy://` link, a notification
+  and a tablet; its KDoc lists the extras (offline, a failing or late list).
+- Words are `strings_automata.xml` in every locale. Tests:
+  `AutomatonLookupTest`, `AutomataTest`, `AutomatonTranscriptTest`,
+  `AutomatonScreenTest`.
 
 ### Read receipts
 
@@ -4597,6 +4642,62 @@ which is what moves the reader's receipt.
 
 Words are in `strings_conversation_social.xml` in every locale. Tests:
 `ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`, `ServerSettingsTest`.
+
+### Stickers
+
+happy-cluster's docs/stickers.md, behind health's `capabilities.stickers`
+(`ConversationFeatures.stickers`). Without it `LocalStickers` is null: no smiley,
+panel, offers or View pack. What carries a `sticker` field draws as one either
+way (`LocalStickerArt`), from its message's own file where the picture's route
+answers 404. Capabilities are read on connecting, so the smiley outlives the
+flag until then; a send meanwhile is a 404, said as `stickers.gone`. The app
+picks, sends and shows; making, adding and ordering are the Chief of Staff's
+tools, so there is no control for any of them here (Steve). Don't add one.
+
+- **Wire** (`stickers/Stickers.kt`): a file, a channel attachment or a `media`
+  presentation's item with `sticker` (`StickerMark`) and `animated` (`true` or
+  absent). A send is `content: [{type: "sticker", stickerId}]` with no `text`
+  (`Conversation.sendSticker`, through the outbox); a channel's is `stickerId`
+  alone (`ChannelFeed.sendSticker`). Neither touches the draft or its files.
+  `sticker_changed` is sent once more by itself; `sticker_not_found` says so
+  and reads the picker again.
+- **Replies and forwards**: `replyToId` may stand beside `stickerId`, so with a
+  reply waiting a sticker is sent as it and closes the bar. A forward is main's
+  own, and the sticker stays one: its field is kept with a waiting forward
+  (`MessageJson`) and goes into `mediaItem()`. Alone it says whose it was in the
+  pill over it; over a comment to an agent it stands in that bubble
+  (`OriginalSticker`). No sticker goes with a forward (`sticker_alone`): with one
+  waiting there are no offers, and the panel is emoji alone (`sends`).
+- **Reads** (`StickersStore`): `GET /v0/stickers` on connect,
+  `stickers.updated` and `stickers.recents.updated`. Pictures by digest are
+  kept in memory and on disk (`StickerImages`).
+- **Drawing** (`StickerArt`, `ui/stickers/StickerView.kt`): the outline and
+  shadow follow the alpha, worked out once per picture off the main thread. They
+  are only ever those of the frame drawn: neither shows while one plays. It
+  plays once when first seen, holds its last frame, and again on a tap; still
+  until tapped with animations removed; its first frame below Android 9.
+- **Rows** (`StickerMessage.kt`): 180 on the longest side from the stated
+  shape, no bubble, never in an album, the viewer or shared media. An agent's
+  has no tool line, and with Always use bubbles no bubble either: it stands
+  where they start (`StickerLane`), parts the runs around it, and leaves how
+  the turn ended its own row. A held one has View pack where it names a pack, and no Copy,
+  Select or Edit (`LiftSource.lift(words = false)`).
+- **Panel** (`ComposerPanel.kt`, `StickerPanel.kt`): `KeyboardLift` carries it as
+  a second keyboard at the keyboard's height, so swapping them moves nothing.
+  The emoji are `assets/emoji/emoji.txt`, written by `tools/emoji/generate.py`.
+- **Offers** (`StickerOffers.kt`): a draft of exactly one emoji.
+- **Words**: `stickers.*` in happy-i18n. Quotes, the reply and forward bars and the
+  chat picker read its first emoji and the word ("✨ Sticker"; "🎉 Sticker" with
+  none), never the description, which is the accessibility label.
+
+`StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
+true`, `--ez forward true`) shows it over a server in memory. Tests: `StickersTest`, `StickerArtTest`,
+`StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
+`StickerShots` with `HAPPY_SHOTS_DIR`.
+
+The transcript is drawn lower through `Modifier.drawnLower`, not a
+`graphicsLayer` block: that block could stop being run, and left the list low,
+its newest row behind the composer (`SentStickerPlaceTest`).
 
 ### Plugins
 

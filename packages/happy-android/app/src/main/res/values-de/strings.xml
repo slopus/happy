@@ -1078,4 +1078,34 @@
     <string name="cloud_invites_revoke_title">Diese Einladung widerrufen?</string>
     <string name="cloud_invites_revoke_message">Die Einladung für %1$s wird ungültig. Du kannst später eine neue Einladung senden.</string>
     <string name="cloud_invites_revoke_link_message">Dieser Einladungslink wird ungültig. Du kannst später einen neuen Link erstellen.</string>
+
+    <string name="stickers_tab_emoji">Emoji</string>
+    <string name="stickers_tab_stickers">Sticker</string>
+    <string name="stickers_open">Emoji und Sticker</string>
+    <string name="stickers_keyboard">Tastatur</string>
+    <string name="stickers_search">Sticker suchen</string>
+    <string name="stickers_clear_search">Suche löschen</string>
+    <string name="stickers_recent">Zuletzt verwendet</string>
+    <string name="stickers_server_recent">Auf diesem Server verwendet</string>
+    <string name="stickers_no_results">Keine Sticker gefunden</string>
+    <string name="stickers_assistant">%1$s erstellt Sticker und fügt sie hinzu</string>
+    <string name="stickers_load_failed">Sticker konnten nicht geladen werden</string>
+    <string name="stickers_sticker">Sticker</string>
+    <string name="stickers_described">Sticker, %1$s</string>
+    <string name="stickers_excerpt">🎉 Sticker</string>
+    <string name="stickers_view_pack">Paket ansehen</string>
+    <string name="stickers_pack">Stickerpaket</string>
+    <string name="stickers_pack_author">Von %1$s</string>
+    <string name="stickers_pack_unavailable">Dieses Stickerpaket ist nicht mehr verfügbar</string>
+    <string name="stickers_gone">Dieser Sticker ist nicht mehr verfügbar</string>
+    <string name="stickers_backspace">Rücktaste</string>
+    <string name="stickers_emoji_people">Smileys und Personen</string>
+    <string name="stickers_emoji_nature">Tiere und Natur</string>
+    <string name="stickers_emoji_food">Essen und Trinken</string>
+    <string name="stickers_emoji_travel">Reisen und Orte</string>
+    <string name="stickers_emoji_activities">Aktivitäten</string>
+    <string name="stickers_emoji_objects">Objekte</string>
+    <string name="stickers_emoji_symbols">Symbole</string>
+    <string name="stickers_emoji_flags">Flaggen</string>
+    <string name="stickers_offers">Sticker für dieses Emoji</string>
 </resources>

@@ -257,6 +257,17 @@ data class AgentCatalog(
     /** The task whose agent is [agentId]; null for none here. */
     fun taskOf(agentId: String): JsonObject? = tasks.values.firstOrNull { (it["agent"] as? JsonObject)?.string("id") == agentId }
 
+    /**
+     * Whether [agentId] is known here for the agent of a project, workspace, bot or task, or for one under another
+     * agent. An automaton's own agent, which nothing here owns, never is.
+     */
+    fun hasOwner(agentId: String): Boolean {
+        fun owns(owner: JsonObject) = (owner["agent"] as? JsonObject)?.string("id") == agentId ||
+            (owner["agents"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.string("id") == agentId }
+        return agents[agentId]?.string("parentAgentId") != null ||
+            tasks.values.any(::owns) || bots.values.any(::owns) || workspaces.values.any(::owns) || projects.values.any(::owns)
+    }
+
     /** Whether [task] is private (`private: true`): its owner's alone, for good. */
     fun isPrivate(task: JsonObject?): Boolean = (task?.get("private") as? JsonPrimitive)?.content == "true"
 

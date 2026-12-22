@@ -111,6 +111,7 @@ fun Context.messagingRefusalText(refusal: MessagingRefusal): String = when (refu
     is MessagingRefusal.Said -> refusal.text
     is MessagingRefusal.FileTooLarge -> getString(if (refusal.photo) R.string.image_upload_photos_at_most else R.string.image_upload_files_at_most, (refusal.maxBytes / (1024 * 1024)).toInt())
     is MessagingRefusal.PosterRequired -> getString(R.string.messaging_error_poster)
+    MessagingRefusal.StickerGone -> getString(R.string.stickers_gone)
     MessagingRefusal.Failed -> getString(R.string.messaging_error_failed)
 }
 
@@ -439,7 +440,11 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onJoin = callActions.onJoin,
         )
     }
-    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features) {
+    val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav, features.stickers) { sticker ->
+        typing.stop()
+        feed.sendSticker(sticker, answering())
+    }
+    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, composeAsks = composeAsks, channelNames = channelNames, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,

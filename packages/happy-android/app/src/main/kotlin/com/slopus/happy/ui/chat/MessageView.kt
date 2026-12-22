@@ -410,6 +410,8 @@ fun UserMessage(
                 .testTag(MessageTags.USER_BODY)
                 .alpha(if (showPending) MessageSpec.PENDING_OPACITY else 1f),
             horizontalAlignment = alignment,
+            words = peer?.sticker != true,
+            onClick = if (peer?.sticker == true) onTap ?: {} else ({}),
         ) {
             when (val display = row.display) {
                 is UserDisplay.Text -> if (!mediaOnly) Bubble(display.blocks, if (peer != null) 0.dp else MessageSpec.bubbleMarginBottom, foot = true)
@@ -444,7 +446,7 @@ fun UserMessage(
                     }
                 }
             }
-            if (mediaOnly) attachments?.invoke()
+            if (mediaOnly) CompositionLocalProvider(LocalMessageHold provides if (lift != null) ({ hold[0]?.invoke() }) else null) { attachments?.invoke() }
         }
         if (!mediaOnly) attachments?.invoke()
         val failed = row.failedLocalId

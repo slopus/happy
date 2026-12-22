@@ -8,7 +8,8 @@ extension ChatPlanner {
     /// another person's bubble at the left, as a channel draws a member's
     /// @happy agent's, without the name or the quote, since the whole
     /// conversation is the agent's, and the face only the Chief of Staff's
-    /// (`Key.faces`). What it says is drawn as an
+    /// (`Key.faces`). An automation's (`Key.author`) has its name over the
+    /// first of a run and its face, as a member's do. What it says is drawn as an
     /// agent's message is, its Markdown, pictures, cards, proposals and Gen
     /// UI live, still revealed as it streams, each table a card of its own
     /// between bubbles that scrolls across the whole screen, and at its foot the time and,
@@ -17,12 +18,14 @@ extension ChatPlanner {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
+        let author = item.opensAgent ? key.author : nil
+        let name = author.map { Self.authorName($0, color: Palette.agentName, in: environment) }
         let time = item.edited ? MessageTime.edited(item.time, ink: Palette.textSecondary, in: environment) : MessageTime.text(item.time, ink: Palette.textSecondary, in: environment)
         let ended = item.ended.map { Self.endedText($0, in: environment) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, inner: inner) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, tables: parts,
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: name?.layout(width: inner).size, tables: parts,
                                           time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
@@ -33,12 +36,13 @@ extension ChatPlanner {
             let corners = MessageLayout.Corners.run(own: false, opens: !(bubble.opens && item.continues), closes: !bubble.closes || item.endsRun)
             return .box(ChatBox(frame: bubble.frame, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
         }
+        if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
         items += body.items
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
-        if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
+        if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
         // Said after its words, as it is drawn: what streamed only grew.
-        let spoken = [body.accessibilityLabel, item.ended.map { $0.label(turnWords) }].compactMap { $0 }.joined(separator: "\n\n")
+        let spoken = [Self.signed(body.accessibilityLabel, by: author), item.ended.map { $0.label(turnWords) }].compactMap { $0 }.joined(separator: "\n\n")
         // Held, its bubbles and tables lift as they are, foot and all; a wide table no wider than the screen.
         let shape = layout.bubbles.reduce(body.selection?.frame ?? .null) { $0.union($1.frame) }
             .intersection(CGRect(origin: .zero, size: layout.size))
@@ -83,9 +87,33 @@ extension ChatPlanner {
             return frame.isEmpty ? nil : ChatHit(frame: frame, action: hit.action, hold: hit.hold)
         }
         var items: [ChatDrawItem] = [.box(ground)] + row.items.map { $0.moved(dx: dx, dy: dy) }
-        if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
+        if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
         return ChatRowPlan(id: row.id, size: layout.size, items: items, hits: hits, accessibilityLabel: row.accessibilityLabel,
                            proposals: row.proposals.map { ($0.artifactId, $0.layout, $0.frame.offsetBy(dx: dx, dy: dy)) }, toggles: row.toggles, selection: row.selection?.moved(dx: dx, dy: dy).lifting(layout.bubble))
+    }
+
+    /// An automaton's reply without bubbles, the first of its run: its face
+    /// and name over its words (`AutomatonReplySignature`).
+    static func signedReply(_ item: ChatItem, by author: ChatAuthor, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown]) -> ChatRowPlan {
+        let name = Self.authorName(author, color: Palette.text, in: key.environment)
+        let signature = AutomatonReplySignature(width: key.width, maxContentWidth: key.maxContentWidth, name: name.measurable)
+        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent) {
+            MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: $0, top: signature.top)
+        }
+        let marks: [ChatDrawItem] = [.face(ChatPersonFace(userId: author.id, mark: author.mark), frame: signature.face), .text(name.layout(for: signature.name), signature.name)]
+        return ChatRowPlan(id: body.id, size: body.size, items: marks + body.items, hits: body.hits, alpha: body.alpha, accessibilityLabel: Self.signed(body.accessibilityLabel, by: author),
+                           proposals: body.proposals, toggles: body.toggles, flight: body.flight, mine: body.mine, fromAnotherPerson: body.fromAnotherPerson,
+                           revealable: body.revealable, selection: body.selection)
+    }
+
+    static func authorName(_ author: ChatAuthor, color: ColorToken, in environment: TextEnvironment?) -> MeasuredText {
+        MeasuredText(ChatTextStyles.personName.string(author.name, color: color, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+    }
+
+    /// Read with who says it first.
+    private static func signed(_ label: String?, by author: ChatAuthor?) -> String? {
+        guard let author else { return label }
+        return [author.name, label ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -96,12 +124,15 @@ extension ChatPlanner.Key {
 
 extension ChatItem {
     /// Which of the agent's bubbles a row is in with Always use bubbles.
-    enum AgentBubble { case words, work }
+    /// A sticker is in none, and so ends the run of bubbles before it, but
+    /// it is the agent's: the face goes beside it where it is the last.
+    enum AgentBubble { case words, work, sticker }
 
-    /// Its words, or a card that is the reply itself; its work; nil for
-    /// anything that stands in neither.
+    /// Its words, or a card that is the reply itself; its work; a sticker;
+    /// nil for anything else.
     var agentBubble: AgentBubble? {
         switch role {
+        case .agent where isSticker, .tool where isSticker: .sticker
         case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
@@ -110,10 +141,15 @@ extension ChatItem {
         }
     }
 
-    /// The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended.
+    /// The agent's words, or a card or sticker that is its reply: what can say when, and a bubble how its turn ended.
     var isAnswer: Bool {
         guard !pieces.isEmpty else { return false }
-        return role == .agent || isReplyCard
+        return role == .agent || isReplyCard || isSticker
+    }
+
+    /// Stickers and nothing else, drawn with no bubble and no call's line.
+    var isSticker: Bool {
+        !pieces.isEmpty && pieces.allSatisfy { if case .sticker = $0 { true } else { false } }
     }
 
     /// A direct Gen UI or an artifact's card: the reply itself, no call's line over it.
@@ -162,6 +198,7 @@ extension ChatDrawItem {
         case .toolLine(let line, let frame): .toolLine(line, frame: at(frame))
         case .face(let face, let frame): .face(face, frame: at(frame))
         case .cover(let cover, let frame): .cover(cover, frame: at(frame))
+        case .sticker(let sticker, let frame): .sticker(sticker, frame: at(frame))
         }
     }
 }

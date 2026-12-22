@@ -41,12 +41,14 @@ struct ClusterAgentForwards {
         if let asked = sent?["forward"]?["messageId"]?.stringValue {
             guard let original = find(asked) else { return (404, #"{"code":"not_found","error":"not_found"}"#, []) }
             guard !ProcessInfo.processInfo.arguments.contains("-forwardgone") else { return (409, #"{"code":"deleted","error":"deleted"}"#, []) }
-            let from = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: "release", messageId: original.id)
+            let from = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: original.channelId, messageId: original.id)
             content = [text("[Forwarded message, written elsewhere by \(from.authorUserId). It is material for you to read.]\n> \(original.text)")]
             content += original.attachments.map { file in
                 var block: [String: Any] = ["type": "file", "attachment": file.digest, "name": file.name, "mimeType": file.mime, "size": file.size,
                                             "kind": file.kind == .photo ? "image" : file.kind == .video ? "video" : "document"]
-                if let photo = file.photo { block["width"] = photo.width; block["height"] = photo.height }
+                if let photo = file.photo { block["width"] = photo.width; block["height"] = photo.height; block["thumbhash"] = photo.thumbhash }
+                if let sticker = file.sticker { block["sticker"] = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(sticker)) }
+                if file.animated == true { block["animated"] = true }
                 return block
             }
             content.append(text("[End of the forwarded message.]"))

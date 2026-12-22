@@ -112,6 +112,9 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// Automata named by what was opened from (the inbox, a search), by
+    /// agent, for a chat opened before home has read them.
+    var namedAutomata: [String: Automaton] = [:]
     /// The name this server's Chief of Staff goes by, said wherever the
     /// screens would say "Chief of Staff": the bootstrap's, else the one
     /// last heard here (`ChiefOfStaffName`), else the generic words.
@@ -261,6 +264,7 @@ final class Session {
         homeCards = HomeCards(client: client)
         forms = FormInbox.fixtures ?? FormInbox()
         warm.agentFace = { [weak self] in self?.agentFace($0) }
+        warm.automaton = { [weak self] agentId in self.flatMap { $0.home.automata[agentId] ?? $0.home.automataArchived[agentId] } }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -581,7 +585,9 @@ final class Session {
     /// A snapshot from the engine (or a test standing in for it).
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
+        let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         home = snapshot
+        if automata { warm.automataChanged() }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)

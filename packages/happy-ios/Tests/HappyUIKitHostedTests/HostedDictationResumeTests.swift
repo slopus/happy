@@ -127,23 +127,25 @@ final class HostedDictationResumeTests: XCTestCase {
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: paired.id, context: context))
         self.session = session
+        // The engine's own first snapshot, which has no rows, comes before.
+        var first = await session.engine.snapshots().makeAsyncIterator()
+        _ = await first.next()
+        try await Task.sleep(for: .milliseconds(100))
+        var snapshot = HomeSnapshot()
+        // A computer without automations: every chat is an agent's.
+        snapshot.automataSettled = true
         if let home {
-            // The engine's own first snapshot, which has no rows, comes before.
-            var first = await session.engine.snapshots().makeAsyncIterator()
-            _ = await first.next()
-            try await Task.sleep(for: .milliseconds(100))
             let desktop = #"""
                 {"cursor":"c","profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],
                  "surfaces":[{"id":"kept","name":"Resume","type":"bot","members":[{"userId":null,"orderKey":"a"}],"target":{"type":"bot","state":"available","botId":"bot"}}],
                  "bots":[{"id":"bot","name":"Resume","status":"active","agent":{"id":"resume-test","workspaceId":"w","status":"\#(home)"}}]}
                 """#
-            var snapshot = HomeSnapshot()
             snapshot.loaded = true
             snapshot.allRows = SidebarRows.make(try JSONDecoder().decode(DesktopSnapshot.self, from: Data(desktop.utf8)),
                                                 settings: ["happy-desktop.bot.bot": .object(["muted": .bool(muted)])])
             snapshot.rows = snapshot.allRows
-            session.receive(home: snapshot)
         }
+        session.receive(home: snapshot)
         let chat = ChatViewController(session: session, agentId: "resume-test", title: "Resume", spaceId: nil, intro: nil)
         let scene = try await hostedActiveScene()
         let hostWindow = scene.keyWindow

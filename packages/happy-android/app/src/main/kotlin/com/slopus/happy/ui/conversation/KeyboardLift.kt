@@ -62,11 +62,17 @@ import kotlin.math.roundToInt
  */
 @Stable
 class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
+    // The emoji panel standing in the keyboard's place, as a keyboard of its own under the window's:
+    // where its rise or fall started, where it ends, and where it is ([ComposerPanel]).
+    private var panelFrom by mutableIntStateOf(0)
+    private var panelTo by mutableIntStateOf(0)
+    private var panelNow by mutableIntStateOf(0)
+
     /** The keyboard's height over the navigation bar that the layout is given, in pixels. Read where it lays out or places, not where it composes. */
-    val rest: Int get() = motion.rest
+    val rest: Int get() = maxOf(motion.rest, min(panelFrom, panelTo))
 
     /** How far above [rest] the keyboard is this frame, in pixels. Read only where things draw. */
-    val lift: Int get() = motion.lift
+    val lift: Int get() = (now - rest).coerceAtLeast(0)
 
     /**
      * The tallest the keyboard has come to rest at in this orientation since
@@ -76,7 +82,42 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     val reserve: Int get() = motion.reserve
 
     /** The keyboard's height over the navigation bar this frame, in pixels. Read only where things draw. */
-    val now: Int get() = motion.now
+    val now: Int get() = maxOf(motion.now, panelNow)
+
+    /** The window's own keyboard this frame, whatever panel stands there. */
+    internal val typing: Int get() = motion.now
+
+    /** The window's own keyboard where it will be, up or down, once it has stopped. */
+    internal val typingTo: Int get() = motion.to
+
+    /** It is up and still. */
+    internal val typingRests: Boolean get() = motion.to > 0 && motion.now == motion.to && motion.rest == motion.to
+
+    /** The panel's height this frame, in pixels over the navigation bar. */
+    internal val panel: Int get() = panelNow
+
+    /** The tallest the panel is on its way between two heights: what it is laid out at, and drawn that much lower. */
+    internal val panelSpan: Int get() = maxOf(panelFrom, panelTo)
+
+    /** The panel is [height] high at once: it takes over from a keyboard that high, or gives way to one. */
+    internal fun setPanel(height: Int) {
+        panelFrom = height
+        panelTo = height
+        panelNow = height
+    }
+
+    /** The panel goes to [height] on the keyboard's own motion. */
+    internal suspend fun movePanel(height: Int) {
+        if (height == panelTo && panelNow == panelTo) return
+        panelFrom = panelNow
+        panelTo = height
+        val start = panelNow
+        androidx.compose.animation.core.animate(
+            0f, 1f,
+            animationSpec = androidx.compose.animation.core.tween(KeyboardSpec.DURATION_MS.toInt(), easing = { KeyboardSpec.interpolator.getInterpolation(it) }),
+        ) { share, _ -> panelNow = (start + (height - start) * share).roundToInt() }
+        setPanel(height)
+    }
 
     /**
      * What is placed [aboveKeyboard] travels with it: up by the keyboard's
@@ -84,7 +125,12 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
      * started and where it ends. The glass over the transcript blurs the band
      * the whole way passes under it once ([GlassTravel]). Read where it draws.
      */
-    val travel: GlassTravel get() = motion
+    val travel: GlassTravel = object : GlassTravel {
+        override val now: Int get() = this@KeyboardLift.now
+        override val from: Int get() = maxOf(motion.from, panelFrom)
+        override val to: Int get() = maxOf(motion.to, panelTo)
+        override val lift: Int get() = this@KeyboardLift.lift
+    }
 }
 
 /**

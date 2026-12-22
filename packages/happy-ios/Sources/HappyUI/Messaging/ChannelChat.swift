@@ -110,6 +110,7 @@ enum ChannelChat {
             // A forward shows as it will land, before the server has it.
             let landed = pending.forward?.landed(id: pending.id, in: "", by: me ?? "", at: pending.createdAt)
             var pieces: [ChatItem.Piece] = landed.map { Self.pieces($0) } ?? (pending.text.isEmpty ? [] : [.text(pending.text)])
+            if let sticker = pending.sticker { pieces.append(.sticker(sticker.media)) }
             pieces += (pending.files ?? []).map { file in
                 // Its size and blur as measured when it was prepared; a
                 // draft from an older build reads its header (a recording's
@@ -138,11 +139,12 @@ enum ChannelChat {
         return items
     }
 
-    /// What a message says: its words, pictures, files and cards.
+    /// What a message says: its words, stickers, pictures, files and cards.
     nonisolated static func pieces(_ message: MessagingWire.Message) -> [ChatItem.Piece] {
         var pieces: [ChatItem.Piece] = message.text.isEmpty ? [] : [.text(message.text)]
         let files = message.attachments.map(media)
-        let visual = files.filter(\.isVisual)
+        pieces += files.filter(\.item.isSticker).map { .sticker($0) }
+        let visual = files.filter { $0.isVisual && !$0.item.isSticker }
         if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
         pieces += files.filter { !$0.isVisual }.map { .file($0) }
         // An agent's, and a person's forward of one.

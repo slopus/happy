@@ -928,6 +928,41 @@ extension PolishText {
     public var status_syncing: String { "synchronizacja" }
     public var status_unknown: String { "nieznane" }
     public var status_unread: String { "nowe wyniki" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) tworzy i dodaje naklejki"
+    }
+    public var stickers_backspace: String { "Usuń znak" }
+    public var stickers_clearSearch: String { "Wyczyść wyszukiwanie" }
+    public func stickers_described(description: String) -> String {
+        "Naklejka, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Aktywności" }
+    public var stickers_emojiFlags: String { "Flagi" }
+    public var stickers_emojiFood: String { "Jedzenie i napoje" }
+    public var stickers_emojiNature: String { "Zwierzęta i przyroda" }
+    public var stickers_emojiObjects: String { "Przedmioty" }
+    public var stickers_emojiPeople: String { "Buźki i ludzie" }
+    public var stickers_emojiSymbols: String { "Symbole" }
+    public var stickers_emojiTravel: String { "Podróże i miejsca" }
+    public var stickers_excerpt: String { "🎉 Naklejka" }
+    public var stickers_gone: String { "Ta naklejka nie jest już dostępna" }
+    public var stickers_keyboard: String { "Klawiatura" }
+    public var stickers_loadFailed: String { "Nie udało się wczytać naklejek" }
+    public var stickers_noResults: String { "Nie znaleziono naklejek" }
+    public var stickers_offers: String { "Naklejki do tego emoji" }
+    public var stickers_open: String { "Emoji i naklejki" }
+    public var stickers_pack: String { "Pakiet naklejek" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Autor: \(name)"
+    }
+    public var stickers_packUnavailable: String { "Ten pakiet naklejek nie jest już dostępny" }
+    public var stickers_recent: String { "Ostatnio używane" }
+    public var stickers_search: String { "Szukaj naklejek" }
+    public var stickers_serverRecent: String { "Używane na tym serwerze" }
+    public var stickers_sticker: String { "Naklejka" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Naklejki" }
+    public var stickers_viewPack: String { "Pokaż pakiet" }
     public var tabs_inbox: String { "Skrzynka" }
     public var tabs_sessions: String { "Sesje" }
     public var tabs_settings: String { "Ustawienia" }
@@ -1132,6 +1167,12 @@ extension PolishText {
     public var native_automations_failure: String { "Błąd" }
     public var native_automations_canceled: String { "Anulowana" }
     public var native_automations_restricted: String { "Widoczna tylko dla niektórych" }
+    public var native_automations_showCanvas: String { "Pokaż kanwę" }
+    public var native_automations_showChat: String { "Pokaż czat" }
+    public var native_automations_needsInput: String { "Potrzebna Twoja odpowiedź" }
+    public var native_automations_recenter: String { "Wyśrodkuj na automatyzacji" }
+    public var native_automations_updateToSee: String { "Zaktualizuj Happy, aby to zobaczyć" }
+    public var native_automations_archived: String { "Ta automatyzacja jest zarchiwizowana i nie przyjmuje wiadomości." }
     public var native_automations_updatedJustNow: String { "Zaktualizowano przed chwilą" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Zaktualizowano \(TextNumber.format(count, "pl")) s temu"
@@ -6600,5 +6641,38 @@ extension PolishText {
     public var native_chatPicker_recent: String { "Ostatnie" }
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "Wyślij do…" }
+    public var native_share_openHappy: String { "Najpierw otwórz Happy" }
+    public var native_share_openHappyBody: String { "Otwórz Happy, wróć tutaj i stuknij Spróbuj ponownie. To, co udostępniasz, zostanie tutaj." }
+    public var native_share_signIn: String { "Najpierw zaloguj się do Happy" }
+    public var native_share_signInBody: String { "Otwórz Happy i zaloguj się, a potem wróć tutaj i stuknij Spróbuj ponownie." }
+    public var native_share_unavailable: String { "Udostępnianie nie jest tu dostępne" }
+    public var native_share_unavailableBody: String { "Nie można połączyć się z tym agentem. Sprawdź połączenie i spróbuj ponownie." }
+    public var native_share_nothing: String { "Happy nie może tego otworzyć." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): zdjęcia mogą mieć najwyżej \(TextNumber.format(maxMb, "pl")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): pliki mogą mieć najwyżej \(TextNumber.format(maxMb, "pl")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): nie udało się odczytać"
+    }
+    public var native_share_picture: String { "Obraz" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) jest za duży, by go stąd udostępnić. Załącz go bezpośrednio w Happy."
+    }
+    public var native_share_item: String { "Element" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Pominięto: \(TextNumber.format(count, "pl")). Wiadomość mieści najwyżej \(TextNumber.format(max, "pl")) załączników."
+    }
+    public var native_share_message: String { "Wiadomość" }
+    public var native_share_unsupported: String { "Ta sesja nie obsługuje tego typu lub rozmiaru pliku." }
+    public var native_share_failed: String { "Nie wysłano. Sprawdź połączenie i spróbuj ponownie." }
+    public var native_share_refused: String { "Nie wysłano. Możliwe, że nie masz już dostępu do tego czatu." }
+    public var native_share_tryAgain: String { "Spróbuj ponownie" }
+    public func native_share_remove(name: String) -> String {
+        "Usuń \(name)"
     }
 }

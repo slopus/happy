@@ -1078,4 +1078,34 @@
     <string name="cloud_invites_revoke_title">Revoke this invite?</string>
     <string name="cloud_invites_revoke_message">The invitation for %1$s will no longer work. You can send a new invitation later.</string>
     <string name="cloud_invites_revoke_link_message">This invitation link will no longer work. You can create a new link later.</string>
+
+    <string name="stickers_tab_emoji">Emoji</string>
+    <string name="stickers_tab_stickers">Stickers</string>
+    <string name="stickers_open">Emoji and stickers</string>
+    <string name="stickers_keyboard">Keyboard</string>
+    <string name="stickers_search">Search stickers</string>
+    <string name="stickers_clear_search">Clear search</string>
+    <string name="stickers_recent">Recently used</string>
+    <string name="stickers_server_recent">Used on this server</string>
+    <string name="stickers_no_results">No stickers found</string>
+    <string name="stickers_assistant">%1$s makes and adds stickers</string>
+    <string name="stickers_load_failed">Couldn’t load stickers</string>
+    <string name="stickers_sticker">Sticker</string>
+    <string name="stickers_described">Sticker, %1$s</string>
+    <string name="stickers_excerpt">🎉 Sticker</string>
+    <string name="stickers_view_pack">View pack</string>
+    <string name="stickers_pack">Sticker pack</string>
+    <string name="stickers_pack_author">By %1$s</string>
+    <string name="stickers_pack_unavailable">This sticker pack is no longer available</string>
+    <string name="stickers_gone">This sticker is no longer available</string>
+    <string name="stickers_backspace">Backspace</string>
+    <string name="stickers_emoji_people">Smileys and people</string>
+    <string name="stickers_emoji_nature">Animals and nature</string>
+    <string name="stickers_emoji_food">Food and drink</string>
+    <string name="stickers_emoji_travel">Travel and places</string>
+    <string name="stickers_emoji_activities">Activities</string>
+    <string name="stickers_emoji_objects">Objects</string>
+    <string name="stickers_emoji_symbols">Symbols</string>
+    <string name="stickers_emoji_flags">Flags</string>
+    <string name="stickers_offers">Stickers for this emoji</string>
 </resources>

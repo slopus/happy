@@ -50,6 +50,7 @@ fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, lef
     val laysOut by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()
     val layout by session.sidebarLayout.state.collectAsStateWithLifecycle()
     val read by session.references.references.collectAsStateWithLifecycle()
+    val shares by session.shares.state.collectAsStateWithLifecycle()
     val references = remember(read, session) { ChannelReferences(read, session::isHere) }
     LaunchedEffect(messaging) {
         for (channel in messaging.channels) channel.preview?.let { session.references.read(HappyReferences.linkTags(it.text, session::isHere)) }
@@ -57,7 +58,7 @@ fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, lef
     val resources = LocalResources.current
     val me = catalog.userId
     val words = remember(resources, me, people, references) { ChatPickerWords(resources, me, people, references) }
-    return remember(kinds, feed, messaging, laysOut, layout, words, leftOut) {
-        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, leftOut, laidOut = !laysOut || layout.loaded)
+    return remember(kinds, feed, messaging, laysOut, layout, words, leftOut, shares.listed) {
+        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, leftOut, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty())
     }
 }

@@ -249,6 +249,25 @@ final class NewTabController {
             Alerts.show(Strings.NewTab.sendFailed, Strings.NewTab.picturesInThreads, on: host)
             return true
         }
+        open(target, on: host) { feed in await feed.send(text: words, mentions: []) } sent: { [weak self] in self?.clearComposer() }
+        return true
+    }
+
+    /// A sticker, to the channel or people picked; false for a new thread,
+    /// which the chat sends itself. The draft stays with this page.
+    func send(_ sticker: Sticker) -> Bool {
+        guard view.start != .thread else { return false }
+        guard let host, !sending else { return true }
+        guard let target = targets[view.start] else {
+            focusField()
+            return true
+        }
+        open(target, on: host) { feed in await feed.send(text: "", mentions: [], sticker: sticker) } sent: {}
+        return true
+    }
+
+    /// Finds or makes `target`'s channel, sends there and goes there.
+    private func open(_ target: NewTab.Target, on host: UIViewController, send: @escaping (ChannelFeed) async -> Void, sent: @escaping () -> Void) {
         sending = true
         textChanged()
         let library = session.engine.messaging
@@ -265,11 +284,11 @@ final class NewTabController {
                     channelId = try await library.openDM(userIds: ids).id
                 }
                 // Shown at once in the channel, and sent as any message there is.
-                await library.feed(for: channelId).send(text: words, mentions: [])
+                await send(library.feed(for: channelId))
                 Haptics.play(.send)
                 guard let self else { return }
                 sending = false
-                clearComposer()
+                sent()
                 host.view.endEditing(true)
                 ComposeNavigation.replace(host, with: ChannelViewController(session: session, channelId: channelId))
             } catch {
@@ -279,7 +298,6 @@ final class NewTabController {
                 Alerts.show(Strings.NewTab.sendFailed, Store.describe(error), on: host)
             }
         }
-        return true
     }
 }
 #endif

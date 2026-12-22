@@ -83,6 +83,8 @@ actor ClusterServer: AgentTransport {
           {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","emoji":"📝","image":null,"action":{"label":"Write my standup"}}]}
         """#
     }
+    /// `-automata`: Release Captain and Market Scout (`ClusterAutomata`).
+    private let servesAutomata = ProcessInfo.processInfo.arguments.contains("-automata")
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -133,6 +135,7 @@ actor ClusterServer: AgentTransport {
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
             + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
+            + ClusterStickers.channels
         if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -184,6 +187,7 @@ actor ClusterServer: AgentTransport {
                 case "deck": Self.deck(item.id)
                 case "ask": Self.ask(item.id)
                 case "mine": Self.mine(item.id)
+                case "stickers", "stickersdm": ClusterStickers.messages(item.id)
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
                 case "twin": ClusterChat.twinTexts.enumerated().map { index, words in
@@ -367,7 +371,7 @@ actor ClusterServer: AgentTransport {
 
     /// A reply or a forward posted anywhere (`-replies`), as the contract answers one.
     private func repliesPost(_ channelId: String, _ sent: JSONValue?) -> (status: Int, body: String) {
-        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
+        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted + ClusterStickers.messages("stickers") + ClusterStickers.messages("stickersdm")
         func refuse(_ status: Int, _ code: String) -> (Int, String) { (status, #"{"code":"\#(code)","error":"\#(code)"}"#) }
         var message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: channelId, seq: channelId == "release" ? 50 + releasePosted.count : nextSeq(), authorUserId: "steve",
                                             text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
@@ -390,7 +394,7 @@ actor ClusterServer: AgentTransport {
             message.text = original.text
             message.attachments = original.attachments
             message.embeds = original.embeds
-            message.forwardedFrom = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: "release", messageId: original.id)
+            message.forwardedFrom = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: original.channelId, messageId: original.id)
         }
         if channelId == "release" { releasePosted.append(message) }
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -740,7 +744,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 
@@ -943,6 +947,7 @@ actor ClusterServer: AgentTransport {
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
+        if let answer = ClusterStickers.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
             // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
@@ -982,7 +987,7 @@ actor ClusterServer: AgentTransport {
         }
         if servesAgentForwards {
             let posted = releasePosted
-            if let answer = agentForwards.answer(method, path, sent, find: { id in (Self.releaseOlder("release") + Self.releaseNewest("release") + posted).first { $0.id == id } }) {
+            if let answer = agentForwards.answer(method, path, sent, find: { id in (Self.releaseOlder("release") + Self.releaseNewest("release") + posted + ClusterStickers.messages("stickers")).first { $0.id == id } }) {
                 publish(answer.events)
                 return ok(answer.body, status: answer.status)
             }
@@ -999,13 +1004,35 @@ actor ClusterServer: AgentTransport {
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: Self.cardImage.png)
         }
         // A model to start on, so a card's action has a mode.
-        if servesHomeCards, method == "GET", path == "/v0/config" {
+        if servesHomeCards || ClusterStickers.served, method == "GET", path == "/v0/config" {
             return ok(#"{"config":{"defaults":{"providerId":"claude-code","modelId":"anthropic/opus-5","effort":"high","permissionMode":"auto"},"models":{"anthropic/opus-5":{"name":"Opus 5","efforts":["low","medium","high"],"defaultEffort":"high","serviceTiers":[]}},"providers":{"claude-code":{"name":"Claude","type":"claude","enabled":true,"models":[{"id":"anthropic/opus-5","enabled":true}]}}}}"#)
         }
         if servesHomeCards, method == "POST", path.hasPrefix("/v0/home-cards/"), path.hasSuffix("/start") {
             try? await Task.sleep(for: .seconds(0.6))
             return ok(#"{"task":{"id":"\#(sent?["id"]?.stringValue ?? "t")","agent":{"id":"\#(ClusterChat.agentId)"}},"membership":{},"agentId":"\#(ClusterChat.agentId)"}"#, status: 201)
         }
+        if servesAutomata, ClusterAutomataLooks.served, method == "POST", path.hasPrefix("/v0/agents/"), path.hasSuffix("/send") {
+            let agentId = String(path.split(separator: "/")[2])
+            let forwarded = sent?["forward"]?["messageId"]?.stringValue.flatMap { id in (Self.releaseNewest("release") + ClusterStickers.messages("stickers")).first { $0.id == id } }
+            publish(await ClusterAutomataLooks.shared.take(sent, to: agentId, forward: forwarded))
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                self.publish(await ClusterAutomataLooks.shared.answer(sent, from: agentId))
+            }
+            return ok("{}")
+        }
+        if servesAutomata, ClusterAutomataLooks.served, method == "POST", path.contains("/tool-calls/"), path.hasSuffix("/form") {
+            let agentId = String(path.split(separator: "/")[2])
+            guard let taken = await ClusterAutomataLooks.shared.submit(sent, to: agentId) else { return refuse(404, "not_found", "No form") }
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                self.publish(taken.events)
+                try? await Task.sleep(for: .seconds(4))
+                self.publish(await ClusterAutomataLooks.shared.answer(taken.answered, from: agentId))
+            }
+            return ok(String(decoding: (try? JSONEncoder().encode(JSONValue.object(["form": taken.form]))) ?? Data(), as: UTF8.self))
+        }
+        if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
@@ -1043,6 +1070,21 @@ actor ClusterServer: AgentTransport {
                     }
                 }
             }
+            // `-entries`: the server searches, shares and keeps an inbox.
+            if ClusterAutomata.servesEntries {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
+            }
+            // `-looks`: its forms are taken, an ordinary agent's too.
+            if ClusterAutomataLooks.served {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
+            }
+            bootstrap = ClusterStickers.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -1058,11 +1100,13 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
+            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
+                + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true"] : [])
+                + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1236,7 +1280,7 @@ actor ClusterServer: AgentTransport {
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
         // So does `-agentforwards`: without one a chat's header soon says the network blocks Happy.
-        guard livePipelines || servesCalls || servesAgentForwards else { throw URLError(.notConnectedToInternet) }
+        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
@@ -1524,6 +1568,13 @@ final class ClusterHarness {
                 if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
                 // `-offline`: the header's longest status, "Waiting for network…".
                 if arguments.contains("-offline") { NetworkPath.shared.force(false) }
+                // `-shell -link <happy link's path>`: opened from outside the app, by its web link on this server.
+                if let path = value("-link", in: arguments), let link = HappyLink("happy://" + path),
+                   let web = CloudWebLink.format(link, server: "acme"), let url = URL(string: web) {
+                    try? await Task.sleep(for: .seconds(2))
+                    Session.session(for: connection.id, context: context)?.link.want(.online)
+                    _ = coordinator.open(url)
+                }
                 if arguments.contains("-tour") {
                     if arguments.contains("-waitlisted") { await waitlistTour(window: window, context: context, alone: false) }
                     else { await tour(window: window, context: context) }
@@ -1550,6 +1601,8 @@ final class ClusterHarness {
                 return
             }
             guard let session = Session.session(for: connection.id, context: context) else { return }
+            // `-plain`: Always use bubbles off.
+            if arguments.contains("-plain") { session.localSettings.alwaysBubbles = false }
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -1626,6 +1679,60 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(2))
                     pipelines.list.onSelect?(row)
                 }
+            case "automaton":
+                // Release Captain's chat (`-automata`), as its row on the Automations page opens it:
+                // `-canvas` switched to its canvas, `-toggleAfter S` switched after S seconds,
+                // `-focus <widget>` glided to a widget, `-zoom S` zoomed by S about the middle.
+                // `-list` stays on the page. `-cold`: opened at once by its agent alone, as a
+                // notification does; `-slowAutomata S` then answers the list S seconds late.
+                session.link.want(.online)
+                if arguments.contains("-cold") {
+                    navigation.pushViewController(ChatViewController(session: session, agentId: AutomataFixtures.captain.agentId ?? "", title: "", spaceId: nil, intro: nil), animated: false)
+                } else {
+                    let automations = AutomationsViewController(session: session)
+                    navigation.pushViewController(automations, animated: false)
+                    for _ in 0..<40 where session.home.automataListed == nil { try? await Task.sleep(for: .milliseconds(250)) }
+                    if arguments.contains("-list") { break }
+                    try? await Task.sleep(for: .seconds(1))
+                    automations.list.onSelect?("automaton:\(AutomataFixtures.captain.id)")
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                guard let chat = navigation.topViewController as? ChatViewController else { break }
+                try? await Task.sleep(for: .seconds(1.5))
+                await ClusterStickers.drive(arguments, host: chat, session: session, composer: chat.stickers, card: chat.card)
+                if arguments.contains("-canvas") { chat.automatonScreen?.show(.canvas, animated: false) }
+                if let seconds = value("-toggleAfter", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    chat.automatonScreen?.toggle()
+                }
+                try? await Task.sleep(for: .seconds(1))
+                if arguments.contains("-fit") { chat.automatonScreen?.canvasView?.fit(animated: true) }
+                if let widget = value("-focus", in: arguments) { chat.automatonScreen?.canvasView?.focus(widget, animated: true) }
+                if let zoom = value("-zoom", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(1))
+                    chat.automatonScreen?.canvasView?.zoom(by: zoom)
+                }
+                // `-answer <widget>`: the form there answered, as a tap on its last option and its button would.
+                if let widget = value("-answer", in: arguments), let id = chat.automatonScreen?.automaton.id {
+                    try? await Task.sleep(for: .seconds(1))
+                    let form = GenUIForm.of(identity: "automaton/\(id)/\(widget)")
+                    form.pick("track", "production")
+                    form.set("notes", .text("Crash-free at 99.7%."))
+                    // Down to its button, as a person scrolls the widget to reach it.
+                    func contents(_ view: UIView) -> [AutomatonGenUIContent] {
+                        (view as? AutomatonGenUIContent).map { [$0] } ?? view.subviews.flatMap(contents)
+                    }
+                    if let canvas = chat.automatonScreen?.canvasView,
+                       let scroll = contents(canvas).first(where: { $0.block.form === form })?.subviews.compactMap({ $0 as? UIScrollView }).first {
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: true)
+                    }
+                    try? await Task.sleep(for: .seconds(0.6))
+                    form.submit(element: "go")
+                }
+            case "ordinary":
+                // `-looks`: an agent's own conversation, with its work in sight.
+                session.link.want(.online)
+                navigation.pushViewController(ChatViewController(session: session, agentId: ClusterAutomataLooks.ordinaryId, title: "Ship 2026.12.6", spaceId: nil, intro: nil), animated: false)
             case "chat":
                 // Chief of Staff's conversation; `-toggle <message>` opens one, `-tap <run>` opens a result's run.
                 let chat = ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)
@@ -1633,6 +1740,7 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(1.5))
                 if let id = value("-toggle", in: arguments) { chat.act(.toggleTool(id)) }
                 if let run = value("-tap", in: arguments) { chat.act(.openPipelineRun(runId: run, pipelineName: nil)) }
+                await ClusterStickers.drive(arguments, host: chat, session: session, composer: chat.stickers, card: chat.card)
             case let open? where open.hasPrefix("pipeline:"):
                 // `pipeline:deploy`, `pipeline:deploy:v7` (a version), `pipeline:deploy:migrate` (a node of the head).
                 let parts = open.split(separator: ":").map(String.init)
@@ -1942,6 +2050,7 @@ final class ClusterHarness {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcriptTapped(.openMedia(key))
         }
+        await ClusterStickers.drive(arguments, host: channel, session: session, composer: channel.stickers, card: channel.card)
         guard arguments.contains("-compose") else { return }
         try? await Task.sleep(for: .seconds(1.5))
         let library = session.engine.messaging

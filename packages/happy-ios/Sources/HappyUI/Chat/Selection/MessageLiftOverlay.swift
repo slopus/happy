@@ -131,10 +131,13 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         let actions = source.actions.map { action in
             MenuItem(title: action.title, icon: action.icon, destructive: action.destructive) { target.overlay?.dismiss(then: action.run) }
         }
-        menu = HoldMenuView(items: [[
+        // A sticker has no words to copy or select: its actions alone.
+        let words = !selection.hasWords ? [] : [
             MenuItem(title: Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) },
             MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() },
-        ]] + (actions.isEmpty ? [] : [actions]))
+        ]
+        menu = HoldMenuView(items: [words, actions].filter { !$0.isEmpty })
+        menu.isHidden = words.isEmpty && actions.isEmpty
         bar = source.reactions.map { reactions in
             ReactionBarView(reactions) { emoji in target.overlay?.dismiss { reactions.pick(emoji) } }
         }
@@ -198,7 +201,7 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         content.accessibilityLabel = source.plan.accessibilityLabel
         content.accessibilityTraits = .staticText
         content.accessibilityIdentifier = "lifted-message"
-        content.accessibilityCustomActions = [
+        content.accessibilityCustomActions = !selection.hasWords ? [] : [
             UIAccessibilityCustomAction(name: Strings.Chat.copy) { [weak self] _ in self?.copy(whole); return true },
         ]
         self.selection.onActive = { [weak self] active in self?.selectionChanged(active) }

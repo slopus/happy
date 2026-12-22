@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.shares.AutomatonInfo
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
@@ -94,6 +95,20 @@ class ChatPickerTest {
     }
 
     @Test
+    fun anAutomatonNobodySharedIsFoundByItsName() {
+        val automata = listOf(
+            AutomatonInfo("au1", "Weekly digest", "a-digest"), AutomatonInfo("au2", "Release captain", "a-release"),
+            AutomatonInfo("au3", "Release archive", "a-old", archived = true), AutomatonInfo("au4", "Release unseen", null),
+        )
+        fun found(kinds: ChatPickerKinds, query: String) = fixtures.content(kinds, automata = automata).found(query).first.map { it.destination }
+        assertEquals(listOf(Agent("a-release")), found(ChatPickerKinds.MessagingAndAgents, "release c"))
+        assertEquals("the shared one once", listOf(Agent("a-digest")), found(ChatPickerKinds.MessagingAndAgents, "digest"))
+        assertTrue("none archived, none without a conversation", found(ChatPickerKinds.MessagingAndAgents, "release").none { it == Agent("a-old") })
+        assertEquals("only where agents take forwards", emptyList<ChatDestination>(), found(ChatPickerKinds.Messaging, "release c"))
+        assertTrue("home doesn't list it", Agent("a-release") !in fixtures.content(ChatPickerKinds.MessagingAndAgents, automata = automata).order.recent)
+    }
+
+    @Test
     fun theLastLineSaysWhoAndWhat() {
         val chats = fixtures.content().chats
         fun detail(id: String) = chats.getValue(Channel(id)).detail
@@ -102,6 +117,11 @@ class ChatPickerTest {
         assertEquals("Deleted message", detail("c-random"))
         assertEquals("Happy: Three things are left before Thursday.", detail("c-releases"))
         assertNull("unknown", detail("d-group"))
+        fun sticker(emoji: List<String>) = com.slopus.happy.ui.messaging.MessagingFixtures.line("c", 1, "u-grace", "", 0).copy(
+            attachments = listOf(com.slopus.happy.messaging.MessagingFile.of(com.slopus.happy.ui.stickers.StickerFixtures.wand.copy(emoji = emoji))),
+        )
+        assertEquals("its first emoji and the word, never its description", "Grace: ✨ Sticker", fixtures.words().preview(sticker(listOf("✨", "🎉"))))
+        assertEquals("Grace: 🎉 Sticker", fixtures.words().preview(sticker(emptyList())))
         val joined = com.slopus.happy.ui.messaging.MessagingFixtures.line("c", 1, "u-grace", "raw", 0)
             .copy(service = com.slopus.happy.messaging.ServiceMessage(com.slopus.happy.messaging.ServiceMessage.JOINED, "u-grace"))
         assertEquals("Grace Hopper joined the server.", fixtures.words().preview(joined))

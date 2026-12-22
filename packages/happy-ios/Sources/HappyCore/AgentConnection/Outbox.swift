@@ -17,6 +17,9 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     /// Captured before the first upload; retries keep the same execution folder.
     public var workspaceID: String?
     public var mode: AgentWire.Mode?
+    /// To an automaton's own agent, which runs on the automaton's model:
+    /// it goes without a `mode` where none is known. Absent otherwise.
+    public var modeless: Bool?
     public var failure: String?
     /// Stored in the same SQLite row as the first message. A lost creation
     /// response reuses the original task, agent and mutation identifiers.
@@ -28,14 +31,16 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     /// The channel message it forwards, beside the person's own words; nil
     /// once the server said it is gone.
     public var forward: MessageForward?
+    /// A sticker, which is a message of its own; absent from every other send.
+    public var sticker: Sticker?
     public init(id: String, agentID: String, text: String, pictures: [Picture], mode: AgentWire.Mode?, files: [QueuedFile]? = nil, workspaceID: String? = nil,
-                toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil) {
+                toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil, sticker: Sticker? = nil) {
         self.id = id; self.agentID = agentID; self.text = text; self.pictures = pictures; self.mode = mode
-        self.files = files; self.workspaceID = workspaceID; self.toolRequest = toolRequest; self.forward = forward
+        self.files = files; self.workspaceID = workspaceID; self.toolRequest = toolRequest; self.forward = forward; self.sticker = sticker
     }
 
     /// Nothing is left of it to send.
-    var isEmpty: Bool { text.isEmpty && pictures.isEmpty && (files ?? []).isEmpty && forward == nil }
+    var isEmpty: Bool { text.isEmpty && pictures.isEmpty && (files ?? []).isEmpty && forward == nil && sticker == nil }
 }
 
 public enum DeliveryEvent: Sendable {

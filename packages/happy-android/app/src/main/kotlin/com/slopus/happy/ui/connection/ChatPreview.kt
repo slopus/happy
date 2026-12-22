@@ -385,7 +385,8 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
-    val shown = remember(state.rows, state.times, bubbles) { if (bubbles) com.slopus.happy.ui.conversation.AgentBubbles.of(state.rows, state.times) else com.slopus.happy.ui.conversation.AgentBubbles(state.rows, emptyMap()) }
+    val stickers = com.slopus.happy.ui.stickers.LocalStickerArt.current != null
+    val shown = remember(state.rows, state.times, bubbles, stickers) { if (bubbles) com.slopus.happy.ui.conversation.AgentBubbles.of(state.rows, state.times, stickers) else com.slopus.happy.ui.conversation.AgentBubbles(state.rows, emptyMap()) }
     val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     val listTop = ChatPreviewSpec.pillTop + ChatPreviewSpec.pillHeight + ChatPreviewSpec.listGap

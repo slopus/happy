@@ -216,7 +216,8 @@ open class ConversationApi(
         id: String,
         text: String,
         images: List<Block.Image>,
-        mode: Mode,
+        /** Null only to an automaton, whose agent runs on the automaton's own model: the send route takes no other without one. */
+        mode: Mode?,
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
         forward: com.slopus.happy.messaging.PendingForward? = null,
@@ -253,12 +254,30 @@ open class ConversationApi(
                     )
                 }
             })
-            put("mode", mode.json())
+            mode?.let { put("mode", it.json()) }
             if (mentions()) HappyReferences.mentioned(text).takeIf { it.isNotEmpty() }?.let { ids -> put("mentions", JsonArray(ids.map(::JsonPrimitive))) }
         }
         // Pictures make it a file's size: a file's client and deadline.
         val category = if (images.isEmpty()) RequestCategory.Query else RequestCategory.File
         return call("POST", "/v0/agents/${escape(agentId)}/send", body, category)["message"]?.let { Message.decode(it, id) }
+    }
+
+    /**
+     * Sends the sticker [stickerId] under the client's [id], alone, as a
+     * sticker always goes: the server fills in its picture, description and
+     * emoji, so nothing here states them (docs/stickers.md §2). [mode] is
+     * null only to an automaton, as [send]'s is.
+     */
+    open suspend fun sendSticker(agentId: String, id: String, stickerId: String, mode: Mode?): Message? {
+        val body = buildJsonObject {
+            put("id", id)
+            put("delivery", "steer")
+            put("clientMetadata", buildJsonObject { put("composer", "mobile") })
+            sendingDevice()?.let { put("deviceId", it) }
+            put("content", buildJsonArray { add(buildJsonObject { put("type", "sticker"); put("stickerId", stickerId) }) })
+            mode?.let { put("mode", it.json()) }
+        }
+        return call("POST", "/v0/agents/${escape(agentId)}/send", body)["message"]?.let { Message.decode(it, id) }
     }
 
     /**

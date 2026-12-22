@@ -233,6 +233,7 @@ internal fun replyQuote(
     val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
     // With no words it is what it carries: a file or an agent's link by its name.
     val file = original.attachments.firstOrNull()
+    val sticker = original.attachments.firstNotNullOfOrNull { it.sticker }
     val embed = original.embeds.firstOrNull()
     val named = line ?: when {
         file != null -> file.name.takeIf { file.kind == MessagingFileKind.Document }
@@ -241,12 +242,13 @@ internal fun replyQuote(
         else -> null
     }?.trim()?.ifEmpty { null }
     val kind = if (named != null) null else when {
+        sticker != null -> ConversationRow.QuoteKind.Sticker
         file?.kind == MessagingFileKind.Photo -> ConversationRow.QuoteKind.Photo
         file?.kind == MessagingFileKind.Video -> ConversationRow.QuoteKind.Video
         embed != null -> ConversationRow.QuoteKind.Card
         else -> null
     }
-    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original))
+    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull())
 }
 
 /** Whose words a forwarded message holds; its channel only where the reader is in it. */
@@ -428,6 +430,7 @@ internal fun ChannelTranscript(
     val pictures = rememberPictureViewer()
     val opener = rememberMediaOpener()
     val exporter = rememberMediaExporter()
+    val stickers = com.slopus.happy.ui.stickers.LocalStickerArt.current != null
     val mediaDirectory = com.slopus.happy.ui.conversation.mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
     val shown by rememberUpdatedState(rows)
     val pictureLabel = stringResource(R.string.conversation_picture)
@@ -446,10 +449,10 @@ internal fun ChannelTranscript(
     val rowActions = ConversationRowActions(
         legacy = MessageCallbacks(onRetry = actions.onRetry, onDiscard = actions.onDiscard),
         onRetryFailure = {},
-        // A tile shows the server's preview; the viewer reads the picture itself through the store.
-        loadMedia = { ref -> media?.thumbnail(projected.files.getValue(ref)) ?: throw IllegalStateException("No preview") },
+        // A tile shows the server's preview; the viewer reads the picture itself through the store. A sticker is the file itself: a preview doesn't move.
+        loadMedia = { ref -> if (stickers && ref.item.sticker != null) store.file(ref) else media?.thumbnail(projected.files.getValue(ref)) ?: throw IllegalStateException("No preview") },
         loadVideo = { ref -> media?.poster(projected.files.getValue(ref)) },
-        onOpenPicture = { key -> pictures.show(ConversationViewing.entries(shown, pictureLabel, videoLabel), key) },
+        onOpenPicture = { key -> pictures.show(ConversationViewing.entries(shown, pictureLabel, videoLabel, stickers = stickers), key) },
         onOpenMedia = media?.let { { ref -> opener.open(ref.key, ref.item, inApp = true) { store.file(ref) } } },
         mediaOpening = { ref -> opener.state(ref.key) },
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
@@ -478,7 +481,7 @@ internal fun ChannelTranscript(
             com.slopus.happy.ui.conversation.MediaExports(
                 exporter,
                 stage = { key ->
-                    com.slopus.happy.ui.conversation.ConversationViewerSource(ConversationViewing.entries(shown, pictureLabel, videoLabel), store).shareable(key, mediaDirectory)
+                    com.slopus.happy.ui.conversation.ConversationViewerSource(ConversationViewing.entries(shown, pictureLabel, videoLabel, stickers = stickers), store).shareable(key, mediaDirectory)
                 },
                 stageFile = { ref -> store.stage(ref, mediaDirectory.parentFile!!) },
             )
@@ -509,8 +512,8 @@ internal fun ChannelTranscript(
                 val openAgent = actions.onOpenAgent
                 if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent_short), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
-                // Forwarded words are someone else's: nobody edits them.
-                if (!message.deleted && row.person?.own == true && message.forwardedFrom == null) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
+                // Forwarded words are someone else's, and a sticker has none: nobody edits either.
+                if (!message.deleted && row.person?.own == true && message.forwardedFrom == null && message.attachments.none { it.sticker != null }) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })
                 if (media != null) row.files.filter { !it.item.isVisual }.forEach { ref ->
                     add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.ShareOutline, "channel.share.${projected.files[ref]?.digest}") {

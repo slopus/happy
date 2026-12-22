@@ -85,6 +85,12 @@ enum class Ionicon(val codepoint: Int) {
     CopyOutline(0xf290), // copy-outline
     CreateOutline(0xf293), // create-outline
     CubeOutline(0xf299), // cube-outline
+    LeafOutline(0xf3b3), // leaf-outline
+    FastFoodOutline(0xf2f0), // fast-food-outline
+    CarOutline(0xf1e2), // car-outline
+    FootballOutline(0xf32c), // football-outline
+    FlagOutline(0xf311), // flag-outline
+    BackspaceOutline(0xf155), // backspace-outline
     SyncOutline(0xf5ba), // sync-outline
     SunnyOutline(0xf5ae), // sunny-outline
     DesktopOutline(0xf29f), // desktop-outline

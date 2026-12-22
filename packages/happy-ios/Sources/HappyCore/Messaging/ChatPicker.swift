@@ -99,7 +99,17 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         if agents {
             for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 {
                 guard let chat = chat(row, archiving: home.archivingTasks) else { continue }
+                // An archived automaton takes no messages.
+                if let agentId = row.agentId, home.automataArchived[agentId] != nil { continue }
                 hold(chat, at: row.activityTime)
+            }
+            // Every automaton takes messages, though the sidebar has a row
+            // for few of them.
+            for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
+                guard let agentId = automaton.agentId else { continue }
+                let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
+                let mark: Row.Mark = automaton.avatarPath.map { .image(path: $0, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 }) } ?? .placeholder(seed: automaton.id)
+                hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
         var picker = ChatPicker()
@@ -170,6 +180,43 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             name = whole.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? whole
         }
         return words.isEmpty ? name : L.native_chatPicker_line(name: name, words: words)
+    }
+
+    /// This list with its channels and DMs as the server lists them now, for
+    /// the share extension, which holds no home: the order stands, what is
+    /// gone goes, a new one is found by searching, and agents stay as the
+    /// app left them.
+    public func updated(channels: [MessagingWire.JoinedChannel], members: [TeamUser], me: String?, plain: (String) -> String = { $0 }) -> ChatPicker {
+        var home = HomeSnapshot(), messaging = MessagingLibrary.State()
+        home.userId = me
+        messaging.channels = channels
+        let next = Self.make(home: home, messaging: messaging, teammates: members, agents: false, plain: plain)
+        // A server never opened in the app yet: by their last word.
+        guard !isEmpty else { return next }
+        let now = Dictionary((next.recent + next.others).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func fresh(_ chats: [Chat]) -> [Chat] {
+            chats.compactMap { chat in
+                guard case .channel = chat.id else { return chat }
+                return now[chat.id].map { next in
+                    var next = marked(next, as: chat)
+                    // The same last message: the app named more in it than can be here.
+                    if next.time == chat.time, let line = chat.line { next.line = line }
+                    return next
+                }
+            }
+        }
+        // The members' list has no photos: the ones the app knew stay.
+        func marked(_ chat: Chat, as kept: Chat?) -> Chat {
+            guard let kept, case .placeholder = chat.mark else { return chat }
+            var chat = chat
+            chat.mark = kept.mark
+            return chat
+        }
+        let faces = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result = ChatPicker(pinned: fresh(pinned), recent: fresh(recent), others: fresh(others), people: next.people.map { marked($0, as: faces[$0.id]) })
+        let held = Set((result.pinned + result.recent + result.others).map(\.id))
+        result.others += (next.recent + next.others).filter { !held.contains($0.id) }
+        return result
     }
 
     // MARK: Showing

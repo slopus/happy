@@ -30,7 +30,7 @@ enum ChiefOfStaffAsk {
     }
 
     /// The Chief of Staff's conversation's ID, or nil where none is to be found.
-    private static func agentId(session: Session, snapshot: Snapshot) -> String? {
+    static func agentId(session: Session, snapshot: Snapshot) -> String? {
         let happy = snapshot.rows.first { $0.isHappy && $0.agentId != nil } ?? snapshot.allRows.first { $0.isHappy && $0.agentId != nil }
             ?? session.home.allRows.first { $0.isHappy && $0.agentId != nil }
         return snapshot.happyAgentId ?? happy?.agentId

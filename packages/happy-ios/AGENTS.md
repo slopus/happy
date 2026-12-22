@@ -716,7 +716,10 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   Recent by when it was shared (`SidebarRows.make(shares:)`). Either way it
   is bold with a dot and "Shared by <name>" while new; opening it clears that at once (`SyncEngine.markShareSeen`, which
   posts `/v0/shares/seen`). Automata are read from `GET /v0/automata` by
-  their conversation (`HomeSnapshot.automata`). While a Space or an
+  their conversation (`HomeSnapshot.automata`, the archived apart), the one
+  model, read and store of them. Whether a conversation is one, and so shows
+  its reduced chat and canvas, is decided inside the chat screen
+  (`ConversationKind`, `ConversationKindFollower`), never by what opened it. While a Space or an
   automaton is on screen the viewers stream names it (`ViewerTarget.space`,
   `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
   Search finds joined Spaces and the automata the phone holds, fused with

@@ -49,6 +49,9 @@ import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.genui.GenUiHost
 import com.slopus.happy.ui.genui.GenUiState
 import com.slopus.happy.ui.genui.GenUiView
+import com.slopus.happy.ui.stickers.LocalStickerArt
+import com.slopus.happy.ui.stickers.StickerPicture
+import com.slopus.happy.ui.stickers.StickerView
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
@@ -108,6 +111,8 @@ internal fun quoteWords(quote: ConversationRow.ReplyQuote, resources: android.co
     ConversationRow.QuoteKind.Photo -> resources.getString(R.string.messaging_reply_photo)
     ConversationRow.QuoteKind.Video -> resources.getString(R.string.messaging_reply_video)
     ConversationRow.QuoteKind.Card -> resources.getString(R.string.messaging_reply_card)
+    // Its main emoji and the word, as the server's own excerpts say it, never its description.
+    ConversationRow.QuoteKind.Sticker -> quote.emoji?.let { "$it ${resources.getString(R.string.stickers_sticker)}" } ?: resources.getString(R.string.stickers_excerpt)
     null -> null
 }
 
@@ -160,9 +165,17 @@ internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, on
     }
 }
 
-/** The quoted message's first picture, or its recording's first frame, covering a small square; its thumbhash until it is read. */
+/** The quoted message's first picture, or its recording's first frame, covering a small square; its thumbhash until it is read. A sticker stands in the square whole and still, with nothing behind it. */
 @Composable
 internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) {
+    val art = LocalStickerArt.current
+    if (art != null && ref.item.sticker != null) {
+        val picture = remember(ref) { StickerPicture.of(ref.item, ref.key) { load(ref) } }
+        Box(Modifier.size(MessageEmbedSpec.replyPicture).testTag(MessageEmbedTags.REPLY_PICTURE), contentAlignment = Alignment.Center) {
+            StickerView(picture, art, picture.size(MessageEmbedSpec.replyPicture.value), outlined = false)
+        }
+        return
+    }
     val read = rememberMediaBytes(ref, load)
     val placeholder = com.slopus.happy.ui.components.rememberThumbHash(ref.item.thumbhash)
     Box(

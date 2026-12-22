@@ -65,6 +65,16 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The same automata in the server's order, for the Automations screen;
     /// nil until a read of them succeeds, as on a server that has none.
     public var automataListed: [Automaton]?
+    /// The archived ones by their conversation, which no list shows but
+    /// which opens as an automaton's still.
+    public var automataArchived: [String: Automaton] = [:]
+    /// The automata are as the server last had them, or can't be read: a
+    /// conversation none of them has is some other agent's
+    /// (`ConversationKind`). False until the first read, and again while
+    /// the first after coming back, or after one appeared, is on its way.
+    public var automataSettled = false
+    /// The last read of them failed (offline, or the server did), and it is asked again.
+    public var automataMissed = false
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
@@ -135,6 +145,9 @@ public actor SyncEngine {
     public nonisolated let widgets: WidgetLibrary
     private var widgetsState: WidgetLibrary.State?
     private var widgetsFollowing: Task<Void, Never>?
+    /// The stickers this member may send (`capabilities.stickers`): followed while the server has them.
+    public nonisolated let stickers: StickerLibrary
+    private var followsStickers = false
     private var arrangementState: SidebarArrangementStore.State?
     private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
@@ -170,7 +183,11 @@ public actor SyncEngine {
     var sharesRead = (reading: false, again: false)
     var automataHeld: [String: Automaton] = [:]
     var automataListed: [Automaton]?
-    var automataRead = (reading: false, again: false, done: false)
+    var automataArchived: [String: Automaton] = [:]
+    var automataRead = (reading: false, again: false, done: false, settled: false)
+    var automataRetry: (failures: Int, task: Task<Void, Never>?) = (0, nil)
+    /// The canvases screens hold, by automaton, kept current from the events.
+    private var canvases: [String: AutomatonCanvasFeed] = [:]
     /// Opened here and told to the server, kept seen over a read that may
     /// have begun before the server took it.
     var sharesSeenHere: Set<Shares.Item> = []
@@ -390,9 +407,11 @@ public actor SyncEngine {
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
         arrangement = SidebarArrangementStore(routes: client, keep: keep)
         widgets = WidgetLibrary(routes: client)
+        stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
+        client.stickerRefusals.listen { [stickers] in Task { await stickers.refused() } }
     }
 
     public func snapshots() -> AsyncStream<HomeSnapshot> {
@@ -487,6 +506,11 @@ public actor SyncEngine {
         holdID = nil; holdDeadline = nil
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
+        if wasBackgrounded {
+            // One may have been made meanwhile: `readAutomata` below says.
+            automataRead.settled = false
+            snapshot.automataSettled = false
+        }
         if wasBackgrounded, let eventStream, runner != nil {
             heldVerification = true
             verified = false
@@ -644,6 +668,7 @@ public actor SyncEngine {
         arrangementFollowing?.cancel()
         widgetsFollowing?.cancel()
         await widgets.stop()
+        await stickers.stop()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -699,6 +724,10 @@ public actor SyncEngine {
                let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) {
                 users = Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             }
+            // The automata of last time: one opened from a closed app opens as one.
+            if automataListed == nil, let kept = try await database.checkpoint(Self.automataKey), kept.value.objectValue != nil { holdAutomata(Automaton.read(kept.value)) }
+            // A server that had none last time (404): its chats open at once, connected or not.
+            else if automataListed == nil, !automataRead.done, let kept = try await database.checkpoint(Self.automataKey), kept.value == .null { automataRead.settled = true }
             snapshot.settings = try await database.settings()
             // What the person did last time, over what was kept, from the
             // first frame: nothing flickers back while it waits.
@@ -837,7 +866,9 @@ public actor SyncEngine {
                         if cloud { await messaging.resync() }
                         if arrangementFollowing != nil { await arrangement.resync() }
                         if widgetsFollowing != nil { await widgets.resync() }
+                        if followsStickers { let stickers = stickers; Task { await stickers.resync() } }
                         if cloud { await calls.resync() }
+                        for canvas in canvases.values { await canvas.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
                         // A later hello is a race candidate's, opened from the cursor.
@@ -878,7 +909,9 @@ public actor SyncEngine {
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
                     if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
-                    if let type = event["type"]?.stringValue { sharesNews(type) }
+                    // Off the stream: the whole shelf is read again.
+                    if followsStickers, let type = event["type"]?.stringValue, StickerLibrary.events.contains(type) { let stickers = stickers; Task { await stickers.receive(event) } }
+                    if let type = event["type"]?.stringValue { await automataNews(type, payload: event["payload"]) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
                        let id = event["payload"]?["workspaceId"]?.stringValue,
@@ -1531,6 +1564,7 @@ public actor SyncEngine {
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
             followWidgets(desktop.health?.supports(Widget.capability) == true)
             snapshot.widgets = widgetsState
+            followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
@@ -1541,6 +1575,8 @@ public actor SyncEngine {
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
             snapshot.automataListed = automataListed
+            snapshot.automataArchived = automataArchived
+            snapshot.automataSettled = automataRead.settled
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash
@@ -1775,6 +1811,17 @@ public actor SyncEngine {
         guard widgetsFollowing != nil, state != widgetsState else { return }
         widgetsState = state
         derive()
+    }
+
+    // MARK: Stickers
+
+    /// Home draws none of them, so nothing here is derived again: the
+    /// picker follows the library itself.
+    private func followStickers(_ served: Bool) {
+        guard served != followsStickers, !(served && stopped) else { return }
+        followsStickers = served
+        let stickers = stickers
+        Task { if served { await stickers.start() } else { await stickers.stop() } }
     }
 
     // MARK: Messaging
@@ -2366,7 +2413,9 @@ public actor SyncEngine {
                 message.checkSkill = nil
             }
             message = try AttachmentRules.migratePictures(message, directory: attachmentDirectory)
-            if message.mode == nil { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
+            // An automaton's own agent runs on the automaton's model, so none is needed here.
+            if message.mode == nil, automataHeld[message.agentID] != nil || automataArchived[message.agentID] != nil { message.modeless = true }
+            if message.mode == nil, message.modeless != true { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
             guard current(generation) else { return }
             if message != original { try await database.updateMessage(message) }
             if original.creation != nil, let mode = message.mode { try? await sessionStarted(mode) }
@@ -2468,10 +2517,32 @@ extension SyncEngine {
         desktop?.health?.capabilities[Shares.capability] == true && desktop?.health?.supports(SidebarArrangementStore.capability) != true
     }
 
-    /// An event that may change what was shared, or the automata.
-    func sharesNews(_ type: String) {
+    /// An event that may change what was shared, the automata or a canvas.
+    private func automataNews(_ type: String, payload: JSONValue?) async {
         if type == Shares.refreshEvent { readShares() }
-        if type.hasPrefix("automaton.") { readAutomata() }
+        // A canvas changes as its agent works, and nothing of the list with it.
+        if type == "automaton.canvas" {
+            guard let id = payload?["automatonId"]?.stringValue, let canvas = canvases[id] else { return }
+            if let change = AutomataWire.CanvasChange.decode(payload) { await canvas.receive(change) }
+        } else if type.hasPrefix("automaton.") {
+            // One the list may lack: a conversation nobody knows may be its.
+            if ["automaton.created", "automaton.shown"].contains(type), automataRead.settled {
+                automataRead.settled = false
+                snapshot.automataSettled = false
+                publish()
+            }
+            readAutomata()
+        } else if type.hasPrefix("activity."), let activity = payload?["activity"] {
+            for canvas in canvases.values { await canvas.receiveActivity(activity) }
+        }
+    }
+
+    /// An automaton's canvas, one for every screen of it, read while one holds it.
+    public func canvas(of automatonId: String) -> AutomatonCanvasFeed {
+        if let canvas = canvases[automatonId] { return canvas }
+        let canvas = AutomatonCanvasFeed(automatonId: automatonId, routes: client)
+        canvases[automatonId] = canvas
+        return canvas
     }
 
     /// Reads what was shared with the person again (`GET /v0/shares`):
@@ -2530,20 +2601,72 @@ extension SyncEngine {
         automataRead.again = false
         let client = client
         Task {
-            let read = try? await client.automata()
-            await self.landAutomata(read)
+            do { await self.landAutomata(.success(try await client.automata())) }
+            catch { await self.landAutomata(.failure(error)) }
         }
     }
 
-    private func landAutomata(_ read: [Automaton]?) {
+    /// What this phone keeps the last list under, as the server answered it.
+    private static let automataKey = "automata"
+
+    private func landAutomata(_ read: Result<JSONValue, Error>) async {
         let again = automataRead.again
         automataRead.reading = false
         automataRead.again = false
-        if again { readAutomata(); return }
-        automataRead.done = true
-        guard let read, !stopped, read != automataListed else { return }
-        automataListed = read
-        automataHeld = Automaton.byAgent(read)
+        guard !stopped else { return }
+        // Asked for again meanwhile: the next read's word is newer. The first
+        // one counts all the same, or a slow connection, asked again before
+        // every answer, would never know them.
+        if again {
+            readAutomata()
+            if automataRead.settled { return }
+        }
+        let (listed, archived, settled) = (automataListed, automataArchived, automataRead.settled)
+        let missed = snapshot.automataMissed
+        switch read {
+        case .success(let answer):
+            automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
+            let all = Automaton.read(answer)
+            holdAutomata(all)
+            if listed != automataListed || archived != automataArchived { try? await keepResource(Self.automataKey, value: answer) }
+        case .failure(let error as AgentClientError) where [404, 405, 501].contains(error.status ?? 0):
+            // A server without automata.
+            automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
+            automataListed = nil
+            automataHeld = [:]
+            automataArchived = [:]
+            if !settled { try? await keepResource(Self.automataKey, value: .null) }
+        case .failure:
+            // What was read stays; it is asked again by itself, and by the next home read.
+            if !automataRead.settled { snapshot.automataMissed = true }
+            if !again { retryAutomata() }
+        }
+        if automataRead.settled { automataRetry.failures = 0 }
+        guard listed != automataListed || archived != automataArchived || settled != automataRead.settled || missed != snapshot.automataMissed else { return }
         derive()
+    }
+
+    /// A read that failed goes again, later each time: a conversation that
+    /// may be an automaton's waits on it.
+    private func retryAutomata() {
+        guard !automataRead.settled else { return }
+        automataRetry.failures += 1
+        automataRetry.task?.cancel()
+        let delay = Duration.seconds(min(30, 1 << min(automataRetry.failures, 5)))
+        automataRetry.task = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            await self?.readAutomata()
+        }
+    }
+
+    private func holdAutomata(_ all: [Automaton]) {
+        let live = all.filter { $0.archivedAt == nil }
+        automataListed = live
+        automataHeld = Automaton.byAgent(live)
+        automataArchived = Automaton.byAgent(all.filter { $0.archivedAt != nil })
     }
 }

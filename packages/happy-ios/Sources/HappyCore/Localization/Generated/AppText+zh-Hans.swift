@@ -928,6 +928,41 @@ extension SimplifiedChineseText {
     public var status_syncing: String { "同步中" }
     public var status_unknown: String { "未知" }
     public var status_unread: String { "新结果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) 负责制作和添加贴纸"
+    }
+    public var stickers_backspace: String { "退格" }
+    public var stickers_clearSearch: String { "清除搜索" }
+    public func stickers_described(description: String) -> String {
+        "贴纸，\(description)"
+    }
+    public var stickers_emojiActivities: String { "活动" }
+    public var stickers_emojiFlags: String { "旗帜" }
+    public var stickers_emojiFood: String { "食物和饮品" }
+    public var stickers_emojiNature: String { "动物和自然" }
+    public var stickers_emojiObjects: String { "物品" }
+    public var stickers_emojiPeople: String { "笑脸和人物" }
+    public var stickers_emojiSymbols: String { "符号" }
+    public var stickers_emojiTravel: String { "旅行和地点" }
+    public var stickers_excerpt: String { "🎉 贴纸" }
+    public var stickers_gone: String { "此贴纸已不可用" }
+    public var stickers_keyboard: String { "键盘" }
+    public var stickers_loadFailed: String { "无法加载贴纸" }
+    public var stickers_noResults: String { "未找到贴纸" }
+    public var stickers_offers: String { "此表情的贴纸" }
+    public var stickers_open: String { "表情和贴纸" }
+    public var stickers_pack: String { "贴纸包" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "此贴纸包已不可用" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "搜索贴纸" }
+    public var stickers_serverRecent: String { "此服务器上使用过" }
+    public var stickers_sticker: String { "贴纸" }
+    public var stickers_tabEmoji: String { "表情" }
+    public var stickers_tabStickers: String { "贴纸" }
+    public var stickers_viewPack: String { "查看贴纸包" }
     public var tabs_inbox: String { "收件箱" }
     public var tabs_sessions: String { "会话" }
     public var tabs_settings: String { "设置" }
@@ -1132,6 +1167,12 @@ extension SimplifiedChineseText {
     public var native_automations_failure: String { "失败" }
     public var native_automations_canceled: String { "已取消" }
     public var native_automations_restricted: String { "仅部分人可见" }
+    public var native_automations_showCanvas: String { "显示画布" }
+    public var native_automations_showChat: String { "显示聊天" }
+    public var native_automations_needsInput: String { "需要你的输入" }
+    public var native_automations_recenter: String { "回到自动化卡片" }
+    public var native_automations_updateToSee: String { "更新 Happy 后即可查看" }
+    public var native_automations_archived: String { "此自动化已归档，不再接收消息。" }
     public var native_automations_updatedJustNow: String { "刚刚更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "zh-Hans")) 秒前更新"
@@ -6600,5 +6641,38 @@ extension SimplifiedChineseText {
     public var native_chatPicker_recent: String { "最近" }
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name)：\(words)"
+    }
+    public var native_share_sendTo: String { "发送给…" }
+    public var native_share_openHappy: String { "请先打开 Happy" }
+    public var native_share_openHappyBody: String { "打开 Happy，然后回到这里点按“重试”。你要分享的内容会保留在这里。" }
+    public var native_share_signIn: String { "请先登录 Happy" }
+    public var native_share_signInBody: String { "打开 Happy 并登录，然后回到这里点按“重试”。" }
+    public var native_share_unavailable: String { "此处无法分享" }
+    public var native_share_unavailableBody: String { "无法连接到此智能体。请检查连接并重试。" }
+    public var native_share_nothing: String { "Happy 无法打开此内容。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：文件最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：无法读取"
+    }
+    public var native_share_picture: String { "图片" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name)太大，无法从这里分享。请在 Happy 中直接添加附件。"
+    }
+    public var native_share_item: String { "项目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "未包含：\(TextNumber.format(count, "zh-Hans")) 项。一条消息最多可带 \(TextNumber.format(max, "zh-Hans")) 个附件。"
+    }
+    public var native_share_message: String { "消息" }
+    public var native_share_unsupported: String { "此会话不支持这种文件类型或大小。" }
+    public var native_share_failed: String { "未发送。请检查网络连接后重试。" }
+    public var native_share_refused: String { "未发送。你可能已无法访问此聊天。" }
+    public var native_share_tryAgain: String { "重试" }
+    public func native_share_remove(name: String) -> String {
+        "移除 \(name)"
     }
 }

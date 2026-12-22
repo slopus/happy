@@ -147,6 +147,8 @@ internal fun chatPickerContent(
     leftOut: ChatDestination? = null,
     /** The sidebar's layout has been read, or there is none to wait for. */
     laidOut: Boolean = true,
+    /** The automata the person sees; home has only those shared with them, and the others are found by their name. */
+    automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
 ): ChatPickerContent {
     val chats = LinkedHashMap<ChatDestination, ChatPickerChat>()
     val joined = messaging.channels.filter { it.channel.archivedAt == null }
@@ -169,6 +171,13 @@ internal fun chatPickerContent(
     if (kinds.agents) for (row in feed.rows) if (row is AgentFeedRow.Shared && row.item is com.slopus.happy.shares.ShareItem.Automaton && row.agentId != null) {
         val destination = ChatDestination.Agent(row.agentId)
         if (destination !in chats) chats[destination] = ChatPickerChat(destination, row.title.ifBlank { words.untitled }, row, at = row.at.takeIf { it > 0 })
+    }
+    if (kinds.agents) for (automaton in automata) if (automaton.agentId != null && !automaton.archived) {
+        val destination = ChatDestination.Agent(automaton.agentId)
+        if (destination in chats) continue
+        val at = automaton.status?.updatedAt
+        val row = AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Automaton(automaton.id), automaton.name, byUserId = "", byName = null, at = at ?: 0, new = false, agentId = automaton.agentId)
+        chats[destination] = ChatPickerChat(destination, automaton.name.ifBlank { words.untitled }, row, at = at)
     }
     val order = if (space == null) {
         val hidden = joined.filter { it.membership.hidden }.mapTo(HashSet<ChatDestination>()) { ChatDestination.Channel(it.id) }

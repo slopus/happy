@@ -80,6 +80,14 @@ class MarkdownParserTest {
         assertEquals(MarkdownBlock.Header(2, listOf(plain("Title"))), parseMarkdown("## **Title**").single())
     }
 
+    @Test fun `struck words lose their tildes, and loose tildes stay`() {
+        val struck = parseMarkdownSpans("a ~~gone~~ b", header = false)
+        assertEquals(listOf("a ", "gone", " b"), struck.map { it.text })
+        assertEquals(setOf(SpanStyle.Strikethrough), struck[1].styles)
+        assertEquals("~~ not struck ~~", parseMarkdownSpans("~~ not struck ~~", header = false).joinToString("") { it.text })
+        assertEquals("~~open", parseMarkdownSpans("~~open", header = false).joinToString("") { it.text })
+    }
+
     @Test fun `links and code inside bold and italic keep the style`() {
         val share = "https://link.happy.page/#1/k3x9q2m7p0a4b8c1d5e6f7g2/artifacts/r1"
         val bold = setOf(SpanStyle.Bold)

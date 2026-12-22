@@ -907,6 +907,45 @@ class ConversationTest {
         assertEquals("d1", both.original!!.files.single().attachment)
     }
 
+    /** happy-cluster's docs/stickers.md: the frame, the sticker's `file`, the frame's end, then the comment. */
+    @Test fun `a forwarded sticker is one, alone and over a comment`() {
+        val wand = com.slopus.happy.ui.stickers.StickerFixtures.block(com.slopus.happy.ui.stickers.StickerFixtures.wand)
+        fun row(own: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement("""{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,"content":[
+                {"type":"text","text":"[Forwarded message from Grace]"},$wand,{"type":"text","text":"[End]"}$own],
+                "metadata":{"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5,"channelId":null,"messageId":null},"text":"","blocks":3}}}"""), "x")
+            assertNull(read.undisplayable)
+            return ConversationRowBuilder.build(Message.parse(KeptConversation.messageJson(read))!!, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        val alone = row("")
+        assertEquals("", alone.text)
+        assertNull(alone.original)
+        assertEquals("s-wand", alone.files.single().item.sticker!!.stickerId)
+        assertTrue(alone.files.single().item.animated)
+        assertEquals("u-grace", alone.forwardedFrom!!.authorUserId)
+        val over = row(""",{"type":"text","text":"Look"}""")
+        assertEquals("Look", over.text)
+        assertTrue(over.files.isEmpty())
+        assertEquals("", over.original!!.text)
+        assertEquals("s-wand", over.original!!.files.single().item.sticker!!.stickerId)
+        val shared = Shared.of(listOf(alone, over))
+        assertTrue("no sticker is shared media", shared.media.isEmpty())
+    }
+
+    @Test fun `a forwarded sticker is drawn as one on its way`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        assertTrue(chat.send("", forward = com.slopus.happy.ui.stickers.StickerFixtures.forward))
+        advanceUntilIdle()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("", row.text)
+        assertEquals("s-wand", row.files.single().item.sticker!!.stickerId)
+        val body = agent.requests.single { it.second.endsWith("/send") }.third!!
+        assertEquals("""{"channelId":"c-releases","messageId":"f1"}""", body["forward"].toString())
+        assertNull("no sticker beside a forward", body["content"])
+    }
+
     @Test fun `a refused send fails, retries under the same id, and discards back to the composer`() = runTest {
         val agent = FakeAgent()
         agent.sendStatus = 400
