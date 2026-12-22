@@ -110,7 +110,7 @@ class ShareFlowTest {
     }
 
     private fun waitFor(what: String, check: () -> Boolean) = try {
-        rule.waitUntil(20_000) { check() }
+        rule.waitUntil(20_000) { rule.waitForIdle(); check() }
     } catch (e: Throwable) {
         runCatching { shot("failed") }
         throw AssertionError("$what; at ${nav?.currentBackStackEntry?.destination?.route}, waiting ${SharedInbox.pending.value != null}", e)
@@ -135,20 +135,28 @@ class ShareFlowTest {
     }
 
     @Test
-    fun itWaitsInAChannelsComposerUntilSend() {
+    @Config(qualifiers = "+night")
+    fun andInDark() = inAChannel("share-channel-dark")
+
+    @Test
+    fun itWaitsInAChannelsComposerUntilSend() = inAChannel("share-channel")
+
+    private fun inAChannel(shot: String) {
         signIn()
         launch()
         waitFor("home") { at<HomeRoute>() }
         share(files.put("1", png, "holiday.png", "image/png"), files.put("2", "%PDF".toByteArray(), "plan.pdf", "application/pdf"), text = "Have a look")
         waitFor("the picker opens at once") { at<ShareRoute>() }
+        val directory = SharedInbox.pending.value!!.directory
         rule.onNodeWithText("Send to…").assertExists()
         pick(general)
         waitFor("the channel opens") { at<ChannelRoute>() }
         waitFor("with the words in its composer") { composerHolds("Have a look") }
         waitFor("and both files") { waitingFiles.map { it.name } == listOf("holiday.png", "plan.pdf") && waitingFiles.all { it.uploaded != null } }
         assertEquals("nothing is sent", emptyList<Any>(), team.posted)
+        waitFor("its words are only in the draft") { !File(directory, "share.json").exists() }
         assertNull(SharedInbox.pending.value)
-        shot("share-channel")
+        shot(shot)
         rule.onNode(hasTestTag(com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY)).performClick()
         waitFor("Send sends it") { team.posted.isNotEmpty() }
         val (to, sent) = team.posted.single()

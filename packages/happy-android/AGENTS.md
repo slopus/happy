@@ -5099,6 +5099,25 @@ way.
   quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
   nothing: the words go back to an empty composer, or stay as a failed message
   without the forward. `AgentForwardTest` and `ConversationTest` pin it.
+- **Shares from other apps** (`share/`, `ui/share/`): one `SEND` and
+  `SEND_MULTIPLE` filter for `*/*` on `.MainActivity`, and no other exported
+  component. What arrives is another app's word for it, so `SharedAddresses`
+  reads only `content://` and never an authority of this app's own;
+  `SharedReader` copies into `cacheDir/shares/<id>` at once, off the main
+  thread and in no screen's scope (the grant goes with the sharing app), holds
+  each file to its limit as the bytes come, makes its name safe, and goes by
+  the bytes for its type. Never log or count a share's words, names or
+  addresses. `SharedInbox` holds one share until `ShareEffect` has a connection
+  whose home may show, through signing in and setting up; MainActivity gives it
+  a new intent once (not from Recents, not again on rotation) and only the
+  share's ID outlives the process. `SharePage` is the chat picker over the open
+  server's chats, the other servers behind its picture; the chat chosen opens
+  with everything in its own composer and **nothing is sent before Send**. What
+  didn't come along is always said (`ShareAlerts`), and Back goes to the app it
+  came from. `ShareTargets` offers the chats the person has sent to in the
+  system's sheet, only the open account's; `ShareTargetsEffect` takes them back
+  when the chat or the account goes. The ID in a share only picks a chat the
+  account has. `ShareTeam` (tests) is a whole server in memory for it.
 - The bar stands on the composer's own glass, so a chat's wallpaper never
   shows through its words.
 - `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;

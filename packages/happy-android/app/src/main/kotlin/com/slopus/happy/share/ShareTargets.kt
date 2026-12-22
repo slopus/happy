@@ -65,6 +65,8 @@ internal class ShareTargets(private val context: Context) {
     fun keepOnly(keep: (connectionId: String?, id: String) -> Boolean) = quietly {
         val gone = published().filterNot { keep(it.extras?.getString(CONNECTION), it.id) }
         if (gone.isEmpty()) return@quietly
+        ShortcutManagerCompat.removeDynamicShortcuts(context, gone.map { it.id })
+        // And from where the system keeps the long-lived ones it has shown.
         ShortcutManagerCompat.removeLongLivedShortcuts(context, gone.map { it.id })
         val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).map { it.id }.toSet()
         gone.map { it.id }.filter { it in pinned }.takeIf { it.isNotEmpty() }
