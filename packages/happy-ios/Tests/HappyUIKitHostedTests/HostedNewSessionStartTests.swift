@@ -164,6 +164,93 @@ final class HostedNewSessionStartTests: XCTestCase {
         return (chat, card)
     }
 
+    /// `start` as the New Tab page's remembered Start, for this test.
+    private func remember(_ start: NewTab.Start) {
+        let old = UserDefaults.standard.string(forKey: "newTab.start")
+        NewTab.saveStart(start)
+        addTeardownBlock { UserDefaults.standard.set(old, forKey: "newTab.start") }
+    }
+
+    /// Words dictated on home, a draft's or sent at once, are a task's,
+    /// though the New Tab page last started a channel's or a DM's message;
+    /// that stays remembered for the page opened empty.
+    func testHomesWordsOpenOnAThreadWhateverStartIsRemembered() async throws {
+        try await pair()
+        for start in [NewTab.Start.channel, .dm] {
+            remember(start)
+            for (draft, saying) in [("Tidy the notes", nil), (nil, "Tidy the notes")] as [(String?, String?)] {
+                let chat = NewWork.chat(session, task: await session.store.newTask(), prefill: draft.map { ChatPrefill(prefix: $0, isSaid: true) }, saying: saying)
+                chat.loadViewIfNeeded()
+                XCTAssertEqual(chat.newTab?.start, .thread)
+            }
+            XCTAssertEqual(NewTab.savedStart(), start)
+            let empty = NewWork.chat(session, task: await session.store.newTask())
+            empty.loadViewIfNeeded()
+            XCTAssertEqual(empty.newTab?.start, start)
+        }
+    }
+
+    /// Let go of on home, the words reach the new task's agent.
+    func testHomesSaidWordsGoToTheTaskWhenAChannelIsRemembered() async throws {
+        try await pair()
+        remember(.channel)
+        let chat = NewWork.chat(session, task: await session.store.newTask(), saying: "Tidy the notes")
+        // As the page is once the server's messaging is known.
+        chat.loadViewIfNeeded()
+        let tab = try XCTUnwrap(chat.newTab)
+        tab.view.start = tab.start
+        _ = try await host(chat)
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
+    /// What `record` does with a service's words, let go of with Send
+    /// Right Away, all in one turn of the main queue.
+    private func dictate(_ words: String, into record: RecordButton, meanwhile: () -> Void = {}) {
+        record.onRecording?(true)
+        record.onRecording?(false)
+        record.onTranscribing?(true)
+        meanwhile()
+        record.onTranscribing?(false)
+        record.onResult?(.send(words))
+    }
+
+    /// Another channel picked while a transcription is under way: the words
+    /// said for the first one wait as a draft, and never go to the second.
+    func testWordsStayADraftWhenTheirChannelChangedWhileTranscribing() async throws {
+        try await pair()
+        remember(.thread)
+        let (chat, card) = try await newWork()
+        let tab = try XCTUnwrap(chat.newTab)
+        let record = try XCTUnwrap(card.recordButton)
+        tab.view.onStart?(.channel)
+        tab.view.onPick?(.target(.channel(id: "first", name: "first")))
+        dictate("For the first", into: record) { tab.view.onPick?(.target(.channel(id: "second", name: "second"))) }
+        XCTAssertEqual(card.text, "For the first")
+        XCTAssertFalse(tab.sending, "the words went to the channel picked meanwhile")
+    }
+
+    /// Private turned to Shared, or the other way, while the service works:
+    /// what was said for the one waits as a draft. Unchanged, it goes.
+    func testWordsStayADraftWhenPrivacyChangedWhileTranscribing() async throws {
+        try await pair()
+        remember(.thread)
+        let (chat, card) = try await newWork()
+        let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
+        let record = try XCTUnwrap(card.recordButton)
+        for isPrivate in [true, false] {
+            panel.setPrivate(isPrivate, playing: false)
+            dictate("For me alone", into: record) { panel.setPrivate(!isPrivate, playing: false) }
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(card.text, "For me alone")
+            let sends = await computer.sends
+            XCTAssertTrue(sends.isEmpty, "the words went though private was \(isPrivate) when they were said")
+            card.setText("", selection: NSRange(location: 0, length: 0))
+        }
+        panel.setPrivate(true, playing: false)
+        dictate("For me alone", into: record)
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
     /// The composer opens on GPT Sol at Extra High, on Codex, at its speed,
     /// not on the computer's Opus; the first message goes with them and
     /// writes what it started on back, only what changed.

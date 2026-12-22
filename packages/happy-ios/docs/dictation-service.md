@@ -8,7 +8,8 @@ OpenAI's audio transcription API.
 
 The microphone in channels and direct messages always uses the iPhone,
 whatever is chosen here, and appears only in their empty composer; the New
-Tab page's Channel and DM are the same. Letting go sends to people, so going on with a draft or a caption stays the agent
+Tab page's Channel and DM are the same. Words said on home are a task's: their
+page opens on Thread, whatever it last had picked. Letting go sends to people, so going on with a draft or a caption stays the agent
 chat's for now (`AgentInputCardConfiguration.resumesDictation`).
 
 ## Setting it up
@@ -69,7 +70,8 @@ gateways.
   the composer differs when the words come back, its text from what was
   there at the press or its pictures from when the wait began, or a
   forwarded message was attached or let go since the press, or the New Tab
-  page's words go somewhere else now; then everything stays a draft (an
+  page's words go somewhere else now, or the task went from Private to Shared
+  or back; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
 - While the agent works, dictation can't be started in its chat, for
   either backend, with or without text or a photo. A tap on Stop stops

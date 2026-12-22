@@ -614,6 +614,28 @@ final class HostedDictationResumeTests: XCTestCase {
         try await assertNothingSent("Have a look", rows: rows)
     }
 
+    /// A private task shared from elsewhere under a recording: its words
+    /// were said for its owner alone.
+    func testAPrivateTaskSharedMeanwhileKeepsTheWordsADraft() async throws {
+        try await open(home: "idle")
+        let session = try XCTUnwrap(self.session)
+        func share(_ shared: Bool) {
+            var home = session.home
+            home.allRows = home.allRows.map { var row = $0; row.isPrivate = !shared; return row }
+            home.rows = home.allRows
+            session.receive(home: home)
+        }
+        let rows = chat.plans.count
+        share(false)
+        record.onRecording?(true)
+        record.onRecording?(false)
+        record.onTranscribing?(true)
+        share(true)
+        record.onTranscribing?(false)
+        record.onResult?(.send("For me alone"))
+        try await assertNothingSent("For me alone", rows: rows)
+    }
+
     func testALoneLineBreakIsADraftToo() async throws {
         try await open()
         let rows = chat.plans.count

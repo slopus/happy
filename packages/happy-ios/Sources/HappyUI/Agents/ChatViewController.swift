@@ -457,7 +457,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if recording, dictationPlace == nil {
                     picturesChangedWhileTranscribing = false
                     forwardWhenPressed = forward
-                    destinationWhenPressed = destination
+                    audienceWhenPressed = audience
                     if card.hasMarkedText { card.textView.unmarkText() }
                     dictationPlace = DictationInsertion(text: card.text, selection: card.selectedRange)
                     dictationViaService = record.recordsForService
@@ -1510,6 +1510,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanelGone || newWorkPanel?.isPrivate == true ? nil : newTab?.destination
     }
 
+    /// Where dictated words go, and who may read them there.
+    private struct DictationAudience: Equatable {
+        let destination: NewTabController.Destination?
+        let isPrivate: Bool
+    }
+    /// New work's as its page says; a task's own as home has it.
+    private var audience: DictationAudience {
+        let isPrivate = newWorkPanelGone ? titleView.isPrivate : newWorkPanel?.isPrivate ?? titleView.isPrivate
+        return DictationAudience(destination: destination, isPrivate: isPrivate)
+    }
+
     /// The microphone for where the words go now (`destination`).
     private func followDestination() {
         updatePrimary()
@@ -1517,7 +1528,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func setUpNewTab() {
-        let tab = NewTabController(session: session, host: self)
+        // Words said on home, or an ask typed in: a task's.
+        let tab = NewTabController(session: session, host: self, startsThread: saying != nil || prefill != nil)
         newTab = tab
         tab.text = { [weak self] in self?.card.text ?? "" }
         tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
@@ -1946,9 +1958,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The forward attached at the press. One that comes or goes since
     /// (`restoreForward`) was never said to go: the words wait as a draft.
     private var forwardWhenPressed: MessageForward?
-    /// Where the words went at the press: said to an agent, they never go
-    /// to a channel's people picked since, nor the other way round.
-    private var destinationWhenPressed: NewTabController.Destination?
+    /// Who the words were for at the press: said to an agent, they never go
+    /// to a channel's people picked since, nor the other way round, and said
+    /// in a private task, not to those it was shared with since.
+    private var audienceWhenPressed: DictationAudience?
     /// Dictation is writing into the composer: that change is no edit.
     private var writingDictation = false
     /// The composer's placeholder before it said "Transcribing…".
@@ -3223,7 +3236,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // never said to go either, so it all waits as a draft. Asked once
         // the words are in, which is when the last edit is seen.
         let edited = dictationPlace.map { untouched ? $0.continuesDraft : $0.staysDraft } ?? true
-        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || destination != destinationWhenPressed
+        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || audience != audienceWhenPressed
         dictationPlace = nil
         card.recordEnded()
         picturesChangedWhileTranscribing = false

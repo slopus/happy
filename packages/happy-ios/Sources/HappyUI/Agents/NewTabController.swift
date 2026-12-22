@@ -44,10 +44,12 @@ final class NewTabController {
     /// The composer emptied once its words are sent.
     var clearComposer: () -> Void = {}
 
-    init(session: Session, host: UIViewController) {
+    /// `startsThread`: the page opens on words already there for a task, a
+    /// thread's whatever Start is remembered, which stays as it was.
+    init(session: Session, host: UIViewController, startsThread: Bool = false) {
         self.session = session
         self.host = host
-        start = NewTab.savedStart()
+        start = startsThread ? .thread : NewTab.savedStart()
         view.start = start
         view.onStart = { [weak self] start in self?.pick(start) }
         view.onPlace = { [weak self] place in self?.go(place) }
