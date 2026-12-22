@@ -87,6 +87,16 @@ vi.mock('@/utils/serverConnectionErrors', () => ({
     startOfflineReconnection: vi.fn(),
 }));
 
+// The real ones reach a gateway and start Claude Code.
+const { mockFetchAvailableModels, mockFetchClaudeCodeModels } = vi.hoisted(() => ({
+    mockFetchAvailableModels: vi.fn(async (): Promise<unknown> => null),
+    mockFetchClaudeCodeModels: vi.fn(async (): Promise<unknown> => null),
+}));
+vi.mock('./fetchAvailableModels', () => ({
+    fetchAvailableModels: mockFetchAvailableModels,
+    fetchClaudeCodeModels: mockFetchClaudeCodeModels,
+}));
+
 vi.mock('@/claude/claudeLocal', () => ({
     claudeLocal: vi.fn(),
 }));
@@ -910,6 +920,42 @@ describe('runClaude remote JSONL scanner', () => {
                 { mode: { model } },
                 { mode: { model: undefined } },
             ]);
+            await harness.finish();
+        });
+    });
+
+    describe('models', () => {
+        const list = [{ code: 'opus', value: 'Opus', description: null }];
+        const created = (harness: Awaited<ReturnType<typeof startRemoteRunClaudeHarness>>) =>
+            (harness.api.getOrCreateSession.mock.calls[0] as unknown as [{ metadata: Record<string, unknown> }])[0].metadata;
+
+        beforeEach(() => {
+            mockFetchAvailableModels.mockReset().mockResolvedValue(null);
+            mockFetchClaudeCodeModels.mockReset().mockResolvedValue(null);
+        });
+
+        it('publishes the gateway list behind a gateway', async () => {
+            mockFetchAvailableModels.mockResolvedValue(list);
+            const harness = await startRemoteRunClaudeHarness();
+            expect(created(harness).models).toEqual(list);
+            expect(mockFetchClaudeCodeModels).not.toHaveBeenCalled();
+            await harness.finish();
+        });
+
+        it("publishes Claude Code's own list on a plain subscription, over a stale one", async () => {
+            mockFetchClaudeCodeModels.mockResolvedValue(list);
+            const harness = await startRemoteRunClaudeHarness({
+                metadata: { models: [{ code: 'opus', value: 'opus 4.7', description: null }] },
+            });
+            expect(created(harness)).not.toHaveProperty('models');
+            await vi.waitFor(() => expect(harness.sessionClient.getMetadata().models).toEqual(list));
+            await harness.finish();
+        });
+
+        it('publishes no list when neither source answers', async () => {
+            const harness = await startRemoteRunClaudeHarness();
+            expect(created(harness)).not.toHaveProperty('models');
+            expect(harness.sessionClient.getMetadata()).not.toHaveProperty('models');
             await harness.finish();
         });
     });

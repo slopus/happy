@@ -390,9 +390,8 @@ export async function claudeRemoteLauncher(session: Session): Promise<'switch' |
                     onModelsFound: (sdkModels) => {
                         // The primary model list comes from the gateway HTTP
                         // call in runClaude.ts.  SDK models are a fallback
-                        // enrichment — useful when ANTHROPIC_BASE_URL is not
-                        // set (original Claude Code) and only hardcoded
-                        // aliases are available.
+                        // enrichment, and the whole list when neither the gateway
+                        // nor the startup query in runClaude.ts gave one.
                         session.client.updateMetadata((currentMetadata) => {
                             const existing = currentMetadata.models ?? [];
                             const existingCodes = new Set(existing.map((m) => m.code));

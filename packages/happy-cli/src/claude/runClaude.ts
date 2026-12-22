@@ -22,7 +22,7 @@ import { registerKillSessionHandler } from './registerKillSessionHandler';
 import { projectPath } from '../projectPath';
 import { resolve } from 'node:path';
 import { startOfflineReconnection, connectionState } from '@/utils/serverConnectionErrors';
-import { fetchAvailableModels, getHardcodedModels } from './fetchAvailableModels';
+import { fetchAvailableModels, fetchClaudeCodeModels } from './fetchAvailableModels';
 import { claudeLocal } from '@/claude/claudeLocal';
 import { createSessionScanner } from '@/claude/utils/sessionScanner';
 import {
@@ -148,8 +148,8 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
     // Fetch available models from the gateway so the app can display
     // the full model list — including provider models, 1M-context
     // variants, and all discoverable models (same source as /model).
-    const availableModels =
-      (await fetchAvailableModels()) ?? getHardcodedModels();
+    // Without one, Claude Code's own list follows once the session exists.
+    const availableModels = await fetchAvailableModels();
 
     let metadata: Metadata = {
         path: workingDirectory,
@@ -171,7 +171,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         ...(configuredModel ? { currentModelCode: configuredModel } : {}),
         sandbox: sandboxConfig?.enabled ? sandboxConfig : null,
         dangerouslySkipPermissions,
-        models: availableModels,
+        ...(availableModels ? { models: availableModels } : {}),
         ...(forkedFromSessionId ? { parentSessionId: forkedFromSessionId } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
         ...(isSideChat ? { isSideChat: true } : {}),
@@ -319,6 +319,14 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
             // This process starts over on the configured model, whatever the last one ran.
             currentModelCode: configuredModel,
         }));
+    }
+
+    // In the background, so it never delays the session. Replaces the list a
+    // resumed session may carry from an older CLI.
+    if (!availableModels) {
+        void fetchClaudeCodeModels(workingDirectory).then((models) => {
+            if (models) session.updateMetadata((meta) => ({ ...meta, models }));
+        });
     }
 
     // Fork backfill: when this Happy session was just spawned as a fork

@@ -1,0 +1,35 @@
+{
+  "about": "What this fork (MysticCoss/happy) adds on top of upstream (slopus/happy), and the tests that fail if it is lost. src/forkFeatures.test.ts enforces this file; scripts/fork-check.mjs runs the built CLI. In an upstream merge, never delete, skip or weaken a sentinel or an entry to make it pass: port it to upstream's new code. Drop a feature only when upstream now does exactly the same, and say so in the merge commit.",
+  "features": [
+    {
+      "id": "model-list",
+      "summary": "Publishes the session's Claude models to the apps as metadata.models: the gateway's /v1/models list behind an Anthropic-compatible gateway such as free-claude-code, Claude Code's own list on a plain subscription or when the gateway fails. Never a hardcoded list.",
+      "sources": {
+        "src/claude/fetchAvailableModels.ts": ["/v1/models", "Bearer ", "x-api-key", "supportedModels()"],
+        "src/claude/runClaude.ts": ["await fetchAvailableModels()", "fetchClaudeCodeModels(workingDirectory)", "models: availableModels"],
+        "src/claude/claudeRemote.ts": ["onModelsFound", "supportedModels()"],
+        "src/claude/claudeRemoteLauncher.ts": ["onModelsFound:"]
+      },
+      "sentinels": {
+        "src/claude/fetchAvailableModels.test.ts": [
+          "lists the aliases, then the gateway models",
+          "accepts a gateway that only reads x-api-key",
+          "returns no list without a gateway or a token",
+          "returns no list when the gateway refuses the token or is down"
+        ],
+        "src/claude/runClaude.test.ts": [
+          "publishes the gateway list behind a gateway",
+          "publishes Claude Code's own list on a plain subscription, over a stale one",
+          "publishes no list when neither source answers"
+        ],
+        "src/claude/claudeRemote.test.ts": [
+          "reports the models Claude Code offers once the query starts"
+        ],
+        "src/claude/claudeRemoteLauncher.test.ts": [
+          "adds SDK models to a gateway list, and publishes them alone without one"
+        ]
+      },
+      "forkCheck": ["gateway-bearer", "gateway-api-key", "subscription", "gateway-down"]
+    }
+  ]
+}
