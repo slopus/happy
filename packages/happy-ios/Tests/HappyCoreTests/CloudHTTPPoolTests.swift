@@ -7,7 +7,7 @@ import XCTest
 @testable import HappyCore
 
 /// Intercept every URL, including an accidental redirect. There is no socket.
-private final class CloudProtocol: URLProtocol {
+private class CloudProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -23,6 +23,7 @@ private final class CloudProtocol: URLProtocol {
         }
         let status = cursor == "refused" ? 503 : Int(cursor ?? url.lastPathComponent) ?? 200
         var headers = ["Content-Type": stream && status == 200 ? "text/event-stream" : "application/json", "Retry-After": "2"]
+        headers["X-Session"] = self is ReplacementCloudProtocol ? "replacement" : "original"
         if cursor == "unknown" { headers["Content-Encoding"] = "unrecognized" }
         if cursor == "huge" { headers["X-Huge"] = String(repeating: "a", count: 32769) }
         headers["Set-Cookie"] = "ignored=1"
@@ -50,6 +51,8 @@ private final class CloudProtocol: URLProtocol {
     }
 }
 
+private final class ReplacementCloudProtocol: CloudProtocol {}
+
 private final class Timings: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [HTTPTransportTiming] = []
@@ -58,8 +61,7 @@ private final class Timings: @unchecked Sendable {
 }
 
 final class CloudHTTPPoolTests: XCTestCase {
-    private func makeTransport() throws -> AgentHTTPTransport {
-        let config = CloudHTTPPool.configuration()
+    private func makeTransport(config: URLSessionConfiguration = CloudHTTPPool.configuration()) throws -> AgentHTTPTransport {
         config.protocolClasses = [CloudProtocol.self]
         let origin = try AgentOrigin("https://fixture.test")
         let pool = CloudHTTPPool(origin: origin, configuration: config)
@@ -170,6 +172,31 @@ final class CloudHTTPPoolTests: XCTestCase {
         _ = try await transport.request("/v0/health", credential: "fake")
         await transport.close()
         do { _ = try await transport.request("/v0/health", credential: "fake"); XCTFail("Expected shutdown") } catch is CancellationError {}
+    }
+
+    func testFreshProbeReplacesTheSessionWithoutClosingTheOriginalStream() async throws {
+        let config = CloudHTTPPool.configuration()
+        let transport = try makeTransport(config: config)
+        let timings = Timings()
+        let original = try await HTTPTransportTiming.$observe.withValue({ timings.append($0) }) {
+            try await transport.stream(path: "/v0/events/stream", credential: "fake", headers: ["Last-Event-ID": "open"])
+        }
+        XCTAssertEqual(original.headers["x-session"], "original")
+        // URLSession copies its configuration, so only a new pool will use this protocol.
+        config.protocolClasses = [ReplacementCloudProtocol.self]
+        let probe = try await CloudHTTPPool.$freshConnection.withValue(true) {
+            let query = try await transport.request("/v0/health", credential: "fake")
+            XCTAssertEqual(query.headers["x-session"], "original")
+            return try await transport.stream(path: "/v0/events/stream", credential: "fake", headers: [:])
+        }
+        XCTAssertEqual(probe.headers["x-session"], "replacement")
+        config.protocolClasses = [CloudProtocol.self]
+        let query = try await transport.request("/v0/health", credential: "fake")
+        XCTAssertEqual(query.headers["x-session"], "replacement")
+        XCTAssertEqual(timings.all.map(\.isFinal), [false])
+        await transport.close()
+        do { for try await _ in original.body {} ; XCTFail("Expected shutdown") } catch is CancellationError {}
+        XCTAssertEqual(timings.all.map(\.isFinal), [false, true])
     }
 
     func testCleanAndBrokenStreamEndsAndMalformedResponses() async throws {
