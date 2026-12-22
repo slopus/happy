@@ -162,7 +162,7 @@ class ChatLayoutTest {
         val text = rule.node(MarkdownTags.TEXT).bounds
         assertDp("10 margin above", 10, container.top)
         assertBox("text", text, 16.dp, container.top + 8.dp, text.right - text.left, 25.dp)
-        assertDp("the words end the block", 8, container.bottom - text.bottom)
+        assertDp("the words and their margin end the block", 10, container.bottom - text.bottom)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Copy"), useUnmergedTree = true).assertDoesNotExist()
     }
 
