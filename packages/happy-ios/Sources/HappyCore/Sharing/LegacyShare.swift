@@ -16,6 +16,23 @@ public struct LegacyShare: Sendable {
         self.transport = transport
     }
 
+    /// The entire Keychain entry is replaced on refresh. Never unwrap a
+    /// session outside the 200 most recent chats we can offer.
+    static func recent(_ rows: [SessionRecord], unnamed: String, key: (SessionRecord) -> Data?) -> ([ChatPicker.Chat], [String: Data]) {
+        let recent = rows.filter { $0.decryptable && !$0.isArchived }.sorted {
+            $0.lastActivityAt == $1.lastActivityAt ? $0.id < $1.id : $0.lastActivityAt > $1.lastActivityAt
+        }
+        var chats: [ChatPicker.Chat] = [], keys: [String: Data] = [:]
+        for row in recent {
+            if chats.count == 200 { break }
+            guard let data = key(row) else { continue }
+            keys[row.id] = data
+            chats.append(.init(destination: .agent(row.id), kind: .task, title: row.title ?? unnamed, mark: .placeholder(seed: row.avatarSeed),
+                               line: row.metadata?["path"]?.stringValue, time: Double(row.lastActivityAt)))
+        }
+        return (chats, keys)
+    }
+
     struct Open: Sendable {
         var session: SessionRecord
         var key: Data
@@ -53,8 +70,15 @@ public struct LegacyShare: Sendable {
 
     public struct Rules: Sendable {
         let session: SessionRecord
+        // The relay's attachmentRoutes counts the nonce and MAC as well.
+        public static let maxMegabytes = 10
+        public static let maxBytes = maxMegabytes * 1024 * 1024 - BlobCipher.headerLength
+
         public func plan(_ draft: ShareDraft) -> AttachmentSendPlan {
-            OutboxSender.attachmentPlan(.init(text: draft.text, attachments: draft.attachments), session: session)
+            let plan = OutboxSender.attachmentPlan(.init(text: draft.text, attachments: draft.attachments), session: session)
+            let accepted = plan.accepted.filter { $0.size <= Self.maxBytes }
+            let rejected = draft.attachments.filter { !accepted.contains($0) }
+            return AttachmentSendPlan(accepted: accepted, rejected: rejected, shouldShowUnsupportedAlert: !rejected.isEmpty, shouldSendText: plan.shouldSendText)
         }
     }
 
@@ -87,6 +111,7 @@ public struct LegacyShare: Sendable {
             let total = Double(max(1, plan.accepted.count))
             for (index, file) in plan.accepted.enumerated() where index >= records.count {
                 try Task.checkCancellation()
+                guard try file.fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize == file.size else { throw SendingError.unsupportedAttachments }
                 let data = try Data(contentsOf: file.fileURL, options: .mappedIfSafe)
                 let blob = try BlobCipher.seal(data, key: BlobCipher.sessionKey(dataKey: current.key), random: SystemRandom())
                 let upload = try await api.requestAttachmentUpload(sessionId: id, filename: file.name, size: blob.count)

@@ -156,7 +156,11 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
         }
         for tile in tiles { strip.addSubview(tile) }
         var said = message.draft.problems.map(ShareWords.problem)
-        for file in plan?.rejected ?? [] { said.append(file.name + " · " + AppLocalization.text.native_share_unsupported) }
+        for file in plan?.rejected ?? [] {
+            said.append(file.size > LegacyShare.Rules.maxBytes
+                ? AppLocalization.text.native_share_fileTooLarge(maxMb: LegacyShare.Rules.maxMegabytes, name: file.name)
+                : file.name + " · " + AppLocalization.text.native_share_unsupported)
+        }
         if message.draft.leftOut > 0 { said.append(AppLocalization.text.native_share_leftOut(count: message.draft.leftOut, max: ShareDraft.maxAttachments)) }
         notes = said.map { words in
             let label = UILabel()
@@ -173,9 +177,9 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
     }
 
     private func takeOut(_ attachment: OutgoingAttachment) {
-        guard sending == nil, let index = message.draft.attachments.firstIndex(of: attachment), message.draft.remove(at: index) != nil else { return }
+        guard sending == nil, let tile = message.draft.takeOut(attachment, from: &tiles, attachment: { $0.attachment }) else { return }
+        tile.removeFromSuperview()
         remove(attachment)
-        tiles.remove(at: index).removeFromSuperview()
         update()
     }
 

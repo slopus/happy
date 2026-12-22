@@ -1203,15 +1203,7 @@ extension AccountController {
             guard let rows = try? store.sessions(), let keys = try? AccountKeys(secret: secret), keys.anonID == id else { return nil }
             let ring = KeyRing(keys: keys)
             var item = ShareAccess(origin: entry.serverURL.absoluteString, token: credentials.token, expiresAt: nil)
-            var offered: [String: Data] = [:]
-            let chats = rows.filter { $0.decryptable && !$0.isArchived }.sorted {
-                $0.lastActivityAt == $1.lastActivityAt ? $0.id < $1.id : $0.lastActivityAt > $1.lastActivityAt
-            }.compactMap { row -> ChatPicker.Chat? in
-                guard let key = ring.dataKey(wrappedKey: row.dataKeyCipher) else { return nil }
-                offered[row.id] = key
-                return .init(destination: .agent(row.id), kind: .task, title: row.title ?? unnamed, mark: .placeholder(seed: row.avatarSeed),
-                             line: row.metadata?["path"]?.stringValue, time: Double(row.lastActivityAt))
-            }
+            let (chats, offered) = LegacyShare.recent(rows, unnamed: unnamed) { ring.dataKey(wrappedKey: $0.dataKeyCipher) }
             item.sessions = offered
             return (ChatPicker(recent: chats), item)
         }.value

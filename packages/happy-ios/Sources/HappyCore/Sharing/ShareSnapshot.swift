@@ -19,9 +19,16 @@ public struct ShareSnapshot: Codable, Equatable, Sendable {
             self.id = id; self.name = name; self.origin = origin; self.userId = userId; self.picker = picker
         }
 
+        public static func signedOut(id: String, name: String) -> Self {
+            var row = Self(id: id, name: name, origin: "", userId: nil, picker: ChatPicker())
+            row.needsSignIn = true
+            return row
+        }
+
+        public private(set) var needsSignIn: Bool?
         public var isCLI: Bool { id.hasPrefix(ShareAccess.relayPrefix) }
         public var paired: Bool { id.hasPrefix("direct-") }
-        public var takesShares: Bool { isCLI || paired || (try? AgentOrigin(origin)) != nil }
+        public var takesShares: Bool { needsSignIn != true && (isCLI || paired || (try? AgentOrigin(origin)) != nil) }
     }
 
     public var servers: [Server]
