@@ -65,10 +65,16 @@ public struct AccountSwitcherLayout: Equatable, Sendable {
     /// (`HostedHeaderSteadyTests`). Past two trailing buttons (a Happy
     /// account's filter, voice and settings) each more takes 64: closer,
     /// iOS folds them into a ⋯ menu while a status widens the switcher
-    /// (`HostedLinkTitleTests`).
-    public static func availableWidth(barWidth: CGFloat, safeArea: LayoutInsets, leadingItems: Int = 0, trailingItems: Int) -> CGFloat {
+    /// (`HostedLinkTitleTests`). That is an iPad's bar. `phoneBar`: an
+    /// iPhone's, as an iPhone Duo's open sidebar, keeps 20 a side and 12
+    /// more clear of the trailing glass: on the Duo's 340 sidebar it holds
+    /// a 280 switcher alone and a 232 one beside a button, and drops one
+    /// a point wider, which the iPad's rule gave 300 and 252.
+    public static func availableWidth(barWidth: CGFloat, safeArea: LayoutInsets, leadingItems: Int = 0, trailingItems: Int,
+                                      phoneBar: Bool = false) -> CGFloat {
         let actions = CGFloat(leadingItems) * 64 + CGFloat(trailingItems) * 48 + CGFloat(max(0, trailingItems - 2)) * 16
-        return max(0, barWidth - safeArea.left - safeArea.right - 32 - actions - 2 * Metrics.barGlassOutset)
+        let bar: CGFloat = phoneBar ? 2 * 20 + 12 : 2 * 16
+        return max(0, barWidth - safeArea.left - safeArea.right - bar - actions - 2 * Metrics.barGlassOutset)
     }
 
     /// Space for the switcher as the bar's title, centred (an iPhone's

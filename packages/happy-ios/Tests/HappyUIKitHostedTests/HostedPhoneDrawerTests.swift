@@ -105,7 +105,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let window: UIWindow
     }
 
-    private func rig(splits: Bool = false) async throws -> Rig {
+    private func rig(splits: Bool = false, name: String = "Studio") async throws -> Rig {
         let cloud = DrawerCloud()
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -114,7 +114,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let server = HappyCloud.server(named: "drawer-\(UUID().uuidString.prefix(8).lowercased())")
         let connection = try await account.agentConnections.addServer(AgentOrigin(server),
             signIn: ServerSignInRecord(method: HappyCloud.method(server: server), grant: OAuthGrant(clientId: "test"), userId: "me"),
-            access: OAuthAccess(token: "test", expiresAt: nil), name: "Studio")
+            access: OAuthAccess(token: "test", expiresAt: nil), name: name)
         NetworkPath.shared.force(true)
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
@@ -568,6 +568,31 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(shell.phone)
         XCTAssertEqual(shell.phone.viewControllers, [home, artifacts])
         XCTAssertEqual(PhoneDrawer.of(shell.phone)?.shownId, Drawer.homeId)
+    }
+
+    /// Launched into an iPhone Duo's open sidebar, a long account name's
+    /// switcher is in the window. Its room counted the iPad's bar; an
+    /// iPhone's keeps 20 points more, and dropped the switcher it couldn't fit.
+    func testAsTheSplitsSidebarALongSwitcherIsInTheWindow() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPhone's bar as the sidebar's")
+        let rig = try await rig(splits: true, name: "The Studio’s Personal MacBook Pro")
+        try XCTSkipUnless(rig.shell.isExpanded, "a phone's window roomy enough for the split: an iPhone Duo open")
+        try await wait("home in the sidebar") { rig.shell.sidebar.viewControllers.first === rig.home }
+        // Shown, as it opens when it was left open; put back as it was.
+        let hidden = !rig.shell.showsSidebar
+        rig.shell.setSidebarHidden(false)
+        addTeardownBlock { @MainActor in rig.shell.setSidebarHidden(hidden) }
+        try await wait("home as the sidebar") {
+            rig.window.layoutIfNeeded()
+            return rig.home.traitCollection.isSidebarColumn
+        }
+        try await wait("the switcher beside the account") { rig.home.navigationItem.accountSwitcher != nil }
+        let switcher = try XCTUnwrap(rig.home.navigationItem.accountSwitcher)
+        let bar = rig.shell.sidebar.navigationBar
+        let shown = "\(switcher.bounds.size) of \(switcher.maximumWidth), the bar's margins \(bar.layoutMargins), \(rig.home.navigationItem.rightBarButtonItems?.count ?? 0) on the right"
+        try await wait("the switcher in the window: \(shown)") { switcher.window != nil }
+        XCTAssertTrue(bar.bounds.contains(switcher.convert(switcher.bounds, to: bar)), "the switcher is inside the sidebar's bar")
+        capture(rig.window, "duo-sidebar-switcher")
     }
 }
 #endif
