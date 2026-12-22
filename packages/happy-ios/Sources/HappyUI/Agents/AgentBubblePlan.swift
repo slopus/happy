@@ -39,8 +39,11 @@ extension ChatPlanner {
         if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
         // Said after its words, as it is drawn: what streamed only grew.
         let spoken = [body.accessibilityLabel, item.ended.map { $0.label(turnWords) }].compactMap { $0 }.joined(separator: "\n\n")
+        // Held, its bubbles and tables lift as they are, foot and all; a wide table no wider than the screen.
+        let shape = layout.bubbles.reduce(body.selection?.frame ?? .null) { $0.union($1.frame) }
+            .intersection(CGRect(origin: .zero, size: layout.size))
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: spoken, proposals: body.proposals,
-                           revealable: body.revealable, selection: body.selection)
+                           revealable: body.revealable, selection: body.selection?.lifting(shape))
     }
 
     /// The agent's work, whatever `plan` draws, in a bubble of its own
@@ -82,7 +85,7 @@ extension ChatPlanner {
         var items: [ChatDrawItem] = [.box(ground)] + row.items.map { $0.moved(dx: dx, dy: dy) }
         if let mark = key.agentFace, let face = layout.face { items.append(.face(ChatPersonFace(userId: "agent", mark: mark), frame: face)) }
         return ChatRowPlan(id: row.id, size: layout.size, items: items, hits: hits, accessibilityLabel: row.accessibilityLabel,
-                           proposals: row.proposals.map { ($0.artifactId, $0.layout, $0.frame.offsetBy(dx: dx, dy: dy)) }, toggles: row.toggles, selection: row.selection?.moved(dx: dx, dy: dy))
+                           proposals: row.proposals.map { ($0.artifactId, $0.layout, $0.frame.offsetBy(dx: dx, dy: dy)) }, toggles: row.toggles, selection: row.selection?.moved(dx: dx, dy: dy).lifting(layout.bubble))
     }
 }
 
@@ -164,6 +167,14 @@ extension ChatDrawItem {
 }
 
 extension ChatSelectable {
+    /// Lifted as `shape`, the bubble it has, with no card under it.
+    fileprivate func lifting(_ shape: CGRect) -> ChatSelectable {
+        var lifted = self
+        lifted.frame = shape
+        lifted.card = false
+        return lifted
+    }
+
     fileprivate func moved(dx: CGFloat, dy: CGFloat) -> ChatSelectable {
         var moved = self
         moved.frame = frame.offsetBy(dx: dx, dy: dy)

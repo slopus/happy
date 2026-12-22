@@ -114,7 +114,38 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(starts(narrow), [20])
         XCTAssertEqual(faces(other), [])
         XCTAssertEqual(starts(other), [20])
+        // Work that comes under a bubble already drawn takes the face from it.
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        key.agentFace = .happy
+        let planner = ChatPlanner(syntax: CodeSyntaxService())
+        _ = await planner.plans(items, key: key, copied: nil)
+        let live = await planner.plans(items + [item("t2", .trace(.init(turn: "r", open: false, tools: 1)))], key: key, copied: nil)
+        XCTAssertEqual(faces(live), ["a", "t2"])
     }
+
+    /// Held, the agent's message lifts as its bubbles, foot included, and
+    /// with a wide table no wider than the screen, past which the lift
+    /// would put itself back at once.
+    func testAHeldMessageLiftsAsItsBubbles() async throws {
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        key.agentFace = .happy
+        let table = "Here:\n\n| Module | Owner | What happens | Reads lost |\n|---|---|---|---|\n| Store | Platform | Reads land just after the cutoff was taken | 4 of 1,000 |\n\nShip it."
+        for text in ["Done.", table] {
+            let item = ChatItem(id: "a", role: .agent, pieces: [.text(text)], delivery: .sent, turn: "r", madeAt: Self.start)
+            let plan = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+            let held = try XCTUnwrap(plan.selection)
+            XCTAssertFalse(held.card)
+            XCTAssertGreaterThanOrEqual(held.frame.minX, 0)
+            XCTAssertLessThanOrEqual(held.frame.maxX, 393)
+            for case .box(let box) in plan.items where box.radii != nil {
+                XCTAssertTrue(held.frame.insetBy(dx: -0.01, dy: -0.01).contains(box.frame), "\(text.prefix(5)): \(held.frame) leaves out \(box.frame)")
+            }
+        }
+    }
+
+    private func unwrapped<T>(_ value: T?) throws -> T { try XCTUnwrap(value) }
 
     /// A turn with Always use bubbles: its fold control and calls in quiet
     /// bubbles of their own, its answer in another person's with how the
@@ -154,7 +185,8 @@ final class AgentChatBubbleTests: XCTestCase {
         var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
         key.bubbles = true
         let item = ChatItem(id: "a", role: .agent, pieces: [.text(words)], delivery: .sent, time: Self.start)
-        let plan = try await XCTUnwrap(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil)
+        let plan = try XCTUnwrap(plans.first)
         let bubbles = plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } }
         XCTAssertEqual(bubbles.count, 2)
         let strips = plan.items.compactMap { item -> (ChatRowPlan, CGRect)? in if case .scroller(let content, let frame, _, _) = item { (content, frame) } else { nil } }

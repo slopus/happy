@@ -63,7 +63,9 @@ private struct ToolSectionsComputer: AgentTransport {
     var chief = false
     /// The first turn's answer holds tables (`-tables`), one wider than the screen.
     var tables = false
-    private static let answer = """
+    /// With `tables`, the answer streams in instead of being there (`-stream`).
+    var streams = false
+    fileprivate static let answer = """
     The test races the eviction timer. Here is where each read lands:
 
     | Module | Owner | What happens | Reads lost | Fix |
@@ -95,10 +97,10 @@ private struct ToolSectionsComputer: AgentTransport {
                     S.message("m0b", at: started - 500_000, [S.text(tables ? Self.answer : "The test races the eviction timer: a read can land just after the cutoff was taken.")]),
                 ]),
             ])
-            if tables { return HTTP1Response(status: 200, body: try JSONEncoder().encode(JSONValue.object(["hasMore": .bool(false), "runs": .array([earlier])]))) }
+            if tables, !streams { return HTTP1Response(status: 200, body: try JSONEncoder().encode(JSONValue.object(["hasMore": .bool(false), "runs": .array([earlier])]))) }
             let live: JSONValue = .object([
                 "id": .string("live"), "status": .string("running"), "startedAt": .number(started),
-                "messages": .array([
+                "messages": .array(streams ? [S.message("u1", at: started, [S.text("Where does each read land?")], role: "user")] : [
                     S.message("u1", at: started, [S.text("Fix it, and keep the test honest.")], role: "user"),
                     S.message("m1", at: started + 1_000, [S.text("I'll look at how reads and eviction meet."),
                                                          S.read("t1", "Sources/Cache/Store.swift"), S.read("t2", "Sources/Cache/Clock.swift")]),
@@ -109,7 +111,7 @@ private struct ToolSectionsComputer: AgentTransport {
                     S.message("m5", at: started + 236_000, [S.text("Now the suite, ten times over.")]),
                 ]),
             ])
-            value = .object(["hasMore": .bool(false), "runs": .array([earlier, live])])
+            value = .object(["hasMore": .bool(false), "runs": .array(streams ? [live] : [earlier, live])])
         } else if path.hasSuffix("/agents/sections/bootstrap") {
             value = .object(["agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "status": .string("working")]), "pending": .array([])])
         } else if chief, path.hasPrefix("/v0/health") {
@@ -147,7 +149,8 @@ private struct ToolSectionsComputer: AgentTransport {
 /// in through the store's events, as the daemon sends them. `-ungrouped`
 /// turns Group tool calls off first; `-still` plays nothing; `-finish`
 /// ends the turn after the run, folding it; `-chief` makes the agent the
-/// Chief of Staff; `-tables` opens on an answer with tables, with `-still`; `-settings` opens Settings
+/// Chief of Staff; `-tables` opens on an answer with tables, with `-still`,
+/// or with `-stream` brings it in a few words at a time; `-settings` opens Settings
 /// at the toggle instead.
 @MainActor
 final class ToolSectionsHarness {
@@ -162,7 +165,7 @@ final class ToolSectionsHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/tool-sections",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief"), tables: arguments.contains("-tables")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief"), tables: arguments.contains("-tables"), streams: arguments.contains("-stream")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ToolSectionsHTTP(), connector: ToolSectionsSockets()
         )
         self.account = account
@@ -191,6 +194,7 @@ final class ToolSectionsHarness {
             let chat = ChatViewController(session: session, agentId: "sections", title: arguments.contains("-chief") ? "Happy" : "Cache", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             guard !arguments.contains("-still") else { return }
+            if arguments.contains("-stream") { return await stream(session.store) }
             try await Task.sleep(for: .seconds(4))
             await play(session.store, started: started, finish: arguments.contains("-finish"))
         } catch {
@@ -202,6 +206,22 @@ final class ToolSectionsHarness {
         var payload = payload
         payload["agentId"] = .string("sections")
         return .object(["type": .string(type), "payload": .object(payload)])
+    }
+
+    /// The answer with tables, a few characters at a time.
+    private func stream(_ store: Store) async {
+        typealias S = ToolSectionsScript
+        try? await Task.sleep(for: .seconds(3))
+        let at = Date().timeIntervalSince1970 * 1000
+        let words = ToolSectionsComputer.answer
+        for count in stride(from: 12, through: words.count + 12, by: 12) {
+            let done = count >= words.count
+            await store.externalEvent(event(count == 12 ? "message.created" : "message.updated", [
+                "runId": .string("live"), "message": S.message("ms", at: at, [S.text(String(words.prefix(count)))], status: done ? "completed" : "streaming"),
+            ]))
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        print("TOOL_SECTIONS streamed")
     }
 
     /// The run's calls, one message each, each running for a moment and
