@@ -10,6 +10,10 @@ import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.HappyAgent
 import com.slopus.happy.messaging.MessagingList
 import com.slopus.happy.messaging.ServiceMessage
+import com.slopus.happy.model.FlatSessionRowData
+import com.slopus.happy.model.SessionListInputs
+import com.slopus.happy.model.buildFlatSessionRows
+import com.slopus.happy.model.buildSessionListViewData
 import com.slopus.happy.sidebar.SidebarSpace
 import com.slopus.happy.ui.connection.AgentSearch
 import com.slopus.happy.ui.connection.HomeLayoutBlocks
@@ -32,6 +36,8 @@ sealed interface ChatDestination {
     data class Person(val userId: String) : ChatDestination
     /** A bot's, a task's or an automaton's conversation. */
     data class Agent(val agentId: String) : ChatDestination
+    /** A Happy CLI account's session. */
+    data class Session(val sessionId: String) : ChatDestination
 }
 
 /** What a chat picker offers. */
@@ -44,13 +50,14 @@ enum class ChatPickerKinds(val messaging: Boolean, val agents: Boolean) {
     Agents(messaging = false, agents = true),
 }
 
-/** One chat the picker offers: home's own [row] for it (null: a person with no chat yet, [person]), and its last line. */
+/** One chat the picker offers: home's own [row] for it (a Happy CLI session's is [session]; neither: a person with no chat yet, [person]), and its last line. */
 @Immutable
 data class ChatPickerChat(
     val destination: ChatDestination,
     val title: String,
     val row: AgentFeedRow? = null,
     val person: TeamUser? = null,
+    val session: FlatSessionRowData? = null,
     /** Its last message in a line; null while it isn't known. */
     val detail: String? = null,
     val at: Long? = null,
@@ -78,7 +85,7 @@ data class ChatPickerContent(
         val listed = (order.pinned + order.recent).toSet()
         val all = listed.mapNotNull(chats::get) + chats.values.filter { it.destination !in listed }.sortedByDescending { it.at ?: 0 }
         val words = query.trim().removePrefix("#").removePrefix("@")
-        return AgentSearch.ranked(all, words) { it.title } to AgentSearch.ranked(people, words) { it.title }
+        return AgentSearch.ranked(all, words, secondary = { chat -> chat.session?.let { listOfNotNull(it.projectName, it.workspaceName) }.orEmpty() }) { it.title } to AgentSearch.ranked(people, words) { it.title }
     }
 }
 
@@ -190,6 +197,24 @@ internal fun chatPickerContent(
         if (messaging.available == true) others.map { ChatPickerChat(ChatDestination.Person(it.id), it.name, person = it) } else emptyList(),
         settled = laidOut && (messaging.loaded || messaging.available == false) && (feed.loaded || !kinds.agents),
     )
+}
+
+/**
+ * What a picker offers on a Happy CLI account: the sessions its home lists
+ * outside the archive, which are the ones it sends to (one whose computer is
+ * offline gets its messages later), newest activity first, each in home's own
+ * row. [untitled] names one nobody has named yet.
+ */
+internal fun sessionPickerContent(inputs: SessionListInputs, ready: Boolean, untitled: String): ChatPickerContent {
+    val rows = buildFlatSessionRows(buildSessionListViewData(inputs), sortByActivity = true)
+        .filter { !it.session.archived }
+        .sortedByDescending { it.session.lastActivityAt }
+    val chats = LinkedHashMap<ChatDestination, ChatPickerChat>()
+    for (row in rows) {
+        val destination = ChatDestination.Session(row.session.id)
+        chats[destination] = ChatPickerChat(destination, row.session.name ?: untitled, session = row, at = row.session.lastActivityAt)
+    }
+    return ChatPickerContent(chats, ChatPickerOrder(recent = chats.keys.toList()), settled = ready)
 }
 
 /** When a chat's last message came, as short as a list has room for: the time today, the weekday this week, then the date. */

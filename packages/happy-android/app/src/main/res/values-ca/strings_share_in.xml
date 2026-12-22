@@ -5,7 +5,9 @@
     <string name="share_partial_title">Han quedat coses fora</string>
     <string name="share_sign_in_title">Primer inicia la sessió a Happy</string>
     <string name="share_sign_in_message">El que has compartit espera aquí mentre inicies la sessió. No s’envia res fins que triïs un xat i toquis Envia.</string>
-    <string name="share_server">Servidor</string>
+    <string name="share_not_taken_words">«%1$s» ha quedat fora. Aquesta sessió només admet text.</string>
+    <string name="share_not_taken_pictures">«%1$s» ha quedat fora. Aquesta sessió només admet imatges.</string>
+    <string name="share_not_taken">«%1$s» ha quedat fora. Aquesta sessió no admet aquest tipus de fitxer.</string>
     <string name="share_target_gone">Aquest xat ja no està disponible aquí.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d element més ha quedat fora. Un missatge aquí n’admet fins a %2$d.</item>

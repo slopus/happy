@@ -85,7 +85,7 @@ class ShareFlowTest {
     @Before @After
     fun clear() {
         SharedInbox.pending.value?.let(SharedInbox::giveUp)
-        SharedInbox.forAgent.value = null
+        SharedInbox.forChat.value = null
         SharedInbox.report.value = null
         SharedInbox.returning.value = null
     }
@@ -183,7 +183,7 @@ class ShareFlowTest {
         waitFor("the bot opens") { at<ConversationRoute>() }
         assertEquals("scout", nav!!.currentBackStackEntry!!.toRoute<ConversationRoute>().agentId)
         waitFor("with the words") { composerHolds("Who is this?") }
-        assertNull("taken once", SharedInbox.forAgent.value)
+        assertNull("taken once", SharedInbox.forChat.value)
         shot("share-agent")
         assertEquals(emptyList<Any>(), team.posted)
         rule.onNode(hasTestTag(com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY)).performClick()

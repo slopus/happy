@@ -18,6 +18,8 @@ internal class ShareFiles : ContentProvider() {
     val items = HashMap<String, Item>()
     /** How often each was opened. */
     val opened = ArrayList<String>()
+    /** Runs before one is read, off the main thread: holds a share's copying. */
+    @Volatile var beforeOpen: () -> Unit = {}
 
     override fun onCreate() = true
     override fun getType(uri: Uri): String? = items[uri.path]?.type
@@ -27,6 +29,7 @@ internal class ShareFiles : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        beforeOpen()
         opened += uri.path!!
         val item = items[uri.path] ?: throw FileNotFoundException()
         if (item.refuses) throw SecurityException("No grant")

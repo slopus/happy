@@ -5,7 +5,9 @@
     <string name="share_partial_title">Alguns itens ficaram de fora</string>
     <string name="share_sign_in_title">Primeiro, entre no Happy</string>
     <string name="share_sign_in_message">O que você compartilhou espera aqui enquanto você entra. Nada é enviado até você escolher um chat e tocar em Enviar.</string>
-    <string name="share_server">Servidor</string>
+    <string name="share_not_taken_words">\"%1$s\" ficou de fora. Esta sessão só aceita texto.</string>
+    <string name="share_not_taken_pictures">\"%1$s\" ficou de fora. Esta sessão só aceita imagens.</string>
+    <string name="share_not_taken">\"%1$s\" ficou de fora. Esta sessão não aceita este tipo de arquivo.</string>
     <string name="share_target_gone">Este chat não está mais disponível aqui.</string>
     <plurals name="share_left_out">
         <item quantity="one">Mais %1$d item ficou de fora. Uma mensagem aqui aceita até %2$d.</item>

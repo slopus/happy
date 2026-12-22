@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.ui.components.HomeCardPlace
+import com.slopus.happy.ui.components.HomeCardRow
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
@@ -41,6 +42,8 @@ import com.slopus.happy.ui.connection.SearchHeading
 import com.slopus.happy.ui.connection.SearchNothingFound
 import com.slopus.happy.ui.connection.SharedMark
 import com.slopus.happy.ui.conversation.LocalNow
+import com.slopus.happy.ui.home.FlatRowSpec
+import com.slopus.happy.ui.home.FlatSessionPickRow
 import com.slopus.happy.ui.messaging.ChannelMark
 import com.slopus.happy.ui.messaging.DirectMessageMark
 import com.slopus.happy.ui.messaging.FormField
@@ -54,6 +57,7 @@ object ChatPickerTags {
         is ChatDestination.Channel -> "chatPicker.channel.${destination.channelId}"
         is ChatDestination.Person -> "chatPicker.person.${destination.userId}"
         is ChatDestination.Agent -> "chatPicker.agent.${destination.agentId}"
+        is ChatDestination.Session -> "chatPicker.session.${destination.sessionId}"
     }
 }
 
@@ -78,6 +82,8 @@ object ChatPickerTags {
  * - Typing finds every chat, wherever it is, best first in one card with no
  *   title, then under People those with no direct message yet; or "No
  *   chats found".
+ * - A Happy CLI account's sessions are home's own session rows in the same
+ *   card, with neither their swipe nor their menu.
  * - Each row is one button. While the one tapped is being made ready
  *   ([working]) it shows a spinner in its time's place and no row answers.
  */
@@ -145,6 +151,12 @@ fun ChatPickerScreen(
 /** One chat, as home's search draws a found thing, with home's own mark for it. */
 @Composable
 private fun ChatPickerRow(chat: ChatPickerChat, place: HomeCardPlace, time: String?, working: Boolean, onPick: () -> Unit) {
+    if (chat.session != null) {
+        HomeCardRow(place, FlatRowSpec.cardRowHeight(), FlatRowSpec.paddingLeft + FlatRowSpec.cardAvatar + FlatRowSpec.avatarGap, tag = ChatPickerTags.chat(chat.destination)) {
+            FlatSessionPickRow(chat.session, working, onPick)
+        }
+        return
+    }
     AgentSearchEntryRow(
         title = chat.title,
         glyph = Ionicon.ChatbubblesOutline,

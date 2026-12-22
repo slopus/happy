@@ -18,11 +18,29 @@ import java.util.UUID
 /** One share on its way to a chat: being copied, then held until a chat is chosen or it is given up. */
 internal class IncomingShare(val id: String, val target: String?, val hasFiles: Boolean, val directory: File, val content: Deferred<SharedContent>)
 
-/** The files shared, for the composer of the one agent's page on the stack it was opened with ([entryId]); the words are in [com.slopus.happy.agent.AgentSession.sharedWords]. */
-internal class SharedForAgent(val entryId: String, val files: List<AttachmentPreview>, val problems: List<StagingProblem>, val leftOut: Int)
+/**
+ * The files shared, for the composer of the one agent's or Happy CLI session's page on the stack it was opened with
+ * ([entryId]), and what is to be said once it has them. The words went to the chat's draft already
+ * ([com.slopus.happy.agent.AgentSession.sharedWords], [com.slopus.happy.sync.SessionComposer]).
+ */
+internal class SharedForChat(val entryId: String, val files: List<AttachmentPreview>, val report: ShareReport)
 
-/** What didn't go into the message, to be said once: each of [problems], and how many were past its [limit]. */
-internal data class ShareReport(val problems: List<StagingProblem>, val leftOut: Int, val limit: Int)
+/** What didn't go into the message, to be said once: each of [problems], the files its chat never takes, and how many were past its [limit]. */
+internal data class ShareReport(
+    val problems: List<StagingProblem>,
+    val leftOut: Int,
+    val limit: Int,
+    val notTaken: List<NotTaken> = emptyList(),
+    /** The largest file this chat takes, where that isn't messaging's own. */
+    val fileLimit: Long? = null,
+) {
+    val isEmpty: Boolean get() = problems.isEmpty() && notTaken.isEmpty() && leftOut <= 0
+}
+
+/** A file a Happy CLI session doesn't take, for what the session [takes]. */
+internal data class NotTaken(val name: String, val takes: Takes) {
+    enum class Takes { Words, Pictures, SomeFiles }
+}
 
 /**
  * What other apps share with Happy, waiting for the screens to take it, as
@@ -39,8 +57,8 @@ internal object SharedInbox {
     private val inbox = MutableStateFlow<IncomingShare?>(null)
     val pending: StateFlow<IncomingShare?> = inbox.asStateFlow()
 
-    /** For the agent's composer it was chosen for, until that takes it. */
-    val forAgent = MutableStateFlow<SharedForAgent?>(null)
+    /** For the composer it was chosen for, until that takes it. */
+    val forChat = MutableStateFlow<SharedForChat?>(null)
 
     val report = MutableStateFlow<ShareReport?>(null)
 
@@ -105,8 +123,8 @@ internal object SharedInbox {
         return true
     }
 
-    fun say(problems: List<StagingProblem>, leftOut: Int, limit: Int) {
-        if (problems.isNotEmpty() || leftOut > 0) report.value = ShareReport(problems, leftOut, limit)
+    fun say(what: ShareReport) {
+        if (!what.isEmpty) report.value = what
     }
 
     private fun drop(share: IncomingShare) {

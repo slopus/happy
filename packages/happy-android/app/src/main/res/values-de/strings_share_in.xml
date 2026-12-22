@@ -5,7 +5,9 @@
     <string name="share_partial_title">Einiges wurde weggelassen</string>
     <string name="share_sign_in_title">Melde dich zuerst bei Happy an</string>
     <string name="share_sign_in_message">Was du geteilt hast, wartet hier, während du dich anmeldest. Nichts wird gesendet, bevor du einen Chat auswählst und auf „Senden“ tippst.</string>
-    <string name="share_server">Server</string>
+    <string name="share_not_taken_words">„%1$s“ wurde weggelassen. Diese Sitzung nimmt nur Text an.</string>
+    <string name="share_not_taken_pictures">„%1$s“ wurde weggelassen. Diese Sitzung nimmt nur Bilder an.</string>
+    <string name="share_not_taken">„%1$s“ wurde weggelassen. Diese Sitzung nimmt diese Art von Datei nicht an.</string>
     <string name="share_target_gone">Dieser Chat ist hier nicht mehr verfügbar.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d weiteres Element wurde weggelassen. Eine Nachricht hier fasst bis zu %2$d.</item>
