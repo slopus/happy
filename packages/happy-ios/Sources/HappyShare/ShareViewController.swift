@@ -219,13 +219,14 @@ public final class ShareViewController: UIViewController, UINavigationController
 
     private func compose(_ chat: ChatPicker.Chat, on server: ShareSnapshot.Server, rules: LegacyShare.Rules?, animated: Bool) {
         let page = ShareComposeViewController(title: chat.kind == .channel ? "# " + chat.title : chat.title, message: message, rules: rules, remove: { [staging] in staging.remove($0.fileURL) },
-                                              send: { [weak self] progress in try await self?.send(to: chat.destination, on: server.id, rules: rules, progress: progress) },
+                                              send: { [weak self] progress in try await self?.send(to: chat, on: server.id, rules: rules, progress: progress) },
                                               done: { [weak self] in self?.end(sent: true) })
         compose = page
         navigation.pushViewController(page, animated: animated)
     }
 
-    private func send(to destination: ChatPicker.Destination, on server: String, rules: LegacyShare.Rules?, progress: @escaping @Sendable (Double) -> Void) async throws {
+    private func send(to chat: ChatPicker.Chat, on server: String, rules: LegacyShare.Rules?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let destination = chat.destination
         var draft = message.draft
         if let rules {
             let accepted = rules.plan(draft).accepted
@@ -243,7 +244,7 @@ public final class ShareViewController: UIViewController, UINavigationController
         if sender?.key != key {
             sender = (ShareSender(server: server, source: services.source, directory: staging.directory, makeTransport: services.makeTransport), key)
         }
-        try await sender?.sender.send(draft.attachments, text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines), to: destination, progress: progress)
+        try await sender?.sender.send(draft.attachments, text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines), to: destination, kind: chat.kind, progress: progress)
     }
 
     public func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {

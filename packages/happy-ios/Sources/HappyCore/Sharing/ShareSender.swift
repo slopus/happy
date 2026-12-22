@@ -26,7 +26,7 @@ public actor ShareSender {
     }
 
     /// `progress`: the share of all the bytes that went.
-    public func send(_ attachments: [OutgoingAttachment], text: String, to destination: ChatPicker.Destination, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+    public func send(_ attachments: [OutgoingAttachment], text: String, to destination: ChatPicker.Destination, kind: ChatPicker.Kind? = nil, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         // Before anything is read or sent.
         let access = try await source.access(for: server)
         let transport = makeTransport(access)
@@ -39,7 +39,7 @@ public actor ShareSender {
                 if let known = dms[user] { channel = known } else { channel = try await client.openDM(userIds: [user]).id }
                 dms[user] = channel
                 try await post(attachments, text: text, to: channel, client: client, progress: progress)
-            case .agent(let agent): try await tell(attachments, text: text, agent: agent, client: client, progress: progress)
+            case .agent(let agent): try await tell(attachments, text: text, agent: agent, automaton: kind == .automaton, client: client, progress: progress)
             }
             await transport.close()
         } catch {
@@ -74,13 +74,15 @@ public actor ShareSender {
         _ = try await client.postMessage(channel, id: id, text: text, mentions: [], mentionsChannel: false, attachments: files, replyToId: nil, mutationId: mutationId)
     }
 
-    private func tell(_ attachments: [OutgoingAttachment], text: String, agent: String, client: AgentClient, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let mode = try await Self.mode(agent, client: client)
+    private func tell(_ attachments: [OutgoingAttachment], text: String, agent: String, automaton: Bool, client: AgentClient, progress: @escaping @Sendable (Double) -> Void) async throws {
+        // Automations own their model. As in Conversation, send without a phone-selected mode.
+        let mode = automaton ? nil : try await Self.mode(agent, client: client)
         let files = attachments.enumerated().map { index, file in
             QueuedFile(fileURL: file.fileURL, name: file.name, mimeType: file.mimeType, size: file.size, path: ".happy-uploads/\(id)/\(index)-\(AttachmentRules.safeName(file.name))",
                        width: file.width, height: file.height)
         }
-        let message = QueuedMessage(id: id, agentID: agent, text: text, pictures: [], mode: mode, files: files)
+        var message = QueuedMessage(id: id, agentID: agent, text: text, pictures: [], mode: mode, files: files)
+        if automaton { message.modeless = true }
         let board = UploadProgressBoard()
         let watch = Task {
             let total = Double(max(1, files.reduce(0) { $0 + $1.size }))

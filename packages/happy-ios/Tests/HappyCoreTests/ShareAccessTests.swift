@@ -212,6 +212,18 @@ final class ShareAccessTests: XCTestCase {
         XCTAssertEqual(opened.count, 1)
     }
 
+    func testAutomationReceivesTextAndFileWithoutChoosingAModel() async throws {
+        let server = Uploads()
+        let sender = sender(server, Tokens(["a"]))
+        try await sender.send([try file("a.pdf", 10)], text: "Read this", to: .agent("auto"), kind: .automaton)
+        let posts = await server.posts
+        let sent = try XCTUnwrap(posts.first)
+        XCTAssertEqual(posts.count, 1)
+        XCTAssertEqual(sent["text"], .string("Read this"))
+        XCTAssertNil(sent["mode"])
+        XCTAssertEqual(sent["content"]?.arrayValue?.first?["name"], .string("a.pdf"))
+    }
+
     /// An agent hears it in the mode its own chat would send in.
     func testAnAgentIsSentToInItsOwnMode() async throws {
         let server = Uploads()
@@ -291,6 +303,7 @@ private actor Uploads: AgentTransport {
             return ok(#"{"file":{"digest":"\#(digest)","name":"f","mime":"application/pdf","size":\#(total),"kind":"document"}}"#)
         }
         if path.contains("/attachments/") { return ok(#"{"attachment":{"id":"\#(path.components(separatedBy: "/attachments/")[1].components(separatedBy: "?")[0])"}}"#) }
+        if path.hasSuffix("/auto/bootstrap") { throw URLError(.unsupportedURL) }
         if path.hasSuffix("/bootstrap") { return ok(#"{"agent":{"id":"bot","status":"idle"},"mode":{"providerId":"p","modelId":"m","effort":"high","permissionMode":"full_access"}}"#) }
         if path.hasSuffix("/dms") {
             return ok(#"{"channel":{"id":"dm","kind":"dm","createdBy":"u1","createdAt":1,"version":"v","lastSeq":0},"membership":{"channelId":"dm","userId":"u1","role":"member","notify":"default","joinedAt":1},"read":{"channelId":"dm","lastReadSeq":0,"unread":0,"mentions":0}}"#)
