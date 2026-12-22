@@ -1518,10 +1518,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The words are its owner's alone to read: as home has the task, and
     /// for new work as its page says too. A draft may be shared from
-    /// another device, which its page here never hears of.
+    /// another device, which its page here never hears of: one home doesn't
+    /// list (yet) isn't known to be private. Work made by its first message
+    /// is as its page says.
     private var isPrivateNow: Bool {
-        guard let newWorkPanel, !newWorkPanelGone else { return taskRow?.isPrivate == true }
-        return newWorkPanel.isPrivate && taskRow?.isPrivate != false
+        let listed = taskRow?.isPrivate
+        guard let newWorkPanel, let newTask, !newWorkPanelGone else { return listed == true }
+        return newWorkPanel.isPrivate && (listed ?? !newTask.isDraft)
     }
 
     /// The microphone for where the words go now (`destination`).

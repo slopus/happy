@@ -268,15 +268,15 @@ final class HostedNewSessionStartTests: XCTestCase {
         let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
         let record = try XCTUnwrap(card.recordButton)
         let session = try XCTUnwrap(self.session)
-        func home(isPrivate: Bool) {
+        func home(isPrivate: Bool?) {
             var surface = Row(id: "surface:s", nodeId: "surface:s", kind: .space, label: "Kept", agentId: task.agentId, targetKind: "surface")
             surface.isPrivate = false
             var row = Row(id: "task:t", nodeId: "task:t", kind: .space, label: "Draft", agentId: task.agentId, targetKind: "task")
             row.targetId = task.identity.taskId
             row.isDraft = true
-            row.isPrivate = isPrivate
+            row.isPrivate = isPrivate == true
             var home = session.home
-            home.allRows = [surface, row]
+            home.allRows = isPrivate == nil ? [surface] : [surface, row]
             session.receive(home: home)
         }
         home(isPrivate: true)
@@ -285,6 +285,10 @@ final class HostedNewSessionStartTests: XCTestCase {
         try await assertKept("For me alone", in: card)
         // Shared before the press, unseen here.
         home(isPrivate: false)
+        dictate("For me alone", into: record)
+        try await assertKept("For me alone", in: card)
+        // Not listed on home: nothing says it is private still.
+        home(isPrivate: nil)
         dictate("For me alone", into: record)
         try await assertKept("For me alone", in: card)
         home(isPrivate: true)
