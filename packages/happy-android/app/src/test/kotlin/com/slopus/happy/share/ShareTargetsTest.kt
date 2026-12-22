@@ -6,6 +6,10 @@ import android.content.pm.ShortcutManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.agent.HappyLink
+import com.slopus.happy.agent.HappyReferenceKind
+import com.slopus.happy.ui.connect.DeepLink
+import com.slopus.happy.ui.connect.parseDeepLink
 import com.slopus.happy.ui.picker.ChatDestination
 import com.slopus.happy.ui.picker.ChatPickerChat
 import com.slopus.happy.ui.picker.ChatPickerFixtures
@@ -26,10 +30,10 @@ class ShareTargetsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val targets = ShareTargets(context)
     private val pictures = AgentPictures("connection-1") { error("offline") }
-    private val chats = ChatPickerFixtures.content(ChatPickerKinds.MessagingAndAgents).chats
+    private val happy = ChatDestination.Agent(AGENT)
+    private val chats = ChatPickerFixtures.content(ChatPickerKinds.MessagingAndAgents).chats.let { it + (happy to it.getValue(ChatDestination.Agent("a-happy")).copy(destination = happy)) }
     private val general = ChatDestination.Channel("c-general")
     private val grace = ChatDestination.Channel("d-grace")
-    private val happy = ChatDestination.Agent("a-happy")
 
     private fun publish(connection: String, vararg to: ChatDestination) = runBlocking { to.forEach { targets.publish(connection, INSTANCE, chats.getValue(it), pictures) } }
 
@@ -41,7 +45,14 @@ class ShareTargetsTest {
         for (shortcut in published) {
             assertEquals(setOf(ShareTargets.CATEGORY), shortcut.categories)
             assertFalse("its ID names nobody", listOf("general", "grace", "happy", "connection").any { it in shortcut.id })
-            assertEquals(Intent.ACTION_VIEW, shortcut.intent!!.action)
+            val opens = shortcut.intent!!
+            val link = ShareTargets.opened(opens) ?: parseDeepLink(opens.dataString!!)
+            val to = when (shortcut.shortLabel) {
+                "general" -> HappyLink.Channel("c-general")
+                "Grace Hopper" -> HappyLink.Channel("d-grace")
+                else -> HappyLink.Reference(HappyReferenceKind.Agent, AGENT)
+            }
+            assertEquals("a tap on it opens the chat", DeepLink.Instance(INSTANCE, to), link)
             assertEquals(context.packageName, shortcut.intent!!.component!!.packageName)
         }
     }
@@ -65,6 +76,7 @@ class ShareTargetsTest {
     }
 
     private companion object {
+        const val AGENT = "h4ppy2x7m4p8r1t6w5y0z2ab"
         const val INSTANCE = "k3v9q2x7m4p8r1t6w5y0z2ab"
     }
 }
