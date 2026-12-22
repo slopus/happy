@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -123,24 +124,55 @@ class MessagingShots {
         save("channel-mentions")
     }
 
-    private val places = com.slopus.happy.autocomplete.MentionPlaces(
-        surfaces = listOf(com.slopus.happy.autocomplete.MentionSurface("s1", "Team files", "vault")),
-        agents = listOf(
-            com.slopus.happy.autocomplete.MentionAgent("ab1", "Release bot", com.slopus.happy.agent.ConversationKind.Bot),
-            com.slopus.happy.autocomplete.MentionAgent("at1", "Plan the launch", com.slopus.happy.agent.ConversationKind.Task),
-        ),
-        channels = listOf(
-            com.slopus.happy.autocomplete.MentionChannel("c-general", "general"),
-            com.slopus.happy.autocomplete.MentionChannel("c-ops", "ops", private = true),
-            com.slopus.happy.autocomplete.MentionChannel("c-design", "design", joined = false),
-        ),
-    )
+    private val spaceId = "launchboard0000000000001"
+
+    /**
+     * What `@` offers as the app derives it ([com.slopus.happy.autocomplete.MentionPlaces.of]) from a
+     * loaded connection: its catalog and home's rows (a bot, tasks in the person's list, a project chat,
+     * a vault), the artifact catalog, the joined Spaces and the channels.
+     */
+    private val places: com.slopus.happy.autocomplete.MentionPlaces get() {
+        val w = com.slopus.happy.agent.Wire
+        val bootstrap = JsonObject(
+            w.bootstrap(
+                bots = listOf(w.bot("b1", "Launch bot", w.agent("ab1")), w.bot("b2", "Release bot", w.agent("ab2"), orderKey = "2")),
+                tasks = listOf(w.task("t1", "Plan the launch", w.agent("at1")), w.task("t2", "Landing copy", w.agent("at2")), w.task("t3", "Fix the flaky test", w.agent("at3"))),
+                memberships = listOf(w.membership("t1", "1"), w.membership("t2", "2"), w.membership("t3", "3")),
+                projects = listOf(w.project("p1", "Website", listOf(w.agent("ap1", workspaceId = "p1", title = "Launch page layout")))),
+                surfaces = listOf(w.surface("s1", "Launch files", "vault", members = mapOf(MessagingFixtures.ME to "1"))),
+            ) + ("profile" to buildJsonObject { put("userId", MessagingFixtures.ME) }),
+        )
+        val catalog = AgentHomeLayoutTest.catalog(bootstrap)
+        val feed = AgentFeed.derive(catalog, users = MessagingFixtures.people, messaging = MessagingFixtures.list)
+        fun artifact(id: String, title: String, type: String) = com.slopus.happy.artifacts.ArtifactSummary(id, type, title, 1, null, createdAt = 1, updatedAt = 1)
+        return com.slopus.happy.autocomplete.MentionPlaces.of(
+            catalog, feed,
+            artifacts = listOf(artifact("a1", "Launch notes", "markdown"), artifact("a2", "Launch hero", "image"), artifact("a3", "Q3 roadmap", "html")),
+            spaces = listOf(com.slopus.happy.spaces.Space(spaceId, "html", "Launch board", MessagingFixtures.ME, "01", 1, null)),
+        ).copy(
+            channels = listOf(
+                com.slopus.happy.autocomplete.MentionChannel("c-general", "general"),
+                com.slopus.happy.autocomplete.MentionChannel("c-ops", "ops", private = true),
+                com.slopus.happy.autocomplete.MentionChannel("c-design", "design", joined = false),
+            ),
+        )
+    }
+
+    /** The places load after the composer opens, as on a cold start: the list shows them as they come. */
+    private val loading = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.autocomplete.MentionPlaces.Empty)
 
     private fun withPlaces(content: @Composable () -> Unit): @Composable () -> Unit = {
         androidx.compose.runtime.CompositionLocalProvider(
-            com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides com.slopus.happy.autocomplete.MentionSource(kotlinx.coroutines.flow.MutableStateFlow(places)) { places.channels },
+            com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides com.slopus.happy.autocomplete.MentionSource(loading) { loading.value.channels },
             content = content,
         )
+    }
+
+    /** Types [words] with nothing loaded yet, then the places arrive. */
+    private fun typeThenLoad(words: String) {
+        rule.node(ChannelTags.FIELD).performTextInput(words)
+        rule.waitForIdle()
+        loading.value = places
     }
 
     /** The team with someone outside the channel: `@` offers them after its members. */
@@ -148,13 +180,21 @@ class MessagingShots {
 
     @Test fun channelPlacesPicker() {
         show(content = withPlaces { ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, team, ChannelScreenActions()) })
-        rule.node(ChannelTags.FIELD).performTextInput("Thanks @")
+        typeThenLoad("Thanks @launch")
         save("channel-places")
+        rule.node(com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST).performScrollToIndex(6)
+        save("channel-places-end")
+    }
+
+    @Test fun channelAtPicker() {
+        show(content = withPlaces { ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, team, ChannelScreenActions()) })
+        typeThenLoad("Thanks @")
+        save("channel-at")
     }
 
     @Test fun channelChannelPicker() {
         show(content = withPlaces(channel))
-        rule.node(ChannelTags.FIELD).performTextInput("See #")
+        typeThenLoad("See #")
         save("channel-hash")
     }
 
@@ -162,7 +202,7 @@ class MessagingShots {
         val view = MessagingFixtures.general.let { original ->
             original.copy(
                 messages = original.messages.dropLast(1) + original.messages.last().copy(
-                    text = "Moved to [ops](happy://channels/c-ops), notes in [old-room](happy://channels/c-gone) and [Plan the launch](happy://agents/at1), cc [Katherine Johnson](happy://users/u-kj).",
+                    text = "Moved to [ops](happy://channels/c-ops) for [Plan the launch](happy://agents/at1): see [Launch notes](happy://artifacts/a1) and [board](happy://spaces/$spaceId), old ones in [old-room](happy://channels/c-gone), cc [Katherine Johnson](happy://users/u-kj).",
                     mentions = emptyList(),
                 ),
                 pending = emptyList(), dividerSeq = null,
@@ -170,13 +210,15 @@ class MessagingShots {
         }
         val read = com.slopus.happy.references.References(
             agents = mapOf("at1" to com.slopus.happy.references.References.Entity("Plan the launch", "at1")),
+            artifacts = mapOf("a1" to com.slopus.happy.references.References.Artifact.Active("Launch notes", "markdown", 1)),
             channels = mapOf("c-ops" to "ops"),
+            spaces = mapOf(spaceId to "Launch board"),
             users = team.mapValues { it.value.name },
         )
         show(content = withPlaces {
             ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(read) { _: com.slopus.happy.agent.HappyUrl -> true })
         })
-        rule.node(ChannelTags.FIELD).performTextInput("See #op")
+        typeThenLoad("Read @notes")
         rule.waitForIdle()
         rule.onAllNodesWithTag(com.slopus.happy.ui.autocomplete.AutocompleteTags.ROW, useUnmergedTree = true)[0].performClick()
         save("channel-chip")
