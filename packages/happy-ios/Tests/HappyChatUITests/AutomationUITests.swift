@@ -207,6 +207,103 @@ final class AutomationUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Touches the chat's button called `label` where it is, dragged clear
+    /// of the bar and the composer. By its place: an agent's bubble reads as
+    /// one element over the whole of it, so XCTest finds nothing in it to hit.
+    private func touch(_ app: XCUIApplication, _ label: String, line: UInt = #line) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(label)", line: line)
+        for _ in 0..<8 where button.frame.minY < 130 || button.frame.maxY > app.frame.height * 0.85 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: button.frame.minY < 130 ? 180 : -180)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            sleep(1)
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: button.frame.midX, dy: button.frame.midY)).tap()
+    }
+
+    /// The form in the chat itself, answered there: it says so, its answer
+    /// is the person's, and the automation replies.
+    func testAnsweringAFormInTheChat() {
+        let app = launch(["-looks"])
+        XCTAssertTrue(element(app, "automaton-toggle").waitForExistence(timeout: 20))
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["Not answered yet"].firstMatch.exists)
+        touch(app, "Production at 10%")
+        sleep(1)
+        keep("ios-look-form-filled")
+        touch(app, "Ship it")
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain, Noted.'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12))
+        sleep(2)
+        keep("ios-look-form-answered")
+        assertReduced(app)
+        XCTAssertTrue(app.staticTexts["Answered"].firstMatch.exists, "the form doesn't say so")
+        XCTAssertFalse(app.staticTexts["Not answered yet"].firstMatch.exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.7)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        sleep(1)
+        keep("ios-look-form-answered-card")
+        app.terminate()
+    }
+
+    // MARK: Forwards
+
+    /// A channel's message forwarded to an automation the sidebar has no
+    /// row for: found by its name, sent with a comment as one message, and
+    /// answered in its reduced chat.
+    func testAForwardFromAChannel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-messaging", "-shell", "-online", "-replies", "-sidebar", "-botkinds", "-agentforwards", "-automata", "-looks",
+                               "-open", "channel:release", "-act", "rel40", "Forward"]
+        app.launch()
+        XCTAssertTrue(element(app, "chat-picker").waitForExistence(timeout: 25))
+        app.searchFields.firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        sleep(1)
+        app.searchFields.firstMatch.typeText("release cap")
+        let found = element(app, "chat-agent-agent-release")
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "an automation is no place to forward to")
+        sleep(1)
+        keep("ios-look-forward-picker")
+        found.tap()
+        let bar = element(app, "composer-reply-text")
+        XCTAssertTrue(bar.waitForExistence(timeout: 25))
+        XCTAssertEqual(bar.label, "Forwarding from Olga, Is the build out yet?")
+        XCTAssertTrue(element(app, "automaton-toggle").waitForExistence(timeout: 8))
+        sleep(2)
+        keep("ios-look-forward-bar")
+        // After a search XCTest loses sight of who holds the keyboard (in
+        // any agent's chat), though the composer does.
+        app.textViews["composer"].tap()
+        app.textViews["composer"].typeText("Can you answer?")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain, Noted.'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12))
+        let landed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Forwarded from Olga'")).firstMatch
+        XCTAssertTrue(landed.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'It is material'")).firstMatch.exists, "the server's words to the model")
+        assertReduced(app)
+        sleep(1)
+        keep("ios-look-forward-sent")
+        app.terminate()
+    }
+
+    /// A hold on an automation's reply offers what any agent's does: no
+    /// Reply and no Forward, which the server takes for channels alone.
+    func testAHoldOffersNoReplyOrForward() {
+        let app = launch(["-looks"])
+        XCTAssertTrue(element(app, "automaton-toggle").waitForExistence(timeout: 20))
+        sleep(2)
+        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS 'Where should Android go?'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        reply.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: 45)).press(forDuration: 1.2)
+        XCTAssertTrue(app.descendants(matching: .any)["Copy"].firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("ios-look-hold")
+        for action in ["Reply", "Forward"] { XCTAssertFalse(app.buttons[action].firstMatch.exists, action) }
+        app.terminate()
+    }
+
     // MARK: The other ways in
 
     /// The app's own shell on a server that searches, shares and keeps an

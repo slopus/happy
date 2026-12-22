@@ -99,7 +99,17 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         if agents {
             for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 {
                 guard let chat = chat(row, archiving: home.archivingTasks) else { continue }
+                // An archived automaton takes no messages.
+                if let agentId = row.agentId, home.automataArchived[agentId] != nil { continue }
                 hold(chat, at: row.activityTime)
+            }
+            // Every automaton takes messages, though the sidebar has a row
+            // for few of them.
+            for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
+                guard let agentId = automaton.agentId else { continue }
+                let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
+                let mark: Row.Mark = automaton.avatarPath.map { .image(path: $0, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 }) } ?? .placeholder(seed: automaton.id)
+                hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
         var picker = ChatPicker()

@@ -11893,7 +11893,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5165)
+        index.reserveCapacity(5171)
         fill0(&index)
         fill1(&index)
         fill2(&index)

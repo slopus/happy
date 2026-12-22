@@ -1010,12 +1010,24 @@ actor ClusterServer: AgentTransport {
         }
         if servesAutomata, ClusterAutomataLooks.served, method == "POST", path.hasPrefix("/v0/agents/"), path.hasSuffix("/send") {
             let agentId = String(path.split(separator: "/")[2])
-            publish(await ClusterAutomataLooks.shared.take(sent, to: agentId))
+            let forwarded = sent?["forward"]?["messageId"]?.stringValue.flatMap { id in Self.releaseNewest("release").first { $0.id == id } }
+            publish(await ClusterAutomataLooks.shared.take(sent, to: agentId, forward: forwarded))
             Task {
                 try? await Task.sleep(for: .seconds(4))
                 self.publish(await ClusterAutomataLooks.shared.answer(sent, from: agentId))
             }
             return ok("{}")
+        }
+        if servesAutomata, ClusterAutomataLooks.served, method == "POST", path.contains("/tool-calls/"), path.hasSuffix("/form") {
+            let agentId = String(path.split(separator: "/")[2])
+            guard let taken = await ClusterAutomataLooks.shared.submit(sent, to: agentId) else { return refuse(404, "not_found", "No form") }
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                self.publish(taken.events)
+                try? await Task.sleep(for: .seconds(4))
+                self.publish(await ClusterAutomataLooks.shared.answer(taken.answered, from: agentId))
+            }
+            return ok(String(decoding: (try? JSONEncoder().encode(JSONValue.object(["form": taken.form]))) ?? Data(), as: UTF8.self))
         }
         if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
         switch (method, path) {

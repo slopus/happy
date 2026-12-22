@@ -102,6 +102,30 @@ final class AutomatonSendTests: XCTestCase {
         await engine.stop()
     }
 
+    /// A channel's message forwarded to an automaton, with a comment and
+    /// alone, needs no model either (docs/messaging-replies-forwards.md).
+    func testAForwardToAnAutomatonNeedsNoModelHere() async throws {
+        let server = ModellessServer()
+        let engine = await engine(server)
+        try await eventually("delivery allowed") { await engine.deliveryAllowed }
+        let conversation = Conversation(client: AgentClient(transport: server, token: "t"), store: engine.spaces, agentId: "auto", persistence: engine)
+        await conversation.setDisplay(.automatonReplies)
+        await conversation.start()
+        let original = MessageForward(MessagingWire.Message(id: "o1", channelId: "plans", seq: 1, authorUserId: "olga", text: "We ship on Monday.", createdAt: 5, version: "v"), isPublic: true)
+        let taken = await conversation.send(id: "m1", text: "Can we?", forward: original)
+        let alone = await conversation.send(id: "m2", text: "", forward: original)
+        XCTAssertTrue(taken && alone)
+        try await eventually("both sent") { await server.sent.count == 2 }
+        let bodies = await server.sent.map(\.body)
+        XCTAssertEqual(bodies.map { $0["text"]?.stringValue }, ["Can we?", ""])
+        for body in bodies {
+            XCTAssertNil(body["mode"])
+            XCTAssertEqual(body["forward"], .object(["channelId": .string("plans"), "messageId": .string("o1")]))
+        }
+        await conversation.stop()
+        await engine.stop()
+    }
+
     /// Written before the phone knew what it was: the outbox knows by the list.
     func testTheOutboxKnowsAnAutomatonByTheList() async throws {
         let server = ModellessServer()

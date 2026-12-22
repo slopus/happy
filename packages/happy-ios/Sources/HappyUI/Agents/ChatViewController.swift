@@ -3438,6 +3438,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         Task { await drafts.attach(next, toAgent: agentId) }
         show(forward: next, animated: animated)
         guard next != nil else { return }
+        // An automation's canvas would stand over the composer it waits on.
+        automaton?.show(.chat, animated: animated)
         card.focus()
         UIAccessibility.post(notification: .layoutChanged, argument: forwardBar)
     }
