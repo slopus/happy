@@ -9,12 +9,13 @@ import UIKit
 /// its path and hash, and drawn from there before (or without) the tunnel.
 @MainActor
 public final class Images {
-    private let client: AgentClient
-    private let offline: OfflineFile?
+    private let client: AgentClient?
+    private let offline: (any PictureKeep)?
     private let cache = NSCache<NSString, UIImage>()
     private var loading: [String: Task<UIImage?, Never>] = [:]
 
-    public init(client: AgentClient, offline: OfflineFile? = nil) {
+    /// Without a client, only what is kept is drawn.
+    public init(client: AgentClient?, offline: (any PictureKeep)? = nil) {
         self.client = client
         self.offline = offline
     }
@@ -28,7 +29,7 @@ public final class Images {
         let offline = offline
         let task = Task<UIImage?, Never>.detached(priority: .userInitiated) {
             if let kept = offline?.picture(path, thumbhash: thumbhash), let image = Self.decode(kept, maxPixels: pixels) { return image }
-            guard let data = try? await client.image(path) else { return nil }
+            guard let data = try? await client?.image(path) else { return nil }
             offline?.keepPicture(data, path: path, thumbhash: thumbhash)
             return Self.decode(data, maxPixels: pixels)
         }
@@ -46,7 +47,7 @@ public final class Images {
         let offline = offline
         return await Task.detached(priority: .utility) {
             if let kept = offline?.picture(path, thumbhash: thumbhash) { return kept }
-            guard let data = try? await client.image(path) else { return nil }
+            guard let data = try? await client?.image(path) else { return nil }
             offline?.keepPicture(data, path: path, thumbhash: thumbhash)
             return data
         }.value

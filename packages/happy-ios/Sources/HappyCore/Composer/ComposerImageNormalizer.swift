@@ -1,4 +1,5 @@
-#if canImport(ImageIO) && canImport(UniformTypeIdentifiers)
+#if canImport(AVFoundation) && canImport(ImageIO) && canImport(UniformTypeIdentifiers)
+import AVFoundation
 import Foundation
 import HappyLayout
 import ImageIO
@@ -82,6 +83,23 @@ public enum ComposerImageNormalizer {
             throw ComposerImageError.unwritable
         }
         return ComposerNormalizedImage(fileURL: url, width: image.width, height: image.height, size: size)
+    }
+
+    /// A video's or picture's upright size in pixels, read from its file.
+    public static func shape(_ file: URL, mimeType: String) async -> CGSize? {
+        if mimeType.hasPrefix("video/") {
+            guard let track = try? await AVURLAsset(url: file).loadTracks(withMediaType: .video).first,
+                  let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return nil }
+            let upright = size.applying(transform)
+            return CGSize(width: abs(upright.width), height: abs(upright.height))
+        }
+        guard mimeType.hasPrefix("image/"), let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
+        // EXIF orientations 5 to 8 turn the picture on its side.
+        let turned = (properties[kCGImagePropertyOrientation] as? Int).map { (5...8).contains($0) } ?? false
+        return turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     }
 }
 #endif

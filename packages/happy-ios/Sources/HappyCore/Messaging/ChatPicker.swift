@@ -181,6 +181,8 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         home.userId = me
         messaging.channels = channels
         let next = Self.make(home: home, messaging: messaging, teammates: members, agents: false, plain: plain)
+        // A server never opened in the app yet: by their last word.
+        guard !isEmpty else { return next }
         let now = Dictionary((next.recent + next.others).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func fresh(_ chats: [Chat]) -> [Chat] {
             chats.compactMap { chat in if case .channel = chat.id { now[chat.id] } else { chat } }
