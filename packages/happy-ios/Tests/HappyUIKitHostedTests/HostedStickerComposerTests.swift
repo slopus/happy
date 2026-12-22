@@ -123,6 +123,7 @@ final class HostedStickerComposerTests: XCTestCase {
         XCTAssertFalse(composer.isOpen)
         XCTAssertFalse(card.configuration.emojiPanelUp)
         XCTAssertNil(card.textView.inputView)
+        XCTAssertEqual(composer.panel?.stickers.shown.map(\.title), ["Happy"], "it closes as it was, never emptied on its way out")
         XCTAssertTrue(card.textView.isFirstResponder, "the keyboard is back, as when the person closes it")
         XCTAssertEqual(card.text, "🎉")
         composer.textChanged()
@@ -130,12 +131,16 @@ final class HostedStickerComposerTests: XCTestCase {
         XCTAssertEqual(card.height(fitting: width), height)
 
         // On again: the button and the offer, not the panel by itself.
-        server.set(on)
+        var renamed = on
+        renamed.packs[0].title = "Otters"
+        server.set(renamed)
         await library.receive(changed)
         try await until("the smiley is back") { card.configuration.showsEmoji }
         XCTAssertFalse(composer.isOpen)
         XCTAssertFalse(composer.offer.isHidden)
         XCTAssertEqual(card.text, "🎉")
+        composer.open()
+        XCTAssertEqual(composer.panel?.stickers.shown.map(\.title), ["Otters"])
     }
 }
 #endif
