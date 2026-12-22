@@ -172,7 +172,8 @@ final class HostedSpaceTests: XCTestCase {
         let reads = await server.editionReads
         XCTAssertEqual(reads.count, initial + 5, "The old retry should have been cancelled")
         XCTAssertTrue(reads.allSatisfy { $0.hasSuffix("/versions/preview") })
-        XCTAssertEqual(viewer.view.subviews.compactMap { ($0 as? UIButton)?.accessibilityIdentifier }, ["space-back"])
+        // The actions and viewers buttons stay in the view, hidden, with nothing to act on.
+        XCTAssertEqual(viewer.view.subviews.compactMap { $0.isHidden ? nil : ($0 as? UIButton)?.accessibilityIdentifier }, ["space-back"])
     }
 
     func testShowMoreWaitsForNewCursorsAndRefreshKeepsBothLoadedPages() async throws {
