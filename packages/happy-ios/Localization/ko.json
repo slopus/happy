@@ -4426,6 +4426,7 @@
   "native.share.item": "항목",
   "native.share.leftOut": "제외됨: ${count}개. 메시지 하나에 첨부 파일을 최대 ${max}개까지 넣을 수 있습니다.",
   "native.share.message": "메시지",
+  "native.share.unsupported": "이 세션은 이 파일 형식 또는 크기를 지원하지 않습니다.",
   "native.share.failed": "보내지 못했습니다. 연결을 확인하고 다시 시도하세요.",
   "native.share.refused": "보내지 못했습니다. 이 채팅에 더 이상 접근할 수 없을 수 있습니다.",
   "native.share.tryAgain": "다시 시도",

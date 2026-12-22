@@ -9,6 +9,18 @@ public struct ShareAccess: Codable, Equatable, Sendable {
     public var origin: String
     public var token: String
     public var expiresAt: Date?
+    /// For CLI only. Session IDs and unwrapped data keys, no account keys.
+    var sessions: [String: Data]?
+
+    static let relayPrefix = "cli:"
+    func valid(for id: String) -> Bool {
+        guard id.hasPrefix(Self.relayPrefix) == (sessions != nil) else { return false }
+        if sessions != nil {
+            guard let url = URL(string: origin), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else { return false }
+            return true
+        }
+        return (try? AgentOrigin(origin)) != nil
+    }
 
     public init(origin: String, token: String, expiresAt: Date?) {
         self.origin = origin; self.token = token; self.expiresAt = expiresAt
@@ -60,7 +72,7 @@ public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
 
     /// One that can't be written is removed: an old token is worse than none.
     public func save(_ access: ShareAccess, for id: String) {
-        guard (try? AgentOrigin(access.origin)) != nil, let data = try? JSONEncoder().encode(access) else { return remove(id) }
+        guard access.valid(for: id), let data = try? JSONEncoder().encode(access) else { return remove(id) }
         do {
             if try backend.add(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly) == .duplicate {
                 try backend.update(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly)
@@ -71,13 +83,17 @@ public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
     public func remove(_ id: String) { try? backend.removeAccount(query(id)) }
 
     public func keep(_ ids: Set<String>) {
-        for id in (try? backend.accounts(service: Self.service)) ?? [] where !ids.contains(id) { remove(id) }
+        for id in (try? backend.accounts(service: Self.service)) ?? [] where !id.hasPrefix(ShareAccess.relayPrefix) && !ids.contains(id) { remove(id) }
+    }
+
+    public func keepCLI(_ ids: Set<String>) {
+        for id in (try? backend.accounts(service: Self.service)) ?? [] where id.hasPrefix(ShareAccess.relayPrefix) && !ids.contains(id) { remove(id) }
     }
 
     public func access(for id: String) async throws -> ShareAccess {
         guard let data = try? backend.copyData(query(id)), let access = try? JSONDecoder().decode(ShareAccess.self, from: data),
               // Only to the canonical HTTPS origin recorded with the token.
-              (try? AgentOrigin(access.origin)) != nil, access.isLive(at: now()) else { throw ShareError.openHappy }
+              access.valid(for: id), access.isLive(at: now()) else { throw ShareError.openHappy }
         return access
     }
 }

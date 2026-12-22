@@ -6560,6 +6560,7 @@ extension GermanText {
         "Weggelassen: \(TextNumber.format(count, "de")). Eine Nachricht fasst höchstens \(TextNumber.format(max, "de")) Anhänge."
     }
     public var native_share_message: String { "Nachricht" }
+    public var native_share_unsupported: String { "Diese Sitzung unterstützt diesen Dateityp oder diese Größe nicht." }
     public var native_share_failed: String { "Nicht gesendet. Prüfe deine Verbindung und versuche es erneut." }
     public var native_share_refused: String { "Nicht gesendet. Vielleicht hast du keinen Zugriff mehr auf diesen Chat." }
     public var native_share_tryAgain: String { "Erneut versuchen" }

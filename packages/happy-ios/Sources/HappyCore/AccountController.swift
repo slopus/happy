@@ -60,6 +60,7 @@ public final class AccountController {
             registry = registry.removing(removing)
         }
     }
+    public var cliShareAccess: KeychainShareAccessStore?
     private var registryLoaded = false
     /// Accounts signed out or disconnected whose cleanup hasn't finished:
     /// never listed, whatever the Keychain or a stale registry still says.
@@ -527,6 +528,7 @@ public final class AccountController {
         var journalFailure: Error?
         do { try removalJournal.add(removal) } catch { journalFailure = error }
         removing.insert(id)
+        cliShareAccess?.remove(ShareAccess.relayPrefix + id)
         var updated = registry
         updated.entries.removeAll { $0.id == id }
         if wasActive { updated.activeID = updated.entries.min { $0.addedOrder < $1.addedOrder }?.id }
@@ -1177,5 +1179,45 @@ public final class AccountController {
         notifyAccounts()
         // The Happy account left stops behind the switch, never holding it.
         if let old { Task { await old.stop() } }
+    }
+}
+
+extension AccountController {
+    /// Export only readable, live sessions. Only the app opens its stores
+    /// and unwraps the keys. The account secret stays on this side.
+    public func shareCLI(_ account: AccountSummary, into access: KeychainShareAccessStore, unnamed: String) async -> ChatPicker? {
+        let id = account.id, shared = ShareAccess.relayPrefix + id
+        guard let entry = registry.entries.first(where: { $0.id == id && $0.serverConfirmed }),
+              let credentials = try? await Self.credentials(of: id, at: entry.location, in: accountCredentialStore),
+              let secret = credentials.secretData else { return nil }
+        let current = session?.keys.anonID == id ? session?.store : memoryStores[id]
+        let directory = storageDirectory
+        let result = await Task.detached(priority: .utility) { () -> (ChatPicker, ShareAccess)? in
+            let store: LocalStore
+            if let current { store = current }
+            else if let directory {
+                let file = AccountSession.accountDirectory(directory: directory, id: id).appendingPathComponent("store.sqlite")
+                guard FileManager.default.fileExists(atPath: file.path), let opened = try? LocalStore.open(at: file) else { return nil }
+                store = opened
+            } else { return nil }
+            guard let rows = try? store.sessions(), let keys = try? AccountKeys(secret: secret), keys.anonID == id else { return nil }
+            let ring = KeyRing(keys: keys)
+            var item = ShareAccess(origin: entry.serverURL.absoluteString, token: credentials.token, expiresAt: nil)
+            var offered: [String: Data] = [:]
+            let chats = rows.filter { $0.decryptable && !$0.isArchived }.sorted {
+                $0.lastActivityAt == $1.lastActivityAt ? $0.id < $1.id : $0.lastActivityAt > $1.lastActivityAt
+            }.compactMap { row -> ChatPicker.Chat? in
+                guard let key = ring.dataKey(wrappedKey: row.dataKeyCipher) else { return nil }
+                offered[row.id] = key
+                return .init(destination: .agent(row.id), kind: .task, title: row.title ?? unnamed, mark: .placeholder(seed: row.avatarSeed),
+                             line: row.metadata?["path"]?.stringValue, time: Double(row.lastActivityAt))
+            }
+            item.sessions = offered
+            return (ChatPicker(recent: chats), item)
+        }.value
+        guard !Task.isCancelled, registry.entries.contains(where: { $0.id == id && $0.serverConfirmed && $0.serverURL == entry.serverURL }),
+              let (picker, item) = result else { return nil }
+        access.save(item, for: shared)
+        return picker
     }
 }

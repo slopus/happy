@@ -4648,6 +4648,7 @@
   "native.share.item": "Element",
   "native.share.leftOut": "Pominięto: ${count}. Wiadomość mieści najwyżej ${max} załączników.",
   "native.share.message": "Wiadomość",
+  "native.share.unsupported": "Ta sesja nie obsługuje tego typu lub rozmiaru pliku.",
   "native.share.failed": "Nie wysłano. Sprawdź połączenie i spróbuj ponownie.",
   "native.share.refused": "Nie wysłano. Możliwe, że nie masz już dostępu do tego czatu.",
   "native.share.tryAgain": "Spróbuj ponownie",
