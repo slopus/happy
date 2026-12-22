@@ -105,7 +105,7 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private static func urlRequest(_ request: HTTPRequest) -> URLRequest {
-        var urlRequest = URLRequest(url: request.url)
+        var urlRequest = NetworkSession.request(for: request.url)
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers {
             urlRequest.setValue(value, forHTTPHeaderField: name)

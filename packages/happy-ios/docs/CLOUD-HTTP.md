@@ -1,9 +1,12 @@
 # Happy Cloud API connections
 
 Each `AgentHTTPTransport` for a validated Happy Cloud team origin owns a lazy,
-ephemeral `URLSession`. The system negotiates HTTP/2 and can discover HTTP/3
-through DNS or Alt-Svc. HTTP/1.1 remains available. A pool does not promise a
-particular protocol or that two concurrent cold starts use one connection.
+ephemeral `URLSession`. For HTTPS on port 443, the app sets
+`assumesHTTP3Capable` on requests to validated Cloud team hosts and the
+account API, including token refresh. Apple can race QUIC on the first
+connection before it learns about HTTP/3 from DNS or Alt-Svc. HTTP/2 and
+HTTP/1.1 remain available when UDP is blocked. The hint leaves TLS early
+data disabled in the pool. Other servers keep normal protocol discovery.
 
 | Request | Transport |
 | --- | --- |
