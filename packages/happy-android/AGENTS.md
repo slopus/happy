@@ -5026,9 +5026,7 @@ way.
   owner) are never the owner's bubble (`writtenBy`): they are another's,
   signed "Happy" in Happy's one colour with "for <owner>" after it
   (`PeerBubble.note`) and Happy's face (`ChiefOfStaffMark`), named and faced
-  even in a DM, and a run of their own. A reply (`replyToId`) is one quoted
-  line at the bubble's top in the quoted author's colour that brings the
-  original on screen (`ReplyQuoteLine`, `ChannelFeed.goTo`). Embeds
+  even in a DM, and a run of their own. Embeds
   (`ConversationRow.Embeds`): artifacts and Spaces close the bubble as the
   artifact link card does (`SpaceLinkCard`), Gen UI goes under it on the
   bubble's ground, display-only (`EmbeddedGenUiCard`: nothing acts, its
@@ -5051,7 +5049,28 @@ way.
   `mentionsChannel` mentions every member but its author
   (`ChannelMessage.mentioning`, for the local mention count and sound), and
   `@channel` is a chip, the reader's own where it mentions them.
-- `MessagingLayoutTest` pins all of this, the bar against the agent chat's
+- **Replies** (happy-cluster docs/messaging-replies-forwards.md): a reply
+  (`replyToId`) is one quoted line at the bubble's top in the quoted author's
+  colour that brings the original on screen (`ReplyQuoteLine`,
+  `ChannelFeed.goTo`). The original is the history's own copy, else
+  `ChannelView.referenced`: the `referencedMessages` of every page, answer and
+  event, by ID. Only quotes read that map; never put it in `messages`, paging
+  or unread. An update of a message in it is laid in before `receive` leaves
+  out what the history doesn't hold. Reply in the menu (where health has
+  `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
+  over the composer; which message is answered is kept with the channel's
+  draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
+  sent, closed or its original is deleted. `409 reply_deleted` leaves the
+  message unsent with its words and no reply, so sending again works.
+- **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
+  and is never editable. Forward in the menu (`capabilities.channelForwards`)
+  opens `ForwardScreen`; `ChannelForward` sends each chat its comment, then
+  the forward, on its own, and keeps the ids for a second try. A picture sent
+  alone has no bubble to hold: its tile's menu has Reply and Forward too
+  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+- `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
+  `RepliesShots` writes them.
+- `MessagingLayoutTest` pins the rest, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.
 

@@ -1,0 +1,263 @@
+package com.slopus.happy.ui.messaging
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.messaging.ChannelView
+import com.slopus.happy.messaging.MessageEmbed
+import com.slopus.happy.messaging.MessagingRefusal
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.chat.MessageTags
+import com.slopus.happy.ui.conversation.ConversationComposerTags
+import com.slopus.happy.ui.conversation.LocalNow
+import com.slopus.happy.ui.conversation.MessageEmbedTags
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** A channel's replies and forwards: the quote, the reply bar, Reply and Forward in the menu, the "Forwarded from" line and the forward picker. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+class RepliesLayoutTest {
+    @get:Rule val rule = createComposeRule()
+    private val me = MessagingFixtures.ME
+    private val people = MessagingFixtures.people
+    private val happened = mutableListOf<String>()
+    private val everything = ChannelScreenActions(
+        onReply = { happened += "reply:${it?.id}" }, onForward = { happened += "forward:${it.id}" },
+        onOpenMessage = { happened += "open:$it" }, onOpenForwarded = { happened += "source:${it.channelId}/${it.messageId}" },
+    )
+
+    private fun show(view: ChannelView, actions: ChannelScreenActions = everything) = rule.setHappyContent {
+        CompositionLocalProvider(LocalNow provides { MessagingFixtures.NOW }) {
+            ChannelScreen(view, me, people, actions, media = RepliesFixtures.media(view), channelNames = RepliesFixtures.channelNames)
+        }
+    }
+
+    private fun inMessage(id: String, tag: String) = rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(ChannelTags.message(id))), useUnmergedTree = true)
+    private fun hold(id: String) = inMessage(id, MessageTags.USER_BUBBLE).performTouchInput { longClick() }
+    private fun rows(view: ChannelView) = channelRows(view, me, { people[it]?.name.orEmpty() }, channelName = RepliesFixtures.channelNames::get)
+        .rows.filterIsInstance<ConversationRow.User>().associateBy { it.messageId }
+
+    @Test
+    fun aQuoteReadsTheOriginalWhereverItIs() {
+        val rows = rows(RepliesFixtures.replies)
+        val text = rows.getValue("m21").reply!!
+        assertEquals("Linus Torvalds", text.author)
+        assertTrue(text.text!!.startsWith("Shall we launch on Monday?"))
+        val photo = rows.getValue("m22").reply!!
+        assertEquals(ConversationRow.QuoteKind.Photo, photo.kind)
+        assertEquals("Sketch.jpg", photo.media!!.item.name)
+        assertEquals(ConversationRow.ReplyQuote("old-gone", deleted = true), rows.getValue("m23").reply)
+        assertEquals("Budget.pdf", rows.getValue("m24").reply!!.text)
+        assertEquals(ConversationRow.ReplyQuote("never-read"), rows.getValue("m25").reply)
+        assertEquals("one on its way quotes too", "Monday works for me.", rows.getValue("o1").reply!!.text)
+        assertEquals("no quoted original is a row", 6, rows.size)
+        val card = RepliesFixtures.originals.getValue("old-text").copy(text = "", embeds = listOf(MessageEmbed.GenUi(kotlinx.serialization.json.JsonObject(emptyMap()), emptyList())))
+        assertEquals(ConversationRow.QuoteKind.Card, replyQuote("x", card, { "" }, null).kind)
+    }
+
+    @Test
+    fun aQuoteStandsWhereTheSpecSaysAndOpensItsOriginal() {
+        show(RepliesFixtures.replies)
+        val quote = inMessage("m21", MessageEmbedTags.REPLY).bounds
+        val bubble = inMessage("m21", MessageTags.USER_BUBBLE).bounds
+        assertDp("at the words' padding", bubble.left.value.toInt() + 11, quote.left)
+        assertDp("one 13/18 line", 18, quote.height)
+        assertTrue("inside its bubble", quote.right <= bubble.right)
+        inMessage("m22", MessageEmbedTags.REPLY_PICTURE).bounds.let {
+            assertDp("a 28 square", 28, it.width)
+            assertDp("a 28 square", 28, it.height)
+        }
+        assertDp("as tall as its picture", 28, inMessage("m22", MessageEmbedTags.REPLY).bounds.height)
+        inMessage("m21", MessageEmbedTags.REPLY).performClick()
+        inMessage("m25", MessageEmbedTags.REPLY).performClick()
+        assertEquals(listOf("open:old-text", "open:never-read"), happened)
+        inMessage("m23", MessageEmbedTags.REPLY).assert(androidx.compose.ui.test.hasClickAction().not())
+    }
+
+    @Test
+    fun talkBackHearsWhomAQuoteAnswersAndItsWords() {
+        show(RepliesFixtures.replies)
+        for (words in listOf(
+            "Replying to Grace Hopper: Photo", "Replying to Margaret Hamilton: Budget.pdf", "Deleted message", "Earlier message", "Replying to Grace Hopper: Monday works for me.",
+        )) rule.onNode(hasTestTag(MessageEmbedTags.REPLY) and hasContentDescription(words), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun theMenuOffersReplyAndForward() {
+        show(RepliesFixtures.replies)
+        hold("m24")
+        rule.node(ChannelTags.MENU_REPLY).assertHasClickAction()
+        rule.node(ChannelTags.MENU_FORWARD).performClick()
+        assertEquals(listOf("forward:m24"), happened)
+    }
+
+    @Test
+    fun replyTakesTheComposersFocus() {
+        show(RepliesFixtures.replies)
+        hold("m24")
+        rule.node(ChannelTags.MENU_REPLY).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("reply:m24"), happened)
+        rule.node(ConversationComposerTags.INPUT).assertIsFocused()
+    }
+
+    @Test
+    fun anOlderServerOffersNeitherAndStillShowsBoth() {
+        show(RepliesFixtures.replies, ChannelScreenActions())
+        inMessage("m21", MessageEmbedTags.REPLY).assertExists()
+        hold("m24")
+        rule.onAllNodesWithTag(ChannelTags.MENU_REPLY, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(ChannelTags.MENU_FORWARD, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun whoeverIsNotAMemberForwardsButDoesNotReply() {
+        show(RepliesFixtures.replies.copy(joined = null, preview = RepliesFixtures.replies.channel, pending = emptyList()))
+        hold("m24")
+        rule.onAllNodesWithTag(ChannelTags.MENU_REPLY, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(ChannelTags.MENU_FORWARD).assertExists()
+    }
+
+    @Test
+    fun oneOnItsWayHasNeither() {
+        show(RepliesFixtures.replies)
+        hold("o1")
+        rule.node(com.slopus.happy.ui.chat.CopyMenuTags.COPY).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_REPLY, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(ChannelTags.MENU_FORWARD, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theReplyBarStandsOverTheComposerAndCloses() {
+        var view by mutableStateOf(RepliesFixtures.replies.copy(replyToId = "old-photo"))
+        rule.setHappyContent { ChannelScreen(view, me, people, everything) }
+        val bar = rule.node(ChannelTags.REPLYING).bounds
+        assertDp("16 in", 16, bar.left)
+        assertDp("4 from the end", PHONE_WIDTH - 4, bar.right)
+        assertDp("a 48 close", 48, bar.height)
+        assertDp("a 48 close", 48, rule.node(ChannelTags.REPLY_CANCEL).bounds.width)
+        assertTrue("over the composer", bar.bottom <= rule.node(ConversationComposerTags.PILL).bounds.top)
+        fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.REPLYING)), useUnmergedTree = true)
+        inBar("Replying to Grace Hopper").assertExists()
+        inBar("Photo").assertExists()
+        rule.onNode(hasContentDescription("Cancel reply"), useUnmergedTree = true).assertExists()
+        rule.node(ChannelTags.REPLY_CANCEL).performClick()
+        assertEquals(listOf("reply:null"), happened)
+        view = view.copy(replyToId = "old-gone")
+        rule.onAllNodesWithTag(ChannelTags.REPLYING, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = PHONE, fontScale = 2f)
+    fun atTwiceTheTextSizeTheBarAndTheQuoteGrowWithTheirWords() {
+        rule.setHappyContent { ChannelScreen(RepliesFixtures.replies.copy(replyToId = "m24"), me, people, everything) }
+        assertTrue("both lines whole", rule.node(ChannelTags.REPLYING).bounds.height.value >= 60)
+        assertTrue(inMessage("m25", MessageEmbedTags.REPLY).bounds.height.value >= 30)
+        assertDp("the close stays in the page", PHONE_WIDTH - 4, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
+    }
+
+    @Test
+    fun aForwardedMessageSaysWhoseItIsAndOpensOnlyWhereTheReaderCan() {
+        val rows = rows(RepliesFixtures.forwards)
+        assertEquals("releases", rows.getValue("m21").forwarded!!.channelName)
+        assertNull("a channel the reader isn't in", rows.getValue("m23").forwarded!!.channelName)
+        show(RepliesFixtures.forwards)
+        inMessage("m21", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Linus Torvalds in #releases")
+        inMessage("m22", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Grace Hopper")
+        inMessage("m23", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Happy (for Grace Hopper)")
+        inMessage("m24", MessageEmbedTags.FORWARDED).assertExists()
+        val line = inMessage("m22", MessageEmbedTags.FORWARDED).bounds
+        assertDp("at the words' padding", 48 + 11, line.left)
+        assertDp("one 13/18 line", 18, line.height)
+        inMessage("m22", MessageEmbedTags.FORWARDED).assert(androidx.compose.ui.test.hasClickAction().not())
+        inMessage("m21", MessageEmbedTags.FORWARDED).performClick()
+        assertEquals(listOf("source:c-releases/m-rel"), happened)
+    }
+
+    @Test
+    fun nobodyEditsForwardedWords() {
+        show(RepliesFixtures.forwards)
+        hold("m25")
+        rule.node(ChannelTags.MENU_FORWARD).assertExists()
+        rule.node(ChannelTags.MENU_DELETE).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_EDIT, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aPictureAloneOffersReplyAndForwardFromItsOwnHold() {
+        show(MessagingFixtures.photos)
+        inMessage("m5", com.slopus.happy.ui.conversation.ConversationMediaTags.TILE).performTouchInput { longClick() }
+        rule.node(ChannelTags.MENU_REPLY).assertExists()
+        rule.node(ChannelTags.MENU_FORWARD).performClick()
+        assertEquals(listOf("forward:m5"), happened)
+    }
+
+    @Test
+    fun thePickerSearchesPicksSeveralAndSendsWithAComment() {
+        var picked by mutableStateOf(emptyList<String>())
+        val sent = mutableListOf<String>()
+        rule.setHappyContent {
+            ForwardScreen(RepliesFixtures.chats, me, people, picked, done = setOf("c-random"), onPick = { picked = if (it in picked) picked - it else picked + it }, onForward = { sent += it }, onBack = {})
+        }
+        rule.node(ChannelPagesTags.DONE).assertIsNotEnabled()
+        rule.onNodeWithText("Forward to…", useUnmergedTree = true).assertExists()
+        val search = rule.node(ForwardTags.SEARCH).bounds
+        val comment = rule.node(ForwardTags.COMMENT).bounds
+        assertDp("16 in", 16, search.left)
+        assertTrue("48 at least", search.height.value >= 47.6f && comment.height.value >= 47.6f)
+        assertDp("8 apart", 8, comment.top - search.bottom)
+        rule.node(ForwardTags.chat("c-random")).assertIsNotEnabled()
+        rule.node(ForwardTags.chat("c-general")).performClick()
+        rule.node(ForwardTags.SEARCH).performTextInput("grace")
+        rule.onAllNodesWithTag(ForwardTags.chat("c-general"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(ForwardTags.chat("d-group")).assertExists()
+        rule.node(ForwardTags.chat("d-grace")).performClick()
+        rule.node(ForwardTags.COMMENT).performTextInput("Look")
+        rule.node(ChannelPagesTags.DONE).performClick()
+        assertEquals(listOf("c-general", "d-grace"), picked)
+        assertEquals(listOf("Look"), sent)
+    }
+
+    @Test
+    fun aRefusalSaysWhichChatsAndWhy() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val words = context.forwardFailureText(linkedMapOf("a" to MessagingRefusal.NotFound, "b" to MessagingRefusal.NotFound)) { mapOf("a" to "#general", "b" to "Grace Hopper").getValue(it) }
+        assertEquals("Couldn't forward to #general and Grace Hopper. It's no longer there.", words)
+        assertEquals("The message you're replying to was deleted.", context.messagingRefusalText(MessagingRefusal.Conflict("reply_deleted", "x")))
+        assertFalse(words.contains("null"))
+    }
+}
