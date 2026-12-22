@@ -222,7 +222,7 @@ class ShareFlowTest {
         pick(scout)
         waitFor("the words") { composerHolds("Later then") }
         val session = graph.agentSessions.session(connection)!!
-        waitFor("on disk") { runBlocking(kotlinx.coroutines.Dispatchers.IO) { session.cachedResource(com.slopus.happy.agent.AgentSession.SHARED_WORDS) }.toString().contains("Later then") }
+        waitFor("on disk") { runBlocking(kotlinx.coroutines.Dispatchers.IO) { session.cachedResource("shared-words") }.toString().contains("Later then") }
         back()
         waitFor("home") { at<HomeRoute>() }
         team.refusesDrafts = false
