@@ -21,6 +21,8 @@ private actor CloudComputer: AgentTransport {
     var desktopReads = 0
     var desktopDown = false
     var cursors: [String?] = []
+    var gap = false
+    func loseCursor() { gap = true }
     var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
     var responses: [String: [Int]] = [:]
     var active = 0
@@ -80,7 +82,12 @@ private actor CloudComputer: AgentTransport {
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         cursors.append(headers["Last-Event-ID"])
         streams.append(continuation)
-        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":false,\"gap\":false,\"daemonId\":\"d\"}\n\n".utf8))
+        // Cluster shares one journal across pods. Each stream gets a new ID
+        // and no daemonId, even after successful replay on another pod.
+        let after = headers["Last-Event-ID"]
+        let resumed = after != nil && !gap
+        let hello = #"{"cursor":"\#(resumed ? (after ?? "c1") : "c1")","resumed":\#(resumed),"gap":\#(gap),"streamId":"s\#(cursors.count)","draining":false}"#
+        continuation.yield(Data("event: hello\ndata: \(hello)\n\n".utf8))
         return .init(status: 200, body: body)
     }
 
@@ -99,7 +106,9 @@ final class CloudRecoveryTests: XCTestCase {
     private func makeEngine(_ computer: CloudComputer, _ directory: URL, connectionID: String? = nil) -> SyncEngine {
         let auth = ServerAuthorization(grant: OAuthGrant(clientId: "ios"), access: OAuthAccess(token: "fake", expiresAt: nil)) { _ in }
         let signed = SignedInTransport(base: computer, authorization: auth, cloud: true) { _ in throw URLError(.badServerResponse) }
-        let client = AgentClient(transport: signed, token: "unused", signsIn: true)
+        let credentials = AgentConnectionCredentials(address: "", port: 0, deviceID: "", deviceToken: "", publicUrl: HappyCloud.server(named: "fixture"))
+        let wrapped = AgentEndpointTransport(endpoint: AgentEndpoint(credentials) { _ in }, metrics: ConnectionMetrics()) { _ in signed }
+        let client = AgentClient(transport: wrapped, token: "", signsIn: true)
         return SyncEngine(client: client, directory: directory, cloud: true, connectionID: connectionID, rereadInterval: .zero)
     }
 
@@ -332,6 +341,35 @@ final class CloudRecoveryTests: XCTestCase {
         await original.stop()
     }
 
+    func testCloudDropResumesAcrossPodsWithoutDownloadingHome() async throws {
+        let computer = CloudComputer(), engine = makeEngine(computer, folder())
+        await engine.start()
+        try await eventually("verified") { await LinkState.home(Self.home(engine)) == .online }
+        await computer.close()
+        try await eventually("reopened") { await computer.cursors.count >= 2 }
+        try await eventually("usable") { await LinkState.home(Self.home(engine)) == .online }
+        let cursors = await computer.cursors, reads = await computer.desktopReads
+        XCTAssertEqual(cursors, [nil, "c1"])
+        XCTAssertEqual(reads, 1, "a verified Cloud replay must not redownload home")
+        await engine.stop()
+    }
+
+    func testCloudGapRequiresOwnerCheckBeforeQueuedSend() async throws {
+        let computer = CloudComputer(), engine = makeEngine(computer, folder())
+        await engine.start()
+        try await eventually("verified") { await LinkState.home(Self.home(engine)) == .online }
+        await engine.pause()
+        await computer.loseCursor()
+        await computer.setOwner("other")
+        try await send("private", "s", to: engine)
+        await engine.start()
+        try await eventually("owner changed") { await Self.home(engine).error != nil }
+        let sends = await computer.sends, reads = await computer.desktopReads
+        XCTAssertTrue(sends.isEmpty)
+        XCTAssertEqual(reads, 2)
+        await engine.stop()
+    }
+
     func testFailedHomeRepairKeepsPriorResumeCursorUntilRecovery() async throws {
         let computer = CloudComputer(), engine = makeEngine(computer, folder())
         await engine.start()
@@ -474,6 +512,7 @@ final class CloudRecoveryTests: XCTestCase {
         let computer = CloudComputer(), engine = makeEngine(computer, folder(), connectionID: "account")
         await engine.start()
         try await eventually("connected") { await LinkState.home(Self.home(engine)) == .online }
+        await computer.loseCursor()
         await computer.setDesktopDown(true)
         await computer.close()
         try await eventually("two refresh failures") { await computer.desktopReads >= 3 }
