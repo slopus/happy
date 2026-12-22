@@ -7,6 +7,7 @@
 | 这次要做什么 | 先读 |
 | --- | --- |
 | 新页面、组件、改版或视觉评审 | [主题与视觉基础](theme-and-visual-standard.md) |
+| 半透明派生色、`color-mix` 或 Unistyles 跨端动态色 | [半透明派生色、`color-mix` 与 Unistyles 跨端边界](theme-and-visual-standard.md#半透明派生色color-mix-与-unistyles-跨端边界) |
 | 侧栏、详情替换或照片皮肤表面 | [宿主表面与普通 surface 的边界](theme-and-visual-standard.md#宿主表面与普通-surface-的边界) |
 | 对话中查看角色、设置或其他辅助内容 | [对话流程连续性](overlay-interaction-standard.md#会话中的辅助内容不打断主流程) |
 | 每次需求更新及任何输入区域增量 | [输入区域变更原则](composer-interaction-standard.md)，新增内容、位置和触发方式须有明确确认 |

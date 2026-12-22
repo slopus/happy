@@ -577,6 +577,29 @@ function RenderQuestionOptions(props: {
         const statusLabel = response
             ? t(isAnswered ? 'agentInput.asyncQuestion.answered' : 'agentInput.asyncQuestion.dismissed')
             : t('agentInput.codexPermissionMode.readOnly');
+        // Derive resolved badge/numeral colors solely from live `useUnistyles()`
+        // theme values without overlapping color keys in `StyleSheet.create`, so
+        // Web's CSS-variable cache never produces opaque fills and Native
+        // ShadowTree flushes never clobber inline color styles.
+        const answeredTintColor = theme.dark ? theme.colors.success : theme.colors.text;
+        const statusBadgeColorStyle = isAnswered ? {
+            backgroundColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.15 : 0.12),
+            borderColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.30 : 0.28),
+        } : {
+            backgroundColor: theme.colors.surfaceHigh,
+            borderColor: theme.colors.divider,
+        };
+        const statusTextColorStyle = {
+            color: isAnswered ? answeredTintColor : theme.colors.textSecondary,
+        };
+        const chosenNumberColorStyle = matchedOptionIndex >= 0 ? {
+            backgroundColor: multiplyColorOpacity(theme.colors.accent, 0.16),
+            borderColor: multiplyColorOpacity(theme.colors.accent, 0.45),
+        } : undefined;
+        const unselectedNumberColorStyle = {
+            backgroundColor: 'transparent',
+            borderColor: theme.colors.divider,
+        };
 
         return (
             <View
@@ -593,16 +616,16 @@ function RenderQuestionOptions(props: {
                     <Ionicons
                         name={isAnswered ? 'checkmark-circle-outline' : 'help-circle-outline'}
                         size={16}
-                        color={isAnswered ? (theme.dark ? theme.colors.success : theme.colors.text) : theme.colors.textSecondary}
+                        color={isAnswered ? answeredTintColor : theme.colors.textSecondary}
                     />
                     <Text style={[style.questionLabel, style.questionLabelResolved]}>{t('tools.names.question')}</Text>
                     <View
                         testID="question-response-status-badge"
-                        style={[style.questionStatusBadge, isAnswered && style.questionStatusBadgeAnswered]}
+                        style={[style.questionStatusBadge, statusBadgeColorStyle]}
                     >
                         <Text
                             testID="question-response-status"
-                            style={[style.questionStatusText, isAnswered && style.questionStatusTextAnswered]}
+                            style={[style.questionStatusText, statusTextColorStyle]}
                         >
                             {statusLabel}
                         </Text>
@@ -633,7 +656,7 @@ function RenderQuestionOptions(props: {
                                     isChosen && style.optionItemSelected,
                                 ]}
                             >
-                                <View style={[style.optionNumber, style.optionNumberResolved, isChosen && style.optionNumberResolvedSelected]}>
+                                <View style={[style.optionNumberResolved, isChosen ? chosenNumberColorStyle : unselectedNumberColorStyle]}>
                                     <Text style={[style.optionNumberText, style.optionNumberTextResolved, isChosen && style.optionNumberTextResolvedSelected]}>
                                         {index + 1}
                                     </Text>
@@ -1232,22 +1255,12 @@ const style = StyleSheet.create((theme) => ({
         paddingHorizontal: 8,
         paddingVertical: 2,
         borderRadius: 999,
-        backgroundColor: theme.colors.surfaceHigh,
         borderWidth: 1,
-        borderColor: theme.colors.divider,
-    },
-    questionStatusBadgeAnswered: {
-        backgroundColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.15 : 0.12),
-        borderColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.30 : 0.28),
     },
     questionStatusText: {
         ...Typography.default('semiBold'),
         fontSize: 11.5,
         lineHeight: 16,
-        color: theme.colors.textSecondary,
-    },
-    questionStatusTextAnswered: {
-        color: theme.dark ? theme.colors.success : theme.colors.text,
     },
     questionClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     questionText: { ...Typography.default('semiBold'), fontSize: 16, lineHeight: 24, color: theme.colors.text, marginHorizontal: 8, marginBottom: 10 },
@@ -1266,18 +1279,14 @@ const style = StyleSheet.create((theme) => ({
     optionNumber: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface },
     optionNumberSelected: { backgroundColor: theme.colors.surfaceSelected },
     optionNumberResolved: {
-        width: undefined,
-        height: undefined,
         minWidth: 24,
         minHeight: 24,
         borderRadius: 12,
         paddingHorizontal: 4,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
         flexShrink: 0,
-        backgroundColor: 'transparent',
-    },
-    optionNumberResolvedSelected: {
-        backgroundColor: multiplyColorOpacity(theme.colors.accent, 0.16),
-        borderColor: multiplyColorOpacity(theme.colors.accent, 0.45),
     },
     optionNumberText: { ...Typography.default(), fontSize: 14, color: theme.colors.textSecondary },
     optionNumberTextResolved: { fontSize: 12, lineHeight: 16, includeFontPadding: false },

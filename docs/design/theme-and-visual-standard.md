@@ -44,6 +44,27 @@
 
 需要派生透明色时，先查现有角色及 [`colorOpacity.ts`](../../packages/happy-app/sources/utils/colorOpacity.ts) 等共用方法；不要追加只适用于 hex 的字符串后缀，也不要在组件散布一组新的 RGBA 常量。
 
+### 半透明派生色、`color-mix` 与 Unistyles 跨端边界
+
+适用于所有使用 `react-native-unistyles` 派生半透明背景、边框或叠加层的组件（PC Web、Android、iOS）。
+
+- **原因与常见坑**：
+  - `react-native-unistyles@3.1.1` 在 Web 端默认开启 `CSSVars = true`：`StyleSheet.create((theme) => ...)` 拿到的 `theme.colors.*` 实际是 CSS 变量字符串（如 `var(--colors-success)`、`var(--colors-accent)`），且 Web 端会过滤 `UnistyleDependency.Theme`，静态样式表中的 `theme.dark ? ... : ...` 分支不会在在线切换明暗主题时重新求值。
+  - 若把 `var(--...)` 直接传给只解析 hex/rgb 的颜色库，异常回退会输出 **100% 不透明实心色**（导致浅底/同色字直接被实心色块吞没）。
+  - 在原生 Android/iOS 端，若 `StyleSheet.create` 静态样式与组件内联样式声明了同名颜色键（`backgroundColor`、`borderColor`、`color`），Unistyles Native ShadowTree flush 时可能用静态样式的基色覆盖内联颜色。
+- **正确做法**：
+  1. **统一通过 `multiplyColorOpacity(color, alpha)`（[`colorOpacity.ts`](../../packages/happy-app/sources/utils/colorOpacity.ts)）派生透明色**：
+     - 收到 hex/rgb/rgba 时输出跨端 `rgba(...)`；
+     - 收到单条平衡的 CSS 变量 `var(--...)`（Web `StyleSheet.create` 场景）时自动输出标准 CSS `color-mix(in srgb, var(--...) <pct>%, transparent)`，并自动收敛 `alpha` 到 `[0, 1]`、拦截多 token 或畸形 `var(...)`。
+     - **禁止**在共享代码或原生组件样式中手写 `color-mix(...)` 字符串（Android/iOS 原生不解析 CSS `color-mix`），也禁止拼 `${hex}26` 后缀或散落裸 `rgba(...)` 常量。
+  2. **需要同时依赖 `theme.dark` 分支或保证 Web/Native 完全一致的动态透明色时**：
+     - 在组件内通过 `useUnistyles()` 读取实时 `theme`（拿到真实 hex 色值与响应式 `theme.dark`），再调用 `multiplyColorOpacity(...)` 生成全端通用的 `rgba(...)`；
+     - 与该元素关联的 `StyleSheet.create` 静态项中**不得重复声明**同一个颜色键（`backgroundColor` / `borderColor` / `color`），所有状态的颜色键统一由实时内联样式提供，避免 Native ShadowTree flush 覆盖。
+  3. **浏览器兼容边界**：
+     - `color-mix(in srgb, ...)` 仅用于 Web 端 `var(--...)` 兜底（现代桌面/移动浏览器 Chrome 111+ / Safari 16.2+ / Firefox 113+）；通过 `useUnistyles()` 实时色值生成的 `rgba(...)` 无此下限且三端一致。
+- **验收方式**：
+  - 不能只靠 mock 主题代理通过单测：须补齐基于真实 `appThemes`（含深色、浅色与至少一个照片皮肤或 `ginghamDark`）的实时主题切换断言，并在真实 Web 构建页面中肉眼核对半透明背景与文字对比度。
+
 ### 宿主表面与普通 surface 的边界
 
 适用于桌面工作区、侧栏及其详情替换、嵌套面板。**使用了主题变量，不等于使用了正确的表面角色。** `colors.surface` 表示普通独立表面；当宿主已经绘制照片皮肤或玻璃表面时，详情根容器再铺一层 `surface`，仍会遮住皮肤。父子各铺一层半透明颜色，也会改变最终透明度和对比度。
@@ -116,4 +137,4 @@
 5. 回归入口：[`themePacks.test.ts`](../../packages/happy-app/sources/themePacks.test.ts)、[`Typography.test.ts`](../../packages/happy-app/sources/constants/Typography.test.ts) 与受影响组件测试；选择与改动相称的检查，不为纯文档更新重复跑整站。
 6. 截图/视频按根 CLAUDE.md 的当前要求；报告“源码确认、测试通过、真实页面验证、用户设备已加载”各自的范围，不互相替代。
 
-常见复发错误应回写原规则：默认暖色残留先查主题映射；整栏或详情遮住皮肤先查背景所有者和父子叠色；照片按钮看不清先查前景/背景配对；英文好看中文失配先查字体覆盖；按钮被挤掉先查布局和容器，而不是继续缩字。具体故障证据归 validation，规范保存稳定方法。
+常见复发错误应回写原规则：默认暖色残留先查主题映射；整栏或详情遮住皮肤先查背景所有者和父子叠色；Web 透明徽章/圆标变成实心亮色先查 `StyleSheet.create` 的 CSS 变量与 `multiplyColorOpacity` / `color-mix` 边界（以及原生端避免静态样式与内联颜色键重叠）；照片按钮看不清先查前景/背景配对；英文好看中文失配先查字体覆盖；按钮被挤掉先查布局和容器，而不是继续缩字。具体故障证据归 validation，规范保存稳定方法。

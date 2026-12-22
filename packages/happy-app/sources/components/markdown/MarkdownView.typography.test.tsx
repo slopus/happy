@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), navigate: vi.fn() }));
+const unistylesState = vi.hoisted(() => ({ themeOverride: null as Record<string, unknown> | null }));
 
 vi.mock('react-native', () => ({
     Image: 'Image',
@@ -50,7 +51,7 @@ vi.mock('react-native-unistyles', () => {
         StyleSheet: {
             create: (factory: (theme: object) => object) => factory({ colors: nestedTheme }),
         },
-        useUnistyles: () => ({ theme: { colors: nestedTheme } }),
+        useUnistyles: () => ({ theme: unistylesState.themeOverride ?? { colors: nestedTheme } }),
     };
 });
 vi.mock('../StyledText', () => ({ Text: 'Text' }));
@@ -139,10 +140,12 @@ describe('MarkdownView typography scope', () => {
 
     beforeEach(() => {
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+        unistylesState.themeOverride = null;
         vi.clearAllMocks();
     });
 
     afterEach(() => {
+        unistylesState.themeOverride = null;
         act(() => renderer?.unmount());
         renderer = undefined;
     });
@@ -395,6 +398,49 @@ describe('MarkdownView typography scope', () => {
             expect(Color(theme.colors.text).contrast(chosenNumBg), `${name} chosen option numeral`).toBeGreaterThanOrEqual(4.5);
             expect(Color(theme.colors.text).contrast(Color(theme.colors.surfaceSelected)), `${name} chosen checkmark`).toBeGreaterThanOrEqual(4.5);
         }
+    });
+
+    it('renders translucent answered status badge and chosen numeral from live theme values on dark and light switch', () => {
+        unistylesState.themeOverride = appThemes.dreamskinDark;
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire-live-theme"
+                    optionResponse={{ status: 'answered', answer: '我选择', updatedAt: 10 }}
+                    onOptionPress={vi.fn()}
+                />,
+            );
+        });
+
+        const darkBadge = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status-badge' }).props.style);
+        const darkStatusText = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status' }).props.style);
+        const darkChosenRow = renderer.root.findByProps({ testID: 'question-resolved-option-1' });
+        const darkChosenNumber = flattenStyle(darkChosenRow.children[0].props.style);
+        expect(darkBadge.backgroundColor).toBe(multiplyColorOpacity(appThemes.dreamskinDark.colors.success, 0.15));
+        expect(darkBadge.backgroundColor).not.toBe(appThemes.dreamskinDark.colors.success);
+        expect(darkStatusText.color).toBe(appThemes.dreamskinDark.colors.success);
+        expect(darkChosenNumber.backgroundColor).toBe(multiplyColorOpacity(appThemes.dreamskinDark.colors.accent, 0.16));
+        expect(darkChosenNumber.backgroundColor).not.toBe(appThemes.dreamskinDark.colors.accent);
+
+        // Live switch from dark to light updates badge fill/text and header icon without relying on static StyleSheet.create cache.
+        unistylesState.themeOverride = appThemes.caramelLight;
+        act(() => {
+            renderer.update(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire-live-theme"
+                    optionResponse={{ status: 'answered', answer: '我选择', updatedAt: 10 }}
+                    onOptionPress={vi.fn()}
+                />,
+            );
+        });
+        const lightBadge = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status-badge' }).props.style);
+        const lightStatusText = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status' }).props.style);
+        const lightHeaderIcon = renderer.root.findAllByType('Ionicons').find((icon: any) => icon.props.name === 'checkmark-circle-outline');
+        expect(lightBadge.backgroundColor).toBe(multiplyColorOpacity(appThemes.caramelLight.colors.success, 0.12));
+        expect(lightStatusText.color).toBe(appThemes.caramelLight.colors.text);
+        expect(lightHeaderIcon.props.color).toBe(appThemes.caramelLight.colors.text);
     });
 
     it('keeps a skipped card available if its persistent receipt fails', async () => {
