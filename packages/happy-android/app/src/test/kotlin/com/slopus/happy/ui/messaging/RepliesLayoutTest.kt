@@ -235,6 +235,18 @@ class RepliesLayoutTest {
     }
 
     @Test
+    fun theBarNamesWhoWroteWhatWasAlreadyAForward() {
+        var view by mutableStateOf(RepliesFixtures.forwardingAgain[0])
+        rule.setHappyContent { ChannelScreen(view, me, people, ChannelScreenActions(onReply = {}), media = RepliesFixtures.media(view)) }
+        fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.FORWARDING)), useUnmergedTree = true)
+        inBar("Forwarding from Linus Torvalds").assertExists()
+        inBar("The release branch is cut.").assertExists()
+        view = RepliesFixtures.forwardingAgain[1]
+        rule.waitForIdle()
+        inBar("Forwarding from Happy (for Grace Hopper)").assertExists()
+    }
+
+    @Test
     fun theForwardBarTakesTheReplyBarsPlaceAndSendsWithNoWords() {
         val sent = mutableListOf<String>()
         var view by mutableStateOf(RepliesFixtures.forwarding)

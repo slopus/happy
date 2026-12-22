@@ -38,6 +38,7 @@ import com.slopus.happy.attachments.PickedMedia
 import com.slopus.happy.attachments.Staged
 import com.slopus.happy.attachments.StagingProblem
 import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.MESSAGING_FILE_LIMIT
 import com.slopus.happy.messaging.MESSAGING_PHOTO_LIMIT
@@ -50,7 +51,6 @@ import com.slopus.happy.share.SharedForAgent
 import com.slopus.happy.share.SharedInbox
 import com.slopus.happy.text.plural
 import com.slopus.happy.ui.LocalAccountSwitcher
-import com.slopus.happy.ui.attachments.attachmentCacheDir
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -213,12 +213,16 @@ private fun SharePage(graph: AppGraph, nav: NavHostController, entry: NavBackSta
             if (shared.isEmpty) return@run
             when (destination) {
                 is ChatDestination.Agent -> {
-                    val staged = withContext(Dispatchers.IO) { forAgent(shared.files, AttachmentStaging(attachmentCacheDir(context)) { File(android.net.Uri.parse(it.uri).path!!).inputStream() }) }
+                    val staged = withContext(Dispatchers.IO) { forAgent(shared.files, AttachmentStaging(File(share.directory, "photos")) { File(android.net.Uri.parse(it.uri).path!!).inputStream() }) }
                     if (!SharedInbox.taken(share)) return@run
+                    if (shared.text.isNotEmpty()) {
+                        val before = session.sharedWords.text.value[destination.agentId].orEmpty()
+                        session.sharedWords.change(destination.agentId, if (before.isEmpty()) shared.text else "${shared.text}\n\n$before")
+                    }
                     nav.popBackStack()
                     nav.openConversation(connectionId, destination.agentId)
                     val id = nav.currentBackStackEntry?.id ?: return@run
-                    SharedInbox.forAgent.value = SharedForAgent(id, shared.text, staged.attachments, shared.problems + staged.problems, shared.leftOut)
+                    SharedInbox.forAgent.value = SharedForAgent(id, staged.attachments, shared.problems + staged.problems, shared.leftOut)
                     SharedInbox.returning.value = id
                 }
                 else -> {
@@ -297,15 +301,26 @@ internal fun MessagingSource.compose(context: android.content.Context, channelId
     return files.size - taken.size
 }
 
-/** What was shared with the agent whose page [entry] is, for its composer; [onText] writes the words. */
+/** The words shared with [conversation]'s agent, into its draft; held on disk until they are there, however often the chat is left meanwhile. */
 @Composable
-internal fun rememberSharedIn(entry: NavBackStackEntry, onText: (String) -> Unit): SharedIn? {
+internal fun SharedWords(session: AgentSession, conversation: Conversation) {
+    val words by session.sharedWords.text.collectAsStateWithLifecycle()
+    val here = words[conversation.agentId] ?: return
+    LaunchedEffect(conversation, here) {
+        conversation.putInDraft(here) {
+            if (session.sharedWords.text.value[conversation.agentId] == here) session.sharedWords.change(conversation.agentId, "")
+        }
+    }
+}
+
+/** The files shared with the agent whose page [entry] is, for its composer, which holds them as it holds picked ones. */
+@Composable
+internal fun rememberSharedIn(entry: NavBackStackEntry): SharedIn? {
     val waiting by SharedInbox.forAgent.collectAsStateWithLifecycle()
     val here = waiting?.takeIf { it.entryId == entry.id } ?: return null
     return remember(here) {
         SharedIn(here.files) { leftOut ->
             if (SharedInbox.forAgent.compareAndSet(here, null)) {
-                if (here.text.isNotEmpty()) onText(here.text)
                 SharedInbox.say(here.problems, here.leftOut + leftOut, MAX_IMAGES_PER_MESSAGE)
             }
         }

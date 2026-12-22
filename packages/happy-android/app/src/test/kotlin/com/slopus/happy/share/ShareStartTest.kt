@@ -11,9 +11,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -51,6 +53,42 @@ class ShareStartTest {
         assertNotEquals(cold!!.id, SharedInbox.pending.value!!.id)
         controller.newIntent(Intent(Intent.ACTION_MAIN))
         assertEquals("anything else leaves it", "warm", waiting())
+    }
+
+    private fun left(name: String, days: Int) = java.io.File(context.cacheDir, "shares/$name").apply {
+        java.io.File(this, "0").mkdirs()
+        java.io.File(this, "0/a.txt").writeText("x")
+        setLastModified(System.currentTimeMillis() - days * 24 * 60 * 60 * 1000L)
+    }
+
+    @Test
+    fun startingSweepsWhatAnEarlierShareLeftAfterTwoDays() {
+        val old = left("old", 3)
+        val recent = left("recent", 1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup()
+        assertTrue("not before the first screen is up", old.exists())
+        val until = System.currentTimeMillis() + 20_000
+        while (old.exists() && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+            Thread.sleep(20)
+        }
+        assertFalse(old.exists())
+        assertTrue(recent.exists())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aShareStillWaitingIsNeverSweptAndSigningOutTakesTheRest() {
+        Robolectric.buildActivity(MainActivity::class.java, send("waits")).create()
+        waiting()
+        val share = SharedInbox.pending.value!!
+        share.directory.setLastModified(1)
+        SharedInbox.sweep(context)
+        assertTrue(share.directory.exists())
+        val recent = left("recent", 0)
+        SharedInbox.wipe(context)
+        assertTrue(share.directory.exists())
+        assertFalse(recent.exists())
     }
 
     @Test

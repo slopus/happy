@@ -855,6 +855,19 @@ class AgentSession internal constructor(
     internal val sentToAgents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
 
     /**
+     * What another app shared with an agent, by its ID, on disk until its
+     * chat's draft has it ([com.slopus.happy.conversation.Conversation.putInDraft]).
+     * Read from disk when a chat first asks.
+     */
+    internal val sharedWords by lazy {
+        com.slopus.happy.messaging.MessagingTextDrafts(
+            scope,
+            kept = { withContext(Dispatchers.IO) { cachedResource(SHARED_WORDS) } },
+            keep = { value -> withContext(Dispatchers.IO) { keepResource(SHARED_WORDS, value) } },
+        )
+    }
+
+    /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
      * the person's channels and DMs, kept beside the catalog and read on
      * every connect; null on any other server.
@@ -2314,6 +2327,7 @@ class AgentSession internal constructor(
 
     private companion object {
         /** Where the connection keeps whether it has pipelines. */
+        const val SHARED_WORDS = "shared-words"
         const val PIPELINES_AVAILABLE = "pipelines-available"
         const val BILLING_AVAILABLE = "billing-available"
         const val FEATURES_AVAILABLE = "features-available"

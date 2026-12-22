@@ -38,6 +38,9 @@ internal class ShareTeam : Transport {
     val posted = CopyOnWriteArrayList<Pair<String, JsonObject>>()
     /** Every file uploaded: its name and its bytes. */
     val uploads = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+    /** Each agent's draft, as it was last saved. */
+    val drafts = ConcurrentHashMap<String, String>()
+    @Volatile var refusesDrafts = false
     private val parts = ConcurrentHashMap<String, ByteArray>()
     private val now = System.currentTimeMillis()
 
@@ -75,7 +78,7 @@ internal class ShareTeam : Transport {
             route == "/v0/permissions" -> ok("""{"owner":false,"granted":["content.write"],"known":["content.write"]}""")
             route == "/v0/messaging/channels" -> ok(MessagingSource.toJson(MessagingList(available = true, channels = list(), loaded = true)).toString())
             route.startsWith("/v0/messaging/channels/") -> channel(method, path, route.removePrefix("/v0/messaging/channels/"), body, headers)
-            route.endsWith("/bootstrap") -> agentId(route).let { ok("""{"agent":${agent(it)},"mode":$MODE,"draft":{"value":null,"updatedAt":null},"pending":[]}""") }
+            route.endsWith("/bootstrap") -> agentId(route).let { ok("""{"agent":${agent(it)},"mode":$MODE,"draft":${drafts[it] ?: NO_DRAFT},"pending":[]}""") }
             route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false}""")
             route.startsWith("/v0/agents/") && "/attachments/" in route && method == "PUT" -> {
                 val name = URLDecoder.decode(path.substringAfter("name=").substringBefore('&'), "UTF-8")
@@ -86,7 +89,11 @@ internal class ShareTeam : Transport {
                 posted += agentId(route) to sent()
                 ok("{}")
             }
-            route.startsWith("/v0/agents/") && route.endsWith("/draft") -> ok("""{"draft":{"value":null,"updatedAt":null}}""")
+            route.startsWith("/v0/agents/") && route.endsWith("/draft") -> {
+                if (refusesDrafts) return TransportResponse(503, JSON, """{"error":"Later.","code":"unavailable"}""".toByteArray())
+                if (method == "PUT") sent().let { drafts[agentId(route)] = """{"value":${it["draft"]},"updatedAt":${it["updatedAt"]}}""" }
+                ok("""{"draft":${drafts[agentId(route)] ?: NO_DRAFT}}""")
+            }
             else -> TransportResponse(404, JSON, """{"error":"Not found.","code":"not_found"}""".toByteArray())
         }
     }
@@ -156,6 +163,7 @@ internal class ShareTeam : Transport {
 
     companion object {
         private val JSON = mapOf("content-type" to "application/json")
+        private const val NO_DRAFT = """{"value":null,"updatedAt":null}"""
         private const val HELLO = "event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n"
         private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"k3v9q2x7m4p8r1t6w5y0z2ab",
             "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"messageWindow":true}}"""

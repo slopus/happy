@@ -721,7 +721,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val forwarded = { went: Boolean -> if (went) messaging?.drafts?.forward(forwardKey, null) }
     val forwarding = messaging?.let { rememberForwarding(session, it, forwardKey, people, someone) }
     com.slopus.happy.ui.share.ShareBack(nav, entry)
-    val shared = com.slopus.happy.ui.share.rememberSharedIn(entry, conversation::prefill)
+    val shared = com.slopus.happy.ui.share.rememberSharedIn(entry)
+    com.slopus.happy.ui.share.SharedWords(session, conversation)
     val joinedChannels by (session.messaging?.list ?: NoChannels).collectAsStateWithLifecycle()
     val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
