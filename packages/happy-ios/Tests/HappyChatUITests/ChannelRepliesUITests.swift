@@ -50,12 +50,10 @@ final class ChannelRepliesUITests: XCTestCase {
         app.terminate()
     }
 
-    func testTheScreensInLight() { XCUIDevice.shared.appearance = .light; screens("light") }
+    func testTheScreensInLight() { screens("light") }
 
     func testTheScreensInDark() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        screens("dark")
+        screens("dark", ["-dark"])
     }
 
     func testTheScreensAtALargeTextSize() {
@@ -114,6 +112,10 @@ final class ChannelRepliesUITests: XCTestCase {
         // The quote is over the words, under the name.
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)).tap()
         XCTAssertTrue(element(app, "Message 6, long ago.").waitForExistence(timeout: 8))
+        let original = element(app, "Who can write the release notes for Friday?")
+        XCTAssertTrue(original.waitForExistence(timeout: 5))
+        XCTAssertTrue(original.isHittable)
+        XCTAssertFalse(element(app, "This message isn’t available").exists)
         keep("quote-opened-light")
         app.terminate()
     }
@@ -128,13 +130,29 @@ final class ChannelRepliesUITests: XCTestCase {
         keep("forward-search-light")
         app.switches["launch"].firstMatch.tap()
         search.buttons.firstMatch.tap()
-        app.switches["Olga"].firstMatch.tap()
+        let olga = app.switches["Olga"].firstMatch
+        olga.tap()
+        XCTAssertEqual(olga.value as? String, "1")
         app.buttons["forward-send"].tap()
         XCTAssertTrue(app.alerts["Couldn’t forward to #launch"].waitForExistence(timeout: 8))
         keep("forward-failed-light")
         app.alerts.buttons.firstMatch.tap()
+        sleep(1)
         app.buttons["forward-send"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Forwarded")).firstMatch.waitForExistence(timeout: 5))
+        keep("forward-done-light")
         XCTAssertTrue(app.descendants(matching: .any)["forward-picker"].waitForNonExistence(timeout: 8))
+        app.terminate()
+    }
+
+    func testTheForwardSheetClosesInTheMiddleOfASearch() {
+        let app = launch(["-act", "rel40", "Forward"])
+        XCTAssertTrue(app.descendants(matching: .any)["forward-picker"].waitForExistence(timeout: 8))
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("launch")
+        sleep(1)
+        app.navigationBars["Forward to…"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["forward-picker"].waitForNonExistence(timeout: 5))
         app.terminate()
     }
 }

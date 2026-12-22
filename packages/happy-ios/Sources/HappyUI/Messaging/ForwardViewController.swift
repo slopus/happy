@@ -151,9 +151,10 @@ final class ForwardViewController: SettingsPageViewController, UISearchResultsUp
         navigationItem.rightBarButtonItem?.isEnabled = !chosen.isEmpty && !working && !sent
     }
 
+    /// Closed by what presented it: `dismiss` here would close only the
+    /// search presented over it, or an alert.
     private func close() {
-        navigationItem.searchController?.isActive = false
-        dismiss(animated: true)
+        (navigationController ?? self).presentingViewController?.dismiss(animated: true)
     }
 
     @objc private func send() {
@@ -183,7 +184,7 @@ final class ForwardViewController: SettingsPageViewController, UISearchResultsUp
             Haptics.play(.send)
             UIAccessibility.post(notification: .announcement, argument: W.forwarded)
             try? await Task.sleep(for: .milliseconds(900))
-            if presentingViewController != nil { dismiss(animated: true) }
+            close()
         }
     }
 
