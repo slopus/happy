@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
 import com.slopus.happy.crypto.SecretKeyBackup
 import com.slopus.happy.connection.AccessToken
+import com.slopus.happy.connection.AgentConnectionCredentials
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.OAuthCredential
@@ -236,6 +239,23 @@ class ShareCliFlowTest {
         waitFor("and the photo") { pictures() == 1 }
         assertEquals(emptyList<Any>(), team.posted)
         assertEquals(0, relay.sentRecords("claude").size)
+    }
+
+    @Test
+    fun aPairedComputerThatDoesntAnswerIsListedWithWhy() {
+        val cli = signInToCli()
+        val desk = runBlocking { graph.agentConnections.add(AgentConnectionCredentials("127.0.0.1", 9, "desk", "token"), "Desk computer").id }
+        runBlocking { graph.open(cli).join() }
+        launch()
+        share(text = "Anywhere")
+        waitFor("the sessions") { exists(ChatPickerTags.chat(chat)) }
+        waitFor("it was asked") { desk in graph.agentSessions.unreachable.value }
+        rule.onNode(hasTestTag(ShareTags.SERVER)).performClick()
+        waitFor("it says so") { exists(ShareTags.server(desk)) }
+        rule.onNode(hasTestTag(ShareTags.server(desk))).assert(hasContentDescription("Desk computer, Happy Agent, Can't reach the computer right now."))
+        rule.onNode(hasTestTag(ShareTags.server(desk))).performClick()
+        waitFor("and opens all the same, the picker over it") { graph.openAccount.value.id == desk && at<ShareRoute>() }
+        assertNotNull(SharedInbox.pending.value)
     }
 
     @Test
