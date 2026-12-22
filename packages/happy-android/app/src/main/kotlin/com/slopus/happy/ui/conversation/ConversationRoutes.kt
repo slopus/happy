@@ -713,6 +713,14 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             )
         }
     }
+    // A channel message picked to be forwarded here waits over the composer, and goes with the next send.
+    val messaging = session.messaging?.takeIf { features.agentForwards }
+    val forwardKey = com.slopus.happy.messaging.MessagingSource.agentDraft(conversation.agentId)
+    val takeForward = { messaging?.drafts?.forwards?.value?.get(forwardKey) }
+    val forwarded = { went: Boolean -> if (went) messaging?.drafts?.forward(forwardKey, null) }
+    val forwarding = messaging?.let { rememberForwarding(session, it, forwardKey, people, someone) }
+    val joinedChannels by (session.messaging?.list ?: NoChannels).collectAsStateWithLifecycle()
+    val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
     val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
     // A command's artwork is read and kept as the agent's other pictures are.
@@ -740,13 +748,15 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             // The New Tab's cards on new work however it is opened: compose, or an empty draft task's own row in
             // Recent (left unsent, it stays there as "New Tab"), which is the same new work and asks the same.
             newTab = if (route.agentId == null || draft) rememberNewTab(graph, nav, session, entry, route.connectionId) else null,
+            forwarding = forwarding,
+            channelNames = channelNames,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, you, someone) {
+            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, messaging, you, someone) {
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
@@ -757,10 +767,23 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     },
                     onSubmit = if (session.cloudOutbox == null) null else { words, attachments, pending, request ->
                         typing.stop()
-                        conversation.submit(words, attachments, pending, request)
+                        val forward = takeForward()
+                        conversation.submit(words, attachments, pending, request.takeIf { forward == null }, forward).also { went -> if (forward != null) forwarded(went) }
                     },
-                    onSend = { words, attachments -> typing.stop(); conversation.send(words, attachments) },
-                    onSendPending = { words, attachments, pending -> typing.stop(); conversation.send(words, attachments, pending) },
+                    onSend = { words, attachments ->
+                        typing.stop()
+                        val forward = takeForward()
+                        conversation.send(words, attachments, forward = forward).also { went -> if (forward != null) forwarded(went) }
+                    },
+                    onSendPending = { words, attachments, pending ->
+                        typing.stop()
+                        val forward = takeForward()
+                        conversation.send(words, attachments, pending, forward = forward).also { went -> if (forward != null) forwarded(went) }
+                    },
+                    onOpenForwarded = { from ->
+                        val (channelId, messageId) = from.channelId to from.messageId
+                        if (channelId != null && messageId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId))
+                    },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
                     onRetrySend = conversation::retrySend,
@@ -847,6 +870,35 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         val ok = stringResource(R.string.common_ok)
         HappyAlert(Alert(title, it, listOf(AlertButton(ok))), onDismiss = conversation::dismissAlert)
     }
+}
+
+private val NoChannels = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.messaging.MessagingList(available = false, loaded = true))
+
+/** The forward waiting over an agent's composer under [key], as its bar reads it; null for none. */
+@Composable
+private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happy.messaging.MessagingSource, key: String, people: List<com.slopus.happy.agent.TeamUser>, someone: String): ForwardingShown? {
+    var asks by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(messaging, key) {
+        messaging.composing.collect { if (it == key) { asks++; messaging.composing.compareAndSet(it, null) } }
+    }
+    val forwards by messaging.drafts.forwards.collectAsStateWithLifecycle()
+    val forward = forwards[key] ?: return null
+    val names = remember(people) { people.associate { it.id to it.name } }
+    val nameOf = { id: String -> names[id]?.takeIf(String::isNotBlank) ?: someone }
+    val author = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+    val picture = com.slopus.happy.ui.messaging.barFile(forward.message)
+    val media = remember(session, forward.message.channelId) {
+        messaging.files?.let { com.slopus.happy.ui.messaging.MessagingMediaAccess(it, forward.message.channelId, session.connectionId) }
+    }
+    return ForwardingShown(
+        com.slopus.happy.ui.messaging.ComposerAttached(
+            com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward,
+            com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, com.slopus.happy.ui.messaging::barPicture).copy(author = author),
+        ),
+        loadPicture = if (media == null || picture == null) null else { _ -> media.thumbnail(picture) ?: throw IllegalStateException("No preview") },
+        asks = asks,
+        onCancel = { messaging.drafts.forward(key, null) },
+    )
 }
 
 /**

@@ -208,7 +208,8 @@ open class ConversationApi(
     /**
      * Sends [text] (and pictures) under the client's [id]: the same id again
      * is the same message. Always steering, as desktop sends: mid-turn it is
-     * taken at the next boundary; idle, it starts a run.
+     * taken at the next boundary; idle, it starts a run. [forward] goes in
+     * the same message, [text] its comment, which may be empty.
      */
     open suspend fun send(
         agentId: String,
@@ -218,6 +219,7 @@ open class ConversationApi(
         mode: Mode,
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
+        forward: com.slopus.happy.messaging.PendingForward? = null,
     ): Message? {
         val body = buildJsonObject {
             put("id", id)
@@ -227,12 +229,13 @@ open class ConversationApi(
             put(
                 "text",
                 when {
-                    text.isNotEmpty() -> text
+                    text.isNotEmpty() || forward != null -> text
                     pictures > 0 && files == 0 -> if (pictures == 1) "Attached image." else "Attached images." // i18n-ignore: message text the agent reads
                     files > 0 -> if (pictures + files == 1) "Attached file." else "Attached files." // i18n-ignore: message text the agent reads
                     else -> text
                 },
             )
+            forward?.let { put("forward", buildJsonObject { put("channelId", it.message.channelId); put("messageId", it.message.id) }) }
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
@@ -456,6 +459,7 @@ open class ConversationApi(
 
         /** A message image is read whole. Attachments and tool media also support ranges. */
         fun mediaPath(agentId: String, ref: MediaRef): String = when {
+            ref.channelFile != null -> "/v0/messaging/channels/${escape(ref.channelFile.channelId)}/files/${escape(ref.channelFile.digest)}"
             ref.imageBlob != null -> "/v0/agents/${escape(agentId)}/messages/${escape(ref.toolCallId)}/images/${escape(ref.imageBlob)}"
             ref.attachment != null -> AttachmentUploads.path(agentId, ref.attachment)
             else -> mediaPath(agentId, ref.toolCallId, ref.index)

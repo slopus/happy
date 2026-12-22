@@ -103,6 +103,7 @@ data class KeptConversation(
                 message.pipelineRun?.let { put("pipelineRun", it) }
                 message.genUiAction?.let { put("genUiAction", it) }
                 message.genUiForm?.let { put("genUiForm", it) }
+                message.forwarded?.let { put("forwarded", it.toJson()) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }

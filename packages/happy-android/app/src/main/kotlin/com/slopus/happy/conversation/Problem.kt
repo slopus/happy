@@ -47,6 +47,9 @@ sealed interface Problem {
     /** A pin past the conversation's 50 (happy-cluster's §10, `409 too_many_pins`). */
     data object TooManyPins : Problem
 
+    /** The message forwarded here was deleted before it went. */
+    data object ForwardGone : Problem
+
     /** Nothing says why. */
     data object Unknown : Problem
 }
