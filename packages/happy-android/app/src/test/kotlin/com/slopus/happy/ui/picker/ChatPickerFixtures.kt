@@ -44,10 +44,12 @@ internal object ChatPickerFixtures {
 
     private val bot = AgentFeedRow.Conversation("a-happy", "Happy", ConversationKind.Bot, 0, happy = true, botId = "b1", activityAt = NOW - 60_000)
     private val task = AgentFeedRow.Conversation("a-task", "Plan the launch", ConversationKind.Task, 0, taskId = "t1", seed = "t1", activityAt = NOW - 120_000)
+    private val automaton = AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Automaton("au1"), "Weekly digest", "u-grace", "Grace Hopper", NOW - 300_000, new = false, agentId = "a-digest")
     val feed = AgentFeed(
         loaded = true,
         rows = listOf(AgentFeedRow.Section(AgentFeedSection.Channels)) + list.channels.filter { !it.membership.hidden }.map { AgentFeed.channelRow(it, ME, people) } +
             AgentFeedRow.Section(AgentFeedSection.Bots) + bot + AgentFeedRow.Section(AgentFeedSection.Tasks) + task +
+            automaton + AgentFeedRow.Shared(com.slopus.happy.shares.ShareItem.Space("sp1"), "Launch board", "u-grace", "Grace Hopper", NOW - 400_000, new = false) +
             AgentFeedRow.Conversation("a-sub", "Draft the notes", ConversationKind.Subtask, 1),
     )
 
@@ -55,7 +57,7 @@ internal object ChatPickerFixtures {
     val space = SidebarSpace(
         "s1", "Home",
         widgets = listOf(SidebarWidget("w1", SidebarWidgetKind.List, listOf("nav:activity", "channel:c-general", "bot:b1"))),
-        recents = listOf("task:t1", "split:x", "channel:d-group", "channel:c-releases", "channel:c-random"),
+        recents = listOf("task:t1", "split:x", "automaton:au1", "space:sp1", "channel:d-group", "channel:c-releases", "channel:c-random"),
         splits = listOf(SidebarSplit("x", "channel:d-grace", "channel:c-design")),
     )
 
