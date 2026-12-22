@@ -125,6 +125,8 @@ fun HappyMenuItem(
     enabled: Boolean = true,
     destructive: Boolean = false,
     labelMaxLines: Int = 1,
+    /** More than one for a sentence, which wraps; an address on one line keeps both its ends. */
+    supportingMaxLines: Int = 1,
 ) {
     val colors = HappyTheme.colors
     val ink = when {
@@ -137,7 +139,7 @@ fun HappyMenuItem(
             Column {
                 Text(label, style = MenuSpec.label, color = ink, maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis)
                 if (supporting != null) {
-                    Text(supporting, style = MenuSpec.supporting, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    Text(supporting, style = MenuSpec.supporting, color = colors.textSecondary, maxLines = supportingMaxLines, overflow = if (supportingMaxLines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
                 }
             }
         },

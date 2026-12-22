@@ -5111,13 +5111,25 @@ way.
   whose home may show, through signing in and setting up; MainActivity gives it
   a new intent once (not from Recents, not again on rotation) and only the
   share's ID outlives the process. `SharePage` is the chat picker over the open
-  server's chats, the other servers behind its picture; the chat chosen opens
-  with everything in its own composer and **nothing is sent before Send**. What
+  account's chats; the chat chosen opens with everything in its own composer
+  and **nothing is sent before Send**. Behind the open account's picture is
+  every other this phone has (`ShareServers`): servers, paired computers, Happy
+  CLI accounts, and those that can't be used now, which say why (`unusable`; a
+  computer that gives no answer is `AgentSessions.unreachable`, and a server is
+  never said to be down). On a Happy CLI account (`CliSharePage`) it lists the
+  sessions home does outside the archive, newest activity first, in home's own
+  row (`FlatSessionPickRow`, no swipe or menu). A session takes what
+  `AttachAccepts.relay` says, as its attachment sheet does; each file it doesn't
+  is named with the reason (`forSession`, `NotTaken`), and one it takes nothing
+  of leaves the share in the picker. The words go over its draft
+  (`SessionComposer.prepend`) in `HomeServices`' scope, since the picker's own
+  ends as the share is taken. Sessions are not offered in the system's sheet: a
+  shortcut has no link that opens one. What
   didn't come along is always said (`ShareAlerts`), and Back goes to the app it
   came from. `ShareTargets` offers the chats the person has sent to in the
   system's sheet, only the open account's; `ShareTargetsEffect` takes them back
   when the chat or the account goes. The ID in a share only picks a chat the
-  account has. `ShareTeam` (tests) is a whole server in memory for it. Words
+  account has. `ShareTeam` (tests) is a whole server in memory for it, and `ShareCliFlowTest` puts it beside the in-memory relay. Words
   shared to an agent wait on disk (`AgentSession.sharedWords`) until its draft
   has them (`Conversation.putInDraft`; `prefill` still saves nothing). Files in
   an agent's composer are the page's, as picked ones are: leaving the chat lets
