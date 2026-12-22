@@ -74,9 +74,8 @@ final class HomeViewController: UIViewController {
     private var spaceApps: [SpaceApp] = []
     private var spacesReading: Task<Void, Never>?
     /// Change Icon… and Remove Icon on tasks' and channels' holds, where
-    /// the server keeps icons (`entityIconsOffered`, read as home attaches).
+    /// the server keeps icons (`EntityIconActions.offered`).
     private var entityIcons: EntityIconActions?
-    private var entityIconsOffered = false
 
     /// One of desktop's palette actions (`actionRows`), as a phone has them.
     private struct QuickAction {
@@ -270,14 +269,6 @@ final class HomeViewController: UIViewController {
         accessWatch?.invalidate(); accessWatch = nil
         session = id.flatMap { Session.session(for: $0, context: context) }
         entityIcons = session.map { EntityIconActions(session: $0, controller: self) }
-        entityIconsOffered = false
-        if let session {
-            Task { [weak self] in
-                let offered = await EntityIconActions.offered(session)
-                guard let self, self.session === session else { return }
-                entityIconsOffered = offered
-            }
-        }
         // Forms waiting say so on their rows (`listed`).
         session?.forms.watch(self) { [weak self] in
             guard let self else { return }
@@ -1248,7 +1239,7 @@ final class HomeViewController: UIViewController {
     /// or a subtask's), a channel's to its admins and the server's owners.
     /// The server refuses whoever may not, and says why.
     private func iconMenu(_ row: Row) -> [[MenuItem]] {
-        guard entityIconsOffered, let entityIcons, let session, let id = row.targetId else { return [] }
+        guard let entityIcons, let session, EntityIconActions.offered(session), let id = row.targetId else { return [] }
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
             return [entityIcons.menuItems(.task(id), name: row.label, set: row.ownIcon)]
         }

@@ -23,9 +23,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private var memorySpace: SpaceApp?
     private var writing = false
     /// Change Icon… and Remove Icon for a Space the person manages, where the
-    /// server keeps icons (`iconsOffered`); the list is read again once one is taken.
+    /// server keeps icons (`EntityIconActions.offered`); the list is read again once one is taken.
     private lazy var icons = EntityIconActions(session: session, controller: self)
-    private var iconsOffered = false
 
     init(session: Session) {
         self.session = session
@@ -53,10 +52,6 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             overlay.kind == SpaceListInput.iconKind ? self?.icon(overlay, id: id) : self?.controls(id, join: overlay.kind == "join")
         }
         icons.changed = { [weak self] _ in self?.refresh() }
-        Task { [weak self, session] in
-            let offered = await EntityIconActions.offered(session)
-            self?.iconsOffered = offered
-        }
         list.menu = { [weak self] id in self?.menu(id) }
         list.accessibilityActions = { [weak self] id in self?.accessibleActions(id) ?? [] }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
@@ -297,7 +292,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             })
         }
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
-        if space.sharing != nil, iconsOffered {
+        if space.sharing != nil, EntityIconActions.offered(session) {
             options.append(UIMenu(options: .displayInline, children: icons.menuActions(.space(id), name: space.title, set: space.icon != nil)))
         }
         if let sharing = space.sharing {

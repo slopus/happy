@@ -110,6 +110,9 @@ public struct References: Equatable, Sendable {
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
     public var servesSpaces = false
+    /// Whether the server keeps icons of their own on tasks, Spaces and
+    /// channels (`capabilities.entityAvatars`), as its health last said.
+    public var servesEntityAvatars = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?
