@@ -185,10 +185,17 @@ public final class SignedInTransport: SelfMeteringTransport {
         }
     }
 
+    private func streamToken() async throws -> Outcome {
+        guard cloud else { return try await token() }
+        let start = ContinuousClock.now
+        defer { CloudRecoveryTiming.record(.credential, since: start) }
+        return try await token()
+    }
+
     /// The event stream. A refused head is read whole so its body can be
     /// told apart from Happy's JSON.
     public func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-        guard case .token(var token) = try await token() else { return Self.closed(Self.signInRequired) }
+        guard case .token(var token) = try await streamToken() else { return Self.closed(Self.signInRequired) }
         for attempt in 0..<2 {
             let stream = try await base.stream(path: path, credential: token, headers: headers)
             guard ((300..<400).contains(stream.status) && stream.status != 304) || stream.status == 401 || stream.status == 403 else { return stream }
