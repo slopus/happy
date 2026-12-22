@@ -295,8 +295,18 @@ final class HostedHeaderSteadyTests: XCTestCase {
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: thinking, loaded: true), "Thinking")
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: nil, loaded: true), "online")
         XCTAssertEqual(Strings.HeaderStatus.text(.online, activity: Activity(phase: .awaitingAnswer, startedAt: nil), loaded: true), "Waiting for your answer")
-        XCTAssertEqual(Set(Strings.HeaderStatus.translations.keys), Set(AppLanguage.supported.map(\.code)))
-        for text in Strings.HeaderStatus.translations.values { XCTAssertEqual(text.count, 10); XCTAssertTrue(text.allSatisfy { !$0.isEmpty }) }
+        // Each language's words are typed members of its catalog: one missing
+        // fails the build, so what is left to check is that none is empty.
+        for language in AppLanguage.supported.map(\.code) {
+            let text = appText(for: language)
+            let words = [
+                text.native_headerStatus_online, text.native_headerStatus_syncing, text.native_headerStatus_connecting,
+                text.native_headerStatus_thinking, text.native_headerStatus_working, text.native_headerStatus_awaitingAnswer,
+                text.native_headerStatus_waitingForNetwork, text.native_headerStatus_restarting,
+                text.native_headerStatus_captivePortal, text.native_headerStatus_networkBlocked,
+            ]
+            XCTAssertTrue(words.allSatisfy { !$0.isEmpty }, language)
+        }
         var snapshot = HomeSnapshot()
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting)
         XCTAssertEqual(Session.headerState(snapshot: snapshot), .connecting, "connecting until the stream's hello")

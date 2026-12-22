@@ -450,7 +450,7 @@ final class HostedComposeTests: XCTestCase {
         card.delegate?.agentInputCard(card, didSelect: "claude:opus", in: .model)
         try await until { card.configuration.model?.menu?.selectedKey == "claude:opus" }
         assertPlaced(panel, in: chat)
-        try await until { panel.art.isLoaded }
+        try await until { panel.art.isDrawn }
         try await Task.sleep(for: .milliseconds(800))
         keep(window, "legacy-new-work-task")
 
@@ -579,10 +579,10 @@ final class HostedComposeTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(panel.art.scene, scene)
-            XCTAssertTrue(panel.art.isLoaded && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
+            XCTAssertTrue(panel.art.isDrawn && !panel.art.isHidden, "\(kind): drawn as soon as it is picked")
             try await Task.sleep(for: .milliseconds(300))
             XCTAssertFalse(panel.art.isAnimating, "\(kind): still until tapped")
-            XCTAssertEqual(panel.art.progress, scene.restsOnFirstFrame ? 0 : 1, accuracy: 0.001, "\(kind): at rest")
+            XCTAssertTrue(panel.art.isAtRest, "\(kind): at rest")
             let art = try XCTUnwrap(panel.art.superview).convert(panel.art.frame, to: chat.view)
             XCTAssertEqual(art.size, CGSize(width: NewWorkLayout.Metrics.givingWayArt, height: NewWorkLayout.Metrics.givingWayArt), "\(kind): never smaller")
             XCTAssertEqual(art.midX, panel.convert(panel.kind.frame, to: chat.view).midX, accuracy: 0.5, "\(kind): over the kind")
@@ -799,6 +799,19 @@ final class HostedComposeTests: XCTestCase {
             if let match = subview(type, in: child) { return match }
         }
         return nil
+    }
+}
+
+/// New work's art is an animated WebP now, not a Lottie view: what it shows
+/// is the frame in its layer.
+private extension AnimatedSceneView {
+    /// A frame of its scene is on screen.
+    var isDrawn: Bool { layer.contents != nil }
+
+    /// It shows the frame it rests on: its scene's first or its last.
+    var isAtRest: Bool {
+        guard let file = Self.read(scene, size: sceneSize), let shown = layer.contents else { return false }
+        return shown as AnyObject === (scene.restsOnFirstFrame ? file.first : file.last)
     }
 }
 #endif

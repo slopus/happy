@@ -11,7 +11,7 @@ final class DuoHingeKeyboardUITests: XCTestCase {
     }
 
     func testTheCardFollowsTheKeyboardAsTheHingeBends() throws {
-        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("no hinge") }
+        guard let hinge = Hinge.current else { throw XCTSkip("no hinge") }
         hinge.angle = .pi
         sleep(3)
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -58,5 +58,27 @@ final class DuoHingeKeyboardUITests: XCTestCase {
         for (a, b) in zip(path, path.dropFirst()) { XCTAssertGreaterThanOrEqual(b, a - 1, "it went back up on the way: \(path)") }
         XCTAssertLessThanOrEqual(path.max() ?? 0, flat.minY + 1, "it overshot: \(path)")
         XCTAssertEqual(card.frame.minY, flat.minY, accuracy: 1, "straightened, the card is back on the keyboard")
+    }
+}
+
+/// The device's hinge, as the test bends it. `XCUIDevice.hinge` isn't in
+/// the standard iOS SDK (27.2), so it is looked up when the test runs: an
+/// XCTest that has it bends the Duo, and one without it has no hinge here,
+/// as a phone that doesn't fold has none.
+private struct Hinge {
+    private let hinge: NSObject
+
+    static var current: Hinge? {
+        let device = XCUIDevice.shared
+        guard device.responds(to: NSSelectorFromString("hinge")),
+              let hinge = device.value(forKey: "hinge") as? NSObject,
+              hinge.responds(to: NSSelectorFromString("setAngle:")) else { return nil }
+        return Hinge(hinge: hinge)
+    }
+
+    /// Radians open: π flat, π/2 half open as a laptop.
+    var angle: CGFloat {
+        get { (hinge.value(forKey: "angle") as? CGFloat) ?? .pi }
+        nonmutating set { hinge.setValue(newValue, forKey: "angle") }
     }
 }
