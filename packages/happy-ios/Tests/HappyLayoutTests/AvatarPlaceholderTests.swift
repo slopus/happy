@@ -52,7 +52,7 @@ final class AvatarPlaceholderTests: XCTestCase {
     func testEveryPictureIsBundled() throws {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
-            .appendingPathComponent("../../Sources/HappyUI/Resources/AvatarPlaceholders")
+            .appendingPathComponent("../../Sources/HappyDrawing/Resources/AvatarPlaceholders")
             .standardizedFileURL
         var total = 0
         for name in AvatarPlaceholder.names {

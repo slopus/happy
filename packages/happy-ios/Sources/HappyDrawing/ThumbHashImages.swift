@@ -7,16 +7,36 @@ import UIKit
 /// and its first frame on screen already shows it. A decode is the hash's
 /// 32 pixels on the long side, tens of microseconds; 256 of them (about a
 /// megabyte) are kept.
-enum ThumbHashImages {
-    static let cache = ThumbHashCache<UIImage> { AccountPictureImages.placeholder($0)?.picture as? UIImage }
+public enum ThumbHashImages {
+    public static let cache = ThumbHashCache<UIImage> { placeholder($0)?.picture as? UIImage }
+
+    /// ThumbHash's pixels as a picture (expo-image's placeholder).
+    public static let placeholder: AccountPictures.Decode<String> = { base64 in
+        guard let decoded = ThumbHash.decode(base64: base64),
+              let provider = CGDataProvider(data: Data(decoded.rgba) as CFData),
+              let image = CGImage(
+                  width: decoded.width,
+                  height: decoded.height,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: decoded.width * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: true,
+                  intent: .defaultIntent
+              ) else { return nil }
+        return (picture: UIImage(cgImage: image) as AccountPictures.Picture, cost: decoded.rgba.count)
+    }
 
     /// The placeholder for `thumbhash`; nil for none, or one that is not a hash.
-    static func image(_ thumbhash: String?) -> UIImage? {
+    public static func image(_ thumbhash: String?) -> UIImage? {
         cache.picture(thumbhash)
     }
 
     /// The picture's width over height as the hash carries it.
-    static func aspectRatio(_ thumbhash: String?) -> CGFloat? {
+    public static func aspectRatio(_ thumbhash: String?) -> CGFloat? {
         thumbhash.flatMap(ThumbHash.aspectRatio(base64:)).map { CGFloat($0) }
     }
 }
@@ -26,15 +46,15 @@ enum ThumbHashImages {
 /// the view is configured is set without one, so a reused cell never
 /// flickers; and nothing fades under Reduce Motion or off screen.
 @MainActor
-enum ImageFade {
-    static let duration: TimeInterval = 0.2
+public enum ImageFade {
+    public static let duration: TimeInterval = 0.2
 
-    static func animates(_ view: UIView) -> Bool {
+    public static func animates(_ view: UIView) -> Bool {
         view.window != nil && !UIAccessibility.isReduceMotionEnabled
     }
 
     /// Puts `image` in `view`, dissolving from what it showed when `fade`.
-    static func show(_ image: UIImage?, in view: UIImageView, fade: Bool) {
+    public static func show(_ image: UIImage?, in view: UIImageView, fade: Bool) {
         guard fade, animates(view), image !== view.image else {
             view.image = image
             return
@@ -46,7 +66,7 @@ enum ImageFade {
 
     /// Fades `view` in over what is under it (its placeholder), then calls
     /// `completion`; at once when it can't animate.
-    static func fadeIn(_ view: UIView, completion: @escaping () -> Void = {}) {
+    public static func fadeIn(_ view: UIView, completion: @escaping () -> Void = {}) {
         view.layer.removeAllAnimations()
         guard animates(view) else {
             view.alpha = 1

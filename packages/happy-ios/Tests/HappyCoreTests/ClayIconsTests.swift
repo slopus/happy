@@ -5,7 +5,7 @@ final class ClayIconsTests: XCTestCase {
     private var bundled: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/HappyUI/Resources/ClayIcons")
+            .appendingPathComponent("Sources/HappyDrawing/Resources/ClayIcons")
     }
 
     /// Every slug Happy Agent may assign has its picture in HappyUI, so a

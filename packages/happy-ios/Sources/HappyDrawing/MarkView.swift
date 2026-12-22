@@ -4,16 +4,16 @@ import UIKit
 
 /// The seedling drawn for one ID: its membrane and core as two filled
 /// shapes, the same shape desktop draws for the same ID.
-final class MarkView: UIView {
+public final class MarkView: UIView {
     private let membrane = CAShapeLayer()
     private let core = CAShapeLayer()
     private var drawn: (seed: String, size: CGFloat)?
 
-    var seed: String? {
+    public var seed: String? {
         didSet { if seed != oldValue { setNeedsLayout() } }
     }
 
-    override init(frame: CGRect) {
+    public override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         layer.addSublayer(membrane)
@@ -22,14 +22,14 @@ final class MarkView: UIView {
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    @available(*, unavailable) public required init?(coder: NSCoder) { fatalError() }
 
     private func applyColors() {
         membrane.fillColor = UIColor(Palette.membrane).resolvedColor(with: traitCollection).cgColor
         core.fillColor = UIColor(Palette.core).resolvedColor(with: traitCollection).cgColor
     }
 
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
         let size = min(bounds.width, bounds.height)
         guard let seed, size > 0 else { membrane.path = nil; core.path = nil; return }
@@ -41,7 +41,7 @@ final class MarkView: UIView {
         core.path = Self.path(shape.core, size: size)
     }
 
-    static func path(_ points: [Geometry.Point], size: CGFloat) -> CGPath {
+    public static func path(_ points: [Geometry.Point], size: CGFloat) -> CGPath {
         let (start, segments) = Geometry.smooth(points, size: Double(size))
         let path = CGMutablePath()
         path.move(to: CGPoint(x: start.x, y: start.y))
