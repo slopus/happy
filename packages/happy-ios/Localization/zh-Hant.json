@@ -4434,6 +4434,7 @@
   "native.share.item": "項目",
   "native.share.leftOut": "未包含：${count} 項。一則訊息最多可帶 ${max} 個附件。",
   "native.share.message": "訊息",
+  "native.share.unsupported": "此工作階段不支援這種檔案類型或大小。",
   "native.share.failed": "未傳送。請檢查網路連線後再試一次。",
   "native.share.refused": "未傳送。你可能已無法存取此聊天。",
   "native.share.tryAgain": "再試一次",

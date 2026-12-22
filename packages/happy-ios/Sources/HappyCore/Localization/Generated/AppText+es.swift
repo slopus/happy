@@ -6566,6 +6566,7 @@ extension SpanishText {
         "Sin incluir: \(TextNumber.format(count, "es")). Un mensaje admite \(TextNumber.format(max, "es")) adjuntos como máximo."
     }
     public var native_share_message: String { "Mensaje" }
+    public var native_share_unsupported: String { "Esta sesión no admite este tipo o tamaño de archivo." }
     public var native_share_failed: String { "No se envió. Comprueba tu conexión y vuelve a intentarlo." }
     public var native_share_refused: String { "No se envió. Puede que ya no tengas acceso a este chat." }
     public var native_share_tryAgain: String { "Reintentar" }

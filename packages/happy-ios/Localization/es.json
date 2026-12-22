@@ -4612,6 +4612,7 @@
   "native.share.item": "Elemento",
   "native.share.leftOut": "Sin incluir: ${count}. Un mensaje admite ${max} adjuntos como máximo.",
   "native.share.message": "Mensaje",
+  "native.share.unsupported": "Esta sesión no admite este tipo o tamaño de archivo.",
   "native.share.failed": "No se envió. Comprueba tu conexión y vuelve a intentarlo.",
   "native.share.refused": "No se envió. Puede que ya no tengas acceso a este chat.",
   "native.share.tryAgain": "Reintentar",

@@ -4603,6 +4603,7 @@
   "native.share.item": "Élément",
   "native.share.leftOut": "Non inclus : ${count}. Un message contient au plus ${max} pièces jointes.",
   "native.share.message": "Message",
+  "native.share.unsupported": "Cette session ne prend pas en charge ce type ou cette taille de fichier.",
   "native.share.failed": "Non envoyé. Vérifiez votre connexion et réessayez.",
   "native.share.refused": "Non envoyé. Vous n’avez peut-être plus accès à cette discussion.",
   "native.share.tryAgain": "Réessayer",

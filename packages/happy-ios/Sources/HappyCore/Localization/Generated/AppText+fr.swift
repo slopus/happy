@@ -6566,6 +6566,7 @@ extension FrenchText {
         "Non inclus : \(TextNumber.format(count, "fr")). Un message contient au plus \(TextNumber.format(max, "fr")) pièces jointes."
     }
     public var native_share_message: String { "Message" }
+    public var native_share_unsupported: String { "Cette session ne prend pas en charge ce type ou cette taille de fichier." }
     public var native_share_failed: String { "Non envoyé. Vérifiez votre connexion et réessayez." }
     public var native_share_refused: String { "Non envoyé. Vous n’avez peut-être plus accès à cette discussion." }
     public var native_share_tryAgain: String { "Réessayer" }

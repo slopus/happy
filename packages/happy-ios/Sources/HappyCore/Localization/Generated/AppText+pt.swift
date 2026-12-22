@@ -6566,6 +6566,7 @@ extension PortugueseText {
         "Fora da mensagem: \(TextNumber.format(count, "pt")). Uma mensagem aceita no máximo \(TextNumber.format(max, "pt")) anexos."
     }
     public var native_share_message: String { "Mensagem" }
+    public var native_share_unsupported: String { "Esta sessão não aceita esse tipo ou tamanho de arquivo." }
     public var native_share_failed: String { "Não enviado. Verifique sua conexão e tente novamente." }
     public var native_share_refused: String { "Não enviado. Talvez você não tenha mais acesso a esta conversa." }
     public var native_share_tryAgain: String { "Tentar novamente" }

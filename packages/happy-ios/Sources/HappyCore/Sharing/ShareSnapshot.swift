@@ -19,7 +19,8 @@ public struct ShareSnapshot: Codable, Equatable, Sendable {
             self.id = id; self.name = name; self.origin = origin; self.userId = userId; self.picker = picker
         }
 
-        public var takesShares: Bool { (try? AgentOrigin(origin)) != nil }
+        public var isCLI: Bool { id.hasPrefix(ShareAccess.relayPrefix) }
+        public var takesShares: Bool { isCLI || (try? AgentOrigin(origin)) != nil }
     }
 
     public var servers: [Server]

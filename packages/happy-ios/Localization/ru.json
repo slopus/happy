@@ -4668,6 +4668,7 @@
   "native.share.item": "Объект",
   "native.share.leftOut": "Не вошло: ${count}. В сообщении может быть не больше ${max} вложений.",
   "native.share.message": "Сообщение",
+  "native.share.unsupported": "Эта сессия не поддерживает такой тип или размер файла.",
   "native.share.failed": "Не отправлено. Проверьте подключение и повторите попытку.",
   "native.share.refused": "Не отправлено. Возможно, у вас больше нет доступа к этому чату.",
   "native.share.tryAgain": "Повторить",

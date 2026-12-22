@@ -6566,6 +6566,7 @@ extension EnglishText {
         "Left out: \(TextNumber.format(count, "en")). A message takes \(TextNumber.format(max, "en")) attachments at most."
     }
     public var native_share_message: String { "Message" }
+    public var native_share_unsupported: String { "This session doesn’t support this file type or size." }
     public var native_share_failed: String { "Not sent. Check your connection and try again." }
     public var native_share_refused: String { "Not sent. You may no longer have access to this chat." }
     public var native_share_tryAgain: String { "Try again" }

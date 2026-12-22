@@ -6566,6 +6566,7 @@ extension KoreanText {
         "제외됨: \(TextNumber.format(count, "ko"))개. 메시지 하나에 첨부 파일을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다."
     }
     public var native_share_message: String { "메시지" }
+    public var native_share_unsupported: String { "이 세션은 이 파일 형식 또는 크기를 지원하지 않습니다." }
     public var native_share_failed: String { "보내지 못했습니다. 연결을 확인하고 다시 시도하세요." }
     public var native_share_refused: String { "보내지 못했습니다. 이 채팅에 더 이상 접근할 수 없을 수 있습니다." }
     public var native_share_tryAgain: String { "다시 시도" }

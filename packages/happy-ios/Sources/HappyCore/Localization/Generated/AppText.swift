@@ -11905,6 +11905,9 @@ public protocol AppText: Sendable {
     /// native.share.message: Message
     /// - Note: Placeholder of the message field in the share sheet.
     var native_share_message: String { get }
+    /// native.share.unsupported: This session doesn’t support this file type or size.
+    /// - Note: After a file name in the share sheet for a Happy CLI session.
+    var native_share_unsupported: String { get }
     /// native.share.failed: Not sent. Check your connection and try again.
     /// - Note: In the share sheet, when the message couldn't be sent.
     var native_share_failed: String { get }
@@ -11947,7 +11950,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5189)
+        index.reserveCapacity(5190)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17898,6 +17901,7 @@ extension TranslationCatalog {
             return text.native_share_leftOut(count: count, max: max)
         }
         index["native.share.message"] = { text, _ in text.native_share_message }
+        index["native.share.unsupported"] = { text, _ in text.native_share_unsupported }
         index["native.share.failed"] = { text, _ in text.native_share_failed }
         index["native.share.refused"] = { text, _ in text.native_share_refused }
         index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }

@@ -6566,6 +6566,7 @@ extension SimplifiedChineseText {
         "未包含：\(TextNumber.format(count, "zh-Hans")) 项。一条消息最多可带 \(TextNumber.format(max, "zh-Hans")) 个附件。"
     }
     public var native_share_message: String { "消息" }
+    public var native_share_unsupported: String { "此会话不支持这种文件类型或大小。" }
     public var native_share_failed: String { "未发送。请检查网络连接后重试。" }
     public var native_share_refused: String { "未发送。你可能已无法访问此聊天。" }
     public var native_share_tryAgain: String { "重试" }

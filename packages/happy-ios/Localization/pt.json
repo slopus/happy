@@ -4592,6 +4592,7 @@
   "native.share.item": "Item",
   "native.share.leftOut": "Fora da mensagem: ${count}. Uma mensagem aceita no máximo ${max} anexos.",
   "native.share.message": "Mensagem",
+  "native.share.unsupported": "Esta sessão não aceita esse tipo ou tamanho de arquivo.",
   "native.share.failed": "Não enviado. Verifique sua conexão e tente novamente.",
   "native.share.refused": "Não enviado. Talvez você não tenha mais acesso a esta conversa.",
   "native.share.tryAgain": "Tentar novamente",

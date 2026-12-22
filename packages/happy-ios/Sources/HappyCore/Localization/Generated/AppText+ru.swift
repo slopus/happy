@@ -6566,6 +6566,7 @@ extension RussianText {
         "Не вошло: \(TextNumber.format(count, "ru")). В сообщении может быть не больше \(TextNumber.format(max, "ru")) вложений."
     }
     public var native_share_message: String { "Сообщение" }
+    public var native_share_unsupported: String { "Эта сессия не поддерживает такой тип или размер файла." }
     public var native_share_failed: String { "Не отправлено. Проверьте подключение и повторите попытку." }
     public var native_share_refused: String { "Не отправлено. Возможно, у вас больше нет доступа к этому чату." }
     public var native_share_tryAgain: String { "Повторить" }

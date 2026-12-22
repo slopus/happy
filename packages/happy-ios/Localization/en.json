@@ -9790,6 +9790,10 @@
     "t": "Message",
     "note": "Placeholder of the message field in the share sheet."
   },
+  "native.share.unsupported": {
+    "t": "This session doesn’t support this file type or size.",
+    "note": "After a file name in the share sheet for a Happy CLI session."
+  },
   "native.share.failed": {
     "t": "Not sent. Check your connection and try again.",
     "note": "In the share sheet, when the message couldn't be sent."

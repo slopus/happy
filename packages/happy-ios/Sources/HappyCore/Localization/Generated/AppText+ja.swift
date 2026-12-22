@@ -6566,6 +6566,7 @@ extension JapaneseText {
         "含まれない項目：\(TextNumber.format(count, "ja"))件。1件のメッセージに添付できるのは\(TextNumber.format(max, "ja"))件までです。"
     }
     public var native_share_message: String { "メッセージ" }
+    public var native_share_unsupported: String { "このセッションでは、この種類またはサイズのファイルは使用できません。" }
     public var native_share_failed: String { "送信できませんでした。接続を確認して、もう一度お試しください。" }
     public var native_share_refused: String { "送信できませんでした。このチャットにアクセスできなくなった可能性があります。" }
     public var native_share_tryAgain: String { "再試行" }

@@ -6566,6 +6566,7 @@ extension CatalanText {
         "Sense incloure: \(TextNumber.format(count, "ca")). Un missatge admet \(TextNumber.format(max, "ca")) adjunts com a màxim."
     }
     public var native_share_message: String { "Missatge" }
+    public var native_share_unsupported: String { "Aquesta sessió no admet aquest tipus o mida de fitxer." }
     public var native_share_failed: String { "No s’ha enviat. Comprova la connexió i torna-ho a provar." }
     public var native_share_refused: String { "No s’ha enviat. Potser ja no tens accés a aquest xat." }
     public var native_share_tryAgain: String { "Torna-ho a provar" }

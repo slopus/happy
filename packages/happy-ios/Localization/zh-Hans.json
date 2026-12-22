@@ -4434,6 +4434,7 @@
   "native.share.item": "项目",
   "native.share.leftOut": "未包含：${count} 项。一条消息最多可带 ${max} 个附件。",
   "native.share.message": "消息",
+  "native.share.unsupported": "此会话不支持这种文件类型或大小。",
   "native.share.failed": "未发送。请检查网络连接后重试。",
   "native.share.refused": "未发送。你可能已无法访问此聊天。",
   "native.share.tryAgain": "重试",
