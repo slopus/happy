@@ -95,7 +95,10 @@ class MessagingSourceTest {
         incoming(12)
         runCurrent()
         assertEquals(1, reads)
-        assertEquals(snapshot, source.list.value["c"])
+        val joined = source.list.value["c"]!!
+        assertEquals(snapshot, joined.copy(lastMessage = null))
+        // The snapshot was silent on the last line; the one the event brought still stands.
+        assertEquals("m12", joined.lastMessage?.id)
     }
 
     @Test fun defaultsAndOverridesRoundTripAndOnlyFollowersChangeLive() = runTest {

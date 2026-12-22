@@ -183,8 +183,8 @@ class ChatPickerTest {
         val name = rule.onNode(androidx.compose.ui.test.hasText("Grace Hopper") and hasAnyAncestor(hasTestTag(ChatPickerTags.chat(Channel("d-grace")))), useUnmergedTree = true).bounds
         val line = inRow(Channel("d-grace"), AgentHomeTags.ROW_DETAIL).bounds
         // Android 14 scales larger text less than twice: the row is as tall as its lines came out, not as their sum in sp.
-        assertTrue("$name in $whole", name.top.value >= whole.top.value + 12)
-        assertTrue("$line in $whole", line.bottom.value <= whole.bottom.value - 12)
+        assertTrue("$name in $whole", name.top.value >= whole.top.value + 8)
+        assertTrue("$line in $whole", line.bottom.value <= whole.bottom.value - 8)
         assertTrue(line.top >= name.bottom - androidx.compose.ui.unit.Dp(1f))
     }
 

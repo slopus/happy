@@ -43,6 +43,7 @@ import com.slopus.happy.ui.conversation.LocalNow
 import com.slopus.happy.ui.messaging.ChannelMark
 import com.slopus.happy.ui.messaging.DirectMessageMark
 import com.slopus.happy.ui.messaging.FormField
+import com.slopus.happy.ui.theme.HappyTheme
 
 object ChatPickerTags {
     const val SEARCH = "chatPicker.search"
@@ -61,6 +62,7 @@ object ChatPickerTags {
  * either; its owner gives it a [title] and what it offers ([content]), and
  * hears the one row tapped ([onPick]). Spec:
  *
+ * - On the surface home's search is drawn on, so its cards stand out.
  * - The standard bar with Back and [title], and [actions] at its end.
  * - 8 under it the filled search field (48 high at least, 16 in), which
  *   does not take the focus as the page opens: the list is what is wanted.
@@ -116,7 +118,7 @@ fun ChatPickerScreen(
             )
         }
     }
-    Screen(header = { StackHeader(title, onBack, actions = actions) }, avoidKeyboard = true) {
+    Screen(header = { StackHeader(title, onBack, actions = actions) }, avoidKeyboard = true, ground = HappyTheme.colors.surface) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(8.dp))
             FormField(query, { query = it }, stringResource(R.string.chat_picker_search), ChatPickerTags.SEARCH)
