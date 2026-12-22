@@ -28,8 +28,6 @@ extension Strings {
             default: L.native_turns_completedIn(duration: duration)
             }
         }
-        public static var copyFinal: String { L.native_turns_copyFinal }
-        public static var finalCopied: String { L.native_turns_finalCopied }
 
         // agentTraceMeta.ts
         public static var viewTraces: String { L.native_turns_viewTraces }

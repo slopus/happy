@@ -64,6 +64,12 @@ extension Palette {
     public static let channelTile: CGFloat = 320
     /// Another person's bubble there: neutral, white in light and grey in dark.
     public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .surface)
+    /// The agent's work in its chat (`QuietBubbleLayout`: tool calls, a
+    /// fold control, thinking): sunk into the wallpaper, flat and outlined
+    /// where its words' bubble is raised off it, in a quieter ink.
+    public static let quietBubble = ColorToken("#e6eaf0", "#1f1f21", role: .surfaceHigh)
+    public static let quietBubbleEdge = ColorToken("#d3d9e2", "#343437", role: .divider)
+    public static let quietBubbleInk = ColorToken("#666b75", "#a1a1a8", role: .textSecondary)
     /// The reader's own bubble in a channel or DM, filled so it reads
     /// apart from everyone else's grey: the blue desktop and Android fill
     /// theirs with, the same in light and dark, its words white on it and

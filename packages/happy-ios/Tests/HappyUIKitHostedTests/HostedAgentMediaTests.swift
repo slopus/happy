@@ -223,7 +223,7 @@ final class HostedAgentMediaTests: XCTestCase {
 
     /// Every row a folded turn keeps, and what each shows.
     private func assertFolded(_ chat: ChatViewController, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(chat.plans.map(\.id), ["u-r", "t-read-1", "t-read-2", "t-show", "r:trace", "m-r/6", "r:status"], file: file, line: line)
+        XCTAssertEqual(chat.plans.map(\.id), ["u-r", "t-read-1", "t-read-2", "t-show", "r:trace", "m-r/6"], file: file, line: line)
         XCTAssertEqual(media(chat, "t-read-1").map(\.key), [], "its screenshot is drawn under the next read", file: file, line: line)
         XCTAssertEqual(media(chat, "t-read-2").map(\.key), ["tool/t-read-1/0", "tool/t-read-2/0"], file: file, line: line)
         XCTAssertEqual(media(chat, "t-show").map(\.key), ["tool/t-show/0", "tool/t-show/1", "tool/t-show/2", "tool/t-show/3"], file: file, line: line)
@@ -279,13 +279,13 @@ final class HostedAgentMediaTests: XCTestCase {
         await session.store.externalEvent(.object(["type": .string("run.finished"), "payload": .object([
             "agentId": .string("a"), "run": .object(["id": .string("r"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(21_000)]),
         ])]))
-        try await until("the turn folds") { plan(chat, "r:status") != nil }
+        try await until("the turn folds") { plan(chat, "r:trace") != nil }
         assertFolded(chat)
         XCTAssertEqual(plan(chat, "r:trace")?.accessibilityLabel, "View traces, 5 tools")
 
         // Read again on another launch: folded, the same.
         let (again, _) = try await open(try await self.session(MediaComputer(runs: [ended], files: turn.files)))
-        try await until("the reloaded turn") { plan(again, "r:status") != nil && plan(again, "u-r") != nil }
+        try await until("the reloaded turn") { plan(again, "r:trace") != nil && plan(again, "u-r") != nil }
         assertFolded(again)
     }
 
@@ -295,7 +295,7 @@ final class HostedAgentMediaTests: XCTestCase {
         let turn = try await turn()
         let computer = MediaComputer(runs: [turn.run(ended: true)], files: turn.files)
         let (chat, window) = try await open(try await session(computer))
-        try await until("the folded turn") { plan(chat, "r:status") != nil }
+        try await until("the folded turn") { plan(chat, "r:trace") != nil }
         let picture = try XCTUnwrap(plan(chat, "t-read-2")?.hits.first { $0.action == .openMedia("tool/t-read-1/0") }, "the first read's tile opens it")
         chat.act(picture.action)
         try await until("the viewer") { window.rootViewController?.presentedViewController is PictureViewController }
@@ -408,8 +408,8 @@ final class HostedAgentMediaTests: XCTestCase {
             for ended in [false, true] {
                 let computer = MediaComputer(runs: [turn.run(ended: ended)], files: turn.files)
                 let (chat, window) = try await open(try await session(computer), style: style)
-                try await until("the transcript") { plan(chat, "t-show") != nil && (!ended || plan(chat, "r:status") != nil) }
-                try await scroll(chat, to: ended ? "r:status" : "t-show")
+                try await until("the transcript") { plan(chat, "t-show") != nil && (!ended || plan(chat, "r:trace") != nil) }
+                try await scroll(chat, to: ended ? "m-r/6" : "t-show")
                 try await until("the pictures", 10) {
                     let tiles = views(ChatMediaView.self, in: chat.view).filter { $0.item?.isVideo == false && $0.window != nil }
                     return !tiles.isEmpty && tiles.allSatisfy { $0.pictureImage != nil }

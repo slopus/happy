@@ -263,10 +263,11 @@ struct ToolLine {
 
     /// `quiet`: one grey sentence, as a tool section draws its call: a
     /// failure and an edit's counts in the same grey as the rest.
-    init(_ tool: ChatItem.Tool, environment: TextEnvironment?, quiet: Bool = false) {
+    /// `base` is that grey (`ChatPlanner.Key.workInk`).
+    init(_ tool: ChatItem.Tool, environment: TextEnvironment?, quiet: Bool = false, base: ColorToken = Palette.textSecondary) {
         self.tool = tool
         words = ToolWords(tool)
-        ink = tool.failed && !quiet ? Palette.activityFailedLine : Palette.textSecondary
+        ink = tool.failed && !quiet ? Palette.activityFailedLine : base
         verb = ChatTextStyles.activityVerb.string(words.verb, color: ink, lineBreakMode: .byTruncatingTail, in: environment)
         let subjectStyle = words.mono ? ChatTextStyles.toolSubjectMono : ChatTextStyles.activityText
         subject = subjectStyle.string(words.subject, color: ink, lineBreakMode: .byTruncatingTail, in: environment)
@@ -336,7 +337,7 @@ extension ChatPlanner {
             ]
             return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.button, action: .openMessage(id))], accessibilityLabel: title)
         }
-        let line = ToolLine(tool, environment: key.environment)
+        let line = ToolLine(tool, environment: key.environment, base: key.workInk)
         let layout = line.layout(key)
         return ChatRowPlan(id: id, size: layout.size, items: line.draw(layout), hits: line.hits(layout, id: id), accessibilityLabel: line.spoken)
     }
@@ -348,10 +349,10 @@ extension ChatPlanner {
     /// whatever it shows, so nothing around it moves (`ChatToolLine`).
     static func section(_ section: ChatItem.Section, id: String, key: Key) -> ChatRowPlan {
         let environment = key.environment
-        let ink = Palette.textSecondary
+        let ink = key.workInk
         guard section.sums else {
             guard case .tool(let tool) = section.latest.role else { return ChatRowPlan(id: id, size: CGSize(width: key.width, height: 0), items: []) }
-            let line = ToolLine(tool, environment: environment, quiet: true)
+            let line = ToolLine(tool, environment: environment, quiet: true, base: ink)
             let layout = line.layout(key)
             var runs: [ChatToolLine.Run] = []
             func run(_ string: NSAttributedString?, _ frame: CGRect?) {
@@ -387,10 +388,10 @@ extension ChatPlanner {
     /// A call that showed the person something (desktop's media and
     /// artifact rows, `ToolResultLayout`): its line, and under it the
     /// pictures, recordings, files or card it showed.
-    static func toolResult(_ tool: ChatItem.Tool, item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], copied: String? = nil) -> ChatRowPlan {
-        let line = ToolLine(tool, environment: key.environment)
+    static func toolResult(_ tool: ChatItem.Tool, item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:]) -> ChatRowPlan {
+        let line = ToolLine(tool, environment: key.environment, base: key.workInk)
         var row = line.layout(key)
-        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, copied: copied) { parts in
+        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { parts in
             let result = ToolResultLayout(width: key.width, maxContentWidth: key.maxContentWidth, line: row, parts: parts)
             row = result.line
             return result.body
@@ -404,29 +405,29 @@ extension ChatPlanner {
         Strings.Turns.ended(reason, duration: duration)
     }
 
-    /// How the turn ended (`TurnStatusLayout`): "Completed in 12s", led by
-    /// the copy button for its final answer, a check for a moment once copied.
-    static func turnEnd(_ ended: ChatItem.TurnEnd, id: String, key: Key, copied: Bool) -> ChatRowPlan {
-        let environment = key.environment
-        let label = ChatTextStyles.text.string(ended.label(turnWords), color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment)
-        let copyText = ended.complete ? ended.copyText : nil
-        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, copies: copyText != nil, afterStep: ended.afterStep)
-        var items: [ChatDrawItem] = [.text(ChatTextLayout(label, width: layout.label.width, maxLines: 1), layout.label)]
-        var hits: [ChatHit] = []
-        if let copyText, let button = layout.copy, let glyph = layout.glyph {
-            items.insert(.icon(.ionicons(copied ? "checkmark-outline" : "copy-outline"), size: TurnStatusLayout.Metrics.glyph, frame: glyph, tint: copied ? Palette.success : Palette.textSecondary), at: 0)
-            // A finger's room around the 20 square.
-            hits.append(ChatHit(frame: button.insetBy(dx: -12, dy: -6), action: .copyMessage(id: id, text: copyText)))
-        }
-        return ChatRowPlan(id: id, size: layout.size, items: items, hits: hits, accessibilityLabel: ended.label(turnWords))
+    /// How the turn ended (`TurnStatusLayout`): "Completed in 12s", an
+    /// aside in light italics. With Always use bubbles the answer's bubble
+    /// says it instead (`endsInBubbles`).
+    static func turnEnd(_ ended: ChatItem.TurnEnd, id: String, key: Key) -> ChatRowPlan {
+        let label = endedText(ended, in: key.environment)
+        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: label.size.width, lineHeight: label.size.height, leads: false, afterStep: ended.afterStep && !key.bubbles)
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(label.layout(layout.label), layout.label)], accessibilityLabel: ended.label(turnWords))
+    }
+
+    /// "Completed in 12s" as it is drawn, on one line.
+    static func endedText(_ ended: ChatItem.TurnEnd, in environment: TextEnvironment?) -> (size: CGSize, layout: (CGRect) -> ChatTextLayout) {
+        let text = MeasuredText(ChatTextStyles.turnEnded.string(ended.label(turnWords), color: Palette.turnEndedInk, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        let size = text.layout(width: 1000).size
+        // The slant leans past the last letter's own width.
+        return (CGSize(width: ceil(size.width) + 2, height: size.height), { text.layout(for: $0) })
     }
 
     /// A finished turn's fold control (`TraceLayout`).
     static func trace(_ trace: ChatItem.Trace, id: String, key: Key) -> ChatRowPlan {
         let environment = key.environment
         let titleText = trace.open ? Strings.Turns.hideTraces : Strings.Turns.viewTraces
-        let title = ChatTextStyles.traceMeta.string(titleText, color: Palette.textSecondary, in: environment)
-        let stats = trace.tools > 0 ? ChatTextStyles.traceMeta.string(Strings.Turns.tools(trace.tools), color: Palette.textSecondary, in: environment) : nil
+        let title = ChatTextStyles.traceMeta.string(titleText, color: key.workInk, in: environment)
+        let stats = trace.tools > 0 ? ChatTextStyles.traceMeta.string(Strings.Turns.tools(trace.tools), color: key.workInk, in: environment) : nil
         let layout = TraceLayout(width: key.width, maxContentWidth: key.maxContentWidth, titleWidth: ChatTextLayout(unwrapped: title).size.width, statsWidth: stats.map { ChatTextLayout(unwrapped: $0).size.width })
         var items: [ChatDrawItem] = [.text(ChatTextLayout(title, width: layout.title.width, maxLines: 1), layout.title)]
         if let dot = layout.dot { items.append(.box(ChatBox(frame: dot, fill: Palette.inputPlaceholder, radius: dot.width / 2))) }

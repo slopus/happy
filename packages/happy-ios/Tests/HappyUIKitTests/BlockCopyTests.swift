@@ -6,16 +6,13 @@ import HappyLayout
 import UIKit
 import XCTest
 
-/// An agent's code blocks and quotes each have a copy button, which copies
-/// the block and shows the turn's check for a moment. Planned off the
-/// main thread, as the chat plans.
+/// No copy buttons in a chat: not on a message, its code blocks or its
+/// quotes, nor where a turn ended. A long press copies and selects.
 final class BlockCopyTests: XCTestCase {
     private static let source = """
     Here is a draft:
 
     > Hi Logan,
-    >
-    > Thanks for the call.
     >> Earlier: hello
 
     ```swift
@@ -23,55 +20,39 @@ final class BlockCopyTests: XCTestCase {
     ```
     """
 
-    func testEachCodeBlockAndOutermostQuoteCopiesItsBlock() async {
-        let plan = await Self.plan(copied: nil)
-        let copies = plan.hits.compactMap { hit -> (String, String)? in
-            guard case .copyMessage(let id, let text) = hit.action else { return nil }
-            return (id, text)
+    func testAnAgentsMessageHasNoCopyButtons() async {
+        for bubbles in [false, true] {
+            let plan = await Self.plan(ChatItem(id: "m1", role: .agent, pieces: [.text(Self.source)], delivery: .sent), bubbles: bubbles)
+            assertNoCopyButton(plan)
+            XCTAssertNotNil(plan.selection, "a long press still selects its words")
         }
-        XCTAssertEqual(copies.map(\.0), ["m1#0.0", "m1#0.1"], "the nested quote has no button of its own")
-        XCTAssertEqual(copies.map(\.1), ["Hi Logan,\n\nThanks for the call.\n> Earlier: hello", "let x = 1"])
-        XCTAssertEqual(glyphs(plan).map(\.icon), [.ionicons("copy-outline"), .ionicons("copy-outline")])
-        XCTAssertEqual(glyphs(plan).map(\.tint), [Palette.textSecondary, Palette.textSecondary])
     }
 
-    func testTheButtonCopiedAMomentAgoShowsTheTurnsCheck() async {
-        let plan = await Self.plan(copied: "m1#0.0")
-        XCTAssertEqual(glyphs(plan).map(\.icon), [.ionicons("checkmark-outline"), .ionicons("copy-outline")])
-        XCTAssertEqual(glyphs(plan).map(\.tint), [Palette.success, Palette.textSecondary])
+    func testHowATurnEndedHasNoCopyButton() async {
+        for bubbles in [false, true] {
+            let ended = ChatItem.TurnEnd(reason: "completed", durationMs: 12_000, tools: 1, copyText: "Done.")
+            assertNoCopyButton(await Self.plan(ChatItem(id: "r:status", role: .turnEnd(ended), pieces: [], delivery: .sent), bubbles: bubbles))
+        }
     }
 
-    func testATapOnTheButtonFindsItAndNotTheTextUnderIt() async throws {
-        let plan = await Self.plan(copied: nil)
-        let quote = try XCTUnwrap(glyphs(plan).first?.frame)
-        let tap = plan.hits.first { !$0.hold && $0.frame.contains(CGPoint(x: quote.midX, y: quote.midY)) }
-        XCTAssertEqual(tap?.action, .copyMessage(id: "m1#0.0", text: "Hi Logan,\n\nThanks for the call.\n> Earlier: hello"))
-    }
-
-    func testTheRelayChatShowsAQuoteWithoutButtons() async {
+    func testTheRelayChatHasNoCopyButtons() async {
         let plan = await Task.detached {
-            let message = AgentTextMessage(id: "relay", createdAt: 0, text: "> quoted")
+            let message = AgentTextMessage(id: "relay", createdAt: 0, text: Self.source)
             return ChatRowRenderer.plan(ChatRowInput(item: .message(.agentText(message)), style: ChatRowStyle(render: .isolated())), width: 320)
         }.value
-        let copies = plan.hits.compactMap { hit -> String? in
-            guard case .copyMessage(let id, _) = hit.action else { return nil }
-            return id
-        }
-        XCTAssertEqual(copies, ["relay"], "only the message's own button")
+        assertNoCopyButton(plan)
     }
 
-    private func glyphs(_ plan: ChatRowPlan) -> [(icon: Icon, frame: CGRect, tint: ColorToken)] {
-        plan.items.compactMap { item in
-            guard case .icon(let icon, let size, let frame, let tint) = item, size == MarkdownLayout.Metrics.copyGlyph else { return nil }
-            return (icon, frame, tint)
-        }
+    private func assertNoCopyButton(_ plan: ChatRowPlan, line: UInt = #line) {
+        XCTAssertFalse(plan.hits.contains { if case .copyMessage = $0.action { !$0.hold } else { false } }, line: line)
+        XCTAssertFalse(plan.items.contains { if case .icon(let icon, _, _, _) = $0 { icon == .ionicons("copy-outline") } else { false } }, line: line)
     }
 
-    private static func plan(copied: String?) async -> ChatRowPlan {
+    private static func plan(_ item: ChatItem, bubbles: Bool) async -> ChatRowPlan {
         await Task.detached {
-            let item = ChatItem(id: "m1", role: .agent, pieces: [.text(source)], delivery: .sent)
-            let key = ChatPlanner.Key(width: 390, maxContentWidth: 10_000, environment: nil, language: "en")
-            return ChatPlanner.plan(item, key: key, copied: copied, syntax: CodeSyntaxService())
+            var key = ChatPlanner.Key(width: 390, maxContentWidth: 10_000, environment: nil, language: "en")
+            key.bubbles = bubbles
+            return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
         }.value
     }
 }

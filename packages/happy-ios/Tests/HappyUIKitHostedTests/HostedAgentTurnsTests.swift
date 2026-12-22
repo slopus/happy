@@ -206,7 +206,7 @@ final class HostedAgentTurnsTests: XCTestCase {
 
     /// Ungrouped and running, each tool call is its own line; ended, they
     /// fold behind the answer, "View traces" over it and "Completed in 12s"
-    /// under it.
+    /// at the foot of its bubble.
     func testALiveTurnShowsItsToolCallsThenFoldsThemWhenItEnds() async throws {
         let computer = TurnsComputer(runs: [TurnsComputer.work("live", took: nil, answer: nil)])
         let session = try await session(computer)
@@ -227,14 +227,11 @@ final class HostedAgentTurnsTests: XCTestCase {
         await store.externalEvent(.object(["type": .string("run.finished"), "payload": .object([
             "agentId": .string("a"), "run": .object(["id": .string("live"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(13_400)]),
         ])]))
-        try await until("the turn folds") { plan(chat, "live:status") != nil }
-        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live-3", "live:trace", "m-live/4", "live:status"])
-        XCTAssertEqual(plan(chat, "live:status")?.accessibilityLabel, "Completed in\u{00a0}12s")
+        try await until("the turn folds") { plan(chat, "live:trace") != nil }
+        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live-3", "live:trace", "m-live/4"])
+        XCTAssertEqual(plan(chat, "m-live/4")?.accessibilityLabel, "The cache test passes now.\n\nCompleted in\u{00a0}12s")
         XCTAssertEqual(plan(chat, "live:trace")?.accessibilityLabel, "View traces, 3 tools")
         XCTAssertEqual(plan(chat, "live-3")?.accessibilityLabel, "Edit Cache.swift", "a file edit stays when the turn folds")
-        // The status copies the answer.
-        let copy = try XCTUnwrap(plan(chat, "live:status")?.hits.first)
-        XCTAssertEqual(copy.action, .copyMessage(id: "live:status", text: "The cache test passes now."))
     }
 
     /// Grouped, the run of calls is one line on the lead call's row: the
@@ -262,8 +259,8 @@ final class HostedAgentTurnsTests: XCTestCase {
         await session.store.externalEvent(.object(["type": .string("run.finished"), "payload": .object([
             "agentId": .string("a"), "run": .object(["id": .string("live"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(13_400)]),
         ])]))
-        try await until("the turn folds") { plan(chat, "live:status") != nil }
-        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live:trace", "m-live/4", "live:status"])
+        try await until("the turn folds") { plan(chat, "live:trace") != nil }
+        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live:trace", "m-live/4"])
         XCTAssertEqual(plan(chat, "live:trace")?.accessibilityLabel, "View traces, 3 tools")
 
         chat.act(.toggleTurn("live"))
@@ -283,9 +280,9 @@ final class HostedAgentTurnsTests: XCTestCase {
         let computer = TurnsComputer(runs: runs)
         let session = try await session(computer)
         let (chat, window) = try await open(session)
-        try await until("every turn folded") { plan(chat, "r3:status") != nil }
+        try await until("every turn folded") { plan(chat, "r3:trace") != nil }
         XCTAssertNil(plan(chat, "r0-1"), "older turns open folded")
-        XCTAssertEqual(plan(chat, "r3:status")?.accessibilityLabel, "Completed in\u{00a0}1m\u{00a0}3s")
+        XCTAssertTrue(plan(chat, "m-r3/4")?.accessibilityLabel?.hasSuffix("Completed in\u{00a0}1m\u{00a0}3s") == true)
 
         for keyboard in [false, true] {
             if keyboard {
@@ -447,7 +444,7 @@ final class HostedAgentTurnsTests: XCTestCase {
             let session = try await session(computer)
             let (chat, window) = try await open(session, style: style)
             let name = style == .dark ? "dark" : "light"
-            try await until("the transcript") { chat.plans.last?.id == "q" && plan(chat, "r1:status") != nil }
+            try await until("the transcript") { chat.plans.last?.id == "q" && plan(chat, "r1:trace") != nil }
             try await Task.sleep(for: .milliseconds(600))
             try shoot(window, to: "\(directory)/ios-turn-folded-question-\(name).png")
             chat.act(.toggleTurn("r1"))

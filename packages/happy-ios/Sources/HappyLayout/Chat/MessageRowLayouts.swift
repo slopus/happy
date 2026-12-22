@@ -203,23 +203,16 @@ public struct UserMessageLayout: Equatable, Sendable {
     }
 }
 
-/// AgentTextBlock: markdown 16 in from each side, 10 above and below, and
-/// the copy glyph on a 20 pt line under it, flush with the text.
+/// AgentTextBlock: markdown 16 in from each side, 10 above and below.
 public struct AgentTextLayout: Equatable, Sendable {
     public enum Metrics {
         public static let marginH: CGFloat = 16
         public static let marginV: CGFloat = 10
-        public static let copyHeight: CGFloat = 20
-        public static let copyIconSize: CGFloat = 16
-        /// COPY_HIT_SLOP: the glyph is small, its touch target is not.
-        public static let copyHitSlop = LayoutInsets(top: 14, left: 14, bottom: 14, right: 20)
     }
 
     public var size: CGSize
     public var markdown: MarkdownLayout
     public var markdownOrigin: CGPoint
-    public var copyButton: CGRect
-    public var copyIcon: CGRect
 
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, blocks: [MarkdownLayout.Block]) {
         typealias M = Metrics
@@ -227,10 +220,7 @@ public struct AgentTextLayout: Equatable, Sendable {
         let x = column.x + M.marginH
         markdown = MarkdownLayout(width: max(0, column.width - 2 * M.marginH), blocks: blocks)
         markdownOrigin = CGPoint(x: x, y: M.marginV)
-        let copyY = M.marginV + markdown.size.height
-        copyButton = CGRect(x: x, y: copyY, width: M.copyIconSize, height: M.copyHeight)
-        copyIcon = CGRect(x: x, y: copyY + (M.copyHeight - M.copyIconSize) / 2, width: M.copyIconSize, height: M.copyIconSize)
-        size = CGSize(width: max(0, width), height: copyY + M.copyHeight + M.marginV)
+        size = CGSize(width: max(0, width), height: M.marginV + markdown.size.height + M.marginV)
     }
 }
 

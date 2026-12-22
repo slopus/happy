@@ -86,7 +86,8 @@ public struct MessagingBadgeLayout: Equatable, Sendable {
 /// run, Happy's name and whom it is for, on one line; the quote of the
 /// message it answers; then its runs as an agent's message has them
 /// (`MessageLayout.Part`: Markdown, pictures, cards, Gen UI), 8 apart; and
-/// the time at the foot's end. A message of words alone is as wide as they
+/// the time at the foot's end, and, on an answer that ended its turn, how
+/// the turn ended at the foot's start, on the time's line. A message of words alone is as wide as they
 /// need; anything else takes the bubble's widest, the room the row leaves
 /// it up to 480.
 public struct AgentReplyLayout: Equatable, Sendable {
@@ -100,6 +101,8 @@ public struct AgentReplyLayout: Equatable, Sendable {
     public var quoteText: CGRect?
     public var parts: [MessageLayout.Placed]
     public var time: CGRect
+    /// "Completed in 12s", cut where it would reach the time.
+    public var ended: CGRect?
     public var face: CGRect?
 
     /// The widest the bubble's runs are, in a row `width` wide.
@@ -118,7 +121,7 @@ public struct AgentReplyLayout: Equatable, Sendable {
     /// than `inner`; `time` the time's. `faces`: faces show in the channel
     /// (`MessagingRules.showsAuthors`), and `showsFace` beside this one.
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize?, quote: CGSize?, parts: [MessageLayout.Part],
-                time: CGSize, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+                time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         typealias T = MessagingMetrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
@@ -129,7 +132,7 @@ public struct AgentReplyLayout: Equatable, Sendable {
         let wordsOnly = parts.allSatisfy { if case .markdown = $0 { true } else { false } }
         var content = inner
         if wordsOnly {
-            var widest = max(name?.width ?? 0, time.width, quote.map { min($0.width, quoteRoom) + T.quoteBar + T.quoteInset } ?? 0)
+            var widest = max(name?.width ?? 0, time.width + (ended.map { $0.width + (time.width > 0 ? M.messagingTimeGap : 0) } ?? 0), quote.map { min($0.width, quoteRoom) + T.quoteBar + T.quoteInset } ?? 0)
             for part in parts {
                 if case .markdown(let blocks) = part { widest = max(widest, MarkdownLayout.naturalWidth(of: blocks, available: inner)) }
             }
@@ -196,18 +199,54 @@ public struct AgentReplyLayout: Equatable, Sendable {
         }
         self.parts = placed
         if !placed.isEmpty || quote != nil { y += T.agentTimeGap }
-        self.time = CGRect(x: x + content - time.width, y: y, width: time.width, height: time.height)
-        y += time.height + padBottom
+        let foot = max(time.height, ended?.height ?? 0)
+        self.time = CGRect(x: x + content - time.width, y: y + (foot - time.height) / 2, width: time.width, height: time.height)
+        self.ended = ended.map { ended in
+            let room = max(0, content - time.width - (time.width > 0 ? M.messagingTimeGap : 0))
+            return CGRect(x: x, y: y + (foot - ended.height) / 2, width: min(ended.width, room), height: ended.height)
+        }
+        y += foot + padBottom
         bubble = CGRect(x: left, y: top, width: content + 2 * M.messagingPaddingH, height: y - top)
-        var foot = bubble.maxY
+        var bottomEdge = bubble.maxY
         if faces, showsFace {
-            let face = CGRect(x: column.x + M.faceInset, y: max(top, foot - M.face), width: M.face, height: M.face)
+            let face = CGRect(x: column.x + M.faceInset, y: max(top, bottomEdge - M.face), width: M.face, height: M.face)
             self.face = face
-            foot = max(foot, face.maxY)
+            bottomEdge = max(bottomEdge, face.maxY)
         } else {
             face = nil
         }
-        size = CGSize(width: max(0, width), height: foot + bottom)
+        size = CGSize(width: max(0, width), height: bottomEdge + bottom)
+    }
+}
+
+/// The agent's work in a bubble of its own (Always use bubbles): a tool
+/// call or a run of them, a turn's fold control, its thinking. It starts
+/// where the agent's words' bubbles do and is as wide at most; its row is
+/// planned as it is on the plain ground, at `rowWidth`, and moved by
+/// `offset` so its text starts where the words of a bubble do.
+public struct QuietBubbleLayout: Equatable, Sendable {
+    public var size: CGSize
+    public var bubble: CGRect
+    /// How far the row moves to stand in the bubble.
+    public var offset: CGPoint
+
+    /// The width to plan the row at: the widest bubble's inside between a
+    /// row's own margins.
+    public static func rowWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
+        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: false) + 2 * MessageLayout.Metrics.marginH
+    }
+
+    /// `right`: where the row's marks end, in the row planned at
+    /// `rowWidth`, which the bubble hugs; nil takes the widest. `height`:
+    /// the row's. `foot`: more room under it, for a row with none.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, right: CGFloat?, height: CGFloat, foot: CGFloat = 0, top: CGFloat, bottom: CGFloat) {
+        typealias M = MessageLayout.Metrics
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let inner = AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: false)
+        let content = right.map { min(inner, max(0, ($0 - M.marginH).rounded(.up))) } ?? inner
+        bubble = CGRect(x: column.x + M.plainEdge, y: top, width: content + 2 * M.messagingPaddingH, height: height + foot)
+        offset = CGPoint(x: bubble.minX + M.messagingPaddingH - M.marginH, y: top)
+        size = CGSize(width: max(0, width), height: bubble.maxY + bottom)
     }
 }
 
