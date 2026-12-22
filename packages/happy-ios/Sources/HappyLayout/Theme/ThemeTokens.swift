@@ -100,6 +100,8 @@ public enum ThemeTokens {
         ("Palette.libraryNoteText", Palette.libraryNoteText),
         ("Palette.channelGround", Palette.channelGround),
         ("Palette.otherBubble", Palette.otherBubble),
+        ("Palette.tableHead", Palette.tableHead),
+        ("Palette.tableLine", Palette.tableLine),
         ("Palette.quietBubble", Palette.quietBubble),
         ("Palette.quietBubbleEdge", Palette.quietBubbleEdge),
         ("Palette.quietBubbleInk", Palette.quietBubbleInk),

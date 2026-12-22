@@ -573,7 +573,7 @@ struct MarkdownPiece {
                     let measured = all.enumerated().map { rowIndex, row in
                         row.map { MeasuredText(string($0, style: rowIndex == 0 ? ChatTextStyles.tableHeader : ChatTextStyles.tableCell)) }
                     }
-                    let lengths = all.map { row in row.map { $0.reduce(0) { $0 + $1.text.utf16.count } } }
+                    let lengths = all.map { row in row.map { $0.reduce(0) { $0 + MarkdownLayout.cellLength($1.text.utf16.count, code: $1.styles.contains(.code)) } } }
                     blocks.append(.table(.init(columnWidths: MarkdownLayout.columnWidths(lengths: lengths), rows: measured.map { $0.map(\.measurable) })))
                     drawers.append { placed, origin in
                         guard case .table(let table) = placed else { return Drawn(items: [], hits: []) }
@@ -590,13 +590,13 @@ struct MarkdownPiece {
                             let corners = MessageLayout.Corners(radius)
                             grid.append(.box(ChatBox(frame: card, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)))
                             if let header = table.rows.first {
-                                grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh, radius: radius, radii: table.rows.count > 1 ? corners.squareBottom : corners)))
+                                grid.append(.box(ChatBox(frame: header, fill: Palette.tableHead, radius: radius, radii: table.rows.count > 1 ? corners.squareBottom : corners)))
                             }
                         } else if let header = table.rows.first {
                             grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh)))
                         }
                         for separator in table.separators {
-                            grid.append(.box(ChatBox(frame: separator, fill: Palette.legacyDivider)))
+                            grid.append(.box(ChatBox(frame: separator, fill: table.card == nil ? Palette.legacyDivider : Palette.tableLine)))
                         }
                         var hits: [ChatHit] = []
                         for (rowIndex, cells) in table.cells.enumerated() where rowIndex < measured.count {

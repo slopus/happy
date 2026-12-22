@@ -90,6 +90,7 @@ import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.shimmerBoxes
+import com.slopus.happy.ui.theme.HappyColors
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.AppMono
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -167,6 +168,11 @@ object MarkdownSpec {
     const val TABLE_MIN_COL_WIDTH = 80f
     const val TABLE_MAX_COL_WIDTH = 360f
     const val TABLE_CHAR_WIDTH = 8.5f
+    const val TABLE_CODE_SCALE = 1.2f
+
+    /** A table card's own header and lines, on a bubble's ground (iOS `Palette.tableHead`, `tableLine`). */
+    fun tableHead(colors: HappyColors) = if (colors.dark) Color(0xFF363639) else Color(0xFFF8F8F8)
+    fun tableLine(colors: HappyColors) = if (colors.dark) Color(0xFF434347) else Color(0xFFEAEAEA)
     const val TABLE_CELL_H_PADDING = 24f
 }
 
@@ -837,22 +843,22 @@ private fun OptionsBlock(items: List<String>, onOptionPress: ((String) -> Unit)?
 private fun columnWidth(chars: Int): Dp = (chars * MarkdownSpec.TABLE_CHAR_WIDTH + MarkdownSpec.TABLE_CELL_H_PADDING)
     .coerceIn(MarkdownSpec.TABLE_MIN_COL_WIDTH, MarkdownSpec.TABLE_MAX_COL_WIDTH).dp
 
+/** A cell's characters, code's wider ones counted for the room they take (iOS `MarkdownLayout.cellLength`). */
+private fun List<MarkdownSpan>.cellLength(): Int = sumOf { if (SpanStyle.Code in it.styles) kotlin.math.ceil(it.text.length * MarkdownSpec.TABLE_CODE_SCALE).toInt() else it.text.length }
+
 @Composable
 private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> = remember(table) {
     table.headers.indices.map { c ->
-        val longest = maxOf(
-            table.headers[c].sumOf { it.text.length },
-            table.rows.maxOfOrNull { row -> row.getOrNull(c)?.sumOf { it.text.length } ?: 0 } ?: 0,
-        )
+        val longest = maxOf(table.headers[c].cellLength(), table.rows.maxOfOrNull { row -> row.getOrNull(c)?.cellLength() ?: 0 } ?: 0)
         columnWidth(longest)
     }
 }
 
 @Composable
-private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>) {
-    TableRow(table.headers, widths, header = true, divider = true)
+private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>, head: Color = HappyTheme.colors.surfaceHigh, line: Color = HappyTheme.colors.divider) {
+    TableRow(table.headers, widths, header = true, divider = true, head, line)
     table.rows.forEachIndexed { index, row ->
-        TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex)
+        TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex, head, line)
     }
 }
 
@@ -876,7 +882,7 @@ internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier
         },
     ) {
         CompositionLocalProvider(LocalLinkGround provides ground) {
-            Column(Modifier.testTag(MarkdownTags.TABLE).peerDepth(shape, colors.dark).clip(shape).background(ground)) { TableRows(table, rememberColumnWidths(table)) }
+            Column(Modifier.testTag(MarkdownTags.TABLE).peerDepth(shape, colors.dark).clip(shape).background(ground)) { TableRows(table, rememberColumnWidths(table), MarkdownSpec.tableHead(colors), MarkdownSpec.tableLine(colors)) }
         }
     }
 }
@@ -900,7 +906,7 @@ private fun TableBlock(table: MarkdownBlock.Table) {
 }
 
 @Composable
-private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: Boolean, divider: Boolean) {
+private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: Boolean, divider: Boolean, head: Color, line: Color) {
     val colors = HappyTheme.colors
     Column {
         Row(modifier = Modifier.height(IntrinsicSize.Min)) {
@@ -909,7 +915,7 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                     modifier = Modifier
                         .width(widths[index])
                         .fillMaxHeight()
-                        .background(if (header) colors.surfaceHigh else Color.Transparent)
+                        .background(if (header) head else Color.Transparent)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     SpansText(
@@ -918,9 +924,9 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                         color = colors.text,
                     )
                 }
-                if (index < cells.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
+                if (index < cells.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
             }
         }
-        if (divider) Box(Modifier.height(1.dp).width(widths.fold(0.dp) { a, b -> a + b } + (widths.size - 1).coerceAtLeast(0).dp).background(colors.divider))
+        if (divider) Box(Modifier.height(1.dp).width(widths.fold(0.dp) { a, b -> a + b } + (widths.size - 1).coerceAtLeast(0).dp).background(line))
     }
 }

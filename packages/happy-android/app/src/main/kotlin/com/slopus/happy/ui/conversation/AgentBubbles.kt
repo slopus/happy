@@ -413,8 +413,8 @@ private fun WordsStack(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
 
 /**
  * [WordsStack]'s bubbles and cards, top to bottom. While the words are
- * revealed what the caret hasn't reached isn't placed, and the bubble it is
- * in is as tall as it has come.
+ * revealed what the caret hasn't reached is placed but cut away, with no
+ * bubble under it, and the bubble it is in is as tall as it has come.
  */
 @Composable
 private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, onLongPress: ((SelectionStart) -> Unit)?) {
@@ -502,7 +502,8 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
         val total = if (last < 0) 0 else if (parts[last].table != null) tops[last] + height(last) else bubbles.last().let { (bubble, top) -> top + bubble.height }
         layout(pane, total) {
             for ((bubble, top) in bubbles) bubble.placeRelative(start, top)
-            for (index in 0..last) {
+            // Every part is placed: the caret finds those it hasn't reached by where they are.
+            for (index in parts.indices) {
                 val x = if (parts[index].table != null) 0 else start + side
                 val height = height(index)
                 if (height == said[index].height) said[index].placeRelative(x, tops[index])

@@ -295,6 +295,7 @@ class AgentBubblesTest {
         val during = all(AgentBubbleTags.WORDS).first()
         assertTrue("the first words stay: $before $during", during.bottom - during.top > 30.dp)
         rule.mainClock.advanceTimeBy(5_000)
+        assertEquals("the words past the table come while it still streams", 2, all(AgentBubbleTags.WORDS).count { it.bottom - it.top > 30.dp })
         streaming = false
         rule.mainClock.advanceTimeBy(3_000)
         assertEquals(2, all(AgentBubbleTags.WORDS).size)
