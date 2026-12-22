@@ -164,8 +164,9 @@ class RepliesLayoutTest {
         var view by mutableStateOf(RepliesFixtures.replies.copy(replyToId = "old-photo"))
         rule.setHappyContent { ChannelScreen(view, me, people, everything) }
         val bar = rule.node(ChannelTags.REPLYING).bounds
-        assertDp("16 in", 16, bar.left)
-        assertDp("4 from the end", PHONE_WIDTH - 4, bar.right)
+        assertDp("the composer's own edges", rule.node(ConversationComposerTags.PILL).bounds.left.value.toInt(), bar.left)
+        assertDp("at both ends", PHONE_WIDTH - 12, bar.right)
+        assertDp("8 over it", 8, rule.node(ConversationComposerTags.PILL).bounds.top - bar.bottom)
         assertDp("as tall as its close's 48 target", 48, bar.height)
         assertTrue("over the composer", bar.bottom <= rule.node(ConversationComposerTags.PILL).bounds.top)
         fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.REPLYING)), useUnmergedTree = true)
@@ -184,7 +185,7 @@ class RepliesLayoutTest {
         rule.setHappyContent { ChannelScreen(RepliesFixtures.replies.copy(replyToId = "m24"), me, people, everything) }
         assertTrue("both lines whole", rule.node(ChannelTags.REPLYING).bounds.height.value >= 60)
         assertTrue(inMessage("m25", MessageEmbedTags.REPLY).bounds.height.value >= 30)
-        assertDp("the close stays in the page", PHONE_WIDTH - 8, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
+        assertDp("the close stays in the page", PHONE_WIDTH - 12 - 4, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
     }
 
     @Test
@@ -243,7 +244,7 @@ class RepliesLayoutTest {
         rule.waitForIdle()
         rule.node(ConversationComposerTags.INPUT).assertIsFocused()
         val bar = rule.node(ChannelTags.FORWARDING).bounds
-        assertDp("16 in", 16, bar.left)
+        assertDp("the composer's own edges", 12, bar.left)
         assertDp("as tall as its close's 48 target", 48, bar.height)
         assertTrue("over the composer", bar.bottom <= rule.node(ConversationComposerTags.PILL).bounds.top)
         fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.FORWARDING)), useUnmergedTree = true)
