@@ -129,8 +129,11 @@ class ShareFlowTest {
     private val shots = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)?.also { it.mkdirs() }
     private fun shot(name: String) {
         val dir = shots ?: return
-        // Pictures decode off the main thread.
-        repeat(20) { rule.waitForIdle(); Thread.sleep(40) }
+        // A picture decodes off the main thread and fades in from the first frame it is drawn in.
+        repeat(3) {
+            repeat(15) { rule.waitForIdle(); Thread.sleep(40) }
+            rule.onRoot().captureToImage()
+        }
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
