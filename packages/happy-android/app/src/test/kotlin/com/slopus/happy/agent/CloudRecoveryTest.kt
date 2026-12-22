@@ -179,6 +179,24 @@ class CloudRecoveryTest {
         resumed.close()
     }
 
+    @Test fun aForwardOnItsWaySurvivesARestartWhole() = runBlocking {
+        val session = connect()
+        val chat = open(session)
+        failKind = "reset"
+        val forward = com.slopus.happy.messaging.PendingForward.of(com.slopus.happy.messaging.ChannelMessage("m7", "d-grace", 7, "u-grace", "The budget is ready."), public = false)
+        assertTrue(chat.submit("", emptyList(), emptyList(), forward = forward))
+        eventually({ sends.size }) { it > 0 }
+        session.close()
+        val before = sends.size
+        failKind = "none"
+        val resumed = connect()
+        eventually({ sends.size }) { it > before }
+        drained(resumed)
+        assertEquals(listOf(sends.first()), sends.distinct())
+        assertEquals("""{"channelId":"d-grace","messageId":"m7"}""", sends.first()["forward"].toString())
+        resumed.close()
+    }
+
     @Test fun historyConfirmsLostReplyBeforeAnyReplay() = runBlocking {
         val session = connect()
         val chat = open(session)

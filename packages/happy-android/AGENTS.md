@@ -5061,6 +5061,21 @@ way.
   `lastMessage`, kept current by the events, unknown on an older server or once
   the channel moved on without saying to what.
 - `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
+- **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
+  that writes, the picker lists bots, tasks and shared automata too, mixed in
+  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
+  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
+  `forward` and the typed words as its comment, never a command, an answer or
+  the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
+  The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
+  its first `blocks` are the agent's to read and never shown. With no comment
+  the row is the original's alone; with one, the original stands over it as a
+  quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
+  nothing: the words go back to an empty composer, or stay as a failed message
+  without the forward. `AgentForwardTest` and `ConversationTest` pin it.
+- The bar stands on the composer's own glass, so a chat's wallpaper never
+  shows through its words.
 - `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
   `RepliesShots` writes them.
 - `MessagingLayoutTest` pins the rest, the bar against the agent chat's

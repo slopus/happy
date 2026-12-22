@@ -64,7 +64,7 @@ class ChatPickerTest {
         assertEquals("the chat it is in is left out", emptyList<ChatDestination>(), fixtures.content(leftOut = general).order.pinned)
         val agents = fixtures.content(ChatPickerKinds.MessagingAndAgents).order
         assertEquals(listOf(general, Agent("a-happy")), agents.pinned)
-        assertEquals(Agent("a-task"), agents.recent.first())
+        assertEquals("mixed as the sidebar has them, an automaton as a chat and a Space not at all", listOf(Agent("a-task"), Channel("d-grace"), Channel("c-design"), Agent("a-digest"), Channel("d-group"), Channel("c-releases"), Channel("c-random")), agents.recent)
         assertTrue("a subtask is no chat of the sidebar's", Agent("a-sub") !in agents.pinned + agents.recent)
         // One the layout hasn't placed yet stands on top of the recents, as home draws it.
         val unplaced = fixtures.space.copy(recents = fixtures.space.recents - "channel:c-random")
@@ -219,4 +219,6 @@ class ChatPickerShots {
     @Test fun pickerDark() = shot("forward-picker", dark = true)
     @Test @Config(qualifiers = PHONE, fontScale = 2f) fun pickerLarge() = shot("forward-picker-large-text")
     @Test fun search() = shot("forward-picker-search", query = "gra")
+    @Test fun mixed() = shot("forward-picker-mixed", kinds = ChatPickerKinds.MessagingAndAgents)
+    @Test fun mixedDark() = shot("forward-picker-mixed", dark = true, kinds = ChatPickerKinds.MessagingAndAgents)
 }

@@ -42,6 +42,7 @@ private class FakeAgent {
     var failSends = 0
     var failOlder = false
     var sendStatus = 202
+    var sendRefusal = """{"error":"Unknown model.","code":"invalid_request"}"""
     var beforeBootstrap: suspend () -> Unit = {}
     /** `POST /v0/tasks` and `/v0/bots` answer with this status and error instead. */
     var refuseCreate: Int? = null
@@ -130,7 +131,7 @@ private class FakeAgent {
                 TransportResponse(202, body = "{}".toByteArray())
             }
             route.endsWith("/send") && failSends > 0 -> { failSends--; TransportResponse(503, body = """{"error":"busy"}""".toByteArray()) }
-            route.endsWith("/send") -> TransportResponse(sendStatus, body = """{"error":"Unknown model.","code":"invalid_request"}""".toByteArray())
+            route.endsWith("/send") -> TransportResponse(sendStatus, body = sendRefusal.toByteArray())
             route.endsWith("/answer") && answerStatus != null -> TransportResponse(answerStatus!!, body = """{"error":"busy"}""".toByteArray())
             method == "POST" && "/slash-commands/" in route -> if (commandStatus == 202) {
                 TransportResponse(202, body = """{"agent":{"id":"a1","workspaceId":"w1","status":"working","title":"Fix it"},"profiles":[],"slashCommands":$commandsAfter,"command":{"name":"compact","hasArguments":false,"description":"Summarize."},"cursor":"c1"}""".toByteArray())
@@ -793,6 +794,115 @@ class ConversationTest {
         assertEquals(1, sent)
         assertTrue(chat.sendAs("voice-1", "From the call"))
         assertEquals(2, sent)
+    }
+
+    private val budget = com.slopus.happy.messaging.PendingForward.of(
+        com.slopus.happy.messaging.ChannelMessage(
+            "m7", "d-grace", 7, "u-grace", "The budget is ready.",
+            attachments = listOf(com.slopus.happy.messaging.MessagingFile("sha256:pdf", "Budget.pdf", "application/pdf", 84_000, com.slopus.happy.messaging.MessagingFileKind.Document)),
+        ),
+        public = false,
+    )
+
+    @Test fun `a forward goes in one send with its comment, which is never a command`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        agent.gate = CompletableDeferred()
+        assertTrue(chat.submit("/compact this?", emptyList(), emptyList(), forward = budget))
+        runCurrent()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("/compact this?", row.text)
+        assertEquals("The budget is ready.", row.original!!.text)
+        assertEquals("read from the chat it is in until then", "/v0/messaging/channels/d-grace/files/sha256%3Apdf", ConversationApi.mediaPath("a1", row.original!!.files.single()))
+        assertEquals("u-grace", row.forwardedFrom!!.authorUserId)
+        assertNull("a direct message is never named", row.forwardedFrom!!.channelId)
+        agent.gate!!.complete(Unit)
+        advanceUntilIdle()
+        val body = agent.requests.single { it.second.endsWith("/send") }.third!!
+        assertEquals("/compact this?", body["text"]!!.jsonPrimitive.content)
+        assertEquals("""{"channelId":"d-grace","messageId":"m7"}""", body["forward"].toString())
+        assertNull(body["content"])
+    }
+
+    @Test fun `a forward needs no words, and reads as the original alone`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        assertFalse(chat.send(" "))
+        assertTrue(chat.send(" ", forward = budget))
+        advanceUntilIdle()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("The budget is ready.", row.text)
+        assertNull(row.original)
+        assertEquals("Budget.pdf", row.files.single().item.name)
+        assertEquals("", agent.requests.single { it.second.endsWith("/send") }.third!!["text"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a forward whose original is gone sends nothing and gives its words back`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This message was deleted.","code":"deleted"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("Look at this", forward = budget)
+        advanceUntilIdle()
+        assertTrue(chat.state.value.rows.isEmpty())
+        assertEquals(Problem.ForwardGone, chat.state.value.alert)
+        assertEquals("Look at this", chat.state.value.draft)
+        assertEquals("nothing goes on its own", 1, agent.requests.count { it.second.endsWith("/send") })
+        // Over a newer draft they stay as a message to send again without it, or drop.
+        chat.send("And this", forward = budget)
+        chat.setDraft("Something newer")
+        advanceUntilIdle()
+        assertEquals("Something newer", chat.state.value.draft)
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals(Delivery.Failed(Problem.ForwardGone), failed.delivery)
+        assertNull(failed.forwardedFrom)
+        agent.sendStatus = 202
+        chat.retrySend(failed.messageId)
+        advanceUntilIdle()
+        assertNull(agent.requests.last { it.second.endsWith("/send") }.third!!["forward"])
+    }
+
+    @Test fun `another refusal keeps the forward to send again under the same id`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This can't be forwarded.","code":"service_message"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("", forward = budget)
+        advanceUntilIdle()
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("u-grace", failed.forwardedFrom!!.authorUserId)
+        agent.sendStatus = 202
+        chat.retrySend(failed.messageId)
+        advanceUntilIdle()
+        val sends = agent.requests.filter { it.second.endsWith("/send") }.map { it.third!! }
+        assertEquals(2, sends.size)
+        assertEquals(sends[0], sends[1])
+    }
+
+    @Test fun `a sent forward reads from its metadata, never from the server's framing`() {
+        fun message(own: String) = """{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,"content":[
+            {"type":"text","text":"[Forwarded message from Grace]\n> The budget is ready."},
+            {"type":"file","attachment":"d1","name":"Budget.pdf","mimeType":"application/pdf"}$own],
+            "metadata":{"userId":"u-me","quotedBlocks":2,"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5,"channelId":"c-1","messageId":"m7"},"text":"The budget is ready.","blocks":2}}}"""
+        fun row(text: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement(text), "x")
+            assertNull(read.undisplayable)
+            // As the phone keeps it, too.
+            val kept = Message.parse(KeptConversation.messageJson(read))!!
+            assertEquals(read.forwarded, kept.forwarded)
+            return ConversationRowBuilder.build(kept, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        val alone = row(message(""))
+        assertEquals("The budget is ready.", alone.text)
+        assertNull(alone.original)
+        assertEquals("d1", alone.files.single().attachment)
+        assertEquals("m7", alone.forwardedFrom!!.messageId)
+        val both = row(message(""",{"type":"text","text":"What do you think?"},{"type":"file","attachment":"d2","name":"Mine.pdf","mimeType":"application/pdf"}"""))
+        assertEquals("What do you think?", both.text)
+        assertEquals("d2", both.files.single().attachment)
+        assertEquals(1 + 2, both.files.single().index)
+        assertEquals("The budget is ready.", both.original!!.text)
+        assertEquals("d1", both.original!!.files.single().attachment)
     }
 
     @Test fun `a refused send fails, retries under the same id, and discards back to the composer`() = runTest {
