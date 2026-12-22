@@ -510,6 +510,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         switcher.isTitle = usesDrawer
         navigationItem.titleView = usesDrawer && !compact ? switcher.view : nil
+        // Sized for these buttons before the bar lays them out: one it
+        // drops as too wide, it doesn't take back once narrowed.
+        switcher.layout()
     }
 
     /// Beside a vertical bar with no room for a header (a folded iPhone
