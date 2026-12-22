@@ -124,6 +124,40 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(faces(live), ["a", "t2"])
     }
 
+    /// An automation's replies and cards are one run in bubbles: its name
+    /// over the first, its face by the last, neither the Chief of Staff's.
+    /// On a narrow phone the name stays and the face goes; without bubbles
+    /// the first of the run, a card too, has both over it.
+    func testAnAutomationSignsItsRuns() async throws {
+        let author = ChatAuthor(id: "auto", name: "Release Captain", mark: .placeholder(seed: "auto"))
+        func item(_ id: String, _ role: ChatItem.Role) -> ChatItem {
+            ChatItem(id: id, role: role, pieces: [.text(id == "u" ? "ok" : "Done \(id).")], delivery: .sent, time: role == .user ? Self.start : nil, madeAt: Self.start)
+        }
+        let card = ChatItem.Role.tool(.init(name: "gen_ui", status: "completed", presentation: .init(type: "gen_ui")))
+        let items = [item("a", .agent), item("b", .agent), item("u", .user), item("c", card), item("d", .agent)]
+        func plans(_ width: CGFloat, bubbles: Bool) async -> [ChatRowPlan] {
+            var key = ChatPlanner.Key(width: width, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+            key.bubbles = bubbles
+            key.author = author
+            return await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        }
+        func faces(_ plans: [ChatRowPlan]) -> [String] {
+            plans.filter { $0.items.contains { if case .face(let face, _) = $0 { face.userId == "auto" } else { false } } }.map(\.id)
+        }
+        func named(_ plans: [ChatRowPlan]) -> [String] {
+            plans.filter { $0.items.contains { if case .text(let text, _) = $0 { text.string.string == "Release Captain" } else { false } } }.map(\.id)
+        }
+        let wide = await plans(393, bubbles: true), narrow = await plans(375, bubbles: true), plain = await plans(393, bubbles: false)
+        XCTAssertEqual(named(wide), ["a", "c"])
+        XCTAssertEqual(faces(wide), ["b", "d"])
+        XCTAssertEqual(named(narrow), ["a", "c"])
+        XCTAssertEqual(faces(narrow), [])
+        XCTAssertEqual(named(plain), ["a", "c"])
+        XCTAssertEqual(faces(plain), ["a", "c"])
+        XCTAssertEqual(wide.first?.accessibilityLabel, "Release Captain, Done a.")
+        XCTAssertEqual(wide[1].accessibilityLabel, "Done b.")
+    }
+
     /// Held, the agent's message lifts as its bubbles, foot included, and
     /// with a wide table no wider than the screen, past which the lift
     /// would put itself back at once.

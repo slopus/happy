@@ -35,7 +35,10 @@ message that can't be displayed are in the words' bubble as well
 Chief of Staff's own conversation its face is beside the last of its bubbles
 (`Key.agentFace`, `ChatItem.closesAgent`), which all start after its lane; a
 chat under 380 wide has neither (`AgentReplyLayout.faceWidth`, Android
-`AgentBubbleSpec.faceWidth`). No other agent's face shows. No chat has copy buttons: a
+`AgentBubbleSpec.faceWidth`). An automation's chat (`Key.author`) has its face
+there the same way, and its name over the first bubble of each run, whatever
+the width; without bubbles both stand over the run's first reply
+(`signedReply`). No other agent's face shows. No chat has copy buttons: a
 long press copies and selects.
 
 The legacy chat consumes the off-main `ChatRows` pipeline, rendered history
