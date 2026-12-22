@@ -5,10 +5,12 @@ import XCTest
 private actor RaceFixture {
     var sources: [AsyncThrowingStream<ServerSentEvent, Error>.Continuation] = []
     var cursors: [String?] = []
+    var fresh: [Bool] = []
     var cancelled: Set<Int> = []
     var frames: [ServerSentEvent] = []
 
     func open(_ cursor: String?) -> AsyncThrowingStream<ServerSentEvent, Error> {
+        fresh.append(CloudHTTPPool.freshConnection)
         let index = sources.count
         let (stream, source) = AsyncThrowingStream<ServerSentEvent, Error>.makeStream()
         source.onTermination = { [weak self] _ in Task { await self?.ended(index) } }
@@ -70,6 +72,8 @@ final class EventStreamRaceTests: XCTestCase {
         try await eventually { await fixture.count() == 1 }
         await race.race(after: "current")
         try await eventually { await fixture.count() == 2 }
+        let attempts = await fixture.fresh
+        XCTAssertEqual(attempts, [false, false])
         let cursor = await fixture.cursor(1)
         XCTAssertEqual(cursor, "current")
         await fixture.fail(0)
@@ -121,6 +125,8 @@ final class EventStreamRaceTests: XCTestCase {
         // The original can be hearing only SSE comments. The parser filters
         // them out, so the race cannot tell it is still working.
         try await eventually { await fixture.stopped(1) }
+        let attempts = await fixture.fresh
+        XCTAssertEqual(attempts, [false, true])
         let lost = await fixture.stopped(0)
         XCTAssertFalse(lost)
         await fixture.emit(0, id: "still-live")

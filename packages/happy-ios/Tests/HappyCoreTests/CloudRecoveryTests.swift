@@ -343,6 +343,14 @@ final class CloudRecoveryTests: XCTestCase {
         await original.stop()
     }
 
+    func testDiagnosticProtocolNamesAreClosed() {
+        XCTAssertEqual(CloudRecoveryTiming.protocolName("h2"), "h2")
+        XCTAssertEqual(CloudRecoveryTiming.protocolName("h3"), "h3")
+        XCTAssertEqual(CloudRecoveryTiming.protocolName("http/1.1"), "http/1.1")
+        XCTAssertEqual(CloudRecoveryTiming.protocolName(nil), "unknown")
+        XCTAssertEqual(CloudRecoveryTiming.protocolName("unexpected server text"), "unknown")
+    }
+
     func testCloudDropResumesAcrossPodsWithoutDownloadingHome() async throws {
         let computer = CloudComputer(), engine = makeEngine(computer, folder())
         await engine.start()
