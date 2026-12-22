@@ -181,6 +181,8 @@ public struct ServerSentEvent: Equatable, Sendable {
 /// Splits a byte stream into SSE frames (WHATWG event-stream parsing): lines
 /// end in LF, CR or CRLF; comments are skipped; `data` lines join with LF.
 public struct ServerSentEventParser: Sendable {
+    /// A comment completed in the last chunk, even if split between reads.
+    private(set) var heardComment = false
     private var buffer = Data()
     private var sawCR = false
     private var id: String?
@@ -194,6 +196,7 @@ public struct ServerSentEventParser: Sendable {
     /// `Data` a byte at a time, the stream's every byte cost a call, about
     /// a twentieth of the phone's time while agents wrote.
     public mutating func append(_ bytes: Data) -> [ServerSentEvent] {
+        heardComment = false
         var frames: [ServerSentEvent] = []
         bytes.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
             let all = raw.bindMemory(to: UInt8.self)
@@ -234,7 +237,7 @@ public struct ServerSentEventParser: Sendable {
             event = ""; data = []; hasData = false; id = nil
             return
         }
-        if line.hasPrefix(":") { return }
+        if line.hasPrefix(":") { heardComment = true; return }
         let field: Substring
         var value: Substring
         if let colon = line.firstIndex(of: ":") {

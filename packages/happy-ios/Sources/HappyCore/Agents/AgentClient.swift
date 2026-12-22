@@ -896,7 +896,7 @@ public final class AgentClient: Sendable {
         try await events(after: cursor, resetOnSilence: resetOnSilence, onQuiet: nil)
     }
 
-    func events(after cursor: String?, resetOnSilence: Bool, onQuiet: (@Sendable () async -> Void)?) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
+    func events(after cursor: String?, resetOnSilence: Bool, onHeartbeat: (@Sendable () async -> Void)? = nil, onQuiet: (@Sendable () async -> Void)?) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
         let path = "/v0/events/stream"
         var headers = Self.messageHeaders(path, [:])
         if let cursor { headers["Last-Event-ID"] = cursor }
@@ -909,6 +909,7 @@ public final class AgentClient: Sendable {
         return AsyncThrowingStream { continuation in
             let reader = Task {
                 var parser = ServerSentEventParser()
+                var opened = false
                 let heard = Heard()
                 let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence, policy: policy, onQuiet: onQuiet)
                 defer { watchdog.cancel() }
@@ -916,7 +917,11 @@ public final class AgentClient: Sendable {
                     for try await bytes in body {
                         heard.now()
                         RadioWake.shared.noted()
-                        for frame in parser.append(bytes) { continuation.yield(frame) }
+                        for frame in parser.append(bytes) {
+                            if !opened, frame.event == "hello" { opened = true }
+                            continuation.yield(frame)
+                        }
+                        if opened, parser.heardComment { await onHeartbeat?() }
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
@@ -954,7 +959,7 @@ public final class AgentClient: Sendable {
                 let last = heard.lastHeard
                 let probe = onQuiet != nil && probed != last ? policy.probeAfter : nil
                 let due = last + (probe ?? policy.silence)
-                guard (try? await Task.sleep(until: due, clock: .continuous)) != nil else { return }
+                guard (try? await Task.sleep(until: due, tolerance: .milliseconds(100), clock: .continuous)) != nil else { return }
                 guard last == heard.lastHeard else { continue }
                 if ContinuousClock.now >= last + policy.silence { break }
                 probed = last
