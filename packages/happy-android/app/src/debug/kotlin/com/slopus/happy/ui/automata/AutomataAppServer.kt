@@ -113,6 +113,8 @@ class AutomataAppServer(private val now: Long) : Transport {
                 val runs = (whole["runs"] as? JsonArray).orEmpty() + mine.mapIndexed { i, m -> Json.parseToJsonElement("""{"id":"sent-$i","status":"completed","startedAt":$now,"messages":[$m]}""") }
                 ok(JsonObject(whole + ("runs" to JsonArray(runs))))
             }
+            // A form in the chat, taken as answered; the chat shows the answer it hears back.
+            "form" -> ok("""{"form":{"mode":"background","state":"submitted","submission":{"element":${asked["element"]},"values":${asked["values"]},"userId":"$ME","at":$now}}}""")
             "draft" -> ok("""{"draft":{"value":null,"updatedAt":null}}""")
             "read" -> ok("{}")
             else -> missing()
@@ -187,6 +189,6 @@ class AutomataAppServer(private val now: Long) : Transport {
         private const val DM_WORDS = "The store listing still shows last month's screenshots."
         private const val DM_JOINED = """{"channel":{"id":"$DM","kind":"dm","name":null,"topic":"","visibility":"private","dmUserIds":["$ME","$ADA"],"createdBy":"$ADA","createdAt":1,"updatedAt":1,"archivedAt":null,"lastSeq":1,"lastMessageAt":1,"memberCount":2,"version":"v1"},"membership":{"role":"member","joinedAt":1,"notify":"all"},"read":{"readSeq":1,"lastSeq":1,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":1},"lastMessage":"""
         private const val FRAMED = """{"type":"text","text":"[Forwarded message, written elsewhere by Ada Park.]\\n> $DM_WORDS\\n[End of the forwarded message.]"}"""
-        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true}}"""
+        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"forms":true,"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true}}"""
     }
 }
