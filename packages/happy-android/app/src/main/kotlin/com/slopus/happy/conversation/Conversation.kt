@@ -1941,7 +1941,7 @@ class Conversation(
                     // A draft made before Private was chosen: the computer has it first.
                     settlePrivacy()
                     val mode = next.stored?.mode
-                        ?: if (ownModel || next.stored?.automaton == true) this.mode
+                        ?: if (ownModel || next.stored?.automaton == true) this@Conversation.mode
                         else sendingMode() ?: throw IllegalStateException("No model is set up on this computer.")
                     // Pictures inline and files in the workspace only where the computer takes no attachments.
                     val attached = attachments(next)
