@@ -403,10 +403,10 @@ fun ShareButton(shareable: Shareable, modifier: Modifier = Modifier) {
     }
 }
 
-/** [content] as settings page [page] (`happy://settings/<page>`), whose bar's Share sends that link. */
+/** [content] as settings page [page] (`happy://settings/<page>`), whose bar's Share sends that link; null for none. */
 @Composable
-fun SettingsPageShare(page: String, content: @Composable () -> Unit) {
+fun SettingsPageShare(page: String?, content: @Composable () -> Unit) {
     val title = stringResource(R.string.share_kind_settings)
-    val shareable = remember(page, title) { Shareable(HappyLink.Settings(page), title) }
+    val shareable = remember(page, title) { page?.let { Shareable(HappyLink.Settings(it), title) } }
     ProvidePageShare(shareable, content)
 }

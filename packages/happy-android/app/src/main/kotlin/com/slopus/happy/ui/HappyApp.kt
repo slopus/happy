@@ -353,8 +353,8 @@ fun HappyApp(
                         // The open account's Settings, of either kind; a switch made here changes it in place.
                         page<SettingsRoute> { entry ->
                             // An agent connection's Settings is `happy://settings/general`; a Happy CLI account's has no link.
-                            if (open is OpenAccount.Agent) com.slopus.happy.ui.shares.SettingsPageShare("general") { ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) } }
-                            else ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) }
+                            // One composition either way, so a switch between kinds keeps the page where it was.
+                            com.slopus.happy.ui.shares.SettingsPageShare("general".takeIf { open is OpenAccount.Agent }) { ProvideRowReveal(entry.toRoute<SettingsRoute>().reveal) { AccountSettings(graph, nav, open) } }
                         }
                         page<ServerRoute> { Server(graph, nav) }
                         page<RestoreManualRoute> { RestoreManual(graph, nav) }
