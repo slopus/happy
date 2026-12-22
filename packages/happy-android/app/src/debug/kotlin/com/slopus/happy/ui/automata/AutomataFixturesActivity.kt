@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * - `toggle`: the chat, switching to the canvas after `automata.delay` ms (default 2500), gliding to the
  *   form that waits; `automata.back` true switches back after as long again;
  * - `agent`: the same transcript as an ordinary agent's, whole.
+ * `automata.forward` true: Grace's sticker waits over the composer to be forwarded; `automata.bubbles` true: Always use bubbles.
+ * `automata.stickers` true: the reader's sticker and two forwarded ones are there; `automata.offered` false: the server's stickers turned off.
  * `automata.pending` false leaves no reply pending (no Thinking). `automata.cold` ms reads the automata that
  * late, so the chat opens before it is known whose it is.
  */
@@ -57,7 +59,7 @@ class AutomataFixturesActivity : ComponentActivity() {
         val automata = AutomataFixtures.automata(now, intent.getBooleanExtra(PENDING, true))
         val source = AutomatonCanvasSource(AutomataFixtures.CAPTAIN, AutomataFixtures.Backend(now), null, lifecycleScope)
         val conversation = Conversation(
-            api = ConversationApi(AutomataFixtures.chat(now)),
+            api = ConversationApi(AutomataFixtures.chat(now, intent.getBooleanExtra(STICKERS, false))),
             signals = MutableSharedFlow<ConversationSignal>(),
             scope = lifecycleScope,
             agentId = AutomataFixtures.CAPTAIN_AGENT,
@@ -78,7 +80,11 @@ class AutomataFixturesActivity : ComponentActivity() {
                         AutomationsScreen(shares.listed, onBack = ::finish, onOpen = { if (it == AutomataFixtures.CAPTAIN_AGENT) open = true })
                     } else {
                         BackHandler(scene == "automations") { open = false }
-                        Chat(conversation, source, shares, scene, onBack = { if (scene == "automations") open = false else finish() })
+                        val stickers = remember { com.slopus.happy.ui.stickers.StickerFixtures.ui(this, onSend = { conversation.sendSticker(it) }) }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.slopus.happy.ui.stickers.LocalStickers provides stickers.takeIf { intent.getBooleanExtra(OFFERED, true) },
+                            com.slopus.happy.ui.stickers.LocalStickerArt provides stickers.art,
+                        ) { Chat(conversation, source, shares, scene, onBack = { if (scene == "automations") open = false else finish() }) }
                     }
                 }
             }
@@ -110,11 +116,21 @@ class AutomataFixturesActivity : ComponentActivity() {
                 shown = false
             }
         }
+        var forward by remember { mutableStateOf(com.slopus.happy.ui.stickers.StickerFixtures.forward.takeIf { intent.getBooleanExtra(FORWARD, false) }) }
         ConversationScreen(
             state,
-            remember { ConversationScreenActions(onBack = onBack, onDraftChange = conversation::setDraft, onSend = { words, _ -> conversation.send(words) }) },
+            remember {
+                ConversationScreenActions(
+                    onBack = onBack, onDraftChange = conversation::setDraft, loadMedia = com.slopus.happy.ui.stickers.StickerFixtures.media(this),
+                    onSend = { words, _ -> conversation.send(words, forward = forward).also { if (it) forward = null } },
+                )
+            },
             automaton = pane,
             deciding = deciding,
+            bubbles = intent.getBooleanExtra(BUBBLES, false),
+            people = com.slopus.happy.ui.stickers.StickerFixtures.people.values.toList(),
+            channelNames = com.slopus.happy.ui.stickers.StickerFixtures.channelNames,
+            forwarding = forward?.let { com.slopus.happy.ui.stickers.StickerFixtures.forwarding { forward = null } },
         )
     }
 
@@ -124,5 +140,9 @@ class AutomataFixturesActivity : ComponentActivity() {
         const val DELAY = "automata.delay"
         const val BACK = "automata.back"
         const val COLD = "automata.cold"
+        const val FORWARD = "automata.forward"
+        const val STICKERS = "automata.stickers"
+        const val OFFERED = "automata.offered"
+        const val BUBBLES = "automata.bubbles"
     }
 }

@@ -163,18 +163,25 @@ object AutomataFixtures {
     }
 
     /** Release Captain's root agent's conversation: what its chat shows, and what it hides. */
-    fun chat(now: Long): AgentRequest = { _, path, _, _ ->
+    /** With [stickers], the reader's own sticker, one forwarded alone and one with a comment are there already. */
+    fun chat(now: Long, stickers: Boolean = false): AgentRequest = { method, path, body, _ ->
         val route = path.substringBefore('?')
         when {
+            method == "POST" && route.endsWith("/send") -> {
+                val sent = body as JsonObject
+                // A sticker or a forward comes back as the server stores it; words alone need no answer here.
+                val stored = com.slopus.happy.ui.stickers.StickerFixtures.stored(sent)
+                if (stored == null) ok("{}") else ok("""{"message":$stored}""")
+            }
             route.endsWith("/bootstrap") -> ok(
                 """{"agent":{"id":"$CAPTAIN_AGENT","workspaceId":"w1","status":"thinking","title":"Release Captain"},"mode":null,"draft":{"value":null,"updatedAt":null},"pending":[]}""",
             )
-            route.endsWith("/messages") && "before=" !in path -> ok(page(now))
+            route.endsWith("/messages") && "before=" !in path -> ok(page(now, stickers))
             else -> ok("{}")
         }
     }
 
-    private fun page(now: Long): String {
+    private fun page(now: Long, stickers: Boolean): String {
         val first = run(
             "r0", now - 900_000, now - 600_000,
             user("u0", now - 900_000, "Ship 2026.12.6 to both stores today, please."),
@@ -191,6 +198,7 @@ object AutomataFixtures {
                 "m1", now - 610_000,
                 call("l3", "automaton_log", """{"text":"TestFlight build 195 is ready to test"}"""),
                 call("r2", "automaton_reply", """{"text":"**iOS 2026.12.6 (195)** is on TestFlight. The Android bundle is building now."}"""),
+                com.slopus.happy.ui.stickers.StickerFixtures.tool("st1", com.slopus.happy.ui.stickers.StickerFixtures.wand),
             ),
         )
         val second = run(
@@ -205,7 +213,8 @@ object AutomataFixtures {
             ),
             user("u2", now - 20_000, "Also post the changelog to the team channel."),
         )
-        return """{"runs":[$first,$second],"hasMore":false}"""
+        val sent = if (!stickers) null else run("r2", now - 15_000, null, *com.slopus.happy.ui.stickers.StickerFixtures.sentToAutomaton(now - 15_000).toTypedArray())
+        return """{"runs":[${listOfNotNull(first, second, sent).joinToString(",")}],"hasMore":false}"""
     }
 
     private fun ok(text: String) = TransportResponse(200, body = text.toByteArray())

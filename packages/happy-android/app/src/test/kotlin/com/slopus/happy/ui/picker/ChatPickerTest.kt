@@ -117,6 +117,11 @@ class ChatPickerTest {
         assertEquals("Deleted message", detail("c-random"))
         assertEquals("Happy: Three things are left before Thursday.", detail("c-releases"))
         assertNull("unknown", detail("d-group"))
+        fun sticker(emoji: List<String>) = com.slopus.happy.ui.messaging.MessagingFixtures.line("c", 1, "u-grace", "", 0).copy(
+            attachments = listOf(com.slopus.happy.messaging.MessagingFile.of(com.slopus.happy.ui.stickers.StickerFixtures.wand.copy(emoji = emoji))),
+        )
+        assertEquals("its first emoji and the word, never its description", "Grace: ✨ Sticker", fixtures.words().preview(sticker(listOf("✨", "🎉"))))
+        assertEquals("Grace: 🎉 Sticker", fixtures.words().preview(sticker(emptyList())))
         val joined = com.slopus.happy.ui.messaging.MessagingFixtures.line("c", 1, "u-grace", "raw", 0)
             .copy(service = com.slopus.happy.messaging.ServiceMessage(com.slopus.happy.messaging.ServiceMessage.JOINED, "u-grace"))
         assertEquals("Grace Hopper joined the server.", fixtures.words().preview(joined))

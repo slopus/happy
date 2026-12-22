@@ -32,6 +32,9 @@ import com.slopus.happy.ui.conversation.ForwardingShown
 import com.slopus.happy.ui.messaging.ChannelTags
 import com.slopus.happy.ui.messaging.ComposerAttached
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.stickers.LocalStickerArt
+import com.slopus.happy.ui.stickers.LocalStickers
+import com.slopus.happy.ui.stickers.StickerPanelTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,8 +63,9 @@ class AutomatonScreenTest {
     private var details = 0
     private val sent = mutableListOf<String>()
 
-    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false, forwarding: ForwardingShown? = null) {
+    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false, forwarding: ForwardingShown? = null, stickers: com.slopus.happy.ui.stickers.StickersUi? = null) {
         rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStickers provides stickers, LocalStickerArt provides stickers?.art) {
             val scope = rememberCoroutineScope()
             var canvas by remember { mutableStateOf(false) }
             val source = remember { AutomatonCanvasSource("au1", AutomataFixtures.Backend(1_000_000), null, scope) }
@@ -75,6 +79,7 @@ class AutomatonScreenTest {
                 bubbles = bubbles,
                 forwarding = forwarding,
             )
+            }
         }
         rule.waitForIdle()
     }
@@ -161,6 +166,26 @@ class AutomatonScreenTest {
         rule.onNodeWithTag(ConversationComposerTags.PRIMARY, useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals("it needs no words", listOf(""), sent)
+    }
+
+    /** Its composer takes stickers as an agent's does; they go with it as the canvas comes. */
+    @Test fun itsComposerOffersStickersAndTheCanvasTakesThePanelAway() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val stickers = ArrayList<String>()
+        com.slopus.happy.stickers.EmojiKeyboard.get(context).choose(com.slopus.happy.stickers.PanelTab.Stickers)
+        show(automatons = true, stickers = com.slopus.happy.ui.stickers.StickerFixtures.ui(context, onSend = { stickers += it.id }))
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.onNodeWithTag(StickerPanelTags.sticker("recent", "s-wand")).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("s-wand"), stickers)
+        assertEquals(1, count(StickerPanelTags.PANEL))
+        rule.onNodeWithTag(AutomatonToggleTags.CANVAS, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(0, count(StickerPanelTags.PANEL))
+        rule.onNodeWithTag(AutomatonToggleTags.CHAT, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals("not again on the way back", 0, count(StickerPanelTags.PANEL))
+        assertEquals(1, count(StickerPanelTags.SMILEY))
     }
 
     @Test fun anOrdinaryChatIsAsItWas() {

@@ -8,6 +8,7 @@ import com.slopus.happy.chat.long
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.stickers.StickersStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -29,6 +30,8 @@ sealed interface MessagingRefusal {
     data class FileTooLarge(val maxBytes: Long, val photo: Boolean) : MessagingRefusal
     /** A recording posted without its poster (`409 poster_required`): [digests], the recordings that lack one. */
     data class PosterRequired(val digests: List<String>) : MessagingRefusal
+    /** A sticker sent is gone, or no longer the member's to send (`400 sticker_not_found`). */
+    data object StickerGone : MessagingRefusal
     data object Failed : MessagingRefusal
 }
 
@@ -78,6 +81,8 @@ interface MessagingBackend {
     suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null): PostedMessage
     /** Posts [messageId] of [fromChannelId] in [channelId], as it reads now (`capabilities.channelForwards`). */
     suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
+    /** Sends one of the member's stickers, a message of its own, in answer to [replyToId]: the server fills in what it is. */
+    suspend fun sendSticker(channelId: String, id: String, stickerId: String, mutationId: String, replyToId: String? = null): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage
     /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: its reactions after, `{reactions, myReactions}`. */
@@ -255,6 +260,16 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
     }
 
+    override suspend fun sendSticker(channelId: String, id: String, stickerId: String, mutationId: String, replyToId: String?): PostedMessage = refusals {
+        val body = buildJsonObject {
+            put("id", id)
+            put("stickerId", stickerId)
+            replyToId?.let { put("replyToId", it) }
+            put("mutationId", mutationId)
+        }
+        posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
+    }
+
     override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage = refusals {
         val body = buildJsonObject {
             put("text", text)
@@ -314,6 +329,7 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
 
         fun refusal(e: AgentApiException): MessagingException = MessagingException(
             when {
+                e.code == StickersStore.GONE -> MessagingRefusal.StickerGone
                 e.status == 403 -> MessagingRefusal.Forbidden
                 e.status == 404 -> MessagingRefusal.NotFound
                 e.status == 409 && e.code == "poster_required" -> MessagingRefusal.PosterRequired(

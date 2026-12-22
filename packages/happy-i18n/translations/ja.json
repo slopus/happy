@@ -1120,6 +1120,41 @@
     "cloudInvites.revokeMessage": {
       "t": "${email} 宛ての招待が無効になります。後でもう一度招待できます。"
     },
-    "cloudInvites.revokeLinkMessage": "この招待リンクは無効になります。後で新しいリンクを作成できます。"
+    "cloudInvites.revokeLinkMessage": "この招待リンクは無効になります。後で新しいリンクを作成できます。",
+    "stickers.tabEmoji": "絵文字",
+    "stickers.tabStickers": "ステッカー",
+    "stickers.open": "絵文字とステッカー",
+    "stickers.keyboard": "キーボード",
+    "stickers.search": "ステッカーを検索",
+    "stickers.clearSearch": "検索をクリア",
+    "stickers.recent": "最近使用",
+    "stickers.serverRecent": "このサーバーで使用",
+    "stickers.noResults": "ステッカーが見つかりません",
+    "stickers.assistant": {
+      "t": "${name}がステッカーを作成・追加します"
+    },
+    "stickers.loadFailed": "ステッカーを読み込めませんでした",
+    "stickers.sticker": "ステッカー",
+    "stickers.described": {
+      "t": "ステッカー、${description}"
+    },
+    "stickers.excerpt": "🎉 ステッカー",
+    "stickers.viewPack": "パックを見る",
+    "stickers.pack": "ステッカーパック",
+    "stickers.packAuthor": {
+      "t": "作成者：${name}"
+    },
+    "stickers.packUnavailable": "このステッカーパックは利用できなくなりました",
+    "stickers.gone": "このステッカーは利用できなくなりました",
+    "stickers.backspace": "1文字削除",
+    "stickers.emojiPeople": "顔と人",
+    "stickers.emojiNature": "動物と自然",
+    "stickers.emojiFood": "食べ物と飲み物",
+    "stickers.emojiTravel": "旅行と場所",
+    "stickers.emojiActivities": "アクティビティ",
+    "stickers.emojiObjects": "物",
+    "stickers.emojiSymbols": "記号",
+    "stickers.emojiFlags": "旗",
+    "stickers.offers": "この絵文字のステッカー"
   }
 }

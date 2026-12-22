@@ -18,7 +18,7 @@ enum class TranscriptDisplay {
      * An automaton's root agent's conversation as people read it: their own
      * messages (and the rows their form answers and Gen UI actions make),
      * each `automaton_reply` call as the agent's words, and each `gen_ui`
-     * call as the card or form it shows. Its other text, thinking, tool
+     * call as the card or form it shows, and each sticker it sends. Its other text, thinking, tool
      * calls, failures and turn rows are left out; nothing folds. The working
      * line shows only while a reply is pending, never from the run, and the
      * composer offers no Stop.
@@ -36,6 +36,8 @@ object AutomatonTranscript {
     /** Its log, `{text}`: on its card, never in its chat. */
     const val LOG_TOOL = "automaton_log"
     const val GEN_UI_TOOL = "gen_ui"
+    /** Sends a sticker (happy-cluster's docs/stickers.md §7); what its other sticker tools show is its work. */
+    const val STICKER_TOOL = "send_sticker"
 
     /** A reply call's words, trimmed; null while it says nothing yet, or when it was refused. */
     fun replyText(call: Block.ToolCall): String? =
@@ -45,7 +47,7 @@ object AutomatonTranscript {
     /**
      * One of the automaton's agent's messages as its chat shows it: each
      * reply as its words ([ConversationRow.Text]), each `gen_ui` call as its
-     * card ([toolRows]); nothing else of it.
+     * card ([toolRows]), each sticker sent as itself; nothing else of it.
      */
     internal fun rows(
         message: Message,
@@ -58,6 +60,11 @@ object AutomatonTranscript {
             val key = "${message.id}:$index"
             if (call.name == GEN_UI_TOOL || call.presentation is Presentation.GenUi) {
                 rows += toolRows(key, call).filterIsInstance<ConversationRow.GenUi>()
+                return@forEachIndexed
+            }
+            if (call.name == STICKER_TOOL) {
+                rows += toolRows(key, call).filterIsInstance<ConversationRow.Media>()
+                    .map { row -> row.copy(items = row.items.filter { it.item.sticker != null }) }.filter { it.items.isNotEmpty() }
                 return@forEachIndexed
             }
             val text = replyText(call) ?: return@forEachIndexed
@@ -79,7 +86,7 @@ object AutomatonTranscript {
                 out += row
                 continue
             }
-            val agents = row is ConversationRow.Text || row is ConversationRow.GenUi
+            val agents = row is ConversationRow.Text || row is ConversationRow.GenUi || row is ConversationRow.Media
             if (agents && !theirs) out += ConversationRow.Signature("${row.key}:signed")
             theirs = agents
             out += row

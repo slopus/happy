@@ -127,6 +127,31 @@ class AgentBubblesTest {
         assertNull(shown.runs["r1:status"]?.ended)
     }
 
+    @Test fun `a sticker stands alone where the bubbles start, and the turn's end keeps its row`() {
+        val item = com.slopus.happy.conversation.MediaItem("image", "robot.webp", "image/webp", 512.0, 512.0, sticker = com.slopus.happy.stickers.StickerMark("A robot waving hello", listOf("👋"), "s-robot", "p-happy"))
+        val sticker = ConversationRow.Media("m2:s", listOf(com.slopus.happy.conversation.MediaRef("c9", 0, item)), tool = turn.filterIsInstance<ConversationRow.Tool>().first().tool)
+        val end = ConversationRow.TurnEnd("r1:status", "r1", "completed", 1_000, 1, null)
+        val said = turn.filterIsInstance<ConversationRow.Text>().take(1)
+        val rows = (said + sticker + end).asReversed()
+        val shown = AgentBubbles.of(rows, times, stickers = true)
+        assertEquals(rows, shown.rows)
+        assertTrue(shown.runs.getValue(sticker.key).sticker)
+        assertNull(shown.runs.getValue(sticker.key).ended)
+        assertTrue("the words' run ends over it", shown.runs.getValue(said.single().key).ends)
+        assertEquals("where nothing draws stickers it is a tool's picture", true, AgentBubbles.of(rows, times).runs.getValue(sticker.key).work)
+
+        val ui = com.slopus.happy.ui.stickers.StickerFixtures.ui(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.stickers.LocalStickerArt provides ui.art) {
+                ProvideWindowLayout { ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = true) }
+            }
+        }
+        val drawn = all(com.slopus.happy.ui.stickers.StickerTags.MESSAGE).single()
+        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("180 wide", 180.dp, drawn.right - drawn.left)
+        for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
+    }
+
     @Test fun `work sits in a quieter bubble apart from the words, the turn's end inside the answer`() {
         show()
         val words = all(AgentBubbleTags.WORDS)

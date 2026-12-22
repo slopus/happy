@@ -7,6 +7,7 @@ import com.slopus.happy.agent.AgentHello
 import com.slopus.happy.chat.str
 import com.slopus.happy.conversation.Reactions
 import com.slopus.happy.conversation.Reactor
+import com.slopus.happy.stickers.StickersStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -42,6 +43,8 @@ data class OutgoingMessage(
     val forward: PendingForward? = null,
     /** The message it follows, a forward its comment: it goes once that one is there. */
     val afterId: String? = null,
+    /** It is this sticker, sent by its ID alone; [attachments] then holds its picture, to draw it. */
+    val stickerId: String? = null,
 )
 
 /** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
@@ -438,11 +441,7 @@ class ChannelFeed internal constructor(
         val said = words.isNotEmpty() || attachments.isNotEmpty()
         if (!said && forward == null) return
         holdRead = false
-        if (replyToId != null) {
-            // Its quote stays readable when the history it was picked from goes ([jumpToLatest]).
-            state.update { it.copy(referenced = refer(it.referenced, listOfNotNull(it.quoted(replyToId)))) }
-            dropReply(replyToId)
-        }
+        answer(replyToId)
         jumpToLatest()
         if (forward != null) dropForward()
         val now = System.currentTimeMillis()
@@ -453,6 +452,27 @@ class ChannelFeed internal constructor(
         val outgoing = listOfNotNull(own, forwarded)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing.first())
+    }
+
+    /** What is sent now answers [replyToId]: the composer's next message answers nothing. */
+    private fun answer(replyToId: String?) {
+        if (replyToId == null) return
+        // Its quote stays readable when the history it was picked from goes ([jumpToLatest]).
+        state.update { it.copy(referenced = refer(it.referenced, listOfNotNull(it.quoted(replyToId)))) }
+        dropReply(replyToId)
+    }
+
+    /** Sends [sticker] as a message of its own, in answer to [replyToId], shown at once; the draft and its files stay as they are. */
+    fun sendSticker(sticker: com.slopus.happy.stickers.Sticker, replyToId: String? = null) {
+        holdRead = false
+        answer(replyToId)
+        jumpToLatest()
+        val outgoing = OutgoingMessage(
+            AgentClient.newId(), AgentClient.newId(), "", emptyList(), System.currentTimeMillis(),
+            attachments = listOf(MessagingFile.of(sticker)), stickerId = sticker.id, replyToId = replyToId,
+        )
+        state.update { it.copy(pending = it.pending + outgoing) }
+        deliver(outgoing)
     }
 
     fun retry(id: String) {
@@ -473,10 +493,12 @@ class ChannelFeed internal constructor(
         source.scope.launch {
             var attempt = 0
             var repaired = false
+            var resent = false
             while (true) {
                 try {
                     val forwarded = outgoing.forward?.message
                     val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded.channelId, forwarded.id, outgoing.mutationId)
+                    else if (outgoing.stickerId != null) backend.sendSticker(channelId, outgoing.id, outgoing.stickerId, outgoing.mutationId, outgoing.replyToId)
                     else backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
                     state.update { it.lay(listOf(sent.message), sent.referenced).copy(pending = it.pending.filter { p -> p.id != outgoing.id }) }
                     source.sent(sent.message)
@@ -486,7 +508,8 @@ class ChannelFeed internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: MessagingException) {
-                    val refusal = e.refusal
+                    // A server that no longer has stickers answers 404: this one can't be had.
+                    val refusal = if (outgoing.stickerId != null && e.refusal == MessagingRefusal.NotFound) MessagingRefusal.StickerGone else e.refusal
                     // A recording the server holds no poster for: its poster goes up and the message once more.
                     if (refusal is MessagingRefusal.PosterRequired && !repaired) {
                         repaired = true
@@ -499,25 +522,31 @@ class ChannelFeed internal constructor(
                         }
                         if (mended) continue
                     }
+                    // The sticker's bytes went between the server's reading and sending it: once more, by itself.
+                    if (outgoing.stickerId != null && !resent && refusal is MessagingRefusal.Conflict && refusal.code == StickersStore.CHANGED) {
+                        resent = true
+                        continue
+                    }
+                    if (refusal == MessagingRefusal.StickerGone) source.onStickerGone()
                     if (e.refusal == MessagingRefusal.Offline && attempt < RETRIES) {
                         delay(RETRY_MILLIS shl attempt)
                         attempt++
                         continue
                     }
                     // What it forwards is gone: there is nothing to send again.
-                    if (outgoing.forward != null && (e.refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED) {
+                    if (outgoing.forward != null && (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED) {
                         discard(outgoing.id)
                         gone.trySend(Unit)
                         return@launch
                     }
                     // Its original is gone: it keeps its words and answers nothing, so sending it again can work.
-                    val orphaned = (e.refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
+                    val orphaned = (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
                     state.update {
                         it.copy(pending = it.pending.map { p ->
                             when {
-                                p.id == outgoing.id -> p.copy(failed = e.refusal, replyToId = p.replyToId.takeUnless { orphaned })
+                                p.id == outgoing.id -> p.copy(failed = refusal, replyToId = p.replyToId.takeUnless { orphaned })
                                 // What follows it waits with it.
-                                p.afterId == outgoing.id -> p.copy(failed = e.refusal)
+                                p.afterId == outgoing.id -> p.copy(failed = refusal)
                                 else -> p
                             }
                         })

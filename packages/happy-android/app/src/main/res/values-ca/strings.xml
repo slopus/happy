@@ -1100,4 +1100,34 @@
     <string name="cloud_invites_revoke_title">Vols revocar aquesta invitació?</string>
     <string name="cloud_invites_revoke_message">La invitació per a %1$s deixarà de ser vàlida. Més endavant en podràs enviar una altra.</string>
     <string name="cloud_invites_revoke_link_message">Aquest enllaç d’invitació deixarà de funcionar. Més endavant en podràs crear un altre.</string>
+
+    <string name="stickers_tab_emoji">Emoji</string>
+    <string name="stickers_tab_stickers">Adhesius</string>
+    <string name="stickers_open">Emoji i adhesius</string>
+    <string name="stickers_keyboard">Teclat</string>
+    <string name="stickers_search">Cerca adhesius</string>
+    <string name="stickers_clear_search">Esborra la cerca</string>
+    <string name="stickers_recent">Usats recentment</string>
+    <string name="stickers_server_recent">Usats en aquest servidor</string>
+    <string name="stickers_no_results">No s’ha trobat cap adhesiu</string>
+    <string name="stickers_assistant">%1$s crea i afegeix adhesius</string>
+    <string name="stickers_load_failed">No s’han pogut carregar els adhesius</string>
+    <string name="stickers_sticker">Adhesiu</string>
+    <string name="stickers_described">Adhesiu, %1$s</string>
+    <string name="stickers_excerpt">🎉 Adhesiu</string>
+    <string name="stickers_view_pack">Mostra el paquet</string>
+    <string name="stickers_pack">Paquet d’adhesius</string>
+    <string name="stickers_pack_author">De %1$s</string>
+    <string name="stickers_pack_unavailable">Aquest paquet d’adhesius ja no està disponible</string>
+    <string name="stickers_gone">Aquest adhesiu ja no està disponible</string>
+    <string name="stickers_backspace">Retrocés</string>
+    <string name="stickers_emoji_people">Cares i persones</string>
+    <string name="stickers_emoji_nature">Animals i natura</string>
+    <string name="stickers_emoji_food">Menjar i beguda</string>
+    <string name="stickers_emoji_travel">Viatges i llocs</string>
+    <string name="stickers_emoji_activities">Activitats</string>
+    <string name="stickers_emoji_objects">Objectes</string>
+    <string name="stickers_emoji_symbols">Símbols</string>
+    <string name="stickers_emoji_flags">Banderes</string>
+    <string name="stickers_offers">Adhesius per a aquest emoji</string>
 </resources>

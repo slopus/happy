@@ -25,6 +25,7 @@ import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.stickers.StickersStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -269,6 +270,8 @@ class Conversation(
     initialDisplay: TranscriptDisplay = TranscriptDisplay.Full,
     /** Whether its agent is an automaton's, as far as is known now; one shown as its replies is ([display]). */
     private val automaton: () -> Boolean = { false },
+    /** A sticker sent here was refused as gone: what the picker offers is out of date. */
+    private val onStickerGone: () -> Unit = {},
 ) {
     /** [setDisplay]'s. */
     private var display: TranscriptDisplay = initialDisplay
@@ -318,9 +321,11 @@ class Conversation(
         val action: GenUiActionResult? = null,
         /** The channel message that goes with it, [text] its comment; none once the server said it is gone. */
         var forward: PendingForward? = null,
+        /** It is this sticker and nothing else ([sendSticker]). */
+        val sticker: com.slopus.happy.stickers.Sticker? = null,
     ) {
         /** Nothing is left of it to send. */
-        val isEmpty: Boolean get() = text.isEmpty() && images.isEmpty() && files.isEmpty() && toolRequest == null && forward == null
+        val isEmpty: Boolean get() = text.isEmpty() && images.isEmpty() && files.isEmpty() && toolRequest == null && forward == null && sticker == null
 
         var waiting: List<PendingPicture>? = waiting
             set(value) {
@@ -547,6 +552,7 @@ class Conversation(
             pictureFiles = record.files.filter { it.picture }.map(box::attachment),
             files = record.files.filterNot { it.picture }.map(box::attachment),
             forward = PendingForward.parse(record.forward),
+            sticker = record.sticker,
         )
     }
 
@@ -1551,6 +1557,49 @@ class Conversation(
         true
     }
 
+    /**
+     * Sends [sticker] as a message of its own, drawn at once and delivered
+     * in order with the composer's. The draft and whatever is attached to it
+     * stay as they are. A new chat's first message makes its task or bot.
+     */
+    fun sendSticker(sticker: com.slopus.happy.stickers.Sticker) {
+        val id = ConversationApi.clientId()
+        val box = outbox
+        if (box == null) {
+            scope.launch(lane) {
+                if (closed) return@launch
+                if (!created) locked = true
+                queue(Outgoing(id, "", emptyList(), sentAt = now(), sticker = sticker))
+                publish()
+                pump()
+            }
+            return
+        }
+        val delivery = cloudMetrics?.delivery()
+        submitting.update { it + 1 }
+        scope.launch(lane) {
+            commits.withLock {
+                if (closed) return@withLock
+                val at = now()
+                val ownModel = ownModel
+                val selected = mode ?: if (ownModel) null else catalog?.let(::defaultMode)
+                try {
+                    restoreQueue()
+                    // No clear: the draft this was sent beside is still the draft.
+                    val record = box.enqueue(CloudSend(agentId, id, "", at, newTask, choice, draftTask, mode = selected, sticker = sticker, automaton = ownModel), null, emptyList(), emptyList(), emptyList())
+                    val send = outgoingOf(record).also { it.delivery = delivery }
+                    if (deliveryPhase?.value != SyncPhase.Verified) delivery?.changed(Outcome.Pending)
+                    if (!created) locked = true
+                    queue(send)
+                    publish()
+                    watchDelivery()
+                    pump()
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { publish { it.copy(alert = Problem.Unknown) } }
+            }
+        }.invokeOnCompletion { submitting.update { it - 1 } }
+    }
+
     /** The newest run that is a turn, which may still be going: a standalone run ([Run.standalone]) is none. */
     private fun lastTurn(): String? = runs.lastOrNull { runInfo[it.first]?.standalone != true }?.first
 
@@ -1969,15 +2018,24 @@ class Conversation(
                                     uploads.set(UploadBoard.pictureKey(next.id, index), if (share >= 1f) UploadPhase.Done else UploadPhase.Uploading(share))
                                 }
                             }
-                            withContext(progress) { api.send(agentId, next.id, text, images, mode, next.toolRequest, files, next.forward) }
+                            withContext(progress) {
+                                val sticker = next.sticker
+                                // Never `?:` over the answer: one without the message would send a second, empty one.
+                                if (sticker != null) api.sendSticker(agentId, next.id, sticker.id, mode)
+                                else api.send(agentId, next.id, text, images, mode, next.toolRequest, files, next.forward)
+                            }
                         }
                     }
                     val message = try {
                         deliver(attachments)
                     } catch (e: ConversationApiException) {
                         // An upload the computer let go of before the message went (unsent for 24 h): checked and sent again once.
-                        if (attached == null || e.code != "attachment_not_found") throw e
-                        deliver(attachments(next) ?: throw e)
+                        when {
+                            // The sticker's bytes went between the server's reading and sending it: once more, by itself.
+                            next.sticker != null && e.code == StickersStore.CHANGED -> deliver(emptyList())
+                            attached == null || e.code != "attachment_not_found" -> throw e
+                            else -> deliver(attachments(next) ?: throw e)
+                        }
                     }
                     // All there, whatever the transport told on the way; the echo clears them.
                     images.indices.forEach { uploads.set(UploadBoard.pictureKey(next.id, it), UploadPhase.Done) }
@@ -2007,7 +2065,8 @@ class Conversation(
                         originalGone(next)
                         continue
                     }
-                    next.failure = describe(e)
+                    // A server that no longer has stickers answers 404: this one can't be had.
+                    next.failure = if (next.sticker != null && (e as? ConversationApiException)?.status == 404) Problem.StickerGone else describe(e)
                     next.retryable = retryable(e)
                     if (outbox != null) {
                         next.delivery?.changed(if (next.retryable) Outcome.Pending else Outcome.Failed)
@@ -2033,7 +2092,8 @@ class Conversation(
                         }
                     }
                     // The failed bubble has only a delivery mark; explain a file refusal as well.
-                    if (e is FilesUnavailable || e is FileTooLarge) publish { it.copy(alert = next.failure) }
+                    if (e is FilesUnavailable || e is FileTooLarge || next.failure == Problem.StickerGone) publish { it.copy(alert = next.failure) }
+                    if (next.failure == Problem.StickerGone) onStickerGone()
                     if (made) errorShown(ErrorArea.MessageSend, AnalyticsReasons.error(e))
                 } finally {
                     writing = null
@@ -2856,7 +2916,7 @@ class Conversation(
     private fun sending(send: Outgoing, own: String, delivery: Delivery, time: Long): ConversationRow.User {
         fun parsed(text: String) = com.slopus.happy.chat.markdown.parseMessageMarkdown(text, hasSettingsPage)
         val pictures = send.images + send.thumbnails
-        val row = ConversationRow.User("${send.id}:user", send.id, own, parsed(own), pictures, delivery, time)
+        val row = ConversationRow.User("${send.id}:user", send.id, own, parsed(own), pictures, delivery, time, files = listOfNotNull(send.sticker?.let { stickerRef(send.id, it) }))
         val forward = send.forward ?: return row
         val original = forward.message
         val files = original.attachments.mapIndexed { index, file ->
@@ -2868,6 +2928,12 @@ class Conversation(
     }
 
     companion object {
+        /** A sticker on its way as the file its message [id] will carry, under the same key, so nothing is drawn again as it lands. */
+        fun stickerRef(id: String, sticker: com.slopus.happy.stickers.Sticker): MediaRef = Block.File(
+            sticker.image.digest, "sticker.webp", "image/webp", sticker.image.size, "image", sticker.image.width.toDouble(), sticker.image.height.toDouble(),
+            sticker.image.thumbhash, animated = sticker.image.animated, sticker = sticker.mark,
+        ).ref(id, 0)
+
         /** The tool a skill's invocation asks the agent to run first. */
         const val READ_SKILL = "read_skill"
 
@@ -2907,7 +2973,7 @@ class Conversation(
             is FilesUnavailable -> Problem.FilesUnavailable
             is FileTooLarge -> Problem.FileTooLarge(e.name, (e.maxBytes / (1024 * 1024)).toInt())
             is AgentConnectionException -> Problem.Link(e.reason)
-            is ConversationApiException -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Refused(e.status)
+            is ConversationApiException -> if (e.code == StickersStore.GONE) Problem.StickerGone else e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Refused(e.status)
             else -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Unknown
         }
     }

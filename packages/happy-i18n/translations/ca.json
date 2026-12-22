@@ -1200,6 +1200,41 @@
     "cloudInvites.revokeMessage": {
       "t": "La invitació per a ${email} deixarà de ser vàlida. Més endavant en podràs enviar una altra."
     },
-    "cloudInvites.revokeLinkMessage": "Aquest enllaç d’invitació deixarà de funcionar. Més endavant en podràs crear un altre."
+    "cloudInvites.revokeLinkMessage": "Aquest enllaç d’invitació deixarà de funcionar. Més endavant en podràs crear un altre.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Adhesius",
+    "stickers.open": "Emoji i adhesius",
+    "stickers.keyboard": "Teclat",
+    "stickers.search": "Cerca adhesius",
+    "stickers.clearSearch": "Esborra la cerca",
+    "stickers.recent": "Usats recentment",
+    "stickers.serverRecent": "Usats en aquest servidor",
+    "stickers.noResults": "No s’ha trobat cap adhesiu",
+    "stickers.assistant": {
+      "t": "${name} crea i afegeix adhesius"
+    },
+    "stickers.loadFailed": "No s’han pogut carregar els adhesius",
+    "stickers.sticker": "Adhesiu",
+    "stickers.described": {
+      "t": "Adhesiu, ${description}"
+    },
+    "stickers.excerpt": "🎉 Adhesiu",
+    "stickers.viewPack": "Mostra el paquet",
+    "stickers.pack": "Paquet d’adhesius",
+    "stickers.packAuthor": {
+      "t": "De ${name}"
+    },
+    "stickers.packUnavailable": "Aquest paquet d’adhesius ja no està disponible",
+    "stickers.gone": "Aquest adhesiu ja no està disponible",
+    "stickers.backspace": "Retrocés",
+    "stickers.emojiPeople": "Cares i persones",
+    "stickers.emojiNature": "Animals i natura",
+    "stickers.emojiFood": "Menjar i beguda",
+    "stickers.emojiTravel": "Viatges i llocs",
+    "stickers.emojiActivities": "Activitats",
+    "stickers.emojiObjects": "Objectes",
+    "stickers.emojiSymbols": "Símbols",
+    "stickers.emojiFlags": "Banderes",
+    "stickers.offers": "Adhesius per a aquest emoji"
   }
 }

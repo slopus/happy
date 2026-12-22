@@ -4576,7 +4576,9 @@ before the chat opened can't make it ordinary.
   chips, no Stop, and the title opens nothing. A send needs no model: the
   server runs the automaton's own, so `mode` is left out where none is known
   (`CloudSend.automaton` in the outbox). Any other chat still needs one.
-  A channel message is forwarded here as to any agent, `mode` left out too.
+  A channel message is forwarded here as to any agent, `mode` left out too, and
+  a sticker is sent so. Of its agent's tools `send_sticker` shows too, as the
+  sticker, under the signature.
   Thinking follows
   `replyPending`, and the person's own send until the automaton's `version`
   changes.
@@ -4640,6 +4642,62 @@ which is what moves the reader's receipt.
 
 Words are in `strings_conversation_social.xml` in every locale. Tests:
 `ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`, `ServerSettingsTest`.
+
+### Stickers
+
+happy-cluster's docs/stickers.md, behind health's `capabilities.stickers`
+(`ConversationFeatures.stickers`). Without it `LocalStickers` is null: no smiley,
+panel, offers or View pack. What carries a `sticker` field draws as one either
+way (`LocalStickerArt`), from its message's own file where the picture's route
+answers 404. Capabilities are read on connecting, so the smiley outlives the
+flag until then; a send meanwhile is a 404, said as `stickers.gone`. The app
+picks, sends and shows; making, adding and ordering are the Chief of Staff's
+tools, so there is no control for any of them here (Steve). Don't add one.
+
+- **Wire** (`stickers/Stickers.kt`): a file, a channel attachment or a `media`
+  presentation's item with `sticker` (`StickerMark`) and `animated` (`true` or
+  absent). A send is `content: [{type: "sticker", stickerId}]` with no `text`
+  (`Conversation.sendSticker`, through the outbox); a channel's is `stickerId`
+  alone (`ChannelFeed.sendSticker`). Neither touches the draft or its files.
+  `sticker_changed` is sent once more by itself; `sticker_not_found` says so
+  and reads the picker again.
+- **Replies and forwards**: `replyToId` may stand beside `stickerId`, so with a
+  reply waiting a sticker is sent as it and closes the bar. A forward is main's
+  own, and the sticker stays one: its field is kept with a waiting forward
+  (`MessageJson`) and goes into `mediaItem()`. Alone it says whose it was in the
+  pill over it; over a comment to an agent it stands in that bubble
+  (`OriginalSticker`). No sticker goes with a forward (`sticker_alone`): with one
+  waiting there are no offers, and the panel is emoji alone (`sends`).
+- **Reads** (`StickersStore`): `GET /v0/stickers` on connect,
+  `stickers.updated` and `stickers.recents.updated`. Pictures by digest are
+  kept in memory and on disk (`StickerImages`).
+- **Drawing** (`StickerArt`, `ui/stickers/StickerView.kt`): the outline and
+  shadow follow the alpha, worked out once per picture off the main thread. They
+  are only ever those of the frame drawn: neither shows while one plays. It
+  plays once when first seen, holds its last frame, and again on a tap; still
+  until tapped with animations removed; its first frame below Android 9.
+- **Rows** (`StickerMessage.kt`): 180 on the longest side from the stated
+  shape, no bubble, never in an album, the viewer or shared media. An agent's
+  has no tool line, and with Always use bubbles no bubble either: it stands
+  where they start (`StickerLane`), parts the runs around it, and leaves how
+  the turn ended its own row. A held one has View pack where it names a pack, and no Copy,
+  Select or Edit (`LiftSource.lift(words = false)`).
+- **Panel** (`ComposerPanel.kt`, `StickerPanel.kt`): `KeyboardLift` carries it as
+  a second keyboard at the keyboard's height, so swapping them moves nothing.
+  The emoji are `assets/emoji/emoji.txt`, written by `tools/emoji/generate.py`.
+- **Offers** (`StickerOffers.kt`): a draft of exactly one emoji.
+- **Words**: `stickers.*` in happy-i18n. Quotes, the reply and forward bars and the
+  chat picker read its first emoji and the word ("✨ Sticker"; "🎉 Sticker" with
+  none), never the description, which is the accessibility label.
+
+`StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
+true`, `--ez forward true`) shows it over a server in memory. Tests: `StickersTest`, `StickerArtTest`,
+`StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
+`StickerShots` with `HAPPY_SHOTS_DIR`.
+
+The transcript is drawn lower through `Modifier.drawnLower`, not a
+`graphicsLayer` block: that block could stop being run, and left the list low,
+its newest row behind the composer (`SentStickerPlaceTest`).
 
 ### Plugins
 

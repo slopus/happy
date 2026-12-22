@@ -89,6 +89,12 @@ import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.stickers.ComposerPanelHost
+import com.slopus.happy.ui.stickers.LocalStickerArt
+import com.slopus.happy.ui.stickers.LocalStickers
+import com.slopus.happy.ui.stickers.StickerOffersDock
+import com.slopus.happy.ui.stickers.StickerPanel
+import com.slopus.happy.ui.stickers.rememberComposerPanel
 import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.mutableIntStateOf
@@ -379,7 +385,9 @@ fun ConversationScreen(
         com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone, channelNames), receipts?.states, receipts?.enabled == true)
     }
     Typesetter.of(androidx.compose.ui.platform.LocalContext.current).let { it.bubbles = bubbles; it.faced = face != null }
-    val shown = remember(placedRows, state.times, bubbles) { if (bubbles) AgentBubbles.of(placedRows, state.times) else AgentBubbles(placedRows, emptyMap()) }
+    val stickers = LocalStickers.current
+    val drawsStickers = LocalStickerArt.current != null
+    val shown = remember(placedRows, state.times, bubbles, drawsStickers) { if (bubbles) AgentBubbles.of(placedRows, state.times, drawsStickers) else AgentBubbles(placedRows, emptyMap()) }
     val shownRows = shown.rows
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
@@ -388,15 +396,16 @@ fun ConversationScreen(
     val videos = rememberVideoOpening(store::video)
     val exporter = rememberMediaExporter()
     val mediaDirectory = mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
-    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter, bubbles) {
+    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter, bubbles, drawsStickers) {
         ConversationRowActions(
             legacy = legacy,
             onRetryFailure = actions.onRetryFailure,
             onFailureShown = actions.onFailureShown,
-            loadMedia = store::bytes,
+            // A sticker is words, not a download to wait for a tap: read whatever the automatic rules say.
+            loadMedia = if (!drawsStickers) store::bytes else { ref -> if (ref.item.sticker != null) store.file(ref) else store.bytes(ref) },
             onOpenArtifact = actions.onOpenArtifact,
             onOpenSpace = actions.onOpenSpace,
-            onOpenPicture = { key -> pictures.show(ConversationViewing.entries(rows, pictureLabel, videoLabel), key) },
+            onOpenPicture = { key -> pictures.show(ConversationViewing.entries(rows, pictureLabel, videoLabel, stickers = drawsStickers), key) },
             loadVideo = store::poster,
             onOpenMedia = { ref -> media.open(ref.key, ref.item, inApp = true) { store.file(ref) } },
             mediaOpening = { ref -> media.state(ref.key) },
@@ -426,7 +435,7 @@ fun ConversationScreen(
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
             exports = MediaExports(
                 exporter,
-                stage = { key -> ConversationViewerSource(ConversationViewing.entries(rows, pictureLabel, videoLabel), store).shareable(key, mediaDirectory) },
+                stage = { key -> ConversationViewerSource(ConversationViewing.entries(rows, pictureLabel, videoLabel, stickers = drawsStickers), store).shareable(key, mediaDirectory) },
                 stageFile = { ref -> store.stage(ref, mediaDirectory.parentFile!!) },
             ),
         )
@@ -450,6 +459,8 @@ fun ConversationScreen(
     // frame, nothing laid out), and is in the layout only at one end, read where things are laid
     // out and placed: it settling composes nothing.
     val keyboard = rememberKeyboardLift()
+    // Emoji and stickers in the keyboard's place, where the server has stickers.
+    val panel = rememberComposerPanel(keyboard)
     // The composer's pictures, held here so the New Tab's row can send them with the words.
     val composerPictures = com.slopus.happy.ui.attachments.rememberComposerImages(enabled = true)
     LaunchedEffect(shared) {
@@ -512,7 +523,13 @@ fun ConversationScreen(
     val chatShown by remember { derivedStateOf { reveal.value < 1f } }
     // A forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
     LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
-    LaunchedEffect(canvasShown) { if (canvasShown) nameReturns = 0 }
+    LaunchedEffect(canvasShown) {
+        if (canvasShown) {
+            nameReturns = 0
+            // The emoji and stickers go with the composer.
+            panel.close()
+        }
+    }
     val canvasDrawn by remember { derivedStateOf { reveal.value > 0f } }
     // The canvas has a recording of its own: a source holds one content, and in the chat's the canvas would stay drawn after it goes.
     val canvasGlass = if (automaton != null) rememberGlassSource(colors.surface) else null
@@ -733,6 +750,8 @@ fun ConversationScreen(
                         if (canSend && roleCanSend && !taskClosed) {
                             // Over the transcript, in the pill's width and 8 above it (the composer's own margin under it).
                             ComposerSuggestionDock(autocomplete, backdrop = glass)
+                            // On the New Tab's Channel or DM what is sent goes there, as words: no sticker is. Nor does one go with a forward.
+                            if (tab?.sendsElsewhere != true && forwarding == null) StickerOffersDock(text, backdrop = glass) { onComposerText("") }
                         }
                         if ((state.created && !canSend) || !roleCanSend || taskClosed) {
                             Text(
@@ -845,6 +864,7 @@ fun ConversationScreen(
                                 placeholder = automaton?.automaton?.name?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.messaging_message_dm_placeholder, it) }
                                     ?: stringResource(R.string.session_input_placeholder),
                                 onOpenChange = { composerOpen = it },
+                                panel = panel.takeIf { stickers != null && tab?.sendsElsewhere != true },
                             )
                         }
                     }
@@ -853,6 +873,9 @@ fun ConversationScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
+                    if (stickers != null) ComposerPanelHost(panel) {
+                        StickerPanel(stickers, panel, onInsert = { panel.field?.insert(it) }, onErase = { panel.field?.erase() }, sends = forwarding == null)
+                    }
                     PictureViewerHost(pictures, store)
                     MediaPreview(media)
                 }
@@ -983,7 +1006,7 @@ private fun TranscriptList(
     com.slopus.happy.ui.chat.NewestFirstChatList(
         state = listState,
         contentPadding = if (ridesKeyboard) remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) } else PaddingValues(top = bar, bottom = dock + 8.dp),
-        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).graphicsLayer { translationY = reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
+        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).drawnLower { reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
     ) {
         if (newer != null) item(key = NEWER_KEY, contentType = NEWER_KEY) {
             Box(Modifier.fillMaxWidth().height(32.dp).testTag(ConversationScreenTags.NEWER), contentAlignment = Alignment.Center) {

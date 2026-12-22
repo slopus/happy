@@ -173,17 +173,18 @@ sealed interface ConversationRow {
      * among the messages read (the quote then says only that it replies).
      * [colorKey] picks the author's name colour ([com.slopus.happy.ui.chat.PersonColors]).
      * One with no words says what it is instead ([kind]), and one with a
-     * picture or a recording shows its first, [media], small. [deleted]: the
+     * picture or a recording shows its first, [media], small. A sticker is
+     * said by its first emoji, [emoji], and the word. [deleted]: the
      * original is gone, and there is nothing to bring on screen.
      */
     @Immutable
     data class ReplyQuote(
         val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null,
-        val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false,
+        val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false, val emoji: String? = null,
     )
 
     /** What a quoted message with no words is: its first attachment, or an agent's card. A file goes by its name. */
-    enum class QuoteKind { Photo, Video, Card }
+    enum class QuoteKind { Photo, Video, Card, Sticker }
 
     /**
      * Whose words a forwarded message holds: [author]'s, or the @happy

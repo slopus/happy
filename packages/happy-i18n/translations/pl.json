@@ -1235,6 +1235,41 @@
     "cloudInvites.revokeMessage": {
       "t": "Zaproszenie dla ${email} straci ważność. Później możesz wysłać nowe zaproszenie."
     },
-    "cloudInvites.revokeLinkMessage": "Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link."
+    "cloudInvites.revokeLinkMessage": "Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Naklejki",
+    "stickers.open": "Emoji i naklejki",
+    "stickers.keyboard": "Klawiatura",
+    "stickers.search": "Szukaj naklejek",
+    "stickers.clearSearch": "Wyczyść wyszukiwanie",
+    "stickers.recent": "Ostatnio używane",
+    "stickers.serverRecent": "Używane na tym serwerze",
+    "stickers.noResults": "Nie znaleziono naklejek",
+    "stickers.assistant": {
+      "t": "${name} tworzy i dodaje naklejki"
+    },
+    "stickers.loadFailed": "Nie udało się wczytać naklejek",
+    "stickers.sticker": "Naklejka",
+    "stickers.described": {
+      "t": "Naklejka, ${description}"
+    },
+    "stickers.excerpt": "🎉 Naklejka",
+    "stickers.viewPack": "Pokaż pakiet",
+    "stickers.pack": "Pakiet naklejek",
+    "stickers.packAuthor": {
+      "t": "Autor: ${name}"
+    },
+    "stickers.packUnavailable": "Ten pakiet naklejek nie jest już dostępny",
+    "stickers.gone": "Ta naklejka nie jest już dostępna",
+    "stickers.backspace": "Usuń znak",
+    "stickers.emojiPeople": "Buźki i ludzie",
+    "stickers.emojiNature": "Zwierzęta i przyroda",
+    "stickers.emojiFood": "Jedzenie i napoje",
+    "stickers.emojiTravel": "Podróże i miejsca",
+    "stickers.emojiActivities": "Aktywności",
+    "stickers.emojiObjects": "Przedmioty",
+    "stickers.emojiSymbols": "Symbole",
+    "stickers.emojiFlags": "Flagi",
+    "stickers.offers": "Naklejki do tego emoji"
   }
 }

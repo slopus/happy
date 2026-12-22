@@ -121,6 +121,10 @@ fun LongPressCopyable(
     lift: LiftSource? = null,
     /** The words laid out to select once lifted, as wide as this. */
     selectable: (@Composable () -> Unit)? = null,
+    /** False for what has no words (a sticker): the menu is its actions, and with none there is no menu. */
+    words: Boolean = true,
+    /** A tap, where the content has one. */
+    onClick: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -130,10 +134,12 @@ fun LongPressCopyable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 hapticFeedbackEnabled = false,
-                onClick = {},
+                onClick = onClick,
                 onLongClick = {
-                    haptics.light()
-                    lift.lift(text, actions, card = false, selectable = selectable)
+                    if (words || lift.offers(actions)) {
+                        haptics.light()
+                        lift.lift(text, actions, card = false, words = words, selectable = selectable)
+                    }
                 },
             ),
             horizontalAlignment = horizontalAlignment,
@@ -149,10 +155,12 @@ fun LongPressCopyable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             hapticFeedbackEnabled = false,
-            onClick = {},
+            onClick = onClick,
             onLongClick = {
-                haptics.light()
-                menu.targetState = true
+                if (words) {
+                    haptics.light()
+                    menu.targetState = true
+                }
             },
         ),
         horizontalAlignment = horizontalAlignment,

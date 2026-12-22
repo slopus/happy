@@ -174,8 +174,8 @@ object ConversationViewing {
     /** A picture or recording a tool presented. */
     fun presentedKey(ref: MediaRef) = "conversation/media/${ref.key}"
 
-    /** [rows] newest first, as the transcript holds them; the pages oldest first. */
-    fun entries(rows: List<ConversationRow>, pictureLabel: String, videoLabel: String): List<Entry> {
+    /** [rows] newest first, as the transcript holds them; the pages oldest first. Where [stickers] are drawn as such, none is a page. */
+    fun entries(rows: List<ConversationRow>, pictureLabel: String, videoLabel: String, stickers: Boolean = false): List<Entry> {
         val entries = ArrayList<Entry>()
         for (row in rows.asReversed()) {
             when (row) {
@@ -183,18 +183,18 @@ object ConversationViewing {
                     row.pictures.forEachIndexed { index, picture ->
                         entries += Entry(ViewerItem(pictureKey(row.key, index), pictureLabel), inline = picture)
                     }
-                    entries += presented(row.original?.files.orEmpty() + row.files, pictureLabel, videoLabel)
+                    entries += presented(row.original?.files.orEmpty() + row.files, pictureLabel, videoLabel, stickers)
                 }
                 is ConversationRow.Picture -> entries += Entry(ViewerItem(pictureKey(row.key, 0), pictureLabel), inline = row.image)
-                is ConversationRow.Media -> entries += presented(row.items, pictureLabel, videoLabel)
+                is ConversationRow.Media -> entries += presented(row.items, pictureLabel, videoLabel, stickers)
                 else -> Unit
             }
         }
         return entries
     }
 
-    private fun presented(items: List<MediaRef>, pictureLabel: String, videoLabel: String): List<Entry> =
-        items.filter { it.item.isVisual }.map { ref ->
+    private fun presented(items: List<MediaRef>, pictureLabel: String, videoLabel: String, stickers: Boolean): List<Entry> =
+        items.filter { it.item.isVisual && !(stickers && it.item.sticker != null) }.map { ref ->
             val video = ref.item.kind == "video"
             Entry(
                 ViewerItem(

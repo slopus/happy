@@ -2,7 +2,9 @@ package com.slopus.happy.ui.conversation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -120,6 +122,8 @@ data class AgentRun(
     val ended: ConversationRow.TurnEnd? = null,
     /** The last of the agent's bubbles before anyone else's: its face is beside it. */
     val closes: Boolean = false,
+    /** A sticker it sent: neither [work] nor words, on the wallpaper with no bubble. */
+    val sticker: Boolean = false,
 )
 
 /** A transcript's rows and how each of the agent's stands, by key. */
@@ -131,9 +135,14 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
          * the bubble of the answer it ended on, under which only its fold
          * control may stand (one that ended on anything else keeps its row),
          * and the words and the work each in runs of their own. [times]:
-         * when each of the agent's messages was written.
+         * when each of the agent's messages was written. [stickers]: they are
+         * shown, so one the agent sent has no bubble, and parts the runs
+         * around it.
          */
-        fun of(rows: List<ConversationRow>, times: Map<String, Long>): AgentBubbles {
+        fun of(rows: List<ConversationRow>, times: Map<String, Long>, stickers: Boolean = false): AgentBubbles {
+            fun ConversationRow.isSticker() = stickers && this is ConversationRow.Media && items.any { it.item.sticker != null }
+            fun ConversationRow.side(): Side? = if (isSticker()) Side.Sticker else when (isWork()) { true -> Side.Work; false -> Side.Words; null -> null }
+            fun ConversationRow.says() = !isSticker() && isAnswer()
             val ended = HashMap<String, ConversationRow.TurnEnd>()
             val moved = HashSet<String>()
             rows.forEachIndexed { index, row ->
@@ -141,7 +150,7 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                 var at = index + 1
                 while (rows.getOrNull(at).let { it is ConversationRow.ReactionBar || (it is ConversationRow.Trace && it.turn == row.turn) }) at++
                 val answer = rows.getOrNull(at) ?: return@forEachIndexed
-                if (answer.isAnswer()) {
+                if (answer.says()) {
                     ended[answer.key] = row
                     moved += row.key
                 }
@@ -155,13 +164,15 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
             }
             val runs = HashMap<String, AgentRun>()
             shown.forEachIndexed { index, row ->
-                val work = row.isWork() ?: return@forEachIndexed
+                val side = row.side() ?: return@forEachIndexed
                 val newer = near(index, -1)
-                val time = if (row.isAnswer() && newer?.isAnswer() != true) times[row.key.substringBefore(':')] else null
-                runs[row.key] = AgentRun(work, near(index, 1)?.isWork() != work, newer?.isWork() != work, time, ended[row.key], closes = newer?.isWork() == null)
+                val time = if (row.says() && newer?.says() != true) times[row.key.substringBefore(':')] else null
+                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker)
             }
             return AgentBubbles(shown, runs)
         }
+
+        private enum class Side { Words, Work, Sticker }
 
         /** The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended. */
         private fun ConversationRow.isAnswer(): Boolean =
@@ -527,6 +538,12 @@ internal fun CardBubble(run: AgentRun, modifier: Modifier, content: @Composable 
     BubbleLane(run, modifier) {
         WordsGround(run, modifier = Modifier.testTag(AgentBubbleTags.WORDS)) { Box(Modifier.unmargined(ConversationRowSpec.marginHorizontal)) { content() } }
     }
+}
+
+/** Stickers the agent sent, one under another where its bubbles start, on the wallpaper itself. */
+@Composable
+internal fun StickerLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+    BubbleLane(run, modifier) { Column(verticalArrangement = Arrangement.spacedBy(PeerSpec.lineGap)) { content() } }
 }
 
 /** The agent's work, [content] being the row as it is on the page, in its quieter bubble. */

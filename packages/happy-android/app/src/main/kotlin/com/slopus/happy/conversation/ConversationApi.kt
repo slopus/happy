@@ -263,6 +263,24 @@ open class ConversationApi(
     }
 
     /**
+     * Sends the sticker [stickerId] under the client's [id], alone, as a
+     * sticker always goes: the server fills in its picture, description and
+     * emoji, so nothing here states them (docs/stickers.md §2). [mode] is
+     * null only to an automaton, as [send]'s is.
+     */
+    open suspend fun sendSticker(agentId: String, id: String, stickerId: String, mode: Mode?): Message? {
+        val body = buildJsonObject {
+            put("id", id)
+            put("delivery", "steer")
+            put("clientMetadata", buildJsonObject { put("composer", "mobile") })
+            sendingDevice()?.let { put("deviceId", it) }
+            put("content", buildJsonArray { add(buildJsonObject { put("type", "sticker"); put("stickerId", stickerId) }) })
+            mode?.let { put("mode", it.json()) }
+        }
+        return call("POST", "/v0/agents/${escape(agentId)}/send", body)["message"]?.let { Message.decode(it, id) }
+    }
+
+    /**
      * Uploads [file] as an attachment of [agentId] (Happy Cloud, `PUT
      * …/attachments?name=`): its own bytes, as its type. The answer's id is
      * the bytes' digest, so a retry whose answer was lost gets the same one.

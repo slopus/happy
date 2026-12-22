@@ -217,6 +217,62 @@ class AutomatonTranscriptTest {
         assertTrue(chat.state.value.rows.filterIsInstance<ConversationRow.User>().none { it.delivery is Delivery.Failed })
     }
 
+    private val stickers = com.slopus.happy.ui.stickers.StickerFixtures
+
+    @Test fun `a sticker to an automaton needs no model here and names none`() = runTest {
+        val chat = modelless(automaton = true)
+        chat.setDisplay(TranscriptDisplay.AutomatonReplies)
+        chat.setReplyPending(null, "v1")
+        advanceUntilIdle()
+        chat.setDraft("Still writing")
+        chat.sendSticker(stickers.wand)
+        advanceUntilIdle()
+        val body = sends.single()
+        assertFalse("mode" in body)
+        assertFalse("text" in body)
+        assertEquals("""[{"type":"sticker","stickerId":"s-wand"}]""", body["content"].toString())
+        assertEquals("Still writing", chat.state.value.draft)
+        val row = chat.state.value.rows.filterIsInstance<ConversationRow.User>().single()
+        assertFalse(row.delivery is Delivery.Failed)
+        assertEquals("s-wand", row.files.single().item.sticker!!.stickerId)
+        assertEquals("it is thinking at once", 1000L, chat.state.value.thinkingSince)
+    }
+
+    @Test fun `written to the phone first, a sticker to an automaton is kept as one`() = runTest {
+        val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+        try {
+            val chat = modelless(automaton = true, outbox = CloudOutbox(folder))
+            advanceUntilIdle()
+            chat.sendSticker(stickers.wand)
+            settle { sends.isNotEmpty() }
+            assertFalse("mode" in sends.single())
+        } finally {
+            jobs.forEach { it.cancel() }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun `a sticker forwarded to an automaton is one`() = runTest {
+        val chat = modelless(automaton = true)
+        chat.setDisplay(TranscriptDisplay.AutomatonReplies)
+        advanceUntilIdle()
+        chat.send("", forward = stickers.forward)
+        advanceUntilIdle()
+        assertFalse("mode" in sends.single())
+        assertFalse("content" in sends.single())
+        assertEquals("s-wand", (chat.state.value.rows.first { it is ConversationRow.User } as ConversationRow.User).files.single().item.sticker!!.stickerId)
+        val stored = rows(stickers.stored(sends.single())!!).single() as ConversationRow.User
+        assertEquals("", stored.text)
+        assertEquals("s-wand", stored.files.single().item.sticker!!.stickerId)
+        assertEquals("u-grace", stored.forwardedFrom!!.authorUserId)
+    }
+
+    @Test fun `the sticker its agent sends shows, signed, and what its other tools show doesn't`() {
+        val shown = rows(agent("m1", stickers.tool("t1", stickers.wand), stickers.tool("t2", stickers.owl).replace("send_sticker", "list_stickers"))).single() as ConversationRow.Media
+        assertEquals("s-wand", shown.items.single().item.sticker!!.stickerId)
+        assertEquals(listOf("m1:0:signed", "m1:0"), AutomatonTranscript.signed(listOf(shown)).map { it.key })
+    }
+
     @Test fun `a message to an automaton carries the mode its chat has`() = runTest {
         val chat = modelless(automaton = true, mode = """{"providerId":"codex","modelId":"m","effort":"low","permissionMode":"auto"}""")
         advanceUntilIdle()

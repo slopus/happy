@@ -21,6 +21,11 @@
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"
             android:exported="true" />
+        <!-- Stickers: the panel, a chat, a channel and a pack over a server in memory (ui/stickers/StickerFixturesActivity). -->
+        <activity
+            android:name=".ui.stickers.StickerFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
         <activity
             android:name=".ui.knowledge.KnowledgeFixturesActivity"

@@ -49,4 +49,5 @@ internal fun MessagingFile.mediaItem(): MediaItem = MediaItem(
     height = (height ?: poster?.height ?: preview?.height)?.toDouble(),
     thumbhash = preview?.thumbhash ?: poster?.thumbhash ?: thumbhash, size = size.toDouble(),
     seconds = durationMs?.div(1000.0),
+    animated = animated, sticker = sticker, digest = digest.takeIf { sticker != null },
 )

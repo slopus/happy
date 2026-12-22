@@ -12,6 +12,8 @@ import com.slopus.happy.connection.BodyProgress
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.AttachmentUploads
+import com.slopus.happy.stickers.Sticker
+import com.slopus.happy.stickers.StickerMark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -60,8 +62,17 @@ data class MessagingFile(
     val pages: Int? = null,
     val codec: String? = null,
     val hasAudio: Boolean? = null,
+    val animated: Boolean = false,
+    /** It was sent as a sticker (happy-cluster's docs/stickers.md §2). */
+    val sticker: StickerMark? = null,
 ) {
     companion object {
+        /** [sticker] as the message its member just sent carries it, before the server answers. */
+        fun of(sticker: Sticker) = MessagingFile(
+            sticker.image.digest, "sticker.webp", "image/webp", sticker.image.size, MessagingFileKind.Photo,
+            sticker.image.width, sticker.image.height, sticker.image.thumbhash, animated = sticker.image.animated, sticker = sticker.mark,
+        )
+
         fun parse(value: JsonElement?): MessagingFile? {
             val o = value.obj ?: return null
             val kind = when (o["kind"].str) {
@@ -77,6 +88,7 @@ data class MessagingFile(
                 media?.get("width").positiveInt, media?.get("height").positiveInt, media?.get("thumbhash").str,
                 media?.get("durationMs").long, MessagingVariant.parse(media?.get("preview")), MessagingVariant.parse(media?.get("poster")),
                 o["document"].obj?.get("pages").positiveInt, media?.get("codec").str, media?.get("hasAudio").bool,
+                animated = o["animated"].bool == true || media?.get("animated").bool == true, sticker = StickerMark.parse(o["sticker"]),
             )
         }
     }

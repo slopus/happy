@@ -68,6 +68,8 @@ class MessagingSource(
     /** Plays the sound of a person's message ([HumanSound]); [sounds] decides which are heard. */
     private val humanSound: () -> Unit = {},
     private val sounds: HumanSoundWatch = HumanSoundWatch(),
+    /** A sticker sent was refused as gone: what the picker offers is out of date. */
+    internal val onStickerGone: () -> Unit = {},
 ) {
     /** The channel or DM on the screen, which is read there and not heard; null where none is. */
     @Volatile var onScreen: String? = null

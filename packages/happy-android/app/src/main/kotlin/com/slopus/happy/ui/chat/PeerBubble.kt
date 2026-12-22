@@ -227,6 +227,8 @@ class PeerBubble(
     val deleted: Boolean = false,
     /** Pictures and recordings with no words: they are the bubble. */
     val mediaOnly: Boolean = false,
+    /** A sticker and nothing else: it has no bubble, and no words to copy or select. */
+    val sticker: Boolean = false,
     /** Opens the author (their name or face tapped); null where nothing opens a person. */
     val onOpen: (() -> Unit)? = null,
     /** After the name, in the quiet colour: whom an @happy agent acts for ("for Ann"). */

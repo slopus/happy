@@ -1056,4 +1056,34 @@
     <string name="cloud_invites_revoke_title">撤销此邀请？</string>
     <string name="cloud_invites_revoke_message">给 %1$s 的邀请将失效。你之后可以重新发送邀请。</string>
     <string name="cloud_invites_revoke_link_message">此邀请链接将失效。你之后可以创建新链接。</string>
+
+    <string name="stickers_tab_emoji">表情</string>
+    <string name="stickers_tab_stickers">贴纸</string>
+    <string name="stickers_open">表情和贴纸</string>
+    <string name="stickers_keyboard">键盘</string>
+    <string name="stickers_search">搜索贴纸</string>
+    <string name="stickers_clear_search">清除搜索</string>
+    <string name="stickers_recent">最近使用</string>
+    <string name="stickers_server_recent">此服务器上使用过</string>
+    <string name="stickers_no_results">未找到贴纸</string>
+    <string name="stickers_assistant">%1$s 负责制作和添加贴纸</string>
+    <string name="stickers_load_failed">无法加载贴纸</string>
+    <string name="stickers_sticker">贴纸</string>
+    <string name="stickers_described">贴纸，%1$s</string>
+    <string name="stickers_excerpt">🎉 贴纸</string>
+    <string name="stickers_view_pack">查看贴纸包</string>
+    <string name="stickers_pack">贴纸包</string>
+    <string name="stickers_pack_author">作者：%1$s</string>
+    <string name="stickers_pack_unavailable">此贴纸包已不可用</string>
+    <string name="stickers_gone">此贴纸已不可用</string>
+    <string name="stickers_backspace">退格</string>
+    <string name="stickers_emoji_people">笑脸和人物</string>
+    <string name="stickers_emoji_nature">动物和自然</string>
+    <string name="stickers_emoji_food">食物和饮品</string>
+    <string name="stickers_emoji_travel">旅行和地点</string>
+    <string name="stickers_emoji_activities">活动</string>
+    <string name="stickers_emoji_objects">物品</string>
+    <string name="stickers_emoji_symbols">符号</string>
+    <string name="stickers_emoji_flags">旗帜</string>
+    <string name="stickers_offers">此表情的贴纸</string>
 </resources>

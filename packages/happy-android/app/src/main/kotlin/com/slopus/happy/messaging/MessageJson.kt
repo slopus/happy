@@ -86,6 +86,8 @@ private fun MessagingFile.toJson(): JsonObject = buildJsonObject {
         preview?.let { put("preview", it.toJson()) }
         poster?.let { put("poster", it.toJson()) }
     })
+    if (animated) put("animated", true)
+    sticker?.let { put("sticker", it.json()) }
 }
 
 /**

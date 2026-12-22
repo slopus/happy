@@ -149,6 +149,46 @@ class ChannelRepliesTest {
         }
     }
 
+    private val sticker = ""","attachments":[{"digest":"sha256:wand","name":"sticker.webp","mime":"image/webp","size":1000,"kind":"photo","photo":{"width":384,"height":200},"animated":true,"sticker":{"description":"A wand","emoji":["✨"],"stickerId":"s-wand","packId":"p"}}]"""
+
+    /** docs/stickers.md: `replyToId` stands beside `stickerId`, and nothing else does. */
+    @Test fun aStickerAnswersAMessageAndClosesTheBar() {
+        val server = server { body -> message(body.id(), 43, "", "m42", sticker) }
+        opened(server) { feed, source, _ ->
+            feed.reply(feed.view.value.quoted("m42"))
+            feed.until { it.replyToId == "m42" }
+            feed.sendSticker(com.slopus.happy.ui.stickers.StickerFixtures.wand, "m42")
+            feed.until { it.replyToId == null }
+            assertNull(source.drafts.replies.value["c1"])
+            val sent = feed.until { it.pending.isEmpty() && it.messages.size == 3 }.messages.last()
+            assertEquals("m42", sent.replyToId)
+            val body = server.posts().single().second!!
+            assertEquals(setOf("id", "stickerId", "replyToId", "mutationId"), body.keys)
+            assertEquals("m42", body.string("replyToId"))
+            feed.sendSticker(com.slopus.happy.ui.stickers.StickerFixtures.wand)
+            feed.until { it.pending.isEmpty() && server.posts().size == 2 }
+            assertEquals(setOf("id", "stickerId", "mutationId"), server.posts().last().second!!.keys)
+        }
+    }
+
+    /** What waits to be forwarded is kept on the phone, and what goes is only where it is. */
+    @Test fun aStickerKeptToBeForwardedIsStillOne() {
+        val original = ChannelMessage.parse(json(message("f1", 9, "", extra = sticker)))!!
+        val kept = PendingForward.parse(Json.parseToJsonElement(PendingForward.of(original, public = true).toJson().toString()))!!
+        assertEquals(original.attachments, kept.message.attachments)
+        assertTrue(kept.message.attachments.single().animated)
+        assertEquals("s-wand", kept.message.attachments.single().sticker!!.stickerId)
+        val server = server { body -> message(body.id(), 43, "", extra = sticker + ""","forwardedFrom":{"authorUserId":"u-ann","agent":null,"createdAt":9,"channelId":"c1","messageId":"f1"}""") }
+        opened(server) { feed, _, _ ->
+            feed.send("", emptyList(), forward = kept)
+            assertEquals(kept.message.attachments, feed.view.value.pending.singleOrNull()?.attachments ?: kept.message.attachments)
+            val sent = feed.until { it.pending.isEmpty() && it.messages.size == 3 }.messages.last()
+            assertEquals("s-wand", sent.attachments.single().sticker!!.stickerId)
+            assertEquals("f1", sent.forwardedFrom!!.messageId)
+            assertEquals(setOf("id", "forward", "mutationId"), server.posts().single().second!!.keys)
+        }
+    }
+
     @Test fun aReplyGoesWithItsOriginal() = opened { feed, _, events ->
         feed.reply(feed.view.value.quoted("m42"))
         feed.until { it.replyToId == "m42" }

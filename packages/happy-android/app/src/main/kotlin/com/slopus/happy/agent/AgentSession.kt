@@ -623,6 +623,17 @@ class AgentSession internal constructor(
     /** The server's home suggestion cards, read on every connect while health says `homeCards`; in memory only. */
     val homeCards = HomeCardsStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
 
+    /** Whether the server has stickers (docs/stickers.md): bootstrap health's `capabilities.stickers`. */
+    private val stickersAvailability = keptCapability(STICKERS_AVAILABLE)
+
+    /** The stickers the member may send, followed while health says `stickers`. */
+    val stickers = com.slopus.happy.stickers.StickersStore({ method, path, body -> client.decode<JsonObject>(method, path, body) }, events)
+
+    /** Stickers' pictures by digest, read once and drawn by every chat of the connection. */
+    val stickerArt = com.slopus.happy.stickers.StickerArt(
+        com.slopus.happy.stickers.StickerImages(cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".stickers") }) { path -> client.send("GET", path, category = RequestCategory.File).body },
+    )
+
     /** Hide subtasks as the person set it, on any device: on unless set off (§11), and off where the server doesn't keep it. */
     val subtasksHidden: StateFlow<Boolean> = combine(catalogState.map { DesktopSettings.subtasksHidden(it.settingValues) }, hideSubtasksAvailable) { hidden, kept -> hidden && kept }
         .distinctUntilChanged()
@@ -918,6 +929,7 @@ class AgentSession internal constructor(
                 keptDrafts = { cachedResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE) },
                 keepDrafts = { keepResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE, it) },
                 humanSound = humanSound,
+                onStickerGone = { stickers.refresh() },
             )
         } else {
             null
@@ -1637,6 +1649,7 @@ class AgentSession internal constructor(
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
         scope.launch { homeCardsAvailability.available.collectLatest { if (it) homeCards.follow() } }
+        scope.launch { stickersAvailability.available.collectLatest { if (it) stickers.follow() } }
         scope.launch { widgetsAvailability.available.collectLatest { if (it) widgets.follow() } }
         scope.launch { genuiFormsAvailability.available.collectLatest { if (it) genuiForms.follow(events) } }
         scope.launch {
@@ -1922,6 +1935,7 @@ class AgentSession internal constructor(
         sidebarLayoutAvailability.noteHealth(capabilities?.get("sidebarLayout") == JsonPrimitive(true))
         sidebarSplitsAvailability.noteHealth(capabilities?.get("sidebarSplits") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
+        stickersAvailability.noteHealth(capabilities?.get("stickers") == JsonPrimitive(true))
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
@@ -2384,6 +2398,7 @@ class AgentSession internal constructor(
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
         const val PRIVATE_TASKS_AVAILABLE = "private-tasks-available"
         const val GENUI_FORMS_AVAILABLE = "genui-forms-available"
+        const val STICKERS_AVAILABLE = "stickers-available"
         const val HOME_CARDS_AVAILABLE = "home-cards-available"
         const val HIDE_SUBTASKS_AVAILABLE = "hide-subtasks-available"
         const val SIDEBAR_LAYOUT_AVAILABLE = "sidebar-layout-available"

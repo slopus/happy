@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
@@ -49,6 +51,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -254,6 +257,8 @@ internal fun ConversationComposer(
     savingEdit: Boolean = false,
     /** Told whether the composer is open (focused, or holding words or pictures), as it changes. */
     onOpenChange: ((Boolean) -> Unit)? = null,
+    /** The emoji and sticker panel the smiley beside [+] opens ([com.slopus.happy.ui.stickers.ComposerPanel]); null has no smiley. */
+    panel: com.slopus.happy.ui.stickers.ComposerPanel? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_COMPOSER)
     val colors = HappyTheme.colors
@@ -320,6 +325,32 @@ internal fun ConversationComposer(
             paste((0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri })
             null
         }
+    }
+    if (panel != null) DisposableEffect(panel, field, focus, keyboard) {
+        val typing = object : com.slopus.happy.ui.stickers.PanelField {
+            override fun insert(emoji: String) = field.edit {
+                val at = selection
+                replace(at.min, at.max, emoji)
+                selection = TextRange(at.min + emoji.length)
+            }
+
+            override fun erase() {
+                val words = field.text.toString()
+                val mentions = com.slopus.happy.autocomplete.draftMentions(words).map { it.start until it.end }
+                val (from, to) = com.slopus.happy.stickers.EmojiKeyboard.erase(words, field.selection.min, field.selection.max, mentions) ?: return
+                field.edit {
+                    replace(from, to, "")
+                    selection = TextRange(from)
+                }
+            }
+
+            override fun type() {
+                focus.requestFocus()
+                keyboard?.show()
+            }
+        }
+        panel.field = typing
+        onDispose { if (panel.field === typing) panel.field = null }
     }
     // The field's width without the expand button, as last laid out: whether the words are past
     // the lines it shows is measured there, so the button taking its room never decides it.
@@ -417,7 +448,8 @@ internal fun ConversationComposer(
                 ComposerPictures(attached, strip, onRemove = remove, transfers = transfers, onRetry = attachments?.onRetry)
             }
             ComposerLayout(open, compact, if (compact || !open) minimumCompact else minimumActions, fullWidth, lineHeight, compactLines) {
-                if (showAttach) Box(Modifier.layoutId(Slot.MORE)) {
+                Row(Modifier.layoutId(Slot.MORE), verticalAlignment = Alignment.CenterVertically) {
+                if (showAttach) Box {
                     IconButton(onClick = { picker = null; moreCenterY = anchor(0); if (showCount) menu = true else attaching = true }, modifier = Modifier.testTag(ConversationComposerTags.MORE)
                         .attachButton(plus)
                         .semantics { contentDescription = moreLabel }
@@ -431,7 +463,9 @@ internal fun ConversationComposer(
                         }
                     }
                 // No attach button (a message being edited): the words keep the pill's own inset at their start.
-                } else Box(Modifier.layoutId(Slot.MORE).width(ConversationComposerSpec.fieldPadding))
+                } else Box(Modifier.width(if (panel == null) ConversationComposerSpec.fieldPadding else 4.dp))
+                if (panel != null) SmileyButton(panel)
+                }
                 BasicTextField(
                     state = field,
                     inputTransformation = typed,
@@ -587,6 +621,28 @@ internal fun ConversationComposer(
             field.edit { selection = TextRange(back.selection.start.coerceIn(0, length), back.selection.end.coerceIn(0, length)) }
             if (back.focused) focus.requestFocus()
         }
+    }
+}
+
+/**
+ * The smiley, right after [+] in either shape of the composer: 40 by 48, its
+ * glyph 24. It opens the emoji and sticker panel in the keyboard's place,
+ * and with it up is a keyboard that brings the keyboard back.
+ */
+@Composable
+private fun SmileyButton(panel: com.slopus.happy.ui.stickers.ComposerPanel) {
+    val label = stringResource(if (panel.open) R.string.stickers_keyboard else R.string.stickers_open)
+    Box(
+        Modifier
+            .size(width = 40.dp, height = ConversationComposerSpec.rest)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { if (panel.open) panel.type() else panel.open() }
+            .semantics { contentDescription = label }
+            .testTag(com.slopus.happy.ui.stickers.StickerPanelTags.SMILEY),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (panel.open) Icon(MaterialSymbols.Keyboard, contentDescription = null, tint = HappyTheme.colors.text)
+        else com.slopus.happy.ui.components.Icon(com.slopus.happy.ui.components.Ionicon.HappyOutline, 24.dp, HappyTheme.colors.text)
     }
 }
 
