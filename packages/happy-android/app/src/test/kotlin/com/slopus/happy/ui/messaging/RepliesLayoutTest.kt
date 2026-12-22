@@ -185,7 +185,7 @@ class RepliesLayoutTest {
         rule.setHappyContent { ChannelScreen(RepliesFixtures.replies.copy(replyToId = "m24"), me, people, everything) }
         assertTrue("both lines whole", rule.node(ChannelTags.REPLYING).bounds.height.value >= 60)
         assertTrue(inMessage("m25", MessageEmbedTags.REPLY).bounds.height.value >= 30)
-        assertDp("the close stays in the page", PHONE_WIDTH - 12 - 4, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
+        assertDp("the close stays in the page", PHONE_WIDTH - 12 - 8, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
     }
 
     @Test

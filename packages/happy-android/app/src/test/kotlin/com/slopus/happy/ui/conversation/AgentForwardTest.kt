@@ -150,7 +150,7 @@ class AgentForwardShots {
         assumeTrue(dir != null)
         dir!!.mkdirs()
         rule.setHappyContent(dark) { CompositionLocalProvider(LocalNow provides { MessagingFixtures.NOW }, content = content) }
-        repeat(20) { rule.waitForIdle(); Thread.sleep(40); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        repeat(20) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(100); Thread.sleep(40); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
         File(dir, "$name${if (dark) "-dark" else ""}.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

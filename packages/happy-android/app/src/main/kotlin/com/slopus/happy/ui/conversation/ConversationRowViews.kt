@@ -691,12 +691,14 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         Column {
                             row.forwarded?.let { from ->
                                 if (original == null) ForwardedLine(from, actions.onOpenForwarded)
-                                else ForwardedOriginal(from, actions.onOpenForwarded) {
+                                else ForwardedOriginal(from, actions.onOpenForwarded, endsInWords = original.files.isEmpty() && original.blocks.lastOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text) {
                                     // The bubble's time rides on the sender's words, never on these, and nothing flies to them.
                                     if (originalProse != null) CompositionLocalProvider(com.slopus.happy.ui.chat.LocalTrailingSlot provides null, LocalSendFlight provides null, LocalLinkGround provides bubble.background) {
                                         UserProse(row, originalProse, originalCut, actions.legacy)
                                     }
-                                    if (original.files.isNotEmpty()) AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
+                                    if (original.files.isNotEmpty()) Box(Modifier.padding(top = if (originalProse == null) PeerSpec.attachmentsGap else 0.dp)) {
+                                        AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
+                                    }
                                 }
                             }
                             // The quoted author's own colour; white on the reader's own filled bubble.
