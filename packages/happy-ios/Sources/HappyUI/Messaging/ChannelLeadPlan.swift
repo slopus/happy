@@ -30,7 +30,7 @@ struct ChannelLead {
         source = item.forwarded
         forwarded = item.forwarded.map { source in
             let name = Strings.Messaging.quoted(people?.name(source.author) ?? "", byAgent: source.byAgent)
-            let words = Strings.Messaging.forwardedFrom(name, channel: source.channelName)
+            let words = Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
             labels.append(words)
             return line(words, ChatTextStyles.replyQuote, quiet)
         }

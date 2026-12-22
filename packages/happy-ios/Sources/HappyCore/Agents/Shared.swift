@@ -116,10 +116,13 @@ public struct Shared: Equatable, Sendable {
             var media: [Media] = []
             var texts: [String] = []
             var pictures = 0
+            // Of a forward's blocks the text is the server's to the model.
+            let forwarded = message.metadata?.forwarded
+            if let forwarded { texts.append(forwarded.text) }
             for (index, block) in message.content.enumerated() {
                 switch block {
                 case .text(let text):
-                    texts.append(text)
+                    if index >= forwarded?.blocks ?? 0 { texts.append(text) }
                 case .image(let mimeType, let data):
                     if let bytes = Data(base64Encoded: data) { media.append(.picture(id: pictureId(message.id, pictures), mimeType: mimeType, data: bytes)) }
                     pictures += 1

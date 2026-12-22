@@ -18,6 +18,8 @@ struct ChatPeople: Equatable, Sendable {
     /// them marked as it is planned (`ChatPlanner.runs`). Either way every
     /// bubble is the people bubble (`MessageLayout.Bubbles.messaging`).
     var messaging = false
+    /// The names of channels messages forwarded here are from, by ID.
+    var channels: [String: String] = [:]
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }
@@ -334,9 +336,9 @@ actor ChatPlanner {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
         case .user:
-            // An agent's message a person forwarded in a channel: its
-            // Markdown and cards, in the forwarder's bubble.
-            if key.people?.messaging == true, !item.deleted, item.forwarded?.byAgent == true || item.pieces.contains(where: \.isCard) {
+            // An agent's message a person forwarded: its Markdown and
+            // cards, in the forwarder's bubble.
+            if !item.deleted, item.forwarded?.byAgent == true || (key.people?.messaging == true && item.pieces.contains(where: \.isCard)) {
                 return Self.channelForward(item, key: key, syntax: syntax, copied: copied)
             }
             // Desktop's own message: the text as written (Figtree 16/24), lines and all, in

@@ -80,7 +80,7 @@ enum ChannelChat {
             item.agentOwner = message.agent?.ownerUserId
             if !deleted {
                 item.replyTo = message.replyToId.map { quote($0, held[$0], references: references) }
-                item.forwarded = message.forwardedFrom.map { forwarded($0, channels: channels) }
+                item.forwarded = message.forwardedFrom.map { ChatItem.Forwarded($0, channels: channels) }
             }
             // The server holds it: one check, two once read where receipts say so.
             if message.isOwn(me) { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
@@ -122,7 +122,7 @@ enum ChannelChat {
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
             item.replyTo = pending.replyToId.map { quote($0, held[$0], references: references) }
-            item.forwarded = landed?.forwardedFrom.map { forwarded($0, channels: channels) }
+            item.forwarded = landed?.forwardedFrom.map { ChatItem.Forwarded($0, channels: channels) }
             item.mentions = pending.mentions
             item.mentionsChannel = pending.mentionsChannel == true
             item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - (lastTime ?? 0) <= MessagingRules.groupWindow
@@ -147,10 +147,6 @@ enum ChannelChat {
         pieces += files.filter { !$0.isVisual }.map { .file($0) }
         // An agent's, and a person's forward of one.
         return pieces + embeds(message)
-    }
-
-    nonisolated static func forwarded(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String]) -> ChatItem.Forwarded {
-        ChatItem.Forwarded(author: from.authorUserId, byAgent: from.agent != nil, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
     }
 
     /// What an agent's message carries besides its words and files, as the
@@ -217,15 +213,6 @@ enum ChannelChat {
 
     /// A file of a message as the chat's media: a picture or recording in
     /// the gallery, anything else a card, known by its digest.
-    nonisolated static func media(_ file: MessagingWire.File) -> Media {
-        let kind = switch file.kind { case .photo: "image"; case .video: "video"; case .document: "document" }
-        let width = file.photo?.width ?? file.video?.width
-        let height = file.photo?.height ?? file.video?.height
-        let thumbhash = file.photo?.preview?.thumbhash ?? file.photo?.thumbhash ?? file.video?.poster?.thumbhash
-        var media = Media(toolCallId: "", index: 0, item: AgentWire.MediaItem(kind: kind, name: file.name, mimeType: file.mime, size: Double(file.size),
-                                                                             width: width.map(Double.init), height: height.map(Double.init), thumbhash: thumbhash))
-        media.attachment = file.digest
-        return media
-    }
+    nonisolated static func media(_ file: MessagingWire.File) -> Media { Media(channelFile: file) }
 }
 #endif

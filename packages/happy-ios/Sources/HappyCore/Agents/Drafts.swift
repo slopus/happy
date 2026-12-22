@@ -70,6 +70,14 @@ public actor Drafts {
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }
 
+    /// The message waiting over an agent conversation's composer, in place
+    /// of any other. Beside its draft, not in it: the computer has the
+    /// draft's text, and this phone alone the forward.
+    public func forward(toAgent agentId: String) -> MessageForward? { draft("forward:" + agentId)?.forward }
+
+    public func attach(_ forward: MessageForward?, toAgent agentId: String) {
+        keep("forward:" + agentId, forward.map { Draft(text: "", updatedAt: 0, synced: true, forward: $0) })
+    }
 
     /// Keeps `draft` for the agent, or forgets it with nil, and writes the
     /// file off this actor after any write before it.
