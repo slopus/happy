@@ -5303,3 +5303,23 @@ link as "@Name" in the strong face through an `OutputTransformation`
 (`ui/autocomplete/ComposerMentions`, desktop's composer mention): the caret
 steps over it and a delete into it takes it whole, keyboard or IME. Debug
 builds' `ViewersFixturesActivity` chat offers its people.
+
+`@` mentions everything desktop's happyAgentMentionPlaces.ts does, in the
+agent composer and a channel's alike (`searchMentions`,
+`autocomplete/SuggestionPlaces.kt`): people (in an agent chat those who wrote
+there first; in a channel its members, after Happy and `@channel`), then the
+reader's Surfaces, then their bots, tasks and project chats (the chat itself
+left out), five of each, each written as its `happy://users|surfaces|agents`
+link. `#` (at the start or after a space; a space closes it, so `# Heading`
+stays Markdown) offers channels (`searchChannels`): the reader's own, then the
+public ones the last browse found (`MessagingSource.browsed`), never a DM,
+five at most, written `[name](happy://channels/<id>)`. Both read
+`AgentSession.mentionPlaces` through `LocalMentionPlaces`. The field shows a
+person, agent or Surface link as "@Name" and a channel link as "#name", one
+token each (`composerMentions`); only people go into a channel message's
+`mentions`. `happy://channels/<id>` is a reference of kind `channel`
+(`HappyReferenceKind.Channel`, distinct from `…/messages/<id>`): a message
+shows it as a "#name" chip in the mention's face with the live name
+(`References.channels`) that opens the channel, and one the reader can't see
+as "#label", inert. `MessagingShots`' `channel-places`, `channel-hash` and
+`channel-chip` show it.
