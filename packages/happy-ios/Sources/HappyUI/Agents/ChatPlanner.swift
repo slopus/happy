@@ -58,7 +58,8 @@ actor ChatPlanner {
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
         /// Settings › Appearance › Always use bubbles: the agent's words in
-        /// another person's bubble at the left (`agentBubble`).
+        /// another person's bubble at the left (`agentBubble`), its tool
+        /// calls and other work in quieter ones (`quietBubble`).
         var bubbles = false
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
@@ -71,7 +72,7 @@ actor ChatPlanner {
         var key: Key
         /// `key`'s number in `plans`; 0 for one it hasn't numbered.
         var keyNumber: Int
-        /// Which of its copy buttons was copied a moment ago, if any.
+        /// What of it was copied a moment ago, if anything.
         var copied: String?
         var opened: Bool
         var proposals: [ProposalShown?]
@@ -165,10 +166,13 @@ actor ChatPlanner {
             if let first = times[items[index].id], items[index].time != first { items[index].time = first }
             shownTimes[items[index].id] = items[index].time
         }
-        if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me, agents: key.bubbles) }
+        if key.people?.messaging != true {
+            if key.bubbles { items = Self.endsInBubbles(items) }
+            items = Self.runs(items, me: key.people?.me, agents: key.bubbles)
+        }
         for item in items {
-            // The message's copy button, or one of its blocks'.
-            let isCopied = copied.flatMap { ChatBlockCopies.belongs($0, to: item.id) ? $0 : nil }
+            // A failure card's Details, copied a moment ago.
+            let isCopied = copied.flatMap { $0 == Self.detailsCopy(item.id) ? $0 : nil }
             let isOpened = opened.contains(item.id)
             let shown = item.proposalIds.map { proposals[$0] }
             let shownWidgets = item.widgetIds.map { widgets[$0] }
@@ -232,8 +236,7 @@ actor ChatPlanner {
         return planned.plans
     }
 
-    /// `copied`: the id of the row's copy button copied a moment ago, the
-    /// message's own or one of its blocks' (`ChatBlockCopies`).
+    /// `copied`: what of the row was copied a moment ago (`detailsCopy`).
     static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:],
                      widgets: [String: WidgetShown] = [:]) -> ChatRowPlan {
         var made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals, widgets: widgets)
@@ -278,31 +281,33 @@ actor ChatPlanner {
                              widgets: [String: WidgetShown]) -> ChatRowPlan {
         let (width, environment) = (key.width, key.environment)
         if case .collaborator(let agentId, let explanation) = item.role {
-            return collaborator(item, agentId: agentId, explanation: explanation, key: key, opened: opened, syntax: syntax)
+            return quietBubble(item, key: key) { collaborator(item, agentId: agentId, explanation: explanation, key: $0, opened: opened, syntax: syntax) }
         }
         if case .actionResult(let result) = item.role { return actionResult(item, result: result, key: key) }
         if case .formAnswer = item.role { return formAnswer(item, key: key) }
         if case .formRecord(let record) = item.role { return formRecord(item, record: record, key: key) }
         if case .own(let explanation, let run) = item.role {
             if let run { return pipelineNotice(item, run: run, key: key) }
-            return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
+            return quietBubble(item, key: key) { own(item, explanation: explanation, key: $0, opened: opened, syntax: syntax) }
         }
         switch item.role {
         case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax, copied: copied == Self.detailsCopy(item.id))
         case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
         case .tool(let tool):
-            if item.pieces.isEmpty { return Self.tool(tool, id: item.id, key: key) }
+            if item.pieces.isEmpty { return quietBubble(item, key: key) { Self.tool(tool, id: item.id, key: $0) } }
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
-            if tool.presentation?.type == "gen_ui" || item.pieces.allSatisfy({ if case .artifact = $0 { true } else { false } }) {
-                return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, copied: copied) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
+            if item.isReplyCard {
+                if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
+                return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
-            return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, copied: copied)
-        case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied == item.id)
-        case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
+            return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
+        case .turnEnd(let ended): return quietBubble(item, key: key) { Self.turnEnd(ended, id: item.id, key: $0) }
+        case .trace(let trace): return quietBubble(item, key: key, foot: TraceLayout.Metrics.top) { Self.trace(trace, id: item.id, key: $0) }
         case .question(let ask): return Self.question(ask, id: item.id, key: key)
-        case .section(let section): return Self.section(section, id: item.id, key: key)
-        case .thinking: return Self.thinking(item, key: key, syntax: syntax)
+        // Live, its calls come and go on one line: the bubble keeps one width till the run is over.
+        case .section(let section): return quietBubble(item, key: key, fills: section.live) { Self.section(section, id: item.id, key: $0) }
+        case .thinking: return quietBubble(item, key: key) { Self.thinking(item, key: $0, syntax: syntax) }
         case .divider(let label): return Self.divider(label, id: item.id, key: key)
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         case .service(let message): return Self.service(message, id: item.id, key: key)
@@ -316,12 +321,12 @@ actor ChatPlanner {
         case .agent:
             // A member's @happy agent's message in a channel: Happy's bubble.
             if let owner = item.agentOwner, key.people?.messaging == true {
-                return Self.channelAgent(item, owner: owner, key: key, syntax: syntax, copied: copied)
+                return Self.channelAgent(item, owner: owner, key: key, syntax: syntax)
             }
             if key.bubbles {
-                return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, copied: copied)
+                return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
             }
-            return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true, copied: copied) {
+            return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
         case .user:
@@ -670,8 +675,7 @@ actor ChatPlanner {
     static func configuration(_ change: ConfigurationChange, id: String, key: Key) -> ChatRowPlan {
         let line = change.text(catalog: key.catalog)
         let label = ChatTextStyles.activityText.string(line, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: key.environment)
-        // The status line's glyph place holds the gear.
-        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, copies: true, afterStep: false)
+        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, leads: true, afterStep: false)
         var items: [ChatDrawItem] = [.text(ChatTextLayout(label, width: layout.label.width, maxLines: 1), layout.label)]
         if let glyph = layout.glyph {
             items.insert(.icon(.ionicons("settings-outline"), size: TurnStatusLayout.Metrics.glyph, frame: glyph, tint: Palette.textSecondary), at: 0)
@@ -734,13 +738,12 @@ actor ChatPlanner {
 
     /// An agent message's pieces in the parts `layout` places: desktop's
     /// agent text (Figtree 16/24 markdown, soft breaks as spaces, blocks 8
-    /// apart, no copy button of its own: a long press selects instead, but
-    /// each code block and quote has one, `copied` the one copied a moment
-    /// ago) and the pictures, recordings, files and artifacts where they
+    /// apart, no copy buttons: a long press selects and copies) and the
+    /// pictures, recordings, files and artifacts where they
     /// were presented.
     /// `inner`: how wide its runs are, the agent chat's column's unless
     /// said; `displayOnly`: its Gen UI cards are drawn, nothing in them runs.
-    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false, copied: String? = nil,
+    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false,
                      inner: CGFloat? = nil, displayOnly: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
@@ -774,14 +777,13 @@ actor ChatPlanner {
             parts.append(.markdown(markdown.blocks))
             spoken.append(words)
         }
-        for (index, piece) in item.pieces.enumerated() {
+        for piece in item.pieces {
             switch piece {
             case .text(let text):
                 let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
                 let markdown = MarkdownPiece(
                     resolved, color: Palette.text, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
-                    body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster,
-                    copies: ChatBlockCopies(id: "\(item.id)#\(index)", copied: copied)
+                    body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster
                 )
                 drafts.append(.markdown(markdown))
                 parts.append(.markdown(markdown.blocks))
@@ -970,7 +972,7 @@ actor ChatPlanner {
         return .retry
     }
 
-    /// The copy button of a failure card's Details, as `ChatBlockCopies` names a message's buttons.
+    /// A failure card's Copy details.
     static func detailsCopy(_ id: String) -> String { "\(id)#details" }
 
     /// What a failure card's Details say, one line each, as copied: what
@@ -1249,18 +1251,38 @@ actor ChatPlanner {
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: "\(record.title). \(record.line)")
     }
 
+    /// How each turn ended moved into the bubble of the answer it ended on,
+    /// which only its fold control may stand under; one that ended on
+    /// anything else keeps its row.
+    static func endsInBubbles(_ items: [ChatItem]) -> [ChatItem] {
+        var result: [ChatItem] = []
+        result.reserveCapacity(items.count)
+        for item in items {
+            if case .turnEnd(let ended) = item.role, let turn = item.turn,
+               let at = result.lastIndex(where: { if case .trace = $0.role { false } else { true } }),
+               result[at].turn == turn, result[at].agentBubble == .words, !result[at].pieces.isEmpty {
+                result[at].ended = ended
+            } else {
+                result.append(item)
+            }
+        }
+        return result
+    }
+
     /// An agent's conversation's runs, as a DM's (`MessagingRules.startsGroup`):
     /// a person's message goes on from the one just before it when that is
     /// the same person's, written within `groupWindow`, on the same day;
     /// anything between (the agent's reply, a tool) starts a new run.
     /// With `agents` (Always use bubbles), the agent's messages one after
-    /// another make a run of their own too.
+    /// another make a run of their own too, and so do its calls and other
+    /// work in their quieter bubbles.
     static func runs(_ items: [ChatItem], me: String?, agents: Bool = false, calendar: Calendar = .current) -> [ChatItem] {
         var items = items
         if agents {
-            for index in items.indices where items[index].role == .agent {
-                let continues = index > 0 && items[index - 1].role == .agent
-                let ends = index + 1 == items.count || items[index + 1].role != .agent
+            for index in items.indices {
+                guard let kind = items[index].agentBubble else { continue }
+                let continues = index > 0 && items[index - 1].agentBubble == kind
+                let ends = index + 1 == items.count || items[index + 1].agentBubble != kind
                 if items[index].continues != continues { items[index].continues = continues }
                 if items[index].endsRun != ends { items[index].endsRun = ends }
             }

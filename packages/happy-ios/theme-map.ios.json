@@ -307,6 +307,7 @@
         { "name": "Palette.itemDivider", "light": "#3c3c431f", "dark": "#ffffff14" },
         { "name": "Palette.legacyDivider", "light": "#eaeaea", "dark": "#2a2a2a" },
         "Palette.questionButtonBorder",
+        { "name": "Palette.quietBubbleEdge", "light": "#d3d9e2", "dark": "#343437" },
         { "name": "Palette.settingsSeparator", "light": "#c8c7cc", "dark": "#38383a" },
         { "name": "Palette.storeHairline", "light": "#d1d1d6", "dark": "#38383a" },
         { "name": "Palette.toolSeparator", "light": "#e2e2e6", "dark": "#38383a" }
@@ -666,6 +667,7 @@
         { "name": "Palette.documentCodeFill", "light": "#f3f3f1", "dark": "#2a2a2a" },
         { "name": "Palette.genuiCode", "light": "#f6f8fa", "dark": "#161b22" },
         "Palette.questionButton",
+        { "name": "Palette.quietBubble", "light": "#e6eaf0", "dark": "#1f1f21" },
         { "name": "Palette.storeCard", "light": "#f6f6f8", "dark": "#141416" },
         { "name": "Palette.surfaceHigh", "light": "#f8f8f8", "dark": "#1e1e1e" },
         { "name": "Palette.toolCode", "light": "#f6f6f8", "dark": "#141416" }
@@ -935,6 +937,7 @@
         { "name": "Palette.libraryNoteText", "light": "#6d6d72", "dark": "#8d8e93" },
         "Palette.mediaFailed",
         { "name": "Palette.panelSecondary", "light": "#3c3c4399", "dark": "#ebebf599" },
+        { "name": "Palette.quietBubbleInk", "light": "#666b75", "dark": "#a1a1a8" },
         "Palette.rowText",
         { "name": "Palette.settingsSecondary", "light": "#8e8e93", "dark": "#98989f" },
         { "name": "Palette.textSecondary", "light": "#8e8e93", "dark": "#8e8e93" },

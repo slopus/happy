@@ -222,6 +222,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     public var agentOwner: String? { didSet { revision = 0 } }
     /// The message it answers, quoted over it; a tap goes there.
     public var replyTo: ReplyQuote? { didSet { revision = 0 } }
+    /// How its turn ended, said at the foot of its bubble: the planner's
+    /// (Always use bubbles), in place of the turn's own row for it.
+    public var ended: TurnEnd? { didSet { revision = 0 } }
 
     /// One emoji's chip: how many, and whether the reader is among them.
     public struct Reaction: Equatable, Sendable {
@@ -274,7 +277,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
-            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo
+            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended
     }
 
     /// Stamps unique across the app, so items of two conversations are never

@@ -19,6 +19,17 @@ messages" is a `.divider` item, mentions are lit as the agents' chat lights
 them, and a hold lifts the message with the channel's own actions
 (`MessageLiftSource.actions`).
 
+The agents' chat draws as a channel does unless Settings › Appearance ›
+Always use bubbles is turned off (`LocalSettings.alwaysBubbles`,
+`ChatPlanner.Key.bubbles`): the agent's words, and a Gen UI or artifact card
+that is the reply itself, in another person's bubble (`agentBubble`,
+`AgentReplyLayout`); its work, tool calls and sections, a turn's fold
+control, thinking, in flat outlined ones in quieter colors (`quietBubble`,
+`QuietBubbleLayout`, `Palette.quietBubble`). How a turn ended is said at the
+foot of its answer's bubble, in small light italics (`endsInBubbles`); a turn
+that ended on anything else keeps a row for it. No chat has copy buttons: a
+long press copies and selects.
+
 The legacy chat consumes the off-main `ChatRows` pipeline, rendered history
 window, `ChatRowPlan` measurements and changesets. The composer,
 permissions, question forms, copy menus, links and history pager keep their

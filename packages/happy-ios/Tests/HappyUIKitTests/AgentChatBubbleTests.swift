@@ -87,6 +87,37 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(runs.map(\.endsRun), [false, true, true, true])
     }
 
+    /// A turn with Always use bubbles: its fold control and calls in quiet
+    /// bubbles of their own, its answer in another person's with how the
+    /// turn ended at the foot, and no row for the end.
+    func testAlwaysUseBubblesPutsTheTurnsWorkInQuietBubbles() async throws {
+        let ended = ChatItem.TurnEnd(reason: "completed", durationMs: 12_000, tools: 2, copyText: "Done.")
+        func item(_ id: String, _ role: ChatItem.Role, _ pieces: [ChatItem.Piece] = []) -> ChatItem {
+            ChatItem(id: id, role: role, pieces: pieces, delivery: .sent, turn: "r", time: Self.start)
+        }
+        let items = [item("r:trace", .trace(.init(turn: "r", open: false, tools: 2))), item("a", .agent, [.text("Done.")]), item("r:status", .turnEnd(ended))]
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil, language: "en")
+        let plain = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        XCTAssertEqual(plain.map(\.id), ["r:trace", "a", "r:status"])
+        key.bubbles = true
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        XCTAssertEqual(plans.map(\.id), ["r:trace", "a"])
+        func ground(_ plan: ChatRowPlan) -> ChatBox? {
+            plan.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } }.first
+        }
+        let work = try XCTUnwrap(ground(plans[0])), words = try XCTUnwrap(ground(plans[1]))
+        XCTAssertEqual(work.fill, Palette.quietBubble)
+        XCTAssertEqual(work.border, Palette.quietBubbleEdge)
+        XCTAssertNil(work.depth, "flat, where the words' bubble is raised")
+        XCTAssertEqual(words.fill, Palette.otherBubble)
+        XCTAssertEqual(work.frame.minX, words.frame.minX, accuracy: 0.01)
+        XCTAssertTrue(plans[1].accessibilityLabel?.hasSuffix("Completed in\u{00a0}12s") == true)
+        // A turn that ended on anything but words keeps its row.
+        let stopped = await ChatPlanner(syntax: CodeSyntaxService()).plans([items[0], items[2]], key: key, copied: nil)
+        XCTAssertEqual(stopped.map(\.id), ["r:trace", "r:status"])
+        XCTAssertEqual(ground(stopped[1])?.fill, Palette.quietBubble)
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

@@ -17,11 +17,7 @@ import CoreGraphics
 ///     image     8 ┬ 240 picture, 8, caption ┬ 8
 ///     picture   8 ┬ picture in its own shape, 8, caption ┬ 8
 ///     mermaid   8 ┬ diagram, 200 to 600 ┬ 8        (scrolls inside)
-///     quote     8 ┬ 3 bar, 13, its blocks [8, copy] ┬ 8
-///
-/// A code block or quote that copies has the turn's copy button, 24
-/// square: 6 in from a code block's top right corner, over the code on its
-/// fill; at a quote's top right, its blocks narrower by its width and 8.
+///     quote     8 ┬ 3 bar, 13, its blocks ┬ 8
 ///
 /// Frames are relative to the markdown view's origin.
 public struct MarkdownLayout: Equatable, Sendable {
@@ -69,13 +65,6 @@ public struct MarkdownLayout: Equatable, Sendable {
         /// A quote's bar, and how far in its blocks start (the document's).
         public static let quoteBar: CGFloat = 3
         public static let quoteLead: CGFloat = 16
-        /// A code block's or quote's copy button and its glyph (the turn's
-        /// glyph), the button 6 in from a code block's corner and 8 clear
-        /// of a quote's blocks.
-        public static let copyButton: CGFloat = 24
-        public static let copyGlyph: CGFloat = 16
-        public static let copyInset: CGFloat = 6
-        public static let copyGap: CGFloat = 8
 
         public static func headerMargins(_ level: Int) -> (top: CGFloat, bottom: CGFloat) {
             switch level {
@@ -116,9 +105,8 @@ public struct MarkdownLayout: Equatable, Sendable {
         case header(level: Int, Measurable)
         case rule
         case list([ListItem])
-        /// `code` is the highlighted text's unwrapped size; `copies`, it has
-        /// a copy button.
-        case code(language: Measurable?, code: CGSize, copies: Bool = false)
+        /// `code` is the highlighted text's unwrapped size.
+        case code(language: Measurable?, code: CGSize)
         case options([Measurable])
         /// Happy links shown as buttons: each its label, one line.
         case buttons([Measurable])
@@ -130,8 +118,8 @@ public struct MarkdownLayout: Equatable, Sendable {
         case picture(caption: Measurable?, size: CGSize?)
         /// A diagram, and the height its page reported, if it has yet.
         case mermaid(reported: CGFloat?)
-        /// Blocks quoted, beside a bar; `copies`, with a copy button.
-        case quote([Block], copies: Bool)
+        /// Blocks quoted, beside a bar.
+        case quote([Block])
     }
 
     public struct PlacedListItem: Equatable, Sendable {
@@ -147,9 +135,6 @@ public struct MarkdownLayout: Equatable, Sendable {
         public var contentSize: CGSize
         /// The code text, in the scroll view's content.
         public var text: CGRect
-        /// The copy button and its glyph, in the block's frame.
-        public var copy: CGRect? = nil
-        public var glyph: CGRect? = nil
     }
 
     public struct PlacedQuote: Equatable, Sendable {
@@ -159,9 +144,6 @@ public struct MarkdownLayout: Equatable, Sendable {
         /// Its blocks, laid out from `origin` in the block's frame.
         public var content: MarkdownLayout
         public var origin: CGPoint
-        /// The copy button and its glyph, in the block's frame.
-        public var copy: CGRect?
-        public var glyph: CGRect?
     }
 
     public struct PlacedTable: Equatable, Sendable {
@@ -266,7 +248,7 @@ public struct MarkdownLayout: Equatable, Sendable {
                 placed.append(.list(frame: CGRect(x: 0, y: top, width: width, height: y - top), items: items_))
                 close(M.listMarginBottom)
 
-            case .code(let language, let code, let copies):
+            case .code(let language, let code):
                 open(M.blockMargin)
                 var inner: CGFloat = 0
                 var languageFrame: CGRect?
@@ -283,9 +265,7 @@ public struct MarkdownLayout: Equatable, Sendable {
                     language: languageFrame,
                     scroll: CGRect(x: 0, y: inner, width: width, height: scrollHeight),
                     contentSize: CGSize(width: max(width, codeWidth + 2 * M.codePadding), height: scrollHeight),
-                    text: CGRect(x: M.codePadding, y: M.codePadding, width: codeWidth, height: code.height),
-                    copy: copies ? Self.copyButton(x: width - M.copyInset - M.copyButton, y: M.copyInset) : nil,
-                    glyph: copies ? Self.copyGlyph(x: width - M.copyInset - M.copyButton, y: M.copyInset) : nil
+                    text: CGRect(x: M.codePadding, y: M.codePadding, width: codeWidth, height: code.height)
                 )))
                 y += frame.height
                 close(M.blockMargin)
@@ -377,21 +357,17 @@ public struct MarkdownLayout: Equatable, Sendable {
                 y += height
                 close(M.blockMargin)
 
-            case .quote(let blocks, let copies):
+            case .quote(let blocks):
                 // Its blocks stand as far apart as these, with nothing
                 // above the first or below the last.
                 open(M.blockMargin)
-                let room = copies ? M.copyButton + M.copyGap : 0
-                let content = MarkdownLayout(width: max(0, width - M.quoteLead - room), blocks: blocks, gap: gap ?? M.blockMargin)
-                let height = max(content.size.height, copies ? M.copyButton : 0)
-                let x = max(0, width - M.copyButton)
+                let content = MarkdownLayout(width: max(0, width - M.quoteLead), blocks: blocks, gap: gap ?? M.blockMargin)
+                let height = content.size.height
                 placed.append(.quote(PlacedQuote(
                     frame: CGRect(x: 0, y: y, width: width, height: height),
                     bar: CGRect(x: 0, y: 0, width: M.quoteBar, height: height),
                     content: content,
-                    origin: CGPoint(x: M.quoteLead, y: 0),
-                    copy: copies ? Self.copyButton(x: x, y: 0) : nil,
-                    glyph: copies ? Self.copyGlyph(x: x, y: 0) : nil
+                    origin: CGPoint(x: M.quoteLead, y: 0)
                 )))
                 y += height
                 close(M.blockMargin)
@@ -421,7 +397,7 @@ public struct MarkdownLayout: Equatable, Sendable {
                     let marker = item.marker.size(fitting: available).width
                     return x + marker + M.listMarkerGap + item.text.size(fitting: max(0, available - x - marker - M.listMarkerGap)).width
                 }.max() ?? 0
-            case .code(let language, let code, _):
+            case .code(let language, let code):
                 width = max(code.width, language?.size(fitting: available).width ?? 0) + 2 * M.codePadding
             case .options(let labels):
                 width = (labels.map { $0.size(fitting: max(0, available - 2 * M.optionPaddingH)).width }.max() ?? 0) + 2 * M.optionPaddingH
@@ -436,23 +412,12 @@ public struct MarkdownLayout: Equatable, Sendable {
             case .mermaid:
                 // `width: '100%'`.
                 width = available
-            case .quote(let blocks, let copies):
-                let room = M.quoteLead + (copies ? M.copyButton + M.copyGap : 0)
-                width = room + naturalWidth(of: blocks, available: max(0, available - room))
+            case .quote(let blocks):
+                width = M.quoteLead + naturalWidth(of: blocks, available: max(0, available - M.quoteLead))
             }
             widest = max(widest, width)
         }
         return min(widest, available)
-    }
-
-    /// A copy button with its top left at `x`, `y`, and its glyph in the middle.
-    static func copyButton(x: CGFloat, y: CGFloat) -> CGRect {
-        CGRect(x: x, y: y, width: Metrics.copyButton, height: Metrics.copyButton)
-    }
-
-    static func copyGlyph(x: CGFloat, y: CGFloat) -> CGRect {
-        let inset = (Metrics.copyButton - Metrics.copyGlyph) / 2
-        return CGRect(x: x + inset, y: y + inset, width: Metrics.copyGlyph, height: Metrics.copyGlyph)
     }
 
     /// A document's picture at `width`: its size in points, no wider than

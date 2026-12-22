@@ -674,6 +674,26 @@ final class ChatPulseView: ChatBoxView {
 /// its own radius (`ChatBox.radii`), that shape filled, with its shadow.
 class ChatBoxView: UIView {
     private var shapeLayer: CAShapeLayer?
+    private var edgeLayer: CAShapeLayer?
+
+    private func edge(_ box: ChatBox, radii: MessageLayout.Corners, bounds: CGRect, traits: UITraitCollection) {
+        guard let border = box.border, box.borderWidth > 0 else {
+            edgeLayer?.isHidden = true
+            return
+        }
+        let edge = edgeLayer ?? {
+            let made = CAShapeLayer()
+            made.fillColor = nil
+            layer.addSublayer(made)
+            edgeLayer = made
+            return made
+        }()
+        edge.isHidden = false
+        edge.frame = bounds
+        edge.path = radii.path(in: bounds.insetBy(dx: box.borderWidth / 2, dy: box.borderWidth / 2))
+        edge.lineWidth = box.borderWidth
+        edge.strokeColor = UIColor(border).resolvedColor(with: traits).cgColor
+    }
 
     func shape(_ box: ChatBox, traits: UITraitCollection) {
         let bounds = CGRect(origin: .zero, size: box.frame.size)
@@ -691,6 +711,8 @@ class ChatBoxView: UIView {
             shape.frame = bounds
             shape.path = path
             shape.fillColor = box.fill.map { UIColor($0).resolvedColor(with: traits).cgColor }
+            // The border lies inside the shape, as a layer's own does.
+            edge(box, radii: radii, bounds: bounds, traits: traits)
             CATransaction.commit()
             backgroundColor = .clear
             layer.cornerRadius = 0
@@ -706,6 +728,7 @@ class ChatBoxView: UIView {
             return
         }
         shapeLayer?.isHidden = true
+        edgeLayer?.isHidden = true
         layer.shadowOpacity = 0
         backgroundColor = box.fill.map { UIColor($0) } ?? .clear
         layer.cornerRadius = box.radius

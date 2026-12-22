@@ -186,11 +186,11 @@ public final class LocalSettings: Sendable {
 
     /// Settings › Appearance › Always use bubbles: an agent's chat is drawn
     /// as a channel's is, the agent's words in another person's bubble at
-    /// the left, over the channels' wallpaper; off (the default), the
-    /// agent's words lie on the plain ground.
+    /// the left and its tool calls in quieter ones, over the channels'
+    /// wallpaper (on unless turned off); off, they lie on the plain ground.
     public var alwaysBubbles: Bool {
-        get { storage.string(forKey: Keys.alwaysBubbles) == "true" }
-        set { storage.set(newValue ? "true" : nil, forKey: Keys.alwaysBubbles) }
+        get { storage.string(forKey: Keys.alwaysBubbles) != "false" }
+        set { storage.set(newValue ? nil : "false", forKey: Keys.alwaysBubbles) }
     }
 
     /// The projects showing every worktree on the grouped home list

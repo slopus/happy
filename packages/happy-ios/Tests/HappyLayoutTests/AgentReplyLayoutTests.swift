@@ -75,4 +75,38 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertEqual(page.width, 336)
         XCTAssertNil(layout.face)
     }
+
+    /// How the turn ended sits at the foot's start on the time's line, and
+    /// a short answer's bubble grows to keep both.
+    func testHowTheTurnEndedSharesTheTimesLine() {
+        let gap = MessageLayout.Metrics.messagingTimeGap
+        func layout(_ ended: CGSize?, width: CGFloat = 390) -> AgentReplyLayout {
+            AgentReplyLayout(width: width, faces: false, name: nil, quote: nil, parts: [.markdown([.text(fixed(100, 24))])],
+                             time: CGSize(width: 50, height: 14), ended: ended, showsFace: false, top: 4, bottom: 4)
+        }
+        let plain = layout(nil), ended = layout(CGSize(width: 110, height: 16))
+        XCTAssertNil(plain.ended)
+        XCTAssertEqual(ended.bubble.width, 110 + gap + 50 + 22)
+        XCTAssertEqual(ended.ended?.minX, 31)
+        XCTAssertEqual(ended.ended?.midY, ended.time.midY)
+        XCTAssertEqual(ended.time.maxX, ended.bubble.maxX - 11)
+        XCTAssertEqual(ended.size.height, plain.size.height + 2, "the line is the taller of the two")
+        // Too narrow for both, the time stays whole.
+        let narrow = layout(CGSize(width: 110, height: 16), width: 180)
+        XCTAssertEqual(narrow.ended?.maxX ?? 0, narrow.time.minX - gap, accuracy: 0.001)
+    }
+
+    /// The agent's work: a row planned at `rowWidth`, 16 in from its side,
+    /// moved so its words start where a bubble's do, and hugged.
+    func testAQuietBubbleHugsItsRow() {
+        XCTAssertEqual(QuietBubbleLayout.rowWidth(width: 390), 390 - 20 - 12 - 22 + 32)
+        let layout = QuietBubbleLayout(width: 390, right: 116, height: 32, top: 4, bottom: 1)
+        assertRect(layout.bubble, CGRect(x: 20, y: 4, width: 122, height: 32))
+        XCTAssertEqual(layout.offset, CGPoint(x: 15, y: 4))
+        XCTAssertEqual(layout.size, CGSize(width: 390, height: 37))
+        let whole = QuietBubbleLayout(width: 390, right: nil, height: 24, foot: 8, top: 1, bottom: 4)
+        assertRect(whole.bubble, CGRect(x: 20, y: 1, width: 358, height: 32))
+        let wide = QuietBubbleLayout(width: 1200, maxContentWidth: 800, right: 5_000, height: 32, top: 0, bottom: 0)
+        assertRect(wide.bubble, CGRect(x: 220, y: 0, width: 480, height: 32))
+    }
 }

@@ -10,7 +10,7 @@ extension ChatPlanner {
     /// quote of what it answers (a tap goes there), then what it posted as
     /// an agent's message is drawn, its Markdown, pictures, cards and Gen UI
     /// (display only), and the time at its foot.
-    static func channelAgent(_ item: ChatItem, owner: String, key: Key, syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
+    static func channelAgent(_ item: ChatItem, owner: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         typealias T = MessagingMetrics
         let environment = key.environment
@@ -40,7 +40,7 @@ extension ChatPlanner {
         let nameSize = name?.layout(width: inner).size
         let quoteSize = quote?.layout(width: max(0, inner - T.quoteBar - T.quoteInset)).size
         var placed: AgentReplyLayout?
-        let body = Self.body(item, key: key, syntax: syntax, proposals: [:], copied: copied, inner: inner, displayOnly: true) { parts in
+        let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: inner, displayOnly: true) { parts in
             let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, name: nameSize, quote: quoteSize, parts: parts,
                                           time: time?.size ?? .zero, showsFace: item.endsRun, top: margins.top, bottom: margins.bottom)
             placed = layout
