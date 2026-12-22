@@ -738,6 +738,23 @@ win:
     match's words take that line, on the phone's row too when both found
     it. The phone's own rows wear home's marks and open as home opens
     them; home's own pages draw as home draws them.
+  - **Scopes** (desktop 59c13e7, `SearchScope`, `AgentSearchScopes`): a row
+    of chips under the field, Everything, Channels, People, Agents and
+    Artifacts (`search.scope*` in the shared catalog), 32 high, 8 apart, the
+    row 48. Search opens on Everything, which is the search above,
+    unchanged. A chip never takes focus, so the keyboard stays, and the list
+    goes back to its top. A narrowed scope is one card under its name of
+    everything of its kind the phone holds (`scopedSearchResults`, at most
+    `SCOPE_LIMIT`; nothing typed, all of it, latest first): Channels home's
+    channels and DMs, People the team (`TeamDirectory`, Happy Cloud only),
+    Agents its conversations and automata, Artifacts the artifact catalog;
+    projects, Surfaces, Spaces, vaults and home's pages are Everything's
+    alone. For a query the daemon's answer follows, narrowed by
+    `SearchScope.holds` (a message by `agentId`): what is over under
+    Archived, the rest under More results, in its order. With `searchV2` the
+    ask names only the scope's `types`; without it, the ask is as before.
+    An answer is shown only for the query and scope it was for
+    (`SearchAnswer.answers`).
   What a result opens leaves the search for coming back; new work, Cancel
   or back, and a pull down from the results' top end it.
   The Happy CLI home has no search, as on iOS.

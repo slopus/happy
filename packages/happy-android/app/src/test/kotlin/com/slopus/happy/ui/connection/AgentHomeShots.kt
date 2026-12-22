@@ -65,6 +65,8 @@ class AgentHomeShots {
     @Test fun accountMenu() { show(feed); rule.node(AccountMenuTags.BUTTON).performClick(); save("home-account-menu") }
     @Test fun searchEmptyQuery() { show(feed); rule.node(AgentHomeTags.SEARCH).performClick(); save("search-open-empty") }
     @Test fun searchResults() { show(feed); rule.node(AgentHomeTags.SEARCH).performClick(); rule.node(AgentSearchTags.FIELD).performTextInput("re"); save("search-results") }
+    @Test fun searchScopeAgents() { show(feed); rule.node(AgentHomeTags.SEARCH).performClick(); rule.node(AgentSearchTags.scope(com.slopus.happy.search.SearchScope.Agents)).performClick(); save("search-scope-agents") }
+    @Test fun searchScopeAgentsDark() { show(feed, dark = true); rule.node(AgentHomeTags.SEARCH).performClick(); rule.node(AgentSearchTags.scope(com.slopus.happy.search.SearchScope.Agents)).performClick(); rule.node(AgentSearchTags.FIELD).performTextInput("plan"); save("search-scope-agents-query-dark") }
     @Test fun searchNone() { show(feed); rule.node(AgentHomeTags.SEARCH).performClick(); rule.node(AgentSearchTags.FIELD).performTextInput("zzzz"); save("search-no-results") }
     @Test fun connecting() { show(AgentFeed.Empty, AgentLinkStatus.Connecting); save("state-connecting") }
     @Test fun connectingCached() { show(feed, AgentLinkStatus.Connecting); save("state-connecting-cached") }

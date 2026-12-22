@@ -590,8 +590,8 @@ class AgentSearchTest {
         assertTrue(agents.drop(1).all { it.startsWith("agent:") })
         assertTrue("agent:aw1" in agents)
         val artifacts = AgentSearchSources(artifacts = listOf(
-            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("a1", 1, "html", "Old page"), 10),
-            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("l1", 1, "todo", "Groceries"), 20),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("a1", 1, "html", "Old page", followsLatest = true), 10),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("l1", 1, "todo", "Groceries", followsLatest = true), 20),
         ))
         assertEquals(listOf("heading-Artifacts", "artifact:l1", "artifact:a1"), scoped(SearchScope.Artifacts, sources = artifacts).map { it.key })
         // Everything is as it was: the bots and tasks last active, with no title.
