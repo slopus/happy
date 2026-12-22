@@ -780,9 +780,11 @@ public actor SyncEngine {
                 let reader = UUID()
                 let events = EventStreamRace(id: reader) { [weak self] cursor in
                     try await EventStreamPolicy.$resetsTunnel.withValue(false) { [weak self] in
-                        try await client.events(after: cursor, resetOnSilence: false) { [weak self] in
+                        try await client.events(after: cursor, resetOnSilence: false, onHeartbeat: { [weak self] in
+                            await self?.heartbeat(reader)
+                        }, onQuiet: { [weak self] in
                             await self?.probeSilentStream(reader)
-                        }
+                        })
                     }
                 }
                 eventStream = events
@@ -816,7 +818,10 @@ public actor SyncEngine {
                         let hello = try JSONValue.decode(Data(frame.data.utf8))
                         let gap = hello["gap"] == .bool(true)
                         let daemon = hello["daemonId"]?.stringValue
-                        let fresh = !resuming || gap || hello["resumed"] != .bool(true)
+                        // A Cloud resume echoes the exact cursor. An incomplete
+                        // or inconsistent reply must take the repair path.
+                        let matches = !cloud || (hello["gap"] == .bool(false) && streamCursor != nil && hello["cursor"]?.stringValue == streamCursor)
+                        let fresh = !resuming || !matches || gap || hello["resumed"] != .bool(true)
                         // The server must explicitly confirm the cursor. A gap,
                         // refusal or change of journal requires another owner check.
                         let source = journal(daemon)
@@ -1052,6 +1057,12 @@ public actor SyncEngine {
             do { try await Task.sleep(for: delay) } catch { return }
             attempt += 1
         }
+    }
+
+    /// A quiet Cloud journal can send only comments for hours. They tell
+    /// us how recently the stream worked without advancing its cursor.
+    private func heartbeat(_ reader: UUID) {
+        if cloud, eventStream?.id == reader, snapshot.live, verified { streamHeard = .now }
     }
 
     /// Probe from the last safe cursor. The first valid frame wins, so
