@@ -10,6 +10,8 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -119,6 +121,60 @@ class MessagingShots {
         show(content = channel)
         rule.node(ChannelTags.FIELD).performTextInput("Thanks @")
         save("channel-mentions")
+    }
+
+    private val places = com.slopus.happy.autocomplete.MentionPlaces(
+        surfaces = listOf(com.slopus.happy.autocomplete.MentionSurface("s1", "Team files", "vault")),
+        agents = listOf(
+            com.slopus.happy.autocomplete.MentionAgent("ab1", "Release bot", com.slopus.happy.agent.ConversationKind.Bot),
+            com.slopus.happy.autocomplete.MentionAgent("at1", "Plan the launch", com.slopus.happy.agent.ConversationKind.Task),
+        ),
+        channels = listOf(
+            com.slopus.happy.autocomplete.MentionChannel("c-general", "general"),
+            com.slopus.happy.autocomplete.MentionChannel("c-ops", "ops", private = true),
+            com.slopus.happy.autocomplete.MentionChannel("c-design", "design", joined = false),
+        ),
+    )
+
+    private fun withPlaces(content: @Composable () -> Unit): @Composable () -> Unit = {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides kotlinx.coroutines.flow.MutableStateFlow(places), content = content,
+        )
+    }
+
+    @Test fun channelPlacesPicker() {
+        show(content = withPlaces(channel))
+        rule.node(ChannelTags.FIELD).performTextInput("Thanks @")
+        save("channel-places")
+    }
+
+    @Test fun channelChannelPicker() {
+        show(content = withPlaces(channel))
+        rule.node(ChannelTags.FIELD).performTextInput("See #")
+        save("channel-hash")
+    }
+
+    @Test fun channelChannelChip() {
+        val view = MessagingFixtures.general.let { original ->
+            original.copy(
+                messages = original.messages.dropLast(1) + original.messages.last().copy(
+                    text = "Moved to [ops](happy://channels/c-ops), notes in [old-room](happy://channels/c-gone) and [Plan the launch](happy://agents/at1).",
+                    mentions = emptyList(),
+                ),
+                pending = emptyList(), dividerSeq = null,
+            )
+        }
+        val read = com.slopus.happy.references.References(
+            agents = mapOf("at1" to com.slopus.happy.references.References.Entity("Plan the launch", "at1")),
+            channels = mapOf("c-ops" to "ops"),
+        )
+        show(content = withPlaces {
+            ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(read) { _: com.slopus.happy.agent.HappyUrl -> true })
+        })
+        rule.node(ChannelTags.FIELD).performTextInput("See #op")
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(com.slopus.happy.ui.autocomplete.AutocompleteTags.ROW, useUnmergedTree = true)[0].performClick()
+        save("channel-chip")
     }
 
     @Test fun channelMedia() {

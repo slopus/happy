@@ -354,12 +354,12 @@ fun ConversationScreen(
     val reader by rememberUpdatedState(self)
     // and the reader's Surfaces and chats; "#" the channels. Those who wrote here are offered first.
     val places = com.slopus.happy.ui.autocomplete.LocalMentionPlaces.current
-    val rows by rememberUpdatedState(state.rows)
+    val written by rememberUpdatedState(state.rows)
     val commandSource = remember(state.agent?.id, places) {
         ConversationCommands(
             state.agent?.id, { commands }, { team }, { reader },
             places = { places?.value ?: com.slopus.happy.autocomplete.MentionPlaces.Empty },
-            present = { rows.mapNotNullTo(HashSet()) { (it as? com.slopus.happy.conversation.ConversationRow.User)?.author?.takeIf(String::isNotEmpty) } },
+            present = { written.mapNotNullTo(HashSet()) { (it as? com.slopus.happy.conversation.ConversationRow.User)?.author?.takeIf(String::isNotEmpty) } },
         ) { command -> onCommand(command.name, null) }
     }
     val autocomplete = com.slopus.happy.ui.autocomplete.rememberComposerAutocomplete(
