@@ -63,10 +63,10 @@ class ShareServersTest {
         rule.picker(listOf(relay, acme, studio, revoked)) { switched += it }
         val button = rule.node(ShareTags.SERVER)
         button.assertHasClickAction()
-        val at = button.bounds()
+        val at = button.bounds
         assertTrue("$at is a whole target", at.width >= 44.dp && at.height >= 44.dp)
         assertTrue("$at is at the end", at.right <= PHONE_WIDTH.dp && at.left > (PHONE_WIDTH / 2).dp)
-        assertTrue("over the list", at.bottom <= rule.node(ChatPickerTags.SEARCH).bounds().bottom)
+        assertTrue("over the list", at.bottom <= rule.node(ChatPickerTags.SEARCH).bounds.bottom)
         button.performClick()
         rule.node(ShareTags.server("c1")).assertIsSelected()
         for (absent in listOf("h1", "c3")) assertEquals(0, rule.onAllNodesWithTag(ShareTags.server(absent)).fetchSemanticsNodes().size)
