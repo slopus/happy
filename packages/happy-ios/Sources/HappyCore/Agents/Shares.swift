@@ -221,6 +221,10 @@ public struct Automaton: Equatable, Sendable, Decodable {
         }
     }
 
+    /// Not from the server's list: its ID and name are all that is known,
+    /// and an ID not known is empty (`ConversationKind`).
+    public var isHint = false
+
     public init(id: String, name: String, username: String? = nil, agentId: String? = nil, archivedAt: Double? = nil, canShare: Bool = false,
                 status: Status? = nil, audience: [String]? = nil, avatar: String? = nil, replyPendingSince: Double? = nil) {
         self.id = id

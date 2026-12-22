@@ -170,7 +170,8 @@ extension AgentClient {
                     try await persist(message)
                 }
             }
-            guard let mode = message.mode else { throw AgentClientError.invalidResponse }
+            let mode = message.mode
+            guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
             try Task.checkCancellation()
             let images: [(mimeType: String, data: Data)] = message.pictures.map { ($0.mimeType, $0.data) }
             var progress: (@Sendable ([Double]) -> Void)?

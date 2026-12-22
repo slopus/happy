@@ -48,12 +48,13 @@ final class AutomatonScreen {
     }
 
     /// The server keeps canvases, or hasn't said it doesn't.
-    var hasCanvas: Bool { canvasState.available }
+    var hasCanvas: Bool { !automaton.id.isEmpty && canvasState.available }
     var awaitedSince: Double? { wait.since }
 
     /// Holds its canvas until `stop`.
     func start() {
-        guard following == nil else { return }
+        // Known by its transcript alone: its canvas waits for its ID.
+        guard following == nil, !automaton.id.isEmpty else { return }
         let (engine, id) = (session.engine, automaton.id)
         following = Task { [weak self] in
             let feed = await engine.canvas(of: id)
@@ -86,6 +87,7 @@ final class AutomatonScreen {
         wait.hear(automaton.replyPendingSince)
         if wait.since != before { onWait?(wait.since) }
         showCard()
+        if following == nil, !automaton.id.isEmpty { start(); onCanvas?() }
     }
 
     /// The person sent it something: a reply is owed from now on, shown at

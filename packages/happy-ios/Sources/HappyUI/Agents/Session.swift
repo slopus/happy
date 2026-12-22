@@ -112,6 +112,9 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// Automata named by what was opened from (the inbox, a search), by
+    /// agent, for a chat opened before home has read them.
+    var namedAutomata: [String: Automaton] = [:]
     /// The name this server's Chief of Staff goes by, said wherever the
     /// screens would say "Chief of Staff": the bootstrap's, else the one
     /// last heard here (`ChiefOfStaffName`), else the generic words.

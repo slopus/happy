@@ -594,6 +594,10 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// An automaton's log (`AutomatonTranscript.log`), oldest first; empty
     /// for a conversation shown whole.
     public var log: [AutomatonLogLine] = []
+    /// The agent that made this one; nil for a root, or before it is read.
+    public var parentAgentId: String?
+    /// Kept as no automaton's conversation (`Conversation.setOrdinary`).
+    public var wasOrdinary = false
 
     public init() {}
 }
@@ -676,6 +680,8 @@ public actor Conversation {
         /// before messages were checked against the schema (absent), its
         /// history is read again in full once (`refreshesInFull`).
         var schema: Int?
+        /// It is no automaton's (`setOrdinary`); absent where not known.
+        var ordinary: Bool?
 
         static let schema = 1
 
@@ -967,8 +973,17 @@ public actor Conversation {
     public func setDisplay(_ display: TranscriptDisplay) {
         guard display != self.display else { return }
         self.display = display
+        if display == .automatonReplies { snapshot.wasOrdinary = false }
         filled = 0
         publish()
+    }
+
+    /// It is known to be no automaton's: kept, so it opens whole from now
+    /// on, connected or not.
+    public func setOrdinary() {
+        guard !snapshot.wasOrdinary, display == .full else { return }
+        snapshot.wasOrdinary = true
+        keepConversation()
     }
 
     /// Since when an automaton's reply is awaited (`ReplyWait.since`): the
@@ -2164,8 +2179,9 @@ public actor Conversation {
                     try await persistence.enqueueMessage(queuedMessage(id: id, text: send.text, pictures: send.pictures))
                     return
                 }
-                let mode: AgentWire.Mode
+                let mode: AgentWire.Mode?
                 if let selected = outgoingModes[id] { mode = selected }
+                else if display == .automatonReplies { mode = nil }
                 else {
                     mode = try await sendingMode(); outgoingModes[id] = mode
                     guard await saveConversationNow() else { failed(id, L.native_conversation_couldNotSaveThis_2); return }
@@ -2207,8 +2223,10 @@ public actor Conversation {
     }
 
     private func queuedMessage(id: String, text: String, pictures: [(mimeType: String, data: Data)]) -> QueuedMessage {
-        QueuedMessage(id: id, agentID: agentId, text: text, pictures: pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, mode: outgoingModes[id], files: outgoingFiles[id],
-                      toolRequest: outgoingTools[id], forward: outgoingForwards[id])
+        var message = QueuedMessage(id: id, agentID: agentId, text: text, pictures: pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, mode: outgoingModes[id], files: outgoingFiles[id],
+                                    toolRequest: outgoingTools[id], forward: outgoingForwards[id])
+        if display == .automatonReplies { message.modeless = true }
+        return message
     }
 
     private func restoreConversation() async {
@@ -2230,6 +2248,7 @@ public actor Conversation {
         snapshot.mode = mode
         snapshot.hasMore = kept.hasMore
         snapshot.syncedAt = kept.syncedAt
+        if kept.ordinary == true, display == .full { snapshot.wasOrdinary = true }
         snapshot.loaded = true
         lastKept = kept
         publish()
@@ -2296,7 +2315,7 @@ public actor Conversation {
         let kept = KeptConversation(runs: window.runs.map { .init(id: $0.id, messageIds: $0.messageIds, time: transcript.times[$0.id]) }, messages: window.messages, pending: transcript.pending,
             outgoing: outgoing.filter({ held[$0.id] == nil && (!persistence.cloud || !admitting.contains($0.id)) }).map { .init(id: $0.id, text: $0.text, pictures: $0.pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, accepted: $0.accepted, failure: $0.failure, mode: outgoingModes[$0.id], files: outgoingFiles[$0.id], at: outgoingTimes[$0.id],
                 toolRequest: outgoingTools[$0.id], forward: outgoingForwards[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
-            schema: KeptConversation.schema)
+            schema: KeptConversation.schema, ordinary: snapshot.wasOrdinary ? true : nil)
         // When it was last read rides along with what changed, never a write of its own.
         var compared = kept
         compared.syncedAt = lastKept?.syncedAt
@@ -3110,6 +3129,7 @@ public actor Conversation {
         subagentsRunning = agent.subagents?.running ?? 0
         if agent.id == agentId {
             parentAgentId = agent.parentAgentId
+            snapshot.parentAgentId = agent.parentAgentId
             snapshot.title = agent.title
         }
     }

@@ -73,6 +73,8 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// (`ConversationKind`). False until the first read, and again while
     /// the first after coming back, or after one appeared, is on its way.
     public var automataSettled = false
+    /// The last read of them failed (offline, or the server did), and it is asked again.
+    public var automataMissed = false
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
@@ -180,6 +182,7 @@ public actor SyncEngine {
     var automataListed: [Automaton]?
     var automataArchived: [String: Automaton] = [:]
     var automataRead = (reading: false, again: false, done: false, settled: false)
+    var automataRetry: (failures: Int, task: Task<Void, Never>?) = (0, nil)
     /// The canvases screens hold, by automaton, kept current from the events.
     private var canvases: [String: AutomatonCanvasFeed] = [:]
     /// Opened here and told to the server, kept seen over a read that may
@@ -717,6 +720,8 @@ public actor SyncEngine {
             }
             // The automata of last time: one opened from a closed app opens as one.
             if automataListed == nil, let kept = try await database.checkpoint(Self.automataKey), kept.value.objectValue != nil { holdAutomata(Automaton.read(kept.value)) }
+            // A server that had none last time (404): its chats open at once, connected or not.
+            else if automataListed == nil, !automataRead.done, let kept = try await database.checkpoint(Self.automataKey), kept.value == .null { automataRead.settled = true }
             snapshot.settings = try await database.settings()
             // What the person did last time, over what was kept, from the
             // first frame: nothing flickers back while it waits.
@@ -2387,7 +2392,9 @@ public actor SyncEngine {
                 message.checkSkill = nil
             }
             message = try AttachmentRules.migratePictures(message, directory: attachmentDirectory)
-            if message.mode == nil { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
+            // An automaton's own agent runs on the automaton's model, so none is needed here.
+            if message.mode == nil, automataHeld[message.agentID] != nil || automataArchived[message.agentID] != nil { message.modeless = true }
+            if message.mode == nil, message.modeless != true { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
             guard current(generation) else { return }
             if message != original { try await database.updateMessage(message) }
             if original.creation != nil, let mode = message.mode { try? await sessionStarted(mode) }
@@ -2588,27 +2595,45 @@ extension SyncEngine {
         if again { readAutomata(); return }
         guard !stopped else { return }
         let (listed, archived, settled) = (automataListed, automataArchived, automataRead.settled)
-        // Read or not, nothing more is waited for.
-        automataRead.settled = true
+        let missed = snapshot.automataMissed
         switch read {
         case .success(let answer):
             automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
             let all = Automaton.read(answer)
             holdAutomata(all)
             if listed != automataListed || archived != automataArchived { try? await keepResource(Self.automataKey, value: answer) }
         case .failure(let error as AgentClientError) where [404, 405, 501].contains(error.status ?? 0):
             // A server without automata.
             automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
             automataListed = nil
             automataHeld = [:]
             automataArchived = [:]
-            if listed != nil { try? await keepResource(Self.automataKey, value: .null) }
+            if !settled { try? await keepResource(Self.automataKey, value: .null) }
         case .failure:
-            // What was read stays, and the next home read asks again.
-            break
+            // What was read stays; it is asked again by itself, and by the next home read.
+            if !automataRead.settled { snapshot.automataMissed = true }
+            retryAutomata()
         }
-        guard listed != automataListed || archived != automataArchived || !settled else { return }
+        if automataRead.settled { automataRetry.failures = 0 }
+        guard listed != automataListed || archived != automataArchived || settled != automataRead.settled || missed != snapshot.automataMissed else { return }
         derive()
+    }
+
+    /// A read that failed goes again, later each time: a conversation that
+    /// may be an automaton's waits on it.
+    private func retryAutomata() {
+        guard !automataRead.settled else { return }
+        automataRetry.failures += 1
+        automataRetry.task?.cancel()
+        let delay = Duration.seconds(min(30, 1 << min(automataRetry.failures, 5)))
+        automataRetry.task = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            await self?.readAutomata()
+        }
     }
 
     private func holdAutomata(_ all: [Automaton]) {

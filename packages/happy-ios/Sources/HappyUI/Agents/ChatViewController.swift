@@ -660,7 +660,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         session.models.load()
         updateChips()
         kind?.changed = { [weak self] in self?.kindChanged() }
-        if kind?.kind.automaton != nil { kindChanged() }
+        if kind?.kind.automaton != nil { kindChanged() } else { noteOrdinary() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -1927,6 +1927,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func apply(_ snapshot: ChatSnapshot) {
         // Never the whole transcript for an automation's, nor for one that
         // may be: it waits, as one still being read does, until that is known.
+        kind?.hear(snapshot)
         guard shows(snapshot) else { return }
         automaton?.showLog(snapshot.log)
         // A new measurement alone, as each turn streams: nothing shows it.
@@ -2829,7 +2830,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Whether `snapshot` is what this conversation shows (`ConversationKind`).
     private func shows(_ snapshot: ChatSnapshot) -> Bool {
         switch kind?.kind {
-        case nil, .agent?: snapshot.display == .full
+        case nil, .agent?, .unknown?: snapshot.display == .full
         case .automation?: snapshot.display == .automatonReplies
         case .undecided?: false
         }
@@ -2847,6 +2848,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if let warm, warm.chat.snapshot.loaded, warm.chat.snapshot != chat { apply(warm.chat.snapshot) }
             updateChips()
             updatePrimary()
+            updateSlash()
+            noteOrdinary()
             return
         }
         // Home may have no row to name it by.
@@ -2863,6 +2866,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         updateSlash()
         applyGate()
         replan()
+    }
+
+    /// Known to be any other agent's: it opens as one offline too.
+    private func noteOrdinary() {
+        guard kind?.kind == .agent else { return }
+        let conversation = conversation
+        Task { await conversation.setOrdinary() }
     }
 
     private func show(_ screen: AutomatonScreen) {

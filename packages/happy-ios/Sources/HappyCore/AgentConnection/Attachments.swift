@@ -226,7 +226,8 @@ extension AgentClient {
     /// is hashed and sent from its queued copy a piece at a time.
     func deliverAttached(_ message: QueuedMessage, pictureKeys: [String], fileKeys: [String], board: UploadProgressBoard, media: MediaStore?,
                          retryDelay: Duration) async throws {
-        guard let mode = message.mode else { throw AgentClientError.invalidResponse }
+        let mode = message.mode
+        guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
         var blocks: [JSONValue] = []
         func attached(_ source: AttachmentBytes, id: String, name: String, mimeType: String, key: String) async throws {
             try Task.checkCancellation()

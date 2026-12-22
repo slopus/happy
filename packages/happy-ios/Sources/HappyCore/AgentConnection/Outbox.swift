@@ -17,6 +17,9 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     /// Captured before the first upload; retries keep the same execution folder.
     public var workspaceID: String?
     public var mode: AgentWire.Mode?
+    /// To an automaton's own agent, which runs on the automaton's model:
+    /// it goes without a `mode` where none is known. Absent otherwise.
+    public var modeless: Bool?
     public var failure: String?
     /// Stored in the same SQLite row as the first message. A lost creation
     /// response reuses the original task, agent and mutation identifiers.

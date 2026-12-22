@@ -129,7 +129,8 @@ final class InboxViewController: SettingsPageViewController {
         switch entry.conversation {
         case .channel(let channelId):
             navigationController?.pushViewController(ChannelViewController(session: session, channelId: channelId, title: channelTitle(channelId), focusing: entry.messageId), animated: true)
-        case .agent(let agentId, _):
+        case .agent(let agentId, _, let automatonId):
+            if let automatonId { session.namedAutomata[agentId] = .hint(id: automatonId, name: conversationTitle(agentId) ?? "", agentId: agentId) }
             session.warm.tap(agentId)
             navigationController?.pushViewController(ChatViewController(session: session, agentId: agentId, title: conversationTitle(agentId) ?? "", spaceId: nil, intro: nil,
                                                                         focusing: entry.messageId), animated: true)
@@ -166,7 +167,7 @@ final class InboxViewController: SettingsPageViewController {
         switch entry.conversation {
         // "#design" in a sentence, the bar's "# design" closed up.
         case .channel(let channelId): channelTitle(channelId).map { $0.hasPrefix("# ") ? "#" + $0.dropFirst(2) : $0 }
-        case .agent(let agentId, _): agents[agentId]?.label
+        case .agent(let agentId, _, _): agents[agentId]?.label
         case nil: nil
         }
     }

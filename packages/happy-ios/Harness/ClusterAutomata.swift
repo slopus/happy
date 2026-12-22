@@ -4,14 +4,14 @@ import Foundation
 import HappyWire
 import UIKit
 
-/// The automata on `ClusterServer` (`-cluster -automata`), answered over
+/// The automata on `ClusterServer` (`-screen cluster -automata`), answered over
 /// the routes happy-cluster serves (API.md, "Automata", "Activities") from
 /// the core's fixtures (`AutomataFixtures`): two automata, Release
 /// Captain's canvas of every widget kind and arrow, its root agent's
 /// conversation, an activity, a page, a file and a picture. Forms are
 /// taken once, as the in-memory server takes them.
 enum ClusterAutomata {
-    nonisolated(unsafe) static let server = AutomataFixtures.Server()
+    static let server = AutomataFixtures.Server()
     /// Asked a moment ago, so the chat says it is thinking.
     private static let since = (Date().timeIntervalSince1970 * 1000).rounded() - 14_000
 

@@ -38,6 +38,18 @@ public enum AutomatonTranscript {
     public static let replyTool = "automaton_reply"
     /// Its log, `{text}`: shown on its card, never in its chat.
     public static let logTool = "automaton_log"
+    /// Its status, `{state, title, …}`.
+    public static let statusTool = "automaton_status"
+
+    /// Whether `items`, a whole transcript's, are an automaton's own
+    /// agent's: the server offers these tools to no other.
+    public static func isAutomatons(_ items: [ChatItem]) -> Bool {
+        items.contains { item in
+            guard case .tool(let tool) = item.role else { return false }
+            return tool.name == replyTool || tool.name == logTool || tool.name == statusTool
+        }
+    }
+
     /// Any agent's Gen UI card or form, which an automaton asks people with.
     public static let genUITool = "gen_ui"
 

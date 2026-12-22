@@ -48,9 +48,58 @@ final class AutomataTests: XCTestCase {
 
     func testAColdOpenShowsNeitherUntilTheAutomataAreKnown() {
         XCTAssertEqual(ConversationKind.of("ag1", home: home()), .undecided)
-        let shared = Row(id: "s", nodeId: "s", kind: .space, label: "Captain", mark: .placeholder(seed: "a1"), agentId: "ag1", targetKind: "automaton")
-        XCTAssertEqual(ConversationKind.of("ag1", home: home(rows: [shared])), .undecided, "its share says it is one; it is still being read")
         XCTAssertEqual(ConversationKind.of("ag1", home: home(settled: true)), .agent, "read, and none of them")
+    }
+
+    func testAnythingThatNamesAnAutomatonOpensItsChatBeforeTheListIsRead() {
+        let hint = Automaton.hint(id: "a1", name: "Captain", agentId: "ag1")
+        var shared = Row(id: "s", nodeId: "s", kind: .space, label: "Captain", mark: .placeholder(seed: "a1"), agentId: "ag1", targetKind: "automaton")
+        shared.targetId = "a1"
+        XCTAssertEqual(ConversationKind.of("ag1", home: home(rows: [shared])), .automation(hint), "its row on home")
+        var home = home()
+        home.shares = [Shares.Entry(item: .automaton("a1"), title: "Captain", byUserId: "u", at: 1, new: true, agentId: "ag1")]
+        XCTAssertEqual(ConversationKind.of("ag1", home: home), .automation(hint), "its share")
+        XCTAssertEqual(ConversationKind.of("ag2", home: home), .undecided)
+        XCTAssertEqual(ConversationKind.of("ag1", home: self.home(), evidence: .init(automaton: hint)), .automation(hint), "the inbox or a search")
+        let replied = ConversationEvidence(repliesAsAutomaton: true, title: "Captain")
+        XCTAssertEqual(ConversationKind.of("ag1", home: self.home(), evidence: replied), .automation(.hint(id: "", name: "Captain", agentId: "ag1")), "its own transcript")
+        // The list's word stands over a hint, and a hint never takes its place.
+        let one = Automaton(id: "a1", name: "Captain", agentId: "ag1", canShare: true)
+        XCTAssertEqual(ConversationKind.automation(hint).followed(by: .automation(one)), .automation(one))
+        XCTAssertEqual(ConversationKind.automation(one).followed(by: .automation(hint)), .automation(one))
+    }
+
+    func testAListThatCannotBeReadNeverMakesItAnyAgents() {
+        var missed = home()
+        missed.automataMissed = true
+        XCTAssertEqual(ConversationKind.of("ag1", home: missed), .unknown)
+        XCTAssertEqual(ConversationKind.undecided.followed(by: .unknown), .unknown)
+        XCTAssertEqual(ConversationKind.unknown.followed(by: .undecided), .unknown, "what is shown isn't hidden again")
+        XCTAssertEqual(ConversationKind.unknown.followed(by: .agent), .agent)
+        let one = Automaton(id: "a1", name: "Captain", agentId: "ag1")
+        XCTAssertEqual(ConversationKind.unknown.followed(by: .automation(one)), .automation(one))
+        XCTAssertEqual(ConversationKind.agent.followed(by: .unknown), .agent)
+        // An ordinary chat opens whole without the list: made by another agent, or opened here before.
+        XCTAssertEqual(ConversationKind.of("ag1", home: missed, evidence: .init(isChild: true)), .agent)
+        XCTAssertEqual(ConversationKind.of("ag1", home: home(), evidence: .init(wasOrdinary: true)), .agent)
+        XCTAssertEqual(ConversationKind.of("ag1", home: home(automata: [one]), evidence: .init(wasOrdinary: true)), .automation(one))
+    }
+
+    func testAConversationSaysWhatItIsAsItIsRead() {
+        var chat = ChatSnapshot()
+        chat.items = [tool("c1", "bash", text: "ls")]
+        var evidence = ConversationEvidence()
+        evidence.hear(chat)
+        XCTAssertEqual(evidence, .init())
+        chat.items.append(tool("c2", "automaton_log", text: "Picked it up"))
+        chat.title = "Captain"
+        evidence.hear(chat)
+        XCTAssertEqual(evidence, .init(repliesAsAutomaton: true, title: "Captain"))
+        var child = ChatSnapshot()
+        child.parentAgentId = "root"
+        var other = ConversationEvidence()
+        other.hear(child)
+        XCTAssertTrue(other.isChild)
     }
 
     func testAnAgentHomeKnowsNeverWaits() {
