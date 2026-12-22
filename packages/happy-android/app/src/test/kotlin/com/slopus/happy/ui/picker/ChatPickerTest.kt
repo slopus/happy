@@ -179,8 +179,13 @@ class ChatPickerTest {
     @Config(qualifiers = PHONE, fontScale = 2f)
     fun atTwiceTheTextSizeBothLinesAreWhole() {
         show()
-        assertDp("26 + 80 of text", 106, row(Channel("d-grace")).bounds.height)
-        assertTrue(inRow(Channel("d-grace"), AgentHomeTags.ROW_DETAIL).bounds.bottom <= row(Channel("d-grace")).bounds.bottom)
+        val whole = row(Channel("d-grace")).bounds
+        val name = rule.onNode(androidx.compose.ui.test.hasText("Grace Hopper") and hasAnyAncestor(hasTestTag(ChatPickerTags.chat(Channel("d-grace")))), useUnmergedTree = true).bounds
+        val line = inRow(Channel("d-grace"), AgentHomeTags.ROW_DETAIL).bounds
+        // Android 14 scales larger text less than twice: the row is as tall as its lines came out, not as their sum in sp.
+        assertTrue("$name in $whole", name.top.value >= whole.top.value + 12)
+        assertTrue("$line in $whole", line.bottom.value <= whole.bottom.value - 12)
+        assertTrue(line.top >= name.bottom - androidx.compose.ui.unit.Dp(1f))
     }
 
     @Test

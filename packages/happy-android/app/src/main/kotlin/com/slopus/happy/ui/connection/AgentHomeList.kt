@@ -207,9 +207,15 @@ object AgentHomeSpec {
     /** A search result's second line: what it was found by. */
     val detail = happyTextStyle(fontSize = 13, lineHeight = DETAIL_LINE)
 
-    /** A row with [detail] under its title: 13 + 22 + 18 + 13. */
+    /**
+     * A row with [detail] under its title: 13 + 22 + 18 + 13. Each line by its own text size, as Text lays it
+     * out: Android 14's larger sizes scale the less the bigger they are, and 40 sp as one would cut both lines.
+     */
     @Composable
-    fun detailRowHeight(): Dp = with(LocalDensity.current) { paddingVertical * 2 + (TITLE_LINE + DETAIL_LINE).sp.toDp() }
+    fun detailRowHeight(): Dp = with(LocalDensity.current) {
+        fun line(style: androidx.compose.ui.text.TextStyle) = style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value)
+        paddingVertical * 2 + line(title) + line(detail)
+    }
 
     /** 13 + a 22 line + 13: 48 at the default font scale, iOS's row. */
     @Composable

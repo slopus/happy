@@ -187,7 +187,7 @@ class ChannelRepliesTest {
     @Test fun aForwardShowsAtOnceAndGoesAfterItsCommentWhichGoesOnce() {
         var down = true
         val server = server { body ->
-            if (down && "forward" in body) throw AgentApiException(500, "oops", "No.")
+            if (down && "forward" in body) throw AgentApiException(403, "forbidden", "No.")
             message(body.id(), if ("forward" in body) 44 else 43)
         }
         opened(server) { feed, source, _ ->
