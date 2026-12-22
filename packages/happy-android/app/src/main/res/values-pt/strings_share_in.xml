@@ -9,6 +9,7 @@
     <string name="share_target_gone">Este chat não está mais disponível aqui.</string>
     <plurals name="share_left_out">
         <item quantity="one">Mais %1$d item ficou de fora. Uma mensagem aqui aceita até %2$d.</item>
+        <item quantity="many">Mais %1$d itens ficaram de fora. Uma mensagem aqui aceita até %2$d.</item>
         <item quantity="other">Mais %1$d itens ficaram de fora. Uma mensagem aqui aceita até %2$d.</item>
     </plurals>
 </resources>
