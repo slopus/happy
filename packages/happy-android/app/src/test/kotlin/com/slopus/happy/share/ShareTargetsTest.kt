@@ -17,13 +17,11 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** The chats the system's share sheet offers: only the ones given, and gone when they should be. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
 class ShareTargetsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val targets = ShareTargets(context)
