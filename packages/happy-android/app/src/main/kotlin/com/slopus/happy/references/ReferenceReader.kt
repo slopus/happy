@@ -57,6 +57,10 @@ class ReferenceReader(
     channels: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** Asks for the public channels, once, when a message links one [channels] doesn't name. */
     private val readChannels: () -> Unit = {},
+    /** The Spaces the reader joined, by ID, as titled ([References.spaces]). */
+    spaces: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Asks for the Spaces, once, when a message links one [spaces] doesn't name. */
+    private val readSpaces: () -> Unit = {},
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -87,13 +91,14 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(combine(artifacts, summaries, agentTitles, ::Triple), channels.distinctUntilChanged(), ::Pair),
+        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), ::Pair), ::Pair),
         combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
-    ) { entities, (read, channels), users, missing, words ->
+    ) { entities, (read, places), users, missing, words ->
+        val (channels, spaces) = places
         val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
-            surfaces = entities.surfaces, agentTitles = agentTitles, channels = channels,
+            surfaces = entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces,
         )
     }
         .distinctUntilChanged()
@@ -132,6 +137,7 @@ class ReferenceReader(
         if (people.isNotEmpty()) askPeople(people)
         if (agents.isNotEmpty()) readAgents(agents)
         if (now.unknownChannels(text)) readChannels()
+        if (now.unknownSpaces(text)) readSpaces()
     }
 
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */

@@ -93,14 +93,14 @@ object HappyReferences {
 
     /**
      * What a link to [url] shows as in the composer (desktop's
-     * composerDraftParse): "@" for a person, an agent or a Surface, "#" for
+     * composerDraftParse): "@" for a person, an agent, an artifact, a Space or a Surface, "#" for
      * a channel; null for any other link, which stays as written. Only what
      * the field shows; [mention] stays a person alone.
      */
     fun composerMention(url: String): Char? = when (reference(url)?.first?.kind) {
-        "user", "agent", "surface" -> '@'
+        "user", "agent", "surface", "artifact" -> '@'
         "channel" -> '#'
-        else -> null
+        else -> if (target(url)?.link is HappyLink.Space) '@' else null
     }
 
     /** The channel [url] names (`happy://channels/<id>`, or a share or web app link to one), by ID; null for anything else. */
@@ -161,7 +161,9 @@ object HappyReferences {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
                 // No URL names a channel; parsing never makes one.
-                is HappyLink.Channel, is HappyLink.Space, is HappyLink.Message -> null
+                is HappyLink.Channel, is HappyLink.Message -> null
+                // A Space the reader joined reads as its title now; any other keeps its words.
+                is HappyLink.Space -> references.spaces[target.id]?.let(::label)?.takeIf { it.isNotEmpty() && !(url.locked && here?.invoke(url) != true) }?.let(::link)
                 is HappyLink.Reference -> {
                     val reference = target.tagReference()
                     val placeholder = label(references.placeholder(reference))

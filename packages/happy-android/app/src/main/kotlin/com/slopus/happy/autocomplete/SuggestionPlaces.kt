@@ -21,7 +21,10 @@ import kotlinx.serialization.json.JsonObject
 @Immutable
 data class MentionSurface(val id: String, val name: String, val type: String)
 
-/** One of the reader's bots, tasks or project chats an `@` offers; [detail] is a project chat's project. */
+/**
+ * One of the reader's conversations an `@` offers: a bot, a task, a
+ * project chat ([detail] its project) or an automaton's ([automaton]).
+ */
 @Immutable
 data class MentionAgent(
     val agentId: String,
@@ -32,22 +35,34 @@ data class MentionAgent(
     val thumbhash: String? = null,
     val seed: String? = null,
     val happy: Boolean = false,
+    val automaton: Boolean = false,
 )
+
+/** One of the reader's artifacts an `@` offers, by its [type] (`markdown`, `html`, `image`…). */
+@Immutable
+data class MentionArtifact(val id: String, val title: String, val type: String)
+
+/** One of the reader's Spaces an `@` offers, with its own picture where it has one. */
+@Immutable
+data class MentionSpace(val id: String, val title: String, val icon: com.slopus.happy.agent.EntityIcon? = null)
 
 /** A channel `#` offers: [joined] by the reader, else a public one the phone has seen. Never a DM. */
 @Immutable
 data class MentionChannel(val id: String, val name: String, val private: Boolean = false, val joined: Boolean = true)
 
 /**
- * What the composer's `@` and `#` name besides people (desktop's
- * happyAgentMentionPlaces.ts): the reader's Surfaces, their bots, tasks and
- * project chats, and the channels. Read when a list is asked for.
+ * Everything the composer's `@` and `#` name besides people, as the app
+ * lists them (desktop's happyAgentMentionPlaces.ts, and Steve's: "just like
+ * in tasks"): the reader's tasks, bots, project chats and automata, their
+ * artifacts, Spaces and Surfaces, and the channels.
  */
 @Immutable
 data class MentionPlaces(
     val surfaces: List<MentionSurface> = emptyList(),
     val agents: List<MentionAgent> = emptyList(),
     val channels: List<MentionChannel> = emptyList(),
+    val artifacts: List<MentionArtifact> = emptyList(),
+    val spaces: List<MentionSpace> = emptyList(),
 ) {
     companion object {
         val Empty = MentionPlaces()
@@ -55,10 +70,20 @@ data class MentionPlaces(
         /**
          * From [catalog] (its Surfaces the reader joined, shown here, not
          * archived, and not pointing at an artifact, bot or task, which is
-         * mentioned as itself), home's [feed] (its bots, tasks and project
-         * chats, in its order) and [channels] ([com.slopus.happy.messaging.MessagingList.linkable]).
+         * mentioned as itself), home's [feed] (its bots, tasks, project
+         * chats and the automata shared there, in its order), [automata]
+         * (the ones the reader sees, not archived), the artifact catalog
+         * ([artifacts], newest first), [spaces] and [channels]
+         * ([com.slopus.happy.messaging.MessagingList.linkable]).
          */
-        fun of(catalog: AgentCatalog, feed: AgentFeed, channels: List<Pair<Channel, Boolean>> = emptyList()): MentionPlaces {
+        fun of(
+            catalog: AgentCatalog,
+            feed: AgentFeed,
+            channels: List<Pair<Channel, Boolean>> = emptyList(),
+            artifacts: List<com.slopus.happy.artifacts.ArtifactSummary> = emptyList(),
+            spaces: List<com.slopus.happy.spaces.Space> = emptyList(),
+            automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
+        ): MentionPlaces {
             val surfaces = catalog.surfaces.values
                 .filter { surface ->
                     !surface.isArchived() && surface["target"] == null && SurfaceType.shown(surface["type"].str.orEmpty()) &&
@@ -69,7 +94,7 @@ data class MentionPlaces(
                     MentionSurface(id, surface["name"].str.orEmpty(), surface["type"].str.orEmpty())
                 }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
-            val agents = ArrayList<MentionAgent>()
+            val agents = LinkedHashMap<String, MentionAgent>()
             var project: String? = null
             for (row in feed.rows) {
                 when (row) {
@@ -79,18 +104,31 @@ data class MentionPlaces(
                         if (row.kind == ConversationKind.Subtask || row.draft) continue
                         val title = row.title?.trim().orEmpty()
                         if (title.isEmpty()) continue
-                        agents += MentionAgent(
-                            row.agentId, title, row.kind, project.takeIf { row.kind == ConversationKind.Project },
-                            row.picture, row.thumbhash, row.seed, row.happy,
+                        agents.putIfAbsent(
+                            row.agentId,
+                            MentionAgent(
+                                row.agentId, title, row.kind, project.takeIf { row.kind == ConversationKind.Project },
+                                row.picture, row.thumbhash, row.seed, row.happy,
+                            ),
                         )
                     }
                     else -> Unit
                 }
             }
+            for (automaton in automata) {
+                val agentId = automaton.agentId ?: continue
+                if (automaton.archived || automaton.name.isBlank()) continue
+                agents.putIfAbsent(
+                    agentId,
+                    MentionAgent(agentId, automaton.name.trim(), ConversationKind.Task, thumbhash = automaton.thumbhash, seed = automaton.id, automaton = true),
+                )
+            }
             return MentionPlaces(
                 surfaces,
-                agents,
+                agents.values.toList(),
                 channels(channels),
+                artifacts.filter { it.title.isNotBlank() }.map { MentionArtifact(it.id, it.title.trim(), it.type) },
+                spaces.filter { it.title.isNotBlank() }.map { MentionSpace(it.id, it.title.trim(), it.icon) },
             )
         }
 
@@ -102,14 +140,54 @@ data class MentionPlaces(
 
 /**
  * What the composers of one connection offer besides people: [places] as
- * they are now, and [channels], every channel the reader can open, read
- * from the server as a `#` opens (its public ones once while the app runs);
- * null where the server has no channels.
+ * they are now (a list showing follows them as they load), [ask] to read
+ * what isn't read yet (Spaces, as their own screen does), as `@` opens, and
+ * [channels], every channel the reader can open, read from the server as a
+ * `#` opens (its public ones once while the app runs); null where the
+ * server has no channels.
  */
 class MentionSource(
     val places: kotlinx.coroutines.flow.StateFlow<MentionPlaces>,
     val channels: (suspend () -> List<MentionChannel>)? = null,
+    val ask: () -> Unit = {},
 )
+
+/**
+ * The composer's `@` and `#` list, one logic for every composer (an agent
+ * chat's, new work's, a channel's or DM's): what differs is only the chat's
+ * [people] (those [present] here first, [self] never), the chat itself
+ * ([current], never offered), and the rows that [lead] a word (a channel's
+ * `@happy` and `@channel`). Everything else comes from [source].
+ */
+class Mentions(
+    private val source: MentionSource?,
+    private val people: () -> Collection<TeamUser>,
+    private val present: () -> Set<String> = { emptySet() },
+    private val self: () -> String? = { null },
+    private val current: String? = null,
+    private val lead: (String) -> List<Suggestion> = { emptyList() },
+) {
+    private val places: MentionPlaces get() = source?.places?.value ?: MentionPlaces.Empty
+
+    /** The `@` or `#` word at [selection], or null: `# Heading` is Markdown, and `#` needs channels. */
+    fun query(text: String, selection: TextSelection): String? =
+        findActiveWord(text, selection, PREFIXES)?.activeWord?.let(::channelWord)
+            ?.takeIf { !it.startsWith("#") || source?.channels != null || places.channels.isNotEmpty() }
+
+    suspend fun suggestions(query: String): List<Suggestion> {
+        if (query.startsWith("#")) return searchChannels(query.substring(1), source?.channels?.invoke() ?: places.channels)
+        source?.ask?.invoke()
+        val typed = query.removePrefix("@")
+        return lead(typed) + searchMentions(typed, people(), places, self(), present(), current)
+    }
+
+    /** Asks again as what the list holds loads or changes. */
+    val updates: kotlinx.coroutines.flow.Flow<*>? get() = source?.places
+
+    companion object {
+        val PREFIXES = listOf('@', '#')
+    }
+}
 
 /** happyAgentMentionPlaces.ts `MENTION_PLACES_LIMIT`: each group an `@` or `#` word offers holds at most this many. */
 const val PLACES_LIMIT = 5
@@ -119,12 +197,13 @@ fun channelWord(word: String): String? = word.takeUnless { it.startsWith('#') &&
 
 /**
  * What an `@` word offers (Steve: the chat's people first, then anyone on
- * the server): [people] whose name holds [query], those [present] in this
- * chat first and then everyone else, at most [limit] of each, in their own
- * order and [self] left out; then the reader's Surfaces, then their bots,
- * tasks and project chats, [current] left out, at most [limit] of each, as
- * desktop's happyAgentMentionPlaces.ts does. Each is the link that names it.
- * A blank query offers the first of each.
+ * the server, then everything "just like in tasks"): [people] whose name
+ * holds [query], those [present] in this chat first and then everyone else,
+ * [self] left out, at most [limit] together, so the places below them show;
+ * then the reader's tasks, bots, project chats, automata, artifacts, Spaces
+ * and Surfaces ([current] left out), at most [limit] of each, as desktop's
+ * happyAgentMentionPlaces.ts does. Each is the link that names it. A blank
+ * query offers the first of each.
  */
 fun searchMentions(
     query: String,
@@ -138,16 +217,31 @@ fun searchMentions(
     val needle = query.trim().lowercase()
     fun matches(name: String) = name.isNotBlank() && name.lowercase().contains(needle)
     // Stable, so each group keeps its own order.
-    fun persons(users: Sequence<TeamUser>) = users.distinctBy { it.id }.filter { it.id != self && matches(it.name) }
+    val folks = (people.asSequence().filter { it.id in present } + people.asSequence().filter { it.id !in present })
+        .distinctBy { it.id }.filter { it.id != self && matches(it.name) }
         .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }.take(limit).toList()
-    val folks = persons(people.asSequence().filter { it.id in present }) + persons(people.asSequence().filter { it.id !in present })
+    fun agents(kind: ConversationKind, automaton: Boolean = false) = places.agents.asSequence()
+        .filter { it.kind == kind && it.automaton == automaton && it.agentId != current && matches(it.name) }
+        .mapNotNull { agent -> referenceMarkdown(HappyReferenceKind.Agent, agent.agentId, agent.name)?.let { Suggestion.AgentPlace(agent, it) } }
+        .take(limit).toList()
+    val artifacts = places.artifacts.asSequence().filter { matches(it.title) }
+        .mapNotNull { artifact -> referenceMarkdown(HappyReferenceKind.Artifact, artifact.id, artifact.title)?.let { Suggestion.ArtifactPlace(artifact, it) } }
+        .take(limit).toList()
+    val spaces = places.spaces.asSequence().filter { matches(it.title) }
+        .mapNotNull { space -> spaceMarkdown(space.id, space.title)?.let { Suggestion.SpacePlace(space, it) } }
+        .take(limit).toList()
     val surfaces = places.surfaces.asSequence().filter { matches(it.name) }
         .mapNotNull { surface -> referenceMarkdown(HappyReferenceKind.Surface, surface.id, surface.name)?.let { Suggestion.SurfacePlace(surface, it) } }
         .take(limit).toList()
-    val agents = places.agents.asSequence().filter { it.agentId != current && matches(it.name) }
-        .mapNotNull { agent -> referenceMarkdown(HappyReferenceKind.Agent, agent.agentId, agent.name)?.let { Suggestion.AgentPlace(agent, it) } }
-        .take(limit).toList()
-    return folks + surfaces + agents
+    return folks + agents(ConversationKind.Task) + agents(ConversationKind.Bot) + agents(ConversationKind.Project) +
+        agents(ConversationKind.Task, automaton = true) + artifacts + spaces + surfaces
+}
+
+/** `[title](happy://spaces/<id>)`, the published Space; null for an ID the grammar can't carry or a title that reads as nothing. */
+fun spaceMarkdown(id: String, title: String): String? {
+    val url = runCatching { HappyUrls.format(HappyLink.Space(id)) }.getOrNull() ?: return null
+    val label = HappyReferences.label(title)
+    return if (label.isEmpty()) null else "[$label]($url)"
 }
 
 /**

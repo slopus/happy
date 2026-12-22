@@ -358,8 +358,7 @@ fun ConversationScreen(
     val commandSource = remember(state.agent?.id, places) {
         ConversationCommands(
             state.agent?.id, { commands }, { team }, { reader },
-            places = { places?.places?.value ?: com.slopus.happy.autocomplete.MentionPlaces.Empty },
-            channels = places?.channels,
+            places = places,
             present = { written.mapNotNullTo(HashSet()) { (it as? com.slopus.happy.conversation.ConversationRow.User)?.author?.takeIf(String::isNotEmpty) } },
         ) { command -> onCommand(command.name, null) }
     }

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
+import kotlinx.coroutines.flow.collectLatest
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.autocomplete.AutocompleteServices
@@ -249,7 +250,11 @@ fun rememberComposerAutocomplete(
     state.query = query
     if (state.dismissed != null && state.dismissed != query) state.dismissed = null
     LaunchedEffect(source, query) {
-        if (source != null && query != null) state.list = state.list.replaced(source.suggestions(query))
+        if (source == null || query == null) return@LaunchedEffect
+        // What loads while the list shows (the reader's tasks, artifacts, Spaces, channels) comes into it.
+        val updates = source.updates
+        if (updates == null) state.list = state.list.replaced(source.suggestions(query))
+        else updates.collectLatest { state.list = state.list.replaced(source.suggestions(query)) }
     }
     return state
 }
@@ -345,6 +350,8 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     Suggestion.Channel -> ChannelSuggestion()
                     is Suggestion.SurfacePlace -> SurfaceSuggestion(suggestion.surface)
                     is Suggestion.AgentPlace -> AgentSuggestion(suggestion.agent)
+                    is Suggestion.ArtifactPlace -> ArtifactSuggestion(suggestion.artifact)
+                    is Suggestion.SpacePlace -> SpaceSuggestion(suggestion.space)
                     is Suggestion.ChannelReference -> ChannelReferenceSuggestion(suggestion.channel)
                 }
             }
@@ -626,12 +633,42 @@ private fun RowScope.AgentSuggestion(agent: com.slopus.happy.autocomplete.Mentio
     }
     PlaceWords(
         agent.name,
-        agent.detail ?: when (agent.kind) {
+        agent.detail ?: if (agent.automaton) stringResource(R.string.search_kind_automaton) else when (agent.kind) {
             com.slopus.happy.agent.ConversationKind.Bot -> stringResource(R.string.new_work_bot)
             com.slopus.happy.agent.ConversationKind.Task -> stringResource(R.string.new_work_task)
             else -> stringResource(R.string.home_dock_picker_project)
         },
     )
+}
+
+/** One of the reader's artifacts, as `@` offers it: its kind's glyph in the circle, its title, then "Artifact". */
+@Composable
+private fun RowScope.ArtifactSuggestion(artifact: com.slopus.happy.autocomplete.MentionArtifact) {
+    PlaceMark {
+        Icon(
+            when (artifact.type) {
+                "image", "image_series" -> Ionicon.ImageOutline
+                "video" -> Ionicon.FilmOutline
+                "html", "gen_ui" -> Ionicon.BrowsersOutline
+                "model" -> Ionicon.CubeOutline
+                else -> Ionicon.DocumentTextOutline
+            },
+            AutocompleteSpec.icon,
+            HappyTheme.colors.textSecondary,
+        )
+    }
+    PlaceWords(artifact.title, stringResource(R.string.agent_search_kind_artifact))
+}
+
+/** One of the reader's Spaces, as `@` offers it: its own picture where it has one, else the apps glyph; its title, then "Space". */
+@Composable
+private fun RowScope.SpaceSuggestion(space: com.slopus.happy.autocomplete.MentionSpace) {
+    PlaceMark {
+        val icon = space.icon
+        if (icon != null) AgentPicture(icon.path, icon.thumbhash, AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+        else Icon(Ionicon.AppsOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary)
+    }
+    PlaceWords(space.title, stringResource(R.string.spaces_space))
 }
 
 /** A channel, as `#` offers it: "#" (a lock for a private one) in the circle, then "#name"; "Private" for a private one. */

@@ -1183,7 +1183,12 @@ class AgentSession internal constructor(
     val mentionPlaces: com.slopus.happy.autocomplete.MentionSource by lazy {
         val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
-        val places = combine(catalog, feed, channels) { catalog, feed, linkable -> com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable) }
+        val automata = combine(sharesAvailable, shares.state) { on, state -> if (on) state.listed.orEmpty() else emptyList() }.distinctUntilChanged()
+        val places = combine(
+            combine(catalog, feed, ::Pair), channels, artifacts.state.map { it.items }.distinctUntilChanged(), mentionSpaces, automata,
+        ) { (catalog, feed), linkable, artifacts, spaces, automata ->
+            com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable, artifacts, spaces, automata)
+        }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, com.slopus.happy.autocomplete.MentionPlaces.Empty)
@@ -1196,7 +1201,33 @@ class AgentSession internal constructor(
                     com.slopus.happy.autocomplete.MentionPlaces.channels(source.list.value.linkable(source.browsed.value))
                 }
             },
-        )
+            ask = ::readMentionSpaces,
+        ).also { readMentionSpaces() }
+    }
+
+    private val mentionSpacesState = MutableStateFlow<List<com.slopus.happy.spaces.Space>?>(null)
+    /** The Spaces the person joined, as Spaces' own list reads them (`GET /v0/spaces?joined=true`): an `@` offers them and their links read by name. Null until read. */
+    private val mentionSpaces: Flow<List<com.slopus.happy.spaces.Space>> = mentionSpacesState.map { it.orEmpty() }
+    private val mentionSpacesRead = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Reads [mentionSpaces] once, where the server has Spaces, and again as they change; a failed read is asked again by the next `@`. */
+    private fun readMentionSpaces() {
+        if (!spacesAvailable.value || !mentionSpacesRead.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.IO) {
+            suspend fun read() = try {
+                mentionSpacesState.value = com.slopus.happy.spaces.SpacesClient(client).list(joined = true, query = "").spaces
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (!read()) {
+                mentionSpacesRead.set(false)
+                return@launch
+            }
+            events.filter(com.slopus.happy.spaces.SpacesClient.Companion::changes).collect { read() }
+        }
     }
 
     /** What the Happy references in this connection's messages read as, and the titles and names they need read. */
@@ -1217,6 +1248,8 @@ class AgentSession internal constructor(
             } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
             // A link to a channel the reader isn't in is named from the server's public ones, read once.
             readChannels = { messaging?.askPublic() },
+            spaces = mentionSpaces.map { spaces -> spaces.associate { it.id to it.title } },
+            readSpaces = ::readMentionSpaces,
         )
     }
 

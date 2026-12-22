@@ -44,11 +44,9 @@ import com.slopus.happy.autocomplete.SuggestionSource
 import com.slopus.happy.autocomplete.TextSelection
 import com.slopus.happy.autocomplete.draftMentions
 import com.slopus.happy.autocomplete.findActiveWord
-import com.slopus.happy.autocomplete.MentionPlaces
-import com.slopus.happy.autocomplete.channelWord
+import com.slopus.happy.autocomplete.MentionSource
+import com.slopus.happy.autocomplete.Mentions
 import com.slopus.happy.autocomplete.mentionMarkdown
-import com.slopus.happy.autocomplete.searchChannels
-import com.slopus.happy.autocomplete.searchMentions
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
@@ -82,38 +80,37 @@ import com.slopus.happy.ui.theme.HappyTheme
 private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxPhotoBytes = MESSAGING_PHOTO_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
 
 /**
- * Channels offer the reader's own Happy first ([Suggestion.Happy], where the
- * server has channel agents, [happy]) while the word could still be `@happy`,
- * then `@channel` ([Suggestion.Channel], in a channel whose server takes it,
- * [everyone]) while the word could still be that, then its [members], then
- * everyone else on the server ([others]), then the reader's Surfaces, bots,
- * tasks and project chats ([places]), with the agent composer's rows and
- * caret handling; a `#` word offers every channel the reader can open
- * ([searchChannels], [channels]). Only members go into a message's
- * mentions ([channelDraftMessage]): the server refuses any other, so a
- * teammate from outside is their link in the words alone.
+ * A channel's or DM's `@` and `#`: the composers' one mention list
+ * ([Mentions]), led by the reader's own Happy ([Suggestion.Happy], where the
+ * server has channel agents, [happy]) while the word could still be `@happy`
+ * and `@channel` ([Suggestion.Channel], in a channel whose server takes it,
+ * [everyone]) while it could still be that; its people are the [members],
+ * then everyone else on the server ([others]). Only members go into a
+ * message's mentions ([channelDraftMessage]): the server refuses any other,
+ * so a teammate from outside is their link in the words alone.
  * [onEveryone] hears `@channel` picked, so the send can say so.
  */
 internal class ChannelMentionSuggestions(
-    private val members: List<TeamUser>,
+    members: List<TeamUser>,
     private val happy: Boolean = true,
     private val everyone: Boolean = false,
-    private val places: () -> MentionPlaces = { MentionPlaces.Empty },
-    private val others: List<TeamUser> = emptyList(),
-    private val channels: (suspend () -> List<com.slopus.happy.autocomplete.MentionChannel>)? = null,
+    places: MentionSource? = null,
+    others: List<TeamUser> = emptyList(),
     private val onEveryone: () -> Unit = {},
 ) : SuggestionSource {
-    override fun query(text: String, selection: TextSelection): String? =
-        findActiveWord(text, selection, listOf('@', '#'))?.activeWord?.let(::channelWord)?.takeIf { !it.startsWith("#") || channels != null || places().channels.isNotEmpty() }
-
-    override suspend fun suggestions(query: String): List<Suggestion> {
-        if (query.startsWith("#")) return searchChannels(query.substring(1), channels?.invoke() ?: places().channels)
-        val typed = query.removePrefix("@")
-        val agent = if (happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Happy) else emptyList()
-        val channel = if (everyone && ChannelMention.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Channel) else emptyList()
-        // The members in name order, then everyone else.
-        return agent + channel + searchMentions(typed, members + others, places(), present = members.mapTo(HashSet()) { it.id })
+    private val inside = members.mapTo(HashSet()) { it.id }
+    private val mentions = Mentions(places, { members + others }, present = { inside }) { typed ->
+        listOfNotNull(
+            Suggestion.Happy.takeIf { happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true) },
+            Suggestion.Channel.takeIf { everyone && ChannelMention.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true) },
+        )
     }
+
+    override fun query(text: String, selection: TextSelection): String? = mentions.query(text, selection)
+
+    override suspend fun suggestions(query: String): List<Suggestion> = mentions.suggestions(query)
+
+    override val updates get() = mentions.updates
 
     override fun pick(suggestion: Suggestion): Boolean {
         if (suggestion == Suggestion.Channel) onEveryone()
@@ -339,9 +336,8 @@ internal fun ChannelComposerDock(
         val inside = members.toSet()
         ChannelMentionSuggestions(
             members.mapNotNull(people::get).sortedBy { it.name.lowercase() }, everyone = everyone && editing == null,
-            places = { places?.places?.value ?: MentionPlaces.Empty },
+            places = places,
             others = people.values.filter { it.id != self && it.id !in inside }.sortedBy { it.name.lowercase() },
-            channels = places?.channels,
             onEveryone = { everyonePicked = true },
         )
     }

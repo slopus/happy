@@ -46,6 +46,8 @@ data class References(
     val agentTitles: Map<String, AgentTitle> = emptyMap(),
     /** The channels the reader can open, by ID, as named: those they are in and the public ones the phone has seen; never a DM. */
     val channels: Map<String, String> = emptyMap(),
+    /** The Spaces the reader joined, by ID, as titled: a link to one reads as its title now. */
+    val spaces: Map<String, String> = emptyMap(),
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -164,6 +166,12 @@ data class References(
     fun unknownChannels(text: String): Boolean {
         if (!text.contains("channels/", ignoreCase = true)) return false
         return HappyMarkdownLinks.matches(text).any { match -> !match.image && HappyReferences.channel(match.url)?.let { it !in channels } == true }
+    }
+
+    /** Whether [text] links a Space [spaces] doesn't name. */
+    fun unknownSpaces(text: String): Boolean {
+        if (!text.contains("spaces/", ignoreCase = true)) return false
+        return HappyMarkdownLinks.matches(text).any { match -> !match.image && (match.link?.link as? com.slopus.happy.agent.HappyLink.Space)?.let { it.id !in spaces } == true }
     }
 
     /** The agents [text] names that neither the lists nor a read by ID hold. */

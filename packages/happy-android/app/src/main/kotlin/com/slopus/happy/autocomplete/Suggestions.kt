@@ -59,7 +59,17 @@ sealed interface Suggestion {
         override val key get() = "surface-${surface.id}"
     }
 
-    /** One of the reader's bots, tasks or project chats, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    /** One of the reader's artifacts, offered by `@`; picking it writes its link, which the composer shows as "@Title". */
+    data class ArtifactPlace(val artifact: MentionArtifact, override val text: String) : Suggestion {
+        override val key get() = "artifact-${artifact.id}"
+    }
+
+    /** One of the reader's Spaces, offered by `@`; picking it writes its link (`happy://spaces/<id>`), which the composer shows as "@Title". */
+    data class SpacePlace(val space: MentionSpace, override val text: String) : Suggestion {
+        override val key get() = "space-${space.id}"
+    }
+
+    /** One of the reader's bots, tasks, project chats or automata, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
     data class AgentPlace(val agent: MentionAgent, override val text: String) : Suggestion {
         override val key get() = "agent-${agent.agentId}"
     }
@@ -80,6 +90,9 @@ fun interface SuggestionSource {
 
     /** The query [text] asks about with the cursor at [selection]: the `@`, `/` or `#` word there, by default ([channelWord] for `#`). */
     fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, COMPOSER_PREFIXES)?.activeWord?.let(::channelWord)
+
+    /** What a list showing for one query follows: each value asks again, as what it offers loads. Null asks once. */
+    val updates: kotlinx.coroutines.flow.Flow<*>? get() = null
 
     /** A row was picked; true when this took it (ran it), so the draft is cleared rather than completed. */
     fun pick(suggestion: Suggestion): Boolean = false
