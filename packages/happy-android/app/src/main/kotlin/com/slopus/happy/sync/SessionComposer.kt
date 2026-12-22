@@ -195,6 +195,13 @@ class SessionComposer(
         schedule(sessionId, if (text.isEmpty()) 0 else DRAFT_DEBOUNCE_MS)
     }
 
+    /** Puts [text] over what the session's draft holds, and keeps both. */
+    suspend fun prepend(sessionId: String, text: String) = withContext(dispatcher) {
+        load()
+        val draft = mirrorOf(sessionId).draft
+        setText(sessionId, if (draft.isNullOrBlank()) text else "$text\n\n$draft")
+    }
+
     /**
      * A send or a deliberate discard (rigComposer.ts `rigComposerClear`): the
      * draft becomes null under a new stamp and the pickers keep the mode just
