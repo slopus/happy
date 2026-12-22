@@ -11845,6 +11845,60 @@ public protocol AppText: Sendable {
     /// native.chatPicker.line: ${name}: ${words}
     /// - Note: A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's.
     func native_chatPicker_line(name: String, words: String) -> String
+    /// native.share.sendTo: Send to…
+    /// - Note: Title of the sheet, shown over another app, that picks the Happy chat to send what was shared to.
+    var native_share_sendTo: String { get }
+    /// native.share.openHappy: Open Happy first
+    /// - Note: Title, in the share sheet over another app, when Happy has to be opened before it can send. Happy is the app's name.
+    var native_share_openHappy: String { get }
+    /// native.share.openHappyBody: Open Happy, then come back here and tap Try again. What you’re sharing stays here.
+    /// - Note: Under “Open Happy first”. “Try again” is the button under it.
+    var native_share_openHappyBody: String { get }
+    /// native.share.signIn: Sign in to Happy first
+    /// - Note: Title, in the share sheet over another app, when nobody is signed in to Happy.
+    var native_share_signIn: String { get }
+    /// native.share.signInBody: Open Happy and sign in, then come back here and tap Try again.
+    /// - Note: Under “Sign in to Happy first”. “Try again” is the button under it.
+    var native_share_signInBody: String { get }
+    /// native.share.unavailable: Sharing isn’t available here
+    /// - Note: Title, in the share sheet over another app, for a connection it can't send to.
+    var native_share_unavailable: String { get }
+    /// native.share.unavailableBody: Only Happy Cloud servers take what you share from other apps.
+    /// - Note: Under “Sharing isn’t available here”. Happy Cloud is a name.
+    var native_share_unavailableBody: String { get }
+    /// native.share.nothing: Happy can’t open this.
+    /// - Note: Said when nothing of what another app shared can be sent.
+    var native_share_nothing: String { get }
+    /// native.share.photoTooLarge: ${name}: photos can be at most ${maxMb} MB
+    /// - Note: A shared photo that was left out of the message, and why. name is its file name.
+    func native_share_photoTooLarge(maxMb: Int, name: String) -> String
+    /// native.share.fileTooLarge: ${name}: files can be at most ${maxMb} MB
+    /// - Note: A shared file or video that was left out of the message, and why. name is its file name.
+    func native_share_fileTooLarge(maxMb: Int, name: String) -> String
+    /// native.share.unreadable: ${name}: couldn’t be read
+    /// - Note: Something shared that was left out of the message, and why. name is its file name, or “Item”.
+    func native_share_unreadable(name: String) -> String
+    /// native.share.item: Item
+    /// - Note: Stands for the file name of something shared that came without one, before “: couldn’t be read”.
+    var native_share_item: String { get }
+    /// native.share.leftOut: Left out: ${count}. A message takes ${max} attachments at most.
+    /// - Note: In the share sheet: how many shared things aren't in the message, and why. max is always 10; count is any number.
+    func native_share_leftOut(count: Int, max: Int) -> String
+    /// native.share.message: Message
+    /// - Note: Placeholder of the message field in the share sheet.
+    var native_share_message: String { get }
+    /// native.share.failed: Not sent. Check your connection and try again.
+    /// - Note: In the share sheet, when the message couldn't be sent.
+    var native_share_failed: String { get }
+    /// native.share.refused: Not sent. You may no longer have access to this chat.
+    /// - Note: In the share sheet, when the server refused the message.
+    var native_share_refused: String { get }
+    /// native.share.tryAgain: Try again
+    /// - Note: Button in the share sheet; other sentences there name it.
+    var native_share_tryAgain: String { get }
+    /// native.share.remove: Remove ${name}
+    /// - Note: VoiceOver label of the button that takes an attachment out of the message. name is its file name.
+    func native_share_remove(name: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -11875,7 +11929,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5165)
+        index.reserveCapacity(5183)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17797,5 +17851,32 @@ extension TranslationCatalog {
         index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
         index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
         index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }
+        index["native.share.sendTo"] = { text, _ in text.native_share_sendTo }
+        index["native.share.openHappy"] = { text, _ in text.native_share_openHappy }
+        index["native.share.openHappyBody"] = { text, _ in text.native_share_openHappyBody }
+        index["native.share.signIn"] = { text, _ in text.native_share_signIn }
+        index["native.share.signInBody"] = { text, _ in text.native_share_signInBody }
+        index["native.share.unavailable"] = { text, _ in text.native_share_unavailable }
+        index["native.share.unavailableBody"] = { text, _ in text.native_share_unavailableBody }
+        index["native.share.nothing"] = { text, _ in text.native_share_nothing }
+        index["native.share.photoTooLarge"] = { text, values in
+            guard let maxMb = values.number("maxMb") else { return nil }
+            return text.native_share_photoTooLarge(maxMb: maxMb, name: values.text("name"))
+        }
+        index["native.share.fileTooLarge"] = { text, values in
+            guard let maxMb = values.number("maxMb") else { return nil }
+            return text.native_share_fileTooLarge(maxMb: maxMb, name: values.text("name"))
+        }
+        index["native.share.unreadable"] = { text, values in text.native_share_unreadable(name: values.text("name")) }
+        index["native.share.item"] = { text, _ in text.native_share_item }
+        index["native.share.leftOut"] = { text, values in
+            guard let count = values.number("count"), let max = values.number("max") else { return nil }
+            return text.native_share_leftOut(count: count, max: max)
+        }
+        index["native.share.message"] = { text, _ in text.native_share_message }
+        index["native.share.failed"] = { text, _ in text.native_share_failed }
+        index["native.share.refused"] = { text, _ in text.native_share_refused }
+        index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }
+        index["native.share.remove"] = { text, values in text.native_share_remove(name: values.text("name")) }
     }
 }

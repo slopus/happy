@@ -6538,4 +6538,32 @@ extension RussianText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Отправить…" }
+    public var native_share_openHappy: String { "Сначала откройте Happy" }
+    public var native_share_openHappyBody: String { "Откройте Happy, вернитесь сюда и нажмите «Повторить». То, чем вы делитесь, останется здесь." }
+    public var native_share_signIn: String { "Сначала войдите в Happy" }
+    public var native_share_signInBody: String { "Откройте Happy и войдите, затем вернитесь сюда и нажмите «Повторить»." }
+    public var native_share_unavailable: String { "Здесь нельзя поделиться" }
+    public var native_share_unavailableBody: String { "Делиться из других приложений можно только с серверами Happy Cloud." }
+    public var native_share_nothing: String { "Happy не может это открыть." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): фото может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): файл может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): не удалось прочитать"
+    }
+    public var native_share_item: String { "Объект" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Не вошло: \(TextNumber.format(count, "ru")). В сообщении может быть не больше \(TextNumber.format(max, "ru")) вложений."
+    }
+    public var native_share_message: String { "Сообщение" }
+    public var native_share_failed: String { "Не отправлено. Проверьте подключение и повторите попытку." }
+    public var native_share_refused: String { "Не отправлено. Возможно, у вас больше нет доступа к этому чату." }
+    public var native_share_tryAgain: String { "Повторить" }
+    public func native_share_remove(name: String) -> String {
+        "Убрать \(name)"
+    }
 }
