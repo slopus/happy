@@ -51,11 +51,13 @@ class AutomatonLookupTest {
         return SharesStore(client, MutableSharedFlow<AgentEvent>(), scope, kept = { kept }, keep = { saved(it) }) to scope
     }
 
-    private fun lookup(store: SharesStore, agentId: String = "root", served: Boolean? = true, catalog: AgentCatalog = this.catalog) =
-        AutomatonLookup.of(agentId, true, served, store.state.value, catalog)
+    private fun lookup(store: SharesStore, agentId: String = "root", served: Boolean? = true, catalog: AgentCatalog = this.catalog, kinds: Map<String, AgentKind> = emptyMap(), asked: Int? = 1) =
+        AutomatonLookup.of(agentId, true, served, store.state.value, catalog, kinds, asked)
 
-    private fun waits(lookup: AutomatonLookup, display: TranscriptDisplay = TranscriptDisplay.Full, network: Boolean = true, failed: Boolean = false, patience: Boolean = false) =
-        AutomatonChat.deciding(lookup, display, network, failed, patience)
+    private fun waits(lookup: AutomatonLookup, display: TranscriptDisplay = TranscriptDisplay.Full) = AutomatonChat.deciding(lookup, display)
+
+    private fun stalled(lookup: AutomatonLookup, network: Boolean = true, failed: Boolean = false, patience: Boolean = false) =
+        AutomatonChat.stalled(lookup, network, failed, patience)
 
     @Test fun `opened cold, an automaton's chat waits for the list and is then the reduced one`() = runTest {
         val answer = CompletableDeferred<JsonObject>()
@@ -88,7 +90,7 @@ class AutomatonLookupTest {
         store.restore()
         assertTrue(lookup(store, served = null) is AutomatonLookup.Found)
         assertEquals(listOf("au1"), store.state.value.listed!!.map { it.id })
-        assertFalse(store.state.value.automataRead)
+        assertEquals(0, store.state.value.automataAnswered)
         // One the kept list lacks may be newer than it.
         assertEquals(AutomatonLookup.Unread, lookup(store, "someone", served = null))
         scope.cancel()
@@ -117,11 +119,98 @@ class AutomatonLookupTest {
         scope.cancel()
     }
 
-    @Test fun `with no answer coming, an unknown chat is an ordinary one rather than a spinner`() {
-        assertFalse(waits(AutomatonLookup.Unread, network = false))
-        assertFalse(waits(AutomatonLookup.Unread, failed = true))
-        assertFalse(waits(AutomatonLookup.Unread, patience = true))
-        assertTrue(waits(AutomatonLookup.Unread))
+    @Test fun `with no answer coming, an unknown chat offers Retry and never becomes an ordinary one`() = runTest {
+        val (store, scope) = store(kept = automata) { throw java.io.IOException("offline") }
+        store.restore()
+        scope.launch { store.follow() }
+        testScheduler.advanceTimeBy(60_000)
+        val unknown = lookup(store, "someone")
+        assertEquals(AutomatonLookup.Unread, unknown)
+        assertTrue(waits(unknown))
+        assertFalse("the answer may still come", stalled(unknown))
+        assertTrue(stalled(unknown, network = false))
+        assertTrue(stalled(unknown, failed = true))
+        assertTrue(stalled(unknown, patience = true))
+        // Known, neither kind of chat says anything is wrong.
+        assertFalse(stalled(AutomatonLookup.None, network = false, failed = true, patience = true))
+        assertFalse(stalled(lookup(store), network = false, failed = true, patience = true))
+        scope.cancel()
+    }
+
+    @Test fun `asked again, a failed read goes at once and settles the chat`() = runTest {
+        var online = false
+        val (store, scope) = store { if (online) automata else throw java.io.IOException("offline") }
+        scope.launch { store.follow() }
+        testScheduler.advanceTimeBy(60_000)
+        assertEquals(AutomatonLookup.Unread, lookup(store))
+        online = true
+        val before = testScheduler.currentTime
+        val asked = store.askAutomata()
+        testScheduler.runCurrent()
+        assertEquals(before, testScheduler.currentTime)
+        assertTrue(lookup(store, asked = asked) is AutomatonLookup.Found)
+        assertEquals(AutomatonLookup.None, lookup(store, "someone", asked = asked))
+        scope.cancel()
+    }
+
+    @Test fun `a list read before the chat was opened can't make it ordinary`() = runTest {
+        val (store, scope) = store { automata }
+        scope.launch { store.follow() }
+        advanceUntilIdle()
+        assertEquals(AutomatonLookup.Unread, lookup(store, "newer", asked = null))
+        assertEquals(AutomatonLookup.Unread, lookup(store, "newer", asked = store.state.value.automataAnswered + 1))
+        val asked = store.askAutomata()
+        advanceUntilIdle()
+        assertEquals(AutomatonLookup.None, lookup(store, "newer", asked = asked))
+        scope.cancel()
+    }
+
+    @Test fun `a share, an inbox entry or a search result that names an automaton is enough, offline too`() {
+        val offline = SharesStore.State()
+        fun found(kinds: Map<String, AgentKind>, agentId: String) = AutomatonLookup.of(agentId, true, null, offline, AgentCatalog(), kinds)
+        val shares = AgentKinds.ofShares(listOf(com.slopus.happy.shares.SharedEntry(item = com.slopus.happy.shares.ShareItem.Automaton("au1"), title = "Captain", byUserId = "u1", at = 1, agentId = "root")))
+        assertEquals("Captain", (found(shares, "root") as AutomatonLookup.Found).automaton.name)
+        val search = AgentKinds.ofSearch(listOf(
+            com.slopus.happy.search.SearchHit.Automaton(key = "k1", rank = 1, automatonId = "au2", name = "Watcher", agentId = "root2"),
+            com.slopus.happy.search.SearchHit.Task(key = "k2", rank = 2, taskId = "t9", agentId = "work", title = "Fix it"),
+        ))
+        assertEquals("au2", (found(search, "root2") as AutomatonLookup.Found).automaton.id)
+        assertEquals(AutomatonLookup.None, found(search, "work"))
+        assertEquals(AutomatonLookup.Unread, found(search, "root"))
+        fun entry(agentId: String, owner: String) = com.slopus.happy.inbox.InboxEntry.parse(json(
+            """{"id":"i-$agentId","kind":"mention","actor":{"kind":"user","id":"u2"},"conversation":{"kind":"agent","agentId":"$agentId",$owner},"messageId":"m1","createdAt":1}""",
+        ))!!
+        val inbox = AgentKinds.ofInbox(listOf(entry("root3", """"automatonId":"au3""""), entry("work2", """"taskId":"t2"""")))
+        // A mention in an automaton's subtask names the automaton too: its record tells which it is, and until then it waits.
+        fun mentioned(root: Boolean?) = AutomatonLookup.of("root3", true, null, offline, AgentCatalog(), inbox, null, root)
+        assertEquals(AutomatonLookup.Unread, mentioned(null))
+        assertEquals("au3", (mentioned(true) as AutomatonLookup.Found).automaton.id)
+        assertEquals(AutomatonLookup.None, mentioned(false))
+        assertEquals(AutomatonLookup.None, found(inbox, "work2"))
+    }
+
+    @Test fun `kinds are kept, and an automaton is never taken for an ordinary chat again`() = runTest {
+        var saved: JsonObject? = null
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        val kinds = AgentKinds(keep = { saved = it })
+        scope.launch { kinds.follow() }
+        kinds.note(mapOf("root" to AgentKind.Automaton("au1", "Captain"), "work" to AgentKind.Ordinary))
+        kinds.note(mapOf("root" to AgentKind.Ordinary))
+        // The inbox says less than either: what is known stays.
+        kinds.note(mapOf("root" to AgentKind.Within("au1"), "work" to AgentKind.Within("au1"), "maybe" to AgentKind.Within("au1")))
+        advanceUntilIdle()
+        val again = AgentKinds(kept = { saved })
+        scope.launch { again.follow() }
+        advanceUntilIdle()
+        assertEquals(mapOf("root" to AgentKind.Automaton("au1", "Captain"), "work" to AgentKind.Ordinary, "maybe" to AgentKind.Within("au1")), again.state.value)
+        // An ordinary chat opened before opens at once, offline and before health.
+        val opened = AutomatonLookup.of("work", true, null, SharesStore.State(), AgentCatalog(), again.state.value)
+        assertEquals(AutomatonLookup.None, opened)
+        assertFalse(waits(opened))
+        // Said to be an automaton's later, it becomes one.
+        again.note(mapOf("work" to AgentKind.Automaton("au3", "Late")))
+        assertEquals(AgentKind.Automaton("au3", "Late"), again.state.value["work"])
+        scope.cancel()
     }
 
     @Test fun `a canvas change doesn't read the list again`() = runTest {

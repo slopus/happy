@@ -45,7 +45,7 @@ class AutomatonScreenTest {
     )
     private var details = 0
 
-    private fun show(automatons: Boolean, deciding: Boolean = false) {
+    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null) {
         rule.setHappyContent {
             val scope = rememberCoroutineScope()
             var canvas by remember { mutableStateOf(false) }
@@ -56,6 +56,7 @@ class AutomatonScreenTest {
                 remember { ConversationScreenActions(onDetails = { details++ }) },
                 automaton = if (automatons) AutomatonPane(automaton, source, view, canvas, { canvas = it }, CanvasActions()) else null,
                 deciding = deciding,
+                onDecide = onDecide,
             )
         }
         rule.waitForIdle()
@@ -96,6 +97,20 @@ class AutomatonScreenTest {
         assertEquals(0, count(ConversationComposerTags.INPUT))
         assertEquals(0, count(ConversationScreenTags.LIST))
         assertEquals(0, count(AutomatonToggleTags.TOGGLE))
+        rule.onNodeWithTag(ConversationScreenTags.TITLE_BUTTON, useUnmergedTree = true).performClick()
+        assertEquals(0, details)
+    }
+
+    @Test fun withNoAnswerComingItSaysSoAndRetriesWithNothingOfEither() {
+        var asks = 0
+        show(automatons = false, deciding = true, onDecide = { asks++ })
+        assertEquals(1, count(ConversationScreenTags.ERROR))
+        assertEquals(0, count(ConversationScreenTags.LOADING))
+        assertEquals(0, count(ConversationComposerTags.INPUT))
+        assertEquals(0, count(ConversationScreenTags.LIST))
+        assertEquals(0, count(AutomatonToggleTags.TOGGLE))
+        rule.onNodeWithText("Retry", useUnmergedTree = true).performClick()
+        assertEquals(1, asks)
         rule.onNodeWithTag(ConversationScreenTags.TITLE_BUTTON, useUnmergedTree = true).performClick()
         assertEquals(0, details)
     }

@@ -522,20 +522,34 @@ class AgentSession internal constructor(
     /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
     val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
 
+    /** Whose conversations are automata's and whose aren't, as anything but their list and the catalog said it. */
+    val agentKinds = com.slopus.happy.automata.AgentKinds(
+        kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.automata.AgentKinds.RESOURCE) } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.automata.AgentKinds.RESOURCE, value) } },
+    )
+
     /**
      * Whether [agentId]'s conversation is an automaton's, as [com.slopus.happy.automata.AutomatonLookup] decides it:
-     * the one place that does, whatever opened the conversation.
+     * the one place that does, whatever opened the conversation. [asked]: the ask for the list whose answer settles
+     * one nothing here knows ([com.slopus.happy.shares.SharesStore.askAutomata]). [root]: whether its record names no parent; null unread.
      */
-    fun automatonLookup(agentId: String): Flow<com.slopus.happy.automata.AutomatonLookup> =
-        combine(client.healthRead, client.conversationFeatures, shares.state, catalogState) { read, features, state, catalog ->
-            com.slopus.happy.automata.AutomatonLookup.of(agentId, client.cloud, features.shares.takeIf { read }, state, catalog)
+    fun automatonLookup(agentId: String, asked: Int? = null, root: Boolean? = null): Flow<com.slopus.happy.automata.AutomatonLookup> =
+        combine(client.healthRead, client.conversationFeatures, shares.state, catalogState, agentKinds.state) { read, features, state, catalog, kinds ->
+            com.slopus.happy.automata.AutomatonLookup.of(agentId, client.cloud, features.shares.takeIf { read }, state, catalog, kinds, asked, root)
         }.distinctUntilChanged()
 
     /** [automatonLookup] as it stands now. */
-    fun automatonLookupNow(agentId: String): com.slopus.happy.automata.AutomatonLookup =
+    fun automatonLookupNow(agentId: String, asked: Int? = null, root: Boolean? = null): com.slopus.happy.automata.AutomatonLookup =
         com.slopus.happy.automata.AutomatonLookup.of(
-            agentId, client.cloud, client.conversationFeatures.value.shares.takeIf { client.healthRead.value }, shares.state.value, catalogState.value,
+            agentId, client.cloud, client.conversationFeatures.value.shares.takeIf { client.healthRead.value }, shares.state.value, catalogState.value, agentKinds.state.value, asked, root,
         )
+
+    /** [agentId]'s chat was read and nothing makes it an automaton's: remembered, where the server really said so. */
+    internal fun ordinary(agentId: String) {
+        if (client.cloud && (catalogState.value.hasOwner(agentId) || shares.state.value.listed != null)) {
+            agentKinds.note(mapOf(agentId to com.slopus.happy.automata.AgentKind.Ordinary))
+        }
+    }
 
     /** An automaton's canvas, followed by the screen that shows it. */
     internal fun automatonCanvas(automatonId: String) =
@@ -1613,7 +1627,12 @@ class AgentSession internal constructor(
         feedLibrary.start()
         // Disk and journal here; startSecondary owns the once-per-connect catalog read.
         artifacts.start(events, verified = flowOf(false))
-        if (client.cloud) scope.launch { shares.restore() }
+        if (client.cloud) {
+            scope.launch { shares.restore() }
+            scope.launch { agentKinds.follow() }
+            scope.launch { shares.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofShares(it)) } }
+            inbox?.let { store -> scope.launch { store.state.map { it.entries }.distinctUntilChanged().collect { agentKinds.note(com.slopus.happy.automata.AgentKinds.ofInbox(it)) } } }
+        }
         scope.launch { sharesAvailable.collectLatest { if (it) shares.follow() } }
         inbox?.let { store -> scope.launch { client.conversationFeatures.map { it.inbox }.distinctUntilChanged().collectLatest { if (it) store.follow() } } }
         scope.launch { sidebarLayoutAvailable.collectLatest { if (it) sidebarLayout.follow() } }
@@ -2294,7 +2313,8 @@ class AgentSession internal constructor(
      * results stand alone.
      */
     suspend fun search(query: String): com.slopus.happy.search.SearchAnswer? =
-        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2) else null
+        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2)
+            ?.also { if (client.cloud) agentKinds.note(com.slopus.happy.automata.AgentKinds.ofSearch(it.hits)) } else null
 
     /**
      * A resource kept beside the catalog for offline use (iOS's

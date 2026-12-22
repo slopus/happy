@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -214,23 +215,25 @@ fun AutomatonCanvasPane(pane: AutomatonPane, log: List<com.slopus.happy.conversa
 /**
  * What the conversation screen makes of its agent ([AutomatonLookup]): [pane] for an automaton's chat, and
  * [deciding] until it is known, its transcript built that way included, so an automaton's never shows first as an
- * ordinary agent's.
+ * ordinary agent's. [onDecide] while the answer isn't coming on its own (no network, a failed read, a long wait):
+ * the screen says so and offers it as Retry, rather than guess.
  */
 @Immutable
-internal class AutomatonChat(val pane: AutomatonPane?, val deciding: Boolean) {
+internal class AutomatonChat(val pane: AutomatonPane?, val deciding: Boolean, val onDecide: (() -> Unit)? = null) {
     companion object {
-        /** The longest a chat waits to be told apart; past it, with nothing heard, it is an ordinary one. */
+        /** The longest a chat waits behind a spinner to be told apart; past it, it says so and offers Retry. */
         const val PATIENCE_MILLIS = 8_000L
 
-        /**
-         * Whether the screen still waits. Only for an answer that can come: without a [network], after a [failed]
-         * read of the chat, or once [patience] ran out, an unknown chat shows as an ordinary one.
-         */
-        fun deciding(lookup: AutomatonLookup, display: TranscriptDisplay, network: Boolean, failed: Boolean, patience: Boolean): Boolean = when (lookup) {
+        /** Whether the screen still waits: only knowing ends it, never a failure or the time gone by. */
+        fun deciding(lookup: AutomatonLookup, display: TranscriptDisplay): Boolean = when (lookup) {
             AutomatonLookup.None -> false
             is AutomatonLookup.Found -> display != TranscriptDisplay.AutomatonReplies
-            AutomatonLookup.Unread -> network && !failed && !patience
+            AutomatonLookup.Unread -> true
         }
+
+        /** Whether an unknown chat's answer isn't coming on its own: without a [network], after a [failed] read, or once [patience] ran out. */
+        fun stalled(lookup: AutomatonLookup, network: Boolean, failed: Boolean, patience: Boolean): Boolean =
+            lookup == AutomatonLookup.Unread && (!network || failed || patience)
     }
 }
 
@@ -244,19 +247,30 @@ internal fun rememberAutomatonChat(
     network: Boolean,
     onOpenWeb: (String) -> Unit,
 ): AutomatonChat {
-    val told by remember(session, conversation) { session.automatonLookup(conversation.agentId) }
-        .collectAsStateWithLifecycle(remember(session, conversation) { session.automatonLookupNow(conversation.agentId) })
+    // The list as read since this chat opened, which alone settles one nothing here knows.
+    var asked by remember(conversation) { mutableStateOf<Int?>(null) }
+    val root = state.agent?.let { !it.isSubagent }
+    val told by remember(session, conversation, asked, root) { session.automatonLookup(conversation.agentId, asked, root) }
+        .collectAsStateWithLifecycle(remember(session, conversation, asked, root) { session.automatonLookupNow(conversation.agentId, asked, root) })
     // One that was an automaton's stays one here though it leaves the list (hidden from the reader): never the agent behind it.
     val held = remember(conversation) { arrayOfNulls<AutomatonLookup.Found>(1) }
     (told as? AutomatonLookup.Found)?.let { held[0] = it }
-    val lookup = held[0] ?: if (exists && state.agent?.isSubagent != true) told else AutomatonLookup.None
+    val lookup = held[0] ?: if (exists) told else AutomatonLookup.None
+    val unread = lookup == AutomatonLookup.Unread
+    var tries by remember(conversation) { mutableIntStateOf(0) }
     var patience by remember(conversation) { mutableStateOf(false) }
-    if (lookup == AutomatonLookup.Unread) LaunchedEffect(conversation) {
+    if (unread) LaunchedEffect(conversation, tries) {
+        asked = session.shares.askAutomata()
+        patience = false
         delay(AutomatonChat.PATIENCE_MILLIS)
         patience = true
     }
-    val deciding = AutomatonChat.deciding(lookup, state.display, network, state.error != null, patience)
-    val automaton = (lookup as? AutomatonLookup.Found)?.automaton ?: return remember(deciding) { AutomatonChat(null, deciding) }
+    // Verified with the server, an ordinary chat is known for one from now on, offline too.
+    if (exists && lookup == AutomatonLookup.None && state.synced) LaunchedEffect(session, conversation) { session.ordinary(conversation.agentId) }
+    val deciding = AutomatonChat.deciding(lookup, state.display)
+    val decide = remember(conversation) { { tries++; Unit } }
+    val onDecide = decide.takeIf { AutomatonChat.stalled(lookup, network, state.error != null, patience) }
+    val automaton = (lookup as? AutomatonLookup.Found)?.automaton ?: return remember(deciding, onDecide) { AutomatonChat(null, deciding, onDecide) }
     LaunchedEffect(conversation) { conversation.setDisplay(TranscriptDisplay.AutomatonReplies) }
     LaunchedEffect(conversation, automaton.replyPendingSince, automaton.version) { conversation.setReplyPending(automaton.replyPendingSince, automaton.version) }
     val source = remember(session, automaton.id) { session.automatonCanvas(automaton.id) }

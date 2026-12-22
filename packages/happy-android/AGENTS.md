@@ -4557,14 +4557,24 @@ results are. Words are `strings_shares.xml` in every locale.
 An automaton's conversation is its root agent's, shown reduced. The
 conversation route decides it from the agent ID alone (`AutomatonLookup`,
 `rememberAutomatonChat`), so no way in has to say so. An agent the catalog
-knows the owner of is ordinary at once; one neither the catalog nor the kept
-list knows shows only the bar and a spinner (`deciding`) until the list is
-read, for at most 8 s and never offline.
+knows the owner of is ordinary at once, and an automaton on the kept list is
+one at once. Other evidence is kept in `AgentKinds`, so it works offline too: a
+share or a search result naming an automaton, a search result's or an inbox
+entry's task or bot, and every ordinary chat opened before. An inbox entry's
+`automatonId` is its root agent's owner, so the agent's own record first says
+whether it is a subtask. A chat nothing knows shows only the bar and a spinner
+(`deciding`) until the list, asked for as it opened, answers. **It never falls
+back to the whole agent**: offline, after a failed read or after 8 s
+(`stalled`) the load-failed page offers Retry, which asks again. A list read
+before the chat opened can't make it ordinary.
 
 - **Chat:** `TranscriptDisplay.AutomatonReplies` keeps people's messages, each
   `automaton_reply` as text and each `gen_ui` card, signed
   (`ConversationRow.Signature`) where the automaton's run begins. No model
-  chips, no Stop, and the title opens nothing. Thinking follows
+  chips, no Stop, and the title opens nothing. A send needs no model: the
+  server runs the automaton's own, so `mode` is left out where none is known
+  (`CloudSend.automaton` in the outbox). Any other chat still needs one.
+  Thinking follows
   `replyPending`, and the person's own send until the automaton's `version`
   changes.
 - **Canvas:** `automata/` reads and follows it (`AutomatonCanvasSource`),

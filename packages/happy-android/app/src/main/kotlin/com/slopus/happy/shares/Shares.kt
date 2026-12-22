@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -275,8 +276,11 @@ class SharesStore(
          * read; null until either (no automata here).
          */
         val listed: List<AutomatonInfo>? = null,
-        /** The server has answered for the automata since the app started, if only that it has none: [automata] is all of them. */
-        val automataRead: Boolean = false,
+        /**
+         * The newest ask ([askAutomata]) the server has answered, if only that it has no automata: [automata] was all
+         * of them when that was asked. 0 before any answer since the app started.
+         */
+        val automataAnswered: Int = 0,
     ) {
         fun entry(item: ShareItem): SharedEntry? = entries.firstOrNull { it.item == item }
 
@@ -292,24 +296,29 @@ class SharesStore(
     private var read: List<SharedEntry> = emptyList()
     private val rereads = Channel<Unit>(Channel.CONFLATED)
     private val automataReads = Channel<Unit>(Channel.CONFLATED)
+    private val automataAsks = java.util.concurrent.atomic.AtomicInteger()
 
     /** Follows the shares until cancelled. */
     suspend fun follow() = coroutineScope {
         launch { for (ask in rereads) retrying { readShares() } }
-        launch { for (ask in automataReads) retrying(refused = ::automataRefused) { readAutomata() } }
+        // Asked again meanwhile (a reconnect, the person's Retry), a failed read goes again at once.
+        launch { for (ask in automataReads) retrying(refused = ::automataRefused, wait = { withTimeoutOrNull(it) { automataReads.receive() } }) { readAutomata() } }
         events.onSubscription { emit(AgentEvent(null, AgentEvent.HELLO, JsonObject(emptyMap()))) }
             .filter { it.type == AgentEvent.HELLO || it.type == SIDEBAR_UPDATED || it.type.startsWith("shares.") || (it.type.startsWith("automaton.") && it.type != AUTOMATON_CANVAS) }
             .collect { event ->
                 if (event.type == AgentEvent.HELLO || !event.type.startsWith("automaton.")) rereads.trySend(Unit)
-                if (event.type == AgentEvent.HELLO || event.type.startsWith("automaton.")) automataReads.trySend(Unit)
+                if (event.type == AgentEvent.HELLO || event.type.startsWith("automaton.")) askAutomata()
             }
     }
 
     /** Shows the automata as last kept on this phone, until they are read. */
     suspend fun restore() {
         val automata = kept()?.get("automata").arr?.mapNotNull(AutomatonInfo::parse) ?: return
-        stateFlow.update { if (it.automataRead) it else it.copy(automata = byAgent(automata), listed = automata) }
+        stateFlow.update { if (it.automataAnswered > 0) it else it.copy(automata = byAgent(automata), listed = automata) }
     }
+
+    /** Reads the automata again; the ask's number, which [State.automataAnswered] reaches once a read begun since is in. */
+    fun askAutomata(): Int = automataAsks.incrementAndGet().also { automataReads.trySend(Unit) }
 
     /** Reads the shares again: home came back. */
     fun refresh() {
@@ -343,7 +352,7 @@ class SharesStore(
         }
     }
 
-    private suspend fun retrying(refused: suspend () -> Unit = {}, block: suspend () -> Unit) {
+    private suspend fun retrying(refused: suspend () -> Unit = {}, wait: suspend (Long) -> Unit = { delay(it) }, block: suspend () -> Unit) {
         var tries = 0
         while (true) {
             try {
@@ -356,7 +365,7 @@ class SharesStore(
                 if (e.status == 404 || e.status == 403) return refused()
             } catch (_: Exception) {
             }
-            delay(minOf(retryAfter shl minOf(tries++, 5), retryAfter * 30))
+            wait(minOf(retryAfter shl minOf(tries++, 5), retryAfter * 30))
         }
     }
 
@@ -367,14 +376,16 @@ class SharesStore(
     }
 
     private suspend fun readAutomata() {
+        val ask = automataAsks.get()
         val read = client.automata()
         val listed = read.mapNotNull(AutomatonInfo::parse)
-        stateFlow.update { it.copy(automata = byAgent(listed), listed = listed, automataRead = true) }
+        stateFlow.update { it.copy(automata = byAgent(listed), listed = listed, automataAnswered = ask) }
         keep(JsonObject(mapOf("automata" to JsonArray(read))))
     }
 
     private suspend fun automataRefused() {
-        stateFlow.update { it.copy(automata = emptyMap(), listed = null, automataRead = true) }
+        val ask = automataAsks.get()
+        stateFlow.update { it.copy(automata = emptyMap(), listed = null, automataAnswered = ask) }
         keep(JsonObject(emptyMap()))
     }
 

@@ -39,6 +39,8 @@ internal data class CloudSend(
     val failed: Boolean = false,
     /** The channel message that goes with it ([com.slopus.happy.messaging.PendingForward]), as the phone keeps one. */
     val forward: JsonObject? = null,
+    /** To an automaton, which needs no [mode]: known when it was written, whatever the app knows when it goes. */
+    val automaton: Boolean = false,
 ) {
     /** Only generated relative names are read from the account directory. */
     @Serializable

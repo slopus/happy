@@ -71,7 +71,7 @@ class AutomataFixturesActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         delay(cold)
                         val seen = automata.takeIf { scene != "agent" }.orEmpty()
-                        shares = SharesStore.State(automata = seen.associateBy { it.agentId!! }, listed = seen, automataRead = true)
+                        shares = SharesStore.State(automata = seen.associateBy { it.agentId!! }, listed = seen, automataAnswered = 1)
                     }
                     var open by remember { mutableStateOf(scene != "automations") }
                     if (!open) {
@@ -88,9 +88,9 @@ class AutomataFixturesActivity : ComponentActivity() {
     @Composable
     private fun Chat(conversation: Conversation, source: AutomatonCanvasSource, shares: SharesStore.State, scene: String, onBack: () -> Unit) {
         val state by conversation.state.collectAsState()
-        val lookup = AutomatonLookup.of(conversation.agentId, cloud = true, served = true, shares, AgentCatalog())
+        val lookup = AutomatonLookup.of(conversation.agentId, cloud = true, served = true, shares, AgentCatalog(), asked = 1)
         val automaton: AutomatonInfo? = (lookup as? AutomatonLookup.Found)?.automaton
-        val deciding = AutomatonChat.deciding(lookup, state.display, network = true, failed = false, patience = false)
+        val deciding = AutomatonChat.deciding(lookup, state.display)
         if (automaton != null) LaunchedEffect(automaton) {
             conversation.setDisplay(TranscriptDisplay.AutomatonReplies)
             conversation.setReplyPending(automaton.replyPendingSince, automaton.version)
