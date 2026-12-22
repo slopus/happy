@@ -5,7 +5,9 @@
     <string name="share_partial_title">Alcuni elementi sono stati esclusi</string>
     <string name="share_sign_in_title">Prima accedi a Happy</string>
     <string name="share_sign_in_message">Ciò che hai condiviso resta qui mentre accedi. Non viene inviato nulla finché non scegli una chat e tocchi Invia.</string>
-    <string name="share_server">Server</string>
+    <string name="share_not_taken_words">\"%1$s\" è stato escluso. Questa sessione accetta solo testo.</string>
+    <string name="share_not_taken_pictures">\"%1$s\" è stato escluso. Questa sessione accetta solo immagini.</string>
+    <string name="share_not_taken">\"%1$s\" è stato escluso. Questa sessione non accetta questo tipo di file.</string>
     <string name="share_target_gone">Questa chat non è più disponibile qui.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d altro elemento è stato escluso. Un messaggio qui ne accetta fino a %2$d.</item>

@@ -2,6 +2,7 @@ package com.slopus.happy.ui.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +55,7 @@ import com.slopus.happy.ui.components.AvatarBadgeLocation
 import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.PageProgressIndicator
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.ShimmerText
 import com.slopus.happy.ui.components.StatusDot
@@ -161,6 +165,10 @@ fun FlatSessionRow(
     archiving: Boolean = false,
     selected: Boolean = false,
     carded: Boolean = false,
+    /** In the chat picker: a tap is all it takes. */
+    picks: Boolean = false,
+    /** What it was tapped for is on its way. */
+    working: Boolean = false,
 ) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.session.id) } }
     val session = row.session
@@ -188,7 +196,7 @@ fun FlatSessionRow(
 
     // A task's swipe leaves it, where its machine takes that; it never archives.
     SwipeToArchive(
-        enabled = !archiving && (!session.task || session.leavesTask),
+        enabled = !picks && !archiving && (!session.task || session.leavesTask),
         onArchive = { callbacks.onArchive(session.id) },
         leave = session.task,
         modifier = if (carded) modifier.fillMaxHeight() else modifier,
@@ -201,9 +209,12 @@ fun FlatSessionRow(
                 .background(ground)
                 .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
                 .sessionPressDown(session.id, callbacks)
-                .combinedClickable(
-                    onClick = { callbacks.onOpen(session.id) },
-                    onLongClick = { callbacks.onMenu(session.id) },
+                .then(
+                    if (picks) {
+                        Modifier.clickable(role = Role.Button) { callbacks.onOpen(session.id) }
+                    } else {
+                        Modifier.combinedClickable(onClick = { callbacks.onOpen(session.id) }, onLongClick = { callbacks.onMenu(session.id) })
+                    },
                 )
                 .padding(
                     start = FlatRowSpec.paddingLeft,
@@ -257,7 +268,11 @@ fun FlatSessionRow(
                             modifier = Modifier.wrapContentHeight(unbounded = carded),
                         )
                     }
-                    TopRight(presentation.topRight, session.state, if (carded) HomeCardSpec.dot else FlatRowSpec.topRightDot)
+                    if (working) {
+                        PageProgressIndicator(Modifier.padding(start = FlatRowSpec.topRightGap).size(18.dp), colors.textSecondary, 2.dp)
+                    } else {
+                        TopRight(presentation.topRight, session.state, if (carded) HomeCardSpec.dot else FlatRowSpec.topRightDot)
+                    }
                 }
                 Text(
                     text = row.projectName,
@@ -314,6 +329,14 @@ fun FlatSessionRow(
             )
         }
     }
+}
+
+/** Home's carded row as the chat picker's one button: no swipe, no menu; [working] is a spinner in the dot's place. */
+@Composable
+internal fun FlatSessionPickRow(row: FlatSessionRowData, working: Boolean, onPick: () -> Unit) {
+    val pick by rememberUpdatedState(onPick)
+    val callbacks = remember { HomeListCallbacks({ pick() }, {}, {}, {}, {}, {}, {}, { _, _ -> }) }
+    FlatSessionRow(row, showBorder = false, archived = false, callbacks = callbacks, carded = true, picks = true, working = working)
 }
 
 /** The dot while the chat waits on the user (orange) or is unread (blue), in a slot that keeps its width either way. */

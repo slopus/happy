@@ -82,7 +82,7 @@ internal class ShareTargets(private val context: Context) {
     private fun open(destination: ChatDestination, instanceId: String?): Intent {
         val opens = Intent(context, MainActivity::class.java)
         return when {
-            instanceId == null || !HappyUrls.isInstanceId(instanceId) || destination is ChatDestination.Person -> opens.setAction(Intent.ACTION_MAIN)
+            instanceId == null || !HappyUrls.isInstanceId(instanceId) || destination is ChatDestination.Person || destination is ChatDestination.Session -> opens.setAction(Intent.ACTION_MAIN)
             destination is ChatDestination.Channel -> opens.setAction(ACTION_OPEN_CHANNEL).putExtra(EXTRA_INSTANCE, instanceId).putExtra(EXTRA_CHANNEL, destination.channelId)
             else -> opens.setAction(Intent.ACTION_VIEW)
                 .setData(Uri.parse(HappyUrls.format(HappyLink.Reference(HappyReferenceKind.Agent, (destination as ChatDestination.Agent).agentId), instanceId)))
@@ -150,6 +150,7 @@ internal class ShareTargets(private val context: Context) {
                 is ChatDestination.Channel -> "channel:${destination.channelId}"
                 is ChatDestination.Agent -> "agent:${destination.agentId}"
                 is ChatDestination.Person -> "person:${destination.userId}"
+                is ChatDestination.Session -> "session:${destination.sessionId}"
             }
             val hash = MessageDigest.getInstance("SHA-256").digest("$connectionId|$chat".toByteArray())
             return PREFIX + hash.take(16).joinToString("") { "%02x".format(it) }

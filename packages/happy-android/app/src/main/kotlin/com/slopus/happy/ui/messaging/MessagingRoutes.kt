@@ -625,6 +625,8 @@ private fun ForwardPage(session: AgentSession, source: MessagingSource, route: F
                         nav.openConversation(route.connectionId, destination.agentId)
                         return@run
                     }
+                    // Another account's kind: a forward stays on its own server.
+                    is ChatDestination.Session -> return@run
                 }
                 source.attachForward(channelId, forward)
                 nav.popBackStack()

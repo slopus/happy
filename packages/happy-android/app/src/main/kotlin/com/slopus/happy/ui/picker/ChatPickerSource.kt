@@ -5,12 +5,34 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.messaging.MessagingList
+import com.slopus.happy.model.SessionListInputs
 import com.slopus.happy.references.HappyReferences
+import com.slopus.happy.ui.home.HomeServices
 import com.slopus.happy.ui.messaging.ChannelReferences
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+
+/** What the picker offers of the open Happy CLI account, from the sessions its home already holds, worked out off the main thread. */
+@Composable
+internal fun rememberSessionPickerContent(home: HomeServices): ChatPickerContent {
+    val untitled = stringResource(R.string.session_new_chat)
+    val homeName = stringResource(R.string.common_home)
+    val content = remember(home, untitled, homeName) {
+        combine(home.snapshots, home.reads.unreadSessionIds, home.archiver.archiving) { snapshot, unread, archiving ->
+            if (snapshot == null) return@combine ChatPickerContent()
+            val inputs = SessionListInputs(snapshot.sessions, snapshot.machines.associateBy { it.id }, snapshot.projects, unread, archiving, snapshot.gitStatuses, homeName)
+            sessionPickerContent(inputs, snapshot.ready, untitled)
+        }.flowOn(Dispatchers.Default)
+    }
+    return content.collectAsStateWithLifecycle(ChatPickerContent()).value
+}
 
 private val NoMessaging = MutableStateFlow(MessagingList(available = false, loaded = true))
 
