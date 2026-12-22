@@ -232,6 +232,9 @@ class ForwardingShown(
     val onCancel: () -> Unit = {},
 )
 
+/** Files another app shared with this chat, already the app's own: [onTaken] hears how many there was no room for. */
+class SharedIn(val files: List<com.slopus.happy.attachments.AttachmentPreview>, val onTaken: (leftOut: Int) -> Unit)
+
 /**
  * One conversation with a paired agent, in Android's own forms: a Material 3
  * top app bar in the transcript's surface colour, scrolled or not (back
@@ -299,6 +302,8 @@ fun ConversationScreen(
     newTab: NewTabShown? = null,
     /** The channel message that goes with the next send, in its bar over the composer; null for none. */
     forwarding: ForwardingShown? = null,
+    /** What another app shared here, for the composer to take once; null for nothing. */
+    shared: SharedIn? = null,
     /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
     channelNames: Map<String, String> = emptyMap(),
     /** Always use bubbles: the agent's words and work are bubbles too ([AgentBubbles]), over the channels' wallpaper. */
@@ -435,6 +440,11 @@ fun ConversationScreen(
     val keyboard = rememberKeyboardLift()
     // The composer's pictures, held here so the New Tab's row can send them with the words.
     val composerPictures = com.slopus.happy.ui.attachments.rememberComposerImages(enabled = true)
+    LaunchedEffect(shared) {
+        val taken = shared?.files?.take(composerPictures?.state?.remaining?.coerceAtLeast(0) ?: 0) ?: return@LaunchedEffect
+        composerPictures?.state?.images?.addAll(taken)
+        shared.onTaken(shared.files.size - taken.size)
+    }
     // The New Tab's cards and row, while the page is still new work; they go as its block does.
     val tab = newTab?.takeIf { state.newWork != null }
     val tabScope = rememberCoroutineScope()

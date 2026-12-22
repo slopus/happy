@@ -22,7 +22,7 @@ private val NoMessaging = MutableStateFlow(MessagingList(available = false, load
 @Composable
 fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, leftOut: ChatDestination? = null): ChatPickerContent {
     val feed by session.feed.collectAsStateWithLifecycle()
-    val messaging by (session.messaging?.list ?: NoMessaging).collectAsStateWithLifecycle()
+    val messaging by (session.messaging?.list?.takeIf { kinds.messaging } ?: NoMessaging).collectAsStateWithLifecycle()
     val people by session.people.collectAsStateWithLifecycle()
     val catalog by session.catalog.collectAsStateWithLifecycle()
     val laysOut by session.sidebarLayoutAvailable.collectAsStateWithLifecycle()

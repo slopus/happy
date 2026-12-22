@@ -34,11 +34,14 @@ sealed interface ChatDestination {
     data class Agent(val agentId: String) : ChatDestination
 }
 
-/** What a chat picker offers, beside the channels and direct messages it always does. */
-enum class ChatPickerKinds(val agents: Boolean) {
-    Messaging(agents = false),
+/** What a chat picker offers. */
+enum class ChatPickerKinds(val messaging: Boolean, val agents: Boolean) {
+    /** Channels, direct messages and people. */
+    Messaging(messaging = true, agents = false),
     /** The bots, tasks and automata of the person's sidebar too. */
-    MessagingAndAgents(agents = true),
+    MessagingAndAgents(messaging = true, agents = true),
+    /** Those alone, where channels can't take what goes. */
+    Agents(messaging = false, agents = true),
 }
 
 /** One chat the picker offers: home's own [row] for it (null: a person with no chat yet, [person]), and its last line. */

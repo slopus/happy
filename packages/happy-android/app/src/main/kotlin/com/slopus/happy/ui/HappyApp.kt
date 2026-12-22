@@ -105,6 +105,7 @@ import com.slopus.happy.ui.conversation.composeConversation
 import com.slopus.happy.ui.conversation.openChiefOfStaff
 import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.conversation.conversationRoutes
+import com.slopus.happy.ui.share.shareRoutes
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.session.SessionInfoRoute
 import com.slopus.happy.ui.start.InstallDesktop
@@ -363,12 +364,15 @@ fun HappyApp(
                         agentConnectionRoutes(graph, nav)
                         agentHomeRoutes(graph, nav)
                         conversationRoutes(graph, nav)
+                        shareRoutes(graph, nav)
                     }
                 }
                 com.slopus.happy.ui.home.ReviewOnReturn(graph, nav, open)
                 // Over the shell, drawer and all: home never shows before its onboarding.
                 com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboarding, dissolve.dissolving)
                 }
+                com.slopus.happy.ui.share.ShareEffect(graph, nav, open, opened, onboarding)
+                com.slopus.happy.ui.share.ShareTargetsEffect(graph, opened)
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,

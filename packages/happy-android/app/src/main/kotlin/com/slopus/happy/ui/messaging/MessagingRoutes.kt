@@ -276,6 +276,7 @@ private fun me(session: AgentSession): String? {
 private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?, entry: androidx.navigation.NavBackStackEntry) {
     val holder = viewModel(key = "channel:${route.channelId}") { ChannelHolder(source, route.channelId) }
     val view by holder.feed.view.collectAsStateWithLifecycle()
+    com.slopus.happy.ui.share.ShareBack(nav, entry)
     val resources = LocalResources.current
     val feed = holder.feed
     val work = holder.work

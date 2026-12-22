@@ -362,8 +362,13 @@ class MessagingSource(
         change { list -> list.map { if (it.id == joined.id) it.copy(channel = channel, membership = membership, read = read) else it } }
     }
 
+    private val sends = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Each channel or DM the person sent to, by its ID, as it arrived. */
+    internal val sentTo: SharedFlow<String> = sends
+
     @Synchronized
     internal fun sent(message: ChannelMessage) {
+        sends.tryEmit(message.channelId)
         if (state.value[message.channelId] != null) arrived(message)
     }
 
