@@ -19,6 +19,7 @@ public final class ShareExtensionFeed {
     private let writer: Writer
     private var snapshot = ShareSnapshot()
     private var read = false
+    private var reading = false
     private var observation: AccountsObservation?
     private var following: (id: String, task: Task<Void, Never>)?
     private var watch: Watch?
@@ -53,10 +54,12 @@ public final class ShareExtensionFeed {
         let account = context.account, connections = account.agentConnections
         guard connections.loaded else { return }
         if !read {
-            read = true
+            guard !reading else { return }
+            reading = true
             Task {
                 let file = file
                 if let kept = await Task.detached(priority: .utility, operation: { file.read() }).value, snapshot.servers.isEmpty { snapshot = kept }
+                read = true
                 update()
             }
             return
@@ -64,7 +67,7 @@ public final class ShareExtensionFeed {
         let kept = Dictionary(snapshot.servers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var next = ShareSnapshot(current: connections.activeID)
         for connection in connections.usable where !connections.signedOut(connection.id) {
-            let origin = connections.server(for: connection.id).flatMap { HappyCloud.isCloud($0) ? $0 : nil } ?? ""
+            let origin = connections.server(for: connection.id) ?? ""
             let userId = connections.userId(for: connection.id)
             // Another person's chats never show under this one's.
             let picker = kept[connection.id].flatMap { $0.userId == userId && $0.origin == origin ? $0.picker : nil } ?? ChatPicker()
@@ -149,8 +152,7 @@ public final class ShareExtensionFeed {
 
         func write(_ snapshot: ShareSnapshot) {
             guard snapshot != written else { return }
-            written = snapshot
-            try? file.write(snapshot)
+            do { try file.write(snapshot); written = snapshot } catch { written = nil }
             file.keepPictures(of: Set(snapshot.servers.map(\.id)))
         }
 
