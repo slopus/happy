@@ -19,8 +19,7 @@ public struct ShareSnapshot: Codable, Equatable, Sendable {
             self.id = id; self.name = name; self.origin = origin; self.userId = userId; self.picker = picker
         }
 
-        /// Only a Happy Cloud server takes what other apps share.
-        public var takesShares: Bool { HappyCloud.isCloud(origin) }
+        public var takesShares: Bool { (try? AgentOrigin(origin)) != nil }
     }
 
     public var servers: [Server]

@@ -61,17 +61,17 @@ final class ShareAccessTests: XCTestCase {
         XCTAssertFalse(forgotten)
     }
 
-    func testOnlyHappyCloudAndOnlyATokenThatSaysWhenItEnds() async throws {
+    func testTeamServersAndOptionalServerExpiry() async throws {
         let store = KeychainShareAccessStore(backend: AccountsKeychain())
         let manager = await manager(store)
         let team = try await manager.addServer(try AgentOrigin("https://happy.acme.example"), signIn: record("https://happy.acme.example"),
                                                access: OAuthAccess(token: "a", expiresAt: Date().addingTimeInterval(3600)), name: "Team")
         let endless = try await manager.addServer(try AgentOrigin(acme), signIn: record(acme), access: OAuthAccess(token: "a", expiresAt: nil), name: "Acme")
         let (one, two) = (await has(store, team.id), await has(store, endless.id))
-        XCTAssertFalse(one)
-        XCTAssertFalse(two)
+        XCTAssertTrue(one)
+        XCTAssertTrue(two)
         // Even one written there by hand goes nowhere else.
-        store.save(ShareAccess(origin: "https://evil.example", token: "a", expiresAt: .distantFuture), for: "x")
+        store.save(ShareAccess(origin: "http://evil.example", token: "a", expiresAt: .distantFuture), for: "x")
         let evil = await has(store, "x")
         XCTAssertFalse(evil)
     }
@@ -123,6 +123,25 @@ final class ShareAccessTests: XCTestCase {
 
     private func failure(_ sender: ShareSender, _ files: [OutgoingAttachment], to destination: ChatPicker.Destination) async -> (any Error)? {
         do { try await sender.send(files, text: "Hi", to: destination); return nil } catch { return error }
+    }
+
+    func testSignOutOrExpiryBetweenOpeningAndSending() async throws {
+        let server = Uploads(), store = KeychainShareAccessStore(backend: AccountsKeychain())
+        let sender = sender(server, store)
+        store.save(.init(origin: "https://team.example", token: "one", expiresAt: .distantFuture), for: "s")
+        _ = try await store.access(for: "s")
+        store.remove("s")
+        let removed = await failure(sender, [], to: .channel("c"))
+        XCTAssertEqual(removed as? ShareError, .openHappy)
+        store.save(.init(origin: "https://team.example", token: "two", expiresAt: .distantPast), for: "s")
+        let expired = await failure(sender, [], to: .channel("c"))
+        XCTAssertEqual(expired as? ShareError, .openHappy)
+        let asked = await server.asked
+        XCTAssertTrue(asked.isEmpty)
+        store.save(.init(origin: "https://team.example", token: "three", expiresAt: nil), for: "s")
+        try await sender.send([], text: "Hi", to: .channel("c"))
+        let posts = await server.posts
+        XCTAssertEqual(posts.count, 1)
     }
 
     func testNothingIsSentWithoutAnAccessThatWorks() async throws {

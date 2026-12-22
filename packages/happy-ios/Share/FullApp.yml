@@ -38,6 +38,7 @@ targets:
       base:
         PRODUCT_NAME: HappyShare
         PRODUCT_MODULE_NAME: HappyShareExtension
+        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Share/Info.plist
         CODE_SIGN_ENTITLEMENTS: Share/Share.entitlements
         CODE_SIGN_STYLE: Automatic
