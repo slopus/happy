@@ -310,6 +310,7 @@
         { "name": "Palette.quietBubbleEdge", "light": "#d3d9e2", "dark": "#343437" },
         { "name": "Palette.settingsSeparator", "light": "#c8c7cc", "dark": "#38383a" },
         { "name": "Palette.storeHairline", "light": "#d1d1d6", "dark": "#38383a" },
+        { "name": "Palette.tableLine", "light": "#eaeaea", "dark": "#434347" },
         { "name": "Palette.toolSeparator", "light": "#e2e2e6", "dark": "#38383a" }
       ],
       "light": "#eaeaea",
@@ -670,6 +671,7 @@
         { "name": "Palette.quietBubble", "light": "#e6eaf0", "dark": "#1f1f21" },
         { "name": "Palette.storeCard", "light": "#f6f6f8", "dark": "#141416" },
         { "name": "Palette.surfaceHigh", "light": "#f8f8f8", "dark": "#1e1e1e" },
+        { "name": "Palette.tableHead", "light": "#f8f8f8", "dark": "#363639" },
         { "name": "Palette.toolCode", "light": "#f6f6f8", "dark": "#141416" }
       ],
       "light": "#f8f8f8",

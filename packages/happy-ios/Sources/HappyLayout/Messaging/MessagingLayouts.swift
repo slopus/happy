@@ -316,15 +316,12 @@ extension AgentReplyLayout {
             }
         }
         let size = CGSize(width: max(0, width), height: y)
+        self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, quote: nil, parts: [], time: .zero, showsFace: false, top: top, bottom: bottom)
         self.parts = parts.indices.map { placed[$0] ?? .markdown(MarkdownLayout(size: size, blocks: markdown[$0] ?? []), origin: .zero) }
         self.bubbles = bubbles
         bubble = bubbles.last?.frame ?? CGRect(x: left, y: top, width: 0, height: 0)
         self.time = foot?.time ?? CGRect(x: left, y: y, width: 0, height: 0)
         self.ended = foot?.ended
-        name = nil
-        quote = nil
-        quoteBar = nil
-        quoteText = nil
         face = faces && showsFace ? CGRect(x: column.x + M.faceInset, y: max(top, y - M.face), width: M.face, height: M.face) : nil
         self.size = CGSize(width: size.width, height: max(y, face?.maxY ?? 0) + bottom)
     }
