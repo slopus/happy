@@ -6561,6 +6561,10 @@ extension ItalianText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): impossibile leggerlo"
     }
+    public var native_share_picture: String { "Immagine" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) è troppo grande per essere condivisa da qui. Allegala direttamente in Happy."
+    }
     public var native_share_item: String { "Elemento" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Esclusi: \(TextNumber.format(count, "it")). Un messaggio può avere al massimo \(TextNumber.format(max, "it")) allegati."

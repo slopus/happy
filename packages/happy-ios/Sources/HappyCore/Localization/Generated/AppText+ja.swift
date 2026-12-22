@@ -6561,6 +6561,10 @@ extension JapaneseText {
     public func native_share_unreadable(name: String) -> String {
         "\(name)：読み込めませんでした"
     }
+    public var native_share_picture: String { "画像" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) は大きすぎるため、ここから共有できません。Happy で直接添付してください。"
+    }
     public var native_share_item: String { "項目" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "含まれない項目：\(TextNumber.format(count, "ja"))件。1件のメッセージに添付できるのは\(TextNumber.format(max, "ja"))件までです。"

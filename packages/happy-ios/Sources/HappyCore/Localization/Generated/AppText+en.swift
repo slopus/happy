@@ -6561,6 +6561,10 @@ extension EnglishText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): couldn’t be read"
     }
+    public var native_share_picture: String { "Picture" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) is too large to share from here. Attach it in Happy instead."
+    }
     public var native_share_item: String { "Item" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Left out: \(TextNumber.format(count, "en")). A message takes \(TextNumber.format(max, "en")) attachments at most."

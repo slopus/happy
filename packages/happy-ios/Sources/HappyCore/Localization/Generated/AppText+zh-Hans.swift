@@ -6561,6 +6561,10 @@ extension SimplifiedChineseText {
     public func native_share_unreadable(name: String) -> String {
         "\(name)：无法读取"
     }
+    public var native_share_picture: String { "图片" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name)太大，无法从这里分享。请在 Happy 中直接添加附件。"
+    }
     public var native_share_item: String { "项目" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "未包含：\(TextNumber.format(count, "zh-Hans")) 项。一条消息最多可带 \(TextNumber.format(max, "zh-Hans")) 个附件。"

@@ -4579,6 +4579,8 @@
   "native.share.photoTooLarge": "${name}: les fotos poden ocupar ${maxMb} MB com a màxim",
   "native.share.fileTooLarge": "${name}: els fitxers poden ocupar ${maxMb} MB com a màxim",
   "native.share.unreadable": "${name}: no s’ha pogut llegir",
+  "native.share.picture": "Imatge",
+  "native.share.pictureTooLarge": "${name} és massa gran per compartir-la des d’aquí. Adjunta-la a Happy.",
   "native.share.item": "Element",
   "native.share.leftOut": "Sense incloure: ${count}. Un missatge admet ${max} adjunts com a màxim.",
   "native.share.message": "Missatge",

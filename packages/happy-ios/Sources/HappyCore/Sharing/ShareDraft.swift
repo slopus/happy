@@ -8,7 +8,7 @@ public struct ShareDraft: Equatable, Sendable {
 
     /// Why something shared isn't in the message.
     public enum Refusal: Equatable, Sendable {
-        case photoTooLarge, fileTooLarge, unreadable, cannotPreparePhoto
+        case photoTooLarge, fileTooLarge, unreadable, cannotPreparePhoto, pictureTooLarge
     }
 
     public struct Problem: Equatable, Sendable {

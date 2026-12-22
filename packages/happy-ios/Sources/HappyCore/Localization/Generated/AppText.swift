@@ -11896,6 +11896,12 @@ public protocol AppText: Sendable {
     /// native.share.unreadable: ${name}: couldn’t be read
     /// - Note: Something shared that was left out of the message, and why. name is its file name, or “Item”.
     func native_share_unreadable(name: String) -> String
+    /// native.share.picture: Picture
+    /// - Note: A picture with no file name, in a share sheet error.
+    var native_share_picture: String { get }
+    /// native.share.pictureTooLarge: ${name} is too large to share from here. Attach it in Happy instead.
+    /// - Note: A picture over the extension pixel limit. name is the file name or Picture.
+    func native_share_pictureTooLarge(name: String) -> String
     /// native.share.item: Item
     /// - Note: Stands for the file name of something shared that came without one, before “: couldn’t be read”.
     var native_share_item: String { get }
@@ -11950,7 +11956,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5190)
+        index.reserveCapacity(5192)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17895,6 +17901,8 @@ extension TranslationCatalog {
             return text.native_share_fileTooLarge(maxMb: maxMb, name: values.text("name"))
         }
         index["native.share.unreadable"] = { text, values in text.native_share_unreadable(name: values.text("name")) }
+        index["native.share.picture"] = { text, _ in text.native_share_picture }
+        index["native.share.pictureTooLarge"] = { text, values in text.native_share_pictureTooLarge(name: values.text("name")) }
         index["native.share.item"] = { text, _ in text.native_share_item }
         index["native.share.leftOut"] = { text, values in
             guard let count = values.number("count"), let max = values.number("max") else { return nil }

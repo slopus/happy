@@ -6561,6 +6561,10 @@ extension FrenchText {
     public func native_share_unreadable(name: String) -> String {
         "\(name) : lecture impossible"
     }
+    public var native_share_picture: String { "Image" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) est trop grande pour être partagée depuis ici. Ajoutez-la en pièce jointe dans Happy."
+    }
     public var native_share_item: String { "Élément" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Non inclus : \(TextNumber.format(count, "fr")). Un message contient au plus \(TextNumber.format(max, "fr")) pièces jointes."

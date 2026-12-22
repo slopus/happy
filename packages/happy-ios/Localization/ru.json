@@ -4665,6 +4665,8 @@
   "native.share.photoTooLarge": "${name}: фото может быть не больше ${maxMb} МБ",
   "native.share.fileTooLarge": "${name}: файл может быть не больше ${maxMb} МБ",
   "native.share.unreadable": "${name}: не удалось прочитать",
+  "native.share.picture": "Изображение",
+  "native.share.pictureTooLarge": "${name} слишком большое для отправки отсюда. Прикрепите его в Happy.",
   "native.share.item": "Объект",
   "native.share.leftOut": "Не вошло: ${count}. В сообщении может быть не больше ${max} вложений.",
   "native.share.message": "Сообщение",

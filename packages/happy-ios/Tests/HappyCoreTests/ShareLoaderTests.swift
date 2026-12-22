@@ -38,11 +38,27 @@ final class ShareLoaderTests: XCTestCase {
         await ShareLoader(staging: staging, own: own).load([ShareParcel(providers: providers, title: title, words: words)])
     }
 
+    func testScreenshotDimensionsSurvivePreparation() async throws {
+        for (width, height) in [(1320, 2868), (2752, 2064)] {
+            let draft = await load([try file("Screenshot.png", picture(width, height).pngData()!, .png)])
+            let sent = try XCTUnwrap(draft.attachments.first)
+            XCTAssertEqual([sent.width, sent.height], [width, height])
+        }
+    }
+
+    func testCameraDecoderSteps() {
+        XCTAssertEqual(ShareLoader.imageEdge(width: 4096, height: 3072, type: UTType.jpeg.identifier), 2048)
+        XCTAssertEqual(ShareLoader.imageEdge(width: 4096, height: 3072, type: UTType.heic.identifier), 2560)
+        for type in [UTType.jpeg, .heic] {
+            XCTAssertEqual(ShareLoader.imageEdge(width: 6000, height: 8000, type: type.identifier), 2000)
+        }
+    }
+
     func testAPhotoGoesAsTheComposersJPEG() async throws {
         let draft = await load([try file("IMG_1", picture(3000, 1500).pngData()!, .png)])
         let sent = try XCTUnwrap(draft.attachments.first)
         XCTAssertEqual([sent.name, sent.mimeType], ["IMG_1.jpg", "image/jpeg"])
-        XCTAssertEqual([sent.width, sent.height], [1536, 768])
+        XCTAssertEqual([sent.width, sent.height], [3000, 1500])
         XCTAssertEqual(try Data(contentsOf: sent.fileURL).count, sent.size)
         // The original is not left behind.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.directory.path).count, 1)
@@ -51,7 +67,7 @@ final class ShareLoaderTests: XCTestCase {
     func testLargePNGIsRefusedWithoutSendingItsOriginal() async throws {
         let draft = await load([try file("large.png", picture(4000, 2000).pngData()!, .png)])
         XCTAssertTrue(draft.attachments.isEmpty)
-        XCTAssertEqual(draft.problems, [.init(name: "large.png", reason: .cannotPreparePhoto)])
+        XCTAssertEqual(draft.problems, [.init(name: "large.png", reason: .pictureTooLarge)])
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: staging.directory.path).isEmpty)
     }
 

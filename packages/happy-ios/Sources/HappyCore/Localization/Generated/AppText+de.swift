@@ -6561,6 +6561,10 @@ extension GermanText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): konnte nicht gelesen werden"
     }
+    public var native_share_picture: String { "Bild" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) ist zu groß, um es von hier aus zu teilen. Hänge es direkt in Happy an."
+    }
     public var native_share_item: String { "Objekt" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Weggelassen: \(TextNumber.format(count, "de")). Eine Nachricht fasst höchstens \(TextNumber.format(max, "de")) Anhänge."

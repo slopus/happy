@@ -4651,6 +4651,8 @@
   "native.share.photoTooLarge": "${name}: zdjęcia mogą mieć najwyżej ${maxMb} MB",
   "native.share.fileTooLarge": "${name}: pliki mogą mieć najwyżej ${maxMb} MB",
   "native.share.unreadable": "${name}: nie udało się odczytać",
+  "native.share.picture": "Obraz",
+  "native.share.pictureTooLarge": "${name} jest za duży, by go stąd udostępnić. Załącz go bezpośrednio w Happy.",
   "native.share.item": "Element",
   "native.share.leftOut": "Pominięto: ${count}. Wiadomość mieści najwyżej ${max} załączników.",
   "native.share.message": "Wiadomość",
