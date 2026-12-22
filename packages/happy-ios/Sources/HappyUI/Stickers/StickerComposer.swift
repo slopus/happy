@@ -95,10 +95,16 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         card.configuration.showsEmoji = next
     }
 
+    /// One on its way out keeps what it showed, as when the person closes
+    /// it; `open` gives it what there is then.
+    private func showPanel() {
+        if served { panel?.show(state, chief: session.chiefName) }
+    }
+
     private func follow(_ next: Bool) {
         guard next != follows else {
             // The Chief of Staff may have another name.
-            if next { panel?.show(state, chief: session.chiefName) }
+            showPanel()
             return
         }
         follows = next
@@ -111,7 +117,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
                     self.state = state
                     serve(state.shelf.available)
                     if refused { sayGone() }
-                    panel?.show(state, chief: session.chiefName)
+                    showPanel()
                     textChanged()
                 }
             }
