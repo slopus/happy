@@ -23,7 +23,7 @@ final class ComposerReplyBar: UIView {
     private let words = UILabel()
     private let close = UIButton(type: .system)
     /// VoiceOver reads the two lines as one.
-    private let spoken = UIAccessibilityElement()
+    private lazy var spoken = UIAccessibilityElement(accessibilityContainer: self)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -41,7 +41,6 @@ final class ComposerReplyBar: UIView {
         close.accessibilityIdentifier = "composer-reply-close"
         close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .primaryActionTriggered)
         for view in [glass, accent, thumbnail, title, words, close] { addSubview(view) }
-        spoken.accessibilityContainer = self
         spoken.accessibilityTraits = .staticText
         spoken.accessibilityIdentifier = "composer-reply-text"
         accessibilityElements = [spoken, close]

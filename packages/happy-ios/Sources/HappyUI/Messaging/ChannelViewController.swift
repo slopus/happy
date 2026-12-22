@@ -71,6 +71,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var preview: FilePreview?
     /// The items last shown, for the picture viewer to swipe through.
     private var shownItems: [ChatItem] = []
+    /// The message the shown rows' window was read around, if one was.
+    private var shownAround: String?
     /// The day each row's message was written on, by plan ID, as its pill
     /// names it: what the pill held at the top says (`sticky`).
     private var dayOf: [String: String] = [:]
@@ -613,6 +615,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
             shownItems = items
+            shownAround = feed.windowAround
             dayOf = ChannelChat.days(items)
             show(plans)
         }
@@ -672,8 +675,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return
         }
         if shownItems.contains(where: { $0.id == id }) { return }
-        // Its window is held and it shows in no row.
+        // Its window is held: its rows may still be planned (`show` asks
+        // again), and once they show without it, it isn't here.
         if feedState.windowAround == id {
+            guard shownAround == id else { return }
             focusMessageId = nil
             return sayUnavailable(unavailable)
         }
@@ -683,7 +688,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             guard let self else { return }
             focusReading = false
             switch opening {
-            case .opened: focusIfReady()
+            // The feed's state may come after; its rows ask again.
+            case .opened: if feedState.windowAround == id { focusIfReady() }
             case .missing: focusMessageId = nil; sayUnavailable(unavailable)
             case .failed: focusMessageId = nil
             }
