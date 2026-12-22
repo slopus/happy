@@ -2,6 +2,7 @@ package com.slopus.happy.ui.share
 
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -31,6 +32,7 @@ import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.jwt
 import com.slopus.happy.crypto.Base64Variant
 import com.slopus.happy.crypto.encodeBase64
+import com.slopus.happy.data.HappyStore
 import com.slopus.happy.share.ShareFiles
 import com.slopus.happy.share.ShareTeam
 import com.slopus.happy.share.SharedInbox
@@ -58,6 +60,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -330,6 +333,52 @@ class ShareCliFlowTest {
         assertFalse(exists(ChatPickerTags.chat(chat)))
         pick(ChatDestination.Session("codex"))
         waitFor("which takes it") { inSession("codex") && composerHolds("Late") && pictures() == 1 }
+    }
+
+    /** The open account's database, to break it as a full disk does. */
+    private fun sql(statement: String) {
+        val field = HappyStore::class.java.getDeclaredField("helper").apply { isAccessible = true }
+        val done = java.util.concurrent.CompletableFuture.runAsync { (field.get(graph.store) as SQLiteOpenHelper).writableDatabase.execSQL(statement) }
+        done.get(10, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    @Test
+    fun wordsThatCantBeStoredAreSaidAndTheShareStays() {
+        signInToCli()
+        launch()
+        waitFor("home has it") { home.session("claude") != null }
+        runBlocking { graph.account.value!!.composer.setText("claude", "Half a thought") }
+        share(photo(), text = "Look at this")
+        waitFor("the picker") { exists(ChatPickerTags.chat(chat)) }
+        val share = SharedInbox.pending.value!!
+        sql("CREATE TRIGGER full BEFORE INSERT ON composer BEGIN SELECT RAISE(ABORT, 'full'); END")
+        pick(chat)
+        waitFor("it is said") { shows("What you shared couldn't be added. Try again.") }
+        shot("share-cli-not-kept")
+        assertTrue("still picking", at<ShareRoute>())
+        assertSame(share, SharedInbox.pending.value)
+        assertTrue("its own copy too", File(share.directory, "share.json").exists())
+        sql("DROP TRIGGER full")
+        pick(chat)
+        waitFor("again, and once") { inSession("claude") && composerHolds("Look at this\n\nHalf a thought") && pictures() == 1 }
+        assertNull(SharedInbox.pending.value)
+        assertEquals(0, relay.sentRecords("claude").size)
+    }
+
+    @Test
+    fun aSessionGoneBeforeTheWriteIsSaidAndTheShareStays() {
+        signInToCli()
+        launch()
+        share(text = "Look at this")
+        waitFor("the picker") { exists(ChatPickerTags.chat(chat)) }
+        // Gone from the disk, and home hasn't heard.
+        sql("DELETE FROM sessions WHERE id = 'claude'")
+        pick(chat)
+        waitFor("it is said") { shows("This chat is no longer available here.") }
+        assertTrue(at<ShareRoute>())
+        assertNotNull(SharedInbox.pending.value)
+        pick(ChatDestination.Session("codex"))
+        waitFor("another takes it") { inSession("codex") && composerHolds("Look at this") }
     }
 
     @Test

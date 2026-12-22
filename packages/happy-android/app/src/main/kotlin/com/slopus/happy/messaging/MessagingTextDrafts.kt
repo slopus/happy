@@ -6,7 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,9 +24,10 @@ import kotlinx.serialization.json.put
  * a channel with neither is its words alone, as every version wrote it.
  */
 internal class MessagingTextDrafts(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     kept: suspend () -> JsonObject?,
-    keep: suspend (JsonObject) -> Unit,
+    /** Whether it is on disk now. */
+    private val keep: suspend (JsonObject) -> Boolean,
 ) {
     private val state = MutableStateFlow<Map<String, String>>(emptyMap())
     val text = state.asStateFlow()
@@ -36,20 +40,50 @@ internal class MessagingTextDrafts(
     /** Whose reply or forward changed before the disk was read. */
     private val attachedWhileLoading = mutableSetOf<String>()
     private var loaded = false
+    private val keeping = Mutex()
+
+    private val loading = scope.launch {
+        val saved = kept().orEmpty()
+        synchronized(this@MessagingTextDrafts) {
+            state.value = saved.pick { it.str ?: it.obj?.get(TEXT).str }.filterKeys { it !in changedWhileLoading } + state.value
+            replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in attachedWhileLoading } + replyState.value
+            forwardState.value = saved.mapNotNull { (id, value) -> PendingForward.parse(value.obj?.get(FORWARD))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + forwardState.value
+            loaded = true
+            changedWhileLoading.clear()
+            attachedWhileLoading.clear()
+        }
+    }
 
     init {
         scope.launch {
-            val saved = kept().orEmpty()
-            synchronized(this@MessagingTextDrafts) {
-                state.value = saved.pick { it.str ?: it.obj?.get(TEXT).str }.filterKeys { it !in changedWhileLoading } + state.value
-                replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in attachedWhileLoading } + replyState.value
-                forwardState.value = saved.mapNotNull { (id, value) -> PendingForward.parse(value.obj?.get(FORWARD))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + forwardState.value
-                loaded = true
-                changedWhileLoading.clear()
-                attachedWhileLoading.clear()
-            }
-            for (change in changes) keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value) })
+            loading.join()
+            for (change in changes) keeping.withLock { keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value) }) }
         }
+    }
+
+    /**
+     * Puts [words] over what waits for [id], once the disk was read, and keeps
+     * both. True once that is on disk; when it can't be, nothing has changed,
+     * so asking again never puts them there twice.
+     */
+    suspend fun prepend(id: String, words: String): Boolean {
+        loading.join()
+        return keeping.withLock {
+            val kept = synchronized(this) {
+                if (!loaded) return false
+                toJson(state.value + (id to over(id, words)), replyState.value, forwardState.value)
+            }
+            // The connection is gone, and its files with it.
+            if (!scope.isActive || !keep(kept)) return false
+            // Over what was typed meanwhile, too, which its own change keeps.
+            synchronized(this) { change(id, over(id, words)) }
+            true
+        }
+    }
+
+    private fun over(id: String, words: String): String {
+        val before = state.value[id].orEmpty()
+        return if (before.isBlank()) words else "$words\n\n$before"
     }
 
     private fun Map<String, JsonElement>.pick(of: (JsonElement) -> String?): Map<String, String> =

@@ -13,6 +13,7 @@
     <string name="share_not_taken_pictures">\"%1$s\" was left out. This session takes pictures only.</string>
     <string name="share_not_taken">\"%1$s\" was left out. This session doesn\'t take this kind of file.</string>
     <string name="share_target_gone">This chat is no longer available here.</string>
+    <string name="share_not_kept">What you shared couldn\'t be added. Try again.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d more item was left out. A message here takes up to %2$d.</item>
         <item quantity="other">%1$d more items were left out. A message here takes up to %2$d.</item>

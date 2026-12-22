@@ -64,7 +64,7 @@ class MessagingSource(
     private val keep: suspend (JsonObject) -> Unit = {},
     fileClient: AgentClient? = null,
     keptDrafts: suspend () -> JsonObject? = { null },
-    keepDrafts: suspend (JsonObject) -> Unit = {},
+    keepDrafts: suspend (JsonObject) -> Boolean = { true },
     /** Plays the sound of a person's message ([HumanSound]); [sounds] decides which are heard. */
     private val humanSound: () -> Unit = {},
     private val sounds: HumanSoundWatch = HumanSoundWatch(),

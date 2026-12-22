@@ -9,6 +9,7 @@
     <string name="share_not_taken_pictures">«%1$s» ha quedat fora. Aquesta sessió només admet imatges.</string>
     <string name="share_not_taken">«%1$s» ha quedat fora. Aquesta sessió no admet aquest tipus de fitxer.</string>
     <string name="share_target_gone">Aquest xat ja no està disponible aquí.</string>
+    <string name="share_not_kept">No s\'ha pogut afegir el que has compartit. Torna-ho a provar.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d element més ha quedat fora. Un missatge aquí n’admet fins a %2$d.</item>
         <item quantity="many">%1$d elements més han quedat fora. Un missatge aquí n’admet fins a %2$d.</item>

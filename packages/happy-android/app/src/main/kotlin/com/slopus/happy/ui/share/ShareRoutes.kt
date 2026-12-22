@@ -50,6 +50,7 @@ import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.model.isArchived
 import com.slopus.happy.share.IncomingShare
 import com.slopus.happy.share.NotTaken
+import com.slopus.happy.share.Placed
 import com.slopus.happy.share.ShareReport
 import com.slopus.happy.share.ShareTargets
 import com.slopus.happy.share.SharedContent
@@ -241,6 +242,7 @@ private fun ServerSharePage(graph: AppGraph, nav: NavHostController, connectionI
     val work = viewModel(key = "share") { WorkHolder() }.work
     var working by remember { mutableStateOf<ChatDestination?>(null) }
     val giveUp = rememberGiveUp(nav, share)
+    val notKept = stringResource(R.string.share_not_kept)
     val pick: (ChatDestination) -> Unit = { destination ->
         working = destination
         work.run(context) {
@@ -250,11 +252,12 @@ private fun ServerSharePage(graph: AppGraph, nav: NavHostController, connectionI
             when (destination) {
                 is ChatDestination.Agent -> {
                     val staged = withContext(Dispatchers.IO) { forAgent(shared.files, AttachmentStaging(File(share.directory, "photos")) { File(android.net.Uri.parse(it.uri).path!!).inputStream() }) }
-                    if (!SharedInbox.taken(share)) return@run
-                    if (shared.text.isNotEmpty()) {
-                        val before = session.sharedWords.text.value[destination.agentId].orEmpty()
-                        session.sharedWords.change(destination.agentId, if (before.isEmpty()) shared.text else "${shared.text}\n\n$before")
+                    when (SharedInbox.place(share) { shared.text.isEmpty() || session.sharedWords.prepend(destination.agentId, shared.text) }) {
+                        Placed.Landed -> if (!SharedInbox.taken(share)) return@run
+                        Placed.Refused, Placed.Failed -> return@run run { work.notice = notKept }
+                        Placed.Elsewhere -> return@run
                     }
+                    // Nothing suspends from here on: the page goes as the share is taken.
                     nav.popBackStack()
                     nav.openConversation(connectionId, destination.agentId)
                     val id = nav.currentBackStackEntry?.id ?: return@run
@@ -263,8 +266,12 @@ private fun ServerSharePage(graph: AppGraph, nav: NavHostController, connectionI
                 }
                 else -> {
                     val channelId = if (destination is ChatDestination.Channel) destination.channelId else source!!.openDm(listOf((destination as ChatDestination.Person).userId)).id
-                    if (!SharedInbox.taken(share)) return@run
-                    val leftOut = source!!.compose(context, channelId, shared.text, shared.files) + shared.leftOut
+                    when (SharedInbox.place(share) { shared.text.isEmpty() || source!!.drafts.prepend(channelId, shared.text) }) {
+                        Placed.Landed -> if (!SharedInbox.taken(share)) return@run
+                        Placed.Refused, Placed.Failed -> return@run run { work.notice = notKept }
+                        Placed.Elsewhere -> return@run
+                    }
+                    val leftOut = source!!.compose(context, channelId, shared.files) + shared.leftOut
                     nav.popBackStack()
                     nav.openChannel(connectionId, channelId)
                     SharedInbox.returning.value = nav.currentBackStackEntry?.id
@@ -297,7 +304,8 @@ private fun ServerSharePage(graph: AppGraph, nav: NavHostController, connectionI
  * over its draft and the files in its composer, as far as the session takes
  * them ([AttachAccepts.relay], the attachment sheet's own rule); what it
  * doesn't is said. A share it takes nothing of stays here, for another, and
- * so does one whose session was archived meanwhile.
+ * so does one whose session was archived or went meanwhile, or whose words
+ * could not be stored.
  */
 @Composable
 private fun CliSharePage(graph: AppGraph, nav: NavHostController, accountId: String, share: IncomingShare) {
@@ -307,6 +315,7 @@ private fun CliSharePage(graph: AppGraph, nav: NavHostController, accountId: Str
     var working by remember { mutableStateOf<ChatDestination?>(null) }
     val giveUp = rememberGiveUp(nav, share)
     val noLonger = stringResource(R.string.share_target_gone)
+    val notKept = stringResource(R.string.share_not_kept)
     val pick: (ChatDestination) -> Unit = pick@{ destination ->
         val sessionId = (destination as? ChatDestination.Session)?.sessionId ?: return@pick
         working = destination
@@ -322,9 +331,13 @@ private fun CliSharePage(graph: AppGraph, nav: NavHostController, accountId: Str
             if (shared.text.isEmpty() && staged.attachments.isEmpty()) return@run SharedInbox.say(report)
             val account = graph.account.value
             if (here() == null || account == null) return@run run { work.notice = noLonger }
-            if (!SharedInbox.taken(share)) return@run
-            // In no page's scope: this one goes now, and the words must land whatever comes after.
-            if (shared.text.isNotEmpty()) home.launch { account.composer.prepend(sessionId, shared.text) }
+            when (SharedInbox.place(share) { shared.text.isEmpty() || account.composer.prepend(sessionId, shared.text) }) {
+                Placed.Landed -> if (!SharedInbox.taken(share)) return@run
+                Placed.Refused -> return@run run { work.notice = noLonger }
+                Placed.Failed -> return@run run { work.notice = notKept }
+                Placed.Elsewhere -> return@run
+            }
+            // Nothing suspends from here on: the page goes as the share is taken.
             nav.popBackStack()
             // The chat it was shared from may be the one right under the picker.
             val under = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<SessionRoute>() }?.shownSessionId()
@@ -471,12 +484,8 @@ internal fun forAgent(files: List<AttachmentPreview>, staging: AttachmentStaging
     return Staged(ready, problems)
 }
 
-/** Puts [text] over [channelId]'s draft and [files] with what waits there; how many there was no room for. */
-internal fun MessagingSource.compose(context: android.content.Context, channelId: String, text: String, files: List<AttachmentPreview>): Int {
-    if (text.isNotEmpty()) {
-        val draft = drafts.text.value[channelId].orEmpty()
-        drafts.change(channelId, if (draft.isBlank()) text else "$text\n\n$draft")
-    }
+/** Puts [files] with what waits in [channelId]'s composer; how many there was no room for. */
+internal fun MessagingSource.compose(context: android.content.Context, channelId: String, files: List<AttachmentPreview>): Int {
     composing.value = channelId
     if (files.isEmpty()) return 0
     val waiting = attachmentDraft(channelId) ?: return files.size

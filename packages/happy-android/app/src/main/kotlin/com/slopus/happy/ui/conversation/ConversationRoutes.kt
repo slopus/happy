@@ -365,7 +365,7 @@ internal fun AgentSession.settingsPages(): (String) -> Boolean {
 internal fun AgentSession.conversationKeeper(agentId: String): ConversationKeeper = object : ConversationKeeper {
     private val key = "conversation$agentId"
     override fun read(): JsonObject? = cachedResource(key)
-    override fun write(value: JsonObject) = keepResource(key, value)
+    override fun write(value: JsonObject) { keepResource(key, value) }
 }
 
 /** The connection's journal as one conversation hears it: its own events, configuration and skill changes, and a resync on every (re)connect. */

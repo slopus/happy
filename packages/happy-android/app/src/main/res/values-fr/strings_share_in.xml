@@ -9,6 +9,7 @@
     <string name="share_not_taken_pictures">« %1$s » a été laissé de côté. Cette session n’accepte que des images.</string>
     <string name="share_not_taken">« %1$s » a été laissé de côté. Cette session n’accepte pas ce type de fichier.</string>
     <string name="share_target_gone">Ce chat n’est plus disponible ici.</string>
+    <string name="share_not_kept">Impossible d’ajouter ce que vous avez partagé. Réessayez.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d élément de plus a été laissé de côté. Un message ici en accepte jusqu’à %2$d.</item>
         <item quantity="many">%1$d éléments de plus ont été laissés de côté. Un message ici en accepte jusqu’à %2$d.</item>

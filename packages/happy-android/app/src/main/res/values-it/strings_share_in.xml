@@ -9,6 +9,7 @@
     <string name="share_not_taken_pictures">\"%1$s\" è stato escluso. Questa sessione accetta solo immagini.</string>
     <string name="share_not_taken">\"%1$s\" è stato escluso. Questa sessione non accetta questo tipo di file.</string>
     <string name="share_target_gone">Questa chat non è più disponibile qui.</string>
+    <string name="share_not_kept">Impossibile aggiungere ciò che hai condiviso. Riprova.</string>
     <plurals name="share_left_out">
         <item quantity="one">%1$d altro elemento è stato escluso. Un messaggio qui ne accetta fino a %2$d.</item>
         <item quantity="many">Altri %1$d elementi sono stati esclusi. Un messaggio qui ne accetta fino a %2$d.</item>

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
@@ -170,7 +171,7 @@ class ChannelRepliesTest {
     @Test fun draftsKeepWordsAndRepliesAndReadWhatOlderVersionsWrote() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val saved = kotlinx.coroutines.channels.Channel<JsonObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-        val drafts = MessagingTextDrafts(scope, { json("""{"a":"old words","b":{"text":"new","replyToId":"m1"}}""") }) { saved.send(it) }
+        val drafts = MessagingTextDrafts(scope, { json("""{"a":"old words","b":{"text":"new","replyToId":"m1"}}""") }) { saved.send(it); true }
         withTimeout(5_000) {
             assertEquals(mapOf("a" to "old words", "b" to "new"), drafts.text.first { it.isNotEmpty() })
             assertEquals(mapOf("b" to "m1"), drafts.replies.first { it.isNotEmpty() })
@@ -180,6 +181,28 @@ class ChannelRepliesTest {
             assertEquals(json("""{"a":"old words"}"""), saved.receive())
         }
         scope.cancel()
+    }
+
+    @Test fun sharedWordsGoOverADraftOnceTheyAreOnDiskOrNotAtAll() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val read = kotlinx.coroutines.CompletableDeferred<JsonObject>()
+        val saved = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
+        var full = true
+        val drafts = MessagingTextDrafts(scope, { read.await() }) { if (!full) saved += it; !full }
+        withTimeout(5_000) {
+            val first = async { drafts.prepend("a", "Shared") }
+            read.complete(json("""{"a":{"text":"mine","replyToId":"m1"}}"""))
+            assertEquals("not kept, and said", false, first.await())
+            assertEquals("the draft as it was", "mine", drafts.text.value["a"])
+            full = false
+            assertEquals(true, drafts.prepend("a", "Shared"))
+            assertEquals("once, over the draft on disk", "Shared\n\nmine", drafts.text.value["a"])
+            assertEquals(json("""{"a":{"text":"Shared\n\nmine","replyToId":"m1"}}"""), saved.first())
+            assertEquals(true, drafts.prepend("b", "Alone"))
+            assertEquals("Alone", drafts.text.value["b"])
+        }
+        scope.cancel()
+        assertEquals("a connection that is gone keeps nothing", false, drafts.prepend("a", "Late"))
     }
 
     private val elsewhere = PendingForward.of(ChannelMessage.parse(json(message("f1", 9, "The branch is cut.").replace("\"c1\"", "\"c-far\"")))!!, public = true)
@@ -267,11 +290,11 @@ class ChannelRepliesTest {
         val forward = PendingForward.of(ChannelMessage.parse(json(full))!!, public = false)
         assertNull("a private chat is not named", forward.from.channelId)
         assertTrue(forward.holds("d") && forward.holds("g") && !forward.holds("p"))
-        val drafts = MessagingTextDrafts(scope, { json("""{"a":"words"}""") }) { saved.send(it) }
+        val drafts = MessagingTextDrafts(scope, { json("""{"a":"words"}""") }) { saved.send(it); true }
         withTimeout(5_000) { drafts.text.first { it.isNotEmpty() } }
         drafts.forward("a", forward)
         val kept = withTimeout(5_000) { saved.receive() }
-        val again = MessagingTextDrafts(scope, { kept }, {})
+        val again = MessagingTextDrafts(scope, { kept }, { true })
         withTimeout(5_000) { assertEquals(forward, again.forwards.first { it.isNotEmpty() }["a"]) }
         assertEquals("words", again.text.value["a"])
         scope.cancel()

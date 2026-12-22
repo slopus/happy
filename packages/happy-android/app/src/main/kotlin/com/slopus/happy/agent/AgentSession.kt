@@ -2287,16 +2287,17 @@ class AgentSession internal constructor(
         }
     }
 
-    fun keepResource(key: String, value: JsonObject) {
+    /** Whether it is on disk now. Where it isn't, offline misses this page and the next read keeps it; words nobody else has must look. */
+    fun keepResource(key: String, value: JsonObject): Boolean {
         DiskThread.check()
-        val file = resourceFile(key) ?: return
-        try {
+        val file = resourceFile(key) ?: return false
+        return try {
             file.parentFile?.mkdirs()
             val temp = File(file.path + ".tmp")
             temp.writeText(value.toString())
-            if (!temp.renameTo(file)) temp.delete()
+            temp.renameTo(file).also { if (!it) temp.delete() }
         } catch (_: Exception) {
-            // Offline misses this page; the next read keeps it.
+            false
         }
     }
 

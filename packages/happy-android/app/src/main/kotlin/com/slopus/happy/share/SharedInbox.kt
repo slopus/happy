@@ -4,19 +4,42 @@ import android.content.Context
 import android.content.Intent
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.attachments.StagingProblem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One share on its way to a chat: being copied, then held until a chat is chosen or it is given up. */
-internal class IncomingShare(val id: String, val target: String?, val hasFiles: Boolean, val directory: File, val content: Deferred<SharedContent>)
+internal class IncomingShare(val id: String, val target: String?, val hasFiles: Boolean, val directory: File, val content: Deferred<SharedContent>) {
+    /** Its words are on their way to a chat, or there: no other chat gets them. */
+    internal val placing = AtomicBoolean()
+}
+
+/** What came of putting a share's words into a chat ([SharedInbox.place]). */
+internal enum class Placed {
+    Landed,
+
+    /** The chat didn't have them: it is gone, or nothing could be written. */
+    Refused,
+
+    /** Writing them threw. */
+    Failed,
+
+    /** The share isn't this page's to place: another tap has it, or it is no longer waiting. */
+    Elsewhere,
+}
 
 /**
  * The files shared, for the composer of the one agent's or Happy CLI session's page on the stack it was opened with
@@ -113,6 +136,39 @@ internal object SharedInbox {
     /** Given up: nothing of it is kept. */
     fun giveUp(share: IncomingShare) {
         if (inbox.compareAndSet(share, null)) drop(share)
+    }
+
+    /**
+     * Puts [share]'s words where [write] says, whose answer is whether they
+     * are stored there. The share and its kept copy stay until they are, to be
+     * tried again; one that lands is [taken] by the page then, or here when
+     * the page left meanwhile, since that never stops a write under way. One
+     * at a time, and never again once landed.
+     */
+    suspend fun place(share: IncomingShare, write: suspend () -> Boolean): Placed {
+        if (inbox.value !== share || !share.placing.compareAndSet(false, true)) return Placed.Elsewhere
+        val writing = scope.async {
+            var landed = false
+            try {
+                landed = write()
+                if (landed) Placed.Landed else Placed.Refused
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Placed.Failed
+            } finally {
+                if (!landed) share.placing.set(false)
+            }
+        }
+        try {
+            return writing.await()
+        } catch (e: CancellationException) {
+            // Whether the page left or the chat's connection did.
+            currentCoroutineContext().ensureActive()
+            return Placed.Refused
+        } finally {
+            if (!currentCoroutineContext().isActive) scope.launch { if (writing.await() == Placed.Landed) taken(share) }
+        }
     }
 
     /** Gone into a chat, which has its files now. False when it was no longer the one waiting. */

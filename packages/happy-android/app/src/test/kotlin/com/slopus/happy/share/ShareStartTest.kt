@@ -7,8 +7,14 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.MainActivity
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +95,47 @@ class ShareStartTest {
         SharedInbox.wipe(context)
         assertTrue(share.directory.exists())
         assertFalse(recent.exists())
+    }
+
+    @Test
+    fun aShareIsPlacedOnceAndStaysUntilItsWordsHaveLanded() = runBlocking {
+        Robolectric.buildActivity(MainActivity::class.java, send("words")).create()
+        SharedInbox.pending.value!!.content.await()
+        val share = SharedInbox.pending.value!!
+        val kept = java.io.File(share.directory, "share.json")
+        assertEquals(Placed.Failed, SharedInbox.place(share) { error("full") })
+        assertEquals(Placed.Refused, SharedInbox.place(share) { false })
+        assertSame("still waiting", share, SharedInbox.pending.value)
+        assertTrue("and still on disk", kept.exists())
+
+        // Written slowly: a second tap gets nothing, and the page leaving stops nothing.
+        val started = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        var landed = 0
+        val page = launch { SharedInbox.place(share) { started.complete(Unit); go.await(); landed++; true } }
+        started.await()
+        assertEquals(Placed.Elsewhere, SharedInbox.place(share) { landed++; true })
+        page.cancelAndJoin()
+        assertSame(share, SharedInbox.pending.value)
+        go.complete(Unit)
+        withTimeout(5_000) { SharedInbox.pending.first { it == null } }
+        assertEquals(1, landed)
+        assertEquals("never again", Placed.Elsewhere, SharedInbox.place(share) { landed++; true })
+        assertEquals(1, landed)
+    }
+
+    @Test
+    fun aWriteThatFailsAfterItsPageLeftKeepsTheShare() = runBlocking {
+        Robolectric.buildActivity(MainActivity::class.java, send("words")).create()
+        val share = SharedInbox.pending.value!!
+        val started = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val page = launch { SharedInbox.place(share) { started.complete(Unit); go.await(); error("full") } }
+        started.await()
+        page.cancelAndJoin()
+        go.complete(Unit)
+        withTimeout(5_000) { while (SharedInbox.place(share) { true } != Placed.Landed) delay(10) }
+        assertSame("for its page to take", share, SharedInbox.pending.value)
     }
 
     @Test

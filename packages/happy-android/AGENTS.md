@@ -5122,8 +5122,10 @@ way.
   `AttachAccepts.relay` says, as its attachment sheet does; each file it doesn't
   is named with the reason (`forSession`, `NotTaken`), and one it takes nothing
   of leaves the share in the picker. The words go over its draft
-  (`SessionComposer.prepend`) in `HomeServices`' scope, since the picker's own
-  ends as the share is taken. Sessions are not offered in the system's sheet: a
+  (`SessionComposer.prepend`). On every kind of account the words are stored
+  first and the share is taken after (`SharedInbox.place`, in no page's scope,
+  one chat at a time): a write that fails is said and leaves the share in the
+  picker. Sessions are not offered in the system's sheet: a
   shortcut has no link that opens one. What
   didn't come along is always said (`ShareAlerts`), and Back goes to the app it
   came from. `ShareTargets` offers the chats the person has sent to in the

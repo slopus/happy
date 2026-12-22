@@ -49,6 +49,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -230,6 +231,32 @@ class ShareFlowTest {
         waitFor("again") { composerHolds("Later then") }
         waitFor("and the server has them") { team.drafts["scout"]?.contains("Later then") == true }
         waitFor("so they go from here") { session.sharedWords.text.value.isEmpty() }
+    }
+
+    @Test
+    fun wordsForAnAgentThatCantBeStoredAreSaidAndTheShareStays() = notStored("sharedwords", scout) { at<ConversationRoute>() }
+
+    @Test
+    fun norForAChannel() = notStored(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE, general) { at<ChannelRoute>() }
+
+    private fun notStored(resource: String, chat: ChatDestination, opened: () -> Boolean) {
+        signIn()
+        launch()
+        share(text = "Look at this")
+        waitFor("the picker") { exists(ChatPickerTags.chat(chat)) }
+        val share = SharedInbox.pending.value!!
+        // A folder where the file is written first.
+        val blocked = graph.agentSessions.keptFile(connection, "$resource.json.tmp")!!.apply { assertTrue(mkdirs()) }
+        pick(chat)
+        waitFor("it is said") { shows("What you shared couldn't be added. Try again.") }
+        assertTrue("still picking", at<ShareRoute>())
+        assertSame(share, SharedInbox.pending.value)
+        assertTrue("its own copy too", File(share.directory, "share.json").exists())
+        assertTrue(blocked.delete())
+        pick(chat)
+        waitFor("again, and once") { opened() && rule.onAllNodes(hasSetTextAction() and hasText("Look at this")).fetchSemanticsNodes().isNotEmpty() }
+        assertNull(SharedInbox.pending.value)
+        assertEquals(emptyList<Any>(), team.posted)
     }
 
     @Test

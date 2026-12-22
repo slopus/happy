@@ -9,6 +9,7 @@
     <string name="share_not_taken_pictures">Pominięto „%1$s”. Ta sesja przyjmuje tylko obrazy.</string>
     <string name="share_not_taken">Pominięto „%1$s”. Ta sesja nie przyjmuje plików tego typu.</string>
     <string name="share_target_gone">Ten czat nie jest już tutaj dostępny.</string>
+    <string name="share_not_kept">Nie udało się dodać udostępnionej treści. Spróbuj ponownie.</string>
     <plurals name="share_left_out">
         <item quantity="one">Pominięto jeszcze %1$d element. Wiadomość mieści tu maksymalnie %2$d.</item>
         <item quantity="few">Pominięto jeszcze %1$d elementy. Wiadomość mieści tu maksymalnie %2$d.</item>
