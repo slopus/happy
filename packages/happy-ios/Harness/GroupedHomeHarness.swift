@@ -955,6 +955,16 @@ final class GroupedHomeHarness {
                     navigation.pushViewController(chat, animated: false)
                 }
             }
+            // `-openShare sheet|people`: the crash task's Share sheet, or its
+            // Send to People page, over home (Share anything's screenshots).
+            if let index = arguments.firstIndex(of: "-openShare"), arguments.indices.contains(index + 1) {
+                try? await Task.sleep(for: .seconds(2))
+                if let session = Session.session(for: connection.id, context: context), let top = navigation.topViewController {
+                    let subject = ShareSubject(.reference(.init(kind: .agent, id: "crash-agent")), as: .task, title: "Fix login crash")
+                    if arguments[index + 1] == "people" { ShareActions.present(subject, session: session, from: top) }
+                    else { ShareActions.sheet(subject, session: session, from: top) }
+                }
+            }
             // `-openArtifact <id>`: that Markdown artifact over home, the same way.
             if let index = arguments.firstIndex(of: "-openArtifact"), arguments.indices.contains(index + 1) {
                 try? await Task.sleep(for: .seconds(2))
