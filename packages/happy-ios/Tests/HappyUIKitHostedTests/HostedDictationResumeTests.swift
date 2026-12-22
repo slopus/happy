@@ -293,6 +293,8 @@ final class HostedDictationResumeTests: XCTestCase {
         XCTAssertEqual(chat.plans.count, rows, "a message went", file: file, line: line)
     }
 
+    private static let forward = MessageForward(MessagingWire.Message(id: "m1", channelId: "plans", seq: 1, authorUserId: "olga", text: "We ship on Monday.", createdAt: 5, version: "v"), isPublic: true)
+
     // MARK: Starting
 
     func testADraftOfAnIdleAgentIsHeldToDictateAndTappedToSend() async throws {
@@ -359,6 +361,17 @@ final class HostedDictationResumeTests: XCTestCase {
 
     /// The conversation is slow to be read: home already says its agent
     /// works, so nothing records, over an empty composer or a draft.
+    func testARunningAgentRefusesAHoldOverAForwardsSend() async throws {
+        try await open(status: "working")
+        try await wait("the agent never worked") { self.card.configuration.primaryAction == .stop }
+        chat.attach(Self.forward, animated: false)
+        XCTAssertEqual(card.configuration.primaryAction, .send)
+        XCTAssertTrue(touched() === record, "a hold over Send would send as it lifts")
+        let allowed = await hold()
+        XCTAssertEqual(allowed, false)
+        try await assertNothingSent("", rows: chat.plans.count)
+    }
+
     func testAnAgentHomeKnowsToWorkRefusesAPressBeforeItsConversationIsRead() async throws {
         try await open(status: "working", home: "working", holdsRead: true)
         XCTAssertFalse(record.holdsFirst, "the conversation was read already")
@@ -444,6 +457,66 @@ final class HostedDictationResumeTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(new.card.recordButton).canRecord())
     }
 
+    private func newWork(prefill: ChatPrefill? = nil) async throws -> (ChatViewController, NewTask) {
+        let session = try XCTUnwrap(self.session)
+        let task = await session.store.newTask(drafts: session.drafts)
+        let new = NewWork.chat(session, task: task, prefill: prefill)
+        chat.navigationController?.pushViewController(new, animated: false)
+        new.view.layoutIfNeeded()
+        return (new, task)
+    }
+
+    /// A channel's words stay on the phone, and Send there has no hold.
+    func testANewTabForAChannelNeitherAsksTheServiceNorResumes() async throws {
+        try await open()
+        let settings = DictationSettings.shared
+        let (backend, url) = (settings.backend, settings.serviceURL)
+        settings.serviceURL = "https://transcribe.example.com"
+        settings.backend = .service
+        defer { settings.serviceURL = url; settings.backend = backend }
+        let (new, _) = try await newWork()
+        let record = try XCTUnwrap(new.card.recordButton), tab = try XCTUnwrap(new.newTab)
+        new.card.setText("Buy milk", selection: NSRange(location: 8, length: 0))
+        tab.view.start = .thread
+        tab.onStart?(.thread)
+        XCTAssertNotNil(record.service())
+        XCTAssertTrue(record.holdsFirst)
+        tab.view.start = .channel
+        tab.onStart?(.channel)
+        XCTAssertNil(record.service(), "a channel's words would be uploaded")
+        XCTAssertFalse(record.holdsFirst)
+    }
+
+    /// Said to one place, the words don't go to another picked meanwhile.
+    func testWordsStayADraftWhenTheNewTabTurnsElsewhere() async throws {
+        try await open()
+        let (new, _) = try await newWork()
+        let record = try XCTUnwrap(new.card.recordButton), tab = try XCTUnwrap(new.newTab)
+        tab.view.start = .channel
+        tab.onStart?(.channel)
+        record.onRecording?(true)
+        record.onTranscript?("", "Buy milk")
+        tab.view.start = .thread
+        tab.onStart?(.thread)
+        record.onRecording?(false)
+        record.onResult?(.send("Buy milk"))
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(new.card.text, "Buy milk")
+        XCTAssertTrue(new.plans.isEmpty, "the words went to an agent")
+    }
+
+    /// Home's words are kept though nothing was typed: their recording is gone.
+    func testWordsSaidOnHomeAreKeptAsTheDraft() async throws {
+        try await open()
+        let (new, task) = try await newWork(prefill: ChatPrefill(prefix: "Buy milk", isSaid: true))
+        try await wait("the words never came") { new.card.text == "Buy milk" }
+        let session = try XCTUnwrap(self.session)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while await session.drafts.draft(task.agentId)?.text != "Buy milk", ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let kept = await session.drafts.draft(task.agentId)?.text
+        XCTAssertEqual(kept, "Buy milk")
+    }
+
     /// Read, the conversation is what counts, not what home had last heard.
     func testAReadConversationOutranksHomesStatus() async throws {
         try await open(status: "idle", home: "working")
@@ -511,7 +584,7 @@ final class HostedDictationResumeTests: XCTestCase {
         let rows = chat.plans.count
         record.onRecording?(true)
         record.onTranscript?("", "Have a look")
-        chat.attach(MessageForward(MessagingWire.Message(id: "m1", channelId: "plans", seq: 1, authorUserId: "olga", text: "We ship on Monday.", createdAt: 5, version: "v"), isPublic: true), animated: false)
+        chat.attach(Self.forward, animated: false)
         record.onRecording?(false)
         record.onResult?(.send("Have a look"))
         try await assertNothingSent("Have a look", rows: rows)

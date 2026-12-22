@@ -189,6 +189,12 @@ final class RecordButton: UIControl {
         }
     }
 
+    /// The service may be another now (`service`): the hint says which way
+    /// the words come.
+    func refreshHint() {
+        if phase == .idle { applyMode() }
+    }
+
     /// At rest the microphone shows, except over another action (`holdsFirst`).
     private func showGlyph() {
         guard phase == .idle else { return }

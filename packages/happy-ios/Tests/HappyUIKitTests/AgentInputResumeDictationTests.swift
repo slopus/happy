@@ -190,6 +190,13 @@ final class AgentInputResumeDictationTests: XCTestCase {
         XCTAssertEqual(card.selectedRange, NSRange(location: 1, length: 1))
     }
 
+    /// "more" begins as "milk" does: the caret after its "m" stays there.
+    func testACaretStaysInTextTheWordsBeginLike() {
+        let card = card("Buy milk", caret: 5)
+        card.setDictatedText("Buy more milk", volatileLength: 0, trailingLength: 5, previousEnd: 4, previousTail: 4)
+        XCTAssertEqual(card.selectedRange, NSRange(location: 10, length: 0))
+    }
+
     /// The words and the text after them end and start with the same
     /// letters or share an emoji's units: nothing is split or doubled.
     func testTheTextAfterTheWordsIsNeverCutInto() {

@@ -27,6 +27,14 @@ final class NewTabController {
     private var snapshotWatch: Watch?
     private(set) var sending = false
 
+    /// Where the composer's words go: a channel or a DM and its pick, nil
+    /// for a thread, whose words go to an agent.
+    struct Destination: Equatable {
+        let start: NewTab.Start
+        let target: NewTab.Target?
+    }
+    var destination: Destination? { view.start == .thread ? nil : Destination(start: view.start, target: targets[view.start]) }
+
     /// The Start changed: the screen's header follows it.
     var onStart: ((NewTab.Start) -> Void)?
     /// The words in the composer.

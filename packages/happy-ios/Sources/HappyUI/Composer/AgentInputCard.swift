@@ -872,8 +872,9 @@ public final class AgentInputCardView: UIView {
     /// Words that go into the middle have `trailingLength` units of text
     /// after them, never redrawn, and ended at `previousEnd` before this
     /// reading: a caret there goes on with them, one in the text after
-    /// them moves along with it.
-    func setDictatedText(_ text: String, volatileLength: Int, trailingLength: Int = 0, previousEnd: Int? = nil) {
+    /// them moves along with it. Past `previousTail` that text began: one
+    /// between the two is in what was typed right at the words.
+    func setDictatedText(_ text: String, volatileLength: Int, trailingLength: Int = 0, previousEnd: Int? = nil, previousTail: Int? = nil) {
         let storage = textView.textStorage
         let units = text as NSString
         let oldLength = storage.length
@@ -909,10 +910,11 @@ public final class AgentInputCardView: UIView {
         } else {
             // Past the words, with the text it is in: what follows them, or
             // what was typed right at them, which keeps its distance to
-            // them where a space after it goes.
+            // them where a space after it goes. Never by what was replaced
+            // above: words may begin as the text after them does.
             var location = selection.location
             if let previousEnd, location > previousEnd {
-                location += location > oldLength - kept ? units.length - oldLength : wordsEnd - previousEnd
+                location += location > previousTail ?? previousEnd ? units.length - oldLength : wordsEnd - previousEnd
             }
             location = min(location, units.length)
             textView.selectedRange = NSRange(location: location, length: min(selection.length, units.length - location))

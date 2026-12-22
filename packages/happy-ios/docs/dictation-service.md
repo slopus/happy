@@ -7,8 +7,8 @@ to a transcription service instead: one the person hosts or uses, speaking
 OpenAI's audio transcription API.
 
 The microphone in channels and direct messages always uses the iPhone,
-whatever is chosen here, and appears only in their empty composer: letting
-go sends to people, so going on with a draft or a caption stays the agent
+whatever is chosen here, and appears only in their empty composer; the New
+Tab page's Channel and DM are the same. Letting go sends to people, so going on with a draft or a caption stays the agent
 chat's for now (`AgentInputCardConfiguration.resumesDictation`).
 
 ## Setting it up
@@ -68,7 +68,8 @@ gateways.
   "Done, as Draft"); on, they are sent as soon as they are back, unless
   the composer differs when the words come back, its text from what was
   there at the press or its pictures from when the wait began, or a
-  forwarded message was attached or let go since the press; then everything stays a draft (an
+  forwarded message was attached or let go since the press, or the New Tab
+  page's words go somewhere else now; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
 - While the agent works, dictation can't be started in its chat, for
   either backend, with or without text or a photo. A tap on Stop stops
@@ -100,7 +101,7 @@ gateways.
   typed right after the words stays with them as they are revised; slide
   left and it closes up to the text before, one space after it ("Buy
   fresh, milk" becomes "Buy, milk").
-- After attaching a photo or file in chat, **hold Send for 0.35 seconds**
+- After attaching a photo, a file or a forwarded message in chat, **hold Send for 0.35 seconds**
   to dictate a caption while the agent is idle. Wait for the Send
   arrow if the original is still loading and the button is locked. With no
   text yet, the usual release and draft settings apply to the message

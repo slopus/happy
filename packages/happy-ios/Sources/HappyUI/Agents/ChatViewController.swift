@@ -82,7 +82,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var homeCardsWatch: (@MainActor () -> Void)?
     /// The New Tab page's Thread, Channel and DM, in the panel's place
     /// (`NewTabController`); new work's only, until its first message.
-    private var newTab: NewTabController?
+    private(set) var newTab: NewTabController?
     /// The card being started and the task ID it goes under, kept so a
     /// second try of the same card answers the same task.
     private var cardStart: (cardId: String, taskId: String, mutationId: String)?
@@ -457,6 +457,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if recording, dictationPlace == nil {
                     picturesChangedWhileTranscribing = false
                     forwardWhenPressed = forward
+                    destinationWhenPressed = destination
                     if card.hasMarkedText { card.textView.unmarkText() }
                     dictationPlace = DictationInsertion(text: card.text, selection: card.selectedRange)
                     dictationViaService = record.recordsForService
@@ -479,7 +480,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             record.continuesDraft = { [weak self] in self.map { !$0.card.isEmpty } ?? false }
             record.multilingual = { [weak self] in self?.session.localSettings.multilingualDictation ?? true }
             // Settings › Agents › Dictation: a service, when chosen there.
-            record.service = { DictationSettings.shared.active }
+            // Words for people stay on the phone, as in their channel.
+            record.service = { [weak self] in self?.destination == nil ? DictationSettings.shared.active : nil }
             record.serviceSends = { DictationSettings.shared.sendsRightAway }
             record.onTranscribing = { [weak self] transcribing in self?.showTranscribing(transcribing) }
             record.isShown = { [weak self] in self?.isFrontmost ?? false }
@@ -1501,6 +1503,16 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return view.subviews.contains { shows($0) }
     }
 
+    /// Whom the composer's words go to in place of an agent: the New Tab
+    /// page's channel or DM.
+    private var destination: NewTabController.Destination? { newWorkPanelGone ? nil : newTab?.destination }
+
+    /// The microphone for where the words go now (`destination`).
+    private func followDestination() {
+        updatePrimary()
+        record.refreshHint()
+    }
+
     private func setUpNewTab() {
         let tab = NewTabController(session: session, host: self)
         newTab = tab
@@ -1513,6 +1525,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         tab.onStart = { [weak self] _ in
             self?.showHeader(animated: false)
             _ = self?.placeNewTab()
+            self?.followDestination()
         }
         tab.view.onFinding = { [weak self, weak tab] in
             tab?.view.findingChanged()
@@ -1521,6 +1534,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.addSubview(tab.view)
         applyHomeCards()
         showWriting()
+        followDestination()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1928,6 +1942,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The forward attached at the press. One that comes or goes since
     /// (`restoreForward`) was never said to go: the words wait as a draft.
     private var forwardWhenPressed: MessageForward?
+    /// Where the words went at the press: said to an agent, they never go
+    /// to a channel's people picked since, nor the other way round.
+    private var destinationWhenPressed: NewTabController.Destination?
     /// Dictation is writing into the composer: that change is no edit.
     private var writingDictation = false
     /// The composer's placeholder before it said "Transcribing…".
@@ -3180,7 +3197,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             showAbortButton: chat.working, canAbort: true, canRecord: !previewing
         )
         // Also while the agent works: `canRecord` refuses the hold then.
-        configuration.resumesDictation = (hasText || !pictures.images.isEmpty) && !previewing
+        // Not for people, as in their channel.
+        configuration.resumesDictation = (hasText || !pictures.images.isEmpty || forward != nil) && !previewing && destination == nil
         card.configuration = configuration
     }
 
@@ -3201,7 +3219,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // never said to go either, so it all waits as a draft. Asked once
         // the words are in, which is when the last edit is seen.
         let edited = dictationPlace.map { untouched ? $0.continuesDraft : $0.staysDraft } ?? true
-        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed
+        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || destination != destinationWhenPressed
         dictationPlace = nil
         card.recordEnded()
         picturesChangedWhileTranscribing = false
@@ -3228,11 +3246,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if card.hasMarkedText { card.textView.unmarkText() }
         followDictationEdit()
         guard var place = dictationPlace, !place.isAbandoned else { return }
-        let previousEnd = place.end
+        let (previousEnd, previousTail) = (place.end, place.tailStart)
         place.say(words)
         dictationPlace = place
         writingDictation = true
-        card.setDictatedText(place.text, volatileLength: volatileLength, trailingLength: place.trailingLength, previousEnd: previousEnd)
+        card.setDictatedText(place.text, volatileLength: volatileLength, trailingLength: place.trailingLength, previousEnd: previousEnd, previousTail: previousTail)
         writingDictation = false
     }
 
@@ -3666,7 +3684,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     ///
     /// It goes in once. Nothing is sent, and the conversation's stored
     /// draft is not written by opening: only typing does that, as
-    /// anywhere else, so an ask left untouched is not kept.
+    /// anywhere else, so an ask left untouched is not kept. Words the
+    /// person said on home are theirs, and kept like typed ones.
     private func showPrefill() {
         guard let prefill, !prefilled, !previewing else { return }
         prefilled = true
@@ -3680,6 +3699,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
+        if prefill.isSaid { draftEdited(card.text) }
         // On screen already: the keyboard now. Still arriving: with it.
         if view.window != nil, !focusPending { card.focus() }
     }

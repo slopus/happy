@@ -51,6 +51,10 @@ public struct DictationInsertion: Equatable, Sendable {
         self.selection = selection
     }
 
+    /// Where the text after the words starts, past what was typed right at
+    /// them: an offset beyond it moves with that text.
+    public var tailStart: Int { end + suffix.utf16.count }
+
     /// How much of `text` comes after the words.
     public var trailingLength: Int { text.utf16.count - end }
 

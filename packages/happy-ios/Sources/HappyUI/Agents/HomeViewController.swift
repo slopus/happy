@@ -1351,7 +1351,7 @@ final class HomeViewController: UIViewController {
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            let chat = NewWork.chat(session, task: task, library: library, prefill: draft.map { ChatPrefill(prefix: $0) }, saying: saying)
+            let chat = NewWork.chat(session, task: task, library: library, prefill: draft.map { ChatPrefill(prefix: $0, isSaid: true) }, saying: saying)
             guard let navigation = navigationController else { return }
             if draft != nil {
                 // The words to finish: the keyboard first, then the push in
@@ -1388,7 +1388,7 @@ final class HomeViewController: UIViewController {
             guard !made, let self,
                   navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             // Not saved: the words come back typed in, to send again.
-            let chat = NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words))
+            let chat = NewWork.chat(session, task: task, prefill: accepted ? nil : ChatPrefill(prefix: words, isSaid: true))
             navigationController?.pushViewController(chat, animated: true)
         }
     }
