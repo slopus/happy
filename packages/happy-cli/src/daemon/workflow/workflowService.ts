@@ -8,6 +8,7 @@ import {
     buildDefaultHandoffNodes,
     buildGoalWorkflowNodes,
     COUNCIL_NODE_IDS,
+    effectiveDelegatedTaskMaxVersions,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
     GOAL_NODE_IDS,
@@ -29,10 +30,14 @@ import {
     WorkflowMcpRequestSchema,
     WorkflowResolveGateRpcRequestSchema,
     WorkflowRunV1Schema,
+    type DelegatedTask,
     type DelegationBatch,
     type WorkflowCouncilBatchV1,
+    type WorkflowDispatchChannel,
+    type WorkflowDispatchVerdictV1,
     type WorkflowMcpRequest,
     type WorkflowMcpResponse,
+    type WorkflowNodeDispatchV1,
     type WorkflowNodeV1,
     type WorkflowResolveGateRpcRequest,
     type WorkflowResolveGateRpcResponse,
@@ -165,6 +170,7 @@ export interface WorkflowCoordinatorDeps {
     resolveSessionDirectory?: (sessionId: string) => string | undefined;
     isWorkerAlive?: (sessionId: string) => boolean;
     resumeSession?: (sessionId: string) => Promise<boolean>;
+    readTaskView?: (parentSessionId: string, taskId: string) => { task: DelegatedTask; attachParentHistory?: boolean } | undefined;
     readBatchView?: (parentSessionId: string, batchId: string) => DelegationBatch | undefined;
     goalBridge?: WorkflowGoalBridge;
     publishWorkflowRun: (sessionId: string, run: WorkflowRunV1) => Promise<void>;
@@ -289,14 +295,30 @@ function applyCouncilBatchToNode(node: WorkflowNodeV1, batch: DelegationBatch, t
 
     node.delegationBatchId = batch.id;
     node.council = projected.council;
-    node.status = projected.nodeStatus;
+    if (node.goalTaskId) {
+        // Disk-backed GFT nodes stay authoritative on disk; finishing an inner council batch
+        // must not prematurely mark the outer GFT task 'done' while index.md is still in progress.
+        if (projected.nodeStatus === 'failed') {
+            node.status = 'failed';
+        } else if (projected.nodeStatus === 'running') {
+            node.status = 'running';
+        } else if (node.goalTaskStatus === 'done') {
+            node.status = 'done';
+        } else if (node.status === 'failed') {
+            node.status = node.goalTaskStatus === 'blocked' ? 'failed' : 'running';
+        } else if (node.status === 'pending') {
+            node.status = 'running';
+        }
+    } else {
+        node.status = projected.nodeStatus;
+    }
     node.summary = projected.summary;
     if (projected.error) {
         node.error = projected.error;
     } else {
         delete node.error;
     }
-    if (projected.nodeStatus === 'running') {
+    if (node.status === 'running') {
         node.startedAt = node.startedAt ?? ts;
         delete node.finishedAt;
     } else {
@@ -309,6 +331,213 @@ function applyCouncilBatchToNode(node: WorkflowNodeV1, batch: DelegationBatch, t
         summary: node.summary,
         error: node.error,
         council: node.council,
+    });
+    return beforeFingerprint !== afterFingerprint;
+}
+
+function isDispatchInFlight(status: WorkflowNodeDispatchV1['status']): boolean {
+    return status === 'starting' || status === 'running' || status === 'waiting-for-input';
+}
+
+function isDispatchTerminal(status: WorkflowNodeDispatchV1['status']): boolean {
+    return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
+function resolveCurrentVersionDecisionGate(
+    task: DelegatedTask,
+    round: number,
+): DelegatedTask['decisionGate'] | undefined {
+    const gate = task.decisionGate;
+    if (!gate) return undefined;
+    if (typeof task.startedAt === 'number') {
+        if (gate.createdAt < task.startedAt) return undefined;
+        if (round > 1 && gate.resolvedAt !== undefined && gate.resolvedAt < task.startedAt) return undefined;
+    }
+    return gate;
+}
+
+function projectDelegatedTaskDispatch(
+    task: DelegatedTask,
+    options?: {
+        status?: DelegatedTask['status'];
+        version?: number;
+        attachParentHistory?: boolean;
+    },
+): WorkflowNodeDispatchV1 {
+    const status = options?.status ?? task.status;
+    const round = Math.max(1, Math.trunc(options?.version ?? task.version ?? 1));
+    const hasSharedHistory = options?.attachParentHistory !== undefined
+        ? options.attachParentHistory
+        : Boolean(
+            task.attachedHistory
+            || task.history?.some(item => Boolean(item.attachedHistory)),
+        );
+    const channel: WorkflowDispatchChannel = hasSharedHistory ? 'handoff-context' : 'mailbox-blind';
+    const rawMaxRounds = typeof task.effectiveMaxVersions === 'number' && task.effectiveMaxVersions > 0
+        ? task.effectiveMaxVersions
+        : task.budget
+            ? effectiveDelegatedTaskMaxVersions(task.budget)
+            : undefined;
+    const maxRounds = rawMaxRounds ? Math.max(round, rawMaxRounds) : undefined;
+    const roleName = truncateWorkflowText(task.roleName, 120);
+
+    const currentGate = status === 'completed' ? resolveCurrentVersionDecisionGate(task, round) : undefined;
+    const awaitingDecision = Boolean(currentGate && !currentGate.resolvedAt);
+    const humanAcceptedGate = Boolean(currentGate?.resolvedAt && currentGate.resolution?.action === 'accept');
+
+    let verdict: WorkflowDispatchVerdictV1 | undefined;
+    if (status === 'completed' && task.verdict) {
+        const findings = task.verdict.findings ?? [];
+        let p0 = 0;
+        let p1 = 0;
+        let p2 = 0;
+        for (const finding of findings) {
+            if (finding.severity === 'P0') p0 += 1;
+            else if (finding.severity === 'P1') p1 += 1;
+            else p2 += 1;
+        }
+        const effectiveDecision = task.verdict.effectiveDecision ?? task.verdict.decision;
+        const severityGate = task.budget?.severityGate ?? 'p0-p1-block';
+        const hasBlocking = severityGate === 'advisory-only'
+            ? false
+            : severityGate === 'p0-only'
+                ? p0 > 0
+                : (p0 > 0 || p1 > 0);
+        const checksFailed = task.verdict.checks?.build === 'fail'
+            || task.verdict.checks?.typecheck === 'fail'
+            || task.verdict.checks?.tests === 'fail';
+        const decisionApproved = effectiveDecision === 'approve' || effectiveDecision === 'approve-with-notes';
+        // If a decision gate opened on this version, ONLY explicit human 'accept' passes it;
+        // unresolved gates and 'cancel'/'grant-revision' resolutions remain blocked until a new revision passes.
+        const passed = currentGate
+            ? humanAcceptedGate
+            : (decisionApproved && !hasBlocking && !checksFailed);
+        verdict = {
+            p0,
+            p1,
+            p2,
+            passed,
+            ...(task.verdict.p2OnlyAutoApproved ? { autoApproved: true } : {}),
+            ...(awaitingDecision ? { awaitingDecision: true } : {}),
+        };
+    }
+
+    return {
+        taskId: task.id,
+        channel,
+        agent: (task.agent || 'codex').trim().slice(0, 64),
+        ...(roleName ? { roleName } : {}),
+        status,
+        round,
+        ...(maxRounds ? { maxRounds } : {}),
+        ...(awaitingDecision ? { awaitingDecision: true } : {}),
+        ...(verdict ? { verdict } : {}),
+    };
+}
+
+function applyDelegatedTaskToNode(
+    node: WorkflowNodeV1,
+    info: DelegationTaskEventInfo,
+    ts: number,
+    options?: {
+        preserveSummary?: boolean;
+        preserveOutput?: boolean;
+        preserveLegacyDone?: boolean;
+    },
+): boolean {
+    if (node.status === 'skipped') return false;
+
+    const prevDispatch = node.dispatch;
+    const isSameTask = Boolean(prevDispatch && prevDispatch.taskId === info.task.id);
+    const currentRound = isSameTask ? prevDispatch!.round : 0;
+    if (isSameTask && info.version < currentRound) return false;
+
+    const isNewRevision = !isSameTask || info.version > currentRound;
+    if (!isNewRevision && prevDispatch && isDispatchTerminal(prevDispatch.status)) {
+        // Once a version reaches a terminal dispatch status, ignore delayed non-terminal/conflicting events;
+        // allow completed -> completed refreshes (e.g., async bloat-warning gate or human decisionGate resolution).
+        if (!(prevDispatch.status === 'completed' && info.status === 'completed')) {
+            return false;
+        }
+    }
+
+    const beforeFingerprint = JSON.stringify({
+        status: node.status,
+        summary: node.summary,
+        output: node.output,
+        error: node.error,
+        dispatch: node.dispatch,
+    });
+
+    const dispatch = projectDelegatedTaskDispatch(info.task, {
+        status: info.status,
+        version: info.version,
+        attachParentHistory: info.attachParentHistory,
+    });
+    const currentGate = info.status === 'completed'
+        ? resolveCurrentVersionDecisionGate(info.task, dispatch.round)
+        : undefined;
+    const humanAcceptedGate = Boolean(currentGate?.resolvedAt && currentGate.resolution?.action === 'accept');
+    const blockedByGate = Boolean(currentGate && !humanAcceptedGate);
+
+    node.delegatedTaskId = info.task.id;
+    node.dispatch = dispatch;
+
+    if (isDispatchInFlight(info.status)) {
+        const keepLegacyDone = Boolean(options?.preserveLegacyDone && node.status === 'done');
+        if (!keepLegacyDone) {
+            node.status = 'running';
+            node.startedAt = node.startedAt ?? ts;
+            delete node.finishedAt;
+            delete node.error;
+        }
+    } else if (info.status === 'completed') {
+        const extracted = summarizeTaskOutput(info);
+        const blockedByVerdict = Boolean(dispatch.verdict && !dispatch.verdict.passed);
+        if (blockedByVerdict || blockedByGate) {
+            node.status = 'failed';
+            node.startedAt = node.startedAt ?? ts;
+            node.finishedAt = ts;
+            node.error = truncateWorkflowText(
+                currentGate?.headline || info.task.verdict?.summary || 'Code Review 存在阻断问题待修改',
+                500,
+            );
+        } else if (node.goalTaskId) {
+            if (node.goalTaskStatus === 'done') {
+                node.status = 'done';
+            } else if (node.status === 'failed') {
+                node.status = node.goalTaskStatus === 'blocked' ? 'failed' : 'running';
+            }
+            if (node.status === 'done') {
+                node.startedAt = node.startedAt ?? ts;
+                node.finishedAt = node.finishedAt ?? ts;
+            } else {
+                delete node.finishedAt;
+            }
+            delete node.error;
+        } else {
+            node.status = 'done';
+            node.startedAt = node.startedAt ?? ts;
+            node.finishedAt = ts;
+            delete node.error;
+        }
+        if (!options?.preserveSummary && extracted.summary) node.summary = extracted.summary;
+        if (!options?.preserveOutput && extracted.output) node.output = extracted.output;
+    } else if (info.status === 'failed' || info.status === 'interrupted' || info.status === 'cancelled') {
+        const extracted = summarizeTaskOutput(info);
+        node.status = 'failed';
+        node.startedAt = node.startedAt ?? ts;
+        node.finishedAt = ts;
+        if (!options?.preserveSummary && extracted.summary) node.summary = extracted.summary;
+        if (extracted.error) node.error = extracted.error;
+    }
+
+    const afterFingerprint = JSON.stringify({
+        status: node.status,
+        summary: node.summary,
+        output: node.output,
+        error: node.error,
+        dispatch: node.dispatch,
     });
     return beforeFingerprint !== afterFingerprint;
 }
@@ -457,14 +686,40 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
         return applyCouncilBatchToNode(node, latest, ts);
     };
 
+    const syncBoundDispatchNode = (sessionId: string, node: WorkflowNodeV1, ts: number): boolean => {
+        if (!node.delegatedTaskId || !deps.readTaskView) return false;
+        if (node.status === 'skipped') return false;
+        const latest = deps.readTaskView(sessionId, node.delegatedTaskId);
+        if (!latest) return false;
+        const isUnprojectedLegacyDone = node.status === 'done' && !node.dispatch;
+        return applyDelegatedTaskToNode(
+            node,
+            {
+                task: latest.task,
+                version: latest.task.version,
+                status: latest.task.status,
+                attachParentHistory: latest.attachParentHistory,
+                resultText: latest.task.result?.text,
+                error: latest.task.error,
+            },
+            ts,
+            isUnprojectedLegacyDone
+                ? { preserveLegacyDone: true, preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output) }
+                : undefined,
+        );
+    };
+
     const syncRunBoundCouncilNodes = (sessionId: string, run: WorkflowRunV1, ts: number): boolean => {
         if (run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return false;
         let changed = false;
         for (let idx = 0; idx < run.nodes.length; idx++) {
             const node = run.nodes[idx];
-            if (!node.delegationBatchId || node.contextMode === 'human-gate') continue;
+            if (node.contextMode === 'human-gate') continue;
             if (hasResolvedLaterGate(run, idx)) continue;
-            if (syncBoundCouncilNode(sessionId, node, ts)) {
+            if (node.delegationBatchId && syncBoundCouncilNode(sessionId, node, ts)) {
+                changed = true;
+            }
+            if (node.delegatedTaskId && syncBoundDispatchNode(sessionId, node, ts)) {
                 changed = true;
             }
         }
@@ -703,17 +958,27 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 }
 
                 const councilInFlight = Boolean(node.delegationBatchId && node.council && isCouncilBatchInFlight(node.council.batchStatus));
-                if (!councilInFlight && statusChangedOnDisk) {
+                const dispatchInFlight = Boolean(node.delegatedTaskId && node.dispatch && isDispatchInFlight(node.dispatch.status));
+                const dispatchBlocked = Boolean(
+                    node.delegatedTaskId
+                    && node.dispatch
+                    && (node.dispatch.awaitingDecision || node.dispatch.verdict?.passed === false),
+                );
+                if (!councilInFlight && !dispatchInFlight && statusChangedOnDisk) {
                     const mappedStatus = mapGoalTaskStatusToWorkflowNodeStatus(diskTask.status);
-                    node.status = mappedStatus;
-                    if (mappedStatus === 'running') {
-                        node.startedAt = node.startedAt ?? ts;
-                        delete node.finishedAt;
-                    } else if (mappedStatus === 'pending') {
-                        delete node.finishedAt;
-                    } else if (mappedStatus === 'done' || mappedStatus === 'failed') {
-                        node.startedAt = node.startedAt ?? ts;
-                        node.finishedAt = node.finishedAt ?? ts;
+                    if (dispatchBlocked && mappedStatus !== 'done') {
+                        node.status = 'failed';
+                    } else {
+                        node.status = mappedStatus;
+                        if (mappedStatus === 'running') {
+                            node.startedAt = node.startedAt ?? ts;
+                            delete node.finishedAt;
+                        } else if (mappedStatus === 'pending') {
+                            delete node.finishedAt;
+                        } else if (mappedStatus === 'done' || mappedStatus === 'failed') {
+                            node.startedAt = node.startedAt ?? ts;
+                            node.finishedAt = node.finishedAt ?? ts;
+                        }
                     }
                 }
                 if (statusChangedOnDisk || rolloverChanged || !node.summary) {
@@ -781,6 +1046,13 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
     const isTerminalRunStatus = (status: WorkflowRunV1['status']): boolean =>
         status === 'stopped' || status === 'completed';
 
+    const shouldSyncGoalRun = (run: WorkflowRunV1): boolean =>
+        Boolean(run.goal) && (
+            run.status === 'running'
+            || run.status === 'awaiting-human'
+            || (run.status === 'failed' && run.nodes.some(n => Boolean(n.goalTaskId) && n.status === 'failed'))
+        );
+
     const syncGoalRunFromDisk = async (sessionId: string, run: WorkflowRunV1, ts: number): Promise<boolean> => {
         if (!run.goal?.featurePath) return false;
         if (isTerminalRunStatus(run.status)) {
@@ -839,7 +1111,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     }
                 }
                 for (const [sessionId, run] of runs.entries()) {
-                    if (run.goal && (run.status === 'running' || run.status === 'awaiting-human')) {
+                    if (shouldSyncGoalRun(run)) {
                         try {
                             const changed = await syncGoalRunFromDisk(sessionId, run, now());
                             if (changed) await persist();
@@ -874,7 +1146,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             for (let idx = 0; idx < existing.nodes.length; idx++) {
                 const n = existing.nodes[idx];
                 if (!n.delegationBatchId || n.status === 'done' || n.status === 'skipped') continue;
-                if (n.status === 'failed' && n.council && !isCouncilBatchInFlight(n.council.batchStatus)) continue;
+                if (n.council && !isCouncilBatchInFlight(n.council.batchStatus)) continue;
                 if (hasResolvedLaterGate(existing, idx)) continue;
                 ids.push(n.delegationBatchId);
             }
@@ -886,7 +1158,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 const latest = runs.get(sessionId);
                 if (!latest) return;
                 let changed = syncRunBoundCouncilNodes(sessionId, latest, now());
-                if (latest.goal && (latest.status === 'running' || latest.status === 'awaiting-human')) {
+                if (shouldSyncGoalRun(latest)) {
                     try {
                         if (await syncGoalRunFromDisk(sessionId, latest, now())) changed = true;
                     } catch { /* ignore transient read error */ }
@@ -906,7 +1178,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     const latest = runs.get(sessionId);
                     if (!latest) return;
                     let changed = syncRunBoundCouncilNodes(sessionId, latest, now());
-                    if (latest.goal && (latest.status === 'running' || latest.status === 'awaiting-human')) {
+                    if (shouldSyncGoalRun(latest)) {
                         try {
                             if (await syncGoalRunFromDisk(sessionId, latest, now())) changed = true;
                         } catch { /* ignore transient read error */ }
@@ -1118,6 +1390,17 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         };
                     }
 
+                    let initialTaskView: { task: DelegatedTask; attachParentHistory?: boolean } | undefined;
+                    if (req.peerTaskId && deps.readTaskView) {
+                        initialTaskView = deps.readTaskView(req.sessionId, req.peerTaskId);
+                        if (!initialTaskView) {
+                            return {
+                                success: false,
+                                error: `Delegated task ${req.peerTaskId} was not found for this session.`,
+                            };
+                        }
+                    }
+
                     let initialBatchView: DelegationBatch | undefined;
                     if (req.batchId && deps.readBatchView) {
                         initialBatchView = deps.readBatchView(req.sessionId, req.batchId);
@@ -1167,8 +1450,23 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             ?? nodes.find((n, idx) => idx > 0 && n.contextMode !== 'human-gate');
                         if (target) {
                             target.delegatedTaskId = req.peerTaskId;
-                            target.status = 'running';
-                            target.startedAt = ts;
+                            if (initialTaskView) {
+                                applyDelegatedTaskToNode(
+                                    target,
+                                    {
+                                        task: initialTaskView.task,
+                                        version: initialTaskView.task.version,
+                                        status: initialTaskView.task.status,
+                                        attachParentHistory: initialTaskView.attachParentHistory,
+                                        resultText: initialTaskView.task.result?.text,
+                                        error: initialTaskView.task.error,
+                                    },
+                                    ts,
+                                );
+                            } else {
+                                target.status = 'running';
+                                target.startedAt = ts;
+                            }
                         }
                     }
 
@@ -1411,21 +1709,35 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         };
                     }
 
-                    // Security invariant: cannot manually finish or skip a blind-council step while its batch is still in progress or has no sealed proposals.
-                    if (req.delegationBatchId === undefined && node.delegationBatchId) {
+                    // Security invariant: cannot manually finish, skip, or overwrite/replace a blind-council step
+                    // while its bound batch is still in progress or has no sealed proposals.
+                    if (node.delegationBatchId) {
                         syncBoundCouncilNode(req.sessionId, node, ts);
                         const councilInFlight = !node.council || isCouncilBatchInFlight(node.council.batchStatus);
                         const hasSealedProposals = Boolean(node.council?.sealed && node.council.lanes.some(l => l.includedInSeal));
-                        if ((req.status === 'done' || req.status === 'skipped') && councilInFlight) {
+                        const replacingWithTask = req.delegatedTaskId !== undefined;
+                        const replacingWithOtherBatch = req.delegationBatchId !== undefined && req.delegationBatchId !== node.delegationBatchId;
+                        if (councilInFlight && (req.status === 'done' || req.status === 'skipped' || replacingWithTask || replacingWithOtherBatch)) {
                             return {
                                 success: false,
-                                error: `Cannot mark blind-council step ${node.id} ${req.status} while delegation batch (${node.delegationBatchId}) is still running, judging, or unsealed.`,
+                                error: `Cannot mutate or replace blind-council step ${node.id} while delegation batch (${node.delegationBatchId}) is still running, judging, or unsealed.`,
                             };
                         }
-                        if (req.status === 'done' && !hasSealedProposals) {
+                        if (req.delegationBatchId === undefined && !replacingWithTask && req.status === 'done' && !hasSealedProposals) {
                             return {
                                 success: false,
                                 error: `Cannot mark blind-council step ${node.id} done because delegation batch (${node.delegationBatchId}) has no sealed proposals.`,
+                            };
+                        }
+                    }
+
+                    let boundTaskView: { task: DelegatedTask; attachParentHistory?: boolean } | undefined;
+                    if (req.delegatedTaskId !== undefined && deps.readTaskView) {
+                        boundTaskView = deps.readTaskView(req.sessionId, req.delegatedTaskId);
+                        if (!boundTaskView) {
+                            return {
+                                success: false,
+                                error: `Delegated task ${req.delegatedTaskId} was not found for this session.`,
                             };
                         }
                     }
@@ -1446,11 +1758,31 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     if (req.output !== undefined) node.output = truncateWorkflowText(req.output, WORKFLOW_NODE_OUTPUT_MAX_CHARS);
                     if (req.delegatedTaskId !== undefined) {
                         node.delegatedTaskId = req.delegatedTaskId;
+                        delete node.dispatch;
                         delete node.delegationBatchId;
                         delete node.council;
+                        if (boundTaskView) {
+                            applyDelegatedTaskToNode(
+                                node,
+                                {
+                                    task: boundTaskView.task,
+                                    version: boundTaskView.task.version,
+                                    status: boundTaskView.task.status,
+                                    attachParentHistory: boundTaskView.attachParentHistory,
+                                    resultText: boundTaskView.task.result?.text,
+                                    error: boundTaskView.task.error,
+                                },
+                                ts,
+                                {
+                                    preserveSummary: req.summary !== undefined,
+                                    preserveOutput: req.output !== undefined,
+                                },
+                            );
+                        }
                     }
                     if (req.delegationBatchId !== undefined) {
                         delete node.delegatedTaskId;
+                        delete node.dispatch;
                         node.delegationBatchId = req.delegationBatchId;
                         if (boundBatchView) {
                             applyCouncilBatchToNode(node, boundBatchView, ts);
@@ -1523,16 +1855,24 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         return { success: false, error: `Unknown human-gate nodeId: ${req.nodeId}` };
                     }
 
-                    // Refresh any earlier bound blind-council batches first so sealed outputs & judge synthesis
-                    // are never dropped by a race with publishBatches, and reject if any earlier batch is still in progress.
+                    // Refresh any earlier bound blind-council batches and delegated tasks (only after the last
+                    // resolved human gate) so sealed outputs and verdicts are never dropped by event ordering,
+                    // and reject if any earlier batch is still in progress.
+                    let dirty = syncedFromDisk;
                     for (let i = 0; i < syncedGateIdx; i++) {
+                        if (hasResolvedLaterGate(existing, i)) continue;
                         const earlier = existing.nodes[i];
+                        if (earlier.delegatedTaskId && earlier.status !== 'skipped') {
+                            if (syncBoundDispatchNode(req.sessionId, earlier, ts)) dirty = true;
+                        }
                         if (!earlier.delegationBatchId || earlier.status === 'done' || earlier.status === 'skipped') continue;
-                        syncBoundCouncilNode(req.sessionId, earlier, ts);
+                        if (syncBoundCouncilNode(req.sessionId, earlier, ts)) dirty = true;
                         const councilInFlight = !earlier.council || isCouncilBatchInFlight(earlier.council.batchStatus);
                         const unsealed = !earlier.council?.sealed;
                         if (councilInFlight || unsealed) {
-                            if (syncedFromDisk) {
+                            if (dirty) {
+                                existing.updatedAt = ts;
+                                updateRunStatusFromNodes(existing);
                                 await persist();
                                 await publishSafely(req.sessionId, existing);
                             }
@@ -1544,15 +1884,20 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     }
 
                     // Mark any earlier running non-gate step done if not already finished,
-                    // EXCEPT disk-backed GFT task nodes whose authoritative status lives on disk.
+                    // EXCEPT disk-backed GFT task nodes and nodes with an in-flight delegated dispatch.
                     for (let i = 0; i < syncedGateIdx; i++) {
+                        const earlier = existing.nodes[i];
+                        const hasInFlightDispatch = Boolean(
+                            earlier.delegatedTaskId && earlier.dispatch && isDispatchInFlight(earlier.dispatch.status),
+                        );
                         if (
-                            existing.nodes[i].contextMode !== 'human-gate'
-                            && !existing.nodes[i].goalTaskId
-                            && existing.nodes[i].status === 'running'
+                            earlier.contextMode !== 'human-gate'
+                            && !earlier.goalTaskId
+                            && !hasInFlightDispatch
+                            && earlier.status === 'running'
                         ) {
-                            existing.nodes[i].status = 'done';
-                            existing.nodes[i].finishedAt = ts;
+                            earlier.status = 'done';
+                            earlier.finishedAt = ts;
                         }
                     }
 
@@ -1792,6 +2137,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             devNode.startedAt = ts;
                             delete devNode.finishedAt;
                             delete devNode.delegatedTaskId;
+                            delete devNode.dispatch;
                             delete devNode.delegationBatchId;
                             delete devNode.council;
                             delete devNode.output;
@@ -1805,6 +2151,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete revNode.startedAt;
                             delete revNode.finishedAt;
                             delete revNode.delegatedTaskId;
+                            delete revNode.dispatch;
                             delete revNode.delegationBatchId;
                             delete revNode.council;
                             delete revNode.output;
@@ -1823,6 +2170,10 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             breakdownNode.status = 'running';
                             breakdownNode.startedAt = ts;
                             delete breakdownNode.finishedAt;
+                            delete breakdownNode.delegatedTaskId;
+                            delete breakdownNode.dispatch;
+                            delete breakdownNode.delegationBatchId;
+                            delete breakdownNode.council;
                             delete breakdownNode.error;
                             breakdownNode.summary = cleanNote
                                 ? `第 ${run.round}/${run.maxRounds} 轮调整拆解：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
@@ -1844,6 +2195,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             peerNode.startedAt = ts;
                             delete peerNode.finishedAt;
                             delete peerNode.delegatedTaskId;
+                            delete peerNode.dispatch;
                             delete peerNode.delegationBatchId;
                             delete peerNode.council;
                             delete peerNode.output;
@@ -1861,6 +2213,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete masterNode.startedAt;
                             delete masterNode.finishedAt;
                             delete masterNode.delegatedTaskId;
+                            delete masterNode.dispatch;
                             delete masterNode.delegationBatchId;
                             delete masterNode.council;
                             delete masterNode.output;
@@ -1982,36 +2335,14 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 const run = runs.get(parentSessionId);
                 if (!run || run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return;
 
-                const boundNode = run.nodes.find(node => node.delegatedTaskId === info.task.id);
-                if (!boundNode || boundNode.contextMode === 'human-gate') return;
-                if (boundNode.status === 'done' || boundNode.status === 'failed' || boundNode.status === 'skipped') return;
+                const boundNodeIdx = run.nodes.findIndex(node => node.delegatedTaskId === info.task.id);
+                if (boundNodeIdx < 0) return;
+                const boundNode = run.nodes[boundNodeIdx];
+                if (boundNode.contextMode === 'human-gate') return;
+                if (hasResolvedLaterGate(run, boundNodeIdx)) return;
 
                 const ts = now();
-                let changed = false;
-
-                if (info.status === 'starting' || info.status === 'running') {
-                    if (boundNode.status !== 'running') {
-                        boundNode.status = 'running';
-                        boundNode.startedAt = boundNode.startedAt ?? ts;
-                        changed = true;
-                    }
-                } else if (info.status === 'completed') {
-                    const extracted = summarizeTaskOutput(info);
-                    boundNode.status = 'done';
-                    boundNode.finishedAt = ts;
-                    if (extracted.summary) boundNode.summary = extracted.summary;
-                    if (extracted.output) boundNode.output = extracted.output;
-                    delete boundNode.error;
-                    changed = true;
-                } else if (info.status === 'failed' || info.status === 'interrupted' || info.status === 'cancelled') {
-                    const extracted = summarizeTaskOutput(info);
-                    boundNode.status = 'failed';
-                    boundNode.finishedAt = ts;
-                    if (extracted.summary) boundNode.summary = extracted.summary;
-                    if (extracted.error) boundNode.error = extracted.error;
-                    changed = true;
-                }
-
+                const changed = applyDelegatedTaskToNode(boundNode, info, ts);
                 if (!changed) return;
 
                 run.updatedAt = ts;

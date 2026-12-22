@@ -319,5 +319,34 @@ describe('workflowRun wire protocol', () => {
             sessionId: 'sess-1',
             goalTaskId: 'GFT-aaa11111',
         }).success).toBe(true);
+
+        // Phase 2B node.dispatch projection validates handoff-context & mailbox-blind with Code Review verdict
+        const withDispatch = WorkflowRunV1Schema.parse({
+            ...run,
+            nodes: run.nodes.map((node, idx) => (idx === 2
+                ? {
+                    ...node,
+                    delegatedTaskId: 'task-review-1',
+                    dispatch: {
+                        taskId: 'task-review-1',
+                        channel: 'mailbox-blind' as const,
+                        agent: 'codex',
+                        roleName: '只读审稿',
+                        status: 'completed' as const,
+                        round: 1,
+                        maxRounds: 2,
+                        verdict: {
+                            p0: 0,
+                            p1: 0,
+                            p2: 2,
+                            passed: true,
+                            autoApproved: true,
+                        },
+                    },
+                }
+                : node)),
+        });
+        expect(withDispatch.nodes[2].dispatch?.channel).toBe('mailbox-blind');
+        expect(withDispatch.nodes[2].dispatch?.verdict?.passed).toBe(true);
     });
 });

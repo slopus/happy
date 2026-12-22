@@ -116,6 +116,7 @@ export interface DelegationTaskEventInfo {
     batchSlotId?: string;
     batchRole?: 'reviewer' | 'judge';
     suppressParentMail?: boolean;
+    attachParentHistory?: boolean;
 }
 export interface DelegationLifecycleHooks {
     onChildBound?(info: {
@@ -307,6 +308,15 @@ export async function createDelegationService(options: {
         }).catch(() => {});
         publishes.set(parentId, next);
     }
+    function hasSharedParentHistory(task: StoredDelegationTask, version: StoredDelegationVersion): boolean {
+        if (version.attachParentHistory === true || Boolean(version.attachedHistory)) return true;
+        if (version.childSessionId) {
+            return task.versions.some(
+                v => v.childSessionId === version.childSessionId && (v.attachParentHistory === true || Boolean(v.attachedHistory)),
+            );
+        }
+        return false;
+    }
     function buildEventInfo(task: StoredDelegationTask, version: StoredDelegationVersion): DelegationTaskEventInfo {
         return {
             task: view(task, version.version),
@@ -316,6 +326,7 @@ export async function createDelegationService(options: {
             resultText: version.result?.text,
             truncated: version.result?.truncated,
             error: version.error,
+            attachParentHistory: hasSharedParentHistory(task, version),
             ...(task.batchId ? { batchId: task.batchId } : {}),
             ...(task.batchSlotId ? { batchSlotId: task.batchSlotId } : {}),
             ...(task.batchRole ? { batchRole: task.batchRole } : {}),
@@ -578,6 +589,7 @@ export async function createDelegationService(options: {
                     if (evaluated.gate) recordGate(task, evaluated.gate);
                 }
                 save(task);
+                emitStatusChanged(task, version);
                 publish(task.parentSessionId);
             });
         }).catch(() => { /* Best-effort diff inspection never disrupts completed task results. */ });
@@ -1167,6 +1179,7 @@ export async function createDelegationService(options: {
                         });
                         recordGate(task, gate);
                         save(task);
+                        emitStatusChanged(task, previousVersion);
                         publish(task.parentSessionId);
                         const atCeiling = task.versions.length >= DELEGATION_ABSOLUTE_MAX_VERSIONS;
                         throw new DelegationCircuitBreakerError(
@@ -1529,6 +1542,17 @@ export async function createDelegationService(options: {
         },
         hasUnreadableTasks(): boolean {
             return store.hasUnreadableTasks();
+        },
+        getTaskView(parentSessionId: string, taskId: string): { task: DelegatedTask; attachParentHistory: boolean } | undefined {
+            const task = tasks.get(taskId);
+            if (!task || task.parentSessionId !== parentSessionId) return undefined;
+            // Anti-anchoring invariant: blind-review batch member tasks must never be projected as standalone workflow dispatches.
+            if (task.batchId || task.suppressParentMail) return undefined;
+            const current = latest(task);
+            return {
+                task: view(task, current.version),
+                attachParentHistory: hasSharedParentHistory(task, current),
+            };
         },
         async readBatchTask(parentSessionId: string, taskId: string): Promise<DelegatedTask> {
             const task = getTask(parentSessionId, taskId);

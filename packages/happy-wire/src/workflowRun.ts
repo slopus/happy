@@ -110,6 +110,46 @@ export const WorkflowCouncilBatchV1Schema = z.object({
 }).strict();
 export type WorkflowCouncilBatchV1 = z.infer<typeof WorkflowCouncilBatchV1Schema>;
 
+export const WorkflowDispatchChannelSchema = z.enum([
+    'handoff-context',
+    'mailbox-blind',
+]);
+export type WorkflowDispatchChannel = z.infer<typeof WorkflowDispatchChannelSchema>;
+
+export const WorkflowDispatchStatusSchema = z.enum([
+    'starting',
+    'running',
+    'waiting-for-input',
+    'completed',
+    'failed',
+    'cancelled',
+    'interrupted',
+]);
+export type WorkflowDispatchStatus = z.infer<typeof WorkflowDispatchStatusSchema>;
+
+export const WorkflowDispatchVerdictV1Schema = z.object({
+    p0: z.number().int().nonnegative(),
+    p1: z.number().int().nonnegative(),
+    p2: z.number().int().nonnegative(),
+    passed: z.boolean(),
+    autoApproved: z.boolean().optional(),
+    awaitingDecision: z.boolean().optional(),
+}).strict();
+export type WorkflowDispatchVerdictV1 = z.infer<typeof WorkflowDispatchVerdictV1Schema>;
+
+export const WorkflowNodeDispatchV1Schema = z.object({
+    taskId: z.string().trim().min(1).max(128),
+    channel: WorkflowDispatchChannelSchema,
+    agent: z.string().trim().min(1).max(64),
+    roleName: z.string().trim().min(1).max(120).optional(),
+    status: WorkflowDispatchStatusSchema,
+    round: z.number().int().positive(),
+    maxRounds: z.number().int().positive().optional(),
+    awaitingDecision: z.boolean().optional(),
+    verdict: WorkflowDispatchVerdictV1Schema.optional(),
+}).strict();
+export type WorkflowNodeDispatchV1 = z.infer<typeof WorkflowNodeDispatchV1Schema>;
+
 export const WorkflowNodeContextModeSchema = z.enum([
     'hot-handoff',
     'isolated-blind',
@@ -172,6 +212,7 @@ export const WorkflowNodeV1Schema = z.object({
     summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional(),
     output: z.string().max(WORKFLOW_NODE_OUTPUT_MAX_CHARS).optional(),
     delegatedTaskId: z.string().trim().min(1).max(128).optional(),
+    dispatch: WorkflowNodeDispatchV1Schema.optional(),
     delegationBatchId: z.string().trim().min(1).max(128).optional(),
     council: WorkflowCouncilBatchV1Schema.optional(),
     goalTaskId: z.string().trim().min(1).max(64).optional(),

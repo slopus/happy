@@ -6,7 +6,9 @@ import renderer from 'react-test-renderer';
 import {
     buildDefaultCouncilNodes,
     buildDefaultHandoffNodes,
+    buildGoalWorkflowNodes,
     COUNCIL_NODE_IDS,
+    goalTaskNodeId,
     HANDOFF_NODE_IDS,
     type WorkflowRunV1,
 } from '@slopus/happy-wire';
@@ -577,5 +579,217 @@ describe('SessionWorkflowPanel & ginghamDark theme', () => {
             .join('\n');
         expect(cancelledLaneText).toContain('workflow.councilLaneCancelled');
         expect(cancelledLaneText).not.toContain('workflow.councilLaneRunningTip');
+    });
+
+    it('renders unified Phase 2B goal header, file-memory rollover badges, handoff/mailbox dispatch bars, and Code Review verdicts (including minimal mock themes)', async () => {
+        const gft1Id = goalTaskNodeId('GFT-a1b2c3d4');
+        const gft2Id = goalTaskNodeId('GFT-e5f6g7h8');
+        const gft3Id = goalTaskNodeId('GFT-i9j0k1l2');
+        const nodes = buildGoalWorkflowNodes({
+            primaryAgent: 'antigravity',
+            now: 1_000,
+            tasks: [
+                { taskId: 'GFT-a1b2c3d4', title: '架构方案并行探讨', status: 'done', rolloverCount: 1 },
+                { taskId: 'GFT-e5f6g7h8', title: '后端与前端核心实现', status: 'running', rolloverCount: 2 },
+                { taskId: 'GFT-i9j0k1l2', title: '独立只读代码复核', status: 'blocked', rolloverCount: 0 },
+            ],
+        });
+        // Task 1: file memory + Phase 1B parallel blind council coexist cleanly
+        nodes[2] = {
+            ...nodes[2],
+            delegationBatchId: 'batch-gft-1',
+            council: {
+                batchId: 'batch-gft-1',
+                batchMode: 'parallel-proposals',
+                batchStatus: 'completed',
+                sealed: true,
+                sealedRevision: 1,
+                lanes: [
+                    { slotId: 'A', label: '视角 A', agent: 'codex', status: 'completed', includedInSeal: true, output: '方案 A' },
+                    { slotId: 'B', label: '视角 B', agent: 'antigravity', status: 'completed', includedInSeal: true, output: '方案 B' },
+                ],
+            },
+        };
+        // Task 2: file memory · 2 + handoff-context dispatch returned
+        nodes[3] = {
+            ...nodes[3],
+            delegatedTaskId: 'task-handoff-2',
+            dispatch: {
+                taskId: 'task-handoff-2',
+                channel: 'handoff-context',
+                agent: 'codex',
+                roleName: '后端实现',
+                status: 'completed',
+                round: 1,
+                maxRounds: 2,
+            },
+        };
+        // Task 3: file memory + mailbox-blind Code Review blocking verdict
+        nodes[4] = {
+            ...nodes[4],
+            status: 'failed',
+            delegatedTaskId: 'task-review-3',
+            dispatch: {
+                taskId: 'task-review-3',
+                channel: 'mailbox-blind',
+                agent: 'codex',
+                roleName: '独立只读审查',
+                status: 'completed',
+                round: 1,
+                maxRounds: 3,
+                verdict: { p0: 1, p1: 0, p2: 0, passed: false },
+            },
+        };
+
+        const goalRun: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-goal-2b',
+            sessionId: 'sess-1',
+            mode: 'goal',
+            title: '多引擎统一协作视图',
+            status: 'failed',
+            round: 1,
+            maxRounds: 2,
+            activeNodeId: gft3Id,
+            goal: { featurePath: '/tmp/goal/feature', lastSyncedAt: 2_000 },
+            nodes,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+        };
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: goalRun, machineId: 'machine-1' }),
+            );
+        });
+
+        // Slot A: goal header subtitle
+        expect(tree.root.findByProps({ testID: 'workflow-header-sub' }).props.children).toBe('workflow.goalHeaderSub');
+
+        // Slot B: outer file-memory badge stays visible EVEN when council or dispatch is attached inside
+        const textOf = (el: any) => el
+            .findAll((n: any) => typeof n.type === 'string' && typeof n.props?.children === 'string')
+            .map((n: any) => n.props.children)
+            .join(' ');
+        expect(textOf(tree.root.findByProps({ testID: `workflow-node-badge-${gft1Id}` }))).toContain('workflow.contextFileMemoryCount:{"count":1}');
+        expect(textOf(tree.root.findByProps({ testID: `workflow-node-badge-${gft2Id}` }))).toContain('workflow.contextFileMemoryCount:{"count":2}');
+        expect(textOf(tree.root.findByProps({ testID: `workflow-node-badge-${gft3Id}` }))).toContain('workflow.contextFileMemory');
+
+        // Slot C: hidden when node has no dispatch (Task 1 only has council)
+        expect(tree.root.findAllByProps({ testID: `workflow-dispatch-${gft1Id}` })).toHaveLength(0);
+        expect(tree.root.findByProps({ testID: `workflow-council-${gft1Id}` })).toBeTruthy();
+
+        // Task 2: handoff-context dispatch bar + reply received
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-channel-${gft2Id}` }))).toBe('workflow.dispatchHandoff');
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft2Id}` }))).toBe('workflow.dispatchReturned');
+
+        // Task 3: mailbox-blind Code Review blocking verdict
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-channel-${gft3Id}` }))).toBe('workflow.dispatchMailbox');
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft3Id}` }))).toContain('workflow.dispatchVerdictBlock:{"p0":1,"p1":0}');
+
+        // Transition Task 3 to Round 2 pass (P0=0 P1=0 P2=2) and render under a minimal mock theme (omits box/success/textLink/textDestructive/surfaceSelected)
+        mocks.theme = {
+            colors: {
+                accent: '#000',
+                divider: '#333',
+                surface: '#111',
+                surfaceHigh: '#222',
+                surfacePressed: '#2a2a2a',
+                text: '#fff',
+                textSecondary: '#aaa',
+                button: { primary: { background: '#444', tint: '#fff' } },
+            },
+        };
+        const passedRun: WorkflowRunV1 = {
+            ...goalRun,
+            status: 'running',
+            updatedAt: 3_000,
+            nodes: goalRun.nodes.map(n => (
+                n.id === gft3Id
+                    ? {
+                        ...n,
+                        status: 'done' as const,
+                        dispatch: {
+                            ...n.dispatch!,
+                            round: 2,
+                            verdict: { p0: 0, p1: 0, p2: 2, passed: true, autoApproved: true },
+                        },
+                    }
+                    : n
+            )),
+        };
+
+        let minimalTree!: any;
+        await act(async () => {
+            minimalTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: passedRun, machineId: 'machine-1' }),
+            );
+        });
+        expect(textOf(minimalTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft3Id}` }))).toContain(
+            'workflow.dispatchVerdictPass:{"p0":0,"p1":0,"p2":2}',
+        );
+
+        // Verify P2-3 specialized states: waiting-for-input, awaitingDecision (without verdict), and P0=0 P1=0 checks-failed block
+        const edgeRun: WorkflowRunV1 = {
+            ...goalRun,
+            updatedAt: 4_000,
+            nodes: goalRun.nodes.map(n => {
+                if (n.id === gft1Id) {
+                    return {
+                        ...n,
+                        delegationBatchId: undefined,
+                        council: undefined,
+                        status: 'running' as const,
+                        delegatedTaskId: 'task-wait-input',
+                        dispatch: {
+                            taskId: 'task-wait-input',
+                            channel: 'handoff-context' as const,
+                            agent: 'codex',
+                            status: 'waiting-for-input' as const,
+                            round: 1,
+                        },
+                    };
+                }
+                if (n.id === gft2Id) {
+                    return {
+                        ...n,
+                        status: 'failed' as const,
+                        dispatch: {
+                            taskId: 'task-bloat-gate',
+                            channel: 'handoff-context' as const,
+                            agent: 'codex',
+                            status: 'completed' as const,
+                            round: 1,
+                            awaitingDecision: true,
+                        },
+                    };
+                }
+                if (n.id === gft3Id) {
+                    return {
+                        ...n,
+                        status: 'failed' as const,
+                        dispatch: {
+                            taskId: 'task-checks-failed',
+                            channel: 'mailbox-blind' as const,
+                            agent: 'codex',
+                            status: 'completed' as const,
+                            round: 1,
+                            verdict: { p0: 0, p1: 0, p2: 0, passed: false },
+                        },
+                    };
+                }
+                return n;
+            }),
+        };
+        let edgeTree!: any;
+        await act(async () => {
+            edgeTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: edgeRun, machineId: 'machine-1' }),
+            );
+        });
+        expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft1Id}` }))).toBe('workflow.dispatchWaitingInput');
+        expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft2Id}` }))).toBe('workflow.dispatchAwaitingDecision');
+        expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft3Id}` }))).toBe('workflow.dispatchVerdictBlockGeneric');
     });
 });

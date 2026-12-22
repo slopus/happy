@@ -1229,4 +1229,696 @@ describe('workflowService', () => {
             coordinator.dispose();
         }
     });
+
+    it('projects handoff-context vs mailbox-blind dispatch bars, Code Review round-1 block -> round-2 pass, and rejects cross-session/batch tasks (Phase 2B)', async () => {
+        const tasksById = new Map<string, { task: DelegatedTask; attachParentHistory: boolean }>();
+        const makeMockTask = (overrides: Partial<DelegatedTask> & { id: string }): DelegatedTask => ({
+            parentSessionId: 'sess-2b',
+            title: 'Mock delegated task',
+            roleName: 'Codex 后端',
+            agent: 'codex',
+            version: 1,
+            status: 'running',
+            startedAt: 1_000,
+            updatedAt: 1_000,
+            resultAvailable: false,
+            effectiveMaxVersions: 3,
+            budget: { maxRevisions: 2, approvedExtraRevisions: 0, severityGate: 'p0-p1-block' },
+            prompt: 'do work',
+            history: [],
+            ...overrides,
+        });
+
+        // 1. Hot-handoff peer review task (attachParentHistory=true, even before attachedHistory finishes uploading)
+        tasksById.set('task-handoff-1', {
+            task: makeMockTask({
+                id: 'task-handoff-1',
+                roleName: 'Codex 架构审校',
+                agent: 'codex',
+                status: 'starting',
+                version: 1,
+                effectiveMaxVersions: 2,
+            }),
+            attachParentHistory: true,
+        });
+
+        // 2. Mailbox-blind Code Review task (attachParentHistory=false)
+        tasksById.set('task-review-1', {
+            task: makeMockTask({
+                id: 'task-review-1',
+                roleName: 'Codex 独立只读审查',
+                agent: 'codex',
+                status: 'running',
+                version: 1,
+                effectiveMaxVersions: 3,
+            }),
+            attachParentHistory: false,
+        });
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'phase2b-state.json'),
+            now: () => 50_000,
+            resolveSessionFlavor: () => 'antigravity',
+            readTaskView: (parentSessionId, taskId) => {
+                const entry = tasksById.get(taskId);
+                if (!entry || entry.task.parentSessionId !== parentSessionId) return undefined;
+                return entry;
+            },
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        // Cross-session or batch-owned taskId (readTaskView returns undefined) MUST be rejected on start
+        const rejectedStart = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-2b',
+            mode: 'handoff',
+            title: 'Phase 2B 派发投影验证',
+            peerTaskId: 'task-foreign-or-batch',
+        });
+        expect(rejectedStart.success).toBe(false);
+        expect(rejectedStart.error).toContain('was not found');
+
+        // Start with valid hot-handoff task -> immediately projects handoff-context dispatch
+        const started = await coordinator.handleMcp({
+            action: 'start',
+            sessionId: 'sess-2b',
+            mode: 'handoff',
+            title: 'Phase 2B 派发投影验证',
+            peerTaskId: 'task-handoff-1',
+        });
+        expect(started.success).toBe(true);
+        const peerNode = started.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!;
+        expect(peerNode.dispatch).toEqual({
+            taskId: 'task-handoff-1',
+            channel: 'handoff-context',
+            agent: 'codex',
+            roleName: 'Codex 架构审校',
+            status: 'starting',
+            round: 1,
+            maxRounds: 2,
+        });
+
+        // Complete peer review, pass gate_plan
+        await coordinator.onDelegatedTaskEvent({
+            task: { ...tasksById.get('task-handoff-1')!.task, status: 'completed', result: { text: '方案已审校' } },
+            version: 1,
+            status: 'completed',
+            attachParentHistory: true,
+            resultText: '方案已审校',
+        });
+        expect(coordinator.getRun('sess-2b')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!.dispatch?.status).toBe('completed');
+
+        await coordinator.handleMcp({ action: 'step', sessionId: 'sess-2b', nodeId: HANDOFF_NODE_IDS.MASTER_FINAL, status: 'done' });
+        const planGate = await coordinator.handleMcp({ action: 'gate', sessionId: 'sess-2b', nodeId: HANDOFF_NODE_IDS.GATE_PLAN, prompt: '拍板' });
+        await coordinator.resolveGate({
+            sessionId: 'sess-2b',
+            runId: planGate.run!.runId,
+            gateId: planGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+            decision: 'approve',
+        });
+
+        // Cross-session or batch-owned taskId MUST be rejected on step
+        const rejectedStep = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-2b',
+            nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+            status: 'running',
+            delegatedTaskId: 'task-missing',
+        });
+        expect(rejectedStep.success).toBe(false);
+
+        // Bind mailbox-blind Code Review task
+        const boundReview = await coordinator.handleMcp({
+            action: 'step',
+            sessionId: 'sess-2b',
+            nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+            status: 'running',
+            delegatedTaskId: 'task-review-1',
+        });
+        expect(boundReview.success).toBe(true);
+        expect(boundReview.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.dispatch).toEqual({
+            taskId: 'task-review-1',
+            channel: 'mailbox-blind',
+            agent: 'codex',
+            roleName: 'Codex 独立只读审查',
+            status: 'running',
+            round: 1,
+            maxRounds: 3,
+        });
+
+        // Round 1 blocking verdict (P0=1) -> status becomes 'failed', verdict.passed=false
+        const round1BlockedTask = makeMockTask({
+            id: 'task-review-1',
+            roleName: 'Codex 独立只读审查',
+            status: 'completed',
+            version: 1,
+            effectiveMaxVersions: 3,
+            result: { text: '发现 1 个 P0 安全边界漏洞' },
+            verdict: {
+                decision: 'request-changes',
+                effectiveDecision: 'request-changes',
+                summary: '发现 1 个 P0 跨会话越权问题',
+                findings: [{ id: 'f0', severity: 'P0', title: '越权读取', impact: '高' }],
+            },
+        });
+        await coordinator.onDelegatedTaskEvent({
+            task: round1BlockedTask,
+            version: 1,
+            status: 'completed',
+            attachParentHistory: false,
+            resultText: '发现 1 个 P0 安全边界漏洞',
+        });
+        const afterR1 = coordinator.getRun('sess-2b')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+        expect(afterR1.status).toBe('failed');
+        expect(afterR1.dispatch?.verdict).toEqual({
+            p0: 1,
+            p1: 0,
+            p2: 0,
+            passed: false,
+        });
+
+        // Round 2 revision starts on same taskId -> clears stale verdict and returns to 'running'
+        const round2RunningTask = makeMockTask({
+            id: 'task-review-1',
+            roleName: 'Codex 独立只读审查',
+            status: 'running',
+            version: 2,
+            effectiveMaxVersions: 3,
+        });
+        await coordinator.onDelegatedTaskEvent({
+            task: round2RunningTask,
+            version: 2,
+            status: 'running',
+            attachParentHistory: false,
+        });
+        const afterR2Start = coordinator.getRun('sess-2b')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+        expect(afterR2Start.status).toBe('running');
+        expect(afterR2Start.error).toBeUndefined();
+        expect(afterR2Start.dispatch?.round).toBe(2);
+        expect(afterR2Start.dispatch?.verdict).toBeUndefined();
+
+        // Round 2 passes with P2-only auto-approval -> status 'done', verdict.passed=true, autoApproved=true
+        const round2PassTask = makeMockTask({
+            id: 'task-review-1',
+            roleName: 'Codex 独立只读审查',
+            status: 'completed',
+            version: 2,
+            effectiveMaxVersions: 3,
+            result: { text: '复审通过，仅 2 条 P2 建议' },
+            verdict: {
+                decision: 'request-changes',
+                effectiveDecision: 'approve-with-notes',
+                p2OnlyAutoApproved: true,
+                summary: 'P0 已修净，仅 2 条 P2 建议自动放行',
+                findings: [
+                    { id: 'f2a', severity: 'P2', title: '文案微调', impact: '低' },
+                    { id: 'f2b', severity: 'P2', title: '注释补充', impact: '低' },
+                ],
+            },
+        });
+        await coordinator.onDelegatedTaskEvent({
+            task: round2PassTask,
+            version: 2,
+            status: 'completed',
+            attachParentHistory: false,
+            resultText: '复审通过，仅 2 条 P2 建议',
+        });
+        const afterR2Pass = coordinator.getRun('sess-2b')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+        expect(afterR2Pass.status).toBe('done');
+        expect(afterR2Pass.error).toBeUndefined();
+        expect(afterR2Pass.dispatch?.round).toBe(2);
+        expect(afterR2Pass.dispatch?.verdict).toEqual({
+            p0: 0,
+            p1: 0,
+            p2: 2,
+            passed: true,
+            autoApproved: true,
+        });
+
+        // Out-of-order stale Round 1 event MUST be ignored once Round 2 is recorded
+        await coordinator.onDelegatedTaskEvent({
+            task: round1BlockedTask,
+            version: 1,
+            status: 'completed',
+            attachParentHistory: false,
+        });
+        expect(coordinator.getRun('sess-2b')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.status).toBe('done');
+
+        // Final gate revise clears stale dispatch along with delegatedTaskId
+        const finalGate = await coordinator.handleMcp({ action: 'gate', sessionId: 'sess-2b', nodeId: HANDOFF_NODE_IDS.GATE_FINAL, prompt: '最终确认' });
+        const revised = await coordinator.resolveGate({
+            sessionId: 'sess-2b',
+            runId: finalGate.run!.runId,
+            gateId: finalGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL)!.gate!.gateId,
+            decision: 'revise',
+            note: '再补一个边界用例',
+        });
+        expect(revised.success).toBe(true);
+        const resetReview = revised.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+        expect(resetReview.delegatedTaskId).toBeUndefined();
+        expect(resetReview.dispatch).toBeUndefined();
+    });
+
+    it('preserves goal-first-ops disk status and rollover count when binding inner handoff/review dispatches (Phase 2B)', async () => {
+        const homeDir = join(dir, 'home-2b-goal');
+        const projectDir = join(homeDir, '.agents', 'skills', 'goal-first-ops', 'projects', 'unified-proj');
+        const featurePath = join(projectDir, 'features', 'unified-feat');
+        const taskDir = join(featurePath, 'tasks', '01-核心实现');
+        await mkdir(taskDir, { recursive: true });
+        await writeFile(join(projectDir, 'index.md'), '# Unified Proj\n', 'utf8');
+        await writeFile(join(featurePath, 'index.md'), '# Unified Feat\n\n- [01 · 核心实现](tasks/01-核心实现/index.md)\n', 'utf8');
+        await writeFile(join(featurePath, 'problem.md'), '# Problem\n\n共存验证。\n', 'utf8');
+        await writeFile(join(taskDir, 'index.md'), '---\ntask_id: GFT-abc12345\nstatus: running\n---\n# 01 · 核心实现\n\n目标：验证磁盘记忆与内部派发共存。\n', 'utf8');
+        await writeFile(join(taskDir, 'PROMPT.md'), '# 01 · 核心实现\n\n契约。\n', 'utf8');
+
+        const tasksById = new Map<string, { task: DelegatedTask; attachParentHistory: boolean }>([
+            ['task-goal-backend', {
+                task: {
+                    id: 'task-goal-backend',
+                    parentSessionId: 'sess-2b-goal',
+                    title: 'Backend implementation',
+                    roleName: 'Codex 后端实现',
+                    agent: 'codex',
+                    version: 1,
+                    status: 'running',
+                    startedAt: 1_000,
+                    updatedAt: 1_000,
+                    resultAvailable: false,
+                    effectiveMaxVersions: 2,
+                    budget: { maxRevisions: 1, approvedExtraRevisions: 0, severityGate: 'p0-p1-block' },
+                    prompt: 'implement backend',
+                    history: [],
+                },
+                attachParentHistory: true,
+            }],
+        ]);
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'phase2b-goal-state.json'),
+            now: () => 70_000,
+            resolveSessionFlavor: () => 'antigravity',
+            resolveSessionDirectory: () => dir,
+            goalBridge: createWorkflowGoalBridge({ homeDirectory: homeDir }),
+            readTaskView: (parentSessionId, taskId) => {
+                const entry = tasksById.get(taskId);
+                if (!entry || entry.task.parentSessionId !== parentSessionId) return undefined;
+                return entry;
+            },
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        try {
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-2b-goal',
+                mode: 'goal',
+                title: '目标拆解 + 内部交接棒共存',
+                featurePath,
+            });
+            expect(started.success).toBe(true);
+
+            // Approve gate_breakdown
+            const bdGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-2b-goal',
+                nodeId: GOAL_NODE_IDS.GATE_BREAKDOWN,
+                prompt: '确认拆解',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-2b-goal',
+                runId: bdGate.run!.runId,
+                gateId: bdGate.run!.nodes[1].gate!.gateId,
+                decision: 'approve',
+            });
+
+            // Write 1 file-memory checkpoint so goalRolloverCount becomes 1
+            const cp = await coordinator.handleMcp({
+                action: 'checkpoint',
+                sessionId: 'sess-2b-goal',
+                goalTaskId: 'GFT-abc12345',
+                checkpoint: { reason: '阶段沉淀', remaining: ['前端联调'], checkpointId: 'cp-1' },
+            });
+            expect(cp.success).toBe(true);
+
+            // Bind an inner hot-handoff task to the GFT node
+            const gftNodeId = goalTaskNodeId('GFT-abc12345');
+            const bound = await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-2b-goal',
+                nodeId: gftNodeId,
+                status: 'running',
+                delegatedTaskId: 'task-goal-backend',
+            });
+            expect(bound.success).toBe(true);
+            const gftNode = bound.run!.nodes.find(n => n.id === gftNodeId)!;
+            expect(gftNode.goalTaskId).toBe('GFT-abc12345');
+            expect(gftNode.goalRolloverCount).toBe(1);
+            expect(gftNode.dispatch?.channel).toBe('handoff-context');
+
+            // When inner handoff task finishes while disk status is still 'running',
+            // GFT node keeps status='running' (does not prematurely mark disk task done) while showing dispatch.status='completed'.
+            await coordinator.onDelegatedTaskEvent({
+                task: {
+                    ...tasksById.get('task-goal-backend')!.task,
+                    status: 'completed',
+                    result: { text: '后端 API 已完成并通过单测' },
+                },
+                version: 1,
+                status: 'completed',
+                attachParentHistory: true,
+                resultText: '后端 API 已完成并通过单测',
+            });
+            const afterBackend = coordinator.getRun('sess-2b-goal')!.nodes.find(n => n.id === gftNodeId)!;
+            expect(afterBackend.status).toBe('running');
+            expect(afterBackend.goalRolloverCount).toBe(1);
+            expect(afterBackend.dispatch?.status).toBe('completed');
+            expect(afterBackend.dispatch?.channel).toBe('handoff-context');
+
+            // P1-5: delayed same-version 'running' event MUST NOT regress completed dispatch on a running goal node
+            await coordinator.onDelegatedTaskEvent({
+                task: { ...tasksById.get('task-goal-backend')!.task, status: 'running' },
+                version: 1,
+                status: 'running',
+                attachParentHistory: true,
+            });
+            expect(coordinator.getRun('sess-2b-goal')!.nodes.find(n => n.id === gftNodeId)!.dispatch?.status).toBe('completed');
+        } finally {
+            coordinator.dispose();
+        }
+    });
+
+    it('enforces P0/P1 review invariants: council overwrite guard, gate cancel/cross-round scoping, interrupted recovery, goal inner council, and pre-gate isolation', async () => {
+        const homeDir = join(dir, 'home-2b-p0p1');
+        const projectDir = join(homeDir, '.agents', 'skills', 'goal-first-ops', 'projects', 'p0p1-proj');
+        const featurePath = join(projectDir, 'features', 'p0p1-feat');
+        const task1Dir = join(featurePath, 'tasks', '01-任务一');
+        const task2Dir = join(featurePath, 'tasks', '02-任务二');
+        await mkdir(task1Dir, { recursive: true });
+        await mkdir(task2Dir, { recursive: true });
+        await writeFile(join(projectDir, 'index.md'), '# Proj\n', 'utf8');
+        await writeFile(join(featurePath, 'index.md'), '# Feat\n\n- [01](tasks/01-任务一/index.md)\n- [02](tasks/02-任务二/index.md)\n', 'utf8');
+        await writeFile(join(featurePath, 'problem.md'), '# Problem\n\n回归。\n', 'utf8');
+        await writeFile(join(task1Dir, 'index.md'), '---\ntask_id: GFT-one11111\nstatus: running\n---\n# 01\n', 'utf8');
+        await writeFile(join(task1Dir, 'PROMPT.md'), '# 01\n', 'utf8');
+        await writeFile(join(task2Dir, 'index.md'), '---\ntask_id: GFT-two22222\nstatus: pending\n---\n# 02\n', 'utf8');
+        await writeFile(join(task2Dir, 'PROMPT.md'), '# 02\n', 'utf8');
+
+        const liveTasks = new Map<string, { task: DelegatedTask; attachParentHistory: boolean }>();
+        const liveBatches = new Map<string, DelegationBatch>();
+
+        const makeTask = (overrides: Partial<DelegatedTask> & { id: string; parentSessionId: string }): DelegatedTask => ({
+            title: 'Task',
+            roleName: 'Codex',
+            agent: 'codex',
+            version: 1,
+            status: 'running',
+            startedAt: 1_000,
+            updatedAt: 1_000,
+            resultAvailable: false,
+            effectiveMaxVersions: 3,
+            budget: { maxRevisions: 2, approvedExtraRevisions: 0, severityGate: 'p0-p1-block' },
+            prompt: 'review',
+            history: [],
+            ...overrides,
+        });
+
+        // Unsealed running council batch for P0-1
+        const runningBatch: DelegationBatch = {
+            id: 'batch-live',
+            parentSessionId: 'sess-p0p1',
+            title: 'Parallel design',
+            mode: 'parallel-proposals',
+            status: 'running',
+            round: 1,
+            artifact: {
+                kind: 'document',
+                bundleId: '22222222-2222-4222-8222-222222222222',
+                sha256: 'b'.repeat(64),
+            },
+            sealedRevision: 0,
+            minCompleted: 2,
+            deadlineAt: 999_999,
+            createdAt: 1_000,
+            updatedAt: 1_000,
+            members: [
+                { slotId: 'a', anonymousLabel: 'Reviewer A', taskId: 'batch-task-a', version: 1, roleName: 'A', agent: 'codex', status: 'running', startedAt: 1_000, updatedAt: 1_000, includedInSeal: false },
+                { slotId: 'b', anonymousLabel: 'Reviewer B', taskId: 'batch-task-b', version: 1, roleName: 'B', agent: 'antigravity', status: 'running', startedAt: 1_000, updatedAt: 1_000, includedInSeal: false },
+            ],
+            sealedMemberSlots: [],
+            lateArrivalSlots: [],
+        };
+        liveBatches.set('batch-live', runningBatch);
+        liveTasks.set('task-done-decoy', {
+            task: makeTask({ id: 'task-done-decoy', parentSessionId: 'sess-p0p1', status: 'completed', result: { text: 'done' } }),
+            attachParentHistory: false,
+        });
+        liveTasks.set('task-peer-history', {
+            task: makeTask({ id: 'task-peer-history', parentSessionId: 'sess-p0p1', status: 'completed', result: { text: 'peer ok' } }),
+            attachParentHistory: true,
+        });
+        liveTasks.set('task-gate-check', {
+            task: makeTask({ id: 'task-gate-check', parentSessionId: 'sess-p0p1', status: 'running', startedAt: 1_000 }),
+            attachParentHistory: false,
+        });
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'p0p1-regressions.json'),
+            now: () => 80_000,
+            resolveSessionFlavor: () => 'antigravity',
+            resolveSessionDirectory: () => dir,
+            goalBridge: createWorkflowGoalBridge({ homeDirectory: homeDir }),
+            readTaskView: (parentId, taskId) => {
+                const hit = liveTasks.get(taskId);
+                return hit && hit.task.parentSessionId === parentId ? hit : undefined;
+            },
+            readBatchView: (parentId, batchId) => {
+                const hit = liveBatches.get(batchId);
+                return hit && hit.parentSessionId === parentId ? hit : undefined;
+            },
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => true,
+        });
+        await coordinator.load();
+
+        try {
+            // P0-1: cannot overwrite an in-flight/unsealed council step by binding delegatedTaskId
+            const startedCouncil = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-p0p1',
+                mode: 'council',
+                title: 'P0-1 盲评防绕过',
+                batchId: 'batch-live',
+            });
+            expect(startedCouncil.success).toBe(true);
+            const hijackAttempt = await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-p0p1',
+                nodeId: COUNCIL_NODE_IDS.COUNCIL_PARALLEL,
+                status: 'running',
+                delegatedTaskId: 'task-done-decoy',
+            });
+            expect(hijackAttempt.success).toBe(false);
+            expect(hijackAttempt.error).toContain('running, judging, or unsealed');
+            expect(coordinator.getRun('sess-p0p1')!.nodes[1].delegationBatchId).toBe('batch-live');
+
+            // Seal & complete council so we can proceed past gate_plan
+            const sealedBatch: DelegationBatch = {
+                ...runningBatch,
+                status: 'sealed-no-judge',
+                sealedRevision: 1,
+                members: runningBatch.members.map(m => ({ ...m, status: 'completed', includedInSeal: true, result: { text: 'ok' } })),
+            };
+            liveBatches.set('batch-live', sealedBatch);
+            await coordinator.onDelegationBatchUpdated(sealedBatch);
+
+            // Bind peer_history on master_final before gate_plan, then approve gate_plan
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-p0p1',
+                nodeId: COUNCIL_NODE_IDS.MASTER_FINAL,
+                status: 'done',
+                delegatedTaskId: 'task-peer-history',
+            });
+            const gatePlan = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p0p1',
+                nodeId: COUNCIL_NODE_IDS.GATE_PLAN,
+                prompt: '确认',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-p0p1',
+                runId: gatePlan.run!.runId,
+                gateId: gatePlan.run!.nodes.find(n => n.id === COUNCIL_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'approve',
+            });
+
+            // Bind task-gate-check on code_review
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-p0p1',
+                nodeId: COUNCIL_NODE_IDS.CODE_REVIEW,
+                status: 'running',
+                delegatedTaskId: 'task-gate-check',
+            });
+
+            // P1-5: same-version 'interrupted' -> 'completed' recovery MUST succeed
+            await coordinator.onDelegatedTaskEvent({
+                task: makeTask({ id: 'task-gate-check', parentSessionId: 'sess-p0p1', status: 'interrupted', error: 'worker restarted' }),
+                version: 1,
+                status: 'interrupted',
+                attachParentHistory: false,
+                error: 'worker restarted',
+            });
+            expect(coordinator.getRun('sess-p0p1')!.nodes.find(n => n.id === COUNCIL_NODE_IDS.CODE_REVIEW)!.status).toBe('failed');
+
+            // P1-1: bloat-warning gate on an 'approve' verdict resolved with 'cancel' or 'grant-revision' MUST stay blocked (passed=false)
+            const bloatApproveTask = makeTask({
+                id: 'task-gate-check',
+                parentSessionId: 'sess-p0p1',
+                status: 'completed',
+                version: 1,
+                startedAt: 1_000,
+                result: { text: 'approved with bloat' },
+                verdict: { decision: 'approve', effectiveDecision: 'approve', summary: 'looks ok', findings: [] },
+                decisionGate: {
+                    gateId: 'dg-1',
+                    reason: 'bloat-warning',
+                    headline: 'Diff grew abnormally',
+                    blockingFindings: [],
+                    recommendedAction: 'accept',
+                    createdAt: 1_200,
+                },
+            });
+            await coordinator.onDelegatedTaskEvent({
+                task: bloatApproveTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const afterBloat = coordinator.getRun('sess-p0p1')!.nodes.find(n => n.id === COUNCIL_NODE_IDS.CODE_REVIEW)!;
+            expect(afterBloat.status).toBe('failed');
+            expect(afterBloat.dispatch?.verdict?.passed).toBe(false);
+            expect(afterBloat.dispatch?.awaitingDecision).toBe(true);
+
+            // Human resolves with 'grant-revision' -> MUST NOT falsely flip to passed=true / done!
+            await coordinator.onDelegatedTaskEvent({
+                task: {
+                    ...bloatApproveTask,
+                    decisionGate: {
+                        ...bloatApproveTask.decisionGate!,
+                        resolvedAt: 1_300,
+                        resolution: { action: 'grant-revision', resolvedBy: 'human-app' },
+                    },
+                },
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const afterGrant = coordinator.getRun('sess-p0p1')!.nodes.find(n => n.id === COUNCIL_NODE_IDS.CODE_REVIEW)!;
+            expect(afterGrant.status).toBe('failed');
+            expect(afterGrant.dispatch?.verdict?.passed).toBe(false);
+
+            // Human accepts Round 1 gate -> now passes
+            const acceptedRound1Gate = {
+                ...bloatApproveTask.decisionGate!,
+                resolvedAt: 1_350,
+                resolution: { action: 'accept' as const, resolvedBy: 'human-app' as const },
+            };
+            await coordinator.onDelegatedTaskEvent({
+                task: { ...bloatApproveTask, decisionGate: acceptedRound1Gate },
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            expect(coordinator.getRun('sess-p0p1')!.nodes.find(n => n.id === COUNCIL_NODE_IDS.CODE_REVIEW)!.status).toBe('done');
+
+            // P1-2: Round 2 starts at startedAt=2000 with blocking P0=1 while task.decisionGate still carries Round 1's accepted gate (createdAt=1200) -> MUST NOT force passed=true!
+            await coordinator.onDelegatedTaskEvent({
+                task: makeTask({
+                    id: 'task-gate-check',
+                    parentSessionId: 'sess-p0p1',
+                    status: 'completed',
+                    version: 2,
+                    startedAt: 2_000,
+                    verdict: {
+                        decision: 'request-changes',
+                        effectiveDecision: 'request-changes',
+                        summary: 'P0 found in round 2',
+                        findings: [{ id: 'p0', severity: 'P0', title: 'bug', impact: 'high' }],
+                    },
+                    decisionGate: acceptedRound1Gate,
+                }),
+                version: 2,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const afterR2 = coordinator.getRun('sess-p0p1')!.nodes.find(n => n.id === COUNCIL_NODE_IDS.CODE_REVIEW)!;
+            expect(afterR2.status).toBe('failed');
+            expect(afterR2.dispatch?.round).toBe(2);
+            expect(afterR2.dispatch?.verdict?.passed).toBe(false);
+
+            // P1-6: Mutating pre-gate_plan task in liveTasks MUST NOT mutate master_final when activating gate_final
+            liveTasks.set('task-peer-history', {
+                task: makeTask({ id: 'task-peer-history', parentSessionId: 'sess-p0p1', version: 2, status: 'failed', error: 'late failure' }),
+                attachParentHistory: true,
+            });
+            const finalGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p0p1',
+                nodeId: COUNCIL_NODE_IDS.GATE_FINAL,
+                prompt: '最终确认',
+            });
+            expect(finalGate.success).toBe(true);
+            expect(finalGate.run!.nodes.find(n => n.id === COUNCIL_NODE_IDS.MASTER_FINAL)!.status).toBe('done');
+            expect(finalGate.run!.nodes.find(n => n.id === COUNCIL_NODE_IDS.MASTER_FINAL)!.dispatch?.round).toBe(1);
+
+            // P1-4: Inner parallel blind council completing on a mode="goal" running GFT node MUST keep it running (not premature done)
+            const goalBatch: DelegationBatch = {
+                ...sealedBatch,
+                id: 'batch-goal-inner',
+                parentSessionId: 'sess-goal-inner',
+            };
+            liveBatches.set('batch-goal-inner', goalBatch);
+            const goalStart = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-goal-inner',
+                mode: 'goal',
+                title: 'P1-4 Goal Inner Council',
+                featurePath,
+            });
+            expect(goalStart.success).toBe(true);
+            const gBdGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-goal-inner',
+                nodeId: GOAL_NODE_IDS.GATE_BREAKDOWN,
+                prompt: '确认拆解',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-goal-inner',
+                runId: gBdGate.run!.runId,
+                gateId: gBdGate.run!.nodes[1].gate!.gateId,
+                decision: 'approve',
+            });
+            const task1NodeId = goalTaskNodeId('GFT-one11111');
+            const boundGoalCouncil = await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-goal-inner',
+                nodeId: task1NodeId,
+                status: 'running',
+                delegationBatchId: 'batch-goal-inner',
+            });
+            expect(boundGoalCouncil.success).toBe(true);
+            const goalTask1AfterCouncil = boundGoalCouncil.run!.nodes.find(n => n.id === task1NodeId)!;
+            expect(goalTask1AfterCouncil.status).toBe('running');
+            expect(goalTask1AfterCouncil.council?.sealed).toBe(true);
+            expect(boundGoalCouncil.run!.activeNodeId).toBe(task1NodeId);
+            expect(coordinator.getBoundBatchIds('sess-goal-inner')).toEqual([]);
+        } finally {
+            coordinator.dispose();
+        }
+    });
 });

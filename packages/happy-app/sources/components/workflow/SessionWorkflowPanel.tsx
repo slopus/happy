@@ -26,6 +26,26 @@ function contextBadgeLabel(mode: WorkflowNodeContextMode): string | null {
     }
 }
 
+function dispatchAgentLabel(agent: string): string {
+    const normalized = agent.trim().toLowerCase();
+    if (normalized === 'codex' || normalized === 'openai' || normalized === 'gpt') return 'Codex';
+    if (normalized === 'antigravity' || normalized === 'gemini') return 'Gemini';
+    if (normalized === 'claude') return 'Claude';
+    return agent.trim() || 'Agent';
+}
+
+function formatDispatchTarget(dispatch: NonNullable<WorkflowNodeV1['dispatch']>): string {
+    const agentLabel = dispatchAgentLabel(dispatch.agent);
+    const role = dispatch.roleName?.trim();
+    const target = role
+        ? (role.toLowerCase().includes(agentLabel.toLowerCase()) ? role : `${agentLabel} · ${role}`)
+        : agentLabel;
+    const roundLabel = dispatch.maxRounds
+        ? t('workflow.dispatchRound', { round: dispatch.round, maxRounds: dispatch.maxRounds })
+        : t('workflow.dispatchRoundSingle', { round: dispatch.round });
+    return `${target} · ${roundLabel}`;
+}
+
 function statusGlyph(status: WorkflowNodeStatus): { name: React.ComponentProps<typeof Ionicons>['name']; tone: 'done' | 'running' | 'human' | 'failed' | 'pending' } {
     switch (status) {
         case 'done':
@@ -206,15 +226,26 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
         }
     }, [busy, localRun.runId, localRun.sessionId, machineId, machineOnline, note, onRunUpdated]);
 
+    const headerFallbackTitle = localRun.mode === 'goal'
+        ? t('workflow.goalHeaderTitle')
+        : localRun.mode === 'council'
+            ? t('workflow.councilHeaderTitle')
+            : t('workflow.headerTitle');
+    const headerSubText = localRun.mode === 'goal'
+        ? t('workflow.goalHeaderSub')
+        : localRun.mode === 'council'
+            ? t('workflow.councilHeaderSub')
+            : t('workflow.headerSub');
+
     const content = (
         <View style={styles.content} testID="session-workflow-panel">
             <View style={styles.summaryHeader}>
                 <View style={styles.summaryCopy}>
                     <Text numberOfLines={1} style={styles.summaryTitle}>
-                        {localRun.title || (localRun.mode === 'council' ? t('workflow.councilHeaderTitle') : t('workflow.headerTitle'))}
+                        {localRun.title || headerFallbackTitle}
                     </Text>
-                    <Text numberOfLines={1} style={styles.summarySub}>
-                        {localRun.mode === 'council' ? t('workflow.councilHeaderSub') : t('workflow.headerSub')}
+                    <Text numberOfLines={1} style={styles.summarySub} testID="workflow-header-sub">
+                        {headerSubText}
                     </Text>
                 </View>
                 <View style={styles.roundPill}>
@@ -229,11 +260,16 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                     const glyph = statusGlyph(node.status);
                     const isGateWaiting = node.status === 'awaiting-human' && Boolean(node.gate && !node.gate.resolution);
                     const hasCouncil = Boolean(node.council && node.council.lanes.length > 0);
+                    const isGoalTaskNode = Boolean(node.goalTaskId);
                     const canToggleNode = !isGateWaiting && (!hasCouncil || Boolean(node.output));
                     const isExpanded = expandedNodeId === node.id && canToggleNode;
-                    const badgeLabel = hasCouncil
-                        ? t('workflow.contextCouncil', { count: node.council!.lanes.length })
-                        : contextBadgeLabel(node.contextMode);
+                    const badgeLabel = isGoalTaskNode
+                        ? ((node.goalRolloverCount ?? 0) > 0
+                            ? t('workflow.contextFileMemoryCount', { count: node.goalRolloverCount! })
+                            : t('workflow.contextFileMemory'))
+                        : hasCouncil
+                            ? t('workflow.contextCouncil', { count: node.council!.lanes.length })
+                            : contextBadgeLabel(node.contextMode);
                     const canRevise = localRun.round < localRun.maxRounds;
 
                     const connectorColor = node.status === 'done'
@@ -305,14 +341,19 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                             <View
                                                 style={[
                                                     styles.ctxTag,
-                                                    node.contextMode === 'isolated-blind' && styles.ctxTagBlind,
+                                                    isGoalTaskNode
+                                                        ? styles.ctxTagMemory
+                                                        : node.contextMode === 'isolated-blind' && styles.ctxTagBlind,
                                                 ]}
+                                                testID={`workflow-node-badge-${node.id}`}
                                             >
                                                 <Text
                                                     numberOfLines={1}
                                                     style={[
                                                         styles.ctxTagText,
-                                                        node.contextMode === 'hot-handoff' && { color: theme.colors.textLink ?? theme.colors.accent },
+                                                        isGoalTaskNode
+                                                            ? { color: theme.colors.success ?? theme.colors.text }
+                                                            : node.contextMode === 'hot-handoff' && { color: theme.colors.textLink ?? theme.colors.accent },
                                                     ]}
                                                 >
                                                     {badgeLabel}
@@ -334,6 +375,122 @@ export const SessionWorkflowPanel = React.memo(function SessionWorkflowPanel({
                                         </Text>
                                     ) : null}
                                 </Pressable>
+
+                                {node.dispatch ? (() => {
+                                    const dispatch = node.dispatch!;
+                                    const isHandoff = dispatch.channel === 'handoff-context';
+                                    const channelLabel = isHandoff
+                                        ? t('workflow.dispatchHandoff')
+                                        : t('workflow.dispatchMailbox');
+                                    const targetLabel = formatDispatchTarget(dispatch);
+                                    let statusLabel: string;
+                                    let statusTone: 'pass' | 'block' | 'waiting' | 'neutral';
+                                    if (dispatch.verdict) {
+                                        if (dispatch.verdict.passed) {
+                                            statusLabel = t('workflow.dispatchVerdictPass', {
+                                                p0: dispatch.verdict.p0,
+                                                p1: dispatch.verdict.p1,
+                                                p2: dispatch.verdict.p2,
+                                            });
+                                            statusTone = 'pass';
+                                        } else if (dispatch.verdict.p0 > 0 || dispatch.verdict.p1 > 0) {
+                                            statusLabel = t('workflow.dispatchVerdictBlock', {
+                                                p0: dispatch.verdict.p0,
+                                                p1: dispatch.verdict.p1,
+                                            });
+                                            statusTone = 'block';
+                                        } else if (dispatch.verdict.awaitingDecision || dispatch.awaitingDecision) {
+                                            statusLabel = t('workflow.dispatchAwaitingDecision');
+                                            statusTone = 'block';
+                                        } else {
+                                            statusLabel = t('workflow.dispatchVerdictBlockGeneric');
+                                            statusTone = 'block';
+                                        }
+                                    } else if (dispatch.awaitingDecision) {
+                                        statusLabel = t('workflow.dispatchAwaitingDecision');
+                                        statusTone = 'block';
+                                    } else if (dispatch.status === 'completed' && node.status === 'failed') {
+                                        statusLabel = t('workflow.dispatchVerdictBlockGeneric');
+                                        statusTone = 'block';
+                                    } else if (dispatch.status === 'completed') {
+                                        statusLabel = t('workflow.dispatchReturned');
+                                        statusTone = 'pass';
+                                    } else if (dispatch.status === 'waiting-for-input') {
+                                        statusLabel = t('workflow.dispatchWaitingInput');
+                                        statusTone = 'waiting';
+                                    } else if (dispatch.status === 'cancelled') {
+                                        statusLabel = t('workflow.dispatchCancelled');
+                                        statusTone = 'neutral';
+                                    } else if (dispatch.status === 'failed' || dispatch.status === 'interrupted') {
+                                        statusLabel = t('workflow.dispatchFailed');
+                                        statusTone = 'block';
+                                    } else {
+                                        statusLabel = t('workflow.dispatchWaiting');
+                                        statusTone = 'waiting';
+                                    }
+
+                                    const verdictPillStyle = statusTone === 'pass'
+                                        ? styles.dispatchStatusPass
+                                        : statusTone === 'block'
+                                            ? styles.dispatchStatusBlock
+                                            : statusTone === 'waiting'
+                                                ? styles.dispatchStatusWaiting
+                                                : styles.dispatchStatusNeutral;
+                                    const verdictTextColor = statusTone === 'pass'
+                                        ? (theme.colors.success ?? theme.colors.text)
+                                        : statusTone === 'block'
+                                            ? (theme.colors.textDestructive ?? theme.colors.text)
+                                            : statusTone === 'waiting'
+                                                ? (theme.colors.box?.warning?.text ?? theme.colors.textSecondary)
+                                                : theme.colors.textSecondary;
+
+                                    return (
+                                        <View style={styles.dispatchWrap} testID={`workflow-dispatch-${node.id}`}>
+                                            <View
+                                                style={[
+                                                    styles.dispatchBar,
+                                                    isHandoff ? styles.dispatchBarHandoff : styles.dispatchBarMailbox,
+                                                ]}
+                                            >
+                                                <View style={styles.dispatchLeft}>
+                                                    <View
+                                                        style={[
+                                                            styles.dispatchChip,
+                                                            isHandoff ? styles.dispatchChipHandoff : styles.dispatchChipMailbox,
+                                                        ]}
+                                                        testID={`workflow-dispatch-channel-${node.id}`}
+                                                    >
+                                                        <Text
+                                                            numberOfLines={1}
+                                                            style={[
+                                                                styles.dispatchChipText,
+                                                                isHandoff
+                                                                    ? { color: theme.colors.textLink ?? theme.colors.accent }
+                                                                    : { color: theme.colors.textSecondary },
+                                                            ]}
+                                                        >
+                                                            {channelLabel}
+                                                        </Text>
+                                                    </View>
+                                                    <Text numberOfLines={1} style={styles.dispatchTarget}>
+                                                        {targetLabel}
+                                                    </Text>
+                                                </View>
+                                                <View
+                                                    style={[styles.dispatchStatusPill, verdictPillStyle]}
+                                                    testID={`workflow-dispatch-verdict-${node.id}`}
+                                                >
+                                                    <Text
+                                                        numberOfLines={1}
+                                                        style={[styles.dispatchStatusText, { color: verdictTextColor }]}
+                                                    >
+                                                        {statusLabel}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        </View>
+                                    );
+                                })() : null}
 
                                 {hasCouncil && node.council ? (() => {
                                     const council = node.council!;
@@ -788,10 +945,104 @@ const styles = StyleSheet.create(theme => ({
     ctxTagBlind: {
         backgroundColor: theme.colors.surfaceSelected ?? theme.colors.surfaceHigh,
     },
+    ctxTagMemory: {
+        borderColor: theme.colors.success ?? theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
+    },
     ctxTagText: {
         fontSize: 10,
         lineHeight: 13,
         color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    dispatchWrap: {
+        paddingHorizontal: 10,
+        paddingBottom: 8,
+    },
+    dispatchBar: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surfaceHigh,
+    },
+    dispatchBarHandoff: {
+        borderColor: theme.colors.textLink ?? theme.colors.accent,
+    },
+    dispatchBarMailbox: {
+        borderStyle: 'dashed',
+        borderColor: theme.colors.divider,
+    },
+    dispatchLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        flexShrink: 1,
+        minWidth: 0,
+        maxWidth: '100%',
+    },
+    dispatchChip: {
+        paddingHorizontal: 5,
+        paddingVertical: 2,
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+        flexShrink: 0,
+    },
+    dispatchChipHandoff: {
+        borderColor: theme.colors.textLink ?? theme.colors.accent,
+        backgroundColor: theme.colors.surfaceSelected ?? theme.colors.surface,
+    },
+    dispatchChipMailbox: {
+        borderStyle: 'dashed',
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    dispatchChipText: {
+        fontSize: 10,
+        lineHeight: 13,
+        ...Typography.default('semiBold'),
+    },
+    dispatchTarget: {
+        fontSize: 11,
+        lineHeight: 15,
+        color: theme.colors.text,
+        flexShrink: 1,
+        ...Typography.default('semiBold'),
+    },
+    dispatchStatusPill: {
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 999,
+        borderWidth: 1,
+        flexShrink: 0,
+    },
+    dispatchStatusPass: {
+        borderColor: theme.colors.success ?? theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    dispatchStatusBlock: {
+        borderColor: theme.colors.box?.error?.border ?? theme.colors.textDestructive ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.error?.background ?? theme.colors.surface,
+    },
+    dispatchStatusWaiting: {
+        borderColor: theme.colors.box?.warning?.border ?? theme.colors.divider,
+        backgroundColor: theme.colors.box?.warning?.background ?? theme.colors.surface,
+    },
+    dispatchStatusNeutral: {
+        borderColor: theme.colors.divider,
+        backgroundColor: theme.colors.surface,
+    },
+    dispatchStatusText: {
+        fontSize: 10,
+        lineHeight: 13,
         ...Typography.default('semiBold'),
     },
     nodeSummary: {

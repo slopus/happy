@@ -2131,6 +2131,7 @@ export async function startDaemon(): Promise<void> {
       resolveSessionDirectory: id => findTrackedSessionById(id)?.happySessionMetadataFromLocalWebhook?.path,
       isWorkerAlive: sessionId => Array.from(pidToTrackedSession.values()).some(row => row.happySessionId === sessionId),
       resumeSession: async sessionId => (await resumeManagedSession(sessionId)).type === 'success',
+      readTaskView: (parentSessionId, taskId) => delegationRuntime?.getTaskView(parentSessionId, taskId),
       readBatchView: (parentSessionId, batchId) => delegationBatchRuntime?.getBatchView(parentSessionId, batchId),
       publishWorkflowRun: async (sessionId, run) => {
         const tracked = findTrackedSessionById(sessionId);
@@ -2212,7 +2213,7 @@ export async function startDaemon(): Promise<void> {
           if (info.batchId) {
             delegationBatchRuntime?.onTaskEvent(info);
           }
-          if (!info.batchId && !info.suppressParentMail && (info.status === 'starting' || info.status === 'running')) {
+          if (!info.batchId && !info.suppressParentMail) {
             void workflowRuntime?.onDelegatedTaskEvent(info).catch(error => {
               logger.debug('[WORKFLOW] Failed handling delegated task status change:', error);
             });
