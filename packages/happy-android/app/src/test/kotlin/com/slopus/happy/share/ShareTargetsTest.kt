@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 class ShareTargetsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val targets = ShareTargets(context)
-    private val pictures = AgentPictures("c1") { error("offline") }
+    private val pictures = AgentPictures("connection-1") { error("offline") }
     private val chats = ChatPickerFixtures.content(ChatPickerKinds.MessagingAndAgents).chats
     private val general = ChatDestination.Channel("c-general")
     private val grace = ChatDestination.Channel("d-grace")
@@ -35,12 +35,12 @@ class ShareTargetsTest {
 
     @Test
     fun aChatSentToIsOfferedByNameForShares() {
-        publish("c1", general, grace, happy)
+        publish("connection-1", general, grace, happy)
         val published = context.getSystemService(ShortcutManager::class.java).dynamicShortcuts
         assertEquals(setOf("general", "Grace Hopper", "Happy"), published.map { it.shortLabel.toString() }.toSet())
         for (shortcut in published) {
             assertEquals(setOf(ShareTargets.CATEGORY), shortcut.categories)
-            assertFalse("its ID names nobody", listOf("general", "grace", "happy", "c1").any { it in shortcut.id })
+            assertFalse("its ID names nobody", listOf("general", "grace", "happy", "connection").any { it in shortcut.id })
             assertEquals(Intent.ACTION_VIEW, shortcut.intent!!.action)
             assertEquals(context.packageName, shortcut.intent!!.component!!.packageName)
         }
@@ -48,20 +48,20 @@ class ShareTargetsTest {
 
     @Test
     fun anotherAccountsAndChatsGoneAreTakenBack() {
-        publish("c1", general, grace)
-        publish("c2", happy)
-        targets.keepOnly { of, _ -> of == "c1" }
-        assertEquals(setOf(ShareTargets.idOf("c1", general), ShareTargets.idOf("c1", grace)), targets.published().map { it.id }.toSet())
-        targets.keepOnly { of, id -> of == "c1" && id == ShareTargets.idOf("c1", grace) }
-        assertEquals(listOf(ShareTargets.idOf("c1", grace)), targets.published().map { it.id })
+        publish("connection-1", general, grace)
+        publish("connection-2", happy)
+        targets.keepOnly { of, _ -> of == "connection-1" }
+        assertEquals(setOf(ShareTargets.idOf("connection-1", general), ShareTargets.idOf("connection-1", grace)), targets.published().map { it.id }.toSet())
+        targets.keepOnly { of, id -> of == "connection-1" && id == ShareTargets.idOf("connection-1", grace) }
+        assertEquals(listOf(ShareTargets.idOf("connection-1", grace)), targets.published().map { it.id })
         targets.keepOnly { of, _ -> of != null && of == null }
         assertTrue(targets.published().isEmpty())
     }
 
     @Test
     fun anIdIsOneChatOnOneConnection() {
-        assertNotEquals(ShareTargets.idOf("c1", general), ShareTargets.idOf("c2", general))
-        assertNotEquals(ShareTargets.idOf("c1", ChatDestination.Channel("x")), ShareTargets.idOf("c1", ChatDestination.Agent("x")))
+        assertNotEquals(ShareTargets.idOf("connection-1", general), ShareTargets.idOf("connection-2", general))
+        assertNotEquals(ShareTargets.idOf("connection-1", ChatDestination.Channel("x")), ShareTargets.idOf("connection-1", ChatDestination.Agent("x")))
     }
 
     private companion object {
