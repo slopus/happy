@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -128,7 +129,11 @@ class MessagingSource(
     val list: StateFlow<MessagingList> = state.asStateFlow()
 
     private val browsedState = MutableStateFlow<List<Channel>>(emptyList())
-    /** The public channels the last [browse] found, joined or not: a `#` offers them, and a link to one opens it. Not kept across launches. */
+    /**
+     * Every public channel on the server, joined or not, as the last [browse]
+     * or [readPublic] found them: a `#` offers them, and a link to one reads
+     * as a chip that opens it. Kept while the app runs, not across launches.
+     */
     val browsed: StateFlow<List<Channel>> = browsedState.asStateFlow()
 
     private val workingState = MutableStateFlow<Map<String, List<AgentWorking>>>(emptyMap())
@@ -450,6 +455,35 @@ class MessagingSource(
     suspend fun browse(): List<Channel> = backend.browse()
         .also { found -> browsedState.value = found.filter { !it.isDm && !it.isPrivate && it.archivedAt == null } }
         .filter { state.value[it.id] == null && it.archivedAt == null }
+
+    private val publicRead = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var publicLoaded = false
+
+    /**
+     * Reads the server's public channels into [browsed] once while the app
+     * runs (`GET /v0/messaging/channels/browse`), for a `#` and its chips;
+     * one read at a time, and a failed one is tried again the next time
+     * it is asked for. Never throws.
+     */
+    suspend fun readPublic() {
+        if (publicLoaded) return
+        publicRead.withLock {
+            if (publicLoaded) return
+            try {
+                browse()
+                publicLoaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline or refused: the joined channels still offer, and the next `#` asks again.
+            }
+        }
+    }
+
+    /** [readPublic] in the source's own scope, for a reader that can't wait. */
+    fun askPublic() {
+        if (!publicLoaded) scope.launch { readPublic() }
+    }
 
     /** [change] to [channel] against the version shown; a stale one is read again and tried once more. */
     suspend fun update(channel: Channel, change: ChannelChange, mutationId: String = AgentClient.newId()): Channel {

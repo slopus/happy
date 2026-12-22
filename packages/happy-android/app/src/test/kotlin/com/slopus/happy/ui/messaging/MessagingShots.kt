@@ -138,12 +138,16 @@ class MessagingShots {
 
     private fun withPlaces(content: @Composable () -> Unit): @Composable () -> Unit = {
         androidx.compose.runtime.CompositionLocalProvider(
-            com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides kotlinx.coroutines.flow.MutableStateFlow(places), content = content,
+            com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides com.slopus.happy.autocomplete.MentionSource(kotlinx.coroutines.flow.MutableStateFlow(places)) { places.channels },
+            content = content,
         )
     }
 
+    /** The team with someone outside the channel: `@` offers them after its members. */
+    private val team = MessagingFixtures.people + ("u-kj" to com.slopus.happy.agent.TeamUser("u-kj", "Katherine Johnson", role = "Orbits"))
+
     @Test fun channelPlacesPicker() {
-        show(content = withPlaces(channel))
+        show(content = withPlaces { ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, team, ChannelScreenActions()) })
         rule.node(ChannelTags.FIELD).performTextInput("Thanks @")
         save("channel-places")
     }
@@ -158,7 +162,7 @@ class MessagingShots {
         val view = MessagingFixtures.general.let { original ->
             original.copy(
                 messages = original.messages.dropLast(1) + original.messages.last().copy(
-                    text = "Moved to [ops](happy://channels/c-ops), notes in [old-room](happy://channels/c-gone) and [Plan the launch](happy://agents/at1).",
+                    text = "Moved to [ops](happy://channels/c-ops), notes in [old-room](happy://channels/c-gone) and [Plan the launch](happy://agents/at1), cc [Katherine Johnson](happy://users/u-kj).",
                     mentions = emptyList(),
                 ),
                 pending = emptyList(), dividerSeq = null,
@@ -167,6 +171,7 @@ class MessagingShots {
         val read = com.slopus.happy.references.References(
             agents = mapOf("at1" to com.slopus.happy.references.References.Entity("Plan the launch", "at1")),
             channels = mapOf("c-ops" to "ops"),
+            users = team.mapValues { it.value.name },
         )
         show(content = withPlaces {
             ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(read) { _: com.slopus.happy.agent.HappyUrl -> true })

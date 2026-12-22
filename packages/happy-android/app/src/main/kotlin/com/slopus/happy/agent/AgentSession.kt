@@ -1180,13 +1180,23 @@ class AgentSession internal constructor(
      * Surfaces, bots, tasks and project chats, and the channels
      * ([com.slopus.happy.autocomplete.MentionPlaces]), derived off the main thread.
      */
-    val mentionPlaces: StateFlow<com.slopus.happy.autocomplete.MentionPlaces> by lazy {
+    val mentionPlaces: com.slopus.happy.autocomplete.MentionSource by lazy {
         val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
-        combine(catalog, feed, channels) { catalog, feed, linkable -> com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable) }
+        val places = combine(catalog, feed, channels) { catalog, feed, linkable -> com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, com.slopus.happy.autocomplete.MentionPlaces.Empty)
+        // `#` offers every channel the reader can open: their own, and every public one, read as it opens.
+        com.slopus.happy.autocomplete.MentionSource(
+            places,
+            messaging?.let { source ->
+                suspend {
+                    source.readPublic()
+                    com.slopus.happy.autocomplete.MentionPlaces.channels(source.list.value.linkable(source.browsed.value))
+                }
+            },
+        )
     }
 
     /** What the Happy references in this connection's messages read as, and the titles and names they need read. */
@@ -1205,6 +1215,8 @@ class AgentSession internal constructor(
             channels = messaging?.let { source ->
                 combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed).associate { (channel, _) -> channel.id to channel.name.orEmpty() } }
             } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
+            // A link to a channel the reader isn't in is named from the server's public ones, read once.
+            readChannels = { messaging?.askPublic() },
         )
     }
 

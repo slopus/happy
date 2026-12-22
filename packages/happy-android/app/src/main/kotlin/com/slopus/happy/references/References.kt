@@ -160,6 +160,12 @@ data class References(
     /** The people [text] mentions whose names haven't been read. */
     fun unknownUsers(text: String): List<String> = named(text, "<happy-user", "user") { it !in users }
 
+    /** Whether [text] links a channel [channels] doesn't name. */
+    fun unknownChannels(text: String): Boolean {
+        if (!text.contains("channels/", ignoreCase = true)) return false
+        return HappyMarkdownLinks.matches(text).any { match -> !match.image && HappyReferences.channel(match.url)?.let { it !in channels } == true }
+    }
+
     /** The agents [text] names that neither the lists nor a read by ID hold. */
     fun unknownAgents(text: String): List<String> =
         named(text, "<happy-agent", "agent") { it !in agents && it !in subagents && it !in agentTitles }

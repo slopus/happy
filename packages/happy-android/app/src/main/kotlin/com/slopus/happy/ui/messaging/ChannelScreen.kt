@@ -423,6 +423,7 @@ internal fun ChannelScreen(
                                 },
                                 members = view.members.map { it.userId }.filter { it != me },
                                 people = people,
+                                self = me,
                                 everyone = channel?.isDm == false && com.slopus.happy.ui.conversation.LocalConversationFeatures.current.channelMentions,
                                 glass = glass,
                                 flight = flight,

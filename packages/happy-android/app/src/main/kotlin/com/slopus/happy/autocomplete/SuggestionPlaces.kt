@@ -90,11 +90,26 @@ data class MentionPlaces(
             return MentionPlaces(
                 surfaces,
                 agents,
-                channels.map { (channel, joined) -> MentionChannel(channel.id, channel.name.orEmpty(), channel.isPrivate, joined) },
+                channels(channels),
             )
         }
+
+        /** [linkable] as `#` offers them. */
+        fun channels(linkable: List<Pair<Channel, Boolean>>): List<MentionChannel> =
+            linkable.map { (channel, joined) -> MentionChannel(channel.id, channel.name.orEmpty(), channel.isPrivate, joined) }
     }
 }
+
+/**
+ * What the composers of one connection offer besides people: [places] as
+ * they are now, and [channels], every channel the reader can open, read
+ * from the server as a `#` opens (its public ones once while the app runs);
+ * null where the server has no channels.
+ */
+class MentionSource(
+    val places: kotlinx.coroutines.flow.StateFlow<MentionPlaces>,
+    val channels: (suspend () -> List<MentionChannel>)? = null,
+)
 
 /** happyAgentMentionPlaces.ts `MENTION_PLACES_LIMIT`: each group an `@` or `#` word offers holds at most this many. */
 const val PLACES_LIMIT = 5
@@ -103,11 +118,13 @@ const val PLACES_LIMIT = 5
 fun channelWord(word: String): String? = word.takeUnless { it.startsWith('#') && it.any(Char::isWhitespace) }
 
 /**
- * What an `@` word offers, as desktop's happyAgentMentionPlaces.ts does:
- * [people] whose name holds [query] (those [present] first, else in their
- * own order; [self] left out), then the reader's Surfaces, then their bots,
- * tasks and project chats, [current] left out, at most [limit] of each, each
- * as the link that names it. A blank query offers the first of each.
+ * What an `@` word offers (Steve: the chat's people first, then anyone on
+ * the server): [people] whose name holds [query], those [present] in this
+ * chat first and then everyone else, at most [limit] of each, in their own
+ * order and [self] left out; then the reader's Surfaces, then their bots,
+ * tasks and project chats, [current] left out, at most [limit] of each, as
+ * desktop's happyAgentMentionPlaces.ts does. Each is the link that names it.
+ * A blank query offers the first of each.
  */
 fun searchMentions(
     query: String,
@@ -121,8 +138,9 @@ fun searchMentions(
     val needle = query.trim().lowercase()
     fun matches(name: String) = name.isNotBlank() && name.lowercase().contains(needle)
     // Stable, so each group keeps its own order.
-    val folks = people.filter { it.id != self && matches(it.name) }.sortedByDescending { it.id in present }
-        .asSequence().mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }.take(limit).toList()
+    fun persons(users: Sequence<TeamUser>) = users.distinctBy { it.id }.filter { it.id != self && matches(it.name) }
+        .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }.take(limit).toList()
+    val folks = persons(people.asSequence().filter { it.id in present }) + persons(people.asSequence().filter { it.id !in present })
     val surfaces = places.surfaces.asSequence().filter { matches(it.name) }
         .mapNotNull { surface -> referenceMarkdown(HappyReferenceKind.Surface, surface.id, surface.name)?.let { Suggestion.SurfacePlace(surface, it) } }
         .take(limit).toList()

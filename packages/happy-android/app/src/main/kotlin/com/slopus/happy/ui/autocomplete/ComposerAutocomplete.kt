@@ -139,7 +139,7 @@ class ComposerCursor {
 }
 
 /** What the composers under it offer besides people ([com.slopus.happy.agent.AgentSession.mentionPlaces]); null offers nothing more. */
-val LocalMentionPlaces = staticCompositionLocalOf<kotlinx.coroutines.flow.StateFlow<com.slopus.happy.autocomplete.MentionPlaces>?> { null }
+val LocalMentionPlaces = staticCompositionLocalOf<com.slopus.happy.autocomplete.MentionSource?> { null }
 
 /** The open chat's suggestions; null (no list) outside a session. */
 val LocalSuggestionSource = staticCompositionLocalOf<SuggestionSource?> { null }

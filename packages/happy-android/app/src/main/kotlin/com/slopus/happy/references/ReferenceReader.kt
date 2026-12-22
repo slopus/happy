@@ -55,6 +55,8 @@ class ReferenceReader(
     private val users: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
     /** The channels the reader can open, by ID, as named ([References.channels]): Happy Messaging's, where the server has it. */
     channels: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Asks for the public channels, once, when a message links one [channels] doesn't name. */
+    private val readChannels: () -> Unit = {},
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -129,6 +131,7 @@ class ReferenceReader(
         if (titles.isNotEmpty()) readArtifacts(titles)
         if (people.isNotEmpty()) askPeople(people)
         if (agents.isNotEmpty()) readAgents(agents)
+        if (now.unknownChannels(text)) readChannels()
     }
 
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */

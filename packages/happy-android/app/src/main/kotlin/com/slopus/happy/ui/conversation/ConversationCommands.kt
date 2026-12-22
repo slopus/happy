@@ -21,10 +21,10 @@ import com.slopus.happy.conversation.SlashCommands
  * [agentId] yet and offers the computer's skills.
  *
  * Anywhere else, an `@` word at the cursor offers the team's [people]
- * ([self] left out, those [present] here first), the reader's Surfaces and
+ * ([self] left out, those [present] here first, then everyone else), the reader's Surfaces and
  * their bots, tasks and project chats ([places], this chat left out), as
  * desktop's mention list does ([searchMentions]); a `#` word offers the
- * channels ([searchChannels]). A pick goes in as the link that names it.
+ * channels the reader can open ([searchChannels], [channels]). A pick goes in as the link that names it.
  */
 class ConversationCommands(
     private val agentId: String?,
@@ -32,19 +32,21 @@ class ConversationCommands(
     private val people: () -> List<TeamUser> = { emptyList() },
     private val self: () -> String? = { null },
     private val places: () -> MentionPlaces = { MentionPlaces.Empty },
+    /** Every channel the reader can open, read as a `#` opens; null where there are no channels. */
+    private val channels: (suspend () -> List<com.slopus.happy.autocomplete.MentionChannel>)? = null,
     private val present: () -> Set<String> = { emptySet() },
     private val run: (SlashCommand) -> Boolean,
 ) : SuggestionSource {
     override fun query(text: String, selection: TextSelection): String? =
         SlashCommands.query(text, commands())?.let { "/$it" }
             ?: findActiveWord(text, selection, MENTION_PREFIXES)?.activeWord?.let(::channelWord)?.takeIf { word ->
-                if (word.startsWith("#")) places().channels.isNotEmpty()
+                if (word.startsWith("#")) channels != null || places().channels.isNotEmpty()
                 else people().isNotEmpty() || places().let { it.surfaces.isNotEmpty() || it.agents.isNotEmpty() }
             }
 
     override suspend fun suggestions(query: String): List<Suggestion> = when {
         query.startsWith("@") -> searchMentions(query.substring(1), people(), places(), self(), present(), current = agentId)
-        query.startsWith("#") -> searchChannels(query.substring(1), places().channels)
+        query.startsWith("#") -> searchChannels(query.substring(1), channels?.invoke() ?: places().channels)
         else -> SlashCommands.matching(commands(), query.removePrefix("/")).map { Suggestion.AgentCommand(it, agentId) }
     }
 
