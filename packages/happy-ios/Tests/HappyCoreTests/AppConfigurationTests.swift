@@ -21,6 +21,14 @@ final class AppConfigurationTests: XCTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     }
 
+    func testShareExtensionBuildMatchesItsHost() throws {
+        let package = appDirectory.deletingLastPathComponent()
+        let spec = try String(contentsOf: package.appendingPathComponent("Share/FullApp.yml"), encoding: .utf8)
+        let build = try XCTUnwrap(plist(.production)["CFBundleVersion"] as? String)
+        let versions = spec.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION:") }
+        XCTAssertEqual(versions, ["CURRENT_PROJECT_VERSION: \"\(build)\""])
+    }
+
     func testVariantKeys() throws {
         for variant in AppVariant.allCases {
             let info = try plist(variant)

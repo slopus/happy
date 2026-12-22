@@ -8,7 +8,7 @@ public struct ShareDraft: Equatable, Sendable {
 
     /// Why something shared isn't in the message.
     public enum Refusal: Equatable, Sendable {
-        case photoTooLarge, fileTooLarge, unreadable
+        case photoTooLarge, fileTooLarge, unreadable, cannotPreparePhoto
     }
 
     public struct Problem: Equatable, Sendable {
@@ -39,6 +39,14 @@ public struct ShareDraft: Equatable, Sendable {
     public mutating func leaveOut(_ count: Int) { leftOut += count }
     public mutating func add(_ attachment: OutgoingAttachment) { attachments.append(attachment) }
     public mutating func refuse(_ name: String, _ reason: Refusal) { problems.append(Problem(name: name, reason: reason)) }
+
+    /// Rejected files are still in the draft when changing chats. Only
+    /// accepted files have tiles, so find the attachment in each collection.
+    public mutating func takeOut<T>(_ file: OutgoingAttachment, from tiles: inout [T], attachment: (T) -> OutgoingAttachment) -> T? {
+        guard let index = attachments.firstIndex(of: file), let tile = tiles.firstIndex(where: { attachment($0) == file }) else { return nil }
+        attachments.remove(at: index)
+        return tiles.remove(at: tile)
+    }
 
     public mutating func remove(at index: Int) -> OutgoingAttachment? {
         attachments.indices.contains(index) ? attachments.remove(at: index) : nil

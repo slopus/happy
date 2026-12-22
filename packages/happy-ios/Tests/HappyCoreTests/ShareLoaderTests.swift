@@ -39,13 +39,20 @@ final class ShareLoaderTests: XCTestCase {
     }
 
     func testAPhotoGoesAsTheComposersJPEG() async throws {
-        let draft = await load([try file("IMG_1", picture(4000, 2000).pngData()!, .png)])
+        let draft = await load([try file("IMG_1", picture(3000, 1500).pngData()!, .png)])
         let sent = try XCTUnwrap(draft.attachments.first)
         XCTAssertEqual([sent.name, sent.mimeType], ["IMG_1.jpg", "image/jpeg"])
-        XCTAssertEqual([sent.width, sent.height], [3072, 1536])
+        XCTAssertEqual([sent.width, sent.height], [1536, 768])
         XCTAssertEqual(try Data(contentsOf: sent.fileURL).count, sent.size)
         // The original is not left behind.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.directory.path).count, 1)
+    }
+
+    func testLargePNGIsRefusedWithoutSendingItsOriginal() async throws {
+        let draft = await load([try file("large.png", picture(4000, 2000).pngData()!, .png)])
+        XCTAssertTrue(draft.attachments.isEmpty)
+        XCTAssertEqual(draft.problems, [.init(name: "large.png", reason: .cannotPreparePhoto)])
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: staging.directory.path).isEmpty)
     }
 
     /// A screenshot as its editor shares it, never a file.
@@ -116,7 +123,7 @@ final class ShareLoaderTests: XCTestCase {
         film.suggestedName = "Film.mov"
         film.registerFileRepresentation(forTypeIdentifier: UTType.quickTimeMovie.identifier, fileOptions: .openInPlace, visibility: .all) { $0(big, true, nil); return nil }
         let draft = await load([film, try file("broken.png", Data("no picture".utf8), .png), try file("fine.pdf", Data("%PDF".utf8), .pdf)])
-        XCTAssertEqual(draft.problems, [.init(name: "Film.mov", reason: .fileTooLarge), .init(name: "broken.png", reason: .unreadable)])
+        XCTAssertEqual(draft.problems, [.init(name: "Film.mov", reason: .fileTooLarge), .init(name: "broken.png", reason: .cannotPreparePhoto)])
         XCTAssertEqual(draft.attachments.map(\.name), ["fine.pdf"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: staging.directory.path).count, 1)
     }

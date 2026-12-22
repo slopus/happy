@@ -28,7 +28,14 @@ public struct ShareLoader: Sendable {
     private let own: [URL]
     /// The most pixels a picture may have to be opened: an extension gets
     /// little memory, and a small file can hold a huge picture.
-    static let maxPixels = 120_000_000
+    private static func pixelLimit(_ source: CGImageSource) -> Double {
+        // Only allow camera-size inputs for codecs ImageIO can subsample.
+        // Trust the actual file type, not the provider's advertised type.
+        switch CGImageSourceGetType(source) as String? {
+        case UTType.jpeg.identifier, UTType.heic.identifier: 50_000_000
+        default: 6_500_000
+        }
+    }
     /// The longest text a message takes; longer goes as a file.
     static let maxText = 20_000
 
@@ -84,7 +91,8 @@ public struct ShareLoader: Sendable {
                 } catch ComposerImageError.tooLarge(let photo) {
                     draft.refuse(piece.name ?? "", photo ? .photoTooLarge : .fileTooLarge)
                 } catch {
-                    draft.refuse(piece.name ?? "", .unreadable)
+                    if case .photo = piece.item { draft.refuse(piece.name ?? "", .cannotPreparePhoto) }
+                    else { draft.refuse(piece.name ?? "", .unreadable) }
                 }
             }
             let names = Set(pieces.compactMap(\.name))
@@ -136,8 +144,8 @@ public struct ShareLoader: Sendable {
             }
             guard let (source, properties) = opened else { throw ComposerImageError.unreadable }
             let sides = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight].map { (properties[$0] as? NSNumber)?.doubleValue ?? 0 }
-            guard sides[0] * sides[1] <= Double(Self.maxPixels) else { throw ComposerImageError.tooLarge(photo: true) }
-            let image = try ComposerImageNormalizer.normalize(source, into: staging)
+            guard sides.allSatisfy({ $0 > 0 }), sides[0] * sides[1] <= Self.pixelLimit(source) else { throw ComposerImageError.unreadable }
+            let image = try autoreleasepool { try ComposerImageNormalizer.normalize(source, into: staging, maximumEdge: 1536) }
             if ShareDraft.refusal(size: image.size, photo: true) != nil {
                 staging.remove(image.fileURL)
                 throw ComposerImageError.tooLarge(photo: true)

@@ -117,7 +117,7 @@ public final class ShareViewController: UIViewController, UINavigationController
             guard let self, !Task.isCancelled, !(message.loaded && message.draft.isEmpty) else { return }
             let wanted = chosen ?? (tookTarget ? nil : target?.server)
             guard let snapshot, let server = snapshot.servers.first(where: { $0.id == wanted }) ?? snapshot.shown else { return notice(.signIn) }
-            guard server.takesShares else { return notice(.unavailable, server: server, in: snapshot) }
+            guard server.takesShares else { return notice(server.needsSignIn == true ? .signIn : .unavailable, server: server, in: snapshot) }
             let access = try? await services.source.access(for: server.id)
             guard !Task.isCancelled else { return }
             guard let access else { return notice(.openHappy, server: server, in: snapshot) }
@@ -158,7 +158,7 @@ public final class ShareViewController: UIViewController, UINavigationController
         page.navigationItem.subtitle = shown.name
         page.navigationItem.titleMenuProvider = { [weak self] _ in
             UIMenu(options: .singleSelection, children: snapshot.servers.map { server in
-                UIAction(title: server.name, state: server.id == shown.id ? .on : .off) { _ in
+                UIAction(title: server.name, subtitle: server.needsSignIn == true ? AppLocalization.text.native_share_signIn : nil, state: server.id == shown.id ? .on : .off) { _ in
                     guard let self, server.id != shown.id else { return }
                     self.chosen = server.id
                     self.begin()

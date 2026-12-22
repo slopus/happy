@@ -116,6 +116,19 @@ final class ShareSnapshotTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.folder.path))
     }
 
+    func testSignedOutServerHasOnlyItsNameAndReason() throws {
+        var snapshot = ShareSnapshot(servers: [server("a"), server("b")])
+        snapshot.put(.signedOut(id: "a", name: "Team"))
+        let decoded = try JSONDecoder().decode(ShareSnapshot.self, from: JSONEncoder().encode(snapshot))
+        let first = try XCTUnwrap(decoded.servers.first)
+        XCTAssertEqual(first.name, "Team")
+        XCTAssertTrue(first.needsSignIn == true)
+        XCTAssertFalse(first.takesShares)
+        XCTAssertTrue(first.origin.isEmpty && first.picker.isEmpty)
+        XCTAssertNil(first.userId)
+        XCTAssertEqual(decoded.servers.last, server("b"))
+    }
+
     func testAServerKeepsItsPlace() {
         var snapshot = ShareSnapshot(servers: [server("a"), server("b")])
         var next = server("a")
