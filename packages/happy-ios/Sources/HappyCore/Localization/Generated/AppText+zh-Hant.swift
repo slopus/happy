@@ -6544,4 +6544,32 @@ extension TraditionalChineseText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name)：\(words)"
     }
+    public var native_share_sendTo: String { "傳送給…" }
+    public var native_share_openHappy: String { "請先打開 Happy" }
+    public var native_share_openHappyBody: String { "打開 Happy，然後回到這裡點一下「再試一次」。你要分享的內容會保留在這裡。" }
+    public var native_share_signIn: String { "請先登入 Happy" }
+    public var native_share_signInBody: String { "打開 Happy 並登入，然後回到這裡點一下「再試一次」。" }
+    public var native_share_unavailable: String { "這裡無法分享" }
+    public var native_share_unavailableBody: String { "只有 Happy Cloud 伺服器能接收你從其他 App 分享的內容。" }
+    public var native_share_nothing: String { "Happy 無法打開這個內容。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hant")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：檔案最大 \(TextNumber.format(maxMb, "zh-Hant")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：無法讀取"
+    }
+    public var native_share_item: String { "項目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "未包含：\(TextNumber.format(count, "zh-Hant")) 項。一則訊息最多可帶 \(TextNumber.format(max, "zh-Hant")) 個附件。"
+    }
+    public var native_share_message: String { "訊息" }
+    public var native_share_failed: String { "未傳送。請檢查網路連線後再試一次。" }
+    public var native_share_refused: String { "未傳送。你可能已無法存取此聊天。" }
+    public var native_share_tryAgain: String { "再試一次" }
+    public func native_share_remove(name: String) -> String {
+        "移除 \(name)"
+    }
 }

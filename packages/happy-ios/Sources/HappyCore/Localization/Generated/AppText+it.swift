@@ -6544,4 +6544,32 @@ extension ItalianText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Invia a…" }
+    public var native_share_openHappy: String { "Apri prima Happy" }
+    public var native_share_openHappyBody: String { "Apri Happy, poi torna qui e tocca Riprova. Quello che condividi resta qui." }
+    public var native_share_signIn: String { "Accedi prima a Happy" }
+    public var native_share_signInBody: String { "Apri Happy e accedi, poi torna qui e tocca Riprova." }
+    public var native_share_unavailable: String { "La condivisione non è disponibile qui" }
+    public var native_share_unavailableBody: String { "Solo i server Happy Cloud ricevono ciò che condividi da altre app." }
+    public var native_share_nothing: String { "Happy non può aprirlo." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): le foto possono essere al massimo di \(TextNumber.format(maxMb, "it")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): i file possono essere al massimo di \(TextNumber.format(maxMb, "it")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): impossibile leggerlo"
+    }
+    public var native_share_item: String { "Elemento" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Esclusi: \(TextNumber.format(count, "it")). Un messaggio può avere al massimo \(TextNumber.format(max, "it")) allegati."
+    }
+    public var native_share_message: String { "Messaggio" }
+    public var native_share_failed: String { "Non inviato. Controlla la connessione e riprova." }
+    public var native_share_refused: String { "Non inviato. Forse non hai più accesso a questa chat." }
+    public var native_share_tryAgain: String { "Riprova" }
+    public func native_share_remove(name: String) -> String {
+        "Rimuovi \(name)"
+    }
 }

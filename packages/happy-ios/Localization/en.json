@@ -9723,5 +9723,87 @@
   "native.chatPicker.line": {
     "t": "${name}: ${words}",
     "note": "A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's."
+  },
+  "native.share.sendTo": {
+    "t": "Send to…",
+    "note": "Title of the sheet, shown over another app, that picks the Happy chat to send what was shared to."
+  },
+  "native.share.openHappy": {
+    "t": "Open Happy first",
+    "note": "Title, in the share sheet over another app, when Happy has to be opened before it can send. Happy is the app's name."
+  },
+  "native.share.openHappyBody": {
+    "t": "Open Happy, then come back here and tap Try again. What you’re sharing stays here.",
+    "note": "Under “Open Happy first”. “Try again” is the button under it."
+  },
+  "native.share.signIn": {
+    "t": "Sign in to Happy first",
+    "note": "Title, in the share sheet over another app, when nobody is signed in to Happy."
+  },
+  "native.share.signInBody": {
+    "t": "Open Happy and sign in, then come back here and tap Try again.",
+    "note": "Under “Sign in to Happy first”. “Try again” is the button under it."
+  },
+  "native.share.unavailable": {
+    "t": "Sharing isn’t available here",
+    "note": "Title, in the share sheet over another app, for a connection it can't send to."
+  },
+  "native.share.unavailableBody": {
+    "t": "Only Happy Cloud servers take what you share from other apps.",
+    "note": "Under “Sharing isn’t available here”. Happy Cloud is a name."
+  },
+  "native.share.nothing": {
+    "t": "Happy can’t open this.",
+    "note": "Said when nothing of what another app shared can be sent."
+  },
+  "native.share.photoTooLarge": {
+    "params": {
+      "maxMb": "Int"
+    },
+    "t": "${name}: photos can be at most ${maxMb} MB",
+    "note": "A shared photo that was left out of the message, and why. name is its file name."
+  },
+  "native.share.fileTooLarge": {
+    "params": {
+      "maxMb": "Int"
+    },
+    "t": "${name}: files can be at most ${maxMb} MB",
+    "note": "A shared file or video that was left out of the message, and why. name is its file name."
+  },
+  "native.share.unreadable": {
+    "t": "${name}: couldn’t be read",
+    "note": "Something shared that was left out of the message, and why. name is its file name, or “Item”."
+  },
+  "native.share.item": {
+    "t": "Item",
+    "note": "Stands for the file name of something shared that came without one, before “: couldn’t be read”."
+  },
+  "native.share.leftOut": {
+    "params": {
+      "count": "Int",
+      "max": "Int"
+    },
+    "t": "Left out: ${count}. A message takes ${max} attachments at most.",
+    "note": "In the share sheet: how many shared things aren't in the message, and why. max is always 10; count is any number."
+  },
+  "native.share.message": {
+    "t": "Message",
+    "note": "Placeholder of the message field in the share sheet."
+  },
+  "native.share.failed": {
+    "t": "Not sent. Check your connection and try again.",
+    "note": "In the share sheet, when the message couldn't be sent."
+  },
+  "native.share.refused": {
+    "t": "Not sent. You may no longer have access to this chat.",
+    "note": "In the share sheet, when the server refused the message."
+  },
+  "native.share.tryAgain": {
+    "t": "Try again",
+    "note": "Button in the share sheet; other sentences there name it."
+  },
+  "native.share.remove": {
+    "t": "Remove ${name}",
+    "note": "VoiceOver label of the button that takes an attachment out of the message. name is its file name."
   }
 }

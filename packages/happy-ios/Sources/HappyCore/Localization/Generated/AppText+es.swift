@@ -6544,4 +6544,32 @@ extension SpanishText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Enviar a…" }
+    public var native_share_openHappy: String { "Abre Happy primero" }
+    public var native_share_openHappyBody: String { "Abre Happy, vuelve aquí y toca Reintentar. Lo que compartes sigue aquí." }
+    public var native_share_signIn: String { "Primero inicia sesión en Happy" }
+    public var native_share_signInBody: String { "Abre Happy e inicia sesión; después vuelve aquí y toca Reintentar." }
+    public var native_share_unavailable: String { "Compartir no está disponible aquí" }
+    public var native_share_unavailableBody: String { "Solo los servidores de Happy Cloud reciben lo que compartes desde otras apps." }
+    public var native_share_nothing: String { "Happy no puede abrir esto." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): las fotos pueden ocupar \(TextNumber.format(maxMb, "es")) MB como máximo"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): los archivos pueden ocupar \(TextNumber.format(maxMb, "es")) MB como máximo"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): no se pudo leer"
+    }
+    public var native_share_item: String { "Elemento" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Sin incluir: \(TextNumber.format(count, "es")). Un mensaje admite \(TextNumber.format(max, "es")) adjuntos como máximo."
+    }
+    public var native_share_message: String { "Mensaje" }
+    public var native_share_failed: String { "No se envió. Comprueba tu conexión y vuelve a intentarlo." }
+    public var native_share_refused: String { "No se envió. Puede que ya no tengas acceso a este chat." }
+    public var native_share_tryAgain: String { "Reintentar" }
+    public func native_share_remove(name: String) -> String {
+        "Quitar \(name)"
+    }
 }

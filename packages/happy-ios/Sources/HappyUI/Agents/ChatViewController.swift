@@ -3395,6 +3395,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if !accepted, !newWorkPanelGone { newWorkPanel?.isLocked = false }
             if accepted {
                 sent()
+                ShareExtensionFeed.current?.sent(to: .agent(media.agentId), on: session.accountID)
                 if card.text.trimmingCharacters(in: .whitespacesAndNewlines) == typed {
                     card.setText("", selection: NSRange(location: 0, length: 0))
                 }
