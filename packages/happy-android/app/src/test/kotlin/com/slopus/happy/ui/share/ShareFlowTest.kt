@@ -157,11 +157,16 @@ class ShareFlowTest {
         waitFor("its words are only in the draft") { !File(directory, "share.json").exists() }
         assertNull(SharedInbox.pending.value)
         shot(shot)
+        assertEquals("no chat is offered before one is sent to", emptyList<Any>(), ShareTargets(context).published())
         rule.onNode(hasTestTag(com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY)).performClick()
         waitFor("Send sends it") { team.posted.isNotEmpty() }
         val (to, sent) = team.posted.single()
         assertEquals("one message with all of it", "general" to JsonPrimitive("Have a look"), to to sent["text"])
         assertEquals(2, (sent["attachments"] as JsonArray).size)
+        fun offered() = ShareTargets(context).published().map { it.id }
+        waitFor("the chat sent to is offered in the system's sheet") { offered() == listOf(ShareTargets.idOf(connection, general)) }
+        runBlocking { graph.agentConnections.remove(connection) }
+        waitFor("and gone once signed out") { offered().isEmpty() }
     }
 
     @Test
