@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">傳送給…</string>
+    <string name="share_nothing">Happy 無法開啟此內容。</string>
+    <string name="share_partial_title">部分內容未新增</string>
+    <string name="share_sign_in_title">請先登入 Happy</string>
+    <string name="share_sign_in_message">登入期間，你分享的內容會保留在這裡。在你選擇聊天並點按「傳送」之前，不會傳送任何內容。</string>
+    <string name="share_server">伺服器</string>
+    <string name="share_target_gone">此聊天在這裡已無法使用。</string>
+    <plurals name="share_left_out">
+        <item quantity="other">另有 %1$d 項未新增。這裡的一則訊息最多可包含 %2$d 項。</item>
+    </plurals>
+</resources>
