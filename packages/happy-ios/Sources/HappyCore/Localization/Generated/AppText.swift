@@ -11819,30 +11819,32 @@ public protocol AppText: Sendable {
     /// - Note: Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected.
     func native_messaging_forwardedFromIn(name: String, channel: String) -> String
     /// native.messaging.forwardTo: Forward to…
-    /// - Note: Title of the sheet that picks the chats a message is forwarded to.
+    /// - Note: Title of the sheet that picks the chat a message is forwarded to.
     var native_messaging_forwardTo: String { get }
-    /// native.messaging.addMessage: Add a message
-    /// - Note: Placeholder of the optional message sent along with a forwarded one.
-    var native_messaging_addMessage: String { get }
     /// native.messaging.searchChats: Search chats
     /// - Note: Search field placeholder: channels and direct messages.
     var native_messaging_searchChats: String { get }
-    /// native.messaging.noChatsMatch: No chats match your search.
-    var native_messaging_noChatsMatch: String { get }
-    /// native.messaging.noChats: You aren’t in any chats yet.
-    /// - Note: In the sheet that picks chats to forward to, when the person has none.
-    var native_messaging_noChats: String { get }
-    /// native.messaging.forwarded: Forwarded
-    /// - Note: Short confirmation once a message was forwarded.
-    var native_messaging_forwarded: String { get }
-    /// native.messaging.forwardFailed: Couldn’t forward to ${chats}
-    /// - Note: Alert title. chats is a list of channels and people already joined (“# design and Olga”). They can't be inflected.
-    func native_messaging_forwardFailed(chats: String) -> String
-    /// native.messaging.forwardFailedBody: Tap Forward to try again.
-    /// - Note: Under “Couldn’t forward to …”. Forward is the button’s own label.
-    var native_messaging_forwardFailedBody: String { get }
-    /// native.messaging.forwardSourceDeleted: The message was deleted, so it can’t be forwarded.
-    var native_messaging_forwardSourceDeleted: String { get }
+    /// native.messaging.forwardingFrom: Forwarding from ${name}
+    /// - Note: Over the message field while a message waits to be forwarded. name is who wrote it, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works
+    func native_messaging_forwardingFrom(name: String) -> String
+    /// native.messaging.cancelForward: Cancel forward
+    /// - Note: VoiceOver label of the button that closes the “Forwarding from” bar.
+    var native_messaging_cancelForward: String { get }
+    /// native.messaging.messageDeleted: The message was deleted.
+    /// - Note: Said when a message to be forwarded was deleted by its author meanwhile.
+    var native_messaging_messageDeleted: String { get }
+    /// native.chatPicker.nothingFound: No chats found
+    /// - Note: In the sheet that picks a chat, when the search finds nothing.
+    var native_chatPicker_nothingFound: String { get }
+    /// native.chatPicker.pinned: Pinned
+    /// - Note: Heading over the pinned chats, in the sheet that picks a chat.
+    var native_chatPicker_pinned: String { get }
+    /// native.chatPicker.recent: Recent
+    /// - Note: Heading over the recent chats, in the sheet that picks a chat.
+    var native_chatPicker_recent: String { get }
+    /// native.chatPicker.line: ${name}: ${words}
+    /// - Note: A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's.
+    func native_chatPicker_line(name: String, words: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -17787,13 +17789,13 @@ extension TranslationCatalog {
         index["native.messaging.forwardedFrom"] = { text, values in text.native_messaging_forwardedFrom(name: values.text("name")) }
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
         index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
-        index["native.messaging.addMessage"] = { text, _ in text.native_messaging_addMessage }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
-        index["native.messaging.noChatsMatch"] = { text, _ in text.native_messaging_noChatsMatch }
-        index["native.messaging.noChats"] = { text, _ in text.native_messaging_noChats }
-        index["native.messaging.forwarded"] = { text, _ in text.native_messaging_forwarded }
-        index["native.messaging.forwardFailed"] = { text, values in text.native_messaging_forwardFailed(chats: values.text("chats")) }
-        index["native.messaging.forwardFailedBody"] = { text, _ in text.native_messaging_forwardFailedBody }
-        index["native.messaging.forwardSourceDeleted"] = { text, _ in text.native_messaging_forwardSourceDeleted }
+        index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
+        index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
+        index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
+        index["native.chatPicker.nothingFound"] = { text, _ in text.native_chatPicker_nothingFound }
+        index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
+        index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
+        index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }
     }
 }

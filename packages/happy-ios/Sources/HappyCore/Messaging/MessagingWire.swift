@@ -228,6 +228,10 @@ public enum MessagingWire {
         public var channel: Channel
         public var membership: Membership
         public var read: ReadState
+        /// The message at the channel's `lastSeq`, deleted and service ones
+        /// too; nil in an empty channel, and while it isn't known (an older
+        /// server, a channel read on its own).
+        public var lastMessage: Message?
         public var id: String { channel.id }
 
         public var supportsDefault: Bool { channel.kind == .channel && channel.defaultNotify != nil }
@@ -244,7 +248,8 @@ public enum MessagingWire {
             if notifyChoice == .inherited, let level = channel.defaultNotify { membership.notify = level }
         }
 
-        public init(channel: Channel, membership: Membership, read: ReadState) {
+        public init(channel: Channel, membership: Membership, read: ReadState, lastMessage: Message? = nil) {
+            self.lastMessage = lastMessage
             self.channel = channel
             self.membership = membership
             self.read = read

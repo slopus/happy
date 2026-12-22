@@ -26,6 +26,8 @@ public actor ChannelFeed {
         /// Refused since the message it answers was deleted: sent again, it
         /// goes as a message of its own.
         public var replyDeleted: Bool?
+        /// The message it forwards, in place of words of its own.
+        public var forward: MessageForward?
     }
 
     public struct State: Equatable, Sendable {
@@ -40,6 +42,9 @@ public actor ChannelFeed {
         public var referenced: [String: MessagingWire.Message] = [:]
         /// Progress is UI-only; the server's range probe restores it.
         public var uploads: [String: Double] = [:]
+        /// A forward was refused since its message was deleted: it went, and
+        /// the person is told (`saidForwardDeleted`).
+        public var forwardDeleted = false
         /// Older messages are there to read.
         public var hasOlder = false
         public var loadingOlder = false
@@ -231,18 +236,6 @@ public actor ChannelFeed {
         // The history's own copy may be newer than the draft's.
         refer([state.messages.first { $0.id == message.id } ?? message])
         publishState()
-    }
-
-    /// A message posted here from elsewhere (a forward), as the server answered it.
-    func posted(_ answer: MessagingWire.MessageAnswer) {
-        guard answer.message.channelId == channelId, started, !restoring else { return }
-        refer(answer.referencedMessages)
-        // Past a window short of the newest: read when its reader gets there.
-        if state.hasNewer { return publishState() }
-        // Only what follows what is held: anything between is read first.
-        if let through, answer.message.seq > through + 1 { return resync() }
-        if let through { self.through = max(through, answer.message.seq) }
-        merged([answer.message])
     }
 
     // MARK: Reading
@@ -562,21 +555,39 @@ public actor ChannelFeed {
 
     // MARK: Writing
 
-    /// Shows the message at once and sends it.
+    /// Shows the message at once and sends it; `id` is the message's,
+    /// pending and once posted. With `forward`, what was written goes first
+    /// as a message of its own and the forward after it, each under IDs
+    /// that stay the same however often it is tried; with nothing written,
+    /// the forward goes alone, as `id`.
     @discardableResult
-    /// `id` is the message's, pending and once posted.
-    public func send(id: String = ClientID.make(), text: String, mentions: [String], mentionsChannel: Bool = false, files: [MessagingDraftFile] = [], replyTo: MessagingWire.Message? = nil,
+    public func send(id: String = ClientID.make(), text: String, mentions: [String], mentionsChannel: Bool = false, files: [MessagingDraftFile] = [], replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil,
                      now: Double = Date().timeIntervalSince1970 * 1000) -> String {
         // What it answers stays for its quote, wherever the history goes next.
         if let replyTo { refer([state.messages.first { $0.id == replyTo.id } ?? replyTo]) }
         // Sent from a window far back: the channel is followed from its newest again.
         returnToNewest()
-        var pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, mentionsChannel: mentionsChannel ? true : nil, files: files, createdAt: now)
-        pending.replyToId = replyTo?.id
-        state.pending.append(pending)
+        let wrote = forward == nil || !text.isEmpty || !files.isEmpty
+        if wrote {
+            var pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, mentionsChannel: mentionsChannel ? true : nil, files: files, createdAt: now)
+            pending.replyToId = replyTo?.id
+            state.pending.append(pending)
+        }
+        if let forward {
+            var pending = Pending(id: wrote ? ClientID.make() : id, mutationId: ClientID.make(), text: "", mentions: [], createdAt: now)
+            pending.forward = forward
+            state.pending.append(pending)
+        }
         publish()
         deliver()
-        return pending.id
+        return id
+    }
+
+    /// The person heard that a message to be forwarded was deleted.
+    public func saidForwardDeleted() {
+        guard state.forwardDeleted else { return }
+        state.forwardDeleted = false
+        publishState()
     }
 
     public func retry(_ id: String) {
@@ -641,7 +652,8 @@ public actor ChannelFeed {
                 }
                 try Task.checkCancellation()
                 let post = { [routes, channelId] in
-                    try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, mentionsChannel: next.mentionsChannel == true, attachments: attachments, replyToId: next.replyToId, mutationId: next.mutationId)
+                    if let forward = next.forward { return try await routes.forwardMessage(forward.source, to: channelId, id: next.id, mutationId: next.mutationId) }
+                    return try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, mentionsChannel: next.mentionsChannel == true, attachments: attachments, replyToId: next.replyToId, mutationId: next.mutationId)
                 }
                 let answer: MessagingWire.MessageAnswer
                 do {
@@ -657,6 +669,13 @@ public actor ChannelFeed {
                 state.pending.removeAll { $0.id == next.id }
                 refer(answer.referencedMessages)
                 if let merged = MessagingRules.merge([answer.message], into: state.messages) { state.messages = merged }
+                publish()
+            } catch AgentClientError.status(409, code: "deleted", _) where next.forward != nil {
+                // There is nothing to forward any more: it goes, and what
+                // waits after it goes on.
+                state.pending.removeAll { $0.id == next.id }
+                state.forwardDeleted = true
+                attempt = 0
                 publish()
             } catch AgentClientError.status(409, code: "reply_deleted", _) {
                 // What it answers was deleted: it stays, its words with it.

@@ -132,7 +132,7 @@ final class ChannelRepliesPlanTests: XCTestCase {
         let bar = ComposerReplyBar()
         var closed = false
         bar.onClose = { closed = true }
-        bar.show(.init(title: "Replying to Olga", words: "ok?", media: nil))
+        bar.show(.init(title: "Replying to Olga", words: "ok?", media: nil, close: "Cancel reply"))
         bar.frame = CGRect(origin: .zero, size: bar.layout(width: 358).size)
         bar.layoutIfNeeded()
         let elements = try XCTUnwrap(bar.accessibilityElements)
@@ -143,34 +143,5 @@ final class ChannelRepliesPlanTests: XCTestCase {
         close.sendActions(for: .primaryActionTriggered)
         XCTAssertTrue(closed)
     }
-
-    func testThePickerListsWhereTheReaderIsAndNeedsAPick() async throws {
-        let library = MessagingLibrary(routes: AgentClient(transport: PickerServer(), token: "t", signsIn: true), keep: nil)
-        await library.start()
-        let picker = ForwardViewController(library: library, me: "steve", source: .init(channelId: "c", messageId: "m"))
-        picker.loadViewIfNeeded()
-        for _ in 0..<300 where picker.shownRow("chat-c") == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(picker.shownRowIDs, [["message"], ["chat-d", "chat-c"]], "the latest first, the archived one left out")
-        let send = try XCTUnwrap(picker.navigationItem.rightBarButtonItem)
-        XCTAssertFalse(send.isEnabled)
-        picker.shownRow("chat-c")?.toggled?(true)
-        XCTAssertTrue(send.isEnabled)
-        XCTAssertEqual(picker.chosen, ["c"])
-    }
-}
-
-/// Three channels, one of them archived.
-private actor PickerServer: AgentTransport {
-    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
-        func joined(_ id: String, at: Double, archived: Bool = false) -> MessagingWire.JoinedChannel {
-            .init(channel: .init(id: id, kind: .channel, name: "team-\(id)", visibility: .public, createdBy: "steve", archivedAt: archived ? 1 : nil, lastMessageAt: at, version: "v"),
-                  membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0))
-        }
-        guard path == "/v0/messaging/channels" else { return HTTP1Response(status: 404, body: Data("{}".utf8)) }
-        let channels = String(decoding: try JSONEncoder().encode([joined("c", at: 1), joined("d", at: 5), joined("x", at: 9, archived: true)]), as: UTF8.self)
-        return HTTP1Response(status: 200, body: Data(#"{"channels":\#(channels),"cursor":"x"}"#.utf8))
-    }
-
-    func close() {}
 }
 #endif

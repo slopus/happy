@@ -190,16 +190,7 @@ extension Strings {
         nonisolated static func inReplyTo(_ name: String, words: String) -> String { L.native_messaging_inReplyTo(name: name, words: words) }
 
         /// A message on one line: its words, or what it is without any.
-        nonisolated static func excerpt(_ excerpt: MessageExcerpt) -> String {
-            switch excerpt {
-            case .text(let words): words
-            case .photo: L.native_messaging_photo
-            case .video: L.native_messaging_video
-            case .file(let name): name
-            case .card: L.native_messaging_card
-            case .deleted: deletedMessage
-            }
-        }
+        nonisolated static func excerpt(_ excerpt: MessageExcerpt) -> String { excerpt.words }
 
         /// Over a forwarded message; `channel`, the public channel it was in, where it is known.
         nonisolated static func forwardedFrom(_ name: String, channel: String?) -> String {
@@ -208,14 +199,9 @@ extension Strings {
         }
 
         static var forwardTo: String { L.native_messaging_forwardTo }
-        static var addMessage: String { L.native_messaging_addMessage }
-        static var searchChats: String { L.native_messaging_searchChats }
-        static var noChatsMatch: String { L.native_messaging_noChatsMatch }
-        static var noChats: String { L.native_messaging_noChats }
-        static var forwarded: String { L.native_messaging_forwarded }
-        static func forwardFailed(_ chats: [String]) -> String { L.native_messaging_forwardFailed(chats: listed(chats)) }
-        static var forwardFailedBody: String { L.native_messaging_forwardFailedBody }
-        static var forwardSourceDeleted: String { L.native_messaging_forwardSourceDeleted }
+        static func forwardingFrom(_ name: String) -> String { L.native_messaging_forwardingFrom(name: name) }
+        static var cancelForward: String { L.native_messaging_cancelForward }
+        static var messageDeleted: String { L.native_messaging_messageDeleted }
 
         /// Names in one line, as the language joins them.
         nonisolated static func listed(_ names: [String]) -> String {

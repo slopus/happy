@@ -1,17 +1,20 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 
-/// The bar over a channel's composer while the person answers a message
-/// (`ComposerReplyLayout`): on the composer's glass, "Replying to Olga"
-/// over one line of the message, its picture small beside them, and a
-/// close button that answers nothing.
+/// The bar over a composer while the person answers a message or forwards
+/// one (`ComposerReplyLayout`): on the composer's glass, "Replying to Olga"
+/// or "Forwarding from Olga" over one line of the message, its picture
+/// small beside them, and a close button that lets it go.
 final class ComposerReplyBar: UIView {
     struct Content: Equatable {
         var title: String
         var words: String
         var media: ChatMedia?
+        /// What the close button is called.
+        var close: String
     }
 
     var onClose: (() -> Void)?
@@ -37,7 +40,6 @@ final class ComposerReplyBar: UIView {
         for label in [title, words] { label.lineBreakMode = .byTruncatingTail }
         close.setImage(.icon(.ionicons("close"), size: 20).withRenderingMode(.alwaysTemplate), for: .normal)
         close.tintColor = UIColor(Palette.textSecondary)
-        close.accessibilityLabel = Strings.Messaging.cancelReply
         close.accessibilityIdentifier = "composer-reply-close"
         close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .primaryActionTriggered)
         for view in [glass, accent, thumbnail, title, words, close] { addSubview(view) }
@@ -62,10 +64,22 @@ final class ComposerReplyBar: UIView {
         self.content = content
         title.text = content.title
         words.text = content.words
+        close.accessibilityLabel = content.close
         thumbnail.apply(content.media)
         thumbnail.isHidden = content.media == nil
         spoken.accessibilityLabel = [content.title, content.words].filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()
+    }
+
+    /// Reads as `message` with `name` its writer, answered or forwarded.
+    func show(_ message: MessagingWire.Message, forwarding: Bool, name author: String?, references: References) {
+        let author = author.flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone
+        let name = Strings.Messaging.quoted(author, byAgent: message.isAgent)
+        let media = MessageExcerpt.thumbnail(message).map(ChannelChat.media).map {
+            ChatMedia(key: $0.key, isVideo: false, thumbhash: $0.item.thumbhash, label: "", covers: true, corners: .init(MessagingMetrics.quoteThumbnailRadius), thumbnail: true)
+        }
+        show(.init(title: forwarding ? Strings.Messaging.forwardingFrom(name) : Strings.Messaging.replyingTo(name), words: ChannelChat.excerpt(message, references: references),
+                   media: media, close: forwarding ? Strings.Messaging.cancelForward : Strings.Messaging.cancelReply))
     }
 
     func layout(width: CGFloat) -> ComposerReplyLayout {

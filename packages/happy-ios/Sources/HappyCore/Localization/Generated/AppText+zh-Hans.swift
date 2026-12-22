@@ -6526,14 +6526,16 @@ extension SimplifiedChineseText {
         "转发自 #\(channel) 的 \(name)"
     }
     public var native_messaging_forwardTo: String { "转发到…" }
-    public var native_messaging_addMessage: String { "添加消息" }
     public var native_messaging_searchChats: String { "搜索聊天" }
-    public var native_messaging_noChatsMatch: String { "没有匹配的聊天。" }
-    public var native_messaging_noChats: String { "你还没有加入任何聊天。" }
-    public var native_messaging_forwarded: String { "已转发" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "无法转发到 \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "转发自 \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "点按“转发”重试。" }
-    public var native_messaging_forwardSourceDeleted: String { "消息已被删除，无法转发。" }
+    public var native_messaging_cancelForward: String { "取消转发" }
+    public var native_messaging_messageDeleted: String { "消息已被删除。" }
+    public var native_chatPicker_nothingFound: String { "未找到聊天" }
+    public var native_chatPicker_pinned: String { "已置顶" }
+    public var native_chatPicker_recent: String { "最近" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name)：\(words)"
+    }
 }

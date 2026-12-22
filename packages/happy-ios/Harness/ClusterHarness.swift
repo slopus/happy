@@ -117,7 +117,7 @@ actor ClusterServer: AgentTransport {
         // `-replies`: quotes of every kind and forwarded messages.
         let release = MessagingWire.Channel(id: "release", kind: .channel, name: "release", visibility: .public, createdBy: "steve", lastSeq: 49, memberCount: 3, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
-        let items: [MessagingWire.JoinedChannel] = [
+        var items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
             .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
@@ -133,6 +133,7 @@ actor ClusterServer: AgentTransport {
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
             + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
+        if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
@@ -245,6 +246,54 @@ actor ClusterServer: AgentTransport {
                   version: "preview", summonsHappy: true),
         ]
     }
+
+    /// The DMs made from the chat picker (`-replies`), by whom they are with.
+    private var openedDMs: [String] = []
+
+    private static func dm(with userId: String) -> MessagingWire.JoinedChannel {
+        .init(channel: .init(id: "dm-\(userId)", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", userId].sorted(), createdBy: "steve", memberCount: 2, version: "preview"),
+              membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0))
+    }
+
+    /// `joined` with its last message, as the list carries it (`-replies`):
+    /// one of every kind, from a moment to weeks ago, and #colours' unknown.
+    private static func previewed(_ joined: MessagingWire.JoinedChannel) -> MessagingWire.JoinedChannel {
+        var joined = joined
+        let now = Date().timeIntervalSince1970 * 1000, minute = 60_000.0, day = 1440 * minute
+        func last(_ author: String, _ text: String, _ ago: Double, kind: MessagingWire.Message.Kind = .user, files: [MessagingWire.File] = [], status: MessagingWire.Message.Status = .active) {
+            joined.lastMessage = .init(id: "last-\(joined.id)", channelId: joined.id, seq: joined.channel.lastSeq, authorUserId: author, kind: kind, text: text, attachments: files, status: status,
+                                       createdAt: now - ago, version: "preview", agent: kind == .agent ? .init(agentId: "a-olga", ownerUserId: "olga") : nil)
+            joined.channel.lastMessageAt = now - ago
+        }
+        switch joined.id {
+        case "general": last("sam", "Lunch is here, come and get it while it is still warm", 2 * minute)
+        case "launch": last("olga", "**Done.** The notes are in the vault.", 14 * minute, kind: .agent)
+        case "olga": last("olga", "See you at three", 40 * minute)
+        case "spec": last("steve", "", 1.2 * day, files: [previewFile("photo")])
+        case "humans": last("ada", "", 1.4 * day, status: .deleted)
+        case "trio": last("kirill", "I can take that one.", 3 * day)
+        case "names": last("noor", "Both work for me", 5 * day)
+        case "mine": last("steve", "Buy a new kettle", 20 * day)
+        case "jump": last("sam", "", 30 * day, files: [previewFile("video")])
+        case "twin": last("olga", "Looks good to me, ship it.", 40 * day)
+        case "release": last("steve", "See you at the demo.", 3 * minute)
+        default: break
+        }
+        return joined
+    }
+
+    /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
+    /// bot pinned, then channels, DMs and a task; the rest stays hidden.
+    private static let sidebar: String = {
+        func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
+        let pinned = ["channel:general", "bot:helper", "channel:olga"], recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
+        let entries = zip(pinned, "abc").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
+        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
+        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"list","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
+    }()
+    /// Agent conversations take forwards too (`-agentforwards`).
+    private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
+    private nonisolated var servesSidebar: Bool { ProcessInfo.processInfo.arguments.contains("-sidebar") }
 
     /// The server takes replies and forwards (`-replies`).
     private nonisolated var servesReplies: Bool { ProcessInfo.processInfo.arguments.contains("-replies") }
@@ -904,6 +953,11 @@ actor ClusterServer: AgentTransport {
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
         }
         if servesMessaging, method == "GET", let artifact = artifactPreview(path.split(separator: "?").first.map(String.init) ?? path, headers: headers) { return artifact }
+        if servesReplies, method == "POST", path == "/v0/messaging/dms", let user = sent?["userIds"]?.arrayValue?.first?.stringValue {
+            if !openedDMs.contains(user) { openedDMs.append(user) }
+            return ok(String(decoding: (try? JSONEncoder().encode(Self.dm(with: user))) ?? Data(), as: UTF8.self))
+        }
+        if servesSidebar, method == "GET", path == "/v0/sidebar" { return ok(Self.sidebar) }
         if servesMessaging, method == "PUT", path.contains("/channels/jump/uploads/") { return ok(await jumpUpload(path)) }
         if servesMessaging, method == "POST", path == "/v0/messaging/channels/jump/messages" { return ok(jumpPost(sent)) }
         // Any other channel's message, as the server answers a post: the New Tab page's send.
@@ -966,7 +1020,7 @@ actor ClusterServer: AgentTransport {
                 if !bootstrap.contains(#""capabilities":{"#) {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
                 }
-                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"#)
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"# : ""))
             }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -987,6 +1041,7 @@ actor ClusterServer: AgentTransport {
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
+                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)

@@ -6526,14 +6526,16 @@ extension EnglishText {
         "Forwarded from \(name) in #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Forward to…" }
-    public var native_messaging_addMessage: String { "Add a message" }
     public var native_messaging_searchChats: String { "Search chats" }
-    public var native_messaging_noChatsMatch: String { "No chats match your search." }
-    public var native_messaging_noChats: String { "You aren’t in any chats yet." }
-    public var native_messaging_forwarded: String { "Forwarded" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Couldn’t forward to \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Forwarding from \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Tap Forward to try again." }
-    public var native_messaging_forwardSourceDeleted: String { "The message was deleted, so it can’t be forwarded." }
+    public var native_messaging_cancelForward: String { "Cancel forward" }
+    public var native_messaging_messageDeleted: String { "The message was deleted." }
+    public var native_chatPicker_nothingFound: String { "No chats found" }
+    public var native_chatPicker_pinned: String { "Pinned" }
+    public var native_chatPicker_recent: String { "Recent" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

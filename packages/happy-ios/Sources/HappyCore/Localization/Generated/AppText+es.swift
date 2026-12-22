@@ -6526,14 +6526,16 @@ extension SpanishText {
         "Reenviado de \(name) en #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Reenviar a…" }
-    public var native_messaging_addMessage: String { "Añadir un mensaje" }
     public var native_messaging_searchChats: String { "Buscar chats" }
-    public var native_messaging_noChatsMatch: String { "Ningún chat coincide con tu búsqueda." }
-    public var native_messaging_noChats: String { "Aún no estás en ningún chat." }
-    public var native_messaging_forwarded: String { "Reenviado" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "No se pudo reenviar a \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Reenviando de \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Toca Reenviar para volver a intentarlo." }
-    public var native_messaging_forwardSourceDeleted: String { "El mensaje se eliminó y no se puede reenviar." }
+    public var native_messaging_cancelForward: String { "Cancelar reenvío" }
+    public var native_messaging_messageDeleted: String { "El mensaje se eliminó." }
+    public var native_chatPicker_nothingFound: String { "No se encontraron chats" }
+    public var native_chatPicker_pinned: String { "Fijados" }
+    public var native_chatPicker_recent: String { "Recientes" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

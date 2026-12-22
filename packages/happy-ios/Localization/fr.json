@@ -4575,12 +4575,12 @@
   "native.messaging.forwardedFrom": "Transféré de ${name}",
   "native.messaging.forwardedFromIn": "Transféré de ${name} dans #${channel}",
   "native.messaging.forwardTo": "Transférer à…",
-  "native.messaging.addMessage": "Ajouter un message",
   "native.messaging.searchChats": "Rechercher des discussions",
-  "native.messaging.noChatsMatch": "Aucune discussion ne correspond à votre recherche.",
-  "native.messaging.noChats": "Vous ne participez encore à aucune discussion.",
-  "native.messaging.forwarded": "Transféré",
-  "native.messaging.forwardFailed": "Impossible de transférer à ${chats}",
-  "native.messaging.forwardFailedBody": "Touchez Transférer pour réessayer.",
-  "native.messaging.forwardSourceDeleted": "Le message a été supprimé et ne peut pas être transféré."
+  "native.messaging.forwardingFrom": "Transfert depuis ${name}",
+  "native.messaging.cancelForward": "Annuler le transfert",
+  "native.messaging.messageDeleted": "Le message a été supprimé.",
+  "native.chatPicker.nothingFound": "Aucune discussion trouvée",
+  "native.chatPicker.pinned": "Épinglées",
+  "native.chatPicker.recent": "Récentes",
+  "native.chatPicker.line": "${name} : ${words}"
 }

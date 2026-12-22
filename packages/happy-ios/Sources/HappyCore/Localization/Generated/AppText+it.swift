@@ -6526,14 +6526,16 @@ extension ItalianText {
         "Inoltrato da \(name) in #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Inoltra a…" }
-    public var native_messaging_addMessage: String { "Aggiungi un messaggio" }
     public var native_messaging_searchChats: String { "Cerca chat" }
-    public var native_messaging_noChatsMatch: String { "Nessuna chat corrisponde alla ricerca." }
-    public var native_messaging_noChats: String { "Non fai ancora parte di nessuna chat." }
-    public var native_messaging_forwarded: String { "Inoltrato" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Impossibile inoltrare a \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Inoltro da \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Tocca Inoltra per riprovare." }
-    public var native_messaging_forwardSourceDeleted: String { "Il messaggio è stato eliminato e non può essere inoltrato." }
+    public var native_messaging_cancelForward: String { "Annulla inoltro" }
+    public var native_messaging_messageDeleted: String { "Il messaggio è stato eliminato." }
+    public var native_chatPicker_nothingFound: String { "Nessuna chat trovata" }
+    public var native_chatPicker_pinned: String { "In evidenza" }
+    public var native_chatPicker_recent: String { "Recenti" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

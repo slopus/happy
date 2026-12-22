@@ -117,8 +117,18 @@ public enum MessagingRules {
         var result = incoming
         result.read = mergeRead(incoming.read, into: held.read)
         result.channel = mergeChannel(incoming.channel, into: held.channel)
+        result.lastMessage = lastMessage(incoming.lastMessage, held.lastMessage, lastSeq: result.channel.lastSeq)
         result.followDefault()
         return result
+    }
+
+    /// The channel's last message, of two copies of it: the later one, the
+    /// newer copy of the same one; nil where neither is at `lastSeq`.
+    static func lastMessage(_ incoming: MessagingWire.Message?, _ held: MessagingWire.Message?, lastSeq: Int) -> MessagingWire.Message? {
+        [held, incoming].compactMap { $0 }.filter { $0.seq >= lastSeq }.reduce(nil) { best, next in
+            guard let best else { return next }
+            return next.seq != best.seq ? (next.seq > best.seq ? next : best) : newer(next, than: best) ? next : best
+        }
     }
 
     static func mergeChannel(_ incoming: MessagingWire.Channel, into held: MessagingWire.Channel) -> MessagingWire.Channel {
@@ -163,6 +173,9 @@ public enum MessagingRules {
         case reread
         /// The channel's own state is unknown here: read that channel.
         case readChannel(String)
+        /// Both: the list as far as the event says, and that channel read
+        /// for the rest.
+        case changedReading([MessagingWire.JoinedChannel], channel: String)
     }
 
     /// `messaging.*` laid over `list`. Events are delivery hints: what
@@ -210,7 +223,12 @@ public enum MessagingRules {
             guard let message = decode(payload["message"], MessagingWire.Message.self) else { return .reread }
             guard let index = next.firstIndex(where: { $0.id == message.channelId }) else { return .readChannel(message.channelId) }
             var joined = next[index]
-            guard message.seq > joined.read.lastSeq || message.seq > joined.channel.lastSeq else { return .none }
+            joined.lastMessage = lastMessage(message, joined.lastMessage, lastSeq: max(joined.channel.lastSeq, message.seq))
+            guard message.seq > joined.read.lastSeq || message.seq > joined.channel.lastSeq else {
+                guard joined != next[index] else { return .none }
+                next[index] = joined
+                return .changed(next)
+            }
             joined.channel.lastSeq = max(joined.channel.lastSeq, message.seq)
             joined.channel.lastMessageAt = max(joined.channel.lastMessageAt ?? 0, message.createdAt)
             guard message.seq > joined.read.lastSeq else {
@@ -235,11 +253,16 @@ public enum MessagingRules {
             return .changed(sorted(next))
         case "messaging.message.updated":
             guard let message = decode(payload["message"], MessagingWire.Message.self) else { return .reread }
-            guard let joined = next.first(where: { $0.id == message.channelId }) else { return .none }
+            guard let index = next.firstIndex(where: { $0.id == message.channelId }) else { return .none }
+            let joined = next[index]
+            next[index].lastMessage = lastMessage(message, joined.lastMessage, lastSeq: joined.channel.lastSeq)
+            let changed = next[index] != joined
             // An unread message deleted, or a mention edited in or out:
             // the counts are the server's to say.
-            if message.seq > joined.read.readSeq, !message.isOwn(me), !message.isService { return .readChannel(message.channelId) }
-            return .none
+            if message.seq > joined.read.readSeq, !message.isOwn(me), !message.isService {
+                return changed ? .changedReading(next, channel: message.channelId) : .readChannel(message.channelId)
+            }
+            return changed ? .changed(next) : .none
         case "messaging.agent_working":
             guard let channelId = payload["channelId"]?.stringValue, let agentId = payload["agentId"]?.stringValue,
                   let owner = payload["ownerUserId"]?.stringValue, let working = payload["working"]?.boolValue else { return .none }

@@ -4475,12 +4475,12 @@
   "native.messaging.forwardedFrom": "Weitergeleitet von ${name}",
   "native.messaging.forwardedFromIn": "Weitergeleitet von ${name} in #${channel}",
   "native.messaging.forwardTo": "Weiterleiten an …",
-  "native.messaging.addMessage": "Nachricht hinzufügen",
   "native.messaging.searchChats": "Chats suchen",
-  "native.messaging.noChatsMatch": "Keine passenden Chats gefunden.",
-  "native.messaging.noChats": "Du bist noch in keinem Chat.",
-  "native.messaging.forwarded": "Weitergeleitet",
-  "native.messaging.forwardFailed": "Weiterleiten an ${chats} fehlgeschlagen",
-  "native.messaging.forwardFailedBody": "Tippe auf „Weiterleiten“, um es erneut zu versuchen.",
-  "native.messaging.forwardSourceDeleted": "Die Nachricht wurde gelöscht und kann nicht weitergeleitet werden."
+  "native.messaging.forwardingFrom": "Weiterleiten von ${name}",
+  "native.messaging.cancelForward": "Weiterleiten abbrechen",
+  "native.messaging.messageDeleted": "Die Nachricht wurde gelöscht.",
+  "native.chatPicker.nothingFound": "Keine Chats gefunden",
+  "native.chatPicker.pinned": "Angeheftet",
+  "native.chatPicker.recent": "Zuletzt",
+  "native.chatPicker.line": "${name}: ${words}"
 }

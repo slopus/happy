@@ -4626,12 +4626,12 @@
   "native.messaging.forwardedFrom": "Przekazano od: ${name}",
   "native.messaging.forwardedFromIn": "Przekazano od: ${name} z #${channel}",
   "native.messaging.forwardTo": "Przekaż do…",
-  "native.messaging.addMessage": "Dodaj wiadomość",
   "native.messaging.searchChats": "Szukaj czatów",
-  "native.messaging.noChatsMatch": "Żaden czat nie pasuje do wyszukiwania.",
-  "native.messaging.noChats": "Nie należysz jeszcze do żadnego czatu.",
-  "native.messaging.forwarded": "Przekazano",
-  "native.messaging.forwardFailed": "Nie udało się przekazać do: ${chats}",
-  "native.messaging.forwardFailedBody": "Stuknij Przekaż, aby spróbować ponownie.",
-  "native.messaging.forwardSourceDeleted": "Wiadomość została usunięta i nie można jej przekazać."
+  "native.messaging.forwardingFrom": "Przekazywanie od: ${name}",
+  "native.messaging.cancelForward": "Anuluj przekazywanie",
+  "native.messaging.messageDeleted": "Wiadomość została usunięta.",
+  "native.chatPicker.nothingFound": "Nie znaleziono czatów",
+  "native.chatPicker.pinned": "Przypięte",
+  "native.chatPicker.recent": "Ostatnie",
+  "native.chatPicker.line": "${name}: ${words}"
 }
