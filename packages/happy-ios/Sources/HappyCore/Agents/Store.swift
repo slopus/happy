@@ -1112,19 +1112,12 @@ public actor Store {
     /// made at once, private to the person, waiting in Recent until its first
     /// message publishes it; compose again opens the same one while nothing
     /// is typed in it (`drafts`), and a new one once something is, the other
-    /// kept in Recent with its words; one the server couldn't make yet
-    /// opens again with them. Elsewhere a task nothing exists of yet
+    /// kept in Recent with its words. Elsewhere a task nothing exists of yet
     /// anywhere but here, made on the computer by its first message
     /// (`NewTask`), so leaving it leaves nothing behind.
     public func newTask(drafts: Drafts? = nil) async -> NewTask {
         if let unsent {
             if !unsent.isDraft, !(await unsent.isMade), !(await unsent.isSent) { return unsent }
-            // A draft the server never made has no row in Recent: only
-            // compose leads back to its words. Making it is tried again.
-            if unsent.isDraft, !(await unsent.isMade), !(await unsent.isSent), !settled(unsent) {
-                Task { _ = try? await unsent.make() }
-                return unsent
-            }
             if unsent.isDraft, !(await unsent.isSent), !settled(unsent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
                 return unsent
             }
