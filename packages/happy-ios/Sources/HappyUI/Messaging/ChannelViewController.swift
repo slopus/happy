@@ -1225,6 +1225,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                     }
                 }.value
                 await feed.send(id: id, text: text, mentions: mentioned, mentionsChannel: everyone, files: files, replyTo: answered, forward: forwarded)
+                ShareExtensionFeed.current?.sent(to: .channel(channelId), on: session.accountID)
                 if let sent = forwarded?.message ?? answered, attached?.id == sent.id, (forward == nil) == (forwarded == nil) { detach(animated: false) }
                 // Text the person typed during file preparation is still their draft.
                 if card.text == typed {

@@ -80,3 +80,27 @@ public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
         return access
     }
 }
+
+/// One server while the share sheet's picker stands: its list as it is
+/// now, and its avatars.
+public final class ShareConnection: Sendable {
+    public let client: AgentClient
+    private let transport: any AgentTransport
+
+    public init(_ access: ShareAccess, makeTransport: @Sendable (String) -> any AgentTransport) {
+        transport = makeTransport(access.origin)
+        client = AgentClient(transport: transport, token: access.token, signsIn: true)
+    }
+
+    /// `server`'s chats, brought up to date; nil where it can't be reached.
+    public func chats(of server: ShareSnapshot.Server) async -> ChatPicker? {
+        guard let list = try? await client.joinedChannels() else { return nil }
+        let members = (try? await client.members()) ?? []
+        let people = members.compactMap { member in member.userId.flatMap { id in member.name.map { TeamUser(id: id, name: $0) } } }
+        return server.picker.updated(channels: list.channels, members: people, me: server.userId) {
+            HappyReferences.plain($0, server: server.origin, view: References().view)
+        }
+    }
+
+    public func close() { Task { [transport] in await transport.close() } }
+}

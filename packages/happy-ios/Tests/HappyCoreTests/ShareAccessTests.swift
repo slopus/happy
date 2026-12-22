@@ -198,6 +198,12 @@ final class ShareAccessTests: XCTestCase {
         XCTAssertEqual(now.recent.map(\.id), [.channel("a")])
         XCTAssertEqual(now.others.map(\.id), [.channel("new")])
         XCTAssertEqual(now.people.map(\.id), [.person("olga")])
+        // The members' list has no photos: the one the app knew stays.
+        var known = kept
+        known.people = [.init(destination: .person("olga"), kind: .person, title: "Olga", mark: .image(path: "/olga", thumbhash: nil))]
+        XCTAssertEqual(known.updated(channels: [], members: [TeamUser(id: "olga", name: "Olga")], me: "u1").people.map(\.mark), [.image(path: "/olga", thumbhash: nil)])
+        // A server never opened here yet has its list from the server.
+        XCTAssertEqual(ChatPicker().updated(channels: [try joined("a", "one")], members: [], me: "u1").recent.map(\.id), [.channel("a")])
     }
 }
 

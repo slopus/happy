@@ -6538,4 +6538,32 @@ extension FrenchText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name) : \(words)"
     }
+    public var native_share_sendTo: String { "Envoyer à…" }
+    public var native_share_openHappy: String { "Ouvrez d’abord Happy" }
+    public var native_share_openHappyBody: String { "Ouvrez Happy, puis revenez ici et touchez Réessayer. Ce que vous partagez reste ici." }
+    public var native_share_signIn: String { "Connectez-vous d’abord à Happy" }
+    public var native_share_signInBody: String { "Ouvrez Happy et connectez-vous, puis revenez ici et touchez Réessayer." }
+    public var native_share_unavailable: String { "Le partage n’est pas disponible ici" }
+    public var native_share_unavailableBody: String { "Seuls les serveurs Happy Cloud reçoivent ce que vous partagez depuis d’autres apps." }
+    public var native_share_nothing: String { "Happy ne peut pas ouvrir cet élément." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name) : les photos sont limitées à \(TextNumber.format(maxMb, "fr")) Mo"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name) : les fichiers sont limités à \(TextNumber.format(maxMb, "fr")) Mo"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name) : lecture impossible"
+    }
+    public var native_share_item: String { "Élément" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Non inclus : \(TextNumber.format(count, "fr")). Un message contient au plus \(TextNumber.format(max, "fr")) pièces jointes."
+    }
+    public var native_share_message: String { "Message" }
+    public var native_share_failed: String { "Non envoyé. Vérifiez votre connexion et réessayez." }
+    public var native_share_refused: String { "Non envoyé. Vous n’avez peut-être plus accès à cette discussion." }
+    public var native_share_tryAgain: String { "Réessayer" }
+    public func native_share_remove(name: String) -> String {
+        "Retirer \(name)"
+    }
 }

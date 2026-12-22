@@ -6538,4 +6538,32 @@ extension SimplifiedChineseText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name)：\(words)"
     }
+    public var native_share_sendTo: String { "发送给…" }
+    public var native_share_openHappy: String { "请先打开 Happy" }
+    public var native_share_openHappyBody: String { "打开 Happy，然后回到这里点按“重试”。你要分享的内容会保留在这里。" }
+    public var native_share_signIn: String { "请先登录 Happy" }
+    public var native_share_signInBody: String { "打开 Happy 并登录，然后回到这里点按“重试”。" }
+    public var native_share_unavailable: String { "此处无法分享" }
+    public var native_share_unavailableBody: String { "只有 Happy Cloud 服务器能接收你从其他 App 分享的内容。" }
+    public var native_share_nothing: String { "Happy 无法打开此内容。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：文件最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：无法读取"
+    }
+    public var native_share_item: String { "项目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "未包含：\(TextNumber.format(count, "zh-Hans")) 项。一条消息最多可带 \(TextNumber.format(max, "zh-Hans")) 个附件。"
+    }
+    public var native_share_message: String { "消息" }
+    public var native_share_failed: String { "未发送。请检查网络连接后重试。" }
+    public var native_share_refused: String { "未发送。你可能已无法访问此聊天。" }
+    public var native_share_tryAgain: String { "重试" }
+    public func native_share_remove(name: String) -> String {
+        "移除 \(name)"
+    }
 }
