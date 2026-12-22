@@ -1102,7 +1102,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let message = attached else { return }
         readForwardFiles()
         for file in message.attachments where channelMedia.files[file.digest] == nil { channelMedia.files[file.digest] = file }
-        replyBar.show(message, forwarding: forward != nil, name: people[message.authorUserId]?.name, references: references)
+        if let forward {
+            replyBar.show(forwarding: forward, references: references) { [people] in people[$0]?.name }
+        } else {
+            replyBar.show(answering: message, references: references) { [people] in people[$0]?.name }
+        }
     }
 
     /// The files of messages on their way here are read where those are.

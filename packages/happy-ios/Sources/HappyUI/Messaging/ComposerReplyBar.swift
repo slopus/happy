@@ -71,15 +71,26 @@ final class ComposerReplyBar: UIView {
         setNeedsLayout()
     }
 
-    /// Reads as `message` with `name` its writer, answered or forwarded.
-    func show(_ message: MessagingWire.Message, forwarding: Bool, name author: String?, references: References) {
-        let author = author.flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone
-        let name = Strings.Messaging.quoted(author, byAgent: message.isAgent)
+    /// Reads as `message` being answered, `name` naming a user ID.
+    func show(answering message: MessagingWire.Message, references: References, name: (String) -> String?) {
+        show(message, title: Strings.Messaging.replyingTo(Self.author(message.authorUserId, byAgent: message.isAgent, name)), close: Strings.Messaging.cancelReply, references: references)
+    }
+
+    /// Reads as `forward`, by whoever wrote it first, as it will once sent.
+    func show(forwarding forward: MessageForward, references: References, name: (String) -> String?) {
+        let author = forward.author
+        show(forward.message, title: Strings.Messaging.forwardingFrom(Self.author(author.userId, byAgent: author.byAgent, name)), close: Strings.Messaging.cancelForward, references: references)
+    }
+
+    private static func author(_ id: String, byAgent: Bool, _ name: (String) -> String?) -> String {
+        Strings.Messaging.quoted(name(id).flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone, byAgent: byAgent)
+    }
+
+    private func show(_ message: MessagingWire.Message, title: String, close: String, references: References) {
         let media = MessageExcerpt.thumbnail(message).map(ChannelChat.media).map {
             ChatMedia(key: $0.key, isVideo: false, thumbhash: $0.item.thumbhash, label: "", covers: true, corners: .init(MessagingMetrics.quoteThumbnailRadius), thumbnail: true)
         }
-        show(.init(title: forwarding ? Strings.Messaging.forwardingFrom(name) : Strings.Messaging.replyingTo(name), words: ChannelChat.excerpt(message, references: references),
-                   media: media, close: forwarding ? Strings.Messaging.cancelForward : Strings.Messaging.cancelReply))
+        show(.init(title: title, words: ChannelChat.excerpt(message, references: references), media: media, close: close))
     }
 
     func layout(width: CGFloat) -> ComposerReplyLayout {

@@ -97,6 +97,9 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         startAutomatic()
     }
 
+    /// A file the composer's bar shows, of no row yet.
+    func register(_ one: Media) { if tools[one.key] == nil { tools[one.key] = one } }
+
     nonisolated static func sentKey(_ id: String) -> String { "sent/\(id)" }
 
     func media(_ key: String) -> Media? { tools[key] }
@@ -113,6 +116,9 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     /// Where its bytes come from: the computer's media or attachment
     /// route, a range at a time. A 404 is a file no longer there.
     func source(_ media: Media) -> MediaSource {
+        // Of a message on its way here from a channel: read there, and kept
+        // under the attachment it becomes.
+        if let origin = media.origin { return client.messagingMedia(origin.channelId, file: origin.file) }
         let client = client
         let agentId = agentId
         return MediaSource(length: media.item.size.map { Int($0) }) { range in

@@ -253,7 +253,7 @@ extension AgentClient {
             try await attached(.file(file.fileURL, size: file.size), id: id, name: AttachmentRules.safeName(file.name), mimeType: file.mimeType, key: fileKeys[index])
         }
         try Task.checkCancellation()
-        let caption = message.text.isEmpty ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
-        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, mode: mode)
+        let caption = message.text.isEmpty && message.forward == nil ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
+        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode)
     }
 }

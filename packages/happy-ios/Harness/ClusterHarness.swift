@@ -291,7 +291,7 @@ actor ClusterServer: AgentTransport {
         let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
         return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"list","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
     }()
-    /// Agent conversations take forwards too (`-agentforwards`).
+    /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
     private nonisolated var servesSidebar: Bool { ProcessInfo.processInfo.arguments.contains("-sidebar") }
 
@@ -300,6 +300,9 @@ actor ClusterServer: AgentTransport {
     /// What was posted in #release, and the chats that refused a forward
     /// once (`-refuseforward launch`), so sending again reaches them.
     private var releasePosted: [MessagingWire.Message] = []
+    private var agentForwards = ClusterAgentForwards()
+    private var postedSeq = 99
+    private func nextSeq() -> Int { postedSeq += 1; return postedSeq }
     private var refusedForwards: Set<String> = []
 
     /// #release (`-replies`), its newest page: a reply to a message here, to
@@ -366,7 +369,7 @@ actor ClusterServer: AgentTransport {
     private func repliesPost(_ channelId: String, _ sent: JSONValue?) -> (status: Int, body: String) {
         let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
         func refuse(_ status: Int, _ code: String) -> (Int, String) { (status, #"{"code":"\#(code)","error":"\#(code)"}"#) }
-        var message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: channelId, seq: channelId == "release" ? 50 + releasePosted.count : 100, authorUserId: "steve",
+        var message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: channelId, seq: channelId == "release" ? 50 + releasePosted.count : nextSeq(), authorUserId: "steve",
                                             text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
         var beside: [MessagingWire.Message] = []
         if let target = sent?["replyToId"]?.stringValue {
@@ -977,6 +980,17 @@ actor ClusterServer: AgentTransport {
             publish(answer.events)
             return ok(answer.body, status: answer.status)
         }
+        if servesAgentForwards {
+            let posted = releasePosted
+            if let answer = agentForwards.answer(method, path, sent, find: { id in (Self.releaseOlder("release") + Self.releaseNewest("release") + posted).first { $0.id == id } }) {
+                publish(answer.events)
+                return ok(answer.body, status: answer.status)
+            }
+            if method == "GET", path.hasPrefix("/v0/agents/"), path.contains("/attachments/"), let bytes = Self.picture(poster: path.contains("video")) {
+                return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
+            }
+            if method == "GET", path == "/v0/config" { return ok(ClusterAgentForwards.config) }
+        }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
         if ClusterTeamPlaces.served, method == "GET", let answer = ClusterTeamPlaces.answer(path) { return ok(answer) }
         if servesHomeCards, method == "GET", path == "/v0/home-cards" { return ok(Self.homeCards) }
@@ -1021,6 +1035,13 @@ actor ClusterServer: AgentTransport {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"# : ""))
+                if servesAgentForwards {
+                    // When each last worked, for the picker's times.
+                    let now = Date().timeIntervalSince1970 * 1000
+                    for (id, ago) in [("t1-agent", 9.0), ("helper-steve", 26), ("cos-steve", 190)] {
+                        bootstrap = bootstrap.replacingOccurrences(of: #""id":"\#(id)","#, with: #""id":"\#(id)","lastActivityAt":\#(Int64(now - ago * 60_000)),"#)
+                    }
+                }
             }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.

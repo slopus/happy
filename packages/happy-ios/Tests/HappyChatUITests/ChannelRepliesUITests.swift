@@ -43,10 +43,8 @@ final class ChannelRepliesUITests: XCTestCase {
         sleep(2)
         keep("reply-bar-\(suffix)")
         app.terminate()
-        app = launch(more + ["-sidebar", "-botkinds", "-act", "rel40", "Forward"])
+        app = launch(more + ["-sidebar", "-act", "rel40", "Forward"])
         XCTAssertTrue(picker(app).waitForExistence(timeout: 8))
-        sleep(2)
-        keep("forward-picker-\(suffix)")
         app.descendants(matching: .any)["chat-channel-general"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["composer-reply-text"].waitForExistence(timeout: 8))
         sleep(2)
@@ -252,6 +250,106 @@ final class ChannelRepliesUITests: XCTestCase {
         XCTAssertTrue(picker(app).waitForNonExistence(timeout: 8))
         XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
         XCTAssertTrue(element(app, "Ada Lovelace").exists)
+        app.terminate()
+    }
+
+    // MARK: Into agent conversations
+
+    private static let agents = ["-sidebar", "-botkinds", "-agentforwards"]
+
+    /// Bots and tasks stand among the channels and DMs, in the sidebar's order.
+    func testThePickerMixesAgentsInWhereTheyTakeForwards() {
+        for (suffix, more) in [("light", []), ("dark", ["-dark"]), ("large-text", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])] {
+            let app = launch(Self.agents + more + ["-act", "rel40", "Forward"])
+            XCTAssertTrue(chat(app, "agent-helper-steve").waitForExistence(timeout: 8))
+            sleep(2)
+            keep("forward-picker-\(suffix)")
+            XCTAssertLessThan(chat(app, "channel-general").frame.minY, chat(app, "agent-helper-steve").frame.minY)
+            XCTAssertLessThan(chat(app, "agent-helper-steve").frame.minY, chat(app, "channel-olga").frame.minY)
+            let helper = chat(app, "agent-helper-steve").label
+            XCTAssertTrue(["AM", "PM", "Yesterday"].contains { helper.contains($0) }, "when it last worked: \(helper)")
+            if suffix == "light" { XCTAssertLessThan(chat(app, "agent-t1-agent").frame.minY, chat(app, "channel-launch").frame.minY) }
+            app.terminate()
+        }
+    }
+
+    /// One message: the original's line, words and picture, then the comment.
+    func testAForwardIntoATaskGoesAsOneMessageWithItsComment() {
+        let app = launch(Self.agents + ["-act", "rel45", "Forward"])
+        XCTAssertTrue(chat(app, "agent-t1-agent").waitForExistence(timeout: 8))
+        chat(app, "agent-t1-agent").tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        XCTAssertEqual(bar(app).label, "Forwarding from Olga, Photo")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(2)
+        keep("agent-forward-bar-light")
+        app.textViews["composer"].typeText("Can we use this one?")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element(app, "Looking into it.").waitForExistence(timeout: 8))
+        let landed = element(app, "Forwarded from Olga in #release")
+        XCTAssertTrue(landed.exists)
+        XCTAssertLessThan(landed.frame.minY, element(app, "Can we use this one?").frame.minY)
+        XCTAssertFalse(element(app, "It is material").exists, "the server's words to the model")
+        app.descendants(matching: .any)["transcript"].firstMatch.swipeDown(velocity: .fast)
+        sleep(2)
+        keep("agent-forward-sent-light")
+        app.terminate()
+    }
+
+    func testAForwardIntoABotGoesAloneAndItsLineOpensTheOriginal() {
+        let app = launch(Self.agents + ["-act", "rel40", "Forward"])
+        XCTAssertTrue(chat(app, "agent-helper-steve").waitForExistence(timeout: 8))
+        chat(app, "agent-helper-steve").tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 5))
+        let landed = element(app, "Forwarded from Olga in #release, Is the build out yet?")
+        XCTAssertTrue(landed.waitForExistence(timeout: 8))
+        XCTAssertTrue(element(app, "What should I do with it?").waitForExistence(timeout: 8))
+        sleep(1)
+        keep("agent-forward-alone-light")
+        app.terminate()
+    }
+
+    func testAForwardGoneSaysSoAndKeepsTheComment() {
+        let app = launch(Self.agents + ["-forwardgone", "-act", "rel40", "Forward"])
+        XCTAssertTrue(chat(app, "agent-t1-agent").waitForExistence(timeout: 8))
+        chat(app, "agent-t1-agent").tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        app.textViews["composer"].typeText("Anyone?")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.staticTexts["The message was deleted."].waitForExistence(timeout: 8))
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertTrue(element(app, "Anyone?").exists)
+        XCTAssertFalse(element(app, "Forwarded from").exists)
+        app.terminate()
+    }
+
+    func testAnAgentsForwardStaysWithItsChatUntilClosed() {
+        let app = launch(Self.agents + ["-act", "rel40", "Forward"])
+        XCTAssertTrue(chat(app, "agent-t1-agent").waitForExistence(timeout: 8))
+        chat(app, "agent-t1-agent").tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(element(app, "See you at the demo.").waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let task = element(app, "Plan the launch")
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        task.tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        app.buttons["composer-reply-close"].tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 5))
+        app.terminate()
+    }
+
+    /// A forward passed on names who wrote it, on the bar as once sent.
+    func testAForwardOfAForwardNamesItsAuthor() {
+        let app = launch(["-sidebar", "-act", "rel46", "Forward"])
+        XCTAssertTrue(chat(app, "channel-general").waitForExistence(timeout: 8))
+        chat(app, "channel-general").tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        XCTAssertEqual(bar(app).label, "Forwarding from Sam, And the release checklist.")
         app.terminate()
     }
 }
