@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">Отправить…</string>
+    <string name="share_nothing">Happy не может это открыть.</string>
+    <string name="share_partial_title">Добавлено не всё</string>
+    <string name="share_sign_in_title">Сначала войдите в Happy</string>
+    <string name="share_sign_in_message">То, чем вы поделились, подождёт здесь, пока вы входите. Ничего не отправится, пока вы не выберете чат и не нажмёте «Отправить».</string>
+    <string name="share_server">Сервер</string>
+    <string name="share_target_gone">Этот чат здесь больше недоступен.</string>
+    <plurals name="share_left_out">
+        <item quantity="one">Ещё %1$d объект не добавлен. В одно сообщение здесь помещается до %2$d.</item>
+        <item quantity="few">Ещё %1$d объекта не добавлены. В одно сообщение здесь помещается до %2$d.</item>
+        <item quantity="many">Ещё %1$d объектов не добавлены. В одно сообщение здесь помещается до %2$d.</item>
+        <item quantity="other">Ещё %1$d объекта не добавлены. В одно сообщение здесь помещается до %2$d.</item>
+    </plurals>
+</resources>

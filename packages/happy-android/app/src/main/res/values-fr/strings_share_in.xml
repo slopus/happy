@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">Envoyer à…</string>
+    <string name="share_nothing">Happy ne peut pas ouvrir ceci.</string>
+    <string name="share_partial_title">Certains éléments ont été laissés de côté</string>
+    <string name="share_sign_in_title">Connectez-vous d’abord à Happy</string>
+    <string name="share_sign_in_message">Ce que vous avez partagé attend ici pendant la connexion. Rien n’est envoyé tant que vous n’avez pas choisi un chat et touché Envoyer.</string>
+    <string name="share_server">Serveur</string>
+    <string name="share_target_gone">Ce chat n’est plus disponible ici.</string>
+    <plurals name="share_left_out">
+        <item quantity="one">%1$d élément de plus a été laissé de côté. Un message ici en accepte jusqu’à %2$d.</item>
+        <item quantity="other">%1$d éléments de plus ont été laissés de côté. Un message ici en accepte jusqu’à %2$d.</item>
+    </plurals>
+</resources>

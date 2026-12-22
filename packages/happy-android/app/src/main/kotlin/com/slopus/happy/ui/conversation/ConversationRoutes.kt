@@ -350,6 +350,7 @@ internal fun AgentSession.makeConversation(
     self = { catalog.value.userId },
     sent = {
         onUserMessage()
+        sentToAgents.tryEmit(agentId)
         clearPushes(agentId, emptyList())
     },
 )
@@ -719,6 +720,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val takeForward = { messaging?.drafts?.forwards?.value?.get(forwardKey) }
     val forwarded = { went: Boolean -> if (went) messaging?.drafts?.forward(forwardKey, null) }
     val forwarding = messaging?.let { rememberForwarding(session, it, forwardKey, people, someone) }
+    com.slopus.happy.ui.share.ShareBack(nav, entry)
+    val shared = com.slopus.happy.ui.share.rememberSharedIn(entry, conversation::prefill)
     val joinedChannels by (session.messaging?.list ?: NoChannels).collectAsStateWithLifecycle()
     val channelNames = remember(joinedChannels) { joinedChannels.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
@@ -749,6 +752,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             // Recent (left unsent, it stays there as "New Tab"), which is the same new work and asks the same.
             newTab = if (route.agentId == null || draft) rememberNewTab(graph, nav, session, entry, route.connectionId) else null,
             forwarding = forwarding,
+            shared = shared,
             channelNames = channelNames,
             link = link,
             usage = usage,

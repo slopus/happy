@@ -1,0 +1,106 @@
+package com.slopus.happy.share
+
+import android.content.Context
+import android.content.Intent
+import com.slopus.happy.attachments.AttachmentPreview
+import com.slopus.happy.attachments.StagingProblem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.util.UUID
+
+/** One share on its way to a chat: being copied, then held until a chat is chosen or it is given up. */
+internal class IncomingShare(val id: String, val target: String?, val hasFiles: Boolean, val directory: File, val content: Deferred<SharedContent>)
+
+/** What was shared, for the composer of the one agent's page on the stack it was opened with ([entryId]). */
+internal class SharedForAgent(val entryId: String, val text: String, val files: List<AttachmentPreview>, val problems: List<StagingProblem>, val leftOut: Int)
+
+/** What didn't go into the message, to be said once: each of [problems], and how many were past its [limit]. */
+internal data class ShareReport(val problems: List<StagingProblem>, val leftOut: Int, val limit: Int)
+
+/**
+ * What other apps share with Happy, waiting for the screens to take it, as
+ * [com.slopus.happy.ui.connect.DeepLinks] holds links. The copying starts
+ * here at once, in no screen's scope, since the sharing app's grant may go
+ * with it; signing in, home's loading and the picker all wait on the copy.
+ * One share at a time: a newer one takes the place of one still unchosen.
+ */
+internal object SharedInbox {
+    private const val DIRECTORY = "shares"
+    private const val KEPT_MILLIS = 2 * 24 * 60 * 60 * 1000L
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inbox = MutableStateFlow<IncomingShare?>(null)
+    val pending: StateFlow<IncomingShare?> = inbox.asStateFlow()
+
+    /** For the agent's composer it was chosen for, until that takes it. */
+    val forAgent = MutableStateFlow<SharedForAgent?>(null)
+
+    val report = MutableStateFlow<ShareReport?>(null)
+
+    /** The page a share opened: Back from it goes to the app it came from, until Happy is left. */
+    val returning = MutableStateFlow<String?>(null)
+
+    /** Takes [intent] if it is a share, once: MainActivity gives it only the intent it was started with and each new one. */
+    fun offer(context: Context, intent: Intent?): Boolean {
+        val request = ShareIntents.parse(intent) ?: return false
+        begin(context, UUID.randomUUID().toString(), request.target, request.uris.isNotEmpty()) { directory ->
+            val content = SharedReader(context.applicationContext.contentResolver, directory, SharedAddresses.of(context)).read(request)
+            if (!content.isEmpty) runCatching { KeptShare.write(directory, content) }
+            content
+        }
+        return true
+    }
+
+    /** The share [id] that was still waiting when the process died, from its own copy; the sharing app isn't asked again. */
+    fun restore(context: Context, id: String) {
+        if (inbox.value != null || !ID.matches(id)) return
+        val directory = File(File(context.cacheDir, DIRECTORY), id)
+        begin(context, id, target = null, hasFiles = true) { KeptShare.read(directory)?.content(directory) ?: SharedContent() }
+    }
+
+    private fun begin(context: Context, id: String, target: String?, hasFiles: Boolean, read: suspend (File) -> SharedContent) {
+        val root = File(context.cacheDir, DIRECTORY)
+        val directory = File(root, id)
+        val content = scope.async {
+            sweep(root, id)
+            read(directory)
+        }
+        report.value = null
+        returning.value = null
+        val previous = inbox.value
+        inbox.value = IncomingShare(id, target, hasFiles, directory, content)
+        previous?.let(::drop)
+    }
+
+    /** Copies nobody will send any more: a chosen share's files stay until their message has gone. */
+    private fun sweep(root: File, except: String) {
+        root.listFiles()?.forEach { if (it.name != except && System.currentTimeMillis() - it.lastModified() > KEPT_MILLIS) it.deleteRecursively() }
+    }
+
+    /** Given up: nothing of it is kept. */
+    fun giveUp(share: IncomingShare) {
+        if (inbox.compareAndSet(share, null)) drop(share)
+    }
+
+    /** Gone into a chat, which has its files now. False when it was no longer the one waiting. */
+    fun taken(share: IncomingShare): Boolean = inbox.compareAndSet(share, null)
+
+    fun say(problems: List<StagingProblem>, leftOut: Int, limit: Int) {
+        if (problems.isNotEmpty() || leftOut > 0) report.value = ShareReport(problems, leftOut, limit)
+    }
+
+    private fun drop(share: IncomingShare) {
+        // A read that is under way ends first, so it leaves nothing behind.
+        share.content.invokeOnCompletion { scope.async { share.directory.deleteRecursively() } }
+        share.content.cancel()
+    }
+
+    private val ID = Regex("[0-9a-f-]{36}")
+}
