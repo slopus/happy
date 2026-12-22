@@ -2,6 +2,7 @@ package com.slopus.happy.ui.conversation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -102,6 +103,13 @@ internal fun quoteWords(quote: ConversationRow.ReplyQuote): String? = quote.text
     null -> null
 }
 
+/** A tap opens the original; a hold is the message's own, as anywhere on its bubble. */
+@Composable
+private fun Modifier.opensOriginal(onOpen: () -> Unit): Modifier = combinedClickable(
+    role = Role.Button, onClickLabel = stringResource(R.string.messaging_reply_open),
+    hapticFeedbackEnabled = false, onLongClick = com.slopus.happy.ui.chat.LocalMessageHold.current, onClick = onOpen,
+)
+
 /** [quote] at the top of its bubble, in [accent]; [onOpen] brings the original on screen, and [loadMedia] reads its picture. */
 @Composable
 internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, onOpen: ((String) -> Unit)?, loadMedia: (suspend (MediaRef) -> ByteArray)? = null) {
@@ -117,7 +125,7 @@ internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, on
         Modifier
             .padding(bottom = MessageEmbedSpec.replyUnder)
             .height(IntrinsicSize.Min)
-            .then(if (onOpen != null && !quote.deleted) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.messaging_reply_open)) { onOpen(quote.messageId) } else Modifier)
+            .then(if (onOpen != null && !quote.deleted) Modifier.opensOriginal { onOpen(quote.messageId) } else Modifier)
             .testTag(MessageEmbedTags.REPLY)
             // One stop: whom it answers, then the words.
             .clearAndSetSemantics { contentDescription = listOfNotNull(label, words).joinToString(": ") },
@@ -174,7 +182,7 @@ internal fun ForwardedLine(forwarded: ConversationRow.Forwarded, onOpen: ((Conve
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .then(if (onOpen != null && forwarded.opens) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.messaging_reply_open)) { onOpen(forwarded) } else Modifier)
+            .then(if (onOpen != null && forwarded.opens) Modifier.opensOriginal { onOpen(forwarded) } else Modifier)
             .testTag(MessageEmbedTags.FORWARDED),
     )
 }

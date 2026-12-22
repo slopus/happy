@@ -287,7 +287,7 @@ fun UserMessage(
             val words = @Composable {
                 val name = peer?.name
                 if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text, onOpen = peer.onOpen, note = peer.note)
-                if (cards != null && !selectable) cards()
+                if (cards != null && !selectable) CompositionLocalProvider(LocalMessageHold provides if (lift != null) ({ hold[0]?.invoke() }) else null) { cards() }
                 when {
                     deleted -> PeerDeleted()
                     blocks.isEmpty() && cards != null -> {}
