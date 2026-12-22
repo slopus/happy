@@ -296,6 +296,27 @@ final class NewTaskTests: XCTestCase {
         XCTAssertFalse(next === typedOver, "a published draft was opened as new work")
     }
 
+    /// A draft the server refused to make has no row: compose opens it
+    /// again, words and all, until it is made.
+    func testATypedDraftThatCouldNotBeMadeIsOpenedAgain() async throws {
+        let computer = TaskComputer(makesDrafts: true)
+        await computer.refuseCreates(400, "No room")
+        let store = Store(client: AgentClient(transport: computer, token: "t"))
+        let drafts = Drafts(offline: nil)
+        let task = await store.newTask(drafts: drafts)
+        XCTAssertTrue(task.isDraft)
+        await drafts.keep(task.agentId, Draft(text: "Half a thought", updatedAt: 1, synced: false))
+        let again = await store.newTask(drafts: drafts)
+        XCTAssertTrue(again === task, "the words are out of reach")
+
+        await computer.refuseCreates(nil, nil)
+        let third = await store.newTask(drafts: drafts)
+        XCTAssertTrue(third === task)
+        _ = try await task.made()
+        let next = await store.newTask(drafts: drafts)
+        XCTAssertFalse(next === task, "made, it has its row")
+    }
+
     /// The draft an empty new work left in Recent, its row opened: the same
     /// new work, which opens on the New Tab page, not a plain conversation.
     /// A draft this store doesn't know is none to open as new work.

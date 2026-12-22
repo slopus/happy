@@ -494,12 +494,16 @@ final class HostedDictationResumeTests: XCTestCase {
         let task = await session.store.newTask(drafts: session.drafts)
         task.choice = NewTask.Choice(kind: .task, isPrivate: true)
         let new = NewWork.chat(session, task: task)
-        new.loadViewIfNeeded()
+        chat.navigationController?.pushViewController(new, animated: false)
+        new.view.layoutIfNeeded()
         let tab = try XCTUnwrap(new.newTab)
         tab.view.start = .channel
         tab.onStart?(.channel)
         new.card.setText("Buy milk", selection: NSRange(location: 8, length: 0))
         XCTAssertTrue(try XCTUnwrap(new.card.recordButton).holdsFirst)
+        // Sent, it goes to the task, not to the hidden page's channel.
+        new.card.delegate?.agentInputCardDidPressPrimary(new.card)
+        try await wait("the private task got nothing") { new.card.text.isEmpty && !new.plans.isEmpty }
     }
 
     /// Said to one place, the words don't go to another picked meanwhile.
