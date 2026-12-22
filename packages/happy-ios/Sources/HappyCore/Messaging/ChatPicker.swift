@@ -147,7 +147,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         guard case .agent(let agentId)? = destination(row), let kind = row.targetKind.flatMap(Kind.init(rawValue:)) else { return nil }
         // Its agent is cleaning up before the archive: nobody writes to it.
         if kind == .task, let id = row.targetId, archiving.contains(id) { return nil }
-        return Chat(destination: .agent(agentId), kind: kind, title: row.label, mark: row.mark, line: row.detail, isPlaceholder: row.isPlaceholder)
+        return Chat(destination: .agent(agentId), kind: kind, title: row.label, mark: row.mark, line: row.detail, time: row.activityTime, isPlaceholder: row.isPlaceholder)
     }
 
     private static func chat(_ joined: MessagingWire.JoinedChannel, me: String?, names: [String: String], photos: [String: String?], plain: (String) -> String) -> Chat {
