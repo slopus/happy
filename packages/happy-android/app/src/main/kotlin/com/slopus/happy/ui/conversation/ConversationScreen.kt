@@ -511,6 +511,8 @@ fun ConversationScreen(
     val reveal = com.slopus.happy.ui.automata.rememberCanvasReveal(canvasShown)
     val chatShown by remember { derivedStateOf { reveal.value < 1f } }
     val canvasDrawn by remember { derivedStateOf { reveal.value > 0f } }
+    // The canvas has a recording of its own: a source holds one content, and in the chat's the canvas would stay drawn after it goes.
+    val canvasGlass = if (automaton != null) rememberGlassSource(colors.surface) else null
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalMessageLift provides lift,
@@ -523,7 +525,7 @@ fun ConversationScreen(
                     .then(if (editorAt != null) Modifier.clearAndSetSemantics {} else Modifier),
                 // A canvas is on the plain page, wallpaper or not.
                 ground = if (canvasShown) colors.surface else ground,
-                source = glass,
+                source = canvasGlass?.takeIf { canvasDrawn } ?: glass,
                 backdrop = wallpaper?.takeIf { !canvasShown }?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows || canvasShown,
@@ -634,8 +636,7 @@ fun ConversationScreen(
                             )
                         }
                     }
-                    // The canvas records into the bar's glass while it shows, as the transcript does under it.
-                    if (automaton != null && canvasDrawn) com.slopus.happy.ui.automata.AutomatonCanvasPane(automaton, state.log, top, Modifier.revealed(reveal).glassSource(glass))
+                    if (automaton != null && canvasGlass != null && canvasDrawn) com.slopus.happy.ui.automata.AutomatonCanvasPane(automaton, state.log, top, Modifier.revealed(reveal).glassSource(canvasGlass))
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
                     // composer, riding the keyboard with it; it fades once the work is made.
                     // As last chosen, for the fade after it is made.

@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,15 +31,21 @@ import com.slopus.happy.ui.messaging.ChannelTags
 import com.slopus.happy.ui.messaging.ComposerAttached
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** The conversation screen told its agent is an automaton's, an ordinary one, or not known yet. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 class AutomatonScreenTest {
+    private companion object { const val PIXEL_COPY = "robolectric.pixelCopyRenderMode" }
+
     @get:Rule
     val rule = createComposeRule()
 
@@ -99,6 +107,40 @@ class AutomatonScreenTest {
         rule.waitForIdle()
         assertEquals(1, count(AutomatonCanvasTags.CANVAS))
         assertEquals(0, count(AgentBubbleTags.WORDS))
+    }
+
+    /** What is drawn, which the nodes don't tell: the canvas once stayed on the screen over a chat back in its place. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun backFromTheCanvasTheChatIsDrawnAsItWas() {
+        // Drawn from the kept layers as a device draws; in software every layer is recorded anew, which hides a stale one.
+        val mode = System.setProperty(PIXEL_COPY, "hardware")
+        try { backFromTheCanvas() } finally { if (mode == null) System.clearProperty(PIXEL_COPY) else System.setProperty(PIXEL_COPY, mode) }
+    }
+
+    private fun backFromTheCanvas() {
+        show(automatons = true, bubbles = true)
+        // Under the bar, whose toggle moves.
+        fun drawn() = rule.onNodeWithTag(ConversationScreenTags.SCREEN, useUnmergedTree = true).captureToImage().asAndroidBitmap().let { shot ->
+            val top = shot.height / 5
+            IntArray(shot.width * (shot.height - top)).also { shot.getPixels(it, 0, shot.width, 0, top, shot.width, shot.height - top) }
+        }
+        // Glass drawn again may round a colour one step off.
+        fun IntArray.differs(other: IntArray) = indices.any { at -> listOf(16, 8, 0).any { abs((this[at] shr it and 0xff) - (other[at] shr it and 0xff)) > 2 } }
+        val chat = drawn()
+        rule.onNodeWithTag(AutomatonToggleTags.CANVAS, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertTrue("the canvas covers it", chat.differs(drawn()))
+        // A device draws the frames between, with both on the screen; a test draws only what it takes.
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag(AutomatonToggleTags.CHAT, useUnmergedTree = true).performClick()
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(AutomatonPaneSpec.REVEAL_MILLIS / 5L)
+            drawn()
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertFalse("nothing of the canvas stays", chat.differs(drawn()))
     }
 
     @Test fun aForwardWaitsOverItsComposerAndGoesWithTheChatToTheCanvas() {
