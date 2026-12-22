@@ -4,4 +4,9 @@
     <string name="entity_icon_remove">Retirer l’icône</string>
     <string name="entity_icon_failed">Impossible de modifier l’icône de « %1$s ».</string>
     <string name="entity_icon_failed_unnamed">Impossible de modifier l’icône.</string>
+    <string name="entity_icon_name">Nom</string>
+    <string name="entity_icon_upload">Importer</string>
+    <string name="entity_icon_shape">Forme</string>
+    <string name="entity_icon_fill">Remplissage</string>
+    <string name="entity_icon_catalog_failed">Impossible de charger les icônes.</string>
 </resources>

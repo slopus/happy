@@ -15,6 +15,8 @@ import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.EntityAvatarChange
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -39,7 +41,8 @@ internal fun EntityIconFailureAlert(failure: EntityIconFailure, onDismiss: () ->
 
 /**
  * A held task row's Change icon… and, with one, Remove icon (desktop's task
- * menu), where the server says `capabilities.entityAvatars` ([offered]).
+ * menu), where the server says `capabilities.entityAvatars` ([offered]): the icon
+ * picker where it also says `capabilities.entityIcons` ([icons]), else the photo picker.
  * Offered to everyone in the task, as desktop does; the server refuses
  * whoever may not and says why. Nothing changes on the row until the
  * computer answers ([AgentSession.setTaskIcon]). A draft offers none.
@@ -53,8 +56,12 @@ class TaskIconActions internal constructor(
     internal class Words(val change: String, val remove: String)
 
     internal var offered by mutableStateOf(false)
+    /** Change icon… opens the icon picker (`capabilities.entityIcons`), else the photo picker alone. */
+    internal var icons by mutableStateOf(false)
     /** The task whose picture the photo picker is to be opened for. */
     internal var photoFor by mutableStateOf<String?>(null)
+    /** The task the icon picker is open on. */
+    internal var picking by mutableStateOf<EntityIconTarget?>(null)
     internal var failure by mutableStateOf<EntityIconFailure?>(null)
     private val names = HashMap<String, String>()
 
@@ -62,15 +69,18 @@ class TaskIconActions internal constructor(
         val taskId = row.taskId?.takeIf { offered && row.kind == ConversationKind.Task && row.depth == 0 && !row.draft } ?: return emptyList()
         names[taskId] = row.title.orEmpty()
         return listOfNotNull(
-            HoldAction(words.change, Ionicon.ImageOutline) { photoFor = taskId },
+            HoldAction(words.change, Ionicon.ImageOutline) {
+                if (icons) picking = EntityIconTarget(taskId, row.title.orEmpty(), session.catalog.value.tasks[taskId]?.let(EntityIcon::task))
+                else photoFor = taskId
+            },
             if (row.ownIcon) HoldAction(words.remove, Ionicon.TrashOutline) { set(taskId, null) } else null,
         )
     }
 
-    internal fun set(taskId: String, jpeg: ByteArray?) {
+    internal fun set(taskId: String, change: EntityAvatarChange?) {
         scope.launch {
             try {
-                session.setTaskIcon(taskId, jpeg)
+                session.setTaskIcon(taskId, change)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -78,20 +88,38 @@ class TaskIconActions internal constructor(
             }
         }
     }
+
+    internal fun rename(taskId: String, title: String) {
+        scope.launch { session.rename("task", taskId, title) }
+    }
 }
 
 /** [TaskIconActions] for [session]'s home, with the photo picker and the refusal it opens. */
 @Composable
-fun rememberTaskIconActions(session: AgentSession, offered: Boolean): TaskIconActions {
+fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Boolean): TaskIconActions {
     val scope = rememberCoroutineScope()
     val words = TaskIconActions.Words(stringResource(R.string.entity_icon_change), stringResource(R.string.entity_icon_remove))
     val actions = remember(session) { TaskIconActions(session, scope, words) }
-    SideEffect { actions.offered = offered }
-    val choose = rememberPhotoPickerFor(onPicked = actions::set, onFailed = { actions.failure = EntityIconFailure("", null) })
+    SideEffect {
+        actions.offered = offered
+        actions.icons = icons
+    }
+    val choose = rememberPhotoPickerFor(onPicked = { taskId, jpeg -> actions.set(taskId, EntityAvatarChange.Image(jpeg)) }, onFailed = { actions.failure = EntityIconFailure("", null) })
     LaunchedEffect(actions.photoFor) {
         val taskId = actions.photoFor ?: return@LaunchedEffect
         actions.photoFor = null
         choose(taskId)
+    }
+    actions.picking?.let { target ->
+        EntityIconPicker(
+            session,
+            target,
+            onRename = { actions.rename(target.id, it) },
+            onIcon = { actions.set(target.id, EntityAvatarChange.Icon(it)) },
+            onUpload = { actions.photoFor = target.id },
+            onRemove = { actions.set(target.id, null) },
+            onDismiss = { actions.picking = null },
+        )
     }
     actions.failure?.let { EntityIconFailureAlert(it) { actions.failure = null } }
     return actions

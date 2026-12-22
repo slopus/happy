@@ -1,0 +1,301 @@
+package com.slopus.happy.ui.connection
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.slopus.happy.R
+import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.EntityIcon
+import com.slopus.happy.agent.EntityIconCatalog
+import com.slopus.happy.agent.EntityIconColors
+import com.slopus.happy.agent.EntityIconLook
+import com.slopus.happy.ui.call.SheetStatusIcons
+import com.slopus.happy.ui.components.HappyTextField
+import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.TrackOverlay
+import com.slopus.happy.ui.layout.ContentTokens
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
+import kotlinx.coroutines.CancellationException
+
+object EntityIconPickerTags {
+    const val SHEET = "entityIconPicker"
+    const val PREVIEW = "entityIconPicker.preview"
+    const val NAME = "entityIconPicker.name"
+    const val SAVE = "entityIconPicker.save"
+    const val UPLOAD = "entityIconPicker.upload"
+    const val REMOVE = "entityIconPicker.remove"
+    fun icon(name: String) = "entityIconPicker.icon.$name"
+    fun shape(index: Int) = "entityIconPicker.shape.$index"
+    fun fill(index: Int) = "entityIconPicker.fill.$index"
+}
+
+/** The picker's measures: 24 inset as a sheet's form, 52 tiles drawing a 40 icon, 32 swatches. */
+object EntityIconPickerSpec {
+    val inset = 24.dp
+    val preview = 52.dp
+    val previewRadius = 12.dp
+    val tile = 52.dp
+    val tileIcon = 40.dp
+    val tileRadius = 12.dp
+    val tileGap = 6.dp
+    val swatch = 32.dp
+    val swatchGap = 10.dp
+    val ring = 2.dp
+    val section = happyTextStyle(13, 18, weight = FontWeight.SemiBold)
+    val name = happyTextStyle(17, 22)
+    val action = happyTextStyle(16, 21, weight = FontWeight.SemiBold)
+}
+
+/** What the picker is opened on: the task's, Space's or channel's [id], its [name] and its [icon] now. */
+@Immutable
+data class EntityIconTarget(val id: String, val name: String, val icon: EntityIcon?)
+
+/**
+ * Change icon… where the server offers its built-in icons (`capabilities.entityIcons`), as
+ * desktop's picker: the current icon beside the name (editable where [onRename] is given), the
+ * server's icons in its order with an Upload tile last (the photo picker, [onUpload]), then the
+ * palette's shape colours and fill colours. Choosing a shape moves the fill to its pair until the
+ * person chooses a fill. The icons are drawn by the server in the chosen colours
+ * (`GET /v0/entity-icons/{name}.png`), read again when a colour changes. Save hands the changes
+ * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EntityIconPicker(
+    session: AgentSession,
+    target: EntityIconTarget,
+    /** A new name; null where this kind of thing can't be renamed here. */
+    onRename: ((String) -> Unit)?,
+    onIcon: (EntityIconLook) -> Unit,
+    onUpload: () -> Unit,
+    /** Remove icon, offered where [target] has one. */
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    TrackOverlay(true, onDismiss)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = ContentTokens.sheetMaxWidth,
+        containerColor = HappyTheme.colors.surface,
+        modifier = Modifier.testTag(EntityIconPickerTags.SHEET),
+    ) {
+        SheetStatusIcons()
+        CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+            EntityIconPickerForm(target, session::entityIcons, onRename, onIcon, onUpload, onRemove, onDismiss)
+        }
+    }
+}
+
+/** [EntityIconPicker]'s content, apart from its sheet. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EntityIconPickerForm(
+    target: EntityIconTarget,
+    catalog: suspend () -> EntityIconCatalog,
+    onRename: ((String) -> Unit)?,
+    onIcon: (EntityIconLook) -> Unit,
+    onUpload: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = HappyTheme.colors
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
+    val read by produceState<Result<EntityIconCatalog>?>(null, attempt) {
+        value = try {
+            Result.success(catalog())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    val offered = read?.getOrNull()
+    val now = target.icon?.look
+    var title by rememberSaveable(target.id) { mutableStateOf(target.name) }
+    var name by rememberSaveable(target.id) { mutableStateOf(now?.name) }
+    var primary by rememberSaveable(target.id) { mutableStateOf(now?.primary) }
+    var secondary by rememberSaveable(target.id) { mutableStateOf(now?.secondary) }
+    // A fill the person chose stays when the shape colour changes; the current icon's counts as chosen when it isn't its shape's pair.
+    var fillChosen by rememberSaveable(target.id) { mutableStateOf<Boolean?>(null) }
+    val palette = offered?.palette.orEmpty()
+    val first = palette.firstOrNull()
+    val shape = primary ?: first?.primary
+    val fill = secondary ?: palette.firstOrNull { it.primary == shape }?.secondary ?: first?.secondary
+    val chosenFill = fillChosen ?: (now != null && palette.none { it.primary == now.primary && it.secondary == now.secondary })
+    val look = name?.let { n -> if (shape != null && fill != null) EntityIconLook(n, shape, fill) else null }
+    val renamed = onRename != null && title.isNotBlank() && title.trim() != target.name
+    val changed = look != null && look != now
+    fun save() {
+        if (renamed) onRename?.invoke(title.trim())
+        if (changed && look != null) onIcon(look)
+        onDismiss()
+    }
+
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = EntityIconPickerSpec.inset).padding(bottom = EntityIconPickerSpec.inset),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(EntityIconPickerSpec.preview).testTag(EntityIconPickerTags.PREVIEW)) {
+                val shown = look?.let { it.path to null } ?: target.icon?.let { it.path to it.thumbhash }
+                if (shown != null) AgentPicture(shown.first, shown.second, Modifier.size(EntityIconPickerSpec.preview), RoundedCornerShape(EntityIconPickerSpec.previewRadius), background = Color.Transparent)
+                else Box(Modifier.size(EntityIconPickerSpec.preview).clip(RoundedCornerShape(EntityIconPickerSpec.previewRadius)).background(colors.surfaceHigh))
+            }
+            HappyTextField(
+                value = title,
+                onValueChange = { title = it.take(200) },
+                placeholder = stringResource(R.string.entity_icon_name),
+                textStyle = EntityIconPickerSpec.name,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                minHeight = 44.dp,
+                cornerRadius = 10.dp,
+                enabled = onRename != null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                modifier = Modifier.weight(1f).testTag(EntityIconPickerTags.NAME),
+            )
+            val ready = renamed || changed
+            Text(
+                stringResource(R.string.common_save),
+                style = EntityIconPickerSpec.action,
+                color = if (ready) colors.textLink else colors.textSecondary,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = ready, role = Role.Button, onClick = ::save)
+                    .heightIn(min = 44.dp).padding(horizontal = 8.dp, vertical = 11.dp).testTag(EntityIconPickerTags.SAVE),
+            )
+        }
+
+        when {
+            read == null -> Text(stringResource(R.string.common_loading), style = happyTextStyle(15, 20), color = colors.textSecondary)
+            offered == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.entity_icon_catalog_failed), style = happyTextStyle(15, 20), color = colors.textSecondary, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.common_retry), style = EntityIconPickerSpec.action, color = colors.textLink,
+                    modifier = Modifier.clickable(role = Role.Button) { attempt++ }.padding(8.dp))
+            }
+            else -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.tileGap), verticalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.tileGap)) {
+                    for (icon in offered.icons) {
+                        val tile = if (shape != null && fill != null) EntityIconLook(icon, shape, fill) else null
+                        Tile(selected = icon == name, tag = EntityIconPickerTags.icon(icon), onClick = { name = icon }) {
+                            if (tile != null) AgentPicture(tile.path, null, Modifier.size(EntityIconPickerSpec.tileIcon), RoundedCornerShape(0.dp), background = Color.Transparent)
+                        }
+                    }
+                    Tile(selected = false, tag = EntityIconPickerTags.UPLOAD, onClick = { onDismiss(); onUpload() }) {
+                        Icon(Ionicon.CloudUploadOutline, 24.dp, colors.textSecondary, contentDescription = stringResource(R.string.entity_icon_upload))
+                    }
+                }
+                Swatches(stringResource(R.string.entity_icon_shape), palette.map { it.primary }, shape, EntityIconPickerTags::shape) { index ->
+                    val pair = palette[index]
+                    primary = pair.primary
+                    if (!chosenFill) secondary = pair.secondary
+                    fillChosen = chosenFill
+                }
+                Swatches(stringResource(R.string.entity_icon_fill), palette.map(EntityIconColors::secondary), fill, EntityIconPickerTags::fill) { index ->
+                    secondary = palette[index].secondary
+                    fillChosen = true
+                }
+            }
+        }
+
+        if (target.icon != null) Text(
+            stringResource(R.string.entity_icon_remove),
+            style = EntityIconPickerSpec.action,
+            color = colors.textDestructive,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onDismiss(); onRemove() }
+                .heightIn(min = 44.dp).padding(vertical = 11.dp).testTag(EntityIconPickerTags.REMOVE),
+        )
+    }
+}
+
+/** One square of the grid: a ring round it when [selected]. */
+@Composable
+private fun Tile(selected: Boolean, tag: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = HappyTheme.colors
+    val shape = RoundedCornerShape(EntityIconPickerSpec.tileRadius)
+    Box(
+        Modifier.size(EntityIconPickerSpec.tile).clip(shape)
+            .background(if (selected) colors.surfaceSelected else colors.surfaceHigh)
+            .then(if (selected) Modifier.border(EntityIconPickerSpec.ring, colors.textLink, shape) else Modifier)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** A row of the palette's colours under its [title]; [chosen] wears a ring. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Swatches(title: String, colours: List<String>, chosen: String?, tag: (Int) -> String, onPick: (Int) -> Unit) {
+    val colors = HappyTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = EntityIconPickerSpec.section, color = colors.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.swatchGap), verticalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.swatchGap)) {
+            colours.forEachIndexed { index, hex ->
+                val selected = hex == chosen
+                Box(
+                    Modifier.size(EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3)
+                        .then(if (selected) Modifier.border(EntityIconPickerSpec.ring, colors.text, CircleShape) else Modifier)
+                        .clip(CircleShape)
+                        .semantics { this.selected = selected }
+                        .clickable(role = Role.RadioButton) { onPick(index) }
+                        .testTag(tag(index)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(EntityIconPickerSpec.swatch).clip(CircleShape).background(swatchColor(hex)))
+                }
+            }
+        }
+    }
+}
+
+/** A palette colour as the server wrote it, `#rrggbb`. */
+private fun swatchColor(hex: String): Color =
+    hex.removePrefix("#").toLongOrNull(16)?.takeIf { hex.length == 7 }?.let { Color(0xFF000000 or it) } ?: Color.Transparent

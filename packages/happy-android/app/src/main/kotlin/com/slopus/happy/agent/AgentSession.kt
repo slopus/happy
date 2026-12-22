@@ -538,6 +538,19 @@ class AgentSession internal constructor(
     private val entityAvatarsAvailability = keptCapability(ENTITY_AVATARS_AVAILABLE)
     val entityAvatarsAvailable: StateFlow<Boolean> get() = entityAvatarsAvailability.available
 
+    /**
+     * Whether Change icon… opens the icon picker, the server's built-in icons beside a picture
+     * of the person's: bootstrap health's `capabilities.entityIcons`. Without it, the photo picker alone.
+     */
+    private val entityIconsAvailability = keptCapability(ENTITY_ICONS_AVAILABLE)
+    val entityIconsAvailable: StateFlow<Boolean> get() = entityIconsAvailability.available
+
+    @Volatile private var entityIconCatalog: EntityIconCatalog? = null
+
+    /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
+    suspend fun entityIcons(): EntityIconCatalog =
+        entityIconCatalog ?: EntityIconCatalog.of(client.decode<JsonObject>("GET", EntityIconCatalog.PATH)).also { entityIconCatalog = it }
+
     /** Whether Settings lists System monitor: bootstrap health's `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`. */
     private val systemMonitorAvailability = keptCapability(SYSTEM_MONITOR_AVAILABLE)
     val systemMonitorAvailable: StateFlow<Boolean> get() = systemMonitorAvailability.available
@@ -1450,13 +1463,12 @@ class AgentSession internal constructor(
     }
 
     /**
-     * Puts [image] (a JPEG) on a task as its own icon, or takes its icon away with null
+     * Puts [change] (a picture or a built-in icon) on a task as its own icon, or takes its icon away with null
      * (`PUT`/`DELETE /v0/tasks/:id/avatar`). Nothing changes here until the computer answers:
      * its `{task, membership}` goes to the catalog, as `task.updated` would bring it. A refusal throws.
      */
-    suspend fun setTaskIcon(taskId: String, image: ByteArray?) {
-        val path = EntityIcon.taskPath(taskId)
-        val answer = if (image == null) client.send("DELETE", path) else client.sendBytes("PUT", path, image, mapOf("Content-Type" to "image/jpeg"))
+    suspend fun setTaskIcon(taskId: String, change: EntityAvatarChange?) {
+        val answer = EntityAvatarChange.send(client, EntityIcon.taskPath(taskId), change)
         val body = AgentClient.json.parseToJsonElement(answer.text) as? JsonObject
         val task = body?.get("task") as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
         catalogLock.withLock { catalogState.update { it.withTask(task, body["membership"] as? JsonObject) } }
@@ -2088,6 +2100,7 @@ class AgentSession internal constructor(
         providerSignInAvailability.noteHealth(info.providerSignIn)
         artifactImagesAvailability.noteHealth(info.artifactImages)
         entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
+        entityIconsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityIcons") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2563,6 +2576,7 @@ class AgentSession internal constructor(
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
+        const val ENTITY_ICONS_AVAILABLE = "entity-icons-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"

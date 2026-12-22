@@ -498,8 +498,8 @@ class MessagingSource(
         return updated
     }
 
-    /** Puts [jpeg] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
-    suspend fun setIcon(channelId: String, jpeg: ByteArray?): Channel = backend.setAvatar(channelId, jpeg).also(::putChannel)
+    /** Puts [change] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
+    suspend fun setIcon(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = backend.setAvatar(channelId, change).also(::putChannel)
 
     suspend fun addMembers(channelId: String, userIds: List<String>, mutationId: String = AgentClient.newId()): List<ChannelMember> =
         backend.addMembers(channelId, userIds, mutationId)

@@ -4,4 +4,9 @@
     <string name="entity_icon_remove">Symbol entfernen</string>
     <string name="entity_icon_failed">Das Symbol von „%1$s“ konnte nicht geändert werden.</string>
     <string name="entity_icon_failed_unnamed">Das Symbol konnte nicht geändert werden.</string>
+    <string name="entity_icon_name">Name</string>
+    <string name="entity_icon_upload">Hochladen</string>
+    <string name="entity_icon_shape">Form</string>
+    <string name="entity_icon_fill">Füllung</string>
+    <string name="entity_icon_catalog_failed">Die Symbole konnten nicht geladen werden.</string>
 </resources>

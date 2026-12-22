@@ -146,12 +146,14 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
     }
     // A Space's own icon, where the server keeps them: the list is read again once the server has it, as `spaces.changed` reads it.
     val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val iconPicker by session.entityIconsAvailable.collectAsStateWithLifecycle()
     var iconFailure by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconFailure?>(null) }
+    var picking by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember { HashMap<String, String>() }
-    fun setIcon(space: String, jpeg: ByteArray?) {
+    fun setIcon(space: String, change: com.slopus.happy.agent.EntityAvatarChange?) {
         scope.launch {
             try {
-                client.setAvatar(space, jpeg)
+                client.setAvatar(space, change)
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -161,7 +163,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
         }
     }
     val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
-        onPicked = { id, jpeg -> setIcon(id, jpeg) },
+        onPicked = { id, jpeg -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
     )
     fun run(action: suspend () -> Unit) {
@@ -195,9 +197,24 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             if (joined) joinedDepth++ else discoverDepth++
         } },
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
-        onChangeIcon = if (icons) { space -> iconNames[space.id] = space.title; pickIcon(space.id) } else null,
+        onChangeIcon = if (icons) { space ->
+            iconNames[space.id] = space.title
+            if (iconPicker) picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon) else pickIcon(space.id)
+        } else null,
         onRemoveIcon = if (icons) { space -> iconNames[space.id] = space.title; setIcon(space.id, null) } else null,
     ) }
+    // A Space's name is its version's title, which no route renames: the picker shows it as it is.
+    picking?.let { target ->
+        com.slopus.happy.ui.connection.EntityIconPicker(
+            session,
+            target,
+            onRename = null,
+            onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
+            onUpload = { pickIcon(target.id) },
+            onRemove = { setIcon(target.id, null) },
+            onDismiss = { picking = null },
+        )
+    }
     iconFailure?.let { com.slopus.happy.ui.connection.EntityIconFailureAlert(it) { iconFailure = null } }
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },

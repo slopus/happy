@@ -41,10 +41,24 @@ data class Space(
     data class Sharing(val kind: String, val userIds: List<String> = emptyList())
 
     @Serializable
-    data class Avatar(val kind: String, val thumbhash: String? = null, val source: String? = null)
+    data class Avatar(
+        val kind: String,
+        val thumbhash: String? = null,
+        val source: String? = null,
+        /** A built-in icon's (`kind: "icon"`): its name and two colours. */
+        val name: String? = null,
+        val primary: String? = null,
+        val secondary: String? = null,
+    )
 
-    /** What it wears in place of the Spaces glyph: its own picture, served at `GET /v0/spaces/:id/avatar`. */
-    val icon: EntityIcon? get() = avatar?.takeIf { it.kind == "image" }?.let { EntityIcon(EntityIcon.spacePath(id), it.thumbhash) }
+    /** What it wears in place of the Spaces glyph: its own picture or built-in icon, served at `GET /v0/spaces/:id/avatar`. */
+    val icon: EntityIcon? get() = avatar?.let { a ->
+        when (a.kind) {
+            "image" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash)
+            "icon" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook(a.name ?: return@let null, a.primary ?: return@let null, a.secondary ?: return@let null))
+            else -> null
+        }
+    }
 
     val supported: Boolean get() = validId(id) && type == "html" && title.isNotBlank() &&
         (publishedVersion == null || publishedVersion > 0) && (draftVersion == null || draftVersion > 0)
@@ -181,12 +195,11 @@ class SpacesClient(private val client: AgentClient) {
     }
 
     /**
-     * Puts [jpeg] on the Space as its own icon, or takes its icon away with null (`PUT`/`DELETE
-     * /v0/spaces/:id/avatar`, the Space's managers'). `spaces.changed` follows; the answer is the Space as it now stands.
+     * Puts [change] (a picture or a built-in icon) on the Space as its own icon, or takes its icon away with null
+     * (`PUT`/`DELETE /v0/spaces/:id/avatar`, the Space's managers'). `spaces.changed` follows; the answer is the Space as it now stands.
      */
-    suspend fun setAvatar(id: String, jpeg: ByteArray?): Space {
-        val path = "${base(id)}/avatar"
-        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?): Space {
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, "${base(id)}/avatar", change)
         return AgentClient.json.decodeFromString(Response.serializer(), answer.text).space.also { require(it.id == id) }
     }
 

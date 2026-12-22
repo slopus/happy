@@ -93,10 +93,10 @@ interface MessagingBackend {
     /** The reader's own @happy agent in [channelId] (`GET …/agent`); null until they first summon it, or where the server has none. */
     suspend fun ownAgent(channelId: String): String? = null
     /**
-     * Puts [jpeg] on a channel as its own icon, or takes it away with null (`PUT`/`DELETE …/avatar`,
-     * `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
+     * Puts [change] (a picture or a built-in icon) on a channel as its own icon, or takes it away with null
+     * (`PUT`/`DELETE …/avatar`, `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
      */
-    suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = throw MessagingException(MessagingRefusal.Failed)
+    suspend fun setAvatar(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = throw MessagingException(MessagingRefusal.Failed)
 
     companion object {
         const val PAGE = 50
@@ -164,9 +164,8 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         Channel.parse(client.decode<JsonObject>("PATCH", channelPath(channelId), body, ifMatch(version))["channel"]) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
-    override suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = refusals {
-        val path = "${channelPath(channelId)}/avatar"
-        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+    override suspend fun setAvatar(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = refusals {
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, "${channelPath(channelId)}/avatar", change)
         Channel.parse((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("channel")) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 

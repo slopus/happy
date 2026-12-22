@@ -139,12 +139,14 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
     val canCreate = permissions.mayCreateChannels()
     // A channel's own icon, where the server keeps them; a refusal is said in home's notice, naming the channel.
     val icons = session.entityAvatarsAvailable.collectAsStateWithLifecycle().value
+    val iconPicker = session.entityIconsAvailable.collectAsStateWithLifecycle().value
+    var picking by remember(source) { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember(source) { HashMap<String, String>() }
-    fun setIcon(channelId: String, jpeg: ByteArray?) {
+    fun setIcon(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?) {
         val source = source ?: return
         scope.launch {
             try {
-                source.setIcon(channelId, jpeg)
+                source.setIcon(channelId, change)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MessagingException) {
@@ -153,11 +155,33 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
         }
     }
     val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
-        onPicked = { channelId, jpeg -> setIcon(channelId, jpeg) },
+        onPicked = { channelId, jpeg -> setIcon(channelId, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
     )
+    picking?.let { target ->
+        com.slopus.happy.ui.connection.EntityIconPicker(
+            session,
+            target,
+            onRename = { name ->
+                val source = source ?: return@EntityIconPicker
+                scope.launch {
+                    try {
+                        source.list.value[target.id]?.channel?.let { source.update(it, com.slopus.happy.messaging.ChannelChange(name = name)) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: MessagingException) {
+                        notice = context.messagingRefusalText(e.refusal)
+                    }
+                }
+            },
+            onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
+            onUpload = { pickIcon(target.id) },
+            onRemove = { setIcon(target.id, null) },
+            onDismiss = { picking = null },
+        )
+    }
     val owner = permissions.owner
-    val actions = remember(source, navigation, canCreate, icons, owner) {
+    val actions = remember(source, navigation, canCreate, icons, iconPicker, owner) {
         if (source == null || navigation == null) return@remember null
         fun run(block: suspend MessagingSource.() -> Unit) {
             scope.launch {
@@ -181,7 +205,10 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
             onHide = { id -> run { setHidden(id, true) } },
-            onChangeIcon = if (icons) { id, name -> iconNames[id] = name; pickIcon(id) } else null,
+            onChangeIcon = if (icons) { id, name ->
+                iconNames[id] = name
+                if (iconPicker) picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, source.list.value[id]?.channel?.icon) else pickIcon(id)
+            } else null,
             onRemoveIcon = if (icons) { id, name -> iconNames[id] = name; setIcon(id, null) } else null,
             owner = owner,
         )
