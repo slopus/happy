@@ -252,10 +252,15 @@ fun MediaExportMenu(
     offered: List<MediaExportAction>,
     exporter: MediaExporter,
     key: String,
+    /** What its message offers, first. */
+    before: List<com.slopus.happy.ui.chat.CopyMenuAction> = emptyList(),
     stage: suspend () -> File?,
 ) {
     val colors = HappyTheme.colors
     HappyDropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.testTag(MediaExportTags.MENU)) {
+        for (action in before) {
+            HappyMenuItem(action.label, { onDismiss(); action.onClick() }, Modifier.testTag(action.tag), leading = { Icon(action.icon, MenuSpec.icon, colors.text) })
+        }
         for (action in offered) {
             val (label, icon) = when (action) {
                 MediaExportAction.Share -> stringResource(R.string.media_export_share) to Ionicon.ShareOutline
@@ -324,7 +329,7 @@ fun MediaExportButton(
                 Icon(Ionicon.ShareOutline, 24.dp, tint, contentDescription = stringResource(R.string.media_export_actions))
             }
         }
-        MediaExportMenu(open, { open = false }, export.offered, exporter, export.key, export.stage)
+        MediaExportMenu(open, { open = false }, export.offered, exporter, export.key, stage = export.stage)
     }
 }
 

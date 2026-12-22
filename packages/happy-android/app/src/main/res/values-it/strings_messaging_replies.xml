@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Rispondi</string>
+    <string name="messaging_forward">Inoltra</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Video</string>
+    <string name="messaging_reply_card">Scheda</string>
+    <string name="messaging_reply_earlier">Messaggio precedente</string>
+    <string name="messaging_reply_deleted">Messaggio eliminato</string>
+    <string name="messaging_reply_open">Mostra il messaggio originale</string>
+    <string name="messaging_reply_gone">Il messaggio a cui stai rispondendo è stato eliminato.</string>
+    <string name="messaging_reply_cancel">Annulla risposta</string>
+    <string name="messaging_agent_name">Happy (per %1$s)</string>
+    <string name="messaging_forwarded_from">Inoltrato da %1$s</string>
+    <string name="messaging_forwarded_from_in">Inoltrato da %1$s in #%2$s</string>
+    <string name="messaging_forward_to">Inoltra a…</string>
+    <string name="messaging_forward_search">Cerca chat</string>
+    <string name="messaging_forward_comment">Aggiungi un messaggio</string>
+    <string name="messaging_forward_empty">Nessuna chat trovata</string>
+    <string name="messaging_forwarded">Messaggio inoltrato</string>
+    <string name="messaging_forward_done">Inoltrato</string>
+    <string name="messaging_forward_failed">Impossibile inoltrare a %1$s.</string>
+</resources>

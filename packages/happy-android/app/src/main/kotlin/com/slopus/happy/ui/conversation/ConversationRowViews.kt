@@ -216,6 +216,8 @@ class ConversationRowActions(
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    /** What a person's message offers from a hold on one of its pictures too: Reply and Forward. */
+    val tileMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     /** Opens a person by user ID (an author's name or face, a joining or leaving's name); null where nothing opens one. */
     val onOpenPerson: ((String) -> Unit)? = null,
     /** What a held service message offers under Copy (an admin's Delete). */
@@ -231,6 +233,8 @@ class ConversationRowActions(
     val reactions: ReactionActions? = null,
     /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
     val onOpenReply: ((String) -> Unit)? = null,
+    /** Opens a forwarded message's original in its own channel; null where nothing does. */
+    val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
     /** A messaging file by its digest, whole: the pictures of a Gen UI card an agent posted in a channel. */
     val loadDigest: (suspend (String) -> ByteArray)? = null,
 )
@@ -249,11 +253,14 @@ internal class TileMenu {
     var open by mutableStateOf(false)
 }
 
+/** What a held tile's message offers, over what its picture does as a file: a picture alone has no bubble to hold ([ConversationRowActions.tileMenu]). */
+internal val LocalTileActions = androidx.compose.runtime.compositionLocalOf<List<com.slopus.happy.ui.chat.CopyMenuAction>> { emptyList() }
+
 /** A held tile's menu, anchored in the tile's box; nothing where [exports] is null. */
 @Composable
 private fun TileExportMenu(menu: TileMenu, exports: MediaExports?, key: String, offered: List<com.slopus.happy.conversation.MediaExportAction>) {
     if (exports == null) return
-    MediaExportMenu(menu.open, { menu.open = false }, offered, exports.exporter, key) { exports.stage(key) }
+    MediaExportMenu(menu.open, { menu.open = false }, offered, exports.exporter, key, LocalTileActions.current) { exports.stage(key) }
 }
 
 /** Plays the recording [ref] whose tile is [key]: in the viewer, once it can ([VideoOpening]). */
@@ -568,7 +575,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val photos = remember {
         movableContentOf { row: ConversationRow.User, actions: ConversationRowActions, bare: Boolean ->
             val sending = row.delivery == Delivery.Sending
-            Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
+            CompositionLocalProvider(LocalTileActions provides if (row.person != null) actions.tileMenu(row) else emptyList()) { Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
                 if (row.pictures.isNotEmpty()) InlinePictures(
                     row.key, row.pictures, actions, MediaFlow.message, alignEnd = !bare && row.person?.own != false, measure = MediaFlow::messageMeasure, limit = true,
                     upload = { index -> if (sending) actions.uploads?.phase(UploadBoard.pictureKey(row.messageId, index)) ?: UploadPhase.Preparing else null },
@@ -577,7 +584,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 // Between people the documents are rows in the bubble; only the pictures and recordings are here.
                 val files = row.files.filter { it.item.isVisual }
                 if (files.isNotEmpty()) AttachedFiles(files, actions, alignEnd = !bare && row.person?.own != false)
-            }
+            } }
         }
     }
     val media = row.pictures.isNotEmpty() || row.files.isNotEmpty()
@@ -585,7 +592,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val docs = if (person == null) emptyList() else row.files.filter { !it.item.isVisual }
     val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
     // A refused one keeps a bubble to say so and be sent again.
-    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.embeds == null &&
+    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.forwarded == null && row.embeds == null &&
         (visual.isNotEmpty() || row.pictures.isNotEmpty())
     val named = person != null && person.faced && person.startsGroup
     val colors = HappyTheme.colors
@@ -620,7 +627,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val prose = if (row.text.isNotEmpty()) rememberProse(ProseSource(row.key, row.proseKind, row.text, row.blocks)) else null
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
-    if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && (media || embeds != null || row.reply != null)) {
+    if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && (media || embeds != null || row.reply != null || row.forwarded != null)) {
         val rowTag = Modifier.testTag("channel.message.${row.messageId}").layout { measurable, constraints ->
             if (constraints.hasBoundedWidth) typesetter.reportColumn(constraints.maxWidth, density, rtl)
             val placeable = measurable.measure(constraints)
@@ -663,13 +670,14 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         }
                     } }
                 },
-                cards = if ((docs.isEmpty() && row.reply == null) || person?.deleted == true) null else {
+                cards = if ((docs.isEmpty() && row.reply == null && row.forwarded == null) || person?.deleted == true) null else {
                     {
                         Column {
+                            row.forwarded?.let { ForwardedLine(it, actions.onOpenForwarded) }
                             // The quoted author's own colour; white on the reader's own filled bubble.
                             row.reply?.let { quote ->
                                 val accent = if (person?.own != false) Color.White else quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor
-                                ReplyQuoteLine(quote, accent, actions.onOpenReply)
+                                ReplyQuoteLine(quote, accent, actions.onOpenReply, actions.loadMedia)
                             }
                             docs.forEach { ref -> PresentedFile(ref, actions, bare = true) }
                         }

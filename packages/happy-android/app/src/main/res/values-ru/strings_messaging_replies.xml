@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Ответить</string>
+    <string name="messaging_forward">Переслать</string>
+    <string name="messaging_reply_photo">Фото</string>
+    <string name="messaging_reply_video">Видео</string>
+    <string name="messaging_reply_card">Карточка</string>
+    <string name="messaging_reply_earlier">Более раннее сообщение</string>
+    <string name="messaging_reply_deleted">Удалённое сообщение</string>
+    <string name="messaging_reply_open">Показать исходное сообщение</string>
+    <string name="messaging_reply_gone">Сообщение, на которое вы отвечаете, удалено.</string>
+    <string name="messaging_reply_cancel">Отменить ответ</string>
+    <string name="messaging_agent_name">Happy (для %1$s)</string>
+    <string name="messaging_forwarded_from">Переслано от: %1$s</string>
+    <string name="messaging_forwarded_from_in">Переслано от: %1$s, канал #%2$s</string>
+    <string name="messaging_forward_to">Переслать…</string>
+    <string name="messaging_forward_search">Поиск чатов</string>
+    <string name="messaging_forward_comment">Добавить сообщение</string>
+    <string name="messaging_forward_empty">Чаты не найдены</string>
+    <string name="messaging_forwarded">Сообщение переслано</string>
+    <string name="messaging_forward_done">Переслано</string>
+    <string name="messaging_forward_failed">Не удалось переслать: %1$s.</string>
+</resources>

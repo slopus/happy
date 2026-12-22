@@ -437,6 +437,9 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
+    /** Message [messageId] of [channelId] on its way to other chats. */
+    fun forward(channelId: String, messageId: String): ChannelForward = ChannelForward(this, channelId, messageId)
+
     companion object {
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"

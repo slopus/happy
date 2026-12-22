@@ -64,9 +64,9 @@ class ChannelReactionsTest {
             val page = all.subList((at - limit / 2).coerceAtLeast(0), (at + limit / 2 + 1).coerceAtMost(all.size))
             return MessagePage(page, page.first().seq.takeIf { it > 1 }, page.last().seq.takeIf { it < 200 })
         }
-        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean): ChannelMessage = error("unused")
-        override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage = error("unused")
-        override suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage = error("unused")
+        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean, replyToId: String?): PostedMessage = error("unused")
+        override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage = error("unused")
+        override suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage = error("unused")
         override suspend fun read(channelId: String, seq: Long): ReadState = ReadState(readSeq = seq, lastSeq = 200)
         override suspend fun unread(channelId: String, seq: Long?): ReadState = error("unused")
     }

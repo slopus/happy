@@ -25,6 +25,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.HappyLink
@@ -41,6 +45,7 @@ import com.slopus.happy.autocomplete.findActiveWord
 import com.slopus.happy.autocomplete.mentionMarkdown
 import com.slopus.happy.autocomplete.searchPeople
 import com.slopus.happy.autocomplete.shownDraft
+import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.HappyAgent
@@ -62,6 +67,7 @@ import com.slopus.happy.ui.conversation.ComposerReturn
 import com.slopus.happy.ui.conversation.ComposerSuggestionDock
 import com.slopus.happy.ui.conversation.ConversationComposer
 import com.slopus.happy.ui.conversation.SendFlight
+import com.slopus.happy.ui.conversation.quoteWords
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
@@ -166,6 +172,35 @@ internal fun ChannelComposerEditor(draft: ChannelDraft) {
     ComposerEditor(opened = draft.caret, text = draft.text, onTextChange = draft.change, onClose = draft::collapse)
 }
 
+/**
+ * What the next message answers, over the composer in the editing banner's
+ * place: a 16 undo-arrow glyph 16 in, 6 from "Replying to <name>" (13/18
+ * semibold) over the original's first words, or what it is (13/18), each on
+ * one line in textSecondary, and a 48 Close at the end. "Replying to a
+ * message" alone while the original isn't read. TalkBack reads its words
+ * as one stop, as it comes.
+ */
+@Composable
+internal fun ReplyBar(quote: ConversationRow.ReplyQuote, onCancel: () -> Unit) {
+    val colors = HappyTheme.colors
+    Row(
+        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(ChannelTags.REPLYING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
+        Column(Modifier.padding(start = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(
+                quote.author?.let { stringResource(R.string.messaging_replying_to, it) } ?: stringResource(R.string.messaging_replying_to_message),
+                style = ChannelSpec.replyName, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            quoteWords(quote)?.let { Text(it, style = ChannelSpec.quiet, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        IconButton(onClick = onCancel, modifier = Modifier.testTag(ChannelTags.REPLY_CANCEL)) {
+            Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(R.string.messaging_reply_cancel))
+        }
+    }
+}
+
 /** Adapts channel text, members and transfers to the existing conversation composer; it owns no input UI. */
 @Composable
 internal fun ChannelComposerDock(
@@ -187,6 +222,11 @@ internal fun ChannelComposerDock(
     onRemoveAttachment: (String) -> Unit,
     onRetryAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
+    /** The message the next one answers, as its quote reads; null for none. */
+    replying: ConversationRow.ReplyQuote? = null,
+    /** Counts each Reply chosen here, which brings the composer the focus; a reply kept from before doesn't. */
+    replyAsks: Int = 0,
+    onCancelReply: () -> Unit = {},
     /** The words, the members they name, and whether they mention everyone (`@channel`). */
     onSend: (String, List<String>, Boolean) -> Boolean,
 ) {
@@ -211,6 +251,7 @@ internal fun ChannelComposerDock(
         return sent
     }
     LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
+    LaunchedEffect(replyAsks) { if (replyAsks > 0) focusAsks++ }
     LaunchedEffect(queuedCaption, text, editing?.id, draftFiles) {
         val caption = queuedCaption ?: return@LaunchedEffect
         if (editing != null || text != caption || draftFiles.any { it.failure != null }) queuedCaption = null
@@ -261,6 +302,7 @@ internal fun ChannelComposerDock(
                 }
             }
         }
+        if (editing == null && replying != null) ReplyBar(replying, onCancelReply)
         ConversationComposer(
             state = null,
             text = text,

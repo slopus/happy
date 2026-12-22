@@ -23,18 +23,21 @@ import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.ServerPermissions
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.messaging.Channel
 import com.slopus.happy.messaging.ChannelChange
 import com.slopus.happy.messaging.ChannelFeed
+import com.slopus.happy.messaging.ClusterMessaging
 import com.slopus.happy.messaging.MessagingException
 import com.slopus.happy.messaging.MessagingRefusal
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.currentNetworkProblem
 import com.slopus.happy.ui.conversation.openConversation
+import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
@@ -61,6 +64,9 @@ import kotlinx.serialization.Serializable
 
 /** People to add to a channel. */
 @Serializable data class ChannelAddPeopleRoute(val connectionId: String, val channelId: String)
+
+/** Where to forward message [messageId] of [channelId]. */
+@Serializable data class ForwardRoute(val connectionId: String, val channelId: String, val messageId: String)
 
 @Serializable data class CreateChannelRoute(val connectionId: String)
 
@@ -92,7 +98,12 @@ fun Context.messagingRefusalText(refusal: MessagingRefusal): String = when (refu
     MessagingRefusal.Offline -> currentNetworkProblem(R.string.messaging_error_offline)
     MessagingRefusal.Forbidden -> getString(R.string.problem_forbidden)
     MessagingRefusal.NotFound -> getString(R.string.messaging_error_missing)
-    is MessagingRefusal.Conflict -> if (refusal.code?.contains("name") == true) getString(R.string.messaging_channel_name_taken) else refusal.said ?: getString(R.string.messaging_error_failed)
+    is MessagingRefusal.Conflict -> when {
+        refusal.code == ClusterMessaging.REPLY_DELETED -> getString(R.string.messaging_reply_gone)
+        refusal.code == ClusterMessaging.DELETED -> getString(R.string.messaging_deleted)
+        refusal.code?.contains("name") == true -> getString(R.string.messaging_channel_name_taken)
+        else -> refusal.said ?: getString(R.string.messaging_error_failed)
+    }
     is MessagingRefusal.Said -> refusal.text
     is MessagingRefusal.FileTooLarge -> getString(if (refusal.photo) R.string.image_upload_photos_at_most else R.string.image_upload_files_at_most, (refusal.maxBytes / (1024 * 1024)).toInt())
     is MessagingRefusal.PosterRequired -> getString(R.string.messaging_error_poster)
@@ -188,6 +199,10 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
     page<ChannelAddPeopleRoute> { entry ->
         val route = entry.toRoute<ChannelAddPeopleRoute>()
         MessagingPage(graph, route.connectionId) { session, source -> AddPeoplePage(session, source, route, nav) }
+    }
+    page<ForwardRoute> { entry ->
+        val route = entry.toRoute<ForwardRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> ForwardPage(session, source, route, nav) }
     }
     page<CreateChannelRoute> { entry ->
         val route = entry.toRoute<CreateChannelRoute>()
@@ -291,8 +306,19 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     if (features.typing) LaunchedEffect(typing) { typing.follow() }
     val typers by typing.typing.collectAsStateWithLifecycle()
     val receipts = remember(session, route.channelId) { com.slopus.happy.ui.conversation.channelReceipts(session, route.channelId) }
-    // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
+    val channelNames = remember(list) { list.channels.mapNotNull { joined -> joined.channel.name?.let { joined.id to it } }.toMap() }
+    // The forward picker came back having sent: said for a moment.
+    val forwarded by remember(entry) { entry.savedStateHandle.getStateFlow(FORWARDED, false) }.collectAsStateWithLifecycle()
+    LaunchedEffect(forwarded) {
+        if (forwarded) {
+            delay(4_000)
+            entry.savedStateHandle[FORWARDED] = false
+        }
+    }
+    // The composer's reply goes with what it sends, only where the bar over it can show.
+    val answering = { feed.view.value.replyToId.takeIf { features.channelReplies } }
+    // Left, archived or removed elsewhere while open: the page goes.
     val listed = list[route.channelId] != null
     var wasListed by remember { mutableStateOf(false) }
     LaunchedEffect(listed) {
@@ -308,16 +334,23 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         feed.send(plain, ids)
     }
     val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
-    val actions = remember(feed, work, resources, context, features.reactions, spacesAvailable) {
+    val actions = remember(feed, work, resources, context, features.reactions, features.channelReplies, features.channelForwards, spacesAvailable) {
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
             onSend = { text, mentions, everyone ->
                 typing.stop()
-                feed.send(text, mentions, mentionsChannel = everyone)
+                feed.send(text, mentions, mentionsChannel = everyone, replyToId = answering())
             },
             onEdit = { message, text, mentions -> work.run(context) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(context) { feed.delete(message) } },
+            onReply = if (features.channelReplies) feed::reply else null,
+            onForward = if (features.channelForwards) { message: com.slopus.happy.messaging.ChannelMessage -> nav.navigate(ForwardRoute(route.connectionId, route.channelId, message.id)) } else null,
+            onOpenForwarded = { from ->
+                val id = from.messageId
+                val channelId = from.channelId
+                if (id != null && channelId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), id))
+            },
             onMarkUnread = { message -> work.run(context) { feed.markUnread(message) } },
             onRetry = feed::retry,
             onDiscard = feed::discard,
@@ -341,7 +374,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             ),
             onAtEnd = feed::atEnd,
             onRetryOpen = feed::retryOpen,
-            onNoticeClosed = { work.notice = null },
+            onNoticeClosed = { work.notice = null; entry.savedStateHandle[FORWARDED] = false },
             // Home's people open the same way, and only on Happy Cloud, where there is a profile.
             onOpenPerson = { userId: String -> nav.navigate(com.slopus.happy.ui.connection.MemberProfileRoute(route.connectionId, userId)) }.takeIf { session.client.cloud },
             onOpenArtifact = { row -> nav.navigate(com.slopus.happy.ui.artifacts.ArtifactRoute(route.connectionId, row.ref.id, row.ref.version, row.ref.type, row.ref.title, row.ref.followsLatest, row.ref.pinned)) },
@@ -359,8 +392,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     com.slopus.happy.ui.references.ProvideReferenceWords(reader)
     val read by reader.references.collectAsStateWithLifecycle()
     val references = remember(read, session) { ChannelReferences(read, session::isHere) }
-    LaunchedEffect(view.messages, view.pending) {
-        for (text in view.messages.map { it.text } + view.pending.map { it.text }) {
+    LaunchedEffect(view.messages, view.pending, view.referenced) {
+        for (text in view.messages.map { it.text } + view.referenced.values.map { it.text } + view.pending.map { it.text }) {
             reader.read(com.slopus.happy.references.HappyReferences.linkTags(text, session::isHere))
         }
         // The artifacts agents posted, for their live titles and their cards' covers.
@@ -396,7 +429,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     }
     com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features) {
     ChannelScreen(
-        view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor, references = references,
+        view, me(session), people(session), actions, notice = work.notice, said = if (forwarded) resources.getString(R.string.messaging_forwarded) else null, channelNames = channelNames, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,
         draftText = drafts[route.channelId].orEmpty(),
         onDraftChange = {
@@ -410,7 +443,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             typing.stop()
             val files = draft?.takeReady()
             if (files.isNullOrEmpty()) false else {
-                feed.send(text, mentions, files, everyone)
+                feed.send(text, mentions, files, everyone, answering())
                 true
             }
         },
@@ -550,6 +583,67 @@ private fun AddPeoplePage(session: AgentSession, source: MessagingSource, route:
     )
 }
 
+/** A forward's way to its chats, kept while its page is, so sending again to one that failed posts nothing twice. */
+internal class ForwardHolder(source: MessagingSource, channelId: String, messageId: String) : ViewModel() {
+    private val forward = source.forward(channelId, messageId)
+    var picked by mutableStateOf(emptyList<String>())
+        private set
+    var done by mutableStateOf(emptySet<String>())
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var notice by mutableStateOf<String?>(null)
+
+    fun pick(channelId: String) {
+        if (busy || channelId in done) return
+        picked = if (channelId in picked) picked - channelId else picked + channelId
+    }
+
+    /** Sends to what is picked; [then] once every chat has it. Those that failed stay picked, and [failure] says which. */
+    fun send(comment: String, failure: (Map<String, MessagingRefusal>) -> String, then: () -> Unit) {
+        if (busy || picked.isEmpty()) return
+        busy = true
+        notice = null
+        viewModelScope.launch {
+            try {
+                val targets = picked
+                val failed = forward.send(targets, comment)
+                done = done + (targets - failed.keys)
+                picked = targets.filter { it in failed }
+                if (failed.isEmpty()) then() else notice = failure(failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForwardPage(session: AgentSession, source: MessagingSource, route: ForwardRoute, nav: NavHostController) {
+    val holder = viewModel(key = "forward:${route.messageId}") { ForwardHolder(source, route.channelId, route.messageId) }
+    val list by source.list.collectAsStateWithLifecycle()
+    val chats = remember(list) { list.channels.map { it.channel }.filter { it.archivedAt == null } }
+    val me = me(session)
+    val people = people(session)
+    val context = LocalContext.current
+    val someone = androidx.compose.ui.res.stringResource(R.string.messaging_someone)
+    ForwardScreen(
+        chats = chats, me = me, people = people, picked = holder.picked, done = holder.done, busy = holder.busy, notice = holder.notice,
+        onPick = holder::pick,
+        onNoticeClosed = { holder.notice = null },
+        onForward = { comment ->
+            holder.send(
+                comment,
+                failure = { failed -> context.forwardFailureText(failed) { id -> chats.firstOrNull { it.id == id }?.let { forwardTitle(it, me, people, context.resources) } ?: someone } },
+            ) {
+                nav.previousBackStackEntry?.savedStateHandle?.set(FORWARDED, true)
+                nav.popBackStack()
+            }
+        },
+        onBack = { nav.popBackStack() },
+    )
+}
+
 internal class WorkHolder : ViewModel() {
     val work = PageWork(viewModelScope)
 }
@@ -658,5 +752,8 @@ private fun BrowsePage(source: MessagingSource, connectionId: String, nav: NavHo
 
 /** A DM's others: nine people in all, the reader one of them. */
 const val MAX_DM_OTHERS = 8
+
+/** On a channel's entry: its forward picker came back with everything sent. */
+private const val FORWARDED = "messageForwarded"
 
 private const val SENT_FROM_NEW_TAB = "sentFromNewTab"
