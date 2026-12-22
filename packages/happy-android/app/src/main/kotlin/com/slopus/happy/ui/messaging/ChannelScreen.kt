@@ -79,10 +79,14 @@ object ChannelTags {
     const val DIVIDER = com.slopus.happy.ui.conversation.SeparatorTags.UNREAD
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
+    const val REPLYING = "channel.replying"
+    const val REPLY_CANCEL = "channel.replyCancel"
     const val JOIN = "channel.join"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
     fun message(id: String) = "channel.message.$id"
     const val FACE = "channel.face"
+    const val MENU_REPLY = "channel.menu.reply"
+    const val MENU_FORWARD = "channel.menu.forward"
     const val MENU_EDIT = "channel.menu.edit"
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
@@ -93,9 +97,10 @@ object ChannelTags {
     const val WALLPAPER = "channel.wallpaper"
 }
 
-/** The editing banner over the composer. The bar, the messages and the composer are the agent chat's. */
+/** The editing banner and the reply bar over the composer. The bar, the messages and the composer are the agent chat's. */
 object ChannelSpec {
     val quiet = happyTextStyle(fontSize = 13, lineHeight = 18)
+    val replyName = happyTextStyle(fontSize = 13, lineHeight = 18, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
 }
 
 /** What the page does; each is the channel feed's, or the holder's around it. */
@@ -106,6 +111,12 @@ class ChannelScreenActions(
     val onSend: (text: String, mentions: List<String>, everyone: Boolean) -> Unit = { _, _, _ -> },
     val onEdit: (ChannelMessage, text: String, mentions: List<String>) -> Unit = { _, _, _ -> },
     val onDelete: (ChannelMessage) -> Unit = {},
+    /** The next message answers this one, or none with null ([com.slopus.happy.messaging.ChannelFeed.reply]); null where the server takes no replies. */
+    val onReply: ((ChannelMessage?) -> Unit)? = null,
+    /** Picks where to forward a message; null where the server forwards none. */
+    val onForward: ((ChannelMessage) -> Unit)? = null,
+    /** Opens a forwarded message's original in its own channel. */
+    val onOpenForwarded: ((com.slopus.happy.conversation.ConversationRow.Forwarded) -> Unit)? = null,
     val onMarkUnread: (ChannelMessage) -> Unit = {},
     val onRetry: (id: String) -> Unit = {},
     val onDiscard: (id: String) -> Unit = {},
@@ -173,7 +184,8 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  *   first laid out ([ChannelTranscript]).
  * - **Dock**: the agent chat's composer ("Message #name") floating over
  *   the transcript on glass, riding the keyboard, there while the messages
- *   load so nothing moves when they come; `@` offers the members.
+ *   load so nothing moves when they come; `@` offers the members. While
+ *   the next message answers one, a bar over it says so ([ReplyBar]).
  * - **Bubbles**: the reader's own filled blue with white words
  *   ([OwnPeerBubble]); everyone else's neutral ([peerBubblePalette]).
  * - **Wallpaper**: a tile repeated over the whole page under the bar, the
@@ -190,6 +202,8 @@ internal fun ChannelScreen(
     people: Map<String, TeamUser>,
     actions: ChannelScreenActions,
     notice: String? = null,
+    /** A quiet word that something was done ("Message forwarded"), where no [notice] says otherwise. */
+    said: String? = null,
     listState: LazyListState = rememberLazyListState(),
     draftFiles: List<MessagingDraftFile> = emptyList(),
     draftText: String? = null,
@@ -222,6 +236,8 @@ internal fun ChannelScreen(
     typing: List<String> = emptyList(),
     /** The channel's read receipts (§5): one tick or two on the reader's messages, and who read each; null where the server keeps none. */
     receipts: com.slopus.happy.conversation.ReceiptBoard? = null,
+    /** The channels the reader is in, by ID: what a forwarded message's original channel is called. */
+    channelNames: Map<String, String> = emptyMap(),
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -247,6 +263,10 @@ internal fun ChannelScreen(
     }
     var editingId by rememberSaveable(view.channel?.id) { mutableStateOf<String?>(null) }
     val editing = view.messages.firstOrNull { it.id == editingId && !it.deleted }
+    // The message the next one answers, kept with the draft; a member's, and never an edit's.
+    val replies = actions.onReply.takeIf { view.joined != null }
+    var replyAsks by remember { mutableIntStateOf(0) }
+    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references) }?.takeUnless { it.deleted }
     val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
     // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
@@ -328,6 +348,7 @@ internal fun ChannelScreen(
                                 ChannelTranscript(
                                     view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
                                     bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
+                                    onReply = replies?.let { reply -> { message -> editingId = null; reply(message); replyAsks++ } }, channelNames = channelNames,
                                     calls = callHistory, joinedCallId = call?.active?.callId, pins = pins, receiptBoard = receipts,
                                 )
                             }
@@ -391,6 +412,9 @@ internal fun ChannelScreen(
                                 onRemoveAttachment = onRemoveAttachment,
                                 onRetryAttachment = onRetryAttachment,
                                 onCancelEdit = { editingId = null },
+                                replying = replying,
+                                replyAsks = replyAsks,
+                                onCancelReply = { replies?.invoke(null) },
                                 onSend = { text, mentions, everyone ->
                                     val edited = editing
                                     if (edited != null) {
@@ -412,7 +436,7 @@ internal fun ChannelScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
-                    Toast(notice, actions.onNoticeClosed)
+                    Toast(notice ?: said, actions.onNoticeClosed, tone = if (notice != null) com.slopus.happy.ui.components.ToastTone.Warning else com.slopus.happy.ui.components.ToastTone.Notice)
                     call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
                 }
             }

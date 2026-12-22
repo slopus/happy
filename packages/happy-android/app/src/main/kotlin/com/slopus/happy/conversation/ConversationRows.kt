@@ -149,6 +149,8 @@ sealed interface ConversationRow {
         val receipt: ReceiptState? = null,
         /** The message it answers, quoted in one line at the bubble's top; null for none. */
         val reply: ReplyQuote? = null,
+        /** Whose words it was forwarded with, said at the bubble's top; null for its author's own. */
+        val forwarded: Forwarded? = null,
         /** What an @happy agent posted beside its words; null for none. */
         val embeds: Embeds? = null,
     ) : ConversationRow
@@ -158,9 +160,31 @@ sealed interface ConversationRow {
      * reads: its author's name and its first words, both null while it isn't
      * among the messages read (the quote then says only that it replies).
      * [colorKey] picks the author's name colour ([com.slopus.happy.ui.chat.PersonColors]).
+     * One with no words says what it is instead ([kind]), and one with a
+     * picture or a recording shows its first, [media], small. [deleted]: the
+     * original is gone, and there is nothing to bring on screen.
      */
     @Immutable
-    data class ReplyQuote(val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null)
+    data class ReplyQuote(
+        val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null,
+        val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false,
+    )
+
+    /** What a quoted message with no words is: its first attachment, or an agent's card. A file goes by its name. */
+    enum class QuoteKind { Photo, Video, Card }
+
+    /**
+     * Whose words a forwarded message holds: [author]'s, or the @happy
+     * agent's that acts for [agentFor]. With [channelName], the public channel
+     * it was written in, which the reader knows and [messageId] opens there.
+     */
+    @Immutable
+    data class Forwarded(
+        val author: String, val agentFor: String? = null,
+        val channelId: String? = null, val messageId: String? = null, val channelName: String? = null,
+    ) {
+        val opens: Boolean get() = channelId != null && messageId != null && channelName != null
+    }
 
     /**
      * What a member's @happy agent posted with its words (docs/channel-agents.md

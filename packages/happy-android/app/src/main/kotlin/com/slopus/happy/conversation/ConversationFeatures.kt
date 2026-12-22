@@ -28,6 +28,10 @@ data class ConversationFeatures(
     val shares: Boolean = false,
     /** `channelMentions`: a channel message may mention everyone (`mentionsChannel`, `@channel`). */
     val channelMentions: Boolean = false,
+    /** `channelReplies`: a channel message may answer another (`replyToId`). */
+    val channelReplies: Boolean = false,
+    /** `channelForwards`: a channel message may be forwarded to another chat (`forward`). */
+    val channelForwards: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -36,7 +40,7 @@ data class ConversationFeatures(
             return ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
-                channelMentions = flag("channelMentions"),
+                channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
             )
         }
     }

@@ -14,7 +14,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,6 +35,8 @@ data class OutgoingMessage(
     val attachments: List<MessagingFile> = emptyList(),
     /** Its author picked `@channel` ([ChannelMention]). */
     val mentionsChannel: Boolean = false,
+    /** The message it answers; null for none. */
+    val replyToId: String? = null,
 )
 
 /** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
@@ -62,8 +66,18 @@ data class ChannelView(
     val agentsWorking: List<AgentWorking> = emptyList(),
     /** The reader's own @happy agent here, once known ([MessagingSource.ownAgents]): "Open my Happy conversation". */
     val ownAgentId: String? = null,
+    /**
+     * What messages here answer, by ID, wherever it is in the channel (`referencedMessages`): only quotes read it.
+     * It is no part of [messages], their pages or what is unread.
+     */
+    val referenced: Map<String, ChannelMessage> = emptyMap(),
+    /** The message the reader's next one answers, kept with their draft ([ChannelFeed.reply]); null for none. */
+    val replyToId: String? = null,
 ) {
     val channel: Channel? get() = joined?.channel ?: preview
+
+    /** Message [id] as a quote reads it: the history's own copy, else the one that came beside a reply. */
+    fun quoted(id: String): ChannelMessage? = messages.firstOrNull { it.id == id } ?: referenced[id]
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
 }
 
@@ -100,7 +114,43 @@ class ChannelFeed internal constructor(
         scope.launch { source.list.collect { list -> list[channelId]?.let { joined -> state.update { it.copy(joined = joined) } } } }
         scope.launch { source.working.collect { all -> state.update { it.copy(agentsWorking = all[channelId].orEmpty()) } } }
         scope.launch { source.ownAgents.collect { all -> state.update { it.copy(ownAgentId = all[channelId]) } } }
+        scope.launch { source.drafts.replies.collect { all -> state.update { it.copy(replyToId = all[channelId]) } } }
+        scope.launch {
+            state.map { view -> view.replyToId?.takeIf { view.loaded }?.let { it to view.quoted(it) } }.distinctUntilChanged()
+                .collect { target -> if (target != null) settleReply(target.first, target.second) }
+        }
         scope.launch { open() }
+    }
+
+    /** The draft's reply goes with its original; one kept from before, not among what was read, is read on its own. */
+    private suspend fun settleReply(id: String, original: ChannelMessage?) {
+        if (original != null) {
+            if (!original.isQuotable) dropReply(id)
+            return
+        }
+        try {
+            val page = backend.messagesAround(channelId, id, limit = 1)
+            val found = page.messages.firstOrNull { it.id == id } ?: return dropReply(id)
+            state.update { it.copy(referenced = refer(it.referenced, listOf(found))) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: MessagingException) {
+            // Offline it stays, unnamed, and the send says what became of it.
+            if (e.refusal == MessagingRefusal.NotFound) dropReply(id)
+        }
+    }
+
+    private fun dropReply(id: String) {
+        if (source.drafts.replies.value[channelId] == id) source.drafts.reply(channelId, null)
+    }
+
+    /** The reader's next message answers [message]; null takes that back. */
+    fun reply(message: ChannelMessage?) {
+        if (message != null) {
+            if (!message.isQuotable) return
+            state.update { it.copy(referenced = refer(it.referenced, listOf(message))) }
+        }
+        source.drafts.reply(channelId, message?.id)
     }
 
     private suspend fun open() {
@@ -143,14 +193,16 @@ class ChannelFeed internal constructor(
         try {
             var page = backend.messages(channelId)
             var all = page.messages
+            var referenced = page.referenced
             var pages = 1
             while (until != null && (all.firstOrNull()?.seq ?: 0) > until && page.nextBeforeSeq != null && pages < 4) {
                 page = backend.messages(channelId, beforeSeq = page.nextBeforeSeq)
                 all = page.messages + all
+                referenced = referenced + page.referenced
                 pages++
             }
             beforeSeq = page.nextBeforeSeq
-            state.update { it.copy(messages = merge(it.messages, all), hasOlder = beforeSeq != null, loaded = true, failed = false) }
+            state.update { it.lay(all, referenced).copy(hasOlder = beforeSeq != null, loaded = true, failed = false) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -171,7 +223,7 @@ class ChannelFeed internal constructor(
         try {
             while (true) {
                 val page = backend.messages(channelId, afterSeq = from)
-                state.update { it.copy(messages = merge(it.messages, page.messages)) }
+                state.update { it.lay(page.messages, page.referenced) }
                 val next = page.nextAfterSeq ?: break
                 if (next <= from) break
                 from = next
@@ -193,7 +245,7 @@ class ChannelFeed internal constructor(
             try {
                 val page = backend.messages(channelId, beforeSeq = before)
                 beforeSeq = page.nextBeforeSeq?.takeIf { it < before }
-                state.update { it.copy(messages = merge(it.messages, page.messages), hasOlder = beforeSeq != null, loadingOlder = false) }
+                state.update { it.lay(page.messages, page.referenced).copy(hasOlder = beforeSeq != null, loadingOlder = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -228,11 +280,11 @@ class ChannelFeed internal constructor(
                 if (page.messages.first().seq < held.first().seq) beforeSeq = page.nextBeforeSeq
                 // A window that reaches past its newest end goes on from there.
                 if (afterSeq != null && page.messages.last().seq > held.last().seq) afterSeq = page.nextAfterSeq
-                state.update { it.copy(messages = merge(it.messages, page.messages), hasOlder = beforeSeq != null, hasNewer = afterSeq != null) }
+                state.update { it.lay(page.messages, page.referenced).copy(hasOlder = beforeSeq != null, hasNewer = afterSeq != null) }
             } else {
                 beforeSeq = page.nextBeforeSeq
                 afterSeq = page.nextAfterSeq
-                state.update { it.copy(messages = page.messages, hasOlder = beforeSeq != null, hasNewer = afterSeq != null, olderFailed = false, loaded = true) }
+                state.update { it.copy(messages = emptyList()).lay(page.messages, page.referenced).copy(hasOlder = beforeSeq != null, hasNewer = afterSeq != null, olderFailed = false, loaded = true) }
             }
         }
         state.update { it.copy(focus = com.slopus.happy.conversation.MessageFocus(messageId, ++focusSerial)) }
@@ -249,7 +301,7 @@ class ChannelFeed internal constructor(
                 val page = reading.withLock { backend.messages(channelId, afterSeq = from) }
                 if (afterSeq != from) return@launch
                 afterSeq = page.nextAfterSeq?.takeIf { it > from }
-                state.update { it.copy(messages = merge(it.messages, page.messages), hasNewer = afterSeq != null, loadingNewer = false) }
+                state.update { it.lay(page.messages, page.referenced).copy(hasNewer = afterSeq != null, loadingNewer = false) }
                 if (afterSeq == null) after()
             } catch (e: CancellationException) {
                 throw e
@@ -288,6 +340,10 @@ class ChannelFeed internal constructor(
             }
             MessagingSource.MESSAGE_CREATED, MessagingSource.MESSAGE_UPDATED -> {
                 val message = ChannelMessage.parse(data["message"])?.takeIf { it.channelId == channelId } ?: return
+                // What quotes read moves on wherever its message is; the history takes its own below.
+                state.update { view ->
+                    view.copy(referenced = refer(view.referenced, ClusterMessaging.referenced(data) + listOfNotNull(message.takeIf { it.id in view.referenced })))
+                }
                 val held = state.value.messages
                 val newest = held.lastOrNull()?.seq
                 // A window holds nothing new: only its own messages' changes come in.
@@ -299,7 +355,7 @@ class ChannelFeed internal constructor(
                 }
                 // An edit of a message outside the pages the reader loaded does not extend history.
                 if (event.type == MessagingSource.MESSAGE_UPDATED && held.none { it.id == message.id }) return
-                state.update { it.copy(messages = merge(it.messages, listOf(message)), pending = it.pending.filter { p -> p.id != message.id }) }
+                state.update { it.lay(listOf(message)).copy(pending = it.pending.filter { p -> p.id != message.id }) }
                 if (event.type == MessagingSource.MESSAGE_CREATED) markReadIfDue()
             }
             MessagingSource.REACTIONS_UPDATED -> {
@@ -354,13 +410,18 @@ class ChannelFeed internal constructor(
         source.markUnread(channelId, message?.seq)
     }
 
-    /** Sends [text] naming [mentions], and everyone with [mentionsChannel]: shown at once, then sent under the same ids until the server takes it or refuses. */
-    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false) {
+    /** Sends [text] naming [mentions], and everyone with [mentionsChannel], in answer to [replyToId]: shown at once, then sent under the same ids until the server takes it or refuses. */
+    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null) {
         val words = text.trim()
         if (words.isEmpty() && attachments.isEmpty()) return
         holdRead = false
+        if (replyToId != null) {
+            // Its quote stays readable when the history it was picked from goes ([jumpToLatest]).
+            state.update { it.copy(referenced = refer(it.referenced, listOfNotNull(it.quoted(replyToId)))) }
+            dropReply(replyToId)
+        }
         jumpToLatest()
-        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments, mentionsChannel = mentionsChannel)
+        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments, mentionsChannel = mentionsChannel, replyToId = replyToId)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing)
     }
@@ -381,9 +442,9 @@ class ChannelFeed internal constructor(
             var repaired = false
             while (true) {
                 try {
-                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel)
-                    state.update { it.copy(messages = merge(it.messages, listOf(sent)), pending = it.pending.filter { p -> p.id != outgoing.id }) }
-                    source.sent(sent)
+                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
+                    state.update { it.lay(listOf(sent.message), sent.referenced).copy(pending = it.pending.filter { p -> p.id != outgoing.id }) }
+                    source.sent(sent.message)
                     return@launch
                 } catch (e: CancellationException) {
                     throw e
@@ -406,7 +467,11 @@ class ChannelFeed internal constructor(
                         attempt++
                         continue
                     }
-                    state.update { it.copy(pending = it.pending.map { p -> if (p.id == outgoing.id) p.copy(failed = e.refusal) else p }) }
+                    // Its original is gone: it keeps its words and answers nothing, so sending it again can work.
+                    val orphaned = (e.refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
+                    state.update {
+                        it.copy(pending = it.pending.map { p -> if (p.id == outgoing.id) p.copy(failed = e.refusal, replyToId = p.replyToId.takeUnless { orphaned }) else p })
+                    }
                     return@launch
                 }
             }
@@ -427,7 +492,7 @@ class ChannelFeed internal constructor(
             if (current.deleted) throw e
             backend.edit(channelId, message.id, words, picked, current.version, mutationId)
         }
-        state.update { it.copy(messages = merge(it.messages, listOf(edited))) }
+        state.update { it.lay(listOf(edited.message), edited.referenced) }
     }
 
     /**
@@ -463,16 +528,16 @@ class ChannelFeed internal constructor(
         } catch (e: MessagingException) {
             if (e.refusal !is MessagingRefusal.Conflict) throw e
             val current = current(message) ?: throw e
-            if (current.deleted) return state.update { it.copy(messages = merge(it.messages, listOf(current))) }
+            if (current.deleted) return state.update { it.lay(listOf(current)) }
             backend.delete(channelId, message.id, current.version)
         }
-        state.update { it.copy(messages = merge(it.messages, listOf(deleted))) }
+        state.update { it.lay(listOf(deleted.message), deleted.referenced) }
     }
 
     /** [message] as the server has it now. */
     private suspend fun current(message: ChannelMessage): ChannelMessage? =
         backend.messages(channelId, afterSeq = message.seq - 1, limit = 1).messages.firstOrNull { it.id == message.id }?.also { found ->
-            state.update { it.copy(messages = merge(it.messages, listOf(found))) }
+            state.update { it.lay(listOf(found)) }
         }
 
     companion object {
@@ -493,6 +558,14 @@ class ChannelFeed internal constructor(
             }
             return byId.values.sortedBy { it.seq }
         }
+
+        /** [held] with [incoming] laid over it as [merge] does; no order, and no more of the history for it. */
+        fun refer(held: Map<String, ChannelMessage>, incoming: List<ChannelMessage>): Map<String, ChannelMessage> =
+            if (incoming.isEmpty()) held else held + merge(incoming.mapNotNull { held[it.id] }.distinctBy { it.id }, incoming).associateBy { it.id }
+
+        /** [incoming] laid into the history, and [referenced] into what quotes read, whose own copies of [incoming] move on with it. */
+        private fun ChannelView.lay(incoming: List<ChannelMessage>, referenced: List<ChannelMessage> = emptyList()): ChannelView =
+            copy(messages = merge(messages, incoming), referenced = refer(this.referenced, referenced + incoming.filter { it.id in this.referenced }))
 
         private val ChannelMessage.changedAt: Long get() = deletedAt ?: editedAt ?: createdAt
     }

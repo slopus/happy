@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Antworten</string>
+    <string name="messaging_forward">Weiterleiten</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Video</string>
+    <string name="messaging_reply_card">Karte</string>
+    <string name="messaging_reply_earlier">Frühere Nachricht</string>
+    <string name="messaging_reply_deleted">Gelöschte Nachricht</string>
+    <string name="messaging_reply_open">Ursprüngliche Nachricht zeigen</string>
+    <string name="messaging_reply_gone">Die Nachricht, auf die du antwortest, wurde gelöscht.</string>
+    <string name="messaging_reply_cancel">Antwort abbrechen</string>
+    <string name="messaging_agent_name">Happy (für %1$s)</string>
+    <string name="messaging_forwarded_from">Weitergeleitet von %1$s</string>
+    <string name="messaging_forwarded_from_in">Weitergeleitet von %1$s in #%2$s</string>
+    <string name="messaging_forward_to">Weiterleiten an…</string>
+    <string name="messaging_forward_search">Chats suchen</string>
+    <string name="messaging_forward_comment">Nachricht hinzufügen</string>
+    <string name="messaging_forward_empty">Keine Chats gefunden</string>
+    <string name="messaging_forwarded">Nachricht weitergeleitet</string>
+    <string name="messaging_forward_done">Weitergeleitet</string>
+    <string name="messaging_forward_failed">Weiterleiten an %1$s nicht möglich.</string>
+</resources>

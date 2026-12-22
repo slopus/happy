@@ -130,6 +130,29 @@ data class AgentWorking(val agentId: String, val ownerUserId: String, val since:
 @Immutable
 data class MessageAgent(val agentId: String?, val ownerUserId: String)
 
+/**
+ * Whose words a forwarded message holds, and when they were written: the
+ * original's author, as [ChannelMessage.authorUserId] and
+ * [ChannelMessage.agent] say it. [channelId] and [messageId] are there only
+ * where the original was in a public channel.
+ */
+@Immutable
+data class ForwardedFrom(
+    val authorUserId: String, val agent: MessageAgent? = null, val createdAt: Long = 0,
+    val channelId: String? = null, val messageId: String? = null,
+) {
+    companion object {
+        fun parse(value: JsonElement?): ForwardedFrom? {
+            val o = value.obj ?: return null
+            val author = o["authorUserId"].str ?: return null
+            return ForwardedFrom(
+                author, o["agent"].obj?.let { MessageAgent(it["agentId"].str, it["ownerUserId"].str ?: author) },
+                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str,
+            )
+        }
+    }
+}
+
 /** One `media/<n>` of a Gen UI embed's document: the messaging file it is, by [digest]. */
 @Immutable
 data class EmbedMedia(val index: Int, val digest: String, val width: Int? = null, val height: Int? = null)
@@ -298,12 +321,17 @@ data class ChannelMessage(
     val summonsHappy: Boolean = false,
     /** Its author picked `@channel` ([ChannelMention]): every member but them is mentioned. */
     val mentionsChannel: Boolean = false,
+    /** Forwarded here: whose words it holds, a snapshot nobody edits; null for the author's own. */
+    val forwardedFrom: ForwardedFrom? = null,
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
 
     /** Written by [userId] themselves: neither the server's line nor their agent's. */
     fun writtenBy(userId: String?): Boolean = userId != null && agent == null && service == null && authorUserId == userId
+
+    /** Whether it can be answered and forwarded: a person's or an agent's message that is still there. */
+    val isQuotable: Boolean get() = !deleted && !isService
 
     /** Mentions [userId]: by name, or through `@channel`, which leaves out only its author. */
     fun mentioning(userId: String?): Boolean = userId != null && (userId in mentions || mentionsChannel && !writtenBy(userId))
@@ -334,6 +362,7 @@ data class ChannelMessage(
                 embeds = MessageEmbed.list(o["embeds"]),
                 summonsHappy = kind != "agent" && kind != "service" && o["summonsHappy"].bool == true,
                 mentionsChannel = o["mentionsChannel"].bool == true,
+                forwardedFrom = ForwardedFrom.parse(o["forwardedFrom"]),
             )
         }
     }
@@ -363,8 +392,15 @@ data class ServiceMessage(val type: String?, val userId: String?) {
 /** The joined list and the shared event journal's watermark from before it was read. */
 data class JoinedChannelsSnapshot(val channels: List<JoinedChannel>, val cursor: String?)
 
-/** A page of messages, oldest first, with where the next pages start (null: none that way). */
-data class MessagePage(val messages: List<ChannelMessage>, val nextBeforeSeq: Long?, val nextAfterSeq: Long?)
+/**
+ * A page of messages, oldest first, with where the next pages start (null:
+ * none that way). [referenced] are the messages the page's answer that are
+ * not in it (`referencedMessages`): what quotes read, never history.
+ */
+data class MessagePage(val messages: List<ChannelMessage>, val nextBeforeSeq: Long?, val nextAfterSeq: Long?, val referenced: List<ChannelMessage> = emptyList())
+
+/** A message as a write answers it, with the one it answers beside it ([referenced], as [MessagePage.referenced]). */
+data class PostedMessage(val message: ChannelMessage, val referenced: List<ChannelMessage> = emptyList())
 
 /** The opaque version as it goes back in `If-Match`, exactly as sent. */
 internal fun versionOf(value: JsonElement?): String? = value.str
