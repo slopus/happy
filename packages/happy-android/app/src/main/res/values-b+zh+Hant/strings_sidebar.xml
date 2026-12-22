@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">子任務不會顯示在側邊欄中。可從啟動它們的對話、搜尋或連結中開啟。適用於你的所有裝置。</string>
     <string name="search_kind_automaton">自動化</string>
     <string name="search_kind_channel">頻道</string>
+    <string name="agent_search_more_results">更多結果</string>
     <string name="inbox_new">新的</string>
     <string name="inbox_earlier">更早</string>
     <string name="inbox_loading">正在載入…</string>

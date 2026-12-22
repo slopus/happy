@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
     <string name="search_kind_automaton">Automat</string>
     <string name="search_kind_channel">Kanał</string>
+    <string name="agent_search_more_results">Więcej wyników</string>
     <string name="inbox_new">Nowe</string>
     <string name="inbox_earlier">Wcześniej</string>
     <string name="inbox_loading">Ładowanie…</string>

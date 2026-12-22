@@ -1160,6 +1160,11 @@
     "stickers.emojiObjects": "物品",
     "stickers.emojiSymbols": "符号",
     "stickers.emojiFlags": "旗帜",
-    "stickers.offers": "此表情的贴纸"
+    "stickers.offers": "此表情的贴纸",
+    "search.scopeEverything": "全部",
+    "search.scopeChannels": "频道",
+    "search.scopePeople": "成员",
+    "search.scopeAgents": "智能体",
+    "search.scopeArtifacts": "制品"
   }
 }

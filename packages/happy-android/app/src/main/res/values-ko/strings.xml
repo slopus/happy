@@ -1086,4 +1086,10 @@
     <string name="stickers_emoji_symbols">기호</string>
     <string name="stickers_emoji_flags">깃발</string>
     <string name="stickers_offers">이 이모지의 스티커</string>
+
+    <string name="search_scope_everything">전체</string>
+    <string name="search_scope_channels">채널</string>
+    <string name="search_scope_people">사람</string>
+    <string name="search_scope_agents">에이전트</string>
+    <string name="search_scope_artifacts">아티팩트</string>
 </resources>

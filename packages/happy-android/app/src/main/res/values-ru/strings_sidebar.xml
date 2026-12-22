@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Подзадачи не показываются в боковой панели. Открывайте их из разговора, который их запустил, через поиск или по ссылке. Действует на всех ваших устройствах.</string>
     <string name="search_kind_automaton">Автомат</string>
     <string name="search_kind_channel">Канал</string>
+    <string name="agent_search_more_results">Ещё результаты</string>
     <string name="inbox_new">Новые</string>
     <string name="inbox_earlier">Ранее</string>
     <string name="inbox_loading">Загрузка…</string>

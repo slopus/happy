@@ -576,6 +576,11 @@ extension RussianText {
     public var review_feedbackPrompt: String { "Мы будем рады вашему отзыву!" }
     public var review_notReally: String { "Не совсем" }
     public var review_yesILoveIt: String { "Да, мне нравится!" }
+    public var search_scopeAgents: String { "Агенты" }
+    public var search_scopeArtifacts: String { "Артефакты" }
+    public var search_scopeChannels: String { "Каналы" }
+    public var search_scopeEverything: String { "Всё" }
+    public var search_scopePeople: String { "Люди" }
     public var server_advancedFeatureFooter: String { "Это расширенная функция. Изменяйте сервер только если знаете, что делаете. Вам нужно будет выйти и войти снова после изменения серверов." }
     public var server_changeServer: String { "Изменить сервер" }
     public var server_continueWithServer: String { "Продолжить с этим сервером?" }

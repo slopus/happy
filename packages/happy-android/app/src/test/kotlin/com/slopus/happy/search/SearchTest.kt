@@ -152,4 +152,46 @@ class SearchTest {
         assertEquals("c1", said.channelId)
         assertEquals("u2", said.authorUserId)
     }
+
+    /** A narrowed scope asks a searchV2 server for its types alone (desktop 59c13e7); an older one is asked as before. */
+    @Test
+    fun aScopeNarrowsTheTypesAskedOnlyUnderSearchV2() {
+        fun types(scope: SearchScope) = (SearchClient.request("launch", 20, v2 = true, scope = scope)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        assertEquals(listOf("channel", "message"), types(SearchScope.Channels))
+        assertEquals(listOf("user"), types(SearchScope.People))
+        assertEquals(listOf("agent", "task", "bot", "automaton", "message"), types(SearchScope.Agents))
+        assertEquals(listOf("artifact", "document", "todo", "calendar_event"), types(SearchScope.Artifacts))
+        assertEquals(SearchHit.TYPES + SearchHit.V2_TYPES, types(SearchScope.Everything))
+        for (scope in SearchScope.entries) assertNull(SearchClient.request("launch", 20, v2 = false, scope = scope)["types"])
+    }
+
+    @Test
+    fun theAnswerSaysWhichScopeItWasForAndOnlyAnswersThat() = runBlocking {
+        val daemon = SearchDaemon("""{"results":[{"type":"user","key":"user:u1","rank":1,"userId":"u1","name":"Ann"}]}""")
+        val answer = SearchClient(AgentClient(daemon, "t")).search(" ann ", v2 = true, scope = SearchScope.People)!!
+        assertEquals(SearchScope.People, answer.scope)
+        assertEquals(listOf("user"), Json.parseToJsonElement(daemon.bodies.single()!!).jsonObject.getValue("types").jsonArray.map { it.jsonPrimitive.content })
+        assertTrue(answer.answers("ann", SearchScope.People))
+        // Another scope or query shown by the time it lands: never shown.
+        assertFalse(answer.answers("ann", SearchScope.Everything))
+        assertFalse(answer.answers("anne", SearchScope.People))
+    }
+
+    /** What a scope holds; a message by where it was written, so an older server's answer narrows on the phone. */
+    @Test
+    fun aScopeHoldsItsKindOfThing() {
+        val inChat = SearchHit.Message("message:m1", 1, agentId = "a1", messageId = "m1")
+        val inChannel = SearchHit.Message("message:m2", 2, messageId = "m2", channelId = "c1")
+        val channel = SearchHit.Channel("channel:c1", 3, "c1")
+        val user = SearchHit.User("user:u1", 4, "u1", "Ann")
+        val task = SearchHit.Task("task:t1", 5, "t1", "a2")
+        val todo = SearchHit.Todo("todo:t1", 6, "l1", "t1", "Buy milk")
+        val vault = SearchHit.VaultFile("vault_file:f1", 7, "v1", "f1", "Plan.md")
+        val all = listOf(inChat, inChannel, channel, user, task, todo, vault)
+        assertEquals(listOf(inChannel, channel), all.filter(SearchScope.Channels::holds))
+        assertEquals(listOf(user), all.filter(SearchScope.People::holds))
+        assertEquals(listOf(inChat, task), all.filter(SearchScope.Agents::holds))
+        assertEquals(listOf(todo), all.filter(SearchScope.Artifacts::holds))
+        assertEquals(all, all.filter(SearchScope.Everything::holds))
+    }
 }

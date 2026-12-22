@@ -1235,6 +1235,11 @@
     "stickers.emojiObjects": "Objectes",
     "stickers.emojiSymbols": "Símbols",
     "stickers.emojiFlags": "Banderes",
-    "stickers.offers": "Adhesius per a aquest emoji"
+    "stickers.offers": "Adhesius per a aquest emoji",
+    "search.scopeEverything": "Tot",
+    "search.scopeChannels": "Canals",
+    "search.scopePeople": "Persones",
+    "search.scopeAgents": "Agents",
+    "search.scopeArtifacts": "Artefactes"
   }
 }

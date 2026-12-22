@@ -1150,6 +1150,11 @@
     "stickers.emojiObjects": "사물",
     "stickers.emojiSymbols": "기호",
     "stickers.emojiFlags": "깃발",
-    "stickers.offers": "이 이모지의 스티커"
+    "stickers.offers": "이 이모지의 스티커",
+    "search.scopeEverything": "전체",
+    "search.scopeChannels": "채널",
+    "search.scopePeople": "사람",
+    "search.scopeAgents": "에이전트",
+    "search.scopeArtifacts": "아티팩트"
   }
 }

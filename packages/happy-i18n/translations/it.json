@@ -1235,6 +1235,11 @@
     "stickers.emojiObjects": "Oggetti",
     "stickers.emojiSymbols": "Simboli",
     "stickers.emojiFlags": "Bandiere",
-    "stickers.offers": "Sticker per questa emoji"
+    "stickers.offers": "Sticker per questa emoji",
+    "search.scopeEverything": "Tutto",
+    "search.scopeChannels": "Canali",
+    "search.scopePeople": "Persone",
+    "search.scopeAgents": "Agenti",
+    "search.scopeArtifacts": "Artefatti"
   }
 }

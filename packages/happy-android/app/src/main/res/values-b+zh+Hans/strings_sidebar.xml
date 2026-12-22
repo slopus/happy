@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">子任务不会显示在侧边栏中。可从启动它们的对话、搜索或链接中打开。适用于你的所有设备。</string>
     <string name="search_kind_automaton">自动化</string>
     <string name="search_kind_channel">频道</string>
+    <string name="agent_search_more_results">更多结果</string>
     <string name="inbox_new">新的</string>
     <string name="inbox_earlier">更早</string>
     <string name="inbox_loading">正在加载…</string>

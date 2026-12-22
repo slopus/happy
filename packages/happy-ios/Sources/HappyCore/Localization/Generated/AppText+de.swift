@@ -576,6 +576,11 @@ extension GermanText {
     public var review_feedbackPrompt: String { "Wir freuen uns über dein Feedback!" }
     public var review_notReally: String { "Nicht wirklich" }
     public var review_yesILoveIt: String { "Ja, ich liebe sie!" }
+    public var search_scopeAgents: String { "Agenten" }
+    public var search_scopeArtifacts: String { "Artefakte" }
+    public var search_scopeChannels: String { "Kanäle" }
+    public var search_scopeEverything: String { "Alles" }
+    public var search_scopePeople: String { "Personen" }
     public var server_advancedFeatureFooter: String { "Dies ist eine erweiterte Funktion. Ändere den Server nur, wenn du weißt, was du tust. Nach dem Wechsel musst du dich ab- und wieder anmelden." }
     public var server_changeServer: String { "Server ändern" }
     public var server_continueWithServer: String { "Mit diesem Server fortfahren?" }

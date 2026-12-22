@@ -1155,6 +1155,11 @@
     "stickers.emojiObjects": "物",
     "stickers.emojiSymbols": "記号",
     "stickers.emojiFlags": "旗",
-    "stickers.offers": "この絵文字のステッカー"
+    "stickers.offers": "この絵文字のステッカー",
+    "search.scopeEverything": "すべて",
+    "search.scopeChannels": "チャンネル",
+    "search.scopePeople": "メンバー",
+    "search.scopeAgents": "エージェント",
+    "search.scopeArtifacts": "アーティファクト"
   }
 }

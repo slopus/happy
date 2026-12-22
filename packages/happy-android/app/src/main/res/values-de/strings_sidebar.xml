@@ -9,6 +9,7 @@
     <string name="settings_hide_subtasks_footer">Teilaufgaben erscheinen nicht in der Seitenleiste. Öffne sie aus der Unterhaltung, die sie gestartet hat, über die Suche oder über einen Link. Gilt auf all deinen Geräten.</string>
     <string name="search_kind_automaton">Automatisierung</string>
     <string name="search_kind_channel">Kanal</string>
+    <string name="agent_search_more_results">Weitere Ergebnisse</string>
     <string name="inbox_new">Neu</string>
     <string name="inbox_earlier">Früher</string>
     <string name="inbox_loading">Wird geladen…</string>

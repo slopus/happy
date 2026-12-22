@@ -9,6 +9,7 @@
     <string name="settings_hide_subtasks_footer">하위 작업이 사이드바에 표시되지 않습니다. 하위 작업을 시작한 대화, 검색 또는 링크에서 여세요. 모든 기기에 적용됩니다.</string>
     <string name="search_kind_automaton">자동화</string>
     <string name="search_kind_channel">채널</string>
+    <string name="agent_search_more_results">결과 더 보기</string>
     <string name="inbox_new">새 항목</string>
     <string name="inbox_earlier">이전</string>
     <string name="inbox_loading">불러오는 중…</string>

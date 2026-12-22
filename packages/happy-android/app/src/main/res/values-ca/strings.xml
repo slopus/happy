@@ -1130,4 +1130,10 @@
     <string name="stickers_emoji_symbols">Símbols</string>
     <string name="stickers_emoji_flags">Banderes</string>
     <string name="stickers_offers">Adhesius per a aquest emoji</string>
+
+    <string name="search_scope_everything">Tot</string>
+    <string name="search_scope_channels">Canals</string>
+    <string name="search_scope_people">Persones</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artefactes</string>
 </resources>

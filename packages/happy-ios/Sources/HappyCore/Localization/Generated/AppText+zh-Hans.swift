@@ -576,6 +576,11 @@ extension SimplifiedChineseText {
     public var review_feedbackPrompt: String { "我们很希望听到您的反馈！" }
     public var review_notReally: String { "不太喜欢" }
     public var review_yesILoveIt: String { "是的，我喜欢！" }
+    public var search_scopeAgents: String { "智能体" }
+    public var search_scopeArtifacts: String { "制品" }
+    public var search_scopeChannels: String { "频道" }
+    public var search_scopeEverything: String { "全部" }
+    public var search_scopePeople: String { "成员" }
     public var server_advancedFeatureFooter: String { "这是一个高级功能。只有在您知道自己在做什么时才更改服务器。更改服务器后您需要重新登录。" }
     public var server_changeServer: String { "更改服务器" }
     public var server_continueWithServer: String { "继续使用此服务器？" }

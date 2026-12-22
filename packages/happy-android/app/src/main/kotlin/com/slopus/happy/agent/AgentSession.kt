@@ -2324,10 +2324,10 @@ class AgentSession internal constructor(
     /**
      * Search's daemon half for [query] (`POST /v0/search`); null
      * where health hasn't said the daemon has it, and the phone's own
-     * results stand alone.
+     * results stand alone. Narrowed to [scope], a `searchV2` server is asked for its types alone.
      */
-    suspend fun search(query: String): com.slopus.happy.search.SearchAnswer? =
-        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2)
+    suspend fun search(query: String, scope: com.slopus.happy.search.SearchScope = com.slopus.happy.search.SearchScope.Everything): com.slopus.happy.search.SearchAnswer? =
+        if (client.search) com.slopus.happy.search.SearchClient(client).search(query, v2 = client.conversationFeatures.value.searchV2, scope = scope)
             ?.also { if (client.cloud) agentKinds.note(com.slopus.happy.automata.AgentKinds.ofSearch(it.hits)) } else null
 
     /**

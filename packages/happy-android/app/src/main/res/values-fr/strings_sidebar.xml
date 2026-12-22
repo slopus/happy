@@ -9,6 +9,7 @@
     <string name="settings_hide_subtasks_footer">Les sous-tâches n’apparaissent pas dans la barre latérale. Ouvrez-les depuis la conversation qui les a lancées, depuis la recherche ou via un lien. S’applique à tous vos appareils.</string>
     <string name="search_kind_automaton">Automate</string>
     <string name="search_kind_channel">Canal</string>
+    <string name="agent_search_more_results">Plus de résultats</string>
     <string name="inbox_new">Nouveau</string>
     <string name="inbox_earlier">Plus tôt</string>
     <string name="inbox_loading">Chargement…</string>

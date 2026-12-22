@@ -1086,4 +1086,10 @@
     <string name="stickers_emoji_symbols">符号</string>
     <string name="stickers_emoji_flags">旗帜</string>
     <string name="stickers_offers">此表情的贴纸</string>
+
+    <string name="search_scope_everything">全部</string>
+    <string name="search_scope_channels">频道</string>
+    <string name="search_scope_people">成员</string>
+    <string name="search_scope_agents">智能体</string>
+    <string name="search_scope_artifacts">制品</string>
 </resources>

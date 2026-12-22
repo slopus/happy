@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">サブタスクはサイドバーに表示されません。開始した会話、検索、リンクから開けます。すべてのデバイスに適用されます。</string>
     <string name="search_kind_automaton">オートマトン</string>
     <string name="search_kind_channel">チャンネル</string>
+    <string name="agent_search_more_results">さらに表示</string>
     <string name="inbox_new">新着</string>
     <string name="inbox_earlier">以前</string>
     <string name="inbox_loading">読み込み中…</string>

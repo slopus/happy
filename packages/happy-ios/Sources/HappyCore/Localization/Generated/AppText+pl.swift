@@ -576,6 +576,11 @@ extension PolishText {
     public var review_feedbackPrompt: String { "Twoja opinia jest dla nas ważna!" }
     public var review_notReally: String { "Nie bardzo" }
     public var review_yesILoveIt: String { "Tak, uwielbiam ją!" }
+    public var search_scopeAgents: String { "Agenci" }
+    public var search_scopeArtifacts: String { "Artefakty" }
+    public var search_scopeChannels: String { "Kanały" }
+    public var search_scopeEverything: String { "Wszystko" }
+    public var search_scopePeople: String { "Osoby" }
     public var server_advancedFeatureFooter: String { "To zaawansowana funkcja. Zmieniaj serwer tylko wtedy, gdy wiesz, co robisz. Po zmianie serwera trzeba się wylogować i zalogować ponownie." }
     public var server_changeServer: String { "Zmień serwer" }
     public var server_continueWithServer: String { "Kontynuować z tym serwerem?" }

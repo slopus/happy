@@ -28,6 +28,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import com.slopus.happy.search.SearchScope
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.sp
@@ -499,9 +503,16 @@ class AgentHomeLayoutTest {
 
         rule.node(AgentSearchTags.FIELD).performTextInput("number 3")
         rule.waitForIdle()
-        // A found row, the grouped list's 8 under the bar, says what it is under its title, as desktop's palette does.
+        // The scopes' row first, 48 high, its first chip 16 in and 8 down.
+        assertBox("the scopes", rule.node(AgentSearchTags.SCOPES).bounds, 0.dp, results.top, 411.dp, AgentSearchSpec.scopesHeight)
+        val everything = rule.node(AgentSearchTags.scope(SearchScope.Everything)).bounds
+        assertDp("Everything 16 in", 16.dp, everything.left)
+        assertDp("Everything 8 down", results.top + 8.dp, everything.top)
+        assertDp("a chip is 32 high", 32.dp, everything.height)
+        assertDp("chips 8 apart", everything.right + 8.dp, rule.node(AgentSearchTags.scope(SearchScope.Channels)).bounds.left)
+        // A found row, the grouped list's 8 under the scopes, says what it is under its title, as desktop's palette does.
         val found = rule.node(AgentSearchTags.result("agent:at3")).bounds
-        assertBox("a found row", found, 0.dp, results.top + 8.dp, 411.dp, 66.dp)
+        assertBox("a found row", found, 0.dp, results.top + AgentSearchSpec.scopesHeight + 8.dp, 411.dp, 66.dp)
         // Home stays composed under the results, rows and scroll as they were.
         assertEquals(row, rule.node(AgentHomeTags.row("agent-at20")).bounds)
 
@@ -509,7 +520,7 @@ class AgentHomeLayoutTest {
         rule.waitForIdle()
         val none = rule.node(AgentSearchTags.NO_RESULTS)
         none.assertTextEquals("Nothing found")
-        assertDp("nothing found stands 32 under where the results start", results.top + 32.dp, none.bounds.top)
+        assertDp("nothing found stands 32 under the scopes", results.top + AgentSearchSpec.scopesHeight + 32.dp, none.bounds.top)
 
         // What a result opens leaves the search as it was, for coming back.
         rule.node(AgentSearchTags.FIELD).performTextReplacement("number 3")
@@ -568,10 +579,11 @@ class AgentHomeLayoutTest {
         show(feed())
         rule.node(AgentHomeTags.SEARCH).performClick()
         rule.waitForIdle()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 40.dp.toPx(), durationMillis = 1_000) }
+        // Under the scopes' row, on the list.
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { val start = top + AgentSearchSpec.scopesHeight.toPx() + 20f; swipeDown(startY = start, endY = start + 40.dp.toPx(), durationMillis = 1_000) }
         rule.waitForIdle()
         rule.node(AgentSearchTags.FIELD).assertExists()
-        rule.node(AgentSearchTags.RESULTS).performTouchInput { swipeDown(startY = top + 20f, endY = top + 20f + 160.dp.toPx()) }
+        rule.node(AgentSearchTags.RESULTS).performTouchInput { val start = top + AgentSearchSpec.scopesHeight.toPx() + 20f; swipeDown(startY = start, endY = start + 160.dp.toPx()) }
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.RESULTS, useUnmergedTree = true).assertCountEquals(0)
@@ -589,7 +601,7 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("jumps")
         rule.waitForIdle()
         val chat = rule.node(AgentSearchTags.result("agent:aw1")).bounds
-        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(AgentSearchTags.RESULTS).bounds.top + 8.dp, 411.dp, 66.dp)
+        assertBox("the chat, the card's only row", chat, 0.dp, rule.node(AgentSearchTags.RESULTS).bounds.top + AgentSearchSpec.scopesHeight + 8.dp, 411.dp, 66.dp)
         rule.onNodeWithText("happy / fix-scroll").assertExists()
         rule.onAllNodesWithTag(AgentSearchTags.result("project:p1"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AgentSearchTags.result("agent:ap1"), useUnmergedTree = true).assertCountEquals(0)
@@ -686,7 +698,7 @@ class AgentHomeLayoutTest {
         }
         // The daemon answers only when let.
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val search: suspend (String) -> com.slopus.happy.search.SearchAnswer? = { query ->
+        val search: suspend (String, SearchScope) -> com.slopus.happy.search.SearchAnswer? = { query, _ ->
             asked += query
             gate.await()
             answer(query)
@@ -710,6 +722,57 @@ class AgentHomeLayoutTest {
         assertDp("a row with its line", 66, file.bounds.height)
         file.performClick()
         assertEquals(listOf("v1/f1/false/Number plan.md"), vaultItems)
+    }
+
+    /**
+     * Desktop 59c13e7: search opens on Everything; a chip narrows it, the
+     * field keeping the keyboard, and the daemon is asked in that scope. An
+     * answer for another scope than the one shown is never shown, and search
+     * opens on Everything again.
+     */
+    @Test
+    fun aScopeChipNarrowsSearchAndItOpensOnEverythingAgain() {
+        val asked = mutableListOf<Pair<String, SearchScope>>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val search: suspend (String, SearchScope) -> com.slopus.happy.search.SearchAnswer? = { query, scope ->
+            asked += query to scope
+            // Everything's answer lands only after the scope has changed.
+            if (scope == SearchScope.Everything) gate.await()
+            com.slopus.happy.search.SearchAnswer(query, listOf(com.slopus.happy.search.SearchHit.Agent("agent:ax1", 1, "ax1", "Plan from $scope", "chat", workspaceId = "w1")), scope = scope)
+        }
+        rule.setHappyContent { AgentHomeScreen("Studio", feed(), AgentLinkStatus.Connected, accounts, actions, search = search) }
+        rule.node(AgentHomeTags.SEARCH).performClick()
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.scope(SearchScope.Everything)).assertIsSelected()
+        rule.node(AgentSearchTags.FIELD).performTextInput("plan")
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.scope(SearchScope.Agents)).performClick()
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.FIELD).assertIsFocused()
+        rule.node(AgentSearchTags.scope(SearchScope.Agents)).assertIsSelected()
+        rule.node(AgentSearchTags.scope(SearchScope.Everything)).assertIsNotSelected()
+        assertEquals(listOf("plan" to SearchScope.Everything, "plan" to SearchScope.Agents), asked)
+        // Under the scope's name: the phone's task, then what the daemon adds.
+        rule.onAllNodesWithText("Agents", useUnmergedTree = true).assertCountEquals(2)
+        rule.node(AgentSearchTags.result("agent:at3")).assertExists()
+        rule.onNodeWithText("Plan from Agents").assertExists()
+        // Everything's answer, landing late, is never shown.
+        gate.complete(Unit)
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Plan from Everything", useUnmergedTree = true).assertCountEquals(0)
+        // Channels holds nothing here, so it says so.
+        rule.node(AgentSearchTags.scope(SearchScope.Channels)).performClick()
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.NO_RESULTS).assertExists()
+        // Closed and opened again, it is on Everything.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        rule.node(AgentHomeTags.SEARCH).performClick()
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.scope(SearchScope.Everything)).assertIsSelected()
     }
 
     /**

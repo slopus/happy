@@ -1160,6 +1160,11 @@
     "stickers.emojiObjects": "物品",
     "stickers.emojiSymbols": "符號",
     "stickers.emojiFlags": "旗幟",
-    "stickers.offers": "此表情符號的貼圖"
+    "stickers.offers": "此表情符號的貼圖",
+    "search.scopeEverything": "全部",
+    "search.scopeChannels": "頻道",
+    "search.scopePeople": "成員",
+    "search.scopeAgents": "智慧體",
+    "search.scopeArtifacts": "製品"
   }
 }

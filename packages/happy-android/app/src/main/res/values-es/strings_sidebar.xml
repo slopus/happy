@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Las subtareas no aparecen en la barra lateral. Ábrelas desde la conversación que las inició, desde la búsqueda o desde un enlace. Se aplica en todos tus dispositivos.</string>
     <string name="search_kind_automaton">Autómata</string>
     <string name="search_kind_channel">Canal</string>
+    <string name="agent_search_more_results">Más resultados</string>
     <string name="inbox_new">Nuevo</string>
     <string name="inbox_earlier">Anteriores</string>
     <string name="inbox_loading">Cargando…</string>

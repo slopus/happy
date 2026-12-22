@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Subtasks stay out of the sidebar. Open them from the conversation that started them, from search or from a link. Applies on all your devices.</string>
     <string name="search_kind_automaton">Automaton</string>
     <string name="search_kind_channel">Channel</string>
+    <string name="agent_search_more_results">More results</string>
     <string name="inbox_new">New</string>
     <string name="inbox_earlier">Earlier</string>
     <string name="inbox_loading">Loading…</string>

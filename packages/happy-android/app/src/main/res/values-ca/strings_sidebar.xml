@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Les subtasques no surten a la barra lateral. Obre-les des de la conversa que les va iniciar, des de la cerca o des d’un enllaç. S’aplica a tots els teus dispositius.</string>
     <string name="search_kind_automaton">Autòmat</string>
     <string name="search_kind_channel">Canal</string>
+    <string name="agent_search_more_results">Més resultats</string>
     <string name="inbox_new">Nou</string>
     <string name="inbox_earlier">Anteriors</string>
     <string name="inbox_loading">S’està carregant…</string>

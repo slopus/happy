@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">As subtarefas ficam fora da barra lateral. Abra-as a partir da conversa que as iniciou, da pesquisa ou de um link. Aplica-se a todos os seus dispositivos.</string>
     <string name="search_kind_automaton">Autômato</string>
     <string name="search_kind_channel">Canal</string>
+    <string name="agent_search_more_results">Mais resultados</string>
     <string name="inbox_new">Novos</string>
     <string name="inbox_earlier">Anteriores</string>
     <string name="inbox_loading">Carregando…</string>

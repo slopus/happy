@@ -3,7 +3,11 @@ package com.slopus.happy.ui.connection
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.chat.arr
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,6 +23,9 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -41,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +75,7 @@ import com.slopus.happy.artifacts.CollaborativeType
 import com.slopus.happy.search.SearchAnswer
 import com.slopus.happy.search.SearchFusion
 import com.slopus.happy.search.SearchHit
+import com.slopus.happy.search.SearchScope
 import com.slopus.happy.ui.components.HomeCardPlace
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -101,6 +111,9 @@ object AgentSearch {
 
     /** How many bots and tasks an empty search shows. */
     const val RECENT_LIMIT = 8
+
+    /** How many of its own things a narrowed scope lists, before what the daemon adds (desktop's `SCOPE_LIMIT`). */
+    const val SCOPE_LIMIT = 50
 
     /** What a match in anything but the title loses: it ranks under every title match (desktop's `SECONDARY_PENALTY`). */
     const val SECONDARY_PENALTY = 3
@@ -267,9 +280,12 @@ sealed interface AgentSearchResult {
         val title: String = "",
         val detail: String? = null,
     ) : AgentSearchResult {
-        /** Home's own pages (Activity, Artifacts, Automations, Plugins, Pipelines), which only the phone has, draw as home draws them. */
+        /**
+         * Home's own pages (Activity, Artifacts, Automations, Plugins, Pipelines), which only the phone has, draw as home draws them;
+         * a team member the phone holds as People draws them, with their face.
+         */
         val drawn: AgentSearchResult?
-            get() = local.takeIf { (it as? Home)?.item?.row?.homePage == true }
+            get() = local.takeIf { (it as? Home)?.item?.row?.homePage == true || it is Person }
     }
 }
 
@@ -392,6 +408,10 @@ class AgentSearchWords(
     val directMessage: String = "Direct message",
     val archived: String = "Archived",
     val draft: String = "Draft",
+    /** A scope's name, on its chip and over what it finds. */
+    val scope: (SearchScope) -> String = { it.name },
+    /** The heading over what the daemon adds in a narrowed scope (desktop's "More results"). */
+    val moreResults: String = "More results",
 )
 
 /** "Nov 8", or "Nov 8, 2:00 PM", in the person's language. */
@@ -417,6 +437,8 @@ private class Local(
     val updatedAt: Long = 0,
     /** What it is as the daemon would have said it, for what the phone draws no row of (a Space, an automaton). */
     val hit: SearchHit? = null,
+    /** The narrowed scope it shows in; [SearchScope.Everything] for what only everything shows. */
+    val scope: SearchScope = SearchScope.Everything,
     val result: (HomeCardPlace) -> AgentSearchResult?,
 ) {
     /** How well its name answers the query ([AgentSearch.rank]), once ranked. */
@@ -433,8 +455,21 @@ private class Local(
  * type), then what is the person's own before what isn't (desktop's tier:
  * a project's conversation or a Surface not joined), then the latest
  * changed.
+ *
+ * Narrowed to a [scope], only its kind of thing, with what everything leaves
+ * to the daemon: the channels and DMs home lists, and the [team] (where it
+ * has [people]). Nothing typed, all of it, the latest changed first.
  */
-private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) -> String?, words: AgentSearchWords, sources: AgentSearchSources): List<Local> {
+private fun localSearch(
+    feed: AgentFeed,
+    query: String,
+    label: (AgentFeedRow) -> String?,
+    words: AgentSearchWords,
+    sources: AgentSearchSources,
+    scope: SearchScope = SearchScope.Everything,
+    team: Collection<TeamUser> = emptyList(),
+    people: Boolean = false,
+): List<Local> {
     val candidates = ArrayList<Local>()
     for (surface in sources.surfaces) {
         val row = surface.row
@@ -454,7 +489,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         val kind = words.artifactType(artifact.ref.type)
         // The daemon finds a document by this key too, so one found here by its title isn't offered again for its words.
         val key = if (artifact.ref.type == CollaborativeType.DOCUMENT) "document:${artifact.ref.id}" else "artifact:${artifact.ref.id}"
-        candidates += Local(key, artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt) { AgentSearchResult.Artifact(artifact.ref, it) }
+        candidates += Local(key, artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt, scope = SearchScope.Artifacts) { AgentSearchResult.Artifact(artifact.ref, it) }
     }
     // Spaces and automata have no home row: found here, they draw and open as the daemon's own results do.
     if (feed.spaces) for (space in sources.spaces) {
@@ -462,7 +497,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
     }
     for (automaton in sources.automata) {
         if (automaton.archived || automaton.agentId == null) continue
-        candidates += Local(SearchHit.fusionKey(automaton), automaton.name, listOfNotNull(words.automaton, automaton.username), 0, hit = automaton) { null }
+        candidates += Local(SearchHit.fusionKey(automaton), automaton.name, listOfNotNull(words.automaton, automaton.username), 0, hit = automaton, scope = SearchScope.Agents) { null }
     }
     val folders = conversationFolders(feed)
     // The depth of the bot or task the rows under it are subtasks of, and the titles they add to what finds it.
@@ -489,7 +524,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         }
         val keywords = ArrayList<String>()
         // A project's conversation is one of its tabs on desktop, after what the sidebar lists.
-        val local = Local("agent:${row.agentId}", title, keywords, if (row.kind == ConversationKind.Project) 1 else 0, kind, row.activityAt) { place ->
+        val local = Local("agent:${row.agentId}", title, keywords, if (row.kind == ConversationKind.Project) 1 else 0, kind, row.activityAt, scope = SearchScope.Agents) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(flat, place.first, place.last))
         }
         if (row.kind == ConversationKind.Bot || row.kind == ConversationKind.Task) owner = row.depth to keywords
@@ -498,7 +533,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
     // A task the person isn't in opens its conversation without joining it, as on desktop (c6982095).
     for (task in sources.tasks) {
         val row = AgentFeedRow.Conversation(task.agentId, task.name, ConversationKind.Task, 0, seed = task.id, activityAt = task.updatedAt)
-        candidates += Local("agent:${task.agentId}", task.name, emptyList(), 1, words.taskNotJoined, task.updatedAt) { place ->
+        candidates += Local("agent:${task.agentId}", task.name, emptyList(), 1, words.taskNotJoined, task.updatedAt, scope = SearchScope.Agents) { place ->
             AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last))
         }
     }
@@ -507,8 +542,29 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         val title = label(row) ?: continue
         candidates += Local("home:${row.key}", title, emptyList(), 0) { place -> AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last)) }
     }
-    return candidates.withIndex()
-        .mapNotNull { (index, local) -> AgentSearch.rank(local.title, query, local.secondary)?.let { rank -> local.rank = rank; index to local } }
+    // Everything leaves channels and people to the daemon; a narrowed scope lists what the phone holds of them.
+    if (scope == SearchScope.Channels) for (row in feed.rows) {
+        // Drawn and opened as the daemon's own channel results are.
+        val channel = when (row) {
+            is AgentFeedRow.Channel -> SearchHit.Channel("channel:${row.channelId}", 1, row.channelId, "channel", row.name)
+            is AgentFeedRow.DirectMessage -> SearchHit.Channel("channel:${row.channelId}", 1, row.channelId, "dm", label(row).orEmpty())
+            else -> continue
+        }
+        val title = label(row) ?: continue
+        val kind = if (channel.kind == "dm") words.directMessage else words.channel
+        // Found by its name alone: every channel's kind would answer a part of "channel".
+        candidates += Local(channel.key, title, emptyList(), 0, kind, hit = channel, scope = SearchScope.Channels) { null }
+    }
+    if (scope == SearchScope.People && people) for (user in team) {
+        if (user.name.isBlank()) continue
+        val hit = SearchHit.User("user:${user.id}", 1, user.id, user.name)
+        candidates += Local(hit.key, user.name, emptyList(), 0, hit = hit, scope = SearchScope.People) { place -> AgentSearchResult.Person(user.id, user.name, place) }
+    }
+    val shown = if (scope == SearchScope.Everything) candidates else candidates.filter { it.scope == scope }
+    // A narrowed scope with nothing typed lists all it holds, every one answering alike.
+    val all = query.isBlank() && scope != SearchScope.Everything
+    return shown.withIndex()
+        .mapNotNull { (index, local) -> (if (all) 0 else AgentSearch.rank(local.title, query, local.secondary))?.let { rank -> local.rank = rank; index to local } }
         .sortedWith(compareBy({ it.second.rank }, { it.second.tier }, { -it.second.updatedAt }, { it.first }))
         .map { it.second }
         .distinctBy { it.key }
@@ -556,6 +612,15 @@ internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = w
     else -> true
 }
 
+/** Work that is over, which a narrowed scope lists under Archived, after what is live (desktop's tier 2). */
+internal fun searchHitArchived(hit: SearchHit): Boolean = when (hit) {
+    is SearchHit.Task -> hit.archived
+    is SearchHit.Bot -> hit.archived
+    is SearchHit.Automaton -> hit.archived
+    is SearchHit.Channel -> hit.archived
+    else -> false
+}
+
 /**
  * What search shows for [query], as desktop's ⌘K palette lists it: one
  * card of at most [AgentSearch.FOUND_LIMIT] things found, the phone's own
@@ -567,6 +632,7 @@ internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = w
  * with anything. Where [people] (a Happy Cloud server), the team members
  * the daemon found follow under People, at most six in its order.
  * Nothing typed: the bots and tasks last active, one card with no title.
+ * Narrowed to a [scope], only its kind of thing ([scopedSearchResults]).
  */
 fun agentSearchResults(
     feed: AgentFeed,
@@ -580,7 +646,11 @@ fun agentSearchResults(
     people: Boolean = false,
     /** A Happy Cloud server: its conversations are in no workspace ([searchHitOpens]). */
     cloud: Boolean = false,
+    scope: SearchScope = SearchScope.Everything,
+    /** The team the phone holds ([com.slopus.happy.agent.TeamDirectory]), which People lists where there are [people]. */
+    team: Collection<TeamUser> = emptyList(),
 ): List<AgentSearchResult> {
+    if (scope != SearchScope.Everything) return scopedSearchResults(feed, query, label, words, sources, remote, people, cloud, scope, team)
     val out = ArrayList<AgentSearchResult>()
     if (query.isBlank()) {
         val recent = AgentSearch.recent(feed)
@@ -624,6 +694,61 @@ fun agentSearchResults(
         // Stable: among equals, what was found, then the actions, then the settings.
         .sortedBy { it.second }
         .forEach { out += it.first }
+    return out
+}
+
+/**
+ * What one narrowed [scope] finds (desktop's `scopedSections`), in one card
+ * under the scope's name: every one of its kind the phone holds that answers,
+ * best first, at most [AgentSearch.SCOPE_LIMIT], or with nothing typed all of
+ * them, the latest changed first. Then, for a query, the daemon's: what of it
+ * is over under Archived, and what the phone didn't list under More results,
+ * in its order, so its answer only appends. The daemon's answer is narrowed to
+ * the scope here too, as an older server is asked for everything.
+ */
+private fun scopedSearchResults(
+    feed: AgentFeed,
+    query: String,
+    label: (AgentFeedRow) -> String?,
+    words: AgentSearchWords,
+    sources: AgentSearchSources,
+    remote: SearchAnswer?,
+    people: Boolean,
+    cloud: Boolean,
+    scope: SearchScope,
+    team: Collection<TeamUser>,
+): List<AgentSearchResult> {
+    val local = localSearch(feed, query, label, words, sources, scope, team, people).take(AgentSearch.SCOPE_LIMIT)
+    val hits = if (query.isBlank()) emptyList() else remote?.hits.orEmpty().filter { hit ->
+        scope.holds(hit) && if (hit is SearchHit.User) people else searchHitOpens(hit, cloud)
+    }
+    val byKey = HashMap<String, SearchHit>()
+    for (hit in hits) byKey.putIfAbsent(SearchHit.fusionKey(hit), hit)
+    val names = SearchNames(feed, label, sources, words)
+    val out = ArrayList<AgentSearchResult>()
+    fun card(title: String, rows: List<Pair<Local?, SearchHit?>>) {
+        if (rows.isEmpty()) return
+        out += AgentSearchResult.Heading(title)
+        rows.forEachIndexed { index, (mine, found) ->
+            val place = HomeCardPlace(first = index == 0, last = index == rows.lastIndex)
+            val hit = found ?: mine?.hit
+            out += AgentSearchResult.Found(
+                mine?.key ?: SearchHit.fusionKey(hit!!),
+                // A team member only the daemon found wears their face as the phone's own do.
+                mine?.result?.invoke(place) ?: (hit as? SearchHit.User)?.let { AgentSearchResult.Person(it.userId, it.name, place) },
+                hit,
+                place,
+                title = mine?.title ?: hit?.let(names::title).orEmpty(),
+                detail = hit?.let(::searchHitSnippet) ?: mine?.detail ?: hit?.let(names::detail),
+            )
+        }
+    }
+    // The phone's row, with the words the daemon found it by where it found it too.
+    card(words.scope(scope), local.map { it to byKey[it.key] })
+    val shown = local.mapTo(HashSet()) { it.key }
+    val extra = hits.filter { SearchHit.fusionKey(it) !in shown }.distinctBy(SearchHit::fusionKey)
+    card(words.archived, extra.filter(::searchHitArchived).map { null to it })
+    card(words.moreResults, extra.filterNot(::searchHitArchived).map { null to it })
     return out
 }
 
@@ -709,7 +834,9 @@ object AgentSearchTags {
     const val CLEAR = "agentSearch.clear"
     const val RESULTS = "agentSearch.results"
     const val NO_RESULTS = "agentSearch.noResults"
+    const val SCOPES = "agentSearch.scopes"
     fun result(key: String) = "agentSearch.result.$key"
+    fun scope(scope: SearchScope) = "agentSearch.scope.${scope.name}"
 }
 
 object AgentSearchSpec {
@@ -725,6 +852,15 @@ object AgentSearchSpec {
     val nothingFoundSide = 24.dp
     val pillHorizontal = 14.dp
     val pillVertical = 8.dp
+    /** The scopes' row: chips 32 high, 14 a side and 8 apart, 8 above and below them, the first on the column's 16. */
+    val scopeChip = happyTextStyle(fontSize = 14, lineHeight = 20, weight = androidx.compose.ui.text.font.FontWeight.Medium)
+    val scopeChipHeight = 32.dp
+    val scopeChipPadding = 14.dp
+    val scopeGap = 8.dp
+    val scopeVertical = 8.dp
+    val scopeMargin = 16.dp
+    /** The whole row, which the results start under. */
+    val scopesHeight = scopeChipHeight + scopeVertical * 2
     /** The results fade in and out over home: iOS's 0.2 s ease-out. */
     const val FADE_MS = 200
     const val ROW_LINE = 22
@@ -793,96 +929,153 @@ fun AgentSearchResults(
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures People wear. */
     people: Map<String, TeamUser> = emptyMap(),
     onOpenPerson: (userId: String) -> Unit = {},
+    /** What search is narrowed to; its row of chips over the results where [onScope] picks another. */
+    scope: SearchScope = SearchScope.Everything,
+    onScope: ((SearchScope) -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val density = LocalDensity.current
     val pull = remember(density) { PullToClose(density) }
     pull.onPull = onPull
     pull.onClose = onClose
-    // Another query starts at the top; the daemon's answer coming in moves nothing.
+    // Another query or scope starts at the top; the daemon's answer coming in moves nothing.
     val state = rememberLazyListState()
-    LaunchedEffect(query) { state.scrollToItem(0) }
-    Box(modifier = modifier.fillMaxSize().background(colors.surface).testTag(AgentSearchTags.RESULTS)) {
-        LazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxSize().nestedScroll(pull),
-            contentPadding = PaddingValues(top = AgentHomeSpec.contentTop),
-        ) {
-            items(results, key = { it.key }) { found ->
-                val tag = AgentSearchTags.result(found.key)
-                // A search result is drawn as the phone's row where it has one, else as the daemon's.
-                val result = if (found is AgentSearchResult.Found) found.drawn ?: found else found
-                when (result) {
-                    is AgentSearchResult.Heading -> SearchHeading(result.title)
-                    is AgentSearchResult.Home -> AgentHomeCardRow(
-                        item = result.item,
-                        modifier = Modifier,
-                        selected = selected != null && selected == result.item.row.panelKey(),
-                        tag = tag,
-                        onOpen = onOpenConversation,
-                        onOpenArtifacts = onOpenArtifacts,
-                        onOpenPlugins = onOpenPlugins,
-                        onOpenPipelines = onOpenPipelines,
-                        onOpenAutomations = onOpenAutomations,
-                        onOpenWidgets = onOpenWidgets,
-                        onOpenSurface = onOpenSurface,
-                        onOpenFeed = onOpenFeed,
-                        onOpenInbox = onOpenInbox,
-                    )
-                    is AgentSearchResult.Entry -> AgentSearchEntryRow(
-                        result.entry.title,
-                        result.entry.icon,
-                        result.place,
-                        tag,
-                        onClick = result.entry.run,
-                    )
-                    is AgentSearchResult.Artifact -> AgentSearchEntryRow(
-                        result.artifact.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) },
-                        artifactGlyph(result.artifact.type),
-                        result.place,
-                        tag,
-                    ) { onOpenArtifact(result.artifact) }
-                    is AgentSearchResult.Person -> AgentSearchEntryRow(
-                        result.name.ifBlank { result.userId },
-                        Ionicon.PersonCircleOutline,
-                        result.place,
-                        tag,
-                        mark = { PersonMark(result.userId, people[result.userId]?.photo, AgentHomeSpec.mark) },
-                    ) { onOpenPerson(result.userId) }
-                    is AgentSearchResult.Found -> {
-                        val hit = result.hit
-                        val untitled = stringResource(if (hit is SearchHit.Artifact || result.local is AgentSearchResult.Artifact) R.string.agent_artifacts_untitled else R.string.session_new_chat)
-                        // The phone's own result opens as home opens it, and wears home's mark; the daemon's its kind's glyph.
-                        when (val local = result.local) {
-                            is AgentSearchResult.Home -> when (val row = local.item.row) {
-                                is AgentFeedRow.Conversation -> AgentSearchEntryRow(
-                                    result.title.ifBlank { draftTitle(row.draft, null, untitled) }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
-                                    placeholder = result.title.isBlank() && row.draft,
-                                    onClick = { onOpenConversation(row.agentId) },
-                                    mark = { if (AgentHomeSpec.hasMark(row.kind)) ConversationMark(row, AgentHomeSpec.mark) else Icon(Ionicon.ChatbubbleEllipsesOutline, 22.dp, colors.text) },
-                                )
-                                is AgentFeedRow.Surface -> {
-                                    val (glyph, tile) = RowTile.surface(row.type).let { if (row.locked) Ionicon.LockClosedOutline to it.second else it }
-                                    AgentSearchEntryRow(result.title, glyph, result.place, tag, result.detail, onClick = { onOpenSurface(row) }, mark = { TileMark(glyph, tile) })
+    LaunchedEffect(query, scope) { state.scrollToItem(0) }
+    Column(modifier = modifier.fillMaxSize().background(colors.surface).testTag(AgentSearchTags.RESULTS)) {
+        if (onScope != null) AgentSearchScopes(scope, onScope)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxSize().nestedScroll(pull),
+                contentPadding = PaddingValues(top = AgentHomeSpec.contentTop),
+            ) {
+                items(results, key = { it.key }) { found ->
+                    val tag = AgentSearchTags.result(found.key)
+                    // A search result is drawn as the phone's row where it has one, else as the daemon's.
+                    val result = if (found is AgentSearchResult.Found) found.drawn ?: found else found
+                    when (result) {
+                        is AgentSearchResult.Heading -> SearchHeading(result.title)
+                        is AgentSearchResult.Home -> AgentHomeCardRow(
+                            item = result.item,
+                            modifier = Modifier,
+                            selected = selected != null && selected == result.item.row.panelKey(),
+                            tag = tag,
+                            onOpen = onOpenConversation,
+                            onOpenArtifacts = onOpenArtifacts,
+                            onOpenPlugins = onOpenPlugins,
+                            onOpenPipelines = onOpenPipelines,
+                            onOpenAutomations = onOpenAutomations,
+                            onOpenWidgets = onOpenWidgets,
+                            onOpenSurface = onOpenSurface,
+                            onOpenFeed = onOpenFeed,
+                            onOpenInbox = onOpenInbox,
+                        )
+                        is AgentSearchResult.Entry -> AgentSearchEntryRow(
+                            result.entry.title,
+                            result.entry.icon,
+                            result.place,
+                            tag,
+                            onClick = result.entry.run,
+                        )
+                        is AgentSearchResult.Artifact -> AgentSearchEntryRow(
+                            result.artifact.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) },
+                            artifactGlyph(result.artifact.type),
+                            result.place,
+                            tag,
+                        ) { onOpenArtifact(result.artifact) }
+                        is AgentSearchResult.Person -> AgentSearchEntryRow(
+                            result.name.ifBlank { result.userId },
+                            Ionicon.PersonCircleOutline,
+                            result.place,
+                            tag,
+                            mark = { PersonMark(result.userId, people[result.userId]?.photo, AgentHomeSpec.mark) },
+                        ) { onOpenPerson(result.userId) }
+                        is AgentSearchResult.Found -> {
+                            val hit = result.hit
+                            val untitled = stringResource(if (hit is SearchHit.Artifact || result.local is AgentSearchResult.Artifact) R.string.agent_artifacts_untitled else R.string.session_new_chat)
+                            // The phone's own result opens as home opens it, and wears home's mark; the daemon's its kind's glyph.
+                            when (val local = result.local) {
+                                is AgentSearchResult.Home -> when (val row = local.item.row) {
+                                    is AgentFeedRow.Conversation -> AgentSearchEntryRow(
+                                        result.title.ifBlank { draftTitle(row.draft, null, untitled) }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
+                                        placeholder = result.title.isBlank() && row.draft,
+                                        onClick = { onOpenConversation(row.agentId) },
+                                        mark = { if (AgentHomeSpec.hasMark(row.kind)) ConversationMark(row, AgentHomeSpec.mark) else Icon(Ionicon.ChatbubbleEllipsesOutline, 22.dp, colors.text) },
+                                    )
+                                    is AgentFeedRow.Surface -> {
+                                        val (glyph, tile) = RowTile.surface(row.type).let { if (row.locked) Ionicon.LockClosedOutline to it.second else it }
+                                        AgentSearchEntryRow(result.title, glyph, result.place, tag, result.detail, onClick = { onOpenSurface(row) }, mark = { TileMark(glyph, tile) })
+                                    }
+                                    else -> Unit
                                 }
-                                else -> Unit
+                                is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
+                                    onOpenArtifact(local.artifact)
+                                }
+                                else -> if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
                             }
-                            is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
-                                onOpenArtifact(local.artifact)
-                            }
-                            else -> if (hit != null) AgentSearchEntryRow(result.title.ifBlank { untitled }, searchHitGlyph(hit), result.place, tag, result.detail, onClick = onOpenHit(hit))
                         }
                     }
                 }
+                item(key = "bottom", contentType = "bottom") {
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(bottom = maxOf(24.dp, bottomClearance)))
+                }
             }
-            item(key = "bottom", contentType = "bottom") {
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(bottom = maxOf(24.dp, bottomClearance)))
+            // A narrowed scope that holds nothing says so before anything is typed too.
+            if ((query.isNotBlank() || scope != SearchScope.Everything) && results.isEmpty()) {
+                SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter))
             }
-        }
-        if (query.isNotBlank() && results.isEmpty()) {
-            SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter))
         }
     }
+}
+
+/**
+ * The scopes search can be narrowed to, under its field (desktop's palette
+ * tabs): Everything, Channels, People, Agents and Artifacts, as chips 32
+ * high, 14 a side and 8 apart, the picked one in the text colour on the
+ * page's, the rest on `surfaceHighest` ([AgentSearchSpec]). The row is 48
+ * high, 8 over and under the chips, the first chip on the column's 16
+ * keyline; it scrolls sideways where they don't fit (the tablet's sidebar).
+ * A chip never takes focus, so the field keeps the keyboard.
+ */
+@Composable
+internal fun AgentSearchScopes(scope: SearchScope, onScope: (SearchScope) -> Unit, modifier: Modifier = Modifier) {
+    val colors = HappyTheme.colors
+    Row(
+        modifier = modifier
+            .contentMaxWidth(LocalWindowLayout.current)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = AgentSearchSpec.scopeMargin, vertical = AgentSearchSpec.scopeVertical)
+            .selectableGroup()
+            .testTag(AgentSearchTags.SCOPES),
+        horizontalArrangement = Arrangement.spacedBy(AgentSearchSpec.scopeGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (each in SearchScope.entries) {
+            val picked = each == scope
+            Box(
+                Modifier
+                    .testTag(AgentSearchTags.scope(each))
+                    .heightIn(min = AgentSearchSpec.scopeChipHeight)
+                    .clip(CircleShape)
+                    .background(if (picked) colors.text else colors.surfaceHighest)
+                    .focusProperties { canFocus = false }
+                    .selectable(picked, role = Role.Tab) { if (!picked) onScope(each) }
+                    .padding(horizontal = AgentSearchSpec.scopeChipPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(searchScopeName(each)), style = AgentSearchSpec.scopeChip, color = if (picked) colors.surface else colors.text, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** A scope's name, on its chip and over what it finds. */
+internal fun searchScopeName(scope: SearchScope): Int = when (scope) {
+    SearchScope.Everything -> R.string.search_scope_everything
+    SearchScope.Channels -> R.string.search_scope_channels
+    SearchScope.People -> R.string.search_scope_people
+    SearchScope.Agents -> R.string.search_scope_agents
+    SearchScope.Artifacts -> R.string.search_scope_artifacts
 }
 
 /** A section's title over its card, in search and in the chat picker. */

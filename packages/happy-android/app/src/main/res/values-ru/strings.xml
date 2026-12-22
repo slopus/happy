@@ -1152,4 +1152,10 @@
     <string name="stickers_emoji_symbols">Символы</string>
     <string name="stickers_emoji_flags">Флаги</string>
     <string name="stickers_offers">Стикеры для этого эмодзи</string>
+
+    <string name="search_scope_everything">Всё</string>
+    <string name="search_scope_channels">Каналы</string>
+    <string name="search_scope_people">Люди</string>
+    <string name="search_scope_agents">Агенты</string>
+    <string name="search_scope_artifacts">Артефакты</string>
 </resources>

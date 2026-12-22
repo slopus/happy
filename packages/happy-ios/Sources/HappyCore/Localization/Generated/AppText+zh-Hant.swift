@@ -576,6 +576,11 @@ extension TraditionalChineseText {
     public var review_feedbackPrompt: String { "我們很希望聽到您的回饋！" }
     public var review_notReally: String { "不太喜歡" }
     public var review_yesILoveIt: String { "是的，我喜歡！" }
+    public var search_scopeAgents: String { "智慧體" }
+    public var search_scopeArtifacts: String { "製品" }
+    public var search_scopeChannels: String { "頻道" }
+    public var search_scopeEverything: String { "全部" }
+    public var search_scopePeople: String { "成員" }
     public var server_advancedFeatureFooter: String { "這是一個進階功能。只有在您知道自己在做什麼時才更改伺服器。更改伺服器後您需要重新登入。" }
     public var server_changeServer: String { "更改伺服器" }
     public var server_continueWithServer: String { "繼續使用此伺服器？" }

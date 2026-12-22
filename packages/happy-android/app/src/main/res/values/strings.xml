@@ -1108,4 +1108,10 @@
     <string name="stickers_emoji_symbols">Symbols</string>
     <string name="stickers_emoji_flags">Flags</string>
     <string name="stickers_offers">Stickers for this emoji</string>
+
+    <string name="search_scope_everything">Everything</string>
+    <string name="search_scope_channels">Channels</string>
+    <string name="search_scope_people">People</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artifacts</string>
 </resources>

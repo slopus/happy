@@ -1270,6 +1270,11 @@
     "stickers.emojiObjects": "Przedmioty",
     "stickers.emojiSymbols": "Symbole",
     "stickers.emojiFlags": "Flagi",
-    "stickers.offers": "Naklejki do tego emoji"
+    "stickers.offers": "Naklejki do tego emoji",
+    "search.scopeEverything": "Wszystko",
+    "search.scopeChannels": "Kanały",
+    "search.scopePeople": "Osoby",
+    "search.scopeAgents": "Agenci",
+    "search.scopeArtifacts": "Artefakty"
   }
 }

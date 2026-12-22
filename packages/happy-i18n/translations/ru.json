@@ -1289,6 +1289,11 @@
     "stickers.emojiObjects": "Предметы",
     "stickers.emojiSymbols": "Символы",
     "stickers.emojiFlags": "Флаги",
-    "stickers.offers": "Стикеры для этого эмодзи"
+    "stickers.offers": "Стикеры для этого эмодзи",
+    "search.scopeEverything": "Всё",
+    "search.scopeChannels": "Каналы",
+    "search.scopePeople": "Люди",
+    "search.scopeAgents": "Агенты",
+    "search.scopeArtifacts": "Артефакты"
   }
 }

@@ -1086,4 +1086,10 @@
     <string name="stickers_emoji_symbols">記号</string>
     <string name="stickers_emoji_flags">旗</string>
     <string name="stickers_offers">この絵文字のステッカー</string>
+
+    <string name="search_scope_everything">すべて</string>
+    <string name="search_scope_channels">チャンネル</string>
+    <string name="search_scope_people">メンバー</string>
+    <string name="search_scope_agents">エージェント</string>
+    <string name="search_scope_artifacts">アーティファクト</string>
 </resources>

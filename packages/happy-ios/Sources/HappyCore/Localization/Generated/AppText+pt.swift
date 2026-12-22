@@ -576,6 +576,11 @@ extension PortugueseText {
     public var review_feedbackPrompt: String { "Adoraríamos ouvir seu feedback!" }
     public var review_notReally: String { "Não muito" }
     public var review_yesILoveIt: String { "Sim, eu amo!" }
+    public var search_scopeAgents: String { "Agentes" }
+    public var search_scopeArtifacts: String { "Artefatos" }
+    public var search_scopeChannels: String { "Canais" }
+    public var search_scopeEverything: String { "Tudo" }
+    public var search_scopePeople: String { "Pessoas" }
     public var server_advancedFeatureFooter: String { "Este é um recurso avançado. Altere o servidor apenas se souber o que está fazendo. Você precisará sair e entrar novamente após alterar servidores." }
     public var server_changeServer: String { "Alterar servidor" }
     public var server_continueWithServer: String { "Continuar com este servidor?" }

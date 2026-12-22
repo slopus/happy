@@ -1130,4 +1130,10 @@
     <string name="stickers_emoji_symbols">Simboli</string>
     <string name="stickers_emoji_flags">Bandiere</string>
     <string name="stickers_offers">Sticker per questa emoji</string>
+
+    <string name="search_scope_everything">Tutto</string>
+    <string name="search_scope_channels">Canali</string>
+    <string name="search_scope_people">Persone</string>
+    <string name="search_scope_agents">Agenti</string>
+    <string name="search_scope_artifacts">Artefatti</string>
 </resources>

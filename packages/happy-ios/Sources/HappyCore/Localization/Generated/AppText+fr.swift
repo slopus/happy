@@ -576,6 +576,11 @@ extension FrenchText {
     public var review_feedbackPrompt: String { "Votre avis nous intéresse !" }
     public var review_notReally: String { "Pas vraiment" }
     public var review_yesILoveIt: String { "Oui, j’adore !" }
+    public var search_scopeAgents: String { "Agents" }
+    public var search_scopeArtifacts: String { "Artefacts" }
+    public var search_scopeChannels: String { "Canaux" }
+    public var search_scopeEverything: String { "Tout" }
+    public var search_scopePeople: String { "Personnes" }
     public var server_advancedFeatureFooter: String { "Fonctionnalité avancée. Ne changez de serveur que si vous savez ce que vous faites. Vous devrez vous déconnecter puis vous reconnecter après le changement." }
     public var server_changeServer: String { "Changer de serveur" }
     public var server_continueWithServer: String { "Continuer avec ce serveur ?" }

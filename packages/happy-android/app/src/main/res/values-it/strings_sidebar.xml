@@ -16,6 +16,7 @@
     <string name="settings_hide_subtasks_footer">Le sottoattività non compaiono nella barra laterale. Aprile dalla conversazione che le ha avviate, dalla ricerca o da un link. Vale su tutti i tuoi dispositivi.</string>
     <string name="search_kind_automaton">Automa</string>
     <string name="search_kind_channel">Canale</string>
+    <string name="agent_search_more_results">Altri risultati</string>
     <string name="inbox_new">Nuovi</string>
     <string name="inbox_earlier">Precedenti</string>
     <string name="inbox_loading">Caricamento…</string>

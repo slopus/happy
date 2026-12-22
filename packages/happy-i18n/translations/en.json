@@ -1230,6 +1230,11 @@
     "stickers.emojiObjects": "Objects",
     "stickers.emojiSymbols": "Symbols",
     "stickers.emojiFlags": "Flags",
-    "stickers.offers": "Stickers for this emoji"
+    "stickers.offers": "Stickers for this emoji",
+    "search.scopeEverything": "Everything",
+    "search.scopeChannels": "Channels",
+    "search.scopePeople": "People",
+    "search.scopeAgents": "Agents",
+    "search.scopeArtifacts": "Artifacts"
   }
 }

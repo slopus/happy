@@ -7,6 +7,7 @@ import com.slopus.happy.agent.Wire
 import com.slopus.happy.agent.with
 import com.slopus.happy.search.SearchAnswer
 import com.slopus.happy.search.SearchHit
+import com.slopus.happy.search.SearchScope
 import com.slopus.happy.ui.connection.AgentHomeLayoutTest.Companion.NOW
 import com.slopus.happy.ui.connection.AgentHomeLayoutTest.Companion.big
 import com.slopus.happy.ui.connection.AgentHomeLayoutTest.Companion.catalog
@@ -561,5 +562,85 @@ class AgentSearchTest {
         // Both are asked of the daemon under searchV2.
         val types = com.slopus.happy.search.SearchClient.request("q", 5, v2 = true)["types"].toString()
         assertTrue("\"space\"" in types && "\"automaton\"" in types)
+    }
+
+    private val channels = feed.copy(
+        rows = feed.rows + listOf(
+            AgentFeedRow.Channel("c1", "general"),
+            AgentFeedRow.Channel("c2", "launch"),
+            AgentFeedRow.DirectMessage("d1", listOf(com.slopus.happy.agent.TeamUser("u2", "Ann Lee"))),
+        ),
+    )
+    private val team = listOf(com.slopus.happy.agent.TeamUser("u1", "Bo Park"), com.slopus.happy.agent.TeamUser("u2", "Ann Lee"))
+
+    private fun scoped(scope: SearchScope, query: String = "", sources: AgentSearchSources = AgentSearchSources.None, remote: SearchAnswer? = null, people: Boolean = true) =
+        agentSearchResults(channels, query, label, words, emptyList(), emptyList(), sources, remote, people = people, cloud = true, scope = scope, team = team)
+
+    /** Desktop 59c13e7: a narrowed scope opened before typing lists everything of its kind the phone holds, under its name. */
+    @Test
+    fun aScopeWithNothingTypedListsAllOfItsKind() {
+        assertEquals(listOf("heading-Channels", "channel:c1", "channel:c2", "channel:d1"), scoped(SearchScope.Channels).map { it.key })
+        assertEquals(listOf("heading-People", "user:u1", "user:u2"), scoped(SearchScope.People).map { it.key })
+        // Where there are no profiles to open (any server but Happy Cloud's), nobody.
+        assertTrue(scoped(SearchScope.People, people = false).isEmpty())
+        // Agents: bots, tasks and chats, the latest active first; never home's own pages, Surfaces or channels.
+        val agents = scoped(SearchScope.Agents).map { it.key }
+        assertEquals("heading-Agents", agents.first())
+        assertEquals(listOf("agent:at1", "agent:ab1", "agent:ab2"), agents.drop(1).take(3))
+        assertTrue(agents.drop(1).all { it.startsWith("agent:") })
+        assertTrue("agent:aw1" in agents)
+        val artifacts = AgentSearchSources(artifacts = listOf(
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("a1", 1, "html", "Old page"), 10),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("l1", 1, "todo", "Groceries"), 20),
+        ))
+        assertEquals(listOf("heading-Artifacts", "artifact:l1", "artifact:a1"), scoped(SearchScope.Artifacts, sources = artifacts).map { it.key })
+        // Everything is as it was: the bots and tasks last active, with no title.
+        assertEquals(keys(AgentSearch.recent(feed)), agentSearchResults(channels, "", label, words, emptyList(), emptyList()).map { it.key })
+    }
+
+    @Test
+    fun aScopedQueryFindsOnlyItsKindAndPeopleWearTheirFaces() {
+        assertEquals(listOf("heading-Channels", "channel:c2"), scoped(SearchScope.Channels, "launch").map { it.key })
+        val dm = scoped(SearchScope.Channels, "ann").drop(1).single() as AgentSearchResult.Found
+        assertEquals("Ann Lee" to "Direct message", dm.title to dm.detail)
+        val person = scoped(SearchScope.People, "ann").drop(1).single() as AgentSearchResult.Found
+        assertEquals(AgentSearchResult.Person("u2", "Ann Lee", com.slopus.happy.ui.components.HomeCardPlace(first = true, last = true)), person.drawn)
+        // Not a task called "Plan the sprint": that is an agent.
+        assertTrue(scoped(SearchScope.Channels, "plan").isEmpty())
+        assertEquals(listOf("heading-Agents", "agent:at3"), scoped(SearchScope.Agents, "plan").map { it.key })
+    }
+
+    /**
+     * The daemon's answer, narrowed to the scope on the phone too (an older server is asked for
+     * everything): what the phone listed takes its words, what is over goes under Archived, and
+     * the rest under More results, in its order.
+     */
+    @Test
+    fun theDaemonsAnswerIsNarrowedThenArchivedThenMore() {
+        val remote = SearchAnswer(
+            "plan",
+            listOf(
+                SearchHit.VaultFile("vault_file:f1", 1, "v1", "f1", "Plan.md"),
+                SearchHit.Message("message:m1", 2, agentId = "at3", messageId = "m1", snippet = "the plan for Friday", workspaceId = "w1"),
+                SearchHit.Task("task:t9", 3, "t9", "at9", "Planning offsite", archived = true),
+                SearchHit.Agent("agent:at3", 4, "at3", "Plan the sprint", "task", workspaceId = "w1"),
+                SearchHit.Bot("bot:b9", 5, "b9", "Planner", agentId = "ab9"),
+                SearchHit.User("user:u3", 6, "u3", "Plan Person"),
+                SearchHit.Message("message:m2", 7, messageId = "m2", channelId = "c1", snippet = "plan in general"),
+            ),
+            scope = SearchScope.Agents,
+        )
+        assertEquals(
+            listOf("heading-Agents", "agent:at3", "heading-Archived", "agent:at9", "heading-More results", "message:m1", "agent:ab9"),
+            scoped(SearchScope.Agents, "plan", remote = remote).map { it.key },
+        )
+        assertEquals(
+            listOf("heading-More results", "message:m2"),
+            scoped(SearchScope.Channels, "plan", remote = remote.copy(scope = SearchScope.Channels)).map { it.key },
+        )
+        // Someone only the daemon found wears their face as well.
+        val people = scoped(SearchScope.People, "plan", remote = remote.copy(scope = SearchScope.People))
+        assertEquals(listOf("heading-More results", "user:u3"), people.map { it.key })
+        assertTrue((people[1] as AgentSearchResult.Found).drawn is AgentSearchResult.Person)
     }
 }

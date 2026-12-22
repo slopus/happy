@@ -62,7 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import com.slopus.happy.search.SearchAnswer
-import com.slopus.happy.search.SearchClient
+import com.slopus.happy.search.SearchScope
 import com.slopus.happy.search.SearchHit
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -299,8 +299,8 @@ fun AgentHomeScreen(
     searchSources: suspend (read: Map<String, JsonObject>) -> AgentSearchSources = { AgentSearchSources.None },
     /** What search reads from the computer as it opens that the phone hasn't kept ([AgentSearchSources.reads]). */
     searchReads: suspend () -> Map<String, JsonObject> = { emptyMap() },
-    /** Search's daemon half for a query ([AgentSession.search]); null, or answering null, searches the phone alone. */
-    search: (suspend (String) -> SearchAnswer?)? = null,
+    /** Search's daemon half for a query in a scope ([AgentSession.search]); null, or answering null, searches the phone alone. */
+    search: (suspend (String, SearchScope) -> SearchAnswer?)? = null,
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures search's People wear. */
     people: Map<String, TeamUser> = emptyMap(),
     /** The new sidebar's layout (docs/sidebar-layout.md) where the server keeps one: home is drawn and arranged from it. */
@@ -320,11 +320,14 @@ fun AgentHomeScreen(
     }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    // Search opens on Everything each time (desktop's palette).
+    var scope by rememberSaveable { mutableStateOf(SearchScope.Everything) }
     val focus = LocalFocusManager.current
     val closeSearch = {
         focus.clearFocus()
         searching = false
         query = ""
+        scope = SearchScope.Everything
     }
     BackHandler(enabled = searching, onBack = closeSearch)
 
@@ -365,8 +368,8 @@ fun AgentHomeScreen(
     val sources by produceState(AgentSearchSources.None, searching, feed, read) {
         if (searching) value = searchSources(read)
     }
-    // The daemon's half, asked a moment after the typing stops; a new query cancels the one in flight.
-    val remote by produceState<SearchAnswer?>(null, searching, query, search) {
+    // The daemon's half, asked a moment after the typing stops; a new query or scope cancels the one in flight.
+    val remote by produceState<SearchAnswer?>(null, searching, query, scope, search) {
         val asked = query.trim()
         if (!searching || asked.isEmpty() || search == null) {
             value = null
@@ -374,7 +377,7 @@ fun AgentHomeScreen(
         }
         delay(SEARCH_DEBOUNCE_MS)
         value = try {
-            search(asked)
+            search(asked, scope)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -382,7 +385,7 @@ fun AgentHomeScreen(
             null
         }
     }
-    val results = remember(feed, query, searchEntries, sources, remote) {
+    val results = remember(feed, query, scope, searchEntries, sources, remote, people) {
         val label = { row: AgentFeedRow ->
             when (row) {
                 is AgentFeedRow.Conversation -> row.title ?: untitled
@@ -409,11 +412,14 @@ fun AgentHomeScreen(
                 is AgentFeedRow.Section -> null
             }
         }
-        // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
-        val answer = remote?.takeIf { it.query == query.trim().take(SearchClient.MAX_QUERY) }?.let { found ->
+        // Only the answer to what is typed now, in the scope shown now, joins in; an earlier one's would bring in what no longer answers.
+        val answer = remote?.takeIf { it.answers(query, scope) }?.let { found ->
             if (feed.spaces) found else found.copy(hits = found.hits.filterNot { it is SearchHit.Space })
         }
-        agentSearchResults(feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer, people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable)
+        agentSearchResults(
+            feed, query, label, words, searchEntries.first, searchEntries.second, sources, answer,
+            people = actions.onOpenPerson != null, cloud = actions.cloudSettingsAvailable, scope = scope, team = people.values,
+        )
     }
 
     // One ground under the bar and the page, the chat's own (surface), light and dark; the cards sit on it, as on iOS.
@@ -649,6 +655,9 @@ fun AgentHomeScreen(
                         },
                         onPull = { focus.clearFocus() },
                         onClose = closeSearch,
+                        scope = scope,
+                        // A chip never takes focus: the field keeps the keyboard, and the list goes back to its top.
+                        onScope = { scope = it },
                         selected = sidebar?.selected,
                         bottomClearance = if (sidebar != null) SidebarSpec.listClearance() else 0.dp,
                     )
@@ -742,6 +751,8 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             directMessage = resources.getString(R.string.messaging_direct_message),
             archived = resources.getString(R.string.pipelines_archived),
             draft = resources.getString(R.string.pins_draft),
+            scope = { scope -> resources.getString(searchScopeName(scope)) },
+            moreResults = resources.getString(R.string.agent_search_more_results),
         )
     }
 }
@@ -1295,7 +1306,7 @@ private fun SignedInAgentHome(
             searchReads = remember(session) {
                 { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
             },
-            search = remember(session) { { query -> session.search(query) } },
+            search = remember(session) { { query, scope -> session.search(query, scope) } },
             people = people,
             layout = layout,
         )

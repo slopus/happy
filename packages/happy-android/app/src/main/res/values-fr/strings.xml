@@ -1130,4 +1130,10 @@
     <string name="stickers_emoji_symbols">Symboles</string>
     <string name="stickers_emoji_flags">Drapeaux</string>
     <string name="stickers_offers">Stickers pour cet emoji</string>
+
+    <string name="search_scope_everything">Tout</string>
+    <string name="search_scope_channels">Canaux</string>
+    <string name="search_scope_people">Personnes</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artefacts</string>
 </resources>

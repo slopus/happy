@@ -206,23 +206,64 @@ sealed interface SearchHit {
     }
 }
 
-/** What the daemon found for [query]: [hits] in its fused order; [truncated] more matched; [partial] a provider was too slow. */
+/**
+ * What search is narrowed to (desktop's palette scopes, 59c13e7): everything, or one kind of thing.
+ * [types] are what a server with `capabilities.searchV2` is asked for in it; null asks for every
+ * type the phone reads.
+ */
+enum class SearchScope(val types: List<String>?) {
+    Everything(null),
+    /** Channels and DMs, and the messages in them. */
+    Channels(listOf("channel", "message")),
+    /** Team members. */
+    People(listOf("user")),
+    /** Chats, tasks, subtasks, bots and automata, and the messages in them. */
+    Agents(listOf("agent", "task", "bot", "automaton", "message")),
+    /** Artifacts, documents, todos and calendar events. */
+    Artifacts(listOf("artifact", "document", "todo", "calendar_event"));
+
+    /**
+     * Whether [hit] is this scope's kind of thing; a message by where it was written. An older
+     * server is asked for everything, so what it answers is narrowed here.
+     */
+    fun holds(hit: SearchHit): Boolean = when (this) {
+        Everything -> true
+        Channels -> hit is SearchHit.Channel || (hit is SearchHit.Message && hit.agentId == null)
+        People -> hit is SearchHit.User
+        Agents -> hit is SearchHit.Agent || hit is SearchHit.Task || hit is SearchHit.Bot || hit is SearchHit.Automaton || (hit is SearchHit.Message && hit.agentId != null)
+        Artifacts -> hit is SearchHit.Artifact || hit is SearchHit.Document || hit is SearchHit.Todo || hit is SearchHit.CalendarEvent
+    }
+}
+
+/**
+ * What the daemon found for [query] in [scope]: [hits] in its fused order; [truncated] more
+ * matched; [partial] a provider was too slow.
+ */
 @Immutable
-data class SearchAnswer(val query: String, val hits: List<SearchHit>, val truncated: Boolean = false, val partial: Boolean = false)
+data class SearchAnswer(
+    val query: String,
+    val hits: List<SearchHit>,
+    val truncated: Boolean = false,
+    val partial: Boolean = false,
+    val scope: SearchScope = SearchScope.Everything,
+) {
+    /** Whether this answers what is shown now: [shown] as typed, in [shownScope]; an answer to anything else is never shown. */
+    fun answers(shown: String, shownScope: SearchScope): Boolean = query == shown.trim().take(SearchClient.MAX_QUERY) && scope == shownScope
+}
 
 /** `POST /v0/search`, a daemon's half of search. */
 class SearchClient(private val client: AgentClient) {
     /**
      * [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`).
      * With [v2] (`capabilities.searchV2`) every type is named, as the contract asks, so a task comes
-     * as a `task` and not as its conversation.
+     * as a `task` and not as its conversation; narrowed to [scope], only its types are.
      */
-    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false): SearchAnswer? {
+    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false, scope: SearchScope = SearchScope.Everything): SearchAnswer? {
         val q = query.trim().take(MAX_QUERY)
-        if (q.isEmpty()) return SearchAnswer(q, emptyList())
+        if (q.isEmpty()) return SearchAnswer(q, emptyList(), scope = scope)
         val response = try {
             // A query in the body, never in a URL; searching changes nothing.
-            client.send("POST", "/v0/search", request(q, limit, v2))
+            client.send("POST", "/v0/search", request(q, limit, v2, scope))
         } catch (e: AgentApiException) {
             if (e.status == 404) return null
             throw e
@@ -234,17 +275,18 @@ class SearchClient(private val client: AgentClient) {
         }
         val hits = (body["results"] as? JsonArray).orEmpty().mapNotNull(SearchHit::parse)
         fun flag(name: String) = (body[name] as? JsonPrimitive)?.content == "true"
-        return SearchAnswer(q, hits, flag("truncated"), flag("partial"))
+        return SearchAnswer(q, hits, flag("truncated"), flag("partial"), scope)
     }
 
     companion object {
         const val DEFAULT_LIMIT = 20
         const val MAX_QUERY = 256
 
-        fun request(query: String, limit: Int, v2: Boolean): JsonObject = JsonObject(buildMap {
+        /** The ask; without [v2] no `types`, whatever the [scope], and the answer is narrowed on the phone ([SearchScope.holds]). */
+        fun request(query: String, limit: Int, v2: Boolean, scope: SearchScope = SearchScope.Everything): JsonObject = JsonObject(buildMap {
             put("q", JsonPrimitive(query))
             put("limit", JsonPrimitive(limit))
-            if (v2) put("types", JsonArray((SearchHit.TYPES + SearchHit.V2_TYPES).map(::JsonPrimitive)))
+            if (v2) put("types", JsonArray((scope.types ?: (SearchHit.TYPES + SearchHit.V2_TYPES)).map(::JsonPrimitive)))
         })
     }
 }
