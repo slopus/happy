@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">%1$s からの転送</string>
     <string name="messaging_forwarded_from_in">#%2$s の %1$s からの転送</string>
     <string name="messaging_forward_to">転送先…</string>
-    <string name="messaging_forward_search">チャットを検索</string>
-    <string name="messaging_forward_comment">メッセージを追加</string>
-    <string name="messaging_forward_empty">チャットが見つかりません</string>
-    <string name="messaging_forwarded">メッセージを転送しました</string>
-    <string name="messaging_forward_done">転送済み</string>
-    <string name="messaging_forward_failed">%1$s に転送できませんでした。</string>
+    <string name="messaging_forwarding_from">%1$s のメッセージを転送</string>
+    <string name="messaging_forward_cancel">転送をキャンセル</string>
+    <string name="messaging_forward_gone">メッセージは削除されました。</string>
 </resources>

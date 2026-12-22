@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Переслано от: %1$s</string>
     <string name="messaging_forwarded_from_in">Переслано от: %1$s, канал #%2$s</string>
     <string name="messaging_forward_to">Переслать…</string>
-    <string name="messaging_forward_search">Поиск чатов</string>
-    <string name="messaging_forward_comment">Добавить сообщение</string>
-    <string name="messaging_forward_empty">Чаты не найдены</string>
-    <string name="messaging_forwarded">Сообщение переслано</string>
-    <string name="messaging_forward_done">Переслано</string>
-    <string name="messaging_forward_failed">Не удалось переслать: %1$s.</string>
+    <string name="messaging_forwarding_from">Пересылка от: %1$s</string>
+    <string name="messaging_forward_cancel">Отменить пересылку</string>
+    <string name="messaging_forward_gone">Сообщение удалено.</string>
 </resources>

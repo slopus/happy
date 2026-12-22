@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -40,7 +38,6 @@ import com.slopus.happy.ui.conversation.MessageEmbedTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,7 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** A channel's replies and forwards: the quote, the reply bar, Reply and Forward in the menu, the "Forwarded from" line and the forward picker. */
+/** A channel's replies and forwards: the quote, the reply bar, Reply and Forward in the menu, the "Forwarded from" line and the bar that forwards. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 class RepliesLayoutTest {
@@ -210,8 +207,8 @@ class RepliesLayoutTest {
 
     @Test
     fun whatHappenedIsSaidOverTheBarAndNotUnderIt() {
-        rule.setHappyContent { ChannelScreen(RepliesFixtures.forwards, me, people, everything, said = "Message forwarded") }
-        rule.onNodeWithText("Message forwarded", useUnmergedTree = true).assertExists()
+        rule.setHappyContent { ChannelScreen(RepliesFixtures.forwards, me, people, everything, notice = "The message was deleted.") }
+        rule.onNodeWithText("The message was deleted.", useUnmergedTree = true).assertExists()
         rule.onNode(
             hasTestTag(com.slopus.happy.ui.components.ToastTags.TOAST) and hasAnyAncestor(hasTestTag(com.slopus.happy.ui.conversation.ConversationScreenTags.SCREEN)), useUnmergedTree = true,
         ).assertDoesNotExist()
@@ -237,37 +234,45 @@ class RepliesLayoutTest {
     }
 
     @Test
-    fun thePickerSearchesPicksSeveralAndSendsWithAComment() {
-        var picked by mutableStateOf(emptyList<String>())
+    fun theForwardBarTakesTheReplyBarsPlaceAndSendsWithNoWords() {
         val sent = mutableListOf<String>()
+        var view by mutableStateOf(RepliesFixtures.forwarding)
         rule.setHappyContent {
-            ForwardScreen(RepliesFixtures.chats, me, people, picked, done = setOf("c-random"), onPick = { picked = if (it in picked) picked - it else picked + it }, onForward = { sent += it }, onBack = {})
+            ChannelScreen(view, me, people, ChannelScreenActions(onReply = {}, onSend = { text, _, _ -> sent += text }, onDropForward = { view = view.copy(forward = null) }), media = RepliesFixtures.media(view), composeAsks = 1)
         }
-        rule.node(ChannelPagesTags.DONE).assertIsNotEnabled()
-        rule.onNodeWithText("Forward to…", useUnmergedTree = true).assertExists()
-        val search = rule.node(ForwardTags.SEARCH).bounds
-        val comment = rule.node(ForwardTags.COMMENT).bounds
-        assertDp("16 in", 16, search.left)
-        assertTrue("48 at least", search.height.value >= 47.6f && comment.height.value >= 47.6f)
-        assertDp("8 apart", 8, comment.top - search.bottom)
-        rule.node(ForwardTags.chat("c-random")).assertIsNotEnabled()
-        rule.node(ForwardTags.chat("c-general")).performClick()
-        rule.node(ForwardTags.SEARCH).performTextInput("grace")
-        rule.onAllNodesWithTag(ForwardTags.chat("c-general"), useUnmergedTree = true).assertCountEquals(0)
-        rule.node(ForwardTags.chat("d-group")).assertExists()
-        rule.node(ForwardTags.chat("d-grace")).performClick()
-        rule.node(ForwardTags.COMMENT).performTextInput("Look")
-        rule.node(ChannelPagesTags.DONE).performClick()
-        assertEquals(listOf("c-general", "d-grace"), picked)
-        assertEquals(listOf("Look"), sent)
+        rule.waitForIdle()
+        rule.node(ConversationComposerTags.INPUT).assertIsFocused()
+        val bar = rule.node(ChannelTags.FORWARDING).bounds
+        assertDp("16 in", 16, bar.left)
+        assertDp("as tall as its close's 48 target", 48, bar.height)
+        assertTrue("over the composer", bar.bottom <= rule.node(ConversationComposerTags.PILL).bounds.top)
+        fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.FORWARDING)), useUnmergedTree = true)
+        inBar("Forwarding from Grace Hopper").assertExists()
+        inBar("Photo").assertExists()
+        rule.onNode(hasTestTag(MessageEmbedTags.REPLY_PICTURE) and hasAnyAncestor(hasTestTag(ChannelTags.FORWARDING)), useUnmergedTree = true).bounds.let { assertDp("a 28 square", 28, it.width) }
+        rule.onAllNodesWithTag(ChannelTags.REPLYING, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(ChannelTags.SEND).performClick()
+        rule.waitForIdle()
+        assertEquals("with an empty composer", listOf(""), sent)
+        rule.onNode(hasContentDescription("Cancel forward"), useUnmergedTree = true).assertExists()
+        rule.node(ChannelTags.FORWARD_CANCEL).performClick()
+        rule.onAllNodesWithTag(ChannelTags.FORWARDING, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(ChannelTags.SEND).performClick()
+        assertEquals("nothing is left to send", 1, sent.size)
     }
 
     @Test
-    fun aRefusalSaysWhichChatsAndWhy() {
+    fun aForwardOnItsWayAlreadyReadsAsOne() {
+        val row = rows(RepliesFixtures.forwardSending).getValue("o2")
+        assertEquals("Linus Torvalds", row.forwarded!!.author)
+        assertEquals("releases", row.forwarded!!.channelName)
+        assertEquals("The release branch is cut.", row.text)
+    }
+
+    @Test
+    fun whatWasDeletedMeanwhileIsSaidInItsOwnWords() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val words = context.forwardFailureText(linkedMapOf("a" to MessagingRefusal.NotFound, "b" to MessagingRefusal.NotFound)) { mapOf("a" to "#general", "b" to "Grace Hopper").getValue(it) }
-        assertEquals("Couldn't forward to #general and Grace Hopper. It's no longer there.", words)
         assertEquals("The message you're replying to was deleted.", context.messagingRefusalText(MessagingRefusal.Conflict("reply_deleted", "x")))
-        assertFalse(words.contains("null"))
+        assertEquals("The message was deleted.", context.messagingRefusalText(MessagingRefusal.Conflict("deleted", "x")))
     }
 }

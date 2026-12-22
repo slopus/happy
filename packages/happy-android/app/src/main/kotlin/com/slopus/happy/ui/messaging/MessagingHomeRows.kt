@@ -124,7 +124,6 @@ class MessagingRowActions(
 /** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
 @Composable
 fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
-    val privateLabel = stringResource(R.string.messaging_private_channel)
     MessagingRow(
         channelId = row.channelId,
         title = row.name,
@@ -137,15 +136,27 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         dm = false,
         actions = actions,
         icon = if (actions?.onChangeIcon != null && (actions.owner || row.admin)) ChannelIconMenu(row.name, row.icon != null) else null,
-        mark = {
-            val icon = row.icon
-            if (icon != null) com.slopus.happy.ui.connection.AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
-            else MarkTile {
-                if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = privateLabel)
-                else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
-            }
-        },
+        mark = { ChannelMark(row) },
     )
+}
+
+/** A channel's mark on home and in the chat picker: its own icon, else `#`, a lock when private. */
+@Composable
+internal fun ChannelMark(row: AgentFeedRow.Channel) {
+    val icon = row.icon
+    if (icon != null) com.slopus.happy.ui.connection.AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
+    else MarkTile {
+        if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = stringResource(R.string.messaging_private_channel))
+        else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
+    }
+}
+
+/** A direct message's: the other person's face, or the people glyph. */
+@Composable
+internal fun DirectMessageMark(row: AgentFeedRow.DirectMessage) {
+    val first = row.people.firstOrNull()
+    if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
+    else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
 }
 
 /** What a channel's hold offers of its icon: its [name], for a refusal, and whether it has one to remove. */
@@ -163,11 +174,7 @@ fun DirectMessageHomeRow(row: AgentFeedRow.DirectMessage, actions: MessagingRowA
         notify = row.notify,
         dm = true,
         actions = actions,
-        mark = {
-            val first = row.people.firstOrNull()
-            if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
-            else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
-        },
+        mark = { DirectMessageMark(row) },
     )
 }
 

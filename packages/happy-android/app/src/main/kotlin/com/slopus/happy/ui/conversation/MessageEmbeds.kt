@@ -96,10 +96,13 @@ object MessageEmbedSpec {
 
 /** What a quote says after its author: the original's first words, else what it is ("Photo", a card); null for neither. */
 @Composable
-internal fun quoteWords(quote: ConversationRow.ReplyQuote): String? = quote.text ?: when (quote.kind) {
-    ConversationRow.QuoteKind.Photo -> stringResource(R.string.messaging_reply_photo)
-    ConversationRow.QuoteKind.Video -> stringResource(R.string.messaging_reply_video)
-    ConversationRow.QuoteKind.Card -> stringResource(R.string.messaging_reply_card)
+internal fun quoteWords(quote: ConversationRow.ReplyQuote): String? = quoteWords(quote, androidx.compose.ui.platform.LocalResources.current)
+
+/** [quoteWords] outside a composition. */
+internal fun quoteWords(quote: ConversationRow.ReplyQuote, resources: android.content.res.Resources): String? = quote.text ?: when (quote.kind) {
+    ConversationRow.QuoteKind.Photo -> resources.getString(R.string.messaging_reply_photo)
+    ConversationRow.QuoteKind.Video -> resources.getString(R.string.messaging_reply_video)
+    ConversationRow.QuoteKind.Card -> resources.getString(R.string.messaging_reply_card)
     null -> null
 }
 
@@ -154,7 +157,7 @@ internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, on
 
 /** The quoted message's first picture, or its recording's first frame, covering a small square; its thumbhash until it is read. */
 @Composable
-private fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) {
+internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) {
     val read = rememberMediaBytes(ref, load)
     val placeholder = com.slopus.happy.ui.components.rememberThumbHash(ref.item.thumbhash)
     Box(

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The chat picker (ui/picker/): where a forwarded message or what another app shared goes, picked from
+  the person's own sidebar. preview: a chat's last message under its name, "Ann: See you at five".
+-->
+<resources>
+    <string name="chat_picker_search">Search chats</string>
+    <string name="chat_picker_empty">No chats found</string>
+    <string name="chat_picker_preview">%1$s: %2$s</string>
+</resources>

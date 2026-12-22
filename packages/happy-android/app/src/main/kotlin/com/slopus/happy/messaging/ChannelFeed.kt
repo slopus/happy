@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -37,6 +38,10 @@ data class OutgoingMessage(
     val mentionsChannel: Boolean = false,
     /** The message it answers; null for none. */
     val replyToId: String? = null,
+    /** The message it forwards here: it carries that one's words and files, and nothing of its own. */
+    val forward: PendingForward? = null,
+    /** The message it follows, a forward its comment: it goes once that one is there. */
+    val afterId: String? = null,
 )
 
 /** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
@@ -73,7 +78,13 @@ data class ChannelView(
     val referenced: Map<String, ChannelMessage> = emptyMap(),
     /** The message the reader's next one answers, kept with their draft ([ChannelFeed.reply]); null for none. */
     val replyToId: String? = null,
+    /** What the reader's next send forwards here, kept with their draft ([MessagingSource.attachForward]); null for none. */
+    val forward: PendingForward? = null,
 ) {
+    /** The chat file [digest] is read from while the forward that brings it here isn't posted; null for this one. */
+    fun forwardedFileChannel(digest: String): String? =
+        (listOfNotNull(forward) + pending.mapNotNull { it.forward }).firstOrNull { it.holds(digest) }?.message?.channelId
+
     val channel: Channel? get() = joined?.channel ?: preview
 
     /** Message [id] as a quote reads it: the history's own copy, else the one that came beside a reply. */
@@ -108,6 +119,10 @@ class ChannelFeed internal constructor(
     @Volatile private var holdRead = false
     @Volatile private var readAsked = 0L
 
+    private val gone = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A forward didn't go because its original was deleted: said once, and nothing of it stays. */
+    val forwardGone: kotlinx.coroutines.flow.Flow<Unit> = gone.receiveAsFlow()
+
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { source.events.collect(::receive) }
         // The list's copy is the reader's latest read state; the page follows it.
@@ -115,6 +130,7 @@ class ChannelFeed internal constructor(
         scope.launch { source.working.collect { all -> state.update { it.copy(agentsWorking = all[channelId].orEmpty()) } } }
         scope.launch { source.ownAgents.collect { all -> state.update { it.copy(ownAgentId = all[channelId]) } } }
         scope.launch { source.drafts.replies.collect { all -> state.update { it.copy(replyToId = all[channelId]) } } }
+        scope.launch { source.drafts.forwards.collect { all -> state.update { it.copy(forward = all[channelId]) } } }
         scope.launch {
             state.map { view -> view.replyToId?.takeIf { view.loaded }?.let { it to view.quoted(it) } }.distinctUntilChanged()
                 .collect { target -> if (target != null) settleReply(target.first, target.second) }
@@ -152,6 +168,9 @@ class ChannelFeed internal constructor(
         }
         source.drafts.reply(channelId, message?.id)
     }
+
+    /** The reader closed the bar over the composer: nothing is forwarded with the next send. */
+    fun dropForward() = source.drafts.forward(channelId, null)
 
     private suspend fun open() {
         val snapshot = try {
@@ -410,10 +429,14 @@ class ChannelFeed internal constructor(
         source.markUnread(channelId, message?.seq)
     }
 
-    /** Sends [text] naming [mentions], and everyone with [mentionsChannel], in answer to [replyToId]: shown at once, then sent under the same ids until the server takes it or refuses. */
-    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null) {
+    /**
+     * Sends [text] naming [mentions], and everyone with [mentionsChannel], in answer to [replyToId]: shown at once, then sent
+     * under the same ids until the server takes it or refuses. [forward] goes after it, on its own without words or files.
+     */
+    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null, forward: PendingForward? = null) {
         val words = text.trim()
-        if (words.isEmpty() && attachments.isEmpty()) return
+        val said = words.isNotEmpty() || attachments.isNotEmpty()
+        if (!said && forward == null) return
         holdRead = false
         if (replyToId != null) {
             // Its quote stays readable when the history it was picked from goes ([jumpToLatest]).
@@ -421,15 +444,25 @@ class ChannelFeed internal constructor(
             dropReply(replyToId)
         }
         jumpToLatest()
-        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments, mentionsChannel = mentionsChannel, replyToId = replyToId)
+        if (forward != null) dropForward()
+        val now = System.currentTimeMillis()
+        val own = if (!said) null else OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), now, attachments = attachments, mentionsChannel = mentionsChannel, replyToId = replyToId)
+        val forwarded = forward?.let {
+            OutgoingMessage(AgentClient.newId(), AgentClient.newId(), it.message.text, emptyList(), now, attachments = it.message.attachments, forward = it, afterId = own?.id)
+        }
+        val outgoing = listOfNotNull(own, forwarded)
         state.update { it.copy(pending = it.pending + outgoing) }
-        deliver(outgoing)
+        deliver(outgoing.first())
     }
 
     fun retry(id: String) {
-        val outgoing = state.value.pending.firstOrNull { it.id == id && it.failed != null } ?: return
-        state.update { it.copy(pending = it.pending.map { p -> if (p.id == id) p.copy(failed = null) else p }) }
-        deliver(outgoing.copy(failed = null))
+        val pending = state.value.pending
+        val asked = pending.firstOrNull { it.id == id && it.failed != null } ?: return
+        // A forward waits for its comment: with that one unsent too, both go, in their order; with it on its way, this follows it.
+        val before = pending.firstOrNull { it.id == asked.afterId }
+        val first = before ?: asked
+        state.update { it.copy(pending = it.pending.map { p -> if (p.id == asked.id || p.id == first.id || p.afterId == first.id) p.copy(failed = null) else p }) }
+        if (first.failed != null) deliver(first.copy(failed = null))
     }
 
     fun discard(id: String) {
@@ -442,9 +475,13 @@ class ChannelFeed internal constructor(
             var repaired = false
             while (true) {
                 try {
-                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
+                    val forwarded = outgoing.forward?.message
+                    val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded.channelId, forwarded.id, outgoing.mutationId)
+                    else backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
                     state.update { it.lay(listOf(sent.message), sent.referenced).copy(pending = it.pending.filter { p -> p.id != outgoing.id }) }
                     source.sent(sent.message)
+                    // The forward this was the comment of goes now.
+                    state.value.pending.firstOrNull { it.afterId == outgoing.id }?.let(::deliver)
                     return@launch
                 } catch (e: CancellationException) {
                     throw e
@@ -467,10 +504,23 @@ class ChannelFeed internal constructor(
                         attempt++
                         continue
                     }
+                    // What it forwards is gone: there is nothing to send again.
+                    if (outgoing.forward != null && (e.refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED) {
+                        discard(outgoing.id)
+                        gone.trySend(Unit)
+                        return@launch
+                    }
                     // Its original is gone: it keeps its words and answers nothing, so sending it again can work.
                     val orphaned = (e.refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
                     state.update {
-                        it.copy(pending = it.pending.map { p -> if (p.id == outgoing.id) p.copy(failed = e.refusal, replyToId = p.replyToId.takeUnless { orphaned }) else p })
+                        it.copy(pending = it.pending.map { p ->
+                            when {
+                                p.id == outgoing.id -> p.copy(failed = e.refusal, replyToId = p.replyToId.takeUnless { orphaned })
+                                // What follows it waits with it.
+                                p.afterId == outgoing.id -> p.copy(failed = e.refusal)
+                                else -> p
+                            }
+                        })
                     }
                     return@launch
                 }

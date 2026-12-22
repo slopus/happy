@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_picker_search">Cerca xats</string>
+    <string name="chat_picker_empty">No s\'ha trobat cap xat</string>
+    <string name="chat_picker_preview">%1$s: %2$s</string>
+</resources>

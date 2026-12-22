@@ -5039,10 +5039,28 @@ way.
   message unsent with its words and no reply, so sending again works.
 - **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
   and is never editable. Forward in the menu (`capabilities.channelForwards`)
-  opens `ForwardScreen`; `ChannelForward` sends each chat its comment, then
-  the forward, on its own, and keeps the ids for a second try. A picture sent
-  alone has no bubble to hold: its tile's menu has Reply and Forward too
+  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
+  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
+  comes to the picker. Nothing is sent before Send, which posts what was typed
+  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
+  the forward never goes before its comment, and a retry repeats neither. The
+  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
+  too); a reply and a forward take each other's place. `409 deleted` says so
+  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
+  files are read from the original's channel
+  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
+  hold: its tile's menu has Reply and Forward too
   (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+- **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
+  person's own sidebar and knows nothing of what goes there: its owner gives it
+  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
+  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  shown space, a split as its two items; the order is held still while it is
+  up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
+  A chat's last line is `JoinedChannel.preview`: the joined list's
+  `lastMessage`, kept current by the events, unknown on an older server or once
+  the channel moved on without saying to what.
+- `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
 - `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
   `RepliesShots` writes them.
 - `MessagingLayoutTest` pins the rest, the bar against the agent chat's
