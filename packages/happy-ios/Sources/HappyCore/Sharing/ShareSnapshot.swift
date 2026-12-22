@@ -132,6 +132,35 @@ public struct SharePictures: PictureKeep {
     }
 }
 
+/// A chat the system's share sheet offers by itself, among the people one
+/// often sends to, as its donated intent names it.
+public struct ShareTarget: Equatable, Sendable {
+    public var server: String
+    public var destination: ChatPicker.Destination
+
+    public init(server: String, destination: ChatPicker.Destination) { self.server = server; self.destination = destination }
+
+    public init?(identifier: String) {
+        let parts = identifier.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, !parts[0].isEmpty, !parts[2].isEmpty else { return nil }
+        server = parts[0]
+        switch parts[1] {
+        case "channel": destination = .channel(parts[2])
+        case "agent": destination = .agent(parts[2])
+        default: return nil
+        }
+    }
+
+    /// Nil for a person without a DM: once sent to, it is a channel.
+    public var identifier: String? {
+        switch destination {
+        case .channel(let id): "\(server)|channel|\(id)"
+        case .agent(let id): "\(server)|agent|\(id)"
+        case .person: nil
+        }
+    }
+}
+
 /// The App Group the app and its share extension are both in. Its name is
 /// also the Keychain group of the access tokens: iOS makes every App Group
 /// one, after the app's own, so what the app already keeps stays put.

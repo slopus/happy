@@ -6538,4 +6538,32 @@ extension EnglishText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Send to…" }
+    public var native_share_openHappy: String { "Open Happy first" }
+    public var native_share_openHappyBody: String { "Open Happy, then come back here and tap Try again. What you’re sharing stays here." }
+    public var native_share_signIn: String { "Sign in to Happy first" }
+    public var native_share_signInBody: String { "Open Happy and sign in, then come back here and tap Try again." }
+    public var native_share_unavailable: String { "Sharing isn’t available here" }
+    public var native_share_unavailableBody: String { "Only Happy Cloud servers take what you share from other apps." }
+    public var native_share_nothing: String { "Happy can’t open this." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): photos can be at most \(TextNumber.format(maxMb, "en")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): files can be at most \(TextNumber.format(maxMb, "en")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): couldn’t be read"
+    }
+    public var native_share_item: String { "Item" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Left out: \(TextNumber.format(count, "en")). A message takes \(TextNumber.format(max, "en")) attachments at most."
+    }
+    public var native_share_message: String { "Message" }
+    public var native_share_failed: String { "Not sent. Check your connection and try again." }
+    public var native_share_refused: String { "Not sent. You may no longer have access to this chat." }
+    public var native_share_tryAgain: String { "Try again" }
+    public func native_share_remove(name: String) -> String {
+        "Remove \(name)"
+    }
 }

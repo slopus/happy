@@ -39,7 +39,8 @@ public final class AgentConnections {
     private var jobs: [String: Task<Void, Never>] = [:]
     private var generation: UInt64 = 0
     private var foreground = true
-    private var loaded = false
+    /// Whether the kept connections have been read (`restore`).
+    public private(set) var loaded = false
     private var engines: [String: SyncEngine] = [:]
     /// Every engine made, as it is made; a test stops them all to stand for
     /// the app killed, which closes their databases.

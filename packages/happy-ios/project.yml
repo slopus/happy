@@ -193,6 +193,8 @@ targets:
     dependencies:
       - package: HappyIOS
         product: HappyKit
+      - package: HappyIOS
+        product: HappyShareKit
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
