@@ -2592,8 +2592,14 @@ extension SyncEngine {
         let again = automataRead.again
         automataRead.reading = false
         automataRead.again = false
-        if again { readAutomata(); return }
         guard !stopped else { return }
+        // Asked for again meanwhile: the next read's word is newer. The first
+        // one counts all the same, or a slow connection, asked again before
+        // every answer, would never know them.
+        if again {
+            readAutomata()
+            if automataRead.settled { return }
+        }
         let (listed, archived, settled) = (automataListed, automataArchived, automataRead.settled)
         let missed = snapshot.automataMissed
         switch read {
@@ -2616,7 +2622,7 @@ extension SyncEngine {
         case .failure:
             // What was read stays; it is asked again by itself, and by the next home read.
             if !automataRead.settled { snapshot.automataMissed = true }
-            retryAutomata()
+            if !again { retryAutomata() }
         }
         if automataRead.settled { automataRetry.failures = 0 }
         guard listed != automataListed || archived != automataArchived || settled != automataRead.settled || missed != snapshot.automataMissed else { return }

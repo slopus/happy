@@ -81,7 +81,7 @@ enum ClusterAutomata {
         case ("GET", "/v0/activities/act-android"):
             return json(.object(["activity": activity]))
         case ("GET", agent + "/bootstrap"):
-            return json(.object(["agent": .object(["id": .string(captainAgent), "workspaceId": .string("w-release"), "status": .string("running")]),
+            return json(.object(["agent": .object(["id": .string(captainAgent), "workspaceId": .string("w-release"), "status": .string("running"), "title": .string(captain.name)]),
                                  "pending": .array([]), "slashCommands": .array([])]))
         case ("GET", let path) where path.hasPrefix(agent + "/messages?"):
             return json(.object(["hasMore": .bool(false), "runs": .array(runs)]))

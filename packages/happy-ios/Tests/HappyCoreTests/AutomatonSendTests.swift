@@ -16,6 +16,9 @@ private actor ModellessServer: AgentTransport {
     /// How many reads of the automata fail first.
     var failingAutomata = 0
     func failAutomata(_ times: Int) { failingAutomata = times }
+    /// Runs while a read of the automata is on its way.
+    var duringAutomata: (@Sendable () async -> Void)?
+    func meanwhile(_ run: (@Sendable () async -> Void)?) { duringAutomata = run }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func answer(_ json: String, status: Int = 200) -> HTTP1Response { .init(status: status, body: Data(json.utf8)) }
@@ -24,6 +27,7 @@ private actor ModellessServer: AgentTransport {
         }
         if path == "/v0/automata" {
             automataReads += 1
+            await duringAutomata?()
             if automataReads <= failingAutomata { return answer(#"{"error":"later"}"#, status: 503) }
             return answer(#"{"automata":[{"id":"a1","name":"Captain","agentId":"auto"}]}"#)
         }
@@ -132,6 +136,26 @@ final class AutomatonSendTests: XCTestCase {
         try await eventually("read again") { seen.settled }
         XCTAssertTrue(seen.missed, "said so meanwhile")
         XCTAssertFalse(seen.agentWhileMissed, "never any agent's for want of the list")
+        watch.cancel()
+        await engine.stop()
+    }
+
+    /// Asked for again before every answer, as a slow connection's home
+    /// does: the first answer counts, never read over and over in vain.
+    func testAnAnswerCountsThoughItWasAskedForAgain() async throws {
+        let server = ModellessServer()
+        let directory = TestScratch.directory.appendingPathComponent("automaton-send-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let engine = SyncEngine(client: AgentClient(transport: server, token: "t"), directory: directory)
+        await server.meanwhile { [weak engine] in
+            await engine?.refreshAutomata()
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let seen = Seen()
+        let watch = Task { for await home in await engine.snapshots() { seen.take(home) } }
+        await engine.start()
+        try await eventually("known") { seen.settled }
+        await server.meanwhile(nil)
         watch.cancel()
         await engine.stop()
     }
