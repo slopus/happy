@@ -145,7 +145,7 @@ class AutomataAppActivity : ComponentActivity() {
 
         /** The only request answered over HTTP, here and never sent: a new process's access token. */
         fun refreshed(chain: Interceptor.Chain): Response {
-            if (server.offline || chain.request().url.encodedPath != "/refresh") throw IOException("The fixture has no network")
+            if (server.offline || !chain.request().url.encodedPath.endsWith("token")) throw IOException("The fixture has no network")
             fun part(json: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray())
             val token = part("""{"alg":"none"}""") + "." + part("""{"aud":"$ORIGIN/"}""") + ".fixture"
             return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -160,7 +160,10 @@ class AutomataAppActivity : ComponentActivity() {
             val connections = graph.agentConnections
             val id = connections.accounts.value.firstOrNull()?.id ?: run {
                 val origin = AgentOrigin.parse(ORIGIN)
-                connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh-1", origin.value, userId = AutomataAppServer.ME), AccessToken("access-1", null), fallbackName = "Acme").id
+                // Refreshed where Happy Cloud's are: the launch signs any other out (CloudAccount.issued).
+                val credential = graph.cloudAccount?.serverCredential(origin, "refresh-1")?.copy(userId = AutomataAppServer.ME)
+                    ?: OAuthCredential("jwt", "happy", "$ORIGIN/token", "refresh-1", origin.value, userId = AutomataAppServer.ME)
+                connections.addServer(origin, credential, AccessToken("access-1", null), fallbackName = "Acme").id
             }
             graph.open(id)
             return graph
