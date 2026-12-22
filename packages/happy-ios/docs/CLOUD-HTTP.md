@@ -35,7 +35,7 @@ reset retires the session for new work and cancels only the affected tasks.
 Other active requests finish in the old session. Resume leaves live requests
 alone. Closing the transport cancels every generation and prevents new work.
 
-The foreground race can open its challenger inside
+The missed-heartbeat check opens its challenger inside
 `CloudHTTPPool.$freshConnection.withValue(true)`. Only a stream honors this
 flag. It installs a new session for the probe and subsequent requests so a
 stalled multiplexed connection cannot hold both readers. The previous session
@@ -58,6 +58,48 @@ Never include request targets, headers, credentials or response content in the
 observations. Existing account byte counters use the common HTTP framing estimate
 and decoded body lengths. Connection opens come from transaction metrics, as
 URLSession does not report when an idle pooled socket closes.
+
+## Reconnect behavior
+
+A signed-in Happy Cloud engine can resume the journal for the account it
+already verified. All API pods share that journal. A new `streamId` and an
+absent `daemonId` are expected. The app sends the last committed cursor and
+checks for an explicit resume, no gap, and an exact cursor match. A gap,
+a refused or inconsistent resume, or a different journal requires another
+home read and owner verification. Other servers still require the same daemon.
+
+Cloud sends heartbeat comments every 15 seconds. They keep the 30-second
+resume window current without advancing the cursor. After 20 seconds without
+bytes, a live foreground engine races one new stream. If the probe stalls,
+the original reader can still hear late heartbeats. Its 32-second silence
+watchdog ends a genuinely silent connection. A foreground return has its own
+five-second race. The initial Cloud opening deadline is 20 seconds through
+the first event, including sign-in and connection setup.
+
+## On-device diagnosis
+
+In Console, include info messages and filter on subsystem `app.happy` and
+category `CloudRecovery`. No additional analytics events are sent. Protocol
+names come from a closed list. Unknown measurements use `unknown` or `-1`.
+
+- `credential` times retrieving the bearer for the stream, including waiting
+  on a refresh when needed. A refusal may trigger another HTTP attempt.
+- `route` records transport timings for stream, bootstrap and send. A stream's
+  `final=false` sample measures receipt of headers. Prefer `final=true` for
+  TLS, connection reuse and the negotiated protocol. Do not count both as opens.
+- `fresh`, `resumed`, `gap` and `repair` time an opening through the engine's
+  handling of the greeting. `held` means the original reader proved liveness
+  on foreground return. `openingFailed` covers attempts ending before then.
+- `ready` measures the first usable home in a run. `recovered` spans subsequent
+  interruptions including reconnect backoff. Both require live, loaded,
+  no pending home sync and permission to send. A silent-reader handoff which
+  keeps the app usable does not produce an interruption sample.
+
+These stages overlap. The greeting precedes delivery of replayed events.
+Usable home does not imply every chat has rendered or all replay has arrived.
+Compare distributions with the backend `hc_reconnect_stage_seconds` histogram
+for the same interval. The samples carry no identifiers to join individual
+requests. A client/server timing difference alone cannot isolate an edge delay.
 
 ## Verification
 
