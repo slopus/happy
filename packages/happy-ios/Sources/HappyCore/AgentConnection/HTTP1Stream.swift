@@ -20,6 +20,9 @@ extension TailcatHTTPTransport {
     /// consumer stops iterating.
     public func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         guard Self.safe(path: path, credential: credential, headers: headers) else { throw PairingError.invalidResponse }
+        if let cloudPool, path == "/v0/events/stream" {
+            return try await cloudPool.stream(path: path, credential: credential, headers: headers, metrics: meter.metrics)
+        }
         let lease = try await lease(.realtime)
         let watch = lease?.watch()
         defer { watch?.cancel() }
