@@ -76,10 +76,10 @@ internal class ShareTeam : Transport {
             route.startsWith("/v0/messaging/channels/") -> channel(method, path, route.removePrefix("/v0/messaging/channels/"), body, headers)
             route.endsWith("/bootstrap") -> agentId(route).let { ok("""{"agent":${agent(it)},"mode":$MODE,"draft":{"value":null,"updatedAt":null},"pending":[]}""") }
             route.startsWith("/v0/agents/") && route.endsWith("/messages") -> ok("""{"runs":[],"hasMore":false}""")
-            route.startsWith("/v0/agents/") && route.endsWith("/attachments") && method == "PUT" -> {
+            route.startsWith("/v0/agents/") && "/attachments/" in route && method == "PUT" -> {
                 val name = URLDecoder.decode(path.substringAfter("name=").substringBefore('&'), "UTF-8")
                 uploads += name to body!!
-                ok("""{"attachment":{"id":"at${uploads.size}","name":${JsonPrimitive(name)},"mimeType":"${headers["Content-Type"]}","size":${body.size}}}""", 201)
+                ok("""{"attachment":{"id":"${route.substringAfterLast('/')}","name":${JsonPrimitive(name)},"mimeType":"${headers["Content-Type"]}","size":${body.size}}}""", 201)
             }
             route.startsWith("/v0/agents/") && route.endsWith("/send") -> {
                 posted += agentId(route) to sent()
@@ -156,7 +156,7 @@ internal class ShareTeam : Transport {
     companion object {
         private val JSON = mapOf("content-type" to "application/json")
         private const val HELLO = "event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n"
-        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"0193a0b2-1111-7222-8333-444455556666",
+        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"k3v9q2x7m4p8r1t6w5y0z2ab",
             "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"messageWindow":true}}"""
         private const val MODE = """{"providerId":"codex","modelId":"openai/gpt-6.2-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
         private const val CONFIG = """{"config":{"node":{"name":"Acme","avatar":null},
