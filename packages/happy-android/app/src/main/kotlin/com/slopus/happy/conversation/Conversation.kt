@@ -1516,8 +1516,8 @@ class Conversation(
         text: String,
         attachments: List<AttachmentPreview>,
         pending: List<PendingPicture> = emptyList(),
-        readPictures: (List<File>) -> List<Block.Image> = InlinePictures::read,
         forward: PendingForward? = null,
+        readPictures: (List<File>) -> List<Block.Image> = InlinePictures::read,
     ): Boolean {
         if (attachments.isEmpty() && pending.isEmpty()) return send(text, forward = forward)
         if (outbox != null) {
