@@ -31,15 +31,19 @@ public enum MessagingMetrics {
     public static let badgeHeight: CGFloat = 20
     public static let badgePadding: CGFloat = 6
 
-    /// Happy's message in a channel (`AgentReplyLayout`): the quote of
-    /// what it answers is a line of 13 behind a 2-wide bar, 8 after it, 3
-    /// over and under the words, 6 over what follows; the time on a line
-    /// of its own, 4 under the rest.
+    /// The quote of what a message answers (`ReplyQuoteLayout`): lines of
+    /// 13 behind a 2-wide bar, 8 after it, 3 over and under them, 6 over
+    /// what follows, its picture 8 before them. In Happy's message
+    /// (`AgentReplyLayout`) the time is on a line of its own, 4 under the rest.
     public static let quoteBar: CGFloat = 2
     public static let quoteInset: CGFloat = 8
     public static let quoteVertical: CGFloat = 3
     public static let quoteGap: CGFloat = 6
     public static let quoteTextSize: CGFloat = 13
+    public static let quoteThumbnailGap: CGFloat = 8
+    public static let quoteThumbnailRadius: CGFloat = 4
+    public static let quoteTrailing: CGFloat = 8
+    public static let quoteRadius: CGFloat = 4
     public static let agentTimeGap: CGFloat = 4
 }
 
@@ -48,7 +52,7 @@ extension ChatTextStyles {
     public static let personName = ChatTextStyle(.figtree(.semibold), size: 13, lineHeight: 18)
     /// "for Olga" after Happy's name on its message.
     public static let agentOwner = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
-    /// The one line quoting what Happy's message answers.
+    /// The words of the message quoted, and where a forwarded one came from.
     public static let replyQuote = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
 }
 

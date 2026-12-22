@@ -31,7 +31,7 @@ final class AgentReplyLayoutTests: XCTestCase {
     /// time; the name 6 under its top, the words under it, the time on a
     /// line of its own 4 under them, Happy's face beside its foot.
     func testWordsAloneHugTheirWidthUnderHappysName() {
-        let layout = AgentReplyLayout(width: 390, faces: true, name: CGSize(width: 60, height: 18), quote: nil, parts: [.markdown([.text(fixed(100, 24))])],
+        let layout = AgentReplyLayout(width: 390, faces: true, name: CGSize(width: 60, height: 18), parts: [.markdown([.text(fixed(100, 24))])],
                                       time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4)
         assertRect(layout.name, CGRect(x: 59, y: 10, width: 60, height: 18))
         guard case .markdown(let markdown, let origin)? = layout.parts.first else { return XCTFail("no words") }
@@ -49,13 +49,13 @@ final class AgentReplyLayoutTests: XCTestCase {
     /// padding, its bar 2 wide and its words 8 past it, the card 6 under
     /// it across the bubble's widest, and no face.
     func testAQuotedReplyWithACardTakesTheWidest() {
-        let layout = AgentReplyLayout(width: 390, faces: true, name: nil, quote: CGSize(width: 200, height: 18), parts: [.card],
+        let layout = AgentReplyLayout(width: 390, faces: true, name: nil, lead: MessageLead(forwarded: nil, quote: .init(author: nil, words: fixed(200, 18))), parts: [.card],
                                       time: CGSize(width: 50, height: 14), showsFace: false, top: 1, bottom: 1)
         let quoteTop = 1 + (5.5 - 11 / 6) + 3
         XCTAssertNil(layout.name)
-        assertRect(layout.quote, CGRect(x: 59, y: quoteTop, width: 308, height: 24))
-        assertRect(layout.quoteBar, CGRect(x: 59, y: quoteTop, width: 2, height: 24))
-        assertRect(layout.quoteText, CGRect(x: 69, y: quoteTop + 3, width: 200, height: 18))
+        assertRect(layout.quote?.box, CGRect(x: 59, y: quoteTop, width: 308, height: 24))
+        assertRect(layout.quote?.bar, CGRect(x: 59, y: quoteTop, width: 2, height: 24))
+        assertRect(layout.quote?.words, CGRect(x: 69, y: quoteTop + 3, width: 200, height: 18))
         guard case .card(let card)? = layout.parts.first else { return XCTFail("no card") }
         assertRect(card, CGRect(x: 59, y: quoteTop + 24 + 6, width: 308, height: ResultCardLayout.height))
         assertRect(layout.time, CGRect(x: 317, y: card.maxY + 4, width: 50, height: 14))
@@ -66,7 +66,7 @@ final class AgentReplyLayoutTests: XCTestCase {
 
     /// A DM with one other person shows no faces: the bubble starts 20 in.
     func testWithoutFacesItStartsAtThePlainEdge() {
-        let layout = AgentReplyLayout(width: 390, faces: false, name: CGSize(width: 60, height: 18), quote: nil, parts: [.page(height: 100)],
+        let layout = AgentReplyLayout(width: 390, faces: false, name: CGSize(width: 60, height: 18), parts: [.page(height: 100)],
                                       time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4)
         XCTAssertEqual(layout.bubble.minX, 20)
         XCTAssertEqual(layout.bubble.width, 358)
@@ -81,7 +81,7 @@ final class AgentReplyLayoutTests: XCTestCase {
     func testHowTheTurnEndedSharesTheTimesLine() {
         let gap = MessageLayout.Metrics.messagingTimeGap
         func layout(_ ended: CGSize?, width: CGFloat = 390) -> AgentReplyLayout {
-            AgentReplyLayout(width: width, faces: false, name: nil, quote: nil, parts: [.markdown([.text(fixed(100, 24))])],
+            AgentReplyLayout(width: width, faces: false, name: nil, parts: [.markdown([.text(fixed(100, 24))])],
                              time: CGSize(width: 50, height: 14), ended: ended, showsFace: false, top: 4, bottom: 4)
         }
         let plain = layout(nil), ended = layout(CGSize(width: 110, height: 16))
@@ -160,7 +160,7 @@ final class AgentReplyLayoutTests: XCTestCase {
     func testWordsWithNoTableAreOneBubble() {
         let blocks: [MarkdownLayout.Block] = [.text(fixed(100, 24)), .quote([table([100, 100])])]
         let layout = tabled(blocks)
-        XCTAssertEqual(layout, AgentReplyLayout(width: 390, faces: true, name: nil, quote: nil, parts: [.markdown(blocks)], time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4))
+        XCTAssertEqual(layout, AgentReplyLayout(width: 390, faces: true, name: nil, parts: [.markdown(blocks)], time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4))
         XCTAssertEqual(layout.bubbles.map(\.frame), [layout.bubble])
     }
 
@@ -180,5 +180,17 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertNil(layout.face)
         let wide = QuietBubbleLayout(width: 1200, maxContentWidth: 800, right: 5_000, height: 32, top: 0, bottom: 0)
         assertRect(wide.bubble, CGRect(x: 220, y: 0, width: 480, height: 32))
+    }
+
+    /// The reader's own forward of Happy's message: at the right, 12 from
+    /// the edge, where it came from under the padding, and no face.
+    func testTheReadersOwnForwardHugsTheRight() {
+        let layout = AgentReplyLayout(width: 390, faces: true, own: true, name: nil, lead: MessageLead(forwarded: fixed(140, 18), quote: nil),
+                                      parts: [.markdown([.text(fixed(100, 24))])], time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4)
+        assertRect(layout.bubble, CGRect(x: 390 - 12 - 163, y: 4, width: 163, height: layout.bubble.height))
+        assertRect(layout.forwarded, CGRect(x: 226, y: 10, width: 140, height: 18))
+        assertRect(layout.time, CGRect(x: 226 + 91, y: 4 + 6 + 18 + CGFloat(2) / 3 + 24 + 4, width: 50, height: 14))
+        XCTAssertNil(layout.face)
+        XCTAssertNil(layout.name)
     }
 }
