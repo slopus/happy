@@ -81,4 +81,25 @@ final class EntityIconTests: XCTestCase {
         opened.reconcile(draft, with: space)
         XCTAssertEqual(opened.items.first?.icon, space.icon)
     }
+
+    /// Change Icon… follows what every bootstrap's health says, as the
+    /// store publishes it, rather than one read of its own that a failure
+    /// or a race with the bootstrap left saying no for the session.
+    func testTheOfferFollowsTheServedHealth() async throws {
+        let store = Store(client: AgentClient(transport: NoComputer(), token: "t"))
+        var updates = store.updates.makeAsyncIterator()
+        await store.externalCapabilities(AgentWire.Health.Capabilities(entityAvatars: true))
+        let offered = await updates.next()
+        XCTAssertEqual(offered?.references.servesEntityAvatars, true)
+        await store.externalCapabilities(nil)
+        let withdrawn = await updates.next()
+        XCTAssertEqual(withdrawn?.references.servesEntityAvatars, false)
+    }
+
+    private struct NoComputer: AgentTransport {
+        func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+            HTTP1Response(status: 404, body: Data("{}".utf8))
+        }
+        func close() async {}
+    }
 }

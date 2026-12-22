@@ -149,6 +149,9 @@ public struct References: Equatable, Sendable {
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
     public var happyPreviews = false
+    /// Whether the server keeps icons of their own on tasks, Spaces and
+    /// channels (`capabilities.entityAvatars`), as its health last said.
+    public var servesEntityAvatars = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

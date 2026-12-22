@@ -24,9 +24,12 @@ final class EntityIconActions {
         self.controller = controller
     }
 
-    /// Whether the session's server keeps icons of their own.
-    static func offered(_ session: Session) async -> Bool {
-        (try? await session.client.health())?.capabilities?.entityAvatars == true
+    /// Whether the session's server keeps icons of their own, as the
+    /// health of its latest bootstrap says (kept offline too): read when a
+    /// menu is built, never once per screen, so a bootstrap that lands
+    /// late, or a reconnect to an updated server, offers it.
+    static func offered(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityAvatars
     }
 
     /// A held row's items: Change Icon…, and Remove Icon where it has one.
