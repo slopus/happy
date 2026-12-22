@@ -457,7 +457,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if recording, dictationPlace == nil {
                     picturesChangedWhileTranscribing = false
                     forwardWhenPressed = forward
-                    audienceWhenPressed = audience
+                    destinationWhenPressed = destination
+                    privateWhenPressed = newWorkPanelGone ? taskRow?.isPrivate == true : newWorkPanel?.isPrivate ?? (taskRow?.isPrivate == true)
                     if card.hasMarkedText { card.textView.unmarkText() }
                     dictationPlace = DictationInsertion(text: card.text, selection: card.selectedRange)
                     dictationViaService = record.recordsForService
@@ -1510,15 +1511,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanelGone || newWorkPanel?.isPrivate == true ? nil : newTab?.destination
     }
 
-    /// Where dictated words go, and who may read them there.
-    private struct DictationAudience: Equatable {
-        let destination: NewTabController.Destination?
-        let isPrivate: Bool
+    /// The task's own row on home, never a Surface's kept for it.
+    private var taskRow: Row? {
+        session.home.allRows.first { $0.targetKind == "task" && ($0.agentId == media.agentId || (newTask != nil && $0.targetId == newTask?.identity.taskId)) }
     }
-    /// New work's as its page says; a task's own as home has it.
-    private var audience: DictationAudience {
-        let isPrivate = newWorkPanelGone ? titleView.isPrivate : newWorkPanel?.isPrivate ?? titleView.isPrivate
-        return DictationAudience(destination: destination, isPrivate: isPrivate)
+
+    /// The words are its owner's alone to read: as home has the task, and
+    /// for new work as its page says too. A draft may be shared from
+    /// another device, which its page here never hears of.
+    private var isPrivateNow: Bool {
+        guard let newWorkPanel, !newWorkPanelGone else { return taskRow?.isPrivate == true }
+        return newWorkPanel.isPrivate && taskRow?.isPrivate != false
     }
 
     /// The microphone for where the words go now (`destination`).
@@ -1958,10 +1961,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The forward attached at the press. One that comes or goes since
     /// (`restoreForward`) was never said to go: the words wait as a draft.
     private var forwardWhenPressed: MessageForward?
-    /// Who the words were for at the press: said to an agent, they never go
-    /// to a channel's people picked since, nor the other way round, and said
-    /// in a private task, not to those it was shared with since.
-    private var audienceWhenPressed: DictationAudience?
+    /// Where the words went at the press: said to an agent, they never go
+    /// to a channel's people picked since, nor the other way round.
+    private var destinationWhenPressed: NewTabController.Destination?
+    /// The words were said in private: they never go to those the task was
+    /// shared with since. One made private since has no new readers.
+    private var privateWhenPressed = false
     /// Dictation is writing into the composer: that change is no edit.
     private var writingDictation = false
     /// The composer's placeholder before it said "Transcribing…".
@@ -3236,7 +3241,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // never said to go either, so it all waits as a draft. Asked once
         // the words are in, which is when the last edit is seen.
         let edited = dictationPlace.map { untouched ? $0.continuesDraft : $0.staysDraft } ?? true
-        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || audience != audienceWhenPressed
+        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || destination != destinationWhenPressed
+            || (privateWhenPressed && !isPrivateNow)
         dictationPlace = nil
         card.recordEnded()
         picturesChangedWhileTranscribing = false

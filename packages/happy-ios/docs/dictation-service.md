@@ -70,8 +70,8 @@ gateways.
   the composer differs when the words come back, its text from what was
   there at the press or its pictures from when the wait began, or a
   forwarded message was attached or let go since the press, or the New Tab
-  page's words go somewhere else now, or the task went from Private to Shared
-  or back; then everything stays a draft (an
+  page's words go somewhere else now, or a Private task was Shared, here or on
+  another device; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
 - While the agent works, dictation can't be started in its chat, for
   either backend, with or without text or a photo. A tap on Stop stops

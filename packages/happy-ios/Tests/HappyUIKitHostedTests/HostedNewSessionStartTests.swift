@@ -229,24 +229,65 @@ final class HostedNewSessionStartTests: XCTestCase {
         XCTAssertFalse(tab.sending, "the words went to the channel picked meanwhile")
     }
 
-    /// Private turned to Shared, or the other way, while the service works:
-    /// what was said for the one waits as a draft. Unchanged, it goes.
-    func testWordsStayADraftWhenPrivacyChangedWhileTranscribing() async throws {
+    /// Private turned to Shared while the service works: what was said in
+    /// private waits as a draft. Turned private, it has no new readers and goes.
+    func testPrivateWordsStayADraftWhenSharedWhileTranscribing() async throws {
         try await pair()
         remember(.thread)
         let (chat, card) = try await newWork()
         let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
         let record = try XCTUnwrap(card.recordButton)
-        for isPrivate in [true, false] {
-            panel.setPrivate(isPrivate, playing: false)
-            dictate("For me alone", into: record) { panel.setPrivate(!isPrivate, playing: false) }
-            try await Task.sleep(for: .milliseconds(500))
-            XCTAssertEqual(card.text, "For me alone")
-            let sends = await computer.sends
-            XCTAssertTrue(sends.isEmpty, "the words went though private was \(isPrivate) when they were said")
-            card.setText("", selection: NSRange(location: 0, length: 0))
-        }
         panel.setPrivate(true, playing: false)
+        dictate("For me alone", into: record) { panel.setPrivate(false, playing: false) }
+        try await assertKept("For me alone", in: card)
+        dictate("For all", into: record) { panel.setPrivate(true, playing: false) }
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
+    /// Nothing went, and the words wait in the composer, emptied here again.
+    private func assertKept(_ words: String, in card: AgentInputCardView, line: UInt = #line) async throws {
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(card.text, words, line: line)
+        let sends = await computer.sends
+        XCTAssertTrue(sends.isEmpty, "the words went", line: line)
+        card.setText("", selection: NSRange(location: 0, length: 0))
+    }
+
+    /// A private draft shared on another device: its page here still says
+    /// Private, home's row doesn't. A Surface kept for the task says nothing
+    /// about it. Private still, the words go.
+    func testPrivateWordsStayADraftWhenTheDraftIsSharedElsewhere() async throws {
+        try await pair()
+        remember(.thread)
+        let task = NewTask(client: session.client, draft: true)
+        await task.adopt(agentId: task.agentId, isPrivate: true)
+        let chat = NewWork.chat(session, task: task)
+        chat.focusesOnOpen = false
+        _ = try await host(chat)
+        let card = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
+        let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
+        let record = try XCTUnwrap(card.recordButton)
+        let session = try XCTUnwrap(self.session)
+        func home(isPrivate: Bool) {
+            var surface = Row(id: "surface:s", nodeId: "surface:s", kind: .space, label: "Kept", agentId: task.agentId, targetKind: "surface")
+            surface.isPrivate = false
+            var row = Row(id: "task:t", nodeId: "task:t", kind: .space, label: "Draft", agentId: task.agentId, targetKind: "task")
+            row.targetId = task.identity.taskId
+            row.isDraft = true
+            row.isPrivate = isPrivate
+            var home = session.home
+            home.allRows = [surface, row]
+            session.receive(home: home)
+        }
+        home(isPrivate: true)
+        dictate("For me alone", into: record) { home(isPrivate: false) }
+        XCTAssertTrue(panel.isPrivate)
+        try await assertKept("For me alone", in: card)
+        // Shared before the press, unseen here.
+        home(isPrivate: false)
+        dictate("For me alone", into: record)
+        try await assertKept("For me alone", in: card)
+        home(isPrivate: true)
         dictate("For me alone", into: record)
         try await wait { await self.computer.sends.count == 1 }
     }

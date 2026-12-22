@@ -621,7 +621,10 @@ final class HostedDictationResumeTests: XCTestCase {
         let session = try XCTUnwrap(self.session)
         func share(_ shared: Bool) {
             var home = session.home
-            home.allRows = home.allRows.map { var row = $0; row.isPrivate = !shared; return row }
+            // The task's own row, after a Surface's kept for it.
+            var task = Row(id: "task:t", nodeId: "task:t", kind: .space, label: "Resume", agentId: "resume-test", targetKind: "task")
+            task.isPrivate = !shared
+            home.allRows = home.allRows.filter { $0.targetKind == "surface" } + [task]
             home.rows = home.allRows
             session.receive(home: home)
         }
