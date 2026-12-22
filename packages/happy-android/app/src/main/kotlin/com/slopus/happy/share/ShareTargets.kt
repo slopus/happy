@@ -24,6 +24,7 @@ import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.components.avatar.AvatarPlaceholder
 import com.slopus.happy.ui.components.avatar.AvatarPlaceholderImages
 import com.slopus.happy.ui.picker.ChatDestination
@@ -45,16 +46,16 @@ internal class ShareTargets(private val context: Context) {
         val icon = icon(chat, pictures)
         val id = idOf(connectionId, chat.destination)
         val name = chat.title.take(MAX_NAME).ifBlank { return }
-        val info = ShortcutInfoCompat.Builder(context, id)
-            .setShortLabel(name)
-            .setLongLived(true)
-            .setCategories(setOf(CATEGORY))
-            .setIcon(icon)
-            .setPerson(Person.Builder().setName(name).setKey(id).setIcon(icon).build())
-            .setIntent(open(chat.destination, instanceId))
-            .setExtras(PersistableBundle().apply { putString(CONNECTION, connectionId) })
-            .build()
         quietly {
+            val info = ShortcutInfoCompat.Builder(context, id)
+                .setShortLabel(name)
+                .setLongLived(true)
+                .setCategories(setOf(CATEGORY))
+                .setIcon(icon)
+                .setPerson(Person.Builder().setName(name).setKey(id).setIcon(icon).build())
+                .setIntent(open(chat.destination, instanceId))
+                .setExtras(PersistableBundle().apply { putString(CONNECTION, connectionId) })
+                .build()
             // One the person had pinned and that was turned off since works again.
             ShortcutManagerCompat.enableShortcuts(context, listOf(info))
             ShortcutManagerCompat.pushDynamicShortcut(context, info)
@@ -77,16 +78,15 @@ internal class ShareTargets(private val context: Context) {
         context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or ShortcutManagerCompat.FLAG_MATCH_PINNED,
     ).filter { it.id.startsWith(PREFIX) }
 
-    /** A tap on it anywhere but the share sheet opens the chat, as its link does. */
+    /** A tap on it anywhere but the share sheet opens the chat: an agent by its link, a channel, which has none, by its name. */
     private fun open(destination: ChatDestination, instanceId: String?): Intent {
-        val link = when (destination) {
-            is ChatDestination.Channel -> HappyLink.Channel(destination.channelId)
-            is ChatDestination.Agent -> HappyLink.Reference(HappyReferenceKind.Agent, destination.agentId)
-            is ChatDestination.Person -> null
-        }
         val opens = Intent(context, MainActivity::class.java)
-        return if (link == null || instanceId == null || !HappyUrls.isInstanceId(instanceId)) opens.setAction(Intent.ACTION_MAIN)
-        else opens.setAction(Intent.ACTION_VIEW).setData(Uri.parse(HappyUrls.format(link, instanceId)))
+        return when {
+            instanceId == null || !HappyUrls.isInstanceId(instanceId) || destination is ChatDestination.Person -> opens.setAction(Intent.ACTION_MAIN)
+            destination is ChatDestination.Channel -> opens.setAction(ACTION_OPEN_CHANNEL).putExtra(EXTRA_INSTANCE, instanceId).putExtra(EXTRA_CHANNEL, destination.channelId)
+            else -> opens.setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(HappyUrls.format(HappyLink.Reference(HappyReferenceKind.Agent, (destination as ChatDestination.Agent).agentId), instanceId)))
+        }
     }
 
     private suspend fun icon(chat: ChatPickerChat, pictures: AgentPictures): IconCompat {
@@ -126,12 +126,24 @@ internal class ShareTargets(private val context: Context) {
     companion object {
         /** As `res/xml/shortcuts.xml` names it. */
         const val CATEGORY = "com.slopus.happy.category.CHAT_SHARE_TARGET"
+        private const val ACTION_OPEN_CHANNEL = "com.slopus.happy.OPEN_CHANNEL"
+        private const val EXTRA_INSTANCE = "instance"
+        private const val EXTRA_CHANNEL = "channel"
         private const val PREFIX = "chat-"
         private const val CONNECTION = "connection"
         private const val MAX_NAME = 60
+        private const val MAX_ID = 128
         /** An adaptive icon's 108, of which a mask shows the middle 72. */
         private const val SIZE = 324
         private const val FACE = 216
+
+        /** The channel a tapped one names, on the server it names; opened only where this phone is signed in to that server and the channel is there. */
+        fun opened(intent: Intent?): DeepLink? {
+            if (intent?.action != ACTION_OPEN_CHANNEL) return null
+            val instance = intent.getStringExtra(EXTRA_INSTANCE)?.takeIf(HappyUrls::isInstanceId) ?: return null
+            val channel = intent.getStringExtra(EXTRA_CHANNEL)?.takeIf { it.isNotBlank() && it.length <= MAX_ID } ?: return null
+            return DeepLink.Instance(instance, HappyLink.Channel(channel))
+        }
 
         fun idOf(connectionId: String, destination: ChatDestination): String {
             val chat = when (destination) {
