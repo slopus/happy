@@ -517,6 +517,11 @@ public struct MarkdownLayout: Equatable, Sendable {
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     }
 
+    /// How many characters a cell's run of `count` counts for: code's are wider.
+    public static func cellLength(_ count: Int, code: Bool) -> Int {
+        code ? Int((Double(count) * 1.2).rounded(.up)) : count
+    }
+
     /// RenderTableBlock's column widths: the longest cell's character count
     /// at 8.5 pt a character plus padding, clamped to 80…360.
     public static func columnWidths(lengths: [[Int]]) -> [CGFloat] {

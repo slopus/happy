@@ -3,6 +3,24 @@ import Foundation
 import CoreGraphics
 #endif
 import XCTest
+
+final class RevealGroundTests: XCTestCase {
+    /// A message in two bubbles with a table between: each bubble is drawn
+    /// with its foot down to the words that have come, the second only once
+    /// they reach it.
+    func testBubblesGrowWithTheirWords() {
+        func line(_ y: CGFloat) -> RevealMap.Line { .init(frame: CGRect(x: 30, y: y, width: 20, height: 24), ends: [40, 50]) }
+        let first = RevealMap.Ground(frame: CGRect(x: 20, y: 0, width: 100, height: 59), corners: .init(16))
+        let second = RevealMap.Ground(frame: CGRect(x: 20, y: 175, width: 100, height: 35), corners: .init(16))
+        let map = RevealMap(lines: [line(5), line(29), .init(block: CGRect(x: 0, y: 67, width: 390, height: 100), length: 3), line(180)], size: CGSize(width: 390, height: 214), grounds: [first, second])
+        XCTAssertEqual(map.grounds(showing: 0).map(\.frame.height), [35])
+        XCTAssertEqual(map.grounds(showing: 2).map(\.frame.height), [35])
+        XCTAssertEqual(map.grounds(showing: 3).map(\.frame.height), [59])
+        XCTAssertEqual(map.grounds(showing: 6), [first])
+        XCTAssertEqual(map.grounds(showing: 8), [first, second])
+        XCTAssertEqual(map.grounds(showing: map.length), [first, second])
+    }
+}
 @testable import HappyLayout
 
 /// Telegram's streaming reveal (`TextReveal`) and where a row's words are

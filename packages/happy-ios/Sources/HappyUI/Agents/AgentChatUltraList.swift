@@ -770,13 +770,14 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         didSet {
             canvas.isHidden = isLifted
             reveal.overlay.isHidden = isLifted
+            reveal.ground.alpha = isLifted ? 0 : 1
         }
     }
 
     func apply(_ row: AgentChatRow) {
         // A view taken for another row leaves the last one's growth behind.
         if row.identity != self.row.identity {
-            for layer in [canvas.layer, reveal.overlay] {
+            for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
                 layer.removeAnimation(forKey: "arrival")
                 layer.removeAnimation(forKey: "arrival.fade")
             }
@@ -832,7 +833,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         let size = CGSize(width: plan.size.width, height: max(height, plan.size.height))
         let start = CATransform3DMakeAffineTransform(ArrivalMotion.startTransform(size: size, foot: height))
         let begin = CACurrentMediaTime() + delay
-        for layer in [canvas.layer, reveal.overlay] {
+        for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
             let grow = CASpringAnimation(keyPath: "transform")
             grow.fromValue = NSValue(caTransform3D: start)
             grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)

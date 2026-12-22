@@ -64,6 +64,9 @@ extension Palette {
     public static let channelTile: CGFloat = 320
     /// Another person's bubble there: neutral, white in light and grey in dark.
     public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .surface)
+    /// A table's header and lines on a card of its own, a bubble's ground.
+    public static let tableHead = ColorToken("#f8f8f8", "#363639", role: .surfaceHigh)
+    public static let tableLine = ColorToken("#eaeaea", "#434347", role: .divider)
     /// The agent's work in its chat (`QuietBubbleLayout`: tool calls, a
     /// fold control, thinking): sunk into the wallpaper, flat and outlined
     /// where its words' bubble is raised off it, in a quieter ink.
