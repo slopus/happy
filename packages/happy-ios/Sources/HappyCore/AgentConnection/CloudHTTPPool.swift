@@ -8,6 +8,10 @@ import HappyWire
 /// negotiates HTTP/2 and discovers HTTP/3, with HTTP/1.1 as a fallback.
 /// Browser, upgrade and CONNECT callers still own a raw byte stream.
 final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    /// Only the foreground probe opts in. A stalled HTTP/2 connection can
+    /// otherwise hold both the existing stream and its challenger.
+    @TaskLocal static var freshConnection = false
+
     private let origin: AgentOrigin
     private let configuration: URLSessionConfiguration
     private let lock = NSLock()
@@ -114,8 +118,13 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
         let id = UUID()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
+                var retiring: URLSession?
                 let task: URLSessionTask? = lock.withLock {
                     guard !closed, !Task.isCancelled else { return nil }
+                    if category == .realtime, Self.freshConnection {
+                        retiring = session
+                        session = nil
+                    }
                     let current = session ?? URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                     session = current
                     let task = current.dataTask(with: request)
@@ -126,6 +135,7 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
                     return task
                 }
                 guard let task else { continuation.resume(throwing: CancellationError()); return }
+                retiring?.finishTasksAndInvalidate()
                 task.resume()
             }
         } onCancel: {
