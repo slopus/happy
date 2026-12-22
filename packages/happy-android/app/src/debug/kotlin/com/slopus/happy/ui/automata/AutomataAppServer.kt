@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A Happy Cloud server in memory, as far as the whole app needs one to open an automaton from every place that leads to
  * one, and an ordinary task beside it: home, the automata and shares, the inbox, search, viewers, both conversations and
- * the canvas. No model is set up on it. [offline] refuses every request; [automataFail] only the automata's list;
+ * the canvas, with one direct message to forward from. No model is set up on it. [offline] refuses every request; [automataFail] only the automata's list;
  * [automataAfter] holds that list back.
  */
 class AutomataAppServer(private val now: Long) : Transport {
@@ -78,6 +78,11 @@ class AutomataAppServer(private val now: Long) : Transport {
             }
             route.startsWith("/v0/automata/") && route.endsWith("/canvas") -> ok("""{"version":"c0","unit":24,"base":{"x0":0,"y0":0,"w12":12,"h16":16},"widgets":[],"arrows":[]}""")
             route.startsWith("/v0/activities/") -> ok(backend.activity(route.removePrefix("/v0/activities/")))
+            route == "/v0/messaging/channels" -> ok("""{"channels":[$DM_JOINED${dmMessage()}}],"cursor":"c0"}""")
+            route == "/v0/messaging/channels/$DM" -> ok("""$DM_JOINED${dmMessage()}}""")
+            route == "/v0/messaging/channels/$DM/members" -> ok("""{"members":[{"userId":"$ME","role":"member","joinedAt":1},{"userId":"$ADA","role":"member","joinedAt":1}]}""")
+            route == "/v0/messaging/channels/$DM/messages" && method == "GET" -> ok("""{"messages":[${dmMessage()}],"referencedMessages":[],"nextBeforeSeq":null,"nextAfterSeq":null,"linkPreviews":[],"cursor":"c0"}""")
+            route == "/v0/messaging/channels/$DM/read" -> ok("""{"read":{"readSeq":1,"lastSeq":1,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":$now}}""")
             route.startsWith("/v0/agents/") -> agent(method, route.removePrefix("/v0/agents/").substringBefore('/'), route.substringAfterLast('/'), path, asked)
             else -> missing()
         }
@@ -89,7 +94,12 @@ class AutomataAppServer(private val now: Long) : Transport {
             "send" -> {
                 // As hc-api's `checked_mode`: only an automaton's agent runs without the sender's mode.
                 if (!automaton && asked["mode"] == null) return refused("Pass `mode`.")
-                val message = """{"id":${asked["id"]},"role":"user","createdAt":${System.currentTimeMillis()},"status":"accepted","delivery":"steer","mode":null,"runId":null,"metadata":{},"content":[{"type":"text","text":${asked["text"]}}]}"""
+                // A forward's framing first, then the sender's own words, as happy-cluster writes them.
+                val said = (asked["text"] as? JsonPrimitive)?.content.orEmpty()
+                val forward = asked["forward"] != null
+                val content = listOfNotNull(FRAMED.takeIf { forward }, """{"type":"text","text":${JsonPrimitive(said)}}""".takeIf { said.isNotBlank() || !forward })
+                val metadata = if (!forward) "{}" else """{"userId":"$ME","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"$ADA","agent":null,"createdAt":${now - 200_000},"channelId":null,"messageId":null},"text":"$DM_WORDS","blocks":1}}"""
+                val message = """{"id":${asked["id"]},"role":"user","createdAt":${System.currentTimeMillis()},"status":"accepted","delivery":"steer","mode":null,"runId":null,"metadata":$metadata,"content":[${content.joinToString(",")}]}"""
                 sent.merge(id, listOf(message)) { a, b -> a + b }
                 ok("""{"message":$message,"runId":null}""")
             }
@@ -108,6 +118,9 @@ class AutomataAppServer(private val now: Long) : Transport {
             else -> missing()
         }
     }
+
+    /** The one message of the direct message with Ada, to forward into an agent's conversation. */
+    private fun dmMessage() = """{"id":"dm-1","channelId":"$DM","seq":1,"authorUserId":"$ADA","kind":"user","text":"$DM_WORDS","mentions":[],"status":"active","createdAt":${now - 200_000},"editedAt":null,"version":"v1","attachments":[],"embeds":[],"replyToId":null,"forwardedFrom":null}"""
 
     private fun page(id: String): String {
         fun user(m: String, at: Long, words: String) =
@@ -170,6 +183,10 @@ class AutomataAppServer(private val now: Long) : Transport {
         private const val ADA = "u2"
         private const val BEN = "u3"
         const val TASK_AGENT = "agent-checkout"
-        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true}}"""
+        private const val DM = "dm-ada"
+        private const val DM_WORDS = "The store listing still shows last month's screenshots."
+        private const val DM_JOINED = """{"channel":{"id":"$DM","kind":"dm","name":null,"topic":"","visibility":"private","dmUserIds":["$ME","$ADA"],"createdBy":"$ADA","createdAt":1,"updatedAt":1,"archivedAt":null,"lastSeq":1,"lastMessageAt":1,"memberCount":2,"version":"v1"},"membership":{"role":"member","joinedAt":1,"notify":"all"},"read":{"readSeq":1,"lastSeq":1,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":1},"lastMessage":"""
+        private const val FRAMED = """{"type":"text","text":"[Forwarded message, written elsewhere by Ada Park.]\\n> $DM_WORDS\\n[End of the forwarded message.]"}"""
+        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true}}"""
     }
 }
