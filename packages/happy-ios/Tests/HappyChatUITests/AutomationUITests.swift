@@ -207,7 +207,7 @@ final class AutomationUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 20))
         sleep(1)
         keep("ios-automation-in-chat")
-        message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 12)).tap()
+        message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 100, dy: 20)).tap()
         // The full chat it was tapped in says "Completed in" until it has slid away.
         let asked = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS 'Who is shipping the release?'")).firstMatch
         XCTAssertTrue(asked.waitForNonExistence(timeout: 5), "the link opened nothing")
