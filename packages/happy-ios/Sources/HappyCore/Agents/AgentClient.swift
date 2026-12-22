@@ -30,6 +30,7 @@ public final class AgentClient: Sendable {
     /// A team server signed in to: refused, it wants signing in again,
     /// not pairing.
     public let signsIn: Bool
+    let eventLiveness: EventLiveness
     /// A server signed in to (Happy Cloud, a team server) has no projects
     /// or workspaces (happy-cluster 879dff0ad): nothing under `/v0/projects`
     /// or `/v0/workspaces` is asked of it. A conversation there is a bot or
@@ -57,7 +58,8 @@ public final class AgentClient: Sendable {
     /// The agents whose delivered notifications go: the person wrote there.
     public let pushClears = CloudPushClears()
 
-    init(transport: any AgentTransport, token: String, signsIn: Bool = false) {
+    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard) {
+        self.eventLiveness = eventLiveness
         self.transport = transport
         self.token = token
         self.signsIn = signsIn
@@ -891,6 +893,10 @@ public final class AgentClient: Sendable {
     /// `hello`; the stream ends when the connection does, or when nothing,
     /// not even a heartbeat, has come for `silence`.
     public func events(after cursor: String?, resetOnSilence: Bool = true) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
+        try await events(after: cursor, resetOnSilence: resetOnSilence, onQuiet: nil)
+    }
+
+    func events(after cursor: String?, resetOnSilence: Bool, onQuiet: (@Sendable () async -> Void)?) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
         let path = "/v0/events/stream"
         var headers = Self.messageHeaders(path, [:])
         if let cursor { headers["Last-Event-ID"] = cursor }
@@ -899,12 +905,12 @@ public final class AgentClient: Sendable {
         guard response.status == 200 else { throw AgentClientError.status(response.status, code: nil, message: nil) }
         let body = response.body
         let transport = transport
-        let silence = (transport as? SignedInTransport)?.cloud == true ? Self.cloudSilence : Self.silence
+        let policy = eventLiveness
         return AsyncThrowingStream { continuation in
             let reader = Task {
                 var parser = ServerSentEventParser()
                 let heard = Heard()
-                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence, silence: silence)
+                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence, policy: policy, onQuiet: onQuiet)
                 defer { watchdog.cancel() }
                 do {
                     for try await bytes in body {
@@ -919,12 +925,15 @@ public final class AgentClient: Sendable {
         }
     }
 
-    /// The daemon writes a heartbeat every 15 seconds. A computer whose
-    /// daemon restarted or went to sleep never closes the tunnel's stream,
-    /// so this long without a byte means it is gone, and so is the tunnel.
-    static let silence: Duration = .seconds(40)
-    // Cloud sends a comment every 15s. Allow two beats plus scheduling jitter.
-    static let cloudSilence: Duration = .seconds(32)
+    /// Set by the account, independent of endpoint, auth and metrics wrappers.
+    struct EventLiveness: Sendable, Equatable {
+        let probeAfter: Duration?
+        let silence: Duration
+        static let standard = Self(probeAfter: nil, silence: .seconds(40))
+        // Cloud comments every 15 s. Race one replacement after a missed beat
+        // plus jitter, then close a silent pair at the two-beat deadline.
+        static let cloud = Self(probeAfter: .seconds(20), silence: .seconds(32))
+    }
 
     /// When the stream last brought bytes.
     private final class Heard: @unchecked Sendable {
@@ -937,12 +946,19 @@ public final class AgentClient: Sendable {
     /// One sleeper for the stream's life, woken at the silence deadline and
     /// put back to sleep if bytes came meanwhile: not a task made and
     /// cancelled for every chunk.
-    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool, silence: Duration) -> Task<Void, Never> {
+    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool,
+                              policy: EventLiveness, onQuiet: (@Sendable () async -> Void)?) -> Task<Void, Never> {
         Task {
+            var probed: ContinuousClock.Instant?
             while true {
-                let due = heard.lastHeard + silence
+                let last = heard.lastHeard
+                let probe = onQuiet != nil && probed != last ? policy.probeAfter : nil
+                let due = last + (probe ?? policy.silence)
                 guard (try? await Task.sleep(until: due, clock: .continuous)) != nil else { return }
-                if ContinuousClock.now >= heard.lastHeard + silence { break }
+                guard last == heard.lastHeard else { continue }
+                if ContinuousClock.now >= last + policy.silence { break }
+                probed = last
+                await onQuiet?()
             }
             if resetOnSilence { await transport.reset(.realtime) }
             continuation.finish(throwing: PairingError.unavailable)
@@ -969,7 +985,8 @@ extension AgentConnections {
     /// A client for a paired device, sharing nothing with its identity refresh.
     public func agentClient(for accountID: String, startup: StartupLink? = nil) -> AgentClient? {
         guard let credential = credential(for: accountID) else { return nil }
-        let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil)
+        let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil,
+                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard)
         client.pushClears.listen { [weak self] agentId, notificationIds in
             Task { @MainActor in self?.pushesCleared(on: accountID, agentId: agentId, notificationIds: notificationIds) }
         }
