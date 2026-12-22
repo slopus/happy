@@ -75,7 +75,7 @@ class ShareSessionTest {
 
     @Test
     fun theSessionsHomeListsNewestActivityFirst() {
-        val rig = ""","client":{"id":"rig","name":"Happy Agent"}"""
+        val rig = ""","client":{"id":"rig","name":"Happy Agent","version":"1"}"""
         val sessions = listOf(
             session("ended", 90, active = false), session("a", 10), session("b", 30), session("archiving", 80),
             session("asleep", 20, active = false, more = rig), session("retired", 70, more = ""","lifecycleState":"archived""""),
