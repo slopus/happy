@@ -143,6 +143,27 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
     }
 
+    func testTapAfterModelControlsFocusesDraft() throws {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        app.launchArguments = ["-screen", "agentChat", "-composerKeyboardProbe", "-draft", draft]
+        app.launch()
+        let ready = try waitForState { $0["draft"] as? String == self.draft && $0["compact"] as? Bool == false }
+        XCTAssertEqual(ready["firstResponder"] as? Bool, false)
+        let chips = try XCTUnwrap(ready["chips"] as? [[String: Any]])
+        let end = try XCTUnwrap(chips.map { try rectangle($0["frame"]).maxX }.max())
+        let send = try rectangle(ready["primaryFrame"])
+        XCTAssertGreaterThan(send.minX, end)
+        let gap = CGVector(dx: (end + send.minX) / 2, dy: send.midY)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Gap tap left the keyboard closed")
+        let focused = try read()
+        XCTAssertEqual(focused["firstResponder"] as? Bool, true)
+        XCTAssertEqual(focused["draft"] as? String, draft)
+    }
+
     func testMainModelPanelPreservesKeyboardDraftAndSelection() throws {
         let baseline = try startAgent()
         try tapChip("model", state: baseline)
