@@ -355,20 +355,20 @@ final class HostedAgentTurnsTests: XCTestCase {
         chat.act(.questionSubmit(toolId: "q"))
         // Answered cards keep their words, choices and checkmark, and stop
         // accepting taps. Neither the label nor the card's height changes.
-        // Its bubble's: the row's own margins say only whether words follow it.
-        func bubble(_ row: ChatRowPlan) -> CGSize? {
-            row.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame.size } else { nil } }.first
+        // Its bubble's: the row's own margins say only what is next to it.
+        func bubble(_ row: ChatRowPlan) -> CGRect {
+            row.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame } else { nil } }.first ?? .zero
         }
         func checkmarks(_ row: ChatRowPlan) -> [CGRect] {
             row.items.compactMap { item in
                 guard case .icon(let icon, _, let frame, _) = item, icon == .ionicons("checkmark-outline") else { return nil }
-                return frame
+                return frame.offsetBy(dx: -bubble(row).minX, dy: -bubble(row).minY)
             }
         }
         let selected = checkmarks(question)
         XCTAssertEqual(selected.count, 1)
         func isAnswered(_ row: ChatRowPlan?) -> Bool {
-            guard let row, row.hits.isEmpty, bubble(row) == bubble(question),
+            guard let row, row.hits.isEmpty, bubble(row).size == bubble(question).size,
                   row.accessibilityLabel == question.accessibilityLabel else { return false }
             return checkmarks(row) == selected
         }
