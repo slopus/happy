@@ -1431,8 +1431,6 @@ final class ClusterHarness {
                 access: OAuthAccess(token: "harness", expiresAt: nil), name: "Acme")
             let context = AppContext(account: account, variant: .development, version: "cluster")
             if arguments.contains("-accounts") || arguments.contains("-shell") {
-                // Kept as the account's own: the coordinator applies that over the window's style.
-                if arguments.contains("-dark") { account.localSettings.themePreference = .dark }
                 if arguments.contains("-accounts") {
                     let globex = HappyCloud.server(named: "globex")
                     _ = try await account.agentConnections.addServer(AgentOrigin(globex),
@@ -1441,6 +1439,8 @@ final class ClusterHarness {
                     if arguments.contains("-waitlisted") { try await addWaitlisted() }
                 }
                 try await account.switchAccount(to: connection.id)
+                // Kept as the account's own: the coordinator applies that over the window's style.
+                if arguments.contains("-dark") { account.localSettings.themePreference = .dark }
                 let coordinator = AppCoordinator(window: window, context: context)
                 self.coordinator = coordinator
                 coordinator.start()
