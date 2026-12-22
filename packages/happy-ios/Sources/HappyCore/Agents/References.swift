@@ -115,6 +115,8 @@ public struct References: Equatable, Sendable {
     /// The bots' and tasks' own conversations, by agent ID, bots first:
     /// what an `@` offers besides people and Surfaces.
     public var owners: [String] = []
+    /// Which of `owners` are bots'.
+    public var bots: Set<String> = []
     public var servesSpaces = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.

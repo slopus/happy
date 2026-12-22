@@ -36,7 +36,8 @@ private struct MentionsServer: AgentTransport {
     static var bootstrap: String {
         #"""
         {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],
-         "projects":[],"workspaces":[],"bots":[],
+         "projects":[],"workspaces":[],
+         "bots":[{"id":"scout","name":"Scout","agent":{"id":"scout-agent","workspaceId":"w3","status":"idle"}}],
          "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}},
                   {"id":"ios","name":"Ship the iOS build","ownerUserId":"steve","status":"active","agent":{"id":"ios-agent","workspaceId":"w2","status":"idle"}}],
          "taskMemberships":[{"taskId":"launch"},{"taskId":"ios"}],"surfaces":[],
@@ -114,7 +115,19 @@ private struct MentionsServer: AgentTransport {
         if path.hasPrefix("/v0/messaging/channels"), !path.hasPrefix("/v0/messaging/channels/") { return HTTP1Response(status: 200, body: Self.channels) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
         if path == "/v0/permissions" { return ok(#"{"granted":["content.write"]}"#) }
-        if path == "/v0/health" { return ok(#"{"ok":true}"#) }
+        if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"spaces":true}}"#) }
+        if path.hasPrefix("/v0/artifacts?") {
+            return ok(#"""
+            {"artifacts":[{"id":"art-plan","type":"markdown","title":"Launch plan","latestVersion":2,"createdAt":1000,"updatedAt":3000},
+                          {"id":"art-pricing","type":"html","title":"Pricing page","latestVersion":1,"createdAt":1000,"updatedAt":2000}]}
+            """#)
+        }
+        if path.hasPrefix("/v0/spaces?") {
+            return ok(#"""
+            {"spaces":[{"id":"kd3x9q2m7p0a4b8c1d5e6f7g","type":"html","title":"Launch dashboard","ownerUserId":"steve",
+                        "version":"7b0c8b8e-3f0a-4f4c-9a65-1d2c3b4a5e6f","publishedVersion":1,"joined":true}]}
+            """#)
+        }
         if path.hasPrefix("/v0/users?ids=") { return ok(#"{"users":[\#(Self.team.map(Self.person).joined(separator: ","))]}"#) }
         if path.contains("/agents/launch-agent/messages") {
             return HTTP1Response(status: 200, body: try JSONEncoder().encode(Self.history))

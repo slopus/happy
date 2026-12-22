@@ -79,6 +79,9 @@ final class Session {
     /// Where the reader left each conversation, to open there again while
     /// the app runs, as desktop keeps it; none for one left at its newest.
     var scrollPlaces: [String: AgentChatUltraList.Place] = [:]
+    /// The Spaces the person joined, as an `@` last read them
+    /// (`MentionPlacesFeed`): kept while the app runs.
+    var mentionSpaces: (read: Date, spaces: [SpaceApp])?
     /// The person's settings for this phone.
     let localSettings: LocalSettings
     /// What this computer's placeholder picture is picked by, when it has

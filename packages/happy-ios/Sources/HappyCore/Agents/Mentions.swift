@@ -1,23 +1,30 @@
 import Foundation
 import HappyWire
 
-/// Something besides a person that an `@` or a `#` names: a Surface, a
-/// bot's or task's own conversation, or a channel.
+/// Something besides a person that an `@` or a `#` names: a task's, bot's,
+/// project chat's or automaton's conversation, an artifact, a Space, a
+/// Surface, or a channel.
 public struct MentionPlace: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
+        case task
+        case bot
+        /// A project's conversation.
+        case chat
+        case automaton
+        /// An artifact, of its `type` (`markdown`, `html`, …).
+        case artifact(type: String)
+        case space
         /// A Surface, of its `type` (`vault`, …).
         case surface(type: String)
-        case bot
-        case task
         /// A channel; `private` when only its members see it.
         case channel(private: Bool)
     }
 
     public var kind: Kind
-    /// The Surface's, the conversation's agent's, or the channel's ID.
+    /// The conversation's agent's, the artifact's, Space's, Surface's or channel's ID.
     public var id: String
     public var name: String
-    /// What the row says under the name: a channel's topic.
+    /// What the row says under the name: a channel's topic, a chat's project.
     public var detail: String?
 
     public init(kind: Kind, id: String, name: String, detail: String? = nil) {
@@ -30,8 +37,10 @@ public struct MentionPlace: Equatable, Sendable {
     /// The kind of Happy link that names it.
     public var linkKind: HappyLink.Kind {
         switch kind {
+        case .task, .bot, .chat, .automaton: .agent
+        case .artifact: .artifact
+        case .space: .space
         case .surface: .surface
-        case .bot, .task: .agent
         case .channel: .channel
         }
     }
@@ -69,36 +78,85 @@ public enum Mentions {
     public static let prefixes: [Character] = ["@", "#"]
     public static let limit = 5
 
-    /// What an `@` may offer besides people, and what a `#` offers.
+    /// What an `@` may offer besides people, each group in the order it is
+    /// offered, and what a `#` offers. Both composers read it the same way
+    /// (`MentionPlacesFeed`); only their people and their own rows differ.
     public struct Places: Equatable, Sendable {
-        public var surfaces: [AgentWire.Surface]
-        /// The bots' and tasks' conversations, bots first.
-        public var conversations: [MentionPlace]
+        public var tasks: [MentionPlace]
+        public var bots: [MentionPlace]
+        /// Projects' conversations, then automata.
+        public var chats: [MentionPlace]
+        public var artifacts: [MentionPlace]
+        public var spaces: [MentionPlace]
+        public var surfaces: [MentionPlace]
         /// The channels, joined first (`MessagingRules.mentionable`).
         public var channels: [MessagingWire.Channel]
         /// The conversation the draft is written in, never offered to itself.
         public var current: String?
 
-        public init(surfaces: [AgentWire.Surface] = [], conversations: [MentionPlace] = [], channels: [MessagingWire.Channel] = [], current: String? = nil) {
+        public init(tasks: [MentionPlace] = [], bots: [MentionPlace] = [], chats: [MentionPlace] = [], artifacts: [MentionPlace] = [],
+                    spaces: [MentionPlace] = [], surfaces: [MentionPlace] = [], channels: [MessagingWire.Channel] = [], current: String? = nil) {
+            self.tasks = tasks
+            self.bots = bots
+            self.chats = chats
+            self.artifacts = artifacts
+            self.spaces = spaces
             self.surfaces = surfaces
-            self.conversations = conversations
             self.channels = channels
             self.current = current
         }
 
-        /// The places as `references` reads them: its Surfaces in name
-        /// order, its bots' and tasks' conversations (`bots` naming the
-        /// bots'), and `channels`.
-        public init(references: References, bots: Set<String>, channels: [MessagingWire.Channel], current: String?) {
-            let surfaces = references.surfaces.values.sorted {
-                let order = $0.name.localizedStandardCompare($1.name)
-                return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        /// The groups after the people, in the order an `@` offers them.
+        public var groups: [[MentionPlace]] { [tasks, bots, chats, artifacts, spaces, surfaces] }
+
+        /// What the app lists: the home's rows (bots, tasks, projects'
+        /// conversations and automata, as the sidebar holds them, from the
+        /// computer's sidebar and the account's home alike), `references`'
+        /// bots and tasks the rows lack and its Surfaces, the artifact
+        /// catalog, the Spaces the person joined, and the channels.
+        public init(rows: [Row], references: References, automata: [Automaton] = [], artifacts: [ArtifactSummary] = [], spaces: [SpaceApp] = [],
+                    channels: [MessagingWire.Channel] = [], current: String? = nil) {
+            var seen: Set<String> = []
+            var tasks: [MentionPlace] = [], bots: [MentionPlace] = [], chats: [MentionPlace] = []
+            func add(_ kind: MentionPlace.Kind, _ agentId: String?, _ name: String, detail: String? = nil) {
+                guard let agentId, !name.trimmingCharacters(in: .whitespaces).isEmpty, seen.insert(agentId).inserted else { return }
+                let place = MentionPlace(kind: kind, id: agentId, name: name, detail: detail)
+                switch kind {
+                case .task: tasks.append(place)
+                case .bot: bots.append(place)
+                default: chats.append(place)
+                }
             }
-            let conversations = references.owners.compactMap { id -> MentionPlace? in
-                guard let entity = references.agents[id] else { return nil }
-                return MentionPlace(kind: bots.contains(id) ? .bot : .task, id: id, name: entity.label)
+            var project: String?
+            for row in rows {
+                if row.kind == .space, row.agentId == nil, row.workspaceId != nil { project = row.label }
+                if row.kind == .section { project = nil }
+                switch (row.kind, row.targetKind) {
+                case (.space, "task"): add(.task, row.agentId, row.label)
+                case (.space, "bot"): add(.bot, row.agentId, row.label)
+                case (.session, _) where !row.isSubtask: add(.chat, row.agentId, row.label, detail: project)
+                default: break
+                }
             }
-            self.init(surfaces: surfaces, conversations: conversations, channels: channels, current: current)
+            // The bots and tasks the bootstrap names that no row lists.
+            for id in references.owners {
+                guard let entity = references.agents[id] else { continue }
+                add(references.bots.contains(id) ? .bot : .task, id, entity.label)
+            }
+            for row in rows where row.targetKind == "automaton" { add(.automaton, row.agentId, row.label) }
+            for automaton in automata where automaton.archivedAt == nil { add(.automaton, automaton.agentId, automaton.name) }
+            func byName(_ a: (name: String, id: String), _ b: (name: String, id: String)) -> Bool {
+                let order = a.name.localizedStandardCompare(b.name)
+                return order == .orderedSame ? a.id < b.id : order == .orderedAscending
+            }
+            let surfaces = references.surfaces.values.filter { SurfaceKinds.shown($0.type) }.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
+                .map { MentionPlace(kind: .surface(type: $0.type), id: $0.id, name: $0.name) }
+            self.init(
+                tasks: tasks, bots: bots, chats: chats,
+                artifacts: artifacts.filter { !$0.deleted }.map { MentionPlace(kind: .artifact(type: $0.type), id: $0.id, name: $0.title) },
+                spaces: spaces.map { MentionPlace(kind: .space, id: $0.id, name: $0.title) },
+                surfaces: surfaces, channels: channels, current: current
+            )
         }
     }
 
@@ -145,9 +203,9 @@ public enum Mentions {
         return "[\(name)](\(url))"
     }
 
-    /// The places for `activeWord`: after an `@`, the Surfaces then the
-    /// conversations whose names hold the rest of the word, five at most
-    /// of each; after a `#`, the channels whose names do, five at most.
+    /// The places for `activeWord`: after an `@`, the tasks, bots, chats,
+    /// artifacts, Spaces and Surfaces whose names hold the rest of the
+    /// word, five at most of each; after a `#`, the channels whose names do, five at most.
     public static func places(_ activeWord: String, in places: Places) -> [MentionPlace] {
         guard let prefix = activeWord.first, prefix == "@" || prefix == "#" else { return [] }
         let needle = String(activeWord.dropFirst()).trimmingCharacters(in: .whitespaces)
@@ -165,10 +223,9 @@ public enum Mentions {
             }
             return Array(channels.filter(linked).prefix(limit))
         }
-        let surfaces = places.surfaces.filter { SurfaceKinds.shown($0.type) && matches($0.name) }
-            .map { MentionPlace(kind: .surface(type: $0.type), id: $0.id, name: $0.name) }
-        let conversations = places.conversations.filter { $0.id != places.current && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && matches($0.name) }
-        return Array(surfaces.filter(linked).prefix(limit)) + Array(conversations.filter(linked).prefix(limit))
+        return places.groups.flatMap { group in
+            group.filter { !($0.linkKind == .agent && $0.id == places.current) && matches($0.name) && linked($0) }.prefix(limit)
+        }
     }
 
     /// What the composer shows for what a pick names: "@" and the
@@ -183,14 +240,14 @@ public enum Mentions {
     }
 
     /// A saved or sent draft as the composer shows it: each person's,
-    /// agent's or Surface's Happy link with words (a bot's ask of the
+    /// agent's, artifact's, Space's or Surface's Happy link with words (a bot's ask of the
     /// Chief of Staff names its bot so, `ChatPrefill`) as "@" and those
     /// words, a channel's as "#" and its words, and the links by what shows.
     public static func shown(_ markdown: String) -> (text: String, links: [String: String]) {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
             guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target,
-                  [.user, .agent, .surface, .channel].contains(reference.kind), match.link?.instanceId == nil else { return nil }
+                  [.user, .agent, .artifact, .space, .surface, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
             let mark = reference.kind == .channel ? "#" : "@"
             let name = HappyReferences.label(match.label).replacingOccurrences(of: "^[@#]", with: "", options: .regularExpression)
             guard !name.isEmpty else { return nil }

@@ -398,16 +398,25 @@ final class ComposerSuggestionRowView: UIControl {
         case .surface(let type): Search.surfaceTypeLabel(type)
         case .bot: L.native_searchShown_bot
         case .task: L.native_searchShown_task
+        case .chat: place.detail ?? L.native_searchShown_agent
+        case .automaton: L.native_searchShown_automaton
+        case .artifact(let type): Search.artifactTypeLabel(type)
+        case .space: L.native_searchShown_space
         case .channel: place.detail ?? L.native_searchShown_channel
         }
     }
 
-    /// A place's mark: a private channel's lock, a bot's chip, a task's box.
+    /// A place's mark: a private channel's lock, a bot's chip, a task's box,
+    /// a chat's bubbles, an automaton's timer, an artifact's page, a Space's cube.
     static func glyph(_ kind: MentionPlace.Kind) -> Icon {
         switch kind {
         case .surface(let type): type == "vault" ? .ionicons("lock-closed-outline") : .ionicons("layers-outline")
         case .bot: .ionicons("hardware-chip-outline")
         case .task: .ionicons("checkbox-outline")
+        case .chat: .ionicons("chatbubbles-outline")
+        case .automaton: .ionicons("timer-outline")
+        case .artifact: .ionicons("document-text-outline")
+        case .space: .ionicons("cube-outline")
         case .channel: .ionicons("lock-closed")
         }
     }

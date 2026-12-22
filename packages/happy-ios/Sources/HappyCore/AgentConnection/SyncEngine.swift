@@ -1646,11 +1646,12 @@ public actor SyncEngine {
         let encoder = JSONEncoder()
         let json = owners.compactMap { owner in (try? encoder.encode(owner)).flatMap { try? JSONValue.decode($0) } }
         let listed = surfaces.map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access, policyVault: $0.policyVault) }
+        let bots = Set((desktop.bots ?? []).compactMap { $0.agent?.id })
         let previous = sharing
         let spaces = spaces
         sharing = Task {
             await previous?.value
-            await spaces.externalDirectory(owners: json, surfaces: listed)
+            await spaces.externalDirectory(owners: json, surfaces: listed, bots: bots)
         }
     }
 

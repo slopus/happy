@@ -84,6 +84,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var restoringDraft = false
     private var lastDraftEdit: Double = 0
     private let mentions: MentionPalette
+    /// What an `@` offers besides people, as the agent composer's does.
+    private let mentionPlaces: MentionPlacesFeed
     /// The smiley's panel and the stickers offered over the card, where the
     /// server has stickers.
     lazy var stickers = StickerComposer(session: session, card: card, host: self)
@@ -179,6 +181,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
                                        maxFileBytes: MessagingRules.maxFileBytes, maxPhotoBytes: MessagingRules.maxPhotoBytes, maxItems: 10)
         mentions = MentionPalette(images: session.images)
+        mentionPlaces = MentionPlacesFeed(session: session)
         planner = ChatPlanner(syntax: session.syntax)
         super.init(nibName: nil, bundle: nil)
         self.title = title
@@ -276,7 +279,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
-        mentions.onStart = { [weak self] in self?.readPlaces() }
+        mentions.feed = mentionPlaces
+        mentions.onStart = { [weak self] in self?.readServerPeople() }
         readServerPeople()
         view.addSubview(mentions.list)
         stickers.onSend = { [weak self] sticker in self?.send(sticker) }
@@ -1209,19 +1213,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             guard let self, teammates != serverPeople else { return }
             serverPeople = teammates
             updateMentionPeople()
-        }
-    }
-
-    /// The Surfaces, bots' and tasks' conversations and channels an `@`
-    /// or `#` offers, read as it starts.
-    private func readPlaces() {
-        let snapshot = session.snapshot
-        readServerPeople()
-        Task { [weak self, library] in
-            await library.readPublic()
-            let channels = MessagingRules.mentionable(await library.current)
-            guard let self else { return }
-            mentions.update(places: Mentions.Places(references: snapshot.references, bots: snapshot.botAgentIds, channels: channels, current: nil))
         }
     }
 

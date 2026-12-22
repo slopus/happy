@@ -106,6 +106,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private lazy var slash = SlashPalette(images: session.images)
     /// The teammates an `@` at the caret offers, over the card.
     private lazy var mentions = MentionPalette(images: session.images)
+    private lazy var mentionPlaces = MentionPlacesFeed(session: session)
     /// The smiley's panel and the stickers offered over the card, where the
     /// server has stickers.
     lazy var stickers: StickerComposer = {
@@ -555,6 +556,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.addSubview(slash.list)
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.placeMentions() }
+        mentions.feed = mentionPlaces
         mentions.onStart = { [weak self] in self?.readTeammates() }
         view.addSubview(mentions.list)
         view.addSubview(stickers.offer)
@@ -3559,23 +3561,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     /// The team as the computer's newest bootstrap named them (none
     /// outside a team, where there is no one to mention), those who wrote
-    /// here first; the Surfaces, bots' and tasks' conversations and
-    /// channels the reader has.
+    /// here first. The places come from the palette's feed, as in a channel.
     private func readTeammates() {
         let engine = session.engine
         mentions.update(present: Set(chat.items.compactMap { $0.role == .user ? $0.author : nil }))
-        let snapshot = session.snapshot
-        let current = media.agentId
+        mentionPlaces.current = media.agentId
         Task { [weak self] in
             let teammates = await engine.teammates()
-            var channels: [MessagingWire.Channel] = []
-            if engine.cloud {
-                await engine.messaging.readPublic()
-                channels = MessagingRules.mentionable(await engine.messaging.current)
-            }
             guard let self else { return }
             mentions.update(teammates: Array(teammates.values), me: session.home.userId)
-            mentions.update(places: Mentions.Places(references: snapshot.references, bots: snapshot.botAgentIds, channels: channels, current: current))
         }
     }
 

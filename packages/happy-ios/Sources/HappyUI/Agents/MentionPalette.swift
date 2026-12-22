@@ -24,7 +24,12 @@ final class MentionPalette {
     var onPick: ((ComposerSuggestion) -> Void)?
     /// It opened, closed or changed its rows: lay the screen out again.
     var onChange: (() -> Void)?
-    /// An `@` or `#` started: the team and places may have changed since they were last read.
+    /// What it offers besides people, the same in every composer: followed
+    /// while it is open.
+    var feed: MentionPlacesFeed? {
+        didSet { feed?.onChange = { [weak self] places in self?.update(places: places) } }
+    }
+    /// An `@` or `#` started: the team may have changed since it was last read.
     var onStart: (() -> Void)?
     /// In a channel: the writer's own @happy agent leads the rows.
     var offersHappy = false
@@ -45,7 +50,8 @@ final class MentionPalette {
     func update(units: NSString, selection: NSRange) {
         let word = Mentions.word(units: units, selection: selection)
         guard word?.activeWord != self.word?.activeWord else { return }
-        if self.word == nil, word != nil { onStart?() }
+        if self.word == nil, word != nil { feed?.start(); onStart?() }
+        if self.word != nil, word == nil { feed?.stop() }
         self.word = word
         refresh()
     }
