@@ -96,6 +96,74 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertEqual(narrow.ended?.maxX ?? 0, narrow.time.minX - gap, accuracy: 0.001)
     }
 
+    private func table(_ columns: [CGFloat]) -> MarkdownLayout.Block {
+        .table(.init(columnWidths: columns, rows: [columns.map { _ in fixed(40, 24) }, columns.map { _ in fixed(40, 24) }]))
+    }
+
+    private func tabled(_ blocks: [MarkdownLayout.Block], faces: Bool = true, width: CGFloat = 390, max: CGFloat = .greatestFiniteMagnitude) -> AgentReplyLayout {
+        AgentReplyLayout(width: width, maxContentWidth: max, faces: faces, tables: [.markdown(blocks)], time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4)
+    }
+
+    private func blocks(_ layout: AgentReplyLayout) -> [MarkdownLayout.Placed] {
+        layout.parts.flatMap { part -> [MarkdownLayout.Placed] in if case .markdown(let markdown, _) = part { markdown.blocks } else { [] } }
+    }
+
+    /// A table is a card of its own, 8 from the bubbles its message parts
+    /// into; too wide for the screen, its strip is the whole row, the card
+    /// starting where the bubbles do and stopping 12 short of the far side.
+    func testATableIsACardThatScrollsAcrossTheWholeScreen() {
+        let layout = tabled([.text(fixed(100, 24)), table([200, 200, 200]), .text(fixed(60, 24))])
+        XCTAssertEqual(layout.bubbles.count, 2)
+        XCTAssertEqual(layout.bubbles.map(\.opens), [true, false])
+        XCTAssertEqual(layout.bubbles.map(\.closes), [false, true])
+        let placed = blocks(layout)
+        XCTAssertEqual(placed.count, 3)
+        guard case .table(let card) = placed[1] else { return XCTFail("no table") }
+        let over = layout.bubbles[0].frame, under = layout.bubbles[1].frame
+        XCTAssertEqual(over.minX, 48)
+        XCTAssertEqual(over.height, 24 + 11, accuracy: 0.001, "no room for a foot it hasn't")
+        XCTAssertEqual(card.frame.minX, 0)
+        XCTAssertEqual(card.frame.width, 390)
+        XCTAssertEqual(card.frame.minY, over.maxY + 8, accuracy: 0.001)
+        XCTAssertEqual(card.card?.minX, 48)
+        XCTAssertEqual(card.card?.width, 600)
+        XCTAssertEqual(card.contentSize.width, 48 + 600 + 12)
+        XCTAssertEqual(card.cells[0][0].minX, 48 + 12)
+        XCTAssertEqual(under.minY, card.frame.minY + (card.card?.height ?? 0) + 8, accuracy: 0.001)
+        XCTAssertEqual(under.minX, 48)
+        XCTAssertEqual(layout.time.maxX, under.maxX - 11, accuracy: 0.001)
+        XCTAssertEqual(layout.face?.maxY ?? 0, under.maxY, accuracy: 0.001)
+        XCTAssertEqual(layout.size.height, under.maxY + 4, accuracy: 0.001)
+        // On an iPad it starts at the column and still crosses the screen.
+        let wide = tabled([table([360, 360, 360])], width: 1200, max: 800)
+        guard case .table(let pad)? = blocks(wide).first else { return XCTFail("no table") }
+        XCTAssertEqual(pad.card?.minX, 200 + 48)
+        XCTAssertEqual(pad.frame, CGRect(x: 0, y: 4, width: 1200, height: (pad.card?.height ?? 0) + 1))
+    }
+
+    /// One that fits stands where a bubble does and scrolls nothing; one
+    /// that ends the message has the foot in a bubble under it.
+    func testATableThatFitsStandsStillAndOneAtTheEndHasTheFootUnderIt() {
+        let layout = tabled([table([100, 100])], faces: false)
+        guard case .table(let card)? = blocks(layout).first else { return XCTFail("no table") }
+        XCTAssertEqual(card.frame.minX, 20)
+        XCTAssertEqual(card.frame.width, 200)
+        XCTAssertEqual(card.contentSize.width, 200)
+        XCTAssertEqual(card.card?.minX, 0)
+        XCTAssertEqual(layout.bubbles.count, 1)
+        XCTAssertEqual(layout.bubble.width, 50 + 1 + 22)
+        XCTAssertEqual(layout.bubble.minY, 4 + (card.card?.height ?? 0) + 8, accuracy: 0.001)
+        XCTAssertTrue(layout.bubble.contains(layout.time))
+    }
+
+    /// With no table the message is laid out as before.
+    func testWordsWithNoTableAreOneBubble() {
+        let blocks: [MarkdownLayout.Block] = [.text(fixed(100, 24)), .quote([table([100, 100])])]
+        let layout = tabled(blocks)
+        XCTAssertEqual(layout, AgentReplyLayout(width: 390, faces: true, name: nil, quote: nil, parts: [.markdown(blocks)], time: CGSize(width: 50, height: 14), showsFace: true, top: 4, bottom: 4))
+        XCTAssertEqual(layout.bubbles.map(\.frame), [layout.bubble])
+    }
+
     /// The agent's work: a row planned at `rowWidth`, 16 in from its side,
     /// moved so its words start where a bubble's do, and hugged.
     func testAQuietBubbleHugsItsRow() {

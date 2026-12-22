@@ -47,6 +47,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -836,17 +838,53 @@ private fun columnWidth(chars: Int): Dp = (chars * MarkdownSpec.TABLE_CHAR_WIDTH
     .coerceIn(MarkdownSpec.TABLE_MIN_COL_WIDTH, MarkdownSpec.TABLE_MAX_COL_WIDTH).dp
 
 @Composable
-private fun TableBlock(table: MarkdownBlock.Table) {
+private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> = remember(table) {
+    table.headers.indices.map { c ->
+        val longest = maxOf(
+            table.headers[c].sumOf { it.text.length },
+            table.rows.maxOfOrNull { row -> row.getOrNull(c)?.sumOf { it.text.length } ?: 0 } ?: 0,
+        )
+        columnWidth(longest)
+    }
+}
+
+@Composable
+private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>) {
+    TableRow(table.headers, widths, header = true, divider = true)
+    table.rows.forEachIndexed { index, row ->
+        TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex)
+    }
+}
+
+/**
+ * A table as a card of its own (iOS `MarkdownLayout.tableCard`): one that
+ * reaches past the far side scrolls whole across everything this is given,
+ * edge to edge. [lane]: how far in from each side the card stands and stops,
+ * in pixels, for the width given.
+ */
+@Composable
+internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier, lane: Density.(Int) -> Pair<Int, Int>) {
     val colors = HappyTheme.colors
-    val widths = remember(table) {
-        table.headers.indices.map { c ->
-            val longest = maxOf(
-                table.headers[c].sumOf { it.text.length },
-                table.rows.maxOfOrNull { row -> row.getOrNull(c)?.sumOf { it.text.length } ?: 0 } ?: 0,
-            )
-            columnWidth(longest)
+    val shape = RoundedCornerShape(PeerSpec.radius)
+    val ground = peerBubblePalette(colors).background
+    Box(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).layout { measurable, constraints ->
+            // Inside the scroll only the least width is the strip's own.
+            val (start, end) = lane(constraints.minWidth)
+            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+            layout(maxOf(constraints.minWidth, start + placeable.width + end), placeable.height) { placeable.placeRelative(start, 0) }
+        },
+    ) {
+        CompositionLocalProvider(LocalLinkGround provides ground) {
+            Column(Modifier.testTag(MarkdownTags.TABLE).peerDepth(shape, colors.dark).clip(shape).background(ground)) { TableRows(table, rememberColumnWidths(table)) }
         }
     }
+}
+
+@Composable
+private fun TableBlock(table: MarkdownBlock.Table) {
+    val colors = HappyTheme.colors
+    val widths = rememberColumnWidths(table)
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
@@ -856,10 +894,7 @@ private fun TableBlock(table: MarkdownBlock.Table) {
             .border(1.dp, colors.divider, shape),
     ) {
         Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            TableRow(table.headers, widths, header = true, divider = true)
-            table.rows.forEachIndexed { index, row ->
-                TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex)
-            }
+            TableRows(table, widths)
         }
     }
 }

@@ -434,6 +434,21 @@ fun Modifier.revealHeight(reveal: TextReveal?): Modifier = if (reveal == null) t
     .onPlaced { reveal.root = it }
 
 /**
+ * [revealHeight] for a row laid out in parts of its own (an answer its
+ * tables part, [com.slopus.happy.ui.conversation.WordsBubble]): how much of
+ * [natural] pixels shows now, from the top of the part whose node says
+ * where it is ([revealRoot]).
+ */
+internal fun TextReveal.shown(natural: Int): Int {
+    this.natural = natural
+    if (first < 0) first = natural
+    return laid.let { if (it < 0) first else it }.coerceIn(0, natural)
+}
+
+/** What [TextReveal.shown] counts from. */
+internal fun Modifier.revealRoot(reveal: TextReveal?): Modifier = if (reveal == null) this else onPlaced { reveal.root = it }
+
+/**
  * This text's part of the row's reveal ([LocalTextReveal]). The text is
  * recorded in a layer of its own, only when it changes; the mask is drawn
  * over that layer in another, so a frame of the caret records a rect, a clip

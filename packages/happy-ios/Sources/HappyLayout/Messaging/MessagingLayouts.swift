@@ -104,13 +104,24 @@ public struct AgentReplyLayout: Equatable, Sendable {
     /// "Completed in 12s", cut where it would reach the time.
     public var ended: CGRect?
     public var face: CGRect?
+    /// Its bubbles, top to bottom: `bubble` alone, unless tables part it
+    /// (`init(width:maxContentWidth:faces:tables:...)`).
+    public var bubbles: [Bubble]
 
-    /// The widest the bubble's runs are, in a row `width` wide.
+    /// One bubble of a message its tables part: whether it opens or closes
+    /// the message, for its corners in the run.
+    public struct Bubble: Equatable, Sendable {
+        public var frame: CGRect
+        public var opens = true
+        public var closes = true
+    }
+
     /// The narrowest screen an agent's conversation shows its agent's face
     /// on (the Chief of Staff's): under it (iPhone SE, mini) the lane's room
     /// is the words'. A tablet's or a split's column counts as its width.
     public static let faceWidth: CGFloat = 380
 
+    /// The widest the bubble's runs are, in a row `width` wide.
     public static func inner(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool) -> CGFloat {
         max(0, maxBubble(width: width, maxContentWidth: maxContentWidth, faces: faces) - 2 * MessageLayout.Metrics.messagingPaddingH)
     }
@@ -212,6 +223,7 @@ public struct AgentReplyLayout: Equatable, Sendable {
         }
         y += foot + padBottom
         bubble = CGRect(x: left, y: top, width: content + 2 * M.messagingPaddingH, height: y - top)
+        bubbles = [Bubble(frame: bubble)]
         var bottomEdge = bubble.maxY
         if faces, showsFace {
             let face = CGRect(x: column.x + M.faceInset, y: max(top, bottomEdge - M.face), width: M.face, height: M.face)
@@ -221,6 +233,100 @@ public struct AgentReplyLayout: Equatable, Sendable {
             face = nil
         }
         size = CGSize(width: max(0, width), height: bottomEdge + bottom)
+    }
+}
+
+extension AgentReplyLayout {
+    /// Between a table's card and what is over or under it.
+    public static let tableGap: CGFloat = 8
+
+    /// An agent's message in its own conversation, each table in its words
+    /// a card of its own (`MarkdownLayout.tableCard`) that parts the
+    /// bubble: what is over it and under it stand in bubbles as wide as
+    /// they need, and the foot in the last, alone there under a table that
+    /// ends the message. A quoted table stays in its quote, and a message
+    /// with no table is laid out as it is everywhere else.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, tables parts: [MessageLayout.Part],
+                time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+        typealias M = MessageLayout.Metrics
+        /// A bubble's parts, each with the message's part it is of; or a table.
+        enum Piece {
+            case words([(part: Int, content: MessageLayout.Part)])
+            case table(part: Int, MarkdownLayout.Table)
+        }
+        var pieces: [Piece] = []
+        func add(_ part: Int, _ content: MessageLayout.Part) {
+            if case .words(let held)? = pieces.last { pieces[pieces.count - 1] = .words(held + [(part, content)]) } else { pieces.append(.words([(part, content)])) }
+        }
+        var parted = false
+        for (index, part) in parts.enumerated() {
+            guard case .markdown(let blocks) = part else {
+                add(index, part)
+                continue
+            }
+            var run: [MarkdownLayout.Block] = []
+            for block in blocks {
+                guard case .table(let table) = block else {
+                    run.append(block)
+                    continue
+                }
+                if !run.isEmpty { add(index, .markdown(run)) }
+                run = []
+                pieces.append(.table(part: index, table))
+                parted = true
+            }
+            if !run.isEmpty || blocks.isEmpty { add(index, .markdown(run)) }
+        }
+        guard parted else {
+            self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, quote: nil, parts: parts, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
+            return
+        }
+        if case .table? = pieces.last, time.height > 0 || ended != nil { pieces.append(.words([])) }
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
+        // A part's blocks, in the message's order, wherever each landed.
+        var markdown: [Int: [MarkdownLayout.Placed]] = [:]
+        var placed: [Int: MessageLayout.Placed] = [:]
+        var bubbles: [Bubble] = []
+        var foot: AgentReplyLayout?
+        var y = top
+        for (index, piece) in pieces.enumerated() {
+            if index > 0 { y += Self.tableGap }
+            switch piece {
+            case .table(let part, let table):
+                let card = MarkdownLayout.tableCard(table, left: left, y: y, width: max(0, width), far: M.faceInset)
+                markdown[part, default: []].append(.table(card))
+                y += card.card?.height ?? card.frame.height
+            case .words(let content):
+                let last = index == pieces.count - 1
+                let bubble = AgentReplyLayout(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, quote: nil, parts: content.map(\.content),
+                                              time: last ? time : .zero, ended: last ? ended : nil, showsFace: false, top: y, bottom: 0)
+                for (part, at) in zip(content.map(\.part), bubble.parts) {
+                    if case .markdown(let layout, let origin) = at, case .markdown = parts[part] {
+                        markdown[part, default: []] += layout.blocks.map { $0.moved(dx: origin.x, dy: origin.y) }
+                    } else {
+                        placed[part] = at
+                    }
+                }
+                // With no foot under it, a bubble keeps no room for one.
+                let frame = CGRect(origin: bubble.bubble.origin, size: CGSize(width: bubble.bubble.width, height: bubble.bubble.height - (last || content.isEmpty ? 0 : MessagingMetrics.agentTimeGap)))
+                bubbles.append(Bubble(frame: frame, opens: index == 0, closes: last))
+                if last { foot = bubble }
+                y = frame.maxY
+            }
+        }
+        let size = CGSize(width: max(0, width), height: y)
+        self.parts = parts.indices.map { placed[$0] ?? .markdown(MarkdownLayout(size: size, blocks: markdown[$0] ?? []), origin: .zero) }
+        self.bubbles = bubbles
+        bubble = bubbles.last?.frame ?? CGRect(x: left, y: top, width: 0, height: 0)
+        self.time = foot?.time ?? CGRect(x: left, y: y, width: 0, height: 0)
+        self.ended = foot?.ended
+        name = nil
+        quote = nil
+        quoteBar = nil
+        quoteText = nil
+        face = faces && showsFace ? CGRect(x: column.x + M.faceInset, y: max(top, y - M.face), width: M.face, height: M.face) : nil
+        self.size = CGSize(width: size.width, height: max(y, face?.maxY ?? 0) + bottom)
     }
 }
 

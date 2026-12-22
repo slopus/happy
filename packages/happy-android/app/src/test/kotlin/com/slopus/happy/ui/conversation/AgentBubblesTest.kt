@@ -1,7 +1,11 @@
 package com.slopus.happy.ui.conversation
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -11,6 +15,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,6 +33,8 @@ import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.chat.DeliveryTags
+import com.slopus.happy.ui.chat.MarkdownTags
+import com.slopus.happy.ui.chat.rememberTextReveal
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -215,6 +223,82 @@ class AgentBubblesTest {
         rule.node(AgentBubbleTags.FACE).assertIsNotDisplayed()
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertDp("the plain edge", 20.dp, bubble.left)
         shot("bubbles-chief-narrow")
+    }
+
+    private val tables = "The test races the eviction timer. Here is where each read lands:\n\n" +
+        "| Module | Owner | What happens | Reads lost | Fix |\n|---|---|---|---|---|\n" +
+        "| `Store` | Platform | Reads land just after the cutoff was taken | 14 of 1,000 | Hold eviction until reads finish |\n" +
+        "| `Clock` | Platform | Two clocks drift apart by a tick | 3 of 1,000 | One clock for both |\n" +
+        "| `Eviction` | Storage | Runs while a read is open | 9 of 1,000 | Wait for the last read |\n\n" +
+        "With the fix, ten runs in a row pass:\n\n| Suite | Result |\n|---|---|\n| Cache | Passed |\n| Clock | Passed |"
+
+    private fun tabled(last: String = "\n\nI'd ship it today."): List<ConversationRow> =
+        (built(Message("m1", "user", written, listOf(Block.Text("Why is the cache test flaky?")))) + built(Message("m2", "agent", written, listOf(Block.Text(tables + last)))) +
+            ConversationRow.TurnEnd("r1:status", "r1", "completed", 42_000, 0, tables)).asReversed()
+
+    @Test fun `a table is a card between bubbles that scrolls across the whole screen`() {
+        show(rows = tabled(), chief = true)
+        val words = all(AgentBubbleTags.WORDS)
+        val cards = all(MarkdownTags.TABLE)
+        assertEquals(3, words.size)
+        assertEquals(2, cards.size)
+        for (box in words + cards) assertDp("one edge", 48.dp, box.left)
+        assertDp("8 under the words", words[0].bottom + 8.dp, cards[0].top)
+        assertDp("8 over the next", cards[0].bottom + 8.dp, words[1].top)
+        assertTrue("wider than the screen", cards[0].right > PHONE_WIDTH.dp)
+        assertTrue("the foot is in the last", rule.node(TurnRowTags.TURN_END_LABEL).bounds.let { it.top > words[2].top && it.bottom < words[2].bottom })
+        assertDp("the face beside it", words[2].bottom, all(AgentBubbleTags.FACE).single().bottom)
+        shot("tables-light")
+        val card = rule.onAllNodesWithTag(MarkdownTags.TABLE, useUnmergedTree = true)[0]
+        card.performTouchInput { swipeLeft(startX = 300.dp.toPx(), endX = 40.dp.toPx()) }
+        rule.waitForIdle()
+        assertTrue("it left its lane for the screen's edge", all(MarkdownTags.TABLE).minOf { it.left } < 0.dp)
+        shot("tables-scrolled-light")
+        repeat(6) { rule.onAllNodesWithTag(MarkdownTags.TABLE, useUnmergedTree = true)[0].performTouchInput { swipeLeft(startX = right - 20.dp.toPx(), endX = right - 320.dp.toPx()) } }
+        rule.waitForIdle()
+        assertDp("stops 12 short of the far side", (PHONE_WIDTH - 12).dp, all(MarkdownTags.TABLE).maxOf { it.right })
+    }
+
+    @Test fun `tables, dark, the last ending the answer`() {
+        show(rows = tabled(last = ""), dark = true)
+        val words = all(AgentBubbleTags.WORDS)
+        assertEquals(3, words.size)
+        assertDp("the foot alone under it", all(MarkdownTags.TABLE).last().bottom + 8.dp, words.last().top)
+        assertTrue(words.last().bottom - words.last().top < 32.dp)
+        shot("tables-dark")
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h800dp-xhdpi")
+    fun `on a tablet a table starts at the column and crosses the pane`() {
+        show(rows = tabled())
+        assertDp("one edge", all(AgentBubbleTags.WORDS).first().left, all(MarkdownTags.TABLE).first().left)
+        shot("tables-tablet")
+    }
+
+    @Test fun `a table arriving mid-answer keeps what has come and ends whole`() {
+        rule.mainClock.autoAdvance = false
+        val said = mutableStateOf("The test races the timer.")
+        var streaming by mutableStateOf(true)
+        val run = AgentRun(work = false, starts = true, ends = true, time = written)
+        rule.setHappyContent {
+            ProvideWindowLayout {
+                val reveal = rememberTextReveal("m", streaming) { true }
+                val text = said.value
+                val source = androidx.compose.runtime.remember(text) { ProseSource("m", ProseKind.AgentBubble, text, com.slopus.happy.chat.markdown.parseMarkdown(text)) }
+                WordsBubble(source, run, com.slopus.happy.ui.chat.MessageCallbacks(), androidx.compose.ui.Modifier, reveal)
+            }
+        }
+        rule.mainClock.advanceTimeBy(3_000)
+        val before = all(AgentBubbleTags.WORDS).single()
+        said.value = "The test races the timer.\n\n| Suite | Result |\n|---|---|\n| Cache | Passed |\n\nDone."
+        rule.mainClock.advanceTimeBy(100)
+        val during = all(AgentBubbleTags.WORDS).first()
+        assertTrue("the first words stay: $before $during", during.bottom - during.top > 30.dp)
+        rule.mainClock.advanceTimeBy(5_000)
+        streaming = false
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals(2, all(AgentBubbleTags.WORDS).size)
+        rule.node(DeliveryTags.TIME).assertIsDisplayed()
     }
 
     @Test fun `what the agent asks and can't show start where its words do`() {

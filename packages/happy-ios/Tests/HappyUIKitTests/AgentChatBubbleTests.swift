@@ -147,6 +147,30 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(ground(stopped[1])?.fill, Palette.quietBubble)
     }
 
+    /// A table is a card between the words' bubbles, its strip the whole
+    /// screen, its cells still selected in the message's order.
+    func testATableIsACardBetweenBubbles() async throws {
+        let words = "Here they are:\n\n| Module | Owner | What changed | Status |\n|---|---|---|---|\n| Cache | Platform team | Reads hold eviction until they finish | Done |\n| Clock | Platform team | One clock for reads and eviction | Done |\n\nAll green."
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let item = ChatItem(id: "a", role: .agent, pieces: [.text(words)], delivery: .sent, time: Self.start)
+        let plan = try await XCTUnwrap(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        let bubbles = plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } }
+        XCTAssertEqual(bubbles.count, 2)
+        let strips = plan.items.compactMap { item -> (ChatRowPlan, CGRect)? in if case .scroller(let content, let frame, _, _) = item { (content, frame) } else { nil } }
+        let (content, frame) = try XCTUnwrap(strips.first)
+        XCTAssertEqual(strips.count, 1)
+        XCTAssertEqual(frame.minX, 0)
+        XCTAssertEqual(frame.width, 393)
+        XCTAssertGreaterThan(content.size.width, 393)
+        XCTAssertGreaterThan(frame.minY, bubbles[0].frame.maxY)
+        XCTAssertLessThan(frame.maxY, bubbles[1].frame.minY)
+        XCTAssertEqual(plan.selection?.texts.map(\.layout.string.string).first, "Here they are:")
+        XCTAssertEqual(plan.selection?.texts.map(\.layout.string.string).last, "All green.")
+        XCTAssertTrue(plan.revealable)
+        XCTAssertEqual(plan.revealMap?.size, plan.size)
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)
