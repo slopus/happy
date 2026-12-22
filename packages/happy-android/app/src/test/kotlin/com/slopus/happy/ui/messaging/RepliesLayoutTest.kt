@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -105,7 +106,7 @@ class RepliesLayoutTest {
         inMessage("m21", MessageEmbedTags.REPLY).performClick()
         inMessage("m25", MessageEmbedTags.REPLY).performClick()
         assertEquals(listOf("open:old-text", "open:never-read"), happened)
-        inMessage("m23", MessageEmbedTags.REPLY).assert(androidx.compose.ui.test.hasClickAction().not())
+        inMessage("m23", MessageEmbedTags.REPLY).assertHasNoClickAction()
     }
 
     @Test
@@ -203,7 +204,7 @@ class RepliesLayoutTest {
         val line = inMessage("m22", MessageEmbedTags.FORWARDED).bounds
         assertDp("at the words' padding", 48 + 11, line.left)
         assertDp("one 13/18 line", 18, line.height)
-        inMessage("m22", MessageEmbedTags.FORWARDED).assert(androidx.compose.ui.test.hasClickAction().not())
+        inMessage("m22", MessageEmbedTags.FORWARDED).assertHasNoClickAction()
         inMessage("m21", MessageEmbedTags.FORWARDED).performClick()
         assertEquals(listOf("source:c-releases/m-rel"), happened)
     }
