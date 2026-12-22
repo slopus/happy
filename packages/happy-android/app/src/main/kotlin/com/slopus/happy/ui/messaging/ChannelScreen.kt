@@ -168,9 +168,9 @@ internal fun agentThinkingWords(owners: List<String>): String? = when (owners.si
 }
 
 /** The picture the bar over the composer shows of [message]: its first photo, or its first recording's first frame. */
-private fun barFile(message: ChannelMessage?) = message?.attachments?.firstOrNull { it.kind != com.slopus.happy.messaging.MessagingFileKind.Document }
+internal fun barFile(message: ChannelMessage?) = message?.attachments?.firstOrNull { it.kind != com.slopus.happy.messaging.MessagingFileKind.Document }
 
-private fun barPicture(message: ChannelMessage) = barFile(message)?.let { MessagingMediaAccess.ref("bar/${message.channelId}", message.id, 0, it) }
+internal fun barPicture(message: ChannelMessage) = barFile(message)?.let { MessagingMediaAccess.ref("bar/${message.channelId}", message.id, 0, it) }
 
 /** What the page under the bar shows. */
 private enum class ChannelPhase { Missing, Failed, Loading, Rows }

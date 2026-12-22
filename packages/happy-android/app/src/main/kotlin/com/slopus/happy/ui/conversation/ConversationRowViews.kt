@@ -590,6 +590,10 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val media = row.pictures.isNotEmpty() || row.files.isNotEmpty()
     // Between people ([PeerSpec]): files are rows in the bubble, and pictures alone are the bubble.
     val docs = if (person == null) emptyList() else row.files.filter { !it.item.isVisual }
+    // What was forwarded over the sender's own words or files.
+    val original = row.original?.takeUnless { person?.deleted == true }
+    val originalProse = if (original != null && original.text.isNotEmpty()) rememberProse(ProseSource("${row.key}:original", row.proseKind, original.text, original.blocks)) else null
+    val originalCut = remember(originalProse) { originalProse?.cut(UserFold.FOLD_LINES) }
     val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
     // A refused one keeps a bubble to say so and be sent again.
     val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.forwarded == null && row.embeds == null &&
@@ -673,7 +677,16 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 cards = if ((docs.isEmpty() && row.reply == null && row.forwarded == null) || person?.deleted == true) null else {
                     {
                         Column {
-                            row.forwarded?.let { ForwardedLine(it, actions.onOpenForwarded) }
+                            row.forwarded?.let { from ->
+                                if (original == null) ForwardedLine(from, actions.onOpenForwarded)
+                                else ForwardedOriginal(from, actions.onOpenForwarded) {
+                                    // The bubble's time rides on the sender's words, never on these, and nothing flies to them.
+                                    if (originalProse != null) CompositionLocalProvider(com.slopus.happy.ui.chat.LocalTrailingSlot provides null, LocalSendFlight provides null, LocalLinkGround provides bubble.background) {
+                                        UserProse(row, originalProse, originalCut, actions.legacy)
+                                    }
+                                    if (original.files.isNotEmpty()) AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
+                                }
+                            }
                             // The quoted author's own colour; white on the reader's own filled bubble.
                             row.reply?.let { quote ->
                                 val accent = if (person?.own != false) Color.White else quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor
@@ -683,7 +696,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         }
                     }
                 },
-                onTap = if (cut != null) ({ actions.onToggleMessage(row.key) }) else null,
+                onTap = if (cut != null || originalCut != null) ({ actions.onToggleMessage(row.key) }) else null,
                 tapLabel = toggle,
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
@@ -814,7 +827,7 @@ private fun MediaRow(row: ConversationRow.Media, actions: ConversationRowActions
  * thumbhash first, the bytes kept once read); other files are cards.
  */
 @Composable
-private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions, alignEnd: Boolean = true) {
+private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions, alignEnd: Boolean = true, bareFiles: Boolean = false) {
     val visual = files.filter { it.item.isVisual }
     val other = files.filter { !it.item.isVisual }
     Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
@@ -835,7 +848,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
                 modifier = Modifier.testTag(ConversationRowTags.PICTURE),
             ) { index -> PresentedTile(shown[index], loads[index], posters[index], actions, more = if (index == shown.lastIndex) more else 0) }
         }
-        other.forEach { ref -> PresentedFile(ref, actions) }
+        other.forEach { ref -> PresentedFile(ref, actions, bare = bareFiles) }
     }
 }
 

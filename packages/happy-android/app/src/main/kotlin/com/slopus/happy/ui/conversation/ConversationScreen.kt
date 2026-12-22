@@ -221,6 +221,17 @@ class ConversationScreenActions(
     val reactions: ReactionActions? = null,
     /** The reader's own messages the server holds, on screen now: their receipts are asked for ([com.slopus.happy.conversation.ReceiptBoard.show]). */
     val onOwnShown: (messageIds: List<String>) -> Unit = {},
+    /** Opens a forwarded message's original in its own channel. */
+    val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
+)
+
+/** A forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
+class ForwardingShown(
+    val attached: com.slopus.happy.ui.messaging.ComposerAttached,
+    val loadPicture: (suspend (MediaRef) -> ByteArray)? = null,
+    /** Counts each time one was just put there, which brings the composer the focus. */
+    val asks: Int = 0,
+    val onCancel: () -> Unit = {},
 )
 
 /**
@@ -231,7 +242,9 @@ class ConversationScreenActions(
  * tap on either opening the agent's page ([AgentPageScreen]);
  * compose, then a three-dot menu for permissions and chat details), the transcript newest at
  * the bottom, and the dock above the keyboard and navigation bar: the open
- * question ([ConversationQuestionCard]), then [ConversationComposer]. A
+ * question ([ConversationQuestionCard]), then [ConversationComposer], with
+ * the message being forwarded here in its bar between them ([ForwardingShown]:
+ * what is typed is then its comment, never a command or an answer). A
  * subagent or archived chat has a line saying so instead. Past the oldest
  * row a 32 slot: a spinner while a page loads; after a failed page
  * "Couldn't load earlier messages." and a Retry text button, and nothing
@@ -286,6 +299,10 @@ fun ConversationScreen(
     formTray: @Composable () -> Unit = {},
     /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
     newTab: NewTabShown? = null,
+    /** The channel message that goes with the next send, in its bar over the composer; null for none. */
+    forwarding: ForwardingShown? = null,
+    /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
+    channelNames: Map<String, String> = emptyMap(),
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -339,8 +356,8 @@ fun ConversationScreen(
     // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
     // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val shownRows = remember(state.rows, self, people, someone, receipts) {
-        com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone), receipts?.states, receipts?.enabled == true)
+    val shownRows = remember(state.rows, self, people, someone, receipts, channelNames) {
+        com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone, channelNames), receipts?.states, receipts?.enabled == true)
     }
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
@@ -380,6 +397,7 @@ fun ConversationScreen(
             artifactThumbnails = actions.artifactThumbnails,
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
+            onOpenForwarded = actions.onOpenForwarded,
             messageExtras = actions.messageExtras,
             reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
@@ -695,12 +713,19 @@ fun ConversationScreen(
                                         .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
                                 )
                             }
+                            if (forwarding != null) com.slopus.happy.ui.messaging.AttachedBar(forwarding.attached, forwarding.loadPicture, forwarding.onCancel, glass)
+                            LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
                             ConversationComposer(
                                 state = state,
                                 text = text,
                                 onTextChange = onComposerText,
                                 onSend = { words, attachments ->
                                     place?.cancel()
+                                    // A forward goes with what is typed as its comment: no command, no answer, and here.
+                                    if (forwarding != null) {
+                                        flight.grounded = true
+                                        return@ConversationComposer actions.onSubmit?.invoke(words, attachments, emptyList(), null) ?: actions.onSend(words, attachments)
+                                    }
                                     // Channel or DM on the New Tab: the words go where its row says, not to new work.
                                     if (tab != null && tab.sendsElsewhere) {
                                         flight.grounded = true
@@ -742,6 +767,8 @@ fun ConversationScreen(
                                 backdrop = glass,
                                 opensAttach = opensAttach,
                                 focusAsks = nameReturns,
+                                // A forward goes with no words of its own.
+                                extraContent = forwarding != null,
                                 flight = flight,
                                 cursor = autocomplete.cursor,
                                 usage = usage,
@@ -1049,8 +1076,9 @@ internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): Pri
  * [com.slopus.happy.ui.chat.PeerSpec]): the reader's own at the end, another member's
  * ([ConversationRow.User.author] not [self]) at the start with their name and face.
  * Consecutive messages of one author are a run; an answer or anything else between ends it.
+ * [channelNames] are the channels the reader is in, by ID.
  */
-internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String): List<ConversationRow> {
+internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String, channelNames: Map<String, String> = emptyMap()): List<ConversationRow> {
     if (rows.none { it is ConversationRow.User }) return rows
     val names = people.associate { it.id to it.name }
     /** Whose message a row is: null for none, "" for the reader's own. */
@@ -1071,6 +1099,8 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
         val ends = author(near(index, -1)) != who
         val person = if (who.isEmpty()) ConversationRow.Person(self.orEmpty(), "", own = true, startsGroup = starts, endsGroup = ends)
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
-        if (user.person == person) user else user.copy(person = person)
+        // What they forwarded names its author as the team does, and its channel where the reader is in it.
+        val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get) }
+        if (user.person == person && user.forwarded == forwarded) user else user.copy(person = person, forwarded = forwarded)
     }
 }

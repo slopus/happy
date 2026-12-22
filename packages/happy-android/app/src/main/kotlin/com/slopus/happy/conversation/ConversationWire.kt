@@ -504,6 +504,8 @@ data class Message(
     val genUiAction: JsonObject? = null,
     /** A Gen UI form's answer this person's message tells the agent of (`metadata.genUiForm`), kept as sent. */
     val genUiForm: JsonObject? = null,
+    /** What the person forwarded with it from Happy Messaging (`metadata.forwarded`); null for none. */
+    val forwarded: ForwardedMessage? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -568,6 +570,7 @@ data class Message(
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
                 genUiForm = o["metadata"].obj?.get("genUiForm").obj,
+                forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,

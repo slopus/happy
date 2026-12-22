@@ -38,7 +38,11 @@ data class MediaRef(
     val item: MediaItem,
     val attachment: String? = null,
     val imageBlob: String? = null,
+    /** A forwarded original's file, read from the channel it is in until the forward is posted. */
+    val channelFile: ChannelFile? = null,
 ) {
+    @Immutable data class ChannelFile(val channelId: String, val digest: String)
+
     val key: String get() = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
 }
 
@@ -153,7 +157,15 @@ sealed interface ConversationRow {
         val forwarded: Forwarded? = null,
         /** What an @happy agent posted beside its words; null for none. */
         val embeds: Embeds? = null,
+        /** Whose words were forwarded to an agent, as the message says; the screen names them ([forwarded]). */
+        val forwardedFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
+        /** What was forwarded, over the sender's own words; null where they added none and the row is the original's alone. */
+        val original: Original? = null,
     ) : ConversationRow
+
+    /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
+    @Immutable
+    data class Original(val text: String, val blocks: List<MarkdownBlock>, val files: List<MediaRef> = emptyList())
 
     /**
      * The message a channel's message answers ([messageId]), as its quote
@@ -694,18 +706,25 @@ class ConversationRowBuilder(
             // The agent that manages this one gives it its work: it reads as the person's lane.
             val fromManager = message.role == "agent" && sender != null && sender != agentId
             if (message.role == "user" || fromManager) {
-                val written = message.content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+                // What was forwarded comes first, framed for the agent to read: the row says it from the metadata instead.
+                val forwarded = message.forwarded?.takeUnless { fromManager }
+                val lead = forwarded?.blocks?.coerceAtMost(message.content.size) ?: 0
+                val said = message.content.drop(lead).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
                     .let { if (fromManager && sender != null) inboundText(it, sender) else it }.trim()
-                val text = plain(written, references)
                 val pictures = message.content.filterIsInstance<Block.Image>()
-                val files = message.content.mapIndexedNotNull { index, block ->
+                val carried = message.content.mapIndexedNotNull { index, block ->
                     when (block) {
                         is Block.File -> block.ref(id, index)
                         is Block.ImageBlob -> block.ref(id, index)
                         else -> null
                     }
                 }
-                if (text.isEmpty() && pictures.isEmpty() && files.isEmpty()) return emptyList()
+                val own = carried.filter { it.index >= lead }
+                val alone = forwarded != null && said.isEmpty() && pictures.isEmpty() && own.isEmpty()
+                val written = if (alone) forwarded!!.text.trim() else said
+                val files = if (alone) carried else own
+                val text = plain(written, references)
+                if (text.isEmpty() && pictures.isEmpty() && files.isEmpty() && forwarded == null) return emptyList()
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
                 // What it names reads as an agent's does (desktop's `messagePlainTextSegments`): a link under its live name.
                 val blocks = parseMessageMarkdown(resolved(written, references, false, here), hasPage)
@@ -713,6 +732,10 @@ class ConversationRowBuilder(
                     ConversationRow.User(
                         "$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files,
                         artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
+                        forwardedFrom = forwarded?.from,
+                        original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
+                            ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead })
+                        },
                     ),
                 )
             }

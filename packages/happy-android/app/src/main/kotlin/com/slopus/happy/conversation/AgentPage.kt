@@ -221,7 +221,8 @@ data class Shared(val media: List<SharedMedia> = emptyList(), val links: List<Sh
                 when (row) {
                     is ConversationRow.User -> {
                         row.pictures.forEachIndexed { index, image -> media += SharedMedia.Picture(row.key, index, image) }
-                        row.files.forEach { media += SharedMedia.Presented(it) }
+                        (row.original?.files.orEmpty() + row.files).forEach { media += SharedMedia.Presented(it) }
+                        row.original?.let { links += links(it.text) }
                         links += links(row.text)
                     }
                     is ConversationRow.Text -> links += links(row.current)

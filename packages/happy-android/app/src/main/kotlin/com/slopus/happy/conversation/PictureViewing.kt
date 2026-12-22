@@ -183,7 +183,7 @@ object ConversationViewing {
                     row.pictures.forEachIndexed { index, picture ->
                         entries += Entry(ViewerItem(pictureKey(row.key, index), pictureLabel), inline = picture)
                     }
-                    entries += presented(row.files, pictureLabel, videoLabel)
+                    entries += presented(row.original?.files.orEmpty() + row.files, pictureLabel, videoLabel)
                 }
                 is ConversationRow.Picture -> entries += Entry(ViewerItem(pictureKey(row.key, 0), pictureLabel), inline = row.image)
                 is ConversationRow.Media -> entries += presented(row.items, pictureLabel, videoLabel)
