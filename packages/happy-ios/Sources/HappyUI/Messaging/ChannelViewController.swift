@@ -117,6 +117,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var picked: [String: String] = [:]
     /// `@channel` was picked in the draft: sent while the text still says it.
     private var pickedChannel = false
+    /// Everyone on the server, as the bootstrap named them: offered after
+    /// the members, and named by their links.
+    private var serverPeople: [String: TeamUser] = [:]
+    /// Who is in the channel: only they go into a message's mentions.
+    private var memberIds: Set<String> { Set(feedState.members.map(\.userId)) }
+
+    /// Whether `userId` may be mentioned here; anyone while the members
+    /// haven't been read.
+    private func isMember(_ userId: String) -> Bool { !feedState.membersLoaded && feedState.members.isEmpty || memberIds.contains(userId) }
     /// The Surfaces, conversations and channels picked, by what the
     /// composer shows ("@Name", "#name"): their links in what is kept and sent.
     private var placeLinks: [String: String] = [:]
@@ -268,6 +277,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         mentions.onStart = { [weak self] in self?.readPlaces() }
+        readServerPeople()
         view.addSubview(mentions.list)
         stickers.onSend = { [weak self] sticker in self?.send(sticker) }
         stickers.onChange = { [weak self] in self?.view.setNeedsLayout() }
@@ -488,9 +498,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         replan()
     }
 
+    /// The people an `@` offers: the channel's members first, then
+    /// everyone else on the server.
     private func updateMentionPeople() {
-        let teammates = feedState.members.compactMap { people[$0.userId] }.filter { !$0.name.isEmpty }
-        mentions.update(teammates: teammates, me: session.home.userId)
+        var everyone = serverPeople
+        for member in feedState.members { if let person = people[member.userId] { everyone[member.userId] = person } }
+        mentions.update(teammates: everyone.values.filter { !$0.name.isEmpty }, me: session.home.userId)
+        mentions.update(present: memberIds)
         // Everyone, in a channel only: a DM's people are named.
         mentions.offersChannel = channelMentionsServed && joined?.channel.kind == .channel
     }
@@ -1187,11 +1201,24 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         Alerts.show(Strings.Messaging.notSent, Strings.Messaging.replyDeleted, on: self)
     }
 
+    /// Everyone on the server, as the newest bootstrap named them.
+    private func readServerPeople() {
+        let engine = session.engine
+        Task { [weak self] in
+            let teammates = await engine.teammates()
+            guard let self, teammates != serverPeople else { return }
+            serverPeople = teammates
+            updateMentionPeople()
+        }
+    }
+
     /// The Surfaces, bots' and tasks' conversations and channels an `@`
     /// or `#` offers, read as it starts.
     private func readPlaces() {
         let snapshot = session.snapshot
+        readServerPeople()
         Task { [weak self, library] in
+            await library.readPublic()
             let channels = MessagingRules.mentionable(await library.current)
             guard let self else { return }
             mentions.update(places: Mentions.Places(references: snapshot.references, bots: snapshot.botAgentIds, channels: channels, current: nil))
@@ -1223,6 +1250,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return
         }
         guard case .person(let teammate) = person.kind else { return }
+        // Someone outside the channel is named by their link: the server
+        // takes only members in a message's mentions.
+        guard isMember(teammate.id) else {
+            let shown = Mentions.shown(person)
+            placeLinks[shown.text] = shown.link
+            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
+            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+            return
+        }
         picked[teammate.id] = teammate.name
         let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
         card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
@@ -1236,7 +1272,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         committing = true
         updatePrimary()
         typing?.stopped()
-        let mentioned = MessagingRules.mentions(in: text, picked: picked)
+        let mentioned = MessagingRules.mentions(in: text, picked: picked.filter { isMember($0.key) })
         let everyone = MessagingRules.mentionsChannel(in: text, picked: pickedChannel)
         let original = pictures.images.map(\.id)
         let (answered, forwarded) = (replyTo, forward)
@@ -1418,7 +1454,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             guard !trimmed.isEmpty || !message.attachments.isEmpty, trimmed != message.text else { return }
             // The people it mentioned whose "@Name" is still there.
             let kept = Dictionary(message.mentions.compactMap { id in names[id].map { (id, $0) } }, uniquingKeysWith: { first, _ in first })
-            do { try await feed.edit(message.id, text: trimmed, mentions: MessagingRules.mentions(in: trimmed, picked: kept)) }
+            do { try await feed.edit(message.id, text: trimmed, mentions: MessagingRules.mentions(in: trimmed, picked: kept.filter { isMember($0.key) })) }
             catch { Alerts.show(Strings.Messaging.failed, Store.describe(error), on: self) }
         }
     }
