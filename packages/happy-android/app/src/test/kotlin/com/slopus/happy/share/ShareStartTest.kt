@@ -65,7 +65,7 @@ class ShareStartTest {
     fun startingSweepsWhatAnEarlierShareLeftAfterTwoDays() {
         val old = left("old", 3)
         val recent = left("recent", 1)
-        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup()
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).create()
         assertTrue("not before the first screen is up", old.exists())
         val until = System.currentTimeMillis() + 20_000
         while (old.exists() && System.currentTimeMillis() < until) {
@@ -74,7 +74,7 @@ class ShareStartTest {
         }
         assertFalse(old.exists())
         assertTrue(recent.exists())
-        controller.pause().stop().destroy()
+        controller.destroy()
     }
 
     @Test
