@@ -12,7 +12,8 @@ import UIKit
 /// capability, the picker, a pack, the pictures, and a channel, a DM and
 /// Chief of Staff's conversation holding them, as happy-cluster's
 /// docs/stickers.md has their shapes. `-stickers empty`: a member with no
-/// packs at all; `-stickers catalog`: one with none of their own;
+/// packs at all, or all turned off, so no smiley; `-switch 5` turns all off
+/// and on again every five seconds; `-stickers catalog`: one with none of their own;
 /// `-stickers refused`: every send finds its sticker gone; `-stickers off`:
 /// the capability is off, and the messages still hold their stickers.
 ///
@@ -102,17 +103,24 @@ enum ClusterStickers {
     private static let catalog = StickerPack(id: "happy", kind: .catalog, title: "Happy", authorName: "Happy", stickers: all.map { $0.sticker("happy-" + $0.name, pack: "happy") })
     private static let own = StickerPack(id: "mine", kind: .personal, title: "My stickers", stickers: ["working", "facepalm"].map { art($0).sticker("mine-" + $0, pack: "mine") })
 
+    /// `-switch 5`: every five seconds an owner turns all stickers off, or on again.
+    static let switches: Double? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard served, let index = arguments.firstIndex(of: "-switch"), arguments.indices.contains(index + 1) else { return nil }
+        return Double(arguments[index + 1])
+    }()
+
     static let shelf: StickerShelf = {
         if mode == "empty" { return StickerShelf() }
         let recent = ["love", "thumbs-up", "shocked"].map { art($0).sticker("happy-" + $0, pack: "happy") }
         let server = ["sleep", "thinking"].map { art($0).sticker("happy-" + $0, pack: "happy") }
-        return StickerShelf(packs: mode == "catalog" ? [catalog] : [own, catalog], recent: recent, serverRecent: server)
+        return StickerShelf(available: true, packs: mode == "catalog" ? [catalog] : [own, catalog], recent: recent, serverRecent: server)
     }()
 
     private static func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
 
     /// Its routes, a channel's pictures of stickers, and a sticker sent.
-    static func answer(_ method: String, _ path: String, sent: JSONValue?) -> HTTP1Response? {
+    static func answer(_ method: String, _ path: String, sent: JSONValue?, off: Bool = false) -> HTTP1Response? {
         guard served else { return nil }
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func picture(_ data: Data) -> HTTP1Response { HTTP1Response(status: 200, headers: ["content-type": "image/webp"], body: data) }
@@ -120,7 +128,7 @@ enum ClusterStickers {
         let refusal = ok(#"{"code":"sticker_not_found","error":"No such sticker."}"#, status: 400)
         if method == "GET" {
             if !offered, path.hasPrefix("/v0/stickers") { return missing("Not found.") }
-            if path == "/v0/stickers" { return ok(json(shelf)) }
+            if path == "/v0/stickers" { return ok(json(off ? StickerShelf() : shelf)) }
             if path.hasPrefix("/v0/stickers/packs/") {
                 let id = path.split(separator: "/").last.map(String.init)
                 return [catalog, own].first { $0.id == id }.map { ok(#"{"pack":\#(json($0))}"#) } ?? missing("No such sticker pack.")

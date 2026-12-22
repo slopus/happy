@@ -4,9 +4,10 @@ import HappyLayout
 import UIKit
 
 /// The emoji and stickers of one screen's composer, where the server has
-/// stickers (`capabilities.stickers`): the card's smiley, the panel it
+/// stickers (`capabilities.stickers`) and says this member has one to send
+/// (`StickerShelf.available`): the card's smiley, the panel it
 /// opens in the keyboard's place, the stickers offered for a draft of one
-/// emoji, and the preview of a held one. Without the capability the card
+/// emoji, and the preview of a held one. Without either the card
 /// is as it was.
 ///
 /// The panel is the text view's `inputView`, so the composer, the list and
@@ -37,6 +38,9 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    /// The server has stickers: its shelf is followed.
+    private var follows = false
+    /// The ways to send show: it has them, and one for this member.
     private(set) var served = false
     /// The panel is in the keyboard's place.
     private(set) var isOpen = false
@@ -45,6 +49,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     private var homeWatch: Watch?
     private var following: Task<Void, Never>?
     private var preview: StickerPreviewView?
+    private weak var searching: UIViewController?
     private let backToKeys = UITapGestureRecognizer()
     /// How tall the keyboard last was, and on a screen how wide: the panel
     /// takes its height, so nothing over it moves.
@@ -75,17 +80,28 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     /// Once the host's view is loaded.
     func start() {
         guard homeWatch == nil else { return }
-        homeWatch = session.watchHome { [weak self] home in self?.follow(served: home.serves(StickerLibrary.capability)) }
+        homeWatch = session.watchHome { [weak self] home in self?.follow(home.serves(StickerLibrary.capability)) }
     }
 
-    private func follow(served next: Bool) {
-        guard next != served else {
+    /// The ways to send come or go, live: an open panel closes as the
+    /// person closes it, and the draft stays.
+    private func serve(_ next: Bool) {
+        guard next != served else { return }
+        served = next
+        if !next {
+            close()
+            searching?.dismiss(animated: true)
+        }
+        card.configuration.showsEmoji = next
+    }
+
+    private func follow(_ next: Bool) {
+        guard next != follows else {
             // The Chief of Staff may have another name.
             if next { panel?.show(state, chief: session.chiefName) }
             return
         }
-        served = next
-        card.configuration.showsEmoji = next
+        follows = next
         if next {
             let library = session.engine.stickers
             following = Task { [weak self] in
@@ -93,6 +109,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
                     guard let self, !Task.isCancelled else { return }
                     let refused = state.refused > self.state.refused
                     self.state = state
+                    serve(state.shelf.available)
                     if refused { sayGone() }
                     panel?.show(state, chief: session.chiefName)
                     textChanged()
@@ -102,7 +119,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
             following?.cancel()
             following = nil
             state = StickerLibrary.State()
-            close()
+            serve(false)
             textChanged()
         }
     }
@@ -209,6 +226,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         }
         let navigation = StickerSearchNavigation(rootViewController: page)
         navigation.onGone = { [weak self] in self?.open() }
+        searching = navigation
         host.present(navigation, animated: true)
     }
 
