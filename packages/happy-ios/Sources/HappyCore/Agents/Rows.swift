@@ -79,7 +79,7 @@ public struct Row: Equatable, Sendable, Identifiable {
     }
 
     /// The mark in a row's leading lane.
-    public enum Mark: Equatable, Sendable {
+    public enum Mark: Codable, Equatable, Sendable {
         /// No mark and no lane: the label starts where the mark would.
         case none
         /// The Chief of Staff without a picture of its own: its own picture

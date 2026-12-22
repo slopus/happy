@@ -75,7 +75,7 @@ public final class IconView: UIView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    public required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
 
@@ -112,7 +112,7 @@ public final class IconView: UIView {
 extension UIView {
     /// Device pixels per point for this view: its screen's once it is on
     /// one, the main screen's before.
-    var layoutScale: CGFloat {
+    public var layoutScale: CGFloat {
         let scale = window?.screen.scale ?? traitCollection.displayScale
         return scale > 0 ? scale : UIGraphicsImageRendererFormat.preferred().scale
     }

@@ -30,7 +30,7 @@ final class AvatarShaderTests: XCTestCase {
     func testEveryPictureHasItsEffect() throws {
         let notice = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
-            .appendingPathComponent("../../Sources/HappyUI/Resources/AvatarPlaceholders/AVATAR-PLACEHOLDERS-NOTICE.md")
+            .appendingPathComponent("../../Sources/HappyDrawing/Resources/AvatarPlaceholders/AVATAR-PLACEHOLDERS-NOTICE.md")
             .standardizedFileURL
         let text = try String(contentsOf: notice, encoding: .utf8)
         let effects = text.split(separator: "\n").compactMap { line -> String? in

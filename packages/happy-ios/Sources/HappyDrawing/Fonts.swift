@@ -7,7 +7,7 @@ import UIKit
 
 /// Desktop's faces for the V2 screens: Figtree for the interface and
 /// JetBrains Mono for section titles (`--happy-font-ui`, `--happy-font-mono`).
-enum Fonts {
+public enum Fonts {
     private static let registration: Void = {
         for name in ["Figtree-latin", "JetBrainsMono-latin"] {
             guard let url = Bundle.module.url(forResource: name, withExtension: "woff2")
@@ -16,14 +16,14 @@ enum Fonts {
         }
     }()
 
-    enum Weight: String {
+    public enum Weight: String, Sendable {
         case regular = "Figtree-Regular"
         case medium = "Figtree-Medium"
         case semiBold = "Figtree-SemiBold"
         case bold = "Figtree-Bold"
     }
 
-    static func ui(_ weight: Weight, size: CGFloat) -> UIFont {
+    public static func ui(_ weight: Weight, size: CGFloat) -> UIFont {
         _ = registration
         if let font = UIFont(name: weight.rawValue, size: size) { return font }
         let system: UIFont.Weight = switch weight {
@@ -37,7 +37,7 @@ enum Fonts {
 
     /// `font` in italic: its own italic where it has one, else slanted, as
     /// a browser draws `em` in a face without one.
-    static func italic(_ font: UIFont) -> UIFont {
+    public static func italic(_ font: UIFont) -> UIFont {
         if let italic = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)),
            italic.symbolicTraits.contains(.traitItalic) {
             return UIFont(descriptor: italic, size: font.pointSize)
@@ -46,14 +46,14 @@ enum Fonts {
     }
 
     /// The face with even-width figures (`tabular-nums`), for a clock.
-    static func tabular(_ font: UIFont) -> UIFont {
+    public static func tabular(_ font: UIFont) -> UIFont {
         UIFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: [[
             UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
             UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
         ]]]), size: font.pointSize)
     }
 
-    static func mono(bold: Bool, size: CGFloat) -> UIFont {
+    public static func mono(bold: Bool, size: CGFloat) -> UIFont {
         _ = registration
         if let font = UIFont(name: bold ? "JetBrainsMono-Bold" : "JetBrainsMono-Regular", size: size) { return font }
         return .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
@@ -62,10 +62,10 @@ enum Fonts {
 
 /// The library's clay icons and Happy's mark, bundled at 64px.
 @MainActor
-enum ClayIconImages {
+public enum ClayIconImages {
     private static let cache = NSCache<NSString, UIImage>()
 
-    static func image(_ slug: String) -> UIImage? {
+    public static func image(_ slug: String) -> UIImage? {
         if let cached = cache.object(forKey: slug as NSString) { return cached }
         guard ClayIcons.contains(slug),
               let url = Bundle.module.url(forResource: "clay-\(slug)", withExtension: "png")
@@ -77,13 +77,13 @@ enum ClayIconImages {
 
     /// The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`),
     /// for one whose computer serves none.
-    static var chiefOfStaff: UIImage? { UIImage.happy("chief-of-staff.webp") }
+    public static var chiefOfStaff: UIImage? { UIImage(named: "chief-of-staff.webp", in: .module, compatibleWith: nil) }
 }
 
 /// Desktop's icon names (`IconName`) as happy-app's icons: the glyphs a row
 /// wears when it has nothing of its own, and the ones its menus and states use.
-enum Glyphs {
-    static func icon(_ name: String) -> Icon {
+public enum Glyphs {
+    public static func icon(_ name: String) -> Icon {
         switch name {
         case "search": .ionicons("search-outline")
         // New work, as home's plus draws it (`newWorkIcon`).
@@ -127,7 +127,7 @@ enum Glyphs {
     }
 
     /// A template image to tint, `size` points as RN sizes an icon.
-    static func image(_ name: String, size: CGFloat = 16) -> UIImage {
+    public static func image(_ name: String, size: CGFloat = 16) -> UIImage {
         // Not among the generated outlines: SF Symbols' cloud, as wide as the glyph.
         // Matched on the glyph name, before it becomes an Icon, so the icon catalog
         // test does not read it as an Ionicons name the app needs generated.
