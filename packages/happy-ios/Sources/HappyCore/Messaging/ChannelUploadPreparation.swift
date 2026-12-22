@@ -1,14 +1,13 @@
-#if canImport(UIKit)
+#if canImport(AVFoundation) && canImport(ImageIO)
 import Foundation
-import HappyCore
 
 /// The shared picker owns its files until send. The channel outbox needs
 /// copies that survive the composer, hashes of those exact bytes, a
 /// poster for each video, and each picture's upright size and thumbhash,
 /// so its tile is the server copy's box while it goes. Do this away from
 /// the UI before enqueueing.
-enum ChannelUploadPreparation {
-    static func copy(_ attachment: OutgoingAttachment, into directory: URL) async throws -> MessagingDraftFile {
+public enum ChannelUploadPreparation {
+    public static func copy(_ attachment: OutgoingAttachment, into directory: URL) async throws -> MessagingDraftFile {
         let id = ClientID.make()
         let folder = directory.appendingPathComponent(id, isDirectory: true)
         let target = folder.appendingPathComponent("content").appendingPathExtension(attachment.fileURL.pathExtension)
