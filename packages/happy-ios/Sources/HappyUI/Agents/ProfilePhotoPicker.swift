@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 import ImageIO
 import PhotosUI
 import UIKit
@@ -56,9 +57,15 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
         }
     }
 
-    /// A picture as it is sent: JPEG, made off the main thread.
+    /// A picture as it is sent: JPEG, made off the main thread. Whatever
+    /// handed it over, it goes up square (`ProfileSource.prepare`): an
+    /// avatar is cut to its middle when it is set, never at display.
     static func jpeg(_ image: UIImage) async -> Data? {
-        await Task.detached { image.jpegData(compressionQuality: 0.85) }.value
+        await Task.detached {
+            let square = image.size.width == image.size.height && image.size.width * image.scale <= ProfilePhotoCrop.maxSide
+                ? image : ProfileSource.prepare(image)
+            return square.jpegData(compressionQuality: 0.85)
+        }.value
     }
 }
 
