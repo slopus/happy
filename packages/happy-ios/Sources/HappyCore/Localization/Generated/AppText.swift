@@ -11432,9 +11432,6 @@ public protocol AppText: Sendable {
     /// native.messaging.noHappyYetBody: Mention @happy here to ask your Happy. Its conversation opens from here once it has started.
     /// - Note: Keep @happy exactly as written (what the person types). Happy is the agent's name.
     var native_messaging_noHappyYetBody: String { get }
-    /// native.messaging.originalMessage: Original message
-    /// - Note: A reply's quote when the message it answers isn't loaded.
-    var native_messaging_originalMessage: String { get }
     /// native.messaging.forYou: you
     /// - Note: Lower case. Stands in for the reader's own name in “for ${name}” and in “Happy (for ${names}) is thinking…”: whom a Happy agent works for.
     var native_messaging_forYou: String { get }
@@ -11782,6 +11779,70 @@ public protocol AppText: Sendable {
     var native_computerHandoff_waitingTitle: String { get }
     /// native.computerHandoff.waitingBody: Finish setup on your computer. This screen moves on by itself once it's done.
     var native_computerHandoff_waitingBody: String { get }
+    /// native.messaging.reply: Reply
+    /// - Note: Message menu action, a verb: answer this message, quoting it.
+    var native_messaging_reply: String { get }
+    /// native.messaging.forward: Forward
+    /// - Note: A verb: the message menu action that sends a copy of a message to other chats, and the button that does it.
+    var native_messaging_forward: String { get }
+    /// native.messaging.replyingTo: Replying to ${name}
+    /// - Note: Over the message field while a reply is written. name is a person's name, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any 
+    func native_messaging_replyingTo(name: String) -> String
+    /// native.messaging.cancelReply: Cancel reply
+    /// - Note: VoiceOver label of the button that closes the “Replying to” bar.
+    var native_messaging_cancelReply: String { get }
+    /// native.messaging.photo: Photo
+    /// - Note: Stands in for the words of a message that is only a photo, where one line of it is quoted.
+    var native_messaging_photo: String { get }
+    /// native.messaging.video: Video
+    /// - Note: Stands in for the words of a message that is only a video, where one line of it is quoted.
+    var native_messaging_video: String { get }
+    /// native.messaging.card: Card
+    /// - Note: Stands in for the words of an agent’s message that is only a card (an artifact, a Space or an interactive card), where one line of it is quoted.
+    var native_messaging_card: String { get }
+    /// native.messaging.deletedMessage: Deleted message
+    /// - Note: A reply’s quote when the message it answers was deleted.
+    var native_messaging_deletedMessage: String { get }
+    /// native.messaging.earlierMessage: Earlier message
+    /// - Note: A reply's quote when the message it answers isn't loaded.
+    var native_messaging_earlierMessage: String { get }
+    /// native.messaging.replyDeleted: The message you’re replying to was deleted.
+    /// - Note: Alert: the reply was not sent and stays in the chat.
+    var native_messaging_replyDeleted: String { get }
+    /// native.messaging.inReplyTo: In reply to ${name}: ${words}
+    /// - Note: VoiceOver, before a reply’s own words. name is a person’s name; words is one line of the message it answers.
+    func native_messaging_inReplyTo(name: String, words: String) -> String
+    /// native.messaging.forwardedFrom: Forwarded from ${name}
+    /// - Note: Over a forwarded message. name is a person's name, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any name in its base form.
+    func native_messaging_forwardedFrom(name: String) -> String
+    /// native.messaging.forwardedFromIn: Forwarded from ${name} in #${channel}
+    /// - Note: Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected.
+    func native_messaging_forwardedFromIn(name: String, channel: String) -> String
+    /// native.messaging.forwardTo: Forward to…
+    /// - Note: Title of the sheet that picks the chats a message is forwarded to.
+    var native_messaging_forwardTo: String { get }
+    /// native.messaging.addMessage: Add a message
+    /// - Note: Placeholder of the optional message sent along with a forwarded one.
+    var native_messaging_addMessage: String { get }
+    /// native.messaging.searchChats: Search chats
+    /// - Note: Search field placeholder: channels and direct messages.
+    var native_messaging_searchChats: String { get }
+    /// native.messaging.noChatsMatch: No chats match your search.
+    var native_messaging_noChatsMatch: String { get }
+    /// native.messaging.noChats: You aren’t in any chats yet.
+    /// - Note: In the sheet that picks chats to forward to, when the person has none.
+    var native_messaging_noChats: String { get }
+    /// native.messaging.forwarded: Forwarded
+    /// - Note: Short confirmation once a message was forwarded.
+    var native_messaging_forwarded: String { get }
+    /// native.messaging.forwardFailed: Couldn’t forward to ${chats}
+    /// - Note: Alert title. chats is a list of channels and people already joined (“# design and Olga”). They can't be inflected.
+    func native_messaging_forwardFailed(chats: String) -> String
+    /// native.messaging.forwardFailedBody: Tap Forward to try again.
+    /// - Note: Under “Couldn’t forward to …”. Forward is the button’s own label.
+    var native_messaging_forwardFailedBody: String { get }
+    /// native.messaging.forwardSourceDeleted: The message was deleted, so it can’t be forwarded.
+    var native_messaging_forwardSourceDeleted: String { get }
 }
 
 extension AppText where Self == EnglishText {
@@ -11812,7 +11873,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5144)
+        index.reserveCapacity(5165)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17590,7 +17651,6 @@ extension TranslationCatalog {
         index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
         index["native.messaging.noHappyYet"] = { text, _ in text.native_messaging_noHappyYet }
         index["native.messaging.noHappyYetBody"] = { text, _ in text.native_messaging_noHappyYetBody }
-        index["native.messaging.originalMessage"] = { text, _ in text.native_messaging_originalMessage }
         index["native.messaging.forYou"] = { text, _ in text.native_messaging_forYou }
         index["native.messaging.space"] = { text, _ in text.native_messaging_space }
         index["native.messaging.happyFor"] = { text, values in text.native_messaging_happyFor(name: values.text("name")) }
@@ -17713,5 +17773,27 @@ extension TranslationCatalog {
         index["native.computerHandoff.screenTitle"] = { text, _ in text.native_computerHandoff_screenTitle }
         index["native.computerHandoff.waitingTitle"] = { text, _ in text.native_computerHandoff_waitingTitle }
         index["native.computerHandoff.waitingBody"] = { text, _ in text.native_computerHandoff_waitingBody }
+        index["native.messaging.reply"] = { text, _ in text.native_messaging_reply }
+        index["native.messaging.forward"] = { text, _ in text.native_messaging_forward }
+        index["native.messaging.replyingTo"] = { text, values in text.native_messaging_replyingTo(name: values.text("name")) }
+        index["native.messaging.cancelReply"] = { text, _ in text.native_messaging_cancelReply }
+        index["native.messaging.photo"] = { text, _ in text.native_messaging_photo }
+        index["native.messaging.video"] = { text, _ in text.native_messaging_video }
+        index["native.messaging.card"] = { text, _ in text.native_messaging_card }
+        index["native.messaging.deletedMessage"] = { text, _ in text.native_messaging_deletedMessage }
+        index["native.messaging.earlierMessage"] = { text, _ in text.native_messaging_earlierMessage }
+        index["native.messaging.replyDeleted"] = { text, _ in text.native_messaging_replyDeleted }
+        index["native.messaging.inReplyTo"] = { text, values in text.native_messaging_inReplyTo(name: values.text("name"), words: values.text("words")) }
+        index["native.messaging.forwardedFrom"] = { text, values in text.native_messaging_forwardedFrom(name: values.text("name")) }
+        index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
+        index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
+        index["native.messaging.addMessage"] = { text, _ in text.native_messaging_addMessage }
+        index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
+        index["native.messaging.noChatsMatch"] = { text, _ in text.native_messaging_noChatsMatch }
+        index["native.messaging.noChats"] = { text, _ in text.native_messaging_noChats }
+        index["native.messaging.forwarded"] = { text, _ in text.native_messaging_forwarded }
+        index["native.messaging.forwardFailed"] = { text, values in text.native_messaging_forwardFailed(chats: values.text("chats")) }
+        index["native.messaging.forwardFailedBody"] = { text, _ in text.native_messaging_forwardFailedBody }
+        index["native.messaging.forwardSourceDeleted"] = { text, _ in text.native_messaging_forwardSourceDeleted }
     }
 }

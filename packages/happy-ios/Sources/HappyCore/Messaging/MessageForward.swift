@@ -37,6 +37,23 @@ public struct MessageForward: Equatable, Sendable {
         targets = channelIds.map(Target.init)
     }
 
+    /// The same message to the chats picked now, after some failed: those it
+    /// was on its way to keep their IDs and what they have, so nothing
+    /// arrives twice. A comment changed since is a new one, where the old
+    /// hasn't arrived.
+    public func again(comment: String, to channelIds: [String]) -> MessageForward {
+        var next = MessageForward(source: source, comment: comment, to: channelIds)
+        next.targets = next.targets.map { fresh in
+            guard var kept = targets.first(where: { $0.channelId == fresh.channelId }) else { return fresh }
+            if next.comment != self.comment, !kept.commented {
+                kept.commentId = fresh.commentId
+                kept.commentMutationId = fresh.commentMutationId
+            }
+            return kept
+        }
+        return next
+    }
+
     /// The chats it hasn't reached, in the order they were picked.
     public var failed: [Target] { targets.filter { !$0.done } }
 

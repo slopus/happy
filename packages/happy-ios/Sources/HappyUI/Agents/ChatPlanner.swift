@@ -334,6 +334,11 @@ actor ChatPlanner {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
         case .user:
+            // An agent's message a person forwarded in a channel: its
+            // Markdown and cards, in the forwarder's bubble.
+            if key.people?.messaging == true, !item.deleted, item.forwarded?.byAgent == true || item.pieces.contains(where: \.isCard) {
+                return Self.channelForward(item, key: key, syntax: syntax, copied: copied)
+            }
             // Desktop's own message: the text as written (Figtree 16/24), lines and all, in
             // the accent bubble at the right, its photos under it, whole.
             // Only a ludicrous one, past `foldLines`, is cut there until
@@ -403,14 +408,7 @@ actor ChatPlanner {
             // run. Where the server keeps read receipts they say instead:
             // two once the agent read it, two in the read ink once a
             // person did.
-            let delivery: MessageDelivery = switch (item.delivery, item.receipt) {
-            case (.sending, _): .sending
-            case (.failed, _): .failed
-            case (_, .people?): .read
-            case (_, .agent?): .accepted
-            case (_, .sent?), (.pending, nil): .received
-            case (.sent, nil): .accepted
-            }
+            let delivery = Self.mark(item)
             let onMedia = body == nil
             let ink = onMedia ? Palette.deliveryOnMedia : other ? Palette.textSecondary : own ? Palette.ownBubbleQuiet : Palette.deliveryInk
             let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
@@ -423,6 +421,8 @@ actor ChatPlanner {
                 ? MeasuredText(ChatTextStyles.personName.string(people?.name(item.author) ?? "", color: Palette.personName(hue: MessagingRules.nameHue(item.author ?? "")),
                                                                 lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
                 : nil
+            // What it answers, and where it was forwarded from.
+            let lead = ChannelLead(item, people: people, filled: own, in: environment)
             // A run's bubbles sit close, and runs apart.
             let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(
@@ -433,6 +433,7 @@ actor ChatPlanner {
                 pictures: pictures.map(\.image), cards: files.count, artifactCard: linked != nil, linkCard: web?.content, showsStatus: false,
                 delivery: status, trailing: body?.trailing,
                 author: other ? .init(name: name?.measurable, lane: showsAuthor ? M.face : 0, showsFace: showsAuthor && endsRun) : nil,
+                lead: lead?.lead,
                 bubbles: .messaging(faces: people?.showsAuthors == true),
                 top: margins.top, bottom: margins.bottom
             )
@@ -471,6 +472,10 @@ actor ChatPlanner {
                     let words = CGRect(x: frame.minX, y: frame.minY, width: min(frame.width, drawn.size.width), height: frame.height)
                     hits.insert(ChatHit(frame: words.insetBy(dx: -4, dy: -4), action: .openPerson(author)), at: 0)
                 }
+            }
+            if let lead {
+                items += lead.items(forwarded: layout.forwarded, quote: layout.quote)
+                hits.insert(contentsOf: lead.hits(forwarded: layout.forwarded, quote: layout.quote), at: 0)
             }
             if let author = item.author, let frame = layout.face {
                 items.append(.face(ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author)), frame: frame))
@@ -554,7 +559,7 @@ actor ChatPlanner {
                 hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }
             let cardTitle = linked.map { $0.artifact.title.isEmpty ? Strings.untitledArtifact : $0.artifact.title }
-            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let label = ([other ? people?.name(item.author) ?? "" : ""] + (lead?.labels ?? []) + [text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
             let shape = (layout.bubble ?? layout.mediaBubble).map { bubbleBox($0, block: 0) }
                 ?? ChatBox(frame: blocksShown.reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)
@@ -565,6 +570,18 @@ actor ChatPlanner {
         case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
+        }
+    }
+
+    /// A person's own message's mark.
+    static func mark(_ item: ChatItem) -> MessageDelivery {
+        switch (item.delivery, item.receipt) {
+        case (.sending, _): .sending
+        case (.failed, _): .failed
+        case (_, .people?): .read
+        case (_, .agent?): .accepted
+        case (_, .sent?), (.pending, nil): .received
+        case (.sent, nil): .accepted
         }
     }
 

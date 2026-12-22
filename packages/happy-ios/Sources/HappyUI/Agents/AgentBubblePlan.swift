@@ -21,7 +21,7 @@ extension ChatPlanner {
         let ended = item.ended.map { Self.endedText($0, in: environment) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
-        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, inner: inner) { parts in
+        let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, copied: copied, inner: inner) { parts in
             let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, tables: parts,
                                           time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout

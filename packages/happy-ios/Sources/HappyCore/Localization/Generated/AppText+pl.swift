@@ -6365,7 +6365,6 @@ extension PolishText {
     public var native_messaging_openMyHappy: String { "Otwórz moją rozmowę z Happy" }
     public var native_messaging_noHappyYet: String { "Nie ma jeszcze rozmowy z Happy" }
     public var native_messaging_noHappyYetBody: String { "Wspomnij tu @happy, aby zapytać swojego Happy. Jego rozmowa otworzy się stąd, gdy się rozpocznie." }
-    public var native_messaging_originalMessage: String { "Oryginalna wiadomość" }
     public var native_messaging_forYou: String { "Ciebie" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension PolishText {
     public var native_computerHandoff_screenTitle: String { "Kontynuuj na komputerze" }
     public var native_computerHandoff_waitingTitle: String { "Kontynuujesz na komputerze" }
     public var native_computerHandoff_waitingBody: String { "Dokończ konfigurację na komputerze. Ten ekran sam przejdzie dalej, gdy skończysz." }
+    public var native_messaging_reply: String { "Odpowiedz" }
+    public var native_messaging_forward: String { "Przekaż" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "Odpowiedź do: \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Anuluj odpowiedź" }
+    public var native_messaging_photo: String { "Zdjęcie" }
+    public var native_messaging_video: String { "Film" }
+    public var native_messaging_card: String { "Karta" }
+    public var native_messaging_deletedMessage: String { "Usunięta wiadomość" }
+    public var native_messaging_earlierMessage: String { "Wcześniejsza wiadomość" }
+    public var native_messaging_replyDeleted: String { "Wiadomość, na którą odpowiadasz, została usunięta." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "W odpowiedzi do: \(name) – \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Przekazano od: \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Przekazano od: \(name) z #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Przekaż do…" }
+    public var native_messaging_addMessage: String { "Dodaj wiadomość" }
+    public var native_messaging_searchChats: String { "Szukaj czatów" }
+    public var native_messaging_noChatsMatch: String { "Żaden czat nie pasuje do wyszukiwania." }
+    public var native_messaging_noChats: String { "Nie należysz jeszcze do żadnego czatu." }
+    public var native_messaging_forwarded: String { "Przekazano" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "Nie udało się przekazać do: \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "Stuknij Przekaż, aby spróbować ponownie." }
+    public var native_messaging_forwardSourceDeleted: String { "Wiadomość została usunięta i nie można jej przekazać." }
 }
