@@ -20,7 +20,8 @@ public struct ShareSnapshot: Codable, Equatable, Sendable {
         }
 
         public var isCLI: Bool { id.hasPrefix(ShareAccess.relayPrefix) }
-        public var takesShares: Bool { isCLI || (try? AgentOrigin(origin)) != nil }
+        public var paired: Bool { id.hasPrefix("direct-") }
+        public var takesShares: Bool { isCLI || paired || (try? AgentOrigin(origin)) != nil }
     }
 
     public var servers: [Server]

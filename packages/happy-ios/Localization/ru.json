@@ -4660,7 +4660,7 @@
   "native.share.signIn": "Сначала войдите в Happy",
   "native.share.signInBody": "Откройте Happy и войдите, затем вернитесь сюда и нажмите «Повторить».",
   "native.share.unavailable": "Здесь нельзя поделиться",
-  "native.share.unavailableBody": "Делиться из других приложений можно только с серверами Happy Cloud.",
+  "native.share.unavailableBody": "Агент недоступен. Проверьте подключение и повторите попытку.",
   "native.share.nothing": "Happy не может это открыть.",
   "native.share.photoTooLarge": "${name}: фото может быть не больше ${maxMb} МБ",
   "native.share.fileTooLarge": "${name}: файл может быть не больше ${maxMb} МБ",

@@ -383,6 +383,7 @@ public final class AgentConnections {
         try await storage.updateCredentials(value, id: id)
         guard credentials[id]?.deviceToken == value.deviceToken, !hidden.contains(id) else { throw CancellationError() }
         credentials[id] = value
+        shareAccess?.save(ShareAccess(paired: value), for: id)
     }
 
     /// A stable account lifetime, shared by Home, Settings and conversations.
@@ -457,6 +458,12 @@ public final class AgentConnections {
         accounts = saved.accounts; activeID = saved.activeID; left = saved.left; credentials = saved.credentials; loaded = true
         // What a kill, or an install since deleted, left behind.
         shareAccess?.keep(Set(credentials.keys))
+        for account in accounts {
+            if account.revoked { shareAccess?.remove(account.id) }
+            else if let value = credentials[account.id], value.signIn == nil {
+                shareAccess?.save(ShareAccess(paired: value), for: account.id)
+            }
+        }
         // Waitlisted when last heard: so until the server says otherwise.
         for account in accounts where account.waitlisted == true { refusals[account.id] = .waitlisted }
         if let id = activeID, isWaitlisted(id) { activeID = nil }
@@ -512,6 +519,7 @@ public final class AgentConnections {
         do { try await storage.add(account, credentials: savedCredentials) }
         catch { startConnections(); throw error }
         credentials[id] = savedCredentials
+        shareAccess?.save(ShareAccess(paired: savedCredentials), for: id)
         accounts.removeAll { $0.id == id }; accounts.append(account); activeID = id
         for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         onChange?(); startConnections()
@@ -922,7 +930,7 @@ public final class AgentConnections {
         account.setup = account.revoked ? nil : previous.setup
         guard previous != account else { return }
         accounts[index] = account
-        if account.revoked { keepStartup() }
+        if account.revoked { shareAccess?.remove(account.id); keepStartup() }
         onChange?()
         // Status is transient. Persist identity and permanent revocation only.
         // The installation and the member are what a tapped push that

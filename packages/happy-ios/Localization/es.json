@@ -4604,7 +4604,7 @@
   "native.share.signIn": "Primero inicia sesión en Happy",
   "native.share.signInBody": "Abre Happy e inicia sesión; después vuelve aquí y toca Reintentar.",
   "native.share.unavailable": "Compartir no está disponible aquí",
-  "native.share.unavailableBody": "Solo los servidores de Happy Cloud reciben lo que compartes desde otras apps.",
+  "native.share.unavailableBody": "No se puede acceder a este agente. Comprueba la conexión y vuelve a intentarlo.",
   "native.share.nothing": "Happy no puede abrir esto.",
   "native.share.photoTooLarge": "${name}: las fotos pueden ocupar ${maxMb} MB como máximo",
   "native.share.fileTooLarge": "${name}: los archivos pueden ocupar ${maxMb} MB como máximo",

@@ -4428,7 +4428,7 @@
   "native.share.signIn": "先にHappyにサインインしてください",
   "native.share.signInBody": "Happyを開いてサインインしてからここに戻り、「再試行」をタップしてください。",
   "native.share.unavailable": "ここでは共有できません",
-  "native.share.unavailableBody": "ほかのアプリからの共有を受け取れるのはHappy Cloudのサーバーだけです。",
+  "native.share.unavailableBody": "このエージェントに接続できません。接続を確認してもう一度お試しください。",
   "native.share.nothing": "Happyでは開けません。",
   "native.share.photoTooLarge": "${name}：写真は${maxMb} MBまでです",
   "native.share.fileTooLarge": "${name}：ファイルは${maxMb} MBまでです",

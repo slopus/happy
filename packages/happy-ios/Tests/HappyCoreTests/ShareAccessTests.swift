@@ -144,6 +144,29 @@ final class ShareAccessTests: XCTestCase {
         XCTAssertEqual(posts.count, 1)
     }
 
+    func testPairedTokenAndTunnelStayOutOfSnapshotAndUnpairingStopsSend() async throws {
+        let http = Uploads(), store = KeychainShareAccessStore(backend: AccountsKeychain())
+        let value = AgentConnectionCredentials(address: "private-route", port: 8123, deviceID: "dev", deviceToken: "device-fixture")
+        let paired = ShareAccess(paired: value)
+        store.save(paired, for: "direct-test")
+        let server = ShareSnapshot.Server(id: "direct-test", name: "Desk", origin: "", userId: nil, picker: ChatPicker())
+        let data = String(decoding: try JSONEncoder().encode(server), as: UTF8.self)
+        XCTAssertTrue(server.takesShares)
+        XCTAssertFalse(data.contains("private-route"))
+        XCTAssertFalse(data.contains("device-fixture"))
+        let sender = ShareSender(server: server.id, source: store, directory: TestScratch.directory, makeTransport: { access in
+            XCTAssertEqual(access.device?.tunnel, true)
+            XCTAssertEqual(access.device?.port, 8123)
+            return http
+        })
+        try await sender.send([], text: "Hi", to: .agent("bot"))
+        let posts = await http.posts
+        XCTAssertEqual(posts.count, 1)
+        store.remove(server.id)
+        let error = await failure(sender, [], to: .agent("bot"))
+        XCTAssertEqual(error as? ShareError, .openHappy)
+    }
+
     func testNothingIsSentWithoutAnAccessThatWorks() async throws {
         let server = Uploads()
         let sender = sender(server, KeychainShareAccessStore(backend: AccountsKeychain()))

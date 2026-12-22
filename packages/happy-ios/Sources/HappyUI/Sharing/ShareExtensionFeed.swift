@@ -138,7 +138,7 @@ public final class ShareExtensionFeed {
 
     private func publish(_ session: Session) async {
         let messaging = await session.engine.messaging.current
-        guard messaging.loaded else { return }
+        guard messaging.loaded || snapshot.servers.contains(where: { $0.id == session.accountID && $0.paired }) else { return }
         let people = Array(await session.engine.teammates().values), home = session.home, references = session.snapshot.references
         let picker = await Task.detached(priority: .utility) {
             ChatPicker.make(home: home, messaging: messaging, teammates: people, agents: true) {

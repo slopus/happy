@@ -6550,7 +6550,7 @@ extension SimplifiedChineseText {
     public var native_share_signIn: String { "请先登录 Happy" }
     public var native_share_signInBody: String { "打开 Happy 并登录，然后回到这里点按“重试”。" }
     public var native_share_unavailable: String { "此处无法分享" }
-    public var native_share_unavailableBody: String { "只有 Happy Cloud 服务器能接收你从其他 App 分享的内容。" }
+    public var native_share_unavailableBody: String { "无法连接到此智能体。请检查连接并重试。" }
     public var native_share_nothing: String { "Happy 无法打开此内容。" }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"

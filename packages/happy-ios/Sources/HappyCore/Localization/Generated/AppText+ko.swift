@@ -6550,7 +6550,7 @@ extension KoreanText {
     public var native_share_signIn: String { "먼저 Happy에 로그인하세요" }
     public var native_share_signInBody: String { "Happy를 열고 로그인한 다음 여기로 돌아와 다시 시도를 탭하세요." }
     public var native_share_unavailable: String { "여기서는 공유할 수 없습니다" }
-    public var native_share_unavailableBody: String { "다른 앱에서 공유한 내용은 Happy Cloud 서버에서만 받을 수 있습니다." }
+    public var native_share_unavailableBody: String { "이 에이전트에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요." }
     public var native_share_nothing: String { "Happy에서 열 수 없습니다." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): 사진은 최대 \(TextNumber.format(maxMb, "ko"))MB까지 가능합니다"

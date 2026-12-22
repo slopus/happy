@@ -6550,7 +6550,7 @@ extension PortugueseText {
     public var native_share_signIn: String { "Entre no Happy primeiro" }
     public var native_share_signInBody: String { "Abra o Happy e entre, depois volte aqui e toque em Tentar novamente." }
     public var native_share_unavailable: String { "O compartilhamento não está disponível aqui" }
-    public var native_share_unavailableBody: String { "Só os servidores do Happy Cloud recebem o que você compartilha de outros apps." }
+    public var native_share_unavailableBody: String { "Não foi possível acessar este agente. Verifique a conexão e tente de novo." }
     public var native_share_nothing: String { "O Happy não consegue abrir isto." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): as fotos podem ter no máximo \(TextNumber.format(maxMb, "pt")) MB"

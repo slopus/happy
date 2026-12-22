@@ -11881,8 +11881,8 @@ public protocol AppText: Sendable {
     /// native.share.unavailable: Sharing isn’t available here
     /// - Note: Title, in the share sheet over another app, for a connection it can't send to.
     var native_share_unavailable: String { get }
-    /// native.share.unavailableBody: Only Happy Cloud servers take what you share from other apps.
-    /// - Note: Under “Sharing isn’t available here”. Happy Cloud is a name.
+    /// native.share.unavailableBody: This agent is unreachable. Check the connection and try again.
+    /// - Note: A paired agent cannot be reached from the share sheet.
     var native_share_unavailableBody: String { get }
     /// native.share.nothing: Happy can’t open this.
     /// - Note: Said when nothing of what another app shared can be sent.

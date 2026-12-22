@@ -4426,7 +4426,7 @@
   "native.share.signIn": "請先登入 Happy",
   "native.share.signInBody": "打開 Happy 並登入，然後回到這裡點一下「再試一次」。",
   "native.share.unavailable": "這裡無法分享",
-  "native.share.unavailableBody": "只有 Happy Cloud 伺服器能接收你從其他 App 分享的內容。",
+  "native.share.unavailableBody": "無法連線到此代理程式。請檢查連線並重試。",
   "native.share.nothing": "Happy 無法打開這個內容。",
   "native.share.photoTooLarge": "${name}：照片最大 ${maxMb} MB",
   "native.share.fileTooLarge": "${name}：檔案最大 ${maxMb} MB",

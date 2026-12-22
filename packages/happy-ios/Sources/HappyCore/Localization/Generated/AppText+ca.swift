@@ -6550,7 +6550,7 @@ extension CatalanText {
     public var native_share_signIn: String { "Primer inicia la sessió a Happy" }
     public var native_share_signInBody: String { "Obre Happy i inicia la sessió; després torna aquí i toca Torna-ho a provar." }
     public var native_share_unavailable: String { "Compartir no està disponible aquí" }
-    public var native_share_unavailableBody: String { "Només els servidors de Happy Cloud reben el que comparteixes des d’altres apps." }
+    public var native_share_unavailableBody: String { "No es pot connectar a aquest agent. Comprova la connexió i torna-ho a provar." }
     public var native_share_nothing: String { "Happy no ho pot obrir." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): les fotos poden ocupar \(TextNumber.format(maxMb, "ca")) MB com a màxim"
