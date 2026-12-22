@@ -77,7 +77,7 @@ class ShareFlowTest {
     )
     private var nav: NavHostController? = null
     private lateinit var connection: String
-    private val png = ByteArrayOutputStream().also { Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    private val png = ByteArrayOutputStream().also { Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E8B57.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     private val general = ChatDestination.Channel("general")
     private val scout = ChatDestination.Agent("scout")
 
@@ -129,7 +129,8 @@ class ShareFlowTest {
     private val shots = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)?.also { it.mkdirs() }
     private fun shot(name: String) {
         val dir = shots ?: return
-        rule.waitForIdle()
+        // Pictures decode off the main thread.
+        repeat(20) { rule.waitForIdle(); Thread.sleep(40) }
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
