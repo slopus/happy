@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.MainActivity
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +34,13 @@ class ShareStartTest {
     private fun send(text: String) = Intent(Intent.ACTION_SEND).setClass(context, MainActivity::class.java).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     private fun waiting() = runBlocking { SharedInbox.pending.value?.content?.await()?.text }
 
+    /** What a dead process leaves: nothing in memory, its files as they were. */
+    @Suppress("UNCHECKED_CAST")
+    private fun die() {
+        val inbox = SharedInbox::class.java.getDeclaredField("inbox").apply { isAccessible = true }.get(null) as MutableStateFlow<IncomingShare?>
+        inbox.value = null
+    }
+
     @Test
     fun aColdStartAndAWarmOne() {
         val controller = Robolectric.buildActivity(MainActivity::class.java, send("cold")).create()
@@ -55,7 +63,7 @@ class ShareStartTest {
         assertSame("the one that waits still does", share, SharedInbox.pending.value)
 
         // Its process died with the picker up: the same share, from Happy's own copy.
-        SharedInbox.taken(share)
+        die()
         Robolectric.buildActivity(MainActivity::class.java, send("not read")).create(state)
         assertEquals(share.id to "once", SharedInbox.pending.value!!.id to waiting())
 
