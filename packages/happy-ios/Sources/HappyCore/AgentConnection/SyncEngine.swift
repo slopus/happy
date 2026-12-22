@@ -166,6 +166,7 @@ public actor SyncEngine {
     }
     private var deliveryMeasurements: [String: DeliveryMeasurement] = [:]
     private var recovery: Happenings.Interval?
+    private var timings: CloudRecoveryTiming?
     private var wasCurrent = false
     private var staleHome = false
     /// The server serves plugins (`capabilities.plugins`, cloud only): home
@@ -373,6 +374,7 @@ public actor SyncEngine {
         self.client = client
         self.heard = heard
         self.cloud = cloud
+        timings = cloud ? CloudRecoveryTiming() : nil
         cloudConnection = cloud ? connectionID : nil
         self.streamHold = streamHold
         // Held only while a resume from the cursor is still taken (`resumeWindow`).
@@ -464,7 +466,15 @@ public actor SyncEngine {
         verified = false
         let generation = generation
         runner = Task {
-            await self.run(generation)
+            if cloud {
+                let observer = HTTPTransportTiming.observe
+                await HTTPTransportTiming.$observe.withValue({ timing in
+                    CloudRecoveryTiming.http(timing)
+                    observer?(timing)
+                }) { await self.run(generation) }
+            } else {
+                await self.run(generation)
+            }
             if self.generation == generation { runner = nil }
         }
     }
@@ -520,6 +530,7 @@ public actor SyncEngine {
             snapshot.automataSettled = false
         }
         if wasBackgrounded, let eventStream, runner != nil {
+            timings?.begin()
             heldVerification = true
             verified = false
             snapshot.live = false; snapshot.reconnecting = true
@@ -557,6 +568,7 @@ public actor SyncEngine {
 
     /// `pause`'s part that waits on nothing.
     private func halt() -> Halted {
+        timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
         verified = false
         heldVerification = false
@@ -792,6 +804,7 @@ public actor SyncEngine {
                 // it and cover what came before it (`coverStream`).
                 // Includes authentication, TLS, the response head and the first
                 // frame. Heartbeats cannot keep a never-opened stream alive.
+                timings?.begin()
                 await events.start(after: resuming ? streamCursor : nil, openingLimit: cloud ? .seconds(20) : nil)
                 if reconnecting { warm() }
                 reconnecting = true
@@ -807,6 +820,7 @@ public actor SyncEngine {
                     // A held connection proves itself by bringing a frame;
                     // a fresh one must first verify its hello's daemon.
                     if frame.event != "hello", heldVerification, !backgrounded {
+                        timings?.finishOpening(.held)
                         heldVerification = false
                         verified = true
                         snapshot.live = true; snapshot.reconnecting = false
@@ -827,6 +841,7 @@ public actor SyncEngine {
                         let source = journal(daemon)
                         let same = source != nil && source == verifiedJournal
                         let continued = !fresh && same
+                        timings?.finishOpening(continued ? .resumed : gap ? .gap : resuming ? .repair : .fresh)
                         if !continued { eventIDs = []; eventOrder = [] }
                         // Something was missed, or another process answered:
                         // read beside the stream, and its owner checked before
@@ -1015,6 +1030,7 @@ public actor SyncEngine {
                 }
             } catch AgentClientError.revoked {
                 guard current(generation) else { return }
+                timings?.finishOpening(.openingFailed)
                 let revokedStream = eventStream; eventStream = nil
                 await revokedStream?.close()
                 snapshot.live = false; snapshot.reconnecting = false
@@ -1031,6 +1047,7 @@ public actor SyncEngine {
                 publish()
             }
             guard current(generation) else { return }
+            timings?.disconnected()
             if cloud { verified = false }
             let endedStream = eventStream; eventStream = nil
             await endedStream?.close()
@@ -1683,6 +1700,7 @@ public actor SyncEngine {
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
     /// line counts are followed are looked at again.
     private func publish(rowsMoved: Bool = true) {
+        if cloud, snapshot.live, snapshot.loaded, !snapshot.syncing, deliveryAllowed { timings?.ready() }
         if let cloudConnection, !stopped {
             if snapshot.live && snapshot.loaded && !snapshot.syncing {
                 recovery?.finish { .cloudRecovery(cloudConnection, $0) }
