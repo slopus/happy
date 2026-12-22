@@ -258,7 +258,7 @@ class ShareCliFlowTest {
         share(photo(), pdf(), text = "The plan")
         pick(chat)
         waitFor("it is said") { shows("\"plan.pdf\" was left out. This session takes pictures only.") }
-        shot("share-cli-left-out", popup = true)
+        shot("share-cli-left-out")
         rule.onNodeWithText("OK").performClick()
         waitFor("the words stay") { composerHolds("The plan") }
         assertEquals("and the photo", 1, pictures())
