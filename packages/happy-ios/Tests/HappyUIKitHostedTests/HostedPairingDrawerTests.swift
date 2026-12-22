@@ -29,10 +29,13 @@ private struct Unreachable: AgentTransport {
     func close() async {}
 }
 
-/// Pairing a computer (Pair my computer, its code scanned, the emoji
-/// matched) ends on the computer's home, and the drawer opens there: from
-/// ☰ and from the edge, as on any home. In the app's own window, through
-/// the coordinator, from the first screen and from Connect over a home.
+/// A home that takes the stack over opens its drawer, from ☰ and from the
+/// edge, as on any home: after pairing a computer (Pair my computer, its
+/// code scanned, the emoji matched), from the first screen and from Connect
+/// over a home, and where the new home comes in while screens leave the
+/// stack: signing in to Happy CLI from Pair my computer, and another
+/// account opened from a pushed screen. In the app's own window, through
+/// the coordinator.
 /// A direct XCTestCase, so CI's shards (`hosted-test-shard.py`) find it.
 @MainActor
 final class HostedPairingDrawerTests: XCTestCase {
@@ -140,7 +143,16 @@ final class HostedPairingDrawerTests: XCTestCase {
         return try XCTUnwrap(phone.viewControllers.first as? AgentHomeViewController)
     }
 
-    private func checkDrawer(home: AgentHomeViewController) throws {
+    /// The home that replaced `old` as the stack's only screen, settled.
+    private func newHome(on navigation: UINavigationController, replacing old: UIViewController?) async throws -> UIViewController {
+        try await wait("the new home") {
+            navigation.viewControllers.count == 1 && navigation.viewControllers.first !== old && navigation.transitionCoordinator == nil
+        }
+        try await Task.sleep(for: .milliseconds(800))
+        return try XCTUnwrap(navigation.viewControllers.first)
+    }
+
+    private func checkDrawer(home: UIViewController) throws {
         let navigation = try XCTUnwrap(home.navigationController)
         let drawer = try XCTUnwrap(PhoneDrawer.of(navigation), "no drawer on the paired computer's home")
         XCTAssertTrue(drawer.home === home, "the drawer serves another home")
@@ -174,6 +186,35 @@ final class HostedPairingDrawerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         let home = try await pair(on: connect, account: account, context: context, window: window)
         XCTAssertFalse(home === old)
+        try checkDrawer(home: home)
+        withExtendedLifetime(coordinator) {}
+    }
+
+    /// A Happy CLI code scanned on Pair my computer: the account's home
+    /// comes in while the first screen and Pair my computer leave.
+    func testSigningInFromTheFirstScreenEndsOnAHomeWhoseDrawerOpens() async throws {
+        let (account, context, navigation, _, coordinator) = try await app(existing: false)
+        let start = try XCTUnwrap(navigation.viewControllers.first)
+        let install = InstallDesktopViewController(context: context)
+        navigation.pushViewController(install, animated: true)
+        try await wait("Pair my computer") { navigation.transitionCoordinator == nil && navigation.topViewController === install }
+        try await account.signIn(Credentials(token: "drawer", secret: Data(repeating: 9, count: 32)))
+        let home = try await newHome(on: navigation, replacing: start)
+        XCTAssertTrue(home is LegacyHomeViewController, "\(home)")
+        try checkDrawer(home: home)
+        withExtendedLifetime(coordinator) {}
+    }
+
+    /// Another computer opened while a screen is pushed over home.
+    func testSwitchingFromAPushedScreenEndsOnAHomeWhoseDrawerOpens() async throws {
+        let (account, _, navigation, _, coordinator) = try await app(existing: true)
+        let old = try XCTUnwrap(navigation.viewControllers.first)
+        let pushed = UIViewController()
+        navigation.pushViewController(pushed, animated: true)
+        try await wait("the pushed screen") { navigation.transitionCoordinator == nil && navigation.topViewController === pushed }
+        try await account.addAgentConnection(credentials("switching-drawer-new"), name: "Mac Studio")
+        let home = try await newHome(on: navigation, replacing: old)
+        XCTAssertTrue(home is AgentHomeViewController, "\(home)")
         try checkDrawer(home: home)
         withExtendedLifetime(coordinator) {}
     }

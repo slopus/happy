@@ -188,8 +188,8 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
     }
 
     /// The drawer, once home is its stack's root: as it appears, and again
-    /// once it has, since a stack set while screens leave it (a code
-    /// scanned from the first screen) lists them until the move ends.
+    /// once it has, since a stack set while screens leave it (signing in
+    /// from Pair my computer) lists them until the move ends.
     private func attachDrawer() {
         guard usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self else { return }
         PhoneDrawer.attach(home: self, context: context, id: session.keys.anonID, to: navigation)

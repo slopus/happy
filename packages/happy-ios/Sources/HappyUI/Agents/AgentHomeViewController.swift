@@ -505,9 +505,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }
 
     /// The drawer, once home is its stack's root. As home appears, and
-    /// again once it has: a stack set while screens leave it (the pairing's
-    /// screens giving way to the computer's home) still lists them until
-    /// the move ends, so home is its root only then.
+    /// again once it has: a stack set while screens leave it (another account
+    /// opened from a pushed screen) still lists them until the move ends,
+    /// so home is its root only then.
     private func attachDrawer() {
         guard usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self else { return }
         PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
