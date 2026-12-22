@@ -323,7 +323,8 @@ private fun CliSharePage(graph: AppGraph, nav: NavHostController, accountId: Str
             val account = graph.account.value
             if (here() == null || account == null) return@run run { work.notice = noLonger }
             if (!SharedInbox.taken(share)) return@run
-            if (shared.text.isNotEmpty()) account.composer.prepend(sessionId, shared.text)
+            // In no page's scope: this one goes now, and the words must land whatever comes after.
+            if (shared.text.isNotEmpty()) home.launch { account.composer.prepend(sessionId, shared.text) }
             nav.popBackStack()
             // The chat it was shared from may be the one right under the picker.
             val under = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<SessionRoute>() }?.shownSessionId()
@@ -405,6 +406,7 @@ internal fun RowScope.ShareServers(menu: AccountMenu, unusable: Map<String, Stri
                     name,
                     labelMaxLines = 2,
                     supporting = detail,
+                    supportingMaxLines = if (place.id in unusable) 3 else 1,
                     leading = { Avatar(place.seed, AccountMenuSpec.rowAvatar, imageUri = place.imageUrl, thumbhash = place.thumbhash, animated = false) },
                     trailing = if ((place.id in unusable || place.attention) && !place.active) {
                         { Icon(Ionicon.AlertCircleOutline, AccountMenuSpec.attentionIcon, attention) }
