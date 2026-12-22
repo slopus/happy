@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">回复</string>
+    <string name="messaging_forward">转发</string>
+    <string name="messaging_reply_photo">照片</string>
+    <string name="messaging_reply_video">视频</string>
+    <string name="messaging_reply_card">卡片</string>
+    <string name="messaging_reply_earlier">较早的消息</string>
+    <string name="messaging_reply_deleted">已删除的消息</string>
+    <string name="messaging_reply_open">显示原消息</string>
+    <string name="messaging_reply_gone">你要回复的消息已被删除。</string>
+    <string name="messaging_reply_cancel">取消回复</string>
+    <string name="messaging_agent_name">Happy（为 %1$s）</string>
+    <string name="messaging_forwarded_from">转发自 %1$s</string>
+    <string name="messaging_forwarded_from_in">转发自 #%2$s 中的 %1$s</string>
+    <string name="messaging_forward_to">转发到…</string>
+    <string name="messaging_forward_search">搜索聊天</string>
+    <string name="messaging_forward_comment">添加消息</string>
+    <string name="messaging_forward_empty">未找到聊天</string>
+    <string name="messaging_forwarded">消息已转发</string>
+    <string name="messaging_forward_done">已转发</string>
+    <string name="messaging_forward_failed">无法转发到 %1$s。</string>
+</resources>

@@ -36,6 +36,7 @@ import com.slopus.happy.conversation.Problem
 import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
+import com.slopus.happy.messaging.ForwardedFrom
 import com.slopus.happy.messaging.HappyAgent
 import com.slopus.happy.messaging.MessageEmbed
 import com.slopus.happy.messaging.MessagingFile
@@ -89,6 +90,8 @@ internal fun channelRows(
     recordings: Map<String, com.slopus.happy.calls.RecordingState> = emptyMap(),
     /** The call the phone is in. */
     joinedCallId: String? = null,
+    /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
+    channelName: (String) -> String? = { null },
 ): ChannelRows {
     val rows = ArrayList<ConversationRow>()
     val files = LinkedHashMap<MediaRef, MessagingFile>()
@@ -111,7 +114,12 @@ internal fun channelRows(
     val named = view.channel?.let { !it.isDm || it.others(me).size > 1 } ?: true
     var previous: ChannelMessage? = null
     var divided = false
-    val byId = view.messages.associateBy { it.id }
+    // What a reply answers is the history's own copy, else the one that came beside it.
+    val byId = view.referenced + view.messages.associateBy { it.id }
+    fun quote(id: String) = replyQuote(id, byId[id], nameOf, references) { original ->
+        // Its files are the channel's, read as every other's are.
+        refs(original.id, original.attachments).firstOrNull { it.item.isVisual }
+    }
     // Oldest first; with older messages still to read, only calls since the oldest one held.
     val since = if (view.hasOlder) view.messages.firstOrNull()?.createdAt ?: Long.MAX_VALUE else Long.MIN_VALUE
     val waiting = ArrayDeque(calls.filter { it.startedAt >= since }.sortedBy { it.startedAt })
@@ -173,7 +181,8 @@ internal fun channelRows(
             // An artifact the agent posted is its card already.
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
                 ?.takeUnless { card -> embeds?.artifacts?.any { it.artifactId == card.artifactId } == true },
-            reply = message.replyToId?.takeUnless { message.deleted }?.let { id -> replyQuote(id, byId[id], nameOf, references) },
+            reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
+            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName) },
             embeds = embeds,
         )
         previous = message
@@ -192,6 +201,7 @@ internal fun channelRows(
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
+            reply = pending.replyToId?.let(::quote),
         )
         mine = true
     }
@@ -210,11 +220,41 @@ internal fun channelRows(
 private val ChannelMessage.runAuthor: String get() = agent?.let { "agent:${it.agentId ?: authorUserId}" } ?: authorUserId
 
 /** The quote of message [id] that [original] is (null while it isn't read): its author and its first line. */
-internal fun replyQuote(id: String, original: ChannelMessage?, nameOf: (String) -> String, references: ChannelReferences?): ConversationRow.ReplyQuote {
-    if (original == null || original.deleted) return ConversationRow.ReplyQuote(id)
+internal fun replyQuote(
+    id: String, original: ChannelMessage?, nameOf: (String) -> String, references: ChannelReferences?,
+    /** Its first picture or recording as the page reads it; null for none, or where none shows. */
+    media: (ChannelMessage) -> MediaRef? = { null },
+): ConversationRow.ReplyQuote {
+    if (original == null) return ConversationRow.ReplyQuote(id)
+    if (original.deleted) return ConversationRow.ReplyQuote(id, deleted = true)
     val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
     val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
-    return ConversationRow.ReplyQuote(id, author, line, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId)
+    // With no words it is what it carries: a file or an agent's link by its name.
+    val file = original.attachments.firstOrNull()
+    val embed = original.embeds.firstOrNull()
+    val named = line ?: when {
+        file != null -> file.name.takeIf { file.kind == MessagingFileKind.Document }
+        embed is MessageEmbed.Artifact -> embed.title
+        embed is MessageEmbed.Space -> embed.title
+        else -> null
+    }?.trim()?.ifEmpty { null }
+    val kind = if (named != null) null else when {
+        file?.kind == MessagingFileKind.Photo -> ConversationRow.QuoteKind.Photo
+        file?.kind == MessagingFileKind.Video -> ConversationRow.QuoteKind.Video
+        embed != null -> ConversationRow.QuoteKind.Card
+        else -> null
+    }
+    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original))
+}
+
+/** Whose words a forwarded message holds; its channel only where the reader is in it. */
+internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?): ConversationRow.Forwarded {
+    val agent = from.agent
+    val channel = from.channelId?.let(channelName)
+    return ConversationRow.Forwarded(
+        author = if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.let { nameOf(it.ownerUserId) },
+        channelId = from.channelId, messageId = from.messageId, channelName = channel,
+    )
 }
 
 private const val REPLY_QUOTE_CHARS = 160
@@ -334,16 +374,19 @@ internal fun ChannelTranscript(
     onAttachmentError: (Int) -> Unit, glass: GlassSource, keyboard: KeyboardLift, flight: SendFlight, bubble: BubblePalette,
     bar: Dp, dock: Dp,
     onEdit: (ChannelMessage) -> Unit,
+    /** Answers a message in the composer; null where the reader can't. */
+    onReply: ((ChannelMessage) -> Unit)? = null,
+    channelNames: Map<String, String> = emptyMap(),
     references: ChannelReferences? = null,
     calls: com.slopus.happy.calls.CallHistorySnapshot? = null,
     joinedCallId: String? = null,
     pins: List<com.slopus.happy.conversation.MessagePin> = emptyList(),
     receiptBoard: com.slopus.happy.conversation.ReceiptBoard? = null,
 ) {
-    val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId) {
+    val projected = remember(view, me, people, media, references, calls?.calls, calls?.recordings, joinedCallId, channelNames) {
         channelRows(
             view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty(), knownName = { id -> people[id]?.name?.takeIf { it.isNotBlank() } }, references = references,
-            calls = calls?.calls.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId,
+            calls = calls?.calls.orEmpty(), recordings = calls?.recordings.orEmpty(), joinedCallId = joinedCallId, channelName = channelNames::get,
         )
     }
     val folded = remember(listState) { FoldHold(listState) }
@@ -389,6 +432,15 @@ internal fun ChannelTranscript(
     val videoLabel = stringResource(R.string.artifact_video)
     var deleting by remember { mutableStateOf<ChannelMessage?>(null) }
     val admin = view.channel?.isDm == false && view.joined?.membership?.isAdmin == true
+    val onForward = actions.onForward
+    // Reply and Forward: a message still there that a person or an agent wrote, once the server has it.
+    val quoteMenu: (ConversationRow.User) -> List<CopyMenuAction> = { row ->
+        val message = messages[row.messageId]?.takeIf { it.isQuotable }
+        if (message == null) emptyList() else listOfNotNull(
+            onReply?.let { CopyMenuAction(resources.getString(R.string.messaging_reply), Ionicon.ArrowUndoOutline, ChannelTags.MENU_REPLY) { it(message) } },
+            onForward?.let { CopyMenuAction(resources.getString(R.string.messaging_forward), Ionicon.ArrowRedoOutline, ChannelTags.MENU_FORWARD) { it(message) } },
+        )
+    }
     val rowActions = ConversationRowActions(
         legacy = MessageCallbacks(onRetry = actions.onRetry, onDiscard = actions.onDiscard),
         onRetryFailure = {},
@@ -404,6 +456,8 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         onOpenSpace = actions.onOpenSpace,
         onOpenReply = actions.onOpenMessage,
+        onOpenForwarded = actions.onOpenForwarded,
+        tileMenu = { row -> quoteMenu(row) },
         loadDigest = media?.let { access -> { digest: String -> access.digest(digest) } },
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
@@ -447,12 +501,14 @@ internal fun ChannelTranscript(
         personMenu = { row ->
             val message = messages[row.messageId]
             if (message == null) emptyList() else buildList {
+                addAll(quoteMenu(row))
                 // The reader's own agent's message is their way into its conversation (the menu's narrow row says it short).
                 val agentId = message.agent?.takeIf { it.ownerUserId == me }?.agentId
                 val openAgent = actions.onOpenAgent
                 if (agentId != null && openAgent != null) add(CopyMenuAction(resources.getString(R.string.messaging_open_my_agent_short), Ionicon.ChatbubblesOutline, ChannelTags.MENU_AGENT) { openAgent(agentId) })
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
-                if (!message.deleted && row.person?.own == true) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
+                // Forwarded words are someone else's: nobody edits them.
+                if (!message.deleted && row.person?.own == true && message.forwardedFrom == null) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })
                 if (media != null) row.files.filter { !it.item.isVisual }.forEach { ref ->
                     add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.ShareOutline, "channel.share.${projected.files[ref]?.digest}") {
