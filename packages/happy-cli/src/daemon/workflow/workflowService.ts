@@ -686,11 +686,46 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
         return applyCouncilBatchToNode(node, latest, ts);
     };
 
-    const syncBoundDispatchNode = (sessionId: string, node: WorkflowNodeV1, ts: number): boolean => {
+    const isSameCompletedDispatchVersion = (
+        node: WorkflowNodeV1,
+        task: DelegatedTask,
+        version: number,
+        status: DelegatedTask['status'],
+    ): boolean => Boolean(
+        node.dispatch
+        && node.dispatch.taskId === task.id
+        && node.dispatch.round === version
+        && node.dispatch.status === 'completed'
+        && status === 'completed',
+    );
+
+    const isDecisionGateRefreshCandidate = (
+        node: WorkflowNodeV1,
+        task: DelegatedTask,
+        version: number,
+        status: DelegatedTask['status'],
+    ): boolean => {
+        if (!isSameCompletedDispatchVersion(node, task, version, status)) return false;
+        return Boolean(node.dispatch?.awaitingDecision || resolveCurrentVersionDecisionGate(task, version));
+    };
+
+    const syncBoundDispatchNode = (
+        sessionId: string,
+        node: WorkflowNodeV1,
+        ts: number,
+        options?: { onlyDecisionGateRefresh?: boolean },
+    ): boolean => {
         if (!node.delegatedTaskId || !deps.readTaskView) return false;
         if (node.status === 'skipped') return false;
         const latest = deps.readTaskView(sessionId, node.delegatedTaskId);
         if (!latest) return false;
+        const isSameCompletedVersion = isSameCompletedDispatchVersion(node, latest.task, latest.task.version, latest.task.status);
+        if (
+            options?.onlyDecisionGateRefresh
+            && !isDecisionGateRefreshCandidate(node, latest.task, latest.task.version, latest.task.status)
+        ) {
+            return false;
+        }
         const isUnprojectedLegacyDone = node.status === 'done' && !node.dispatch;
         return applyDelegatedTaskToNode(
             node,
@@ -705,21 +740,24 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             ts,
             isUnprojectedLegacyDone
                 ? { preserveLegacyDone: true, preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output) }
-                : undefined,
+                : isSameCompletedVersion
+                    ? { preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output) }
+                    : undefined,
         );
     };
 
     const syncRunBoundCouncilNodes = (sessionId: string, run: WorkflowRunV1, ts: number): boolean => {
-        if (run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return false;
+        if (run.status === 'stopped' || run.status === 'completed') return false;
+        const awaitingHuman = run.status === 'awaiting-human';
         let changed = false;
         for (let idx = 0; idx < run.nodes.length; idx++) {
             const node = run.nodes[idx];
             if (node.contextMode === 'human-gate') continue;
             if (hasResolvedLaterGate(run, idx)) continue;
-            if (node.delegationBatchId && syncBoundCouncilNode(sessionId, node, ts)) {
+            if (!awaitingHuman && node.delegationBatchId && syncBoundCouncilNode(sessionId, node, ts)) {
                 changed = true;
             }
-            if (node.delegatedTaskId && syncBoundDispatchNode(sessionId, node, ts)) {
+            if (node.delegatedTaskId && syncBoundDispatchNode(sessionId, node, ts, awaitingHuman ? { onlyDecisionGateRefresh: true } : undefined)) {
                 changed = true;
             }
         }
@@ -2053,6 +2091,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     };
                 }
 
+                if (req.decision === 'approve' || req.decision === 'stop') {
+                    // Reconcile any already-resolved delegation Decision Gates (under onlyDecisionGateRefresh)
+                    // before locking the phase or completing the run.
+                    syncRunBoundCouncilNodes(req.sessionId, run, ts);
+                }
+
                 const previousRun = cloneRun(run);
 
                 if (req.decision === 'approve') {
@@ -2333,7 +2377,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             await serialize(async () => {
                 const parentSessionId = info.task.parentSessionId;
                 const run = runs.get(parentSessionId);
-                if (!run || run.status === 'stopped' || run.status === 'completed' || run.status === 'awaiting-human') return;
+                if (!run || run.status === 'stopped' || run.status === 'completed') return;
 
                 const boundNodeIdx = run.nodes.findIndex(node => node.delegatedTaskId === info.task.id);
                 if (boundNodeIdx < 0) return;
@@ -2341,8 +2385,31 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 if (boundNode.contextMode === 'human-gate') return;
                 if (hasResolvedLaterGate(run, boundNodeIdx)) return;
 
+                const isSameCompletedVersion = isSameCompletedDispatchVersion(
+                    boundNode,
+                    info.task,
+                    info.version,
+                    info.status,
+                );
+                const isDecisionGateRefresh = isDecisionGateRefreshCandidate(
+                    boundNode,
+                    info.task,
+                    info.version,
+                    info.status,
+                );
+                // While paused at a human gate (e.g. gate_final), ignore unrelated background task transitions,
+                // but allow same-version completed Decision Gate refreshes (e.g. human clicking Accept on code_review).
+                if (run.status === 'awaiting-human' && !isDecisionGateRefresh) return;
+
                 const ts = now();
-                const changed = applyDelegatedTaskToNode(boundNode, info, ts);
+                const changed = applyDelegatedTaskToNode(
+                    boundNode,
+                    info,
+                    ts,
+                    isSameCompletedVersion
+                        ? { preserveSummary: Boolean(boundNode.summary), preserveOutput: Boolean(boundNode.output) }
+                        : undefined,
+                );
                 if (!changed) return;
 
                 run.updatedAt = ts;

@@ -1921,4 +1921,350 @@ describe('workflowService', () => {
             coordinator.dispose();
         }
     });
+
+    it('refreshes bound code_review node when human resolves its Decision Gate while gate_final is awaiting-human without clobbering gate_final or curated summary', async () => {
+        let clock = 100_000;
+        const published: WorkflowRunV1[] = [];
+        const liveTasks = new Map<string, { task: DelegatedTask; attachParentHistory?: boolean }>();
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'workflow-gate-sync.json'),
+            now: () => (clock += 100),
+            publishWorkflowRun: async (_sid, run) => { published.push(structuredClone(run)); },
+            deliverSessionMessage: async () => true,
+            isWorkerAlive: () => true,
+            readTaskView: (_sid, taskId) => liveTasks.get(taskId),
+        });
+        await coordinator.load();
+        try {
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-dg-sync',
+                mode: 'handoff',
+                title: 'Code Review Decision Gate Sync',
+            });
+            expect(started.success).toBe(true);
+
+            // Advance past gate_plan
+            const planGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-dg-sync',
+                nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                prompt: '确认方案',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-dg-sync',
+                runId: planGate.run!.runId,
+                gateId: planGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'approve',
+            });
+
+            // Bind code_review to a delegated task that hits a worker-blocked malformed-verdict Decision Gate
+            const blockedTask: DelegatedTask = {
+                id: 'task-cr-malformed',
+                parentSessionId: 'sess-dg-sync',
+                roleId: 'route:codex',
+                roleName: 'codex',
+                agent: 'codex',
+                title: 'Code Review',
+                status: 'completed',
+                version: 1,
+                startedAt: 100_200,
+                updatedAt: 100_500,
+                finishedAt: 100_500,
+                resultAvailable: true,
+                prompt: 'Read-only review',
+                history: [],
+                result: { text: 'Raw first line of codex output\nDetails...' },
+                decisionGate: {
+                    gateId: 'dg-malformed-1',
+                    reason: 'worker-blocked',
+                    headline: 'Worker reported blocked: Malformed paws-verdict block (checks must be an object)',
+                    blockingFindings: [],
+                    recommendedAction: 'grant-revision',
+                    createdAt: 100_500,
+                },
+            };
+            liveTasks.set('task-cr-malformed', { task: blockedTask, attachParentHistory: false });
+
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-dg-sync',
+                nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                status: 'running',
+                delegatedTaskId: 'task-cr-malformed',
+                summary: '盲审完成，待确认格式告警',
+            });
+            const beforeGateFinal = coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(beforeGateFinal.status).toBe('failed');
+            expect(beforeGateFinal.dispatch?.awaitingDecision).toBe(true);
+            expect(beforeGateFinal.error).toContain('Malformed paws-verdict');
+
+            // Agent updates curated summary and opens gate_final -> run.status becomes 'awaiting-human'
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-dg-sync',
+                nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                status: 'failed',
+                summary: '实质结论 approve（0 P0/P1，1 P2），仅格式告警待拍板',
+                error: 'Worker reported blocked: Malformed paws-verdict block (checks must be an object)',
+            });
+            const finalGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-dg-sync',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '请最终确认收口',
+            });
+            expect(finalGate.success).toBe(true);
+            expect(finalGate.run!.status).toBe('awaiting-human');
+            // Activating gate_final MUST preserve curated summary on the already-completed code_review node
+            const crDuringGate = finalGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crDuringGate.summary).toBe('实质结论 approve（0 P0/P1，1 P2），仅格式告警待拍板');
+            expect(crDuringGate.status).toBe('failed');
+            expect(crDuringGate.dispatch?.awaitingDecision).toBe(true);
+
+            // Unrelated non-gate revision event during awaiting-human MUST still be ignored
+            await coordinator.onDelegatedTaskEvent({
+                task: { ...blockedTask, version: 2, status: 'running' },
+                version: 2,
+                status: 'running',
+                attachParentHistory: false,
+            });
+            expect(coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.dispatch?.round).toBe(1);
+
+            // Human clicks Accept on code_review Decision Gate while gate_final is awaiting-human
+            const acceptedTask: DelegatedTask = {
+                ...blockedTask,
+                decisionGate: {
+                    ...blockedTask.decisionGate!,
+                    resolvedAt: 101_000,
+                    resolution: { action: 'accept', resolvedBy: 'human-app' },
+                },
+            };
+            liveTasks.set('task-cr-malformed', { task: acceptedTask, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: acceptedTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+
+            const afterAcceptRun = coordinator.getRun('sess-dg-sync')!;
+            const crAfterAccept = afterAcceptRun.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crAfterAccept.status).toBe('done');
+            expect(crAfterAccept.error).toBeUndefined();
+            expect(crAfterAccept.dispatch?.awaitingDecision).toBeUndefined();
+            expect(crAfterAccept.summary).toBe('实质结论 approve（0 P0/P1，1 P2），仅格式告警待拍板');
+            // Workflow run MUST stay awaiting-human on gate_final
+            expect(afterAcceptRun.status).toBe('awaiting-human');
+            expect(afterAcceptRun.activeNodeId).toBe(HANDOFF_NODE_IDS.GATE_FINAL);
+
+            // P2-2: Async bloat-warning arriving on an already-done node during awaiting-human flips it back to failed without clobbering curated summary
+            const bloatTask: DelegatedTask = {
+                ...blockedTask,
+                verdict: { decision: 'approve', effectiveDecision: 'approve', summary: 'Clean', findings: [] },
+                decisionGate: {
+                    gateId: 'dg-bloat-2',
+                    reason: 'bloat-warning',
+                    headline: 'Code growth alert: +600 net lines',
+                    blockingFindings: [],
+                    recommendedAction: 'accept',
+                    createdAt: 101_500,
+                },
+            };
+            liveTasks.set('task-cr-malformed', { task: bloatTask, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: bloatTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const afterBloat = coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(afterBloat.status).toBe('failed');
+            expect(afterBloat.error).toContain('Code growth alert');
+            expect(afterBloat.dispatch?.awaitingDecision).toBe(true);
+            expect(afterBloat.dispatch?.verdict?.passed).toBe(false);
+            expect(afterBloat.summary).toBe('实质结论 approve（0 P0/P1，1 P2），仅格式告警待拍板');
+            expect(coordinator.getRun('sess-dg-sync')!.status).toBe('awaiting-human');
+
+            // P2-2: grant-revision during awaiting-human clears awaitingDecision & bumps maxRounds while staying failed
+            const grantedTask: DelegatedTask = {
+                ...bloatTask,
+                effectiveMaxVersions: 4,
+                decisionGate: {
+                    ...bloatTask.decisionGate!,
+                    resolvedAt: 101_600,
+                    resolution: { action: 'grant-revision', resolvedBy: 'human-app' },
+                },
+            };
+            liveTasks.set('task-cr-malformed', { task: grantedTask, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: grantedTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const afterGrant = coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(afterGrant.status).toBe('failed');
+            expect(afterGrant.dispatch?.awaitingDecision).toBeUndefined();
+            expect(afterGrant.dispatch?.maxRounds).toBe(4);
+            expect(afterGrant.dispatch?.verdict?.passed).toBe(false);
+
+            // P2-2: republishSession reconciles a missed Decision Gate acceptance during awaiting-human,
+            // AND P2-1: resolveGate('approve') reconciles an already-accepted Decision Gate before locking the run
+            const reblockedTask: DelegatedTask = {
+                ...bloatTask,
+                decisionGate: { ...bloatTask.decisionGate!, gateId: 'dg-bloat-3', createdAt: 101_700 },
+            };
+            liveTasks.set('task-cr-malformed', { task: reblockedTask, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: reblockedTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            expect(coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.dispatch?.awaitingDecision).toBe(true);
+
+            // Update liveTasks to accepted WITHOUT firing onDelegatedTaskEvent -> republishSession catches it
+            liveTasks.set('task-cr-malformed', {
+                task: {
+                    ...reblockedTask,
+                    decisionGate: {
+                        ...reblockedTask.decisionGate!,
+                        resolvedAt: 101_800,
+                        resolution: { action: 'accept', resolvedBy: 'human-app' },
+                    },
+                },
+                attachParentHistory: false,
+            });
+            await coordinator.republishSession('sess-dg-sync');
+            const afterRepublish = coordinator.getRun('sess-dg-sync')!;
+            expect(afterRepublish.status).toBe('awaiting-human');
+            expect(afterRepublish.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.status).toBe('done');
+            expect(afterRepublish.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.dispatch?.verdict?.passed).toBe(true);
+
+            // P2-1: Simulate bloat-warning + accept right before resolveGate('approve') without any intermediate event/republish
+            const raceBlockedTask: DelegatedTask = {
+                ...bloatTask,
+                decisionGate: { ...bloatTask.decisionGate!, gateId: 'dg-bloat-4', createdAt: 101_900 },
+            };
+            liveTasks.set('task-cr-malformed', { task: raceBlockedTask, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: raceBlockedTask,
+                version: 1,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            expect(coordinator.getRun('sess-dg-sync')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.status).toBe('failed');
+            liveTasks.set('task-cr-malformed', {
+                task: {
+                    ...raceBlockedTask,
+                    decisionGate: {
+                        ...raceBlockedTask.decisionGate!,
+                        resolvedAt: 102_000,
+                        resolution: { action: 'accept', resolvedBy: 'human-app' },
+                    },
+                },
+                attachParentHistory: false,
+            });
+            const approvedFinal = await coordinator.resolveGate({
+                sessionId: 'sess-dg-sync',
+                runId: finalGate.run!.runId,
+                gateId: finalGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL)!.gate!.gateId,
+                decision: 'approve',
+            });
+            expect(approvedFinal.success).toBe(true);
+            expect(approvedFinal.run!.status).toBe('completed');
+            const crFinal = approvedFinal.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crFinal.status).toBe('done');
+            expect(crFinal.dispatch?.awaitingDecision).toBeUndefined();
+
+            // P1-1: Trailing non-gate completed -> completed event (e.g. async diffStats) MUST NOT clobber curated summary
+            await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-p1-summary',
+                mode: 'handoff',
+                title: 'Preserve Summary On DiffStats Event',
+            });
+            const diffTask: DelegatedTask = {
+                id: 'task-diff-only',
+                parentSessionId: 'sess-p1-summary',
+                roleId: 'route:codex',
+                roleName: 'codex',
+                agent: 'codex',
+                title: 'Implement',
+                status: 'completed',
+                version: 1,
+                startedAt: 103_000,
+                updatedAt: 103_200,
+                finishedAt: 103_200,
+                resultAvailable: true,
+                prompt: 'Implement',
+                history: [],
+                result: { text: 'Raw worker line that should not overwrite curated summary' },
+            };
+            liveTasks.set('task-diff-only', { task: diffTask, attachParentHistory: true });
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-p1-summary',
+                nodeId: HANDOFF_NODE_IDS.PEER_REVIEW,
+                status: 'running',
+                delegatedTaskId: 'task-diff-only',
+            });
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-p1-summary',
+                nodeId: HANDOFF_NODE_IDS.PEER_REVIEW,
+                status: 'done',
+                summary: '主控整理后的精简摘要',
+            });
+            // Async diffStats arrives as a second completed -> completed event with no decisionGate
+            await coordinator.onDelegatedTaskEvent({
+                task: { ...diffTask, diffStats: { filesChanged: 2, insertions: 20, deletions: 3, maxSingleFileNetGrowth: 15 } },
+                version: 1,
+                status: 'completed',
+                attachParentHistory: true,
+            });
+            expect(coordinator.getRun('sess-p1-summary')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!.summary).toBe('主控整理后的精简摘要');
+
+            // P2-2: Pre-resolved-gate node (peer_review before approved gate_plan) MUST NOT be mutated during gate_final awaiting-human
+            const preGatePlanGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p1-summary',
+                nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                prompt: '拍板方案',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-p1-summary',
+                runId: preGatePlanGate.run!.runId,
+                gateId: preGatePlanGate.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'approve',
+            });
+            await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-p1-summary',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '终审',
+            });
+            await coordinator.onDelegatedTaskEvent({
+                task: {
+                    ...diffTask,
+                    decisionGate: {
+                        gateId: 'dg-pre-gate-plan',
+                        reason: 'bloat-warning',
+                        headline: 'Should be ignored behind resolved gate_plan',
+                        blockingFindings: [],
+                        recommendedAction: 'accept',
+                        createdAt: 103_500,
+                    },
+                },
+                version: 1,
+                status: 'completed',
+                attachParentHistory: true,
+            });
+            expect(coordinator.getRun('sess-p1-summary')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!.status).toBe('done');
+        } finally {
+            coordinator.dispose();
+        }
+    });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseReviewVerdictResult } from '@/daemon/delegation/verdict';
 import { buildChildSessionMailPrompt, createDelegationPromptLifecycle } from './delegationPrompt';
 
 describe('delegation discovery and child session mail prompt', () => {
@@ -15,6 +16,11 @@ describe('delegation discovery and child session mail prompt', () => {
         expect(prompt).toContain('send_session_message');
         expect(prompt).toContain('REVISION_LIMIT_REACHED');
         expect(prompt).toContain('NEVER bypass the limit via terminal codex exec');
+        expect(prompt).toContain('```paws-verdict fenced JSON block in the final reply');
+        expect(prompt).toContain('"checks" is optional and MUST be an object using only build/typecheck/tests/testSummary');
+        expect(prompt).toContain('no extra top-level keys');
+        // Never emit non-JSON TypeScript optional syntax inside the JSON schema snippet
+        expect(prompt).not.toContain('"build"?:');
         expect(prompt).not.toContain('the delegation call waits for an outcome');
         expect(lifecycle.getPrompt()).toBe(prompt);
         lifecycle.markPromptSent();
@@ -33,7 +39,27 @@ describe('delegation discovery and child session mail prompt', () => {
         expect(childPrompt).toContain('report_task_done');
         expect(childPrompt).toContain('send_session_message');
         expect(childPrompt).toContain('Delegating further tasks is disabled');
+        expect(childPrompt).toContain('end your final reply with a ```paws-verdict fenced JSON block');
+        expect(childPrompt).toContain('"checks" is optional and MUST be an object using only build/typecheck/tests/testSummary');
+        expect(childPrompt).not.toContain('"build"?:');
         expect(childPrompt).toBe(buildChildSessionMailPrompt({ parentSessionId: 'parent-1', taskId: 'task-1' }));
+        // Non-delegated independent child sessions (without taskId) stay concise without verdict boilerplate
+        expect(buildChildSessionMailPrompt({ parentSessionId: 'parent-1' })).not.toContain('paws-verdict');
+
+        // Confirm an example following the prompt contract parses cleanly as valid
+        const sampleReply = [
+            'Reviewed diff and ran tests.',
+            '```paws-verdict',
+            JSON.stringify({
+                decision: 'approve-with-notes',
+                summary: 'No blocking issues',
+                checks: { build: 'pass', typecheck: 'pass', tests: 'pass', testSummary: '18/18 passed' },
+                findings: [{ id: 'P2-1', severity: 'P2', title: 'Nit', impact: 'Minor readability', evidence: 'calc.js:9', suggestedFix: 'Rename var' }],
+            }),
+            '```',
+        ].join('\n');
+        expect(parseReviewVerdictResult(sampleReply)).toMatchObject({ status: 'valid' });
+
         child.markPromptSent();
         expect(child.getPrompt()).toBeUndefined();
     });
