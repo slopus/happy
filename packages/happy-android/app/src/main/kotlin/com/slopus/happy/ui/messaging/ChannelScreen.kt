@@ -438,12 +438,13 @@ internal fun ChannelScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
-                    Toast(notice ?: said, actions.onNoticeClosed, tone = if (notice != null) com.slopus.happy.ui.components.ToastTone.Warning else com.slopus.happy.ui.components.ToastTone.Notice)
-                    call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
                 }
             }
         }
         CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        // Over the bar, which is drawn over the page's content and would hide them.
+        Toast(notice ?: said, actions.onNoticeClosed, tone = if (notice != null) com.slopus.happy.ui.components.ToastTone.Warning else com.slopus.happy.ui.components.ToastTone.Notice)
+        call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
         ChannelComposerEditor(draft)
         if (callConfirm && call != null) {
             ChannelCallConfirm(join = false, busy = call.busyElsewhere, onConfirm = callActions.onStart, onDismiss = { callConfirm = false })
