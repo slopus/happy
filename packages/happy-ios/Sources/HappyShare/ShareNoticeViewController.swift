@@ -91,6 +91,7 @@ enum ShareWords {
         return switch problem.reason {
         case .photoTooLarge: words.native_share_photoTooLarge(maxMb: AttachmentRules.maxImageBytes / 1024 / 1024, name: name)
         case .fileTooLarge: words.native_share_fileTooLarge(maxMb: AttachmentRules.maxFileBytes / 1024 / 1024, name: name)
+        case .cannotPreparePhoto: words.native_share_unreadable(name: name) + " · " + words.native_share_openHappy
         case .unreadable: words.native_share_unreadable(name: name)
         }
     }

@@ -68,7 +68,11 @@ public final class ShareExtensionFeed {
         }
         let kept = Dictionary(snapshot.servers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var next = ShareSnapshot(current: connections.activeID)
-        for connection in connections.usable where !connections.signedOut(connection.id) {
+        for connection in connections.usable {
+            if connections.signedOut(connection.id) {
+                next.servers.append(.signedOut(id: connection.id, name: connection.name))
+                continue
+            }
             let origin = connections.server(for: connection.id) ?? ""
             let userId = connections.userId(for: connection.id)
             // Another person's chats never show under this one's.
@@ -175,12 +179,12 @@ public final class ShareExtensionFeed {
         func write(_ snapshot: ShareSnapshot) {
             guard snapshot != written else { return }
             do { try file.write(snapshot); written = snapshot } catch { written = nil }
-            file.keepPictures(of: Set(snapshot.servers.map(\.id)))
+            file.keepPictures(of: Set(snapshot.servers.filter(\.takesShares).map(\.id)))
         }
 
         /// The first chats' avatars, those the app has, at the size of a row.
         func pictures(of picker: ChatPicker, from offline: OfflineFile, for id: String) {
-            guard written?.servers.contains(where: { $0.id == id }) == true else { return }
+            guard written?.servers.contains(where: { $0.id == id && $0.takesShares }) == true else { return }
             let marks = (picker.pinned + picker.recent).prefix(60).compactMap { chat -> (path: String, thumbhash: String?)? in
                 if case .image(let path, let hash) = chat.mark { (path, hash) } else { nil }
             }

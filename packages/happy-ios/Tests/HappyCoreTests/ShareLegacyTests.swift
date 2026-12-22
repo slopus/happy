@@ -1,6 +1,7 @@
 import Foundation
 import HappyTestSupport
 import HappyWire
+import HappyStore
 import XCTest
 @testable import HappyCore
 
@@ -24,6 +25,29 @@ final class ShareLegacyTests: XCTestCase {
         return draft
     }
 
+    func testOnlyTheLatestTwoHundredChatsKeepTheirKeys() async throws {
+        let store = KeychainShareAccessStore(backend: AccountsKeychain())
+        let relay = connection(Relay(), store)
+        var row = try await relay.open("session").session
+        var rows: [SessionRecord] = []
+        for i in 1...201 {
+            row.id = String(i)
+            row.lastMessageSentAt = Int64(i)
+            rows.append(row)
+        }
+        for count in [200, 201] {
+            let (chats, keys) = LegacyShare.recent(Array(rows.prefix(count)), unnamed: "Chat") { _ in Relay.dataKey }
+            var access = try await store.access(for: relay.account)
+            access.sessions = keys
+            store.save(access, for: relay.account)
+            let saved = try await store.access(for: relay.account)
+            XCTAssertEqual(chats.count, 200)
+            XCTAssertEqual(chats.first?.id, .agent(String(count)))
+            XCTAssertEqual(saved.sessions?.count, 200)
+            XCTAssertEqual(saved.sessions?["1"] != nil, count == 200)
+        }
+    }
+
     func testRelayCountsTheEncryptedFileAndKeepsTheText() async throws {
         let http = Relay(), store = KeychainShareAccessStore(backend: AccountsKeychain())
         let relay = connection(http, store)
@@ -40,6 +64,12 @@ final class ShareLegacyTests: XCTestCase {
         XCTAssertTrue(plan.shouldSendText)
         do { try await LegacyShare.Sender(relay).send(message, to: "session"); XCTFail("oversized send") }
         catch SendingError.unsupportedAttachments {}
+        var visible = plan.accepted
+        let tile = try XCTUnwrap(visible.first)
+        XCTAssertEqual(message.takeOut(tile, from: &visible, attachment: { $0 }), tile)
+        XCTAssertTrue(visible.isEmpty)
+        XCTAssertEqual(message.attachments, plan.rejected)
+        XCTAssertEqual(message.text, "Check this")
     }
 
     func testUnsupportedFileKeepsTextAndAnArchivedSessionCannotReceiveIt() async throws {

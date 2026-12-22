@@ -40,7 +40,7 @@ public enum ComposerImageNormalizer {
         return ComposerNormalizedImage(fileURL: url, width: image.width, height: image.height, size: size)
     }
 
-    public static func normalize(_ source: CGImageSource, into staging: ComposerAttachmentStaging, ratio: Double? = nil) throws -> ComposerNormalizedImage {
+    public static func normalize(_ source: CGImageSource, into staging: ComposerAttachmentStaging, ratio: Double? = nil, maximumEdge: Int? = nil) throws -> ComposerNormalizedImage {
         guard CGImageSourceGetCount(source) > 0 else { throw ComposerImageError.unreadable }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
         let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
@@ -55,6 +55,7 @@ public enum ComposerImageNormalizer {
                 longEdge = min(full, ComposerAttachmentRules.longEdge(width: cutLong, height: 0) * full / cutLong)
             }
         }
+        if let maximumEdge { longEdge = min(longEdge, maximumEdge) }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
