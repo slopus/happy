@@ -6599,7 +6599,7 @@
     "note": "The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens."
   },
   "native.record.opensTaskFooter": {
-    "t": "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background.",
+    "t": "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background. With a transcription service and Send Right Away off (Dictation), letting go opens a new task with the words as a draft instead, whatever this says.",
     "note": "The locked pill: stop, and have the words as a draft. Settings › Agents: whether a task started from home's microphone opens."
   },
   "native.record.multilingual": {
@@ -6631,6 +6631,104 @@
   "native.record.unavailableMessage": "This iPhone can’t recognize speech in your language on the device.",
   "native.record.nothingHeard": "Nothing was heard",
   "native.record.openSettings": "Open Settings",
+  "native.dictation.title": {
+    "t": "Dictation",
+    "note": "Settings › Agents: the row for how dictation turns speech into text, and the title of the page it opens."
+  },
+  "native.dictation.onDevice": "On this iPhone",
+  "native.dictation.service": "Transcription service",
+  "native.dictation.footer": "On this iPhone, what you say never leaves the phone. A transcription service gets each recording once you stop, and the words come back as text. Nothing is uploaded unless you choose a service here. Channels and direct messages always use this iPhone.",
+  "native.dictation.backend": {
+    "t": "Transcribe",
+    "note": "The row that picks who transcribes: this iPhone or a transcription service."
+  },
+  "native.dictation.url": "Server URL",
+  "native.dictation.urlNotSet": {
+    "t": "Not set",
+    "note": "The Server URL row's value while no address is entered."
+  },
+  "native.dictation.urlMessage": "The base URL of an OpenAI-compatible service. Recordings go to /v1/audio/transcriptions there.",
+  "native.dictation.urlInvalid": "Enter an https:// address, or http:// to a device on your local network.",
+  "native.dictation.model": "Model",
+  "native.dictation.modelOther": {
+    "t": "Other…",
+    "note": "The last item of the model menu: type a model's name."
+  },
+  "native.dictation.modelsNeedURL": "Set a server URL to see models.",
+  "native.dictation.modelsLoading": "Loading models…",
+  "native.dictation.modelsEmpty": "No transcription models listed. Enter a name.",
+  "native.dictation.modelUnlisted": "Not listed by the server",
+  "native.dictation.modelWarning": "The server doesn’t list this model. It may use a different model or reject the recording.",
+  "native.dictation.testUnlisted": "Model not listed by the server",
+  "native.dictation.modelsUnauthorized": "Check the API key to see models.",
+  "native.dictation.modelsNotFound": "No model list here (404). Enter a name.",
+  "native.dictation.modelsTimedOut": "Model list timed out. Enter a name.",
+  "native.dictation.modelsMalformed": "Can’t read the model list. Enter a name.",
+  "native.dictation.modelsFailed": "Can’t fetch models. Enter a name.",
+  "native.dictation.modelMessage": "The model name the service expects, for example whisper-1.",
+  "native.dictation.key": "API key",
+  "native.dictation.keySet": {
+    "t": "Set",
+    "note": "The API key row's value: a key is stored."
+  },
+  "native.dictation.keyNotSet": {
+    "t": "None",
+    "note": "The API key row's value: no key is stored."
+  },
+  "native.dictation.keyMessage": "Sent as a bearer token. It is kept in this iPhone’s Keychain and never shown again.",
+  "native.dictation.keyRemove": "Remove Key",
+  "native.dictation.keyFailed": "The key couldn’t be saved in the Keychain.",
+  "native.dictation.test": "Test Connection",
+  "native.dictation.testing": "Testing…",
+  "native.dictation.testOK": "The service answered.",
+  "native.dictation.testWorks": {
+    "t": "Works",
+    "note": "Beside Test Connection after it succeeded."
+  },
+  "native.dictation.testFailed": {
+    "t": "Failed",
+    "note": "Beside Test Connection after it failed."
+  },
+  "native.dictation.testOutdated": "The settings changed during the test. Test again.",
+  "native.dictation.serviceFooter": "Works with any service that offers OpenAI’s audio transcription API, including one you host yourself. If it fails, nothing goes into the chat; you can send the recording again, or try it on this iPhone.",
+  "native.dictation.sendsRightAway": {
+    "t": "Send Right Away",
+    "note": "A switch: a service's words are sent as soon as they are back, not kept as a draft. Other texts quote it."
+  },
+  "native.dictation.dictateToDraftHint": "Hold to talk, let go to get the words as a draft. Slide left to cancel, up to keep talking hands-free.",
+  "native.dictation.finishToDraft": {
+    "t": "Done, as Draft",
+    "note": "VoiceOver for the check that ends a hands-free recording: its words come as a draft."
+  },
+  "native.dictation.sendsFooter": "Off: when you let go, or tap the check while talking hands-free, the service’s words come as a draft to check before you send. On: they’re sent as soon as they’re back, unless the text or pictures in the composer differ from before by then; then everything stays a draft. Stop always leaves a draft, and so does dictating into text already in the composer. Otherwise dictation on this iPhone sends when you let go.",
+  "native.dictation.needsURL": "Set the server URL first.",
+  "native.dictation.save": "Save",
+  "native.dictation.transcribing": {
+    "t": "Transcribing…",
+    "note": "The composer's placeholder while the service works."
+  },
+  "native.dictation.cancelTranscribing": "Cancel transcription",
+  "native.dictation.cancelTranscribingHint": "Tap to stop waiting; the recording is discarded.",
+  "native.dictation.failedTitle": "Transcription failed",
+  "native.dictation.retryService": "Try Again",
+  "native.dictation.retryOnDevice": "Try on This iPhone",
+  "native.dictation.discard": "Discard",
+  "native.dictation.recordingFailed": "The recording couldn’t be saved, so nothing was sent.",
+  "native.dictation.unreachable": "The transcription service can’t be reached. Check your connection or VPN.",
+  "native.dictation.timedOut": "The transcription service took too long to answer.",
+  "native.dictation.unauthorized": "The transcription service refused the API key.",
+  "native.dictation.tooLarge": "The recording is too long for the transcription service.",
+  "native.dictation.serverError": {
+    "t": "The transcription service had a problem (${status}).",
+    "note": "status is the HTTP status code, such as 503."
+  },
+  "native.dictation.notFound": "Nothing at this address takes recordings (404). Check the server URL, or whether a VPN the service needs is on.",
+  "native.dictation.rejected": {
+    "t": "The transcription service refused the recording (${status}).",
+    "note": "status is the HTTP status code, such as 400."
+  },
+  "native.dictation.malformed": "The transcription service’s answer couldn’t be read.",
+  "native.dictation.cancelled": "The transcription was cancelled.",
   "native.scanner.openSettings": "Open Settings",
   "native.scanner.unavailable": "This device has no camera that can scan QR codes.",
   "native.scanner.close": "Close",

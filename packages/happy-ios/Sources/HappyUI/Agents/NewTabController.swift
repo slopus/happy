@@ -25,7 +25,15 @@ final class NewTabController {
     private var following: Task<Void, Never>?
     private var homeWatch: Watch?
     private var snapshotWatch: Watch?
-    private var sending = false
+    private(set) var sending = false
+
+    /// Where the composer's words go: a channel or a DM and its pick, nil
+    /// for a thread, whose words go to an agent.
+    struct Destination: Equatable {
+        let start: NewTab.Start
+        let target: NewTab.Target?
+    }
+    var destination: Destination? { view.start == .thread ? nil : Destination(start: view.start, target: targets[view.start]) }
 
     /// The Start changed: the screen's header follows it.
     var onStart: ((NewTab.Start) -> Void)?
@@ -36,10 +44,12 @@ final class NewTabController {
     /// The composer emptied once its words are sent.
     var clearComposer: () -> Void = {}
 
-    init(session: Session, host: UIViewController) {
+    /// `startsThread`: the page opens on words already there for a task, a
+    /// thread's whatever Start is remembered, which stays as it was.
+    init(session: Session, host: UIViewController, startsThread: Bool = false) {
         self.session = session
         self.host = host
-        start = NewTab.savedStart()
+        start = startsThread ? .thread : NewTab.savedStart()
         view.start = start
         view.onStart = { [weak self] start in self?.pick(start) }
         view.onPlace = { [weak self] place in self?.go(place) }

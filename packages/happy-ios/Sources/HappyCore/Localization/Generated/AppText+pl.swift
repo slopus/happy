@@ -4794,7 +4794,7 @@ extension PolishText {
     public var native_record_send: String { "Wyślij" }
     public var native_record_stop: String { "Zatrzymaj i edytuj" }
     public var native_record_opensTask: String { "Otwieraj zadanie po dyktowaniu" }
-    public var native_record_opensTaskFooter: String { "Przytrzymaj mikrofon na ekranie głównym i puść, aby rozpocząć zadanie na podstawie tego, co powiedziano. Gdy opcja jest wyłączona, zostajesz na ekranie głównym, a zadanie startuje w tle." }
+    public var native_record_opensTaskFooter: String { "Przytrzymaj mikrofon na ekranie głównym i puść, aby rozpocząć zadanie na podstawie tego, co powiedziano. Gdy opcja jest wyłączona, zostajesz na ekranie głównym, a zadanie startuje w tle. Z usługą transkrypcji i wyłączoną opcją „Wysyłaj od razu” (Dyktowanie) puszczenie zawsze otwiera nowe zadanie ze słowami jako szkicem, niezależnie od tego ustawienia." }
     public var native_record_multilingual: String { "Dyktowanie wielojęzyczne" }
     public var native_record_multilingualFooter: String { "Wykrywaj, w którym z dwóch języków mówisz. Gdy opcja jest wyłączona, dyktowanie używa najbardziej prawdopodobnego języka." }
     public var native_record_lock: String { "Przesuń w górę, aby zablokować" }
@@ -4806,6 +4806,69 @@ extension PolishText {
     public var native_record_unavailableMessage: String { "Ten iPhone nie rozpoznaje mowy w Twoim języku na urządzeniu." }
     public var native_record_nothingHeard: String { "Nic nie usłyszano" }
     public var native_record_openSettings: String { "Otwórz Ustawienia" }
+    public var native_dictation_title: String { "Dyktowanie" }
+    public var native_dictation_onDevice: String { "Na tym iPhonie" }
+    public var native_dictation_service: String { "Usługa transkrypcji" }
+    public var native_dictation_footer: String { "Na tym iPhonie to, co mówisz, nigdy nie opuszcza telefonu. Usługa transkrypcji dostaje każde nagranie po jego zatrzymaniu i odsyła słowa jako tekst. Nic nie jest przesyłane, dopóki nie wybierzesz tu usługi. Kanały i wiadomości bezpośrednie zawsze używają tego iPhone’a." }
+    public var native_dictation_backend: String { "Transkrypcja" }
+    public var native_dictation_url: String { "Adres URL serwera" }
+    public var native_dictation_urlNotSet: String { "Nie ustawiono" }
+    public var native_dictation_urlMessage: String { "Bazowy adres URL usługi zgodnej z OpenAI. Nagrania trafiają tam do /v1/audio/transcriptions." }
+    public var native_dictation_urlInvalid: String { "Wpisz adres https:// albo http:// do urządzenia w sieci lokalnej." }
+    public var native_dictation_model: String { "Model" }
+    public var native_dictation_modelOther: String { "Inny…" }
+    public var native_dictation_modelsNeedURL: String { "Ustaw adres URL serwera, aby zobaczyć modele." }
+    public var native_dictation_modelsLoading: String { "Wczytywanie modeli…" }
+    public var native_dictation_modelsEmpty: String { "Brak modeli transkrypcji na liście. Wpisz nazwę." }
+    public var native_dictation_modelUnlisted: String { "Nie ma go na liście serwera" }
+    public var native_dictation_modelWarning: String { "Serwer nie ma tego modelu na liście. Może użyć innego modelu lub odrzucić nagranie." }
+    public var native_dictation_testUnlisted: String { "Modelu nie ma na liście serwera" }
+    public var native_dictation_modelsUnauthorized: String { "Sprawdź klucz API, aby zobaczyć modele." }
+    public var native_dictation_modelsNotFound: String { "Nie ma tu listy modeli (404). Wpisz nazwę." }
+    public var native_dictation_modelsTimedOut: String { "Przekroczono czas oczekiwania na listę modeli. Wpisz nazwę." }
+    public var native_dictation_modelsMalformed: String { "Nie można odczytać listy modeli. Wpisz nazwę." }
+    public var native_dictation_modelsFailed: String { "Nie można pobrać modeli. Wpisz nazwę." }
+    public var native_dictation_modelMessage: String { "Nazwa modelu, której oczekuje usługa, na przykład whisper-1." }
+    public var native_dictation_key: String { "Klucz API" }
+    public var native_dictation_keySet: String { "Ustawiony" }
+    public var native_dictation_keyNotSet: String { "Brak" }
+    public var native_dictation_keyMessage: String { "Wysyłany jako token bearer. Jest przechowywany w pęku kluczy tego iPhone’a i nigdy więcej nie jest pokazywany." }
+    public var native_dictation_keyRemove: String { "Usuń klucz" }
+    public var native_dictation_keyFailed: String { "Nie udało się zapisać klucza w pęku kluczy." }
+    public var native_dictation_test: String { "Testuj połączenie" }
+    public var native_dictation_testing: String { "Testowanie…" }
+    public var native_dictation_testOK: String { "Usługa odpowiedziała." }
+    public var native_dictation_testWorks: String { "Działa" }
+    public var native_dictation_testFailed: String { "Niepowodzenie" }
+    public var native_dictation_testOutdated: String { "Ustawienia zmieniły się podczas testu. Przetestuj ponownie." }
+    public var native_dictation_serviceFooter: String { "Działa z każdą usługą oferującą API transkrypcji audio OpenAI, także hostowaną samodzielnie. Jeśli się nie uda, nic nie trafi do czatu; możesz wysłać nagranie ponownie lub spróbować na tym iPhonie." }
+    public var native_dictation_sendsRightAway: String { "Wysyłaj od razu" }
+    public var native_dictation_dictateToDraftHint: String { "Przytrzymaj, aby mówić, puść, aby otrzymać słowa jako szkic. Przesuń w lewo, aby anulować, w górę, aby mówić bez trzymania." }
+    public var native_dictation_finishToDraft: String { "Gotowe, jako szkic" }
+    public var native_dictation_sendsFooter: String { "Wyłączone: gdy puścisz lub stukniesz znacznik podczas mówienia bez trzymania, słowa z usługi pojawią się jako szkic do sprawdzenia przed wysłaniem. Włączone: zostaną wysłane od razu po nadejściu, chyba że tekst lub obrazy w polu wiadomości się zmieniły; wtedy wszystko zostaje szkicem. Zatrzymanie zawsze zostawia szkic, podobnie jak dyktowanie w już wpisanym tekście. W pozostałych przypadkach dyktowanie na tym iPhonie wysyła po puszczeniu." }
+    public var native_dictation_needsURL: String { "Najpierw ustaw adres URL serwera." }
+    public var native_dictation_save: String { "Zapisz" }
+    public var native_dictation_transcribing: String { "Transkrybowanie…" }
+    public var native_dictation_cancelTranscribing: String { "Anuluj transkrypcję" }
+    public var native_dictation_cancelTranscribingHint: String { "Stuknij, aby przestać czekać; nagranie zostanie odrzucone." }
+    public var native_dictation_failedTitle: String { "Transkrypcja nie powiodła się" }
+    public var native_dictation_retryService: String { "Spróbuj ponownie" }
+    public var native_dictation_retryOnDevice: String { "Spróbuj na tym iPhonie" }
+    public var native_dictation_discard: String { "Odrzuć" }
+    public var native_dictation_recordingFailed: String { "Nie udało się zapisać nagrania, więc nic nie wysłano." }
+    public var native_dictation_unreachable: String { "Nie można połączyć się z usługą transkrypcji. Sprawdź połączenie lub VPN." }
+    public var native_dictation_timedOut: String { "Usługa transkrypcji zbyt długo nie odpowiadała." }
+    public var native_dictation_unauthorized: String { "Usługa transkrypcji odrzuciła klucz API." }
+    public var native_dictation_tooLarge: String { "Nagranie jest zbyt długie dla usługi transkrypcji." }
+    public func native_dictation_serverError(status: String) -> String {
+        "W usłudze transkrypcji wystąpił problem (\(status))."
+    }
+    public var native_dictation_notFound: String { "Pod tym adresem nic nie przyjmuje nagrań (404). Sprawdź adres URL serwera lub to, czy włączony jest VPN wymagany przez usługę." }
+    public func native_dictation_rejected(status: String) -> String {
+        "Usługa transkrypcji odrzuciła nagranie (\(status))."
+    }
+    public var native_dictation_malformed: String { "Nie udało się odczytać odpowiedzi usługi transkrypcji." }
+    public var native_dictation_cancelled: String { "Transkrypcja została anulowana." }
     public var native_scanner_openSettings: String { "Otwórz Ustawienia" }
     public var native_scanner_unavailable: String { "To urządzenie nie ma aparatu, który może skanować kody QR." }
     public var native_scanner_close: String { "Zamknij" }

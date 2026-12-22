@@ -4794,7 +4794,7 @@ extension GermanText {
     public var native_record_send: String { "Senden" }
     public var native_record_stop: String { "Stoppen und bearbeiten" }
     public var native_record_opensTask: String { "Aufgabe nach dem Diktieren öffnen" }
-    public var native_record_opensTaskFooter: String { "Halte auf dem Home-Bildschirm das Mikrofon gedrückt und lasse los, um mit dem Gesagten eine Aufgabe zu starten. Wenn es aus ist, bleibst du auf dem Home-Bildschirm und die Aufgabe startet im Hintergrund." }
+    public var native_record_opensTaskFooter: String { "Halte auf dem Home-Bildschirm das Mikrofon gedrückt und lasse los, um mit dem Gesagten eine Aufgabe zu starten. Wenn es aus ist, bleibst du auf dem Home-Bildschirm und die Aufgabe startet im Hintergrund. Mit einem Transkriptionsdienst und ausgeschaltetem „Sofort senden“ (Diktieren) öffnet das Loslassen stattdessen immer eine neue Aufgabe mit den Worten als Entwurf, egal was hier eingestellt ist." }
     public var native_record_multilingual: String { "Mehrsprachiges Diktieren" }
     public var native_record_multilingualFooter: String { "Erkennt, welche deiner beiden Sprachen du gerade sprichst. Wenn das aus ist, verwendet das Diktieren deine wahrscheinlichste Sprache." }
     public var native_record_lock: String { "Zum Sperren nach oben wischen" }
@@ -4806,6 +4806,69 @@ extension GermanText {
     public var native_record_unavailableMessage: String { "Dieses iPhone kann deine Sprache nicht direkt auf dem Gerät erkennen." }
     public var native_record_nothingHeard: String { "Es wurde nichts gehört" }
     public var native_record_openSettings: String { "Einstellungen öffnen" }
+    public var native_dictation_title: String { "Diktieren" }
+    public var native_dictation_onDevice: String { "Auf diesem iPhone" }
+    public var native_dictation_service: String { "Transkriptionsdienst" }
+    public var native_dictation_footer: String { "Auf diesem iPhone verlässt nichts, was du sagst, das Telefon. Ein Transkriptionsdienst bekommt jede Aufnahme, sobald du stoppst, und schickt die Worte als Text zurück. Hochgeladen wird nur, wenn du hier einen Dienst wählst. Kanäle und Direktnachrichten verwenden immer dieses iPhone." }
+    public var native_dictation_backend: String { "Transkribieren" }
+    public var native_dictation_url: String { "Server-URL" }
+    public var native_dictation_urlNotSet: String { "Nicht festgelegt" }
+    public var native_dictation_urlMessage: String { "Die Basis-URL eines OpenAI-kompatiblen Dienstes. Aufnahmen gehen dort an /v1/audio/transcriptions." }
+    public var native_dictation_urlInvalid: String { "Gib eine https://-Adresse ein oder http:// zu einem Gerät in deinem lokalen Netzwerk." }
+    public var native_dictation_model: String { "Modell" }
+    public var native_dictation_modelOther: String { "Anderes …" }
+    public var native_dictation_modelsNeedURL: String { "Lege eine Server-URL fest, um Modelle zu sehen." }
+    public var native_dictation_modelsLoading: String { "Modelle werden geladen …" }
+    public var native_dictation_modelsEmpty: String { "Keine Transkriptionsmodelle aufgeführt. Gib einen Namen ein." }
+    public var native_dictation_modelUnlisted: String { "Vom Server nicht aufgeführt" }
+    public var native_dictation_modelWarning: String { "Der Server führt dieses Modell nicht auf. Er verwendet vielleicht ein anderes Modell oder lehnt die Aufnahme ab." }
+    public var native_dictation_testUnlisted: String { "Modell vom Server nicht aufgeführt" }
+    public var native_dictation_modelsUnauthorized: String { "Prüfe den API-Schlüssel, um Modelle zu sehen." }
+    public var native_dictation_modelsNotFound: String { "Hier gibt es keine Modellliste (404). Gib einen Namen ein." }
+    public var native_dictation_modelsTimedOut: String { "Zeitüberschreitung bei der Modellliste. Gib einen Namen ein." }
+    public var native_dictation_modelsMalformed: String { "Die Modellliste ist nicht lesbar. Gib einen Namen ein." }
+    public var native_dictation_modelsFailed: String { "Modelle lassen sich nicht abrufen. Gib einen Namen ein." }
+    public var native_dictation_modelMessage: String { "Der Modellname, den der Dienst erwartet, zum Beispiel whisper-1." }
+    public var native_dictation_key: String { "API-Schlüssel" }
+    public var native_dictation_keySet: String { "Festgelegt" }
+    public var native_dictation_keyNotSet: String { "Keiner" }
+    public var native_dictation_keyMessage: String { "Wird als Bearer-Token gesendet. Er liegt im Schlüsselbund dieses iPhones und wird nie wieder angezeigt." }
+    public var native_dictation_keyRemove: String { "Schlüssel entfernen" }
+    public var native_dictation_keyFailed: String { "Der Schlüssel konnte nicht im Schlüsselbund gesichert werden." }
+    public var native_dictation_test: String { "Verbindung testen" }
+    public var native_dictation_testing: String { "Test läuft …" }
+    public var native_dictation_testOK: String { "Der Dienst hat geantwortet." }
+    public var native_dictation_testWorks: String { "Funktioniert" }
+    public var native_dictation_testFailed: String { "Fehlgeschlagen" }
+    public var native_dictation_testOutdated: String { "Die Einstellungen haben sich während des Tests geändert. Teste erneut." }
+    public var native_dictation_serviceFooter: String { "Funktioniert mit jedem Dienst, der die Audiotranskriptions-API von OpenAI anbietet, auch mit einem selbst gehosteten. Wenn es fehlschlägt, kommt nichts in den Chat; du kannst die Aufnahme erneut senden oder es auf diesem iPhone versuchen." }
+    public var native_dictation_sendsRightAway: String { "Sofort senden" }
+    public var native_dictation_dictateToDraftHint: String { "Halten zum Sprechen, loslassen, um die Worte als Entwurf zu bekommen. Nach links wischen zum Abbrechen, nach oben, um freihändig weiterzusprechen." }
+    public var native_dictation_finishToDraft: String { "Fertig, als Entwurf" }
+    public var native_dictation_sendsFooter: String { "Aus: Wenn du loslässt oder beim freihändigen Sprechen auf das Häkchen tippst, kommen die Worte des Dienstes als Entwurf, den du vor dem Senden prüfst. Ein: Sie werden gesendet, sobald sie da sind, außer Text oder Bilder im Eingabefeld sind dann anders als zuvor; dann bleibt alles ein Entwurf. Stoppen hinterlässt immer einen Entwurf, ebenso das Diktieren in bereits vorhandenen Text. Sonst sendet das Diktieren auf diesem iPhone beim Loslassen." }
+    public var native_dictation_needsURL: String { "Lege zuerst die Server-URL fest." }
+    public var native_dictation_save: String { "Sichern" }
+    public var native_dictation_transcribing: String { "Wird transkribiert …" }
+    public var native_dictation_cancelTranscribing: String { "Transkription abbrechen" }
+    public var native_dictation_cancelTranscribingHint: String { "Tippe, um nicht länger zu warten; die Aufnahme wird verworfen." }
+    public var native_dictation_failedTitle: String { "Transkription fehlgeschlagen" }
+    public var native_dictation_retryService: String { "Erneut versuchen" }
+    public var native_dictation_retryOnDevice: String { "Auf diesem iPhone versuchen" }
+    public var native_dictation_discard: String { "Verwerfen" }
+    public var native_dictation_recordingFailed: String { "Die Aufnahme konnte nicht gesichert werden, daher wurde nichts gesendet." }
+    public var native_dictation_unreachable: String { "Der Transkriptionsdienst ist nicht erreichbar. Prüfe deine Verbindung oder dein VPN." }
+    public var native_dictation_timedOut: String { "Der Transkriptionsdienst hat zu lange für die Antwort gebraucht." }
+    public var native_dictation_unauthorized: String { "Der Transkriptionsdienst hat den API-Schlüssel abgelehnt." }
+    public var native_dictation_tooLarge: String { "Die Aufnahme ist zu lang für den Transkriptionsdienst." }
+    public func native_dictation_serverError(status: String) -> String {
+        "Beim Transkriptionsdienst ist ein Problem aufgetreten (\(status))."
+    }
+    public var native_dictation_notFound: String { "Unter dieser Adresse nimmt nichts Aufnahmen an (404). Prüfe die Server-URL oder ob ein VPN, das der Dienst braucht, eingeschaltet ist." }
+    public func native_dictation_rejected(status: String) -> String {
+        "Der Transkriptionsdienst hat die Aufnahme abgelehnt (\(status))."
+    }
+    public var native_dictation_malformed: String { "Die Antwort des Transkriptionsdienstes war nicht lesbar." }
+    public var native_dictation_cancelled: String { "Die Transkription wurde abgebrochen." }
     public var native_scanner_openSettings: String { "Einstellungen öffnen" }
     public var native_scanner_unavailable: String { "Dieses Gerät hat keine Kamera, die QR-Codes scannen kann." }
     public var native_scanner_close: String { "Schließen" }

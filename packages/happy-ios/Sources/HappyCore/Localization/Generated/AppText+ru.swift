@@ -4794,7 +4794,7 @@ extension RussianText {
     public var native_record_send: String { "Отправить" }
     public var native_record_stop: String { "Остановить и изменить" }
     public var native_record_opensTask: String { "Открывать задачу после диктовки" }
-    public var native_record_opensTaskFooter: String { "Удерживайте микрофон на главном экране и отпустите, чтобы начать задачу с тем, что вы сказали. Если выключено, вы остаётесь на главном экране, а задача запускается в фоне." }
+    public var native_record_opensTaskFooter: String { "Удерживайте микрофон на главном экране и отпустите, чтобы начать задачу с тем, что вы сказали. Если выключено, вы остаётесь на главном экране, а задача запускается в фоне. Если выбрана служба расшифровки, а «Отправлять сразу» выключено (Диктовка), при отпускании всегда открывается новая задача со словами в виде черновика, независимо от этой настройки." }
     public var native_record_multilingual: String { "Диктовка на нескольких языках" }
     public var native_record_multilingualFooter: String { "Определять, на каком из двух ваших языков вы говорите. Если выключено, диктовка использует наиболее вероятный язык." }
     public var native_record_lock: String { "Проведите вверх, чтобы зафиксировать" }
@@ -4806,6 +4806,69 @@ extension RussianText {
     public var native_record_unavailableMessage: String { "Этот iPhone не может распознавать речь на вашем языке на устройстве." }
     public var native_record_nothingHeard: String { "Ничего не слышно" }
     public var native_record_openSettings: String { "Открыть Настройки" }
+    public var native_dictation_title: String { "Диктовка" }
+    public var native_dictation_onDevice: String { "На этом iPhone" }
+    public var native_dictation_service: String { "Служба расшифровки" }
+    public var native_dictation_footer: String { "На этом iPhone сказанное никогда не покидает телефон. Служба расшифровки получает каждую запись после остановки и возвращает слова текстом. Ничего не отправляется, пока вы не выберете здесь службу. В каналах и личных сообщениях всегда используется этот iPhone." }
+    public var native_dictation_backend: String { "Расшифровка" }
+    public var native_dictation_url: String { "URL сервера" }
+    public var native_dictation_urlNotSet: String { "Не задан" }
+    public var native_dictation_urlMessage: String { "Базовый URL службы, совместимой с OpenAI. Записи отправляются туда по пути /v1/audio/transcriptions." }
+    public var native_dictation_urlInvalid: String { "Введите адрес https:// или http:// устройства в вашей локальной сети." }
+    public var native_dictation_model: String { "Модель" }
+    public var native_dictation_modelOther: String { "Другая…" }
+    public var native_dictation_modelsNeedURL: String { "Задайте URL сервера, чтобы увидеть модели." }
+    public var native_dictation_modelsLoading: String { "Загрузка моделей…" }
+    public var native_dictation_modelsEmpty: String { "В списке нет моделей расшифровки. Введите название." }
+    public var native_dictation_modelUnlisted: String { "Нет в списке сервера" }
+    public var native_dictation_modelWarning: String { "Этой модели нет в списке сервера. Он может использовать другую модель или отклонить запись." }
+    public var native_dictation_testUnlisted: String { "Модели нет в списке сервера" }
+    public var native_dictation_modelsUnauthorized: String { "Проверьте ключ API, чтобы увидеть модели." }
+    public var native_dictation_modelsNotFound: String { "Здесь нет списка моделей (404). Введите название." }
+    public var native_dictation_modelsTimedOut: String { "Время ожидания списка моделей истекло. Введите название." }
+    public var native_dictation_modelsMalformed: String { "Не удаётся прочитать список моделей. Введите название." }
+    public var native_dictation_modelsFailed: String { "Не удаётся получить модели. Введите название." }
+    public var native_dictation_modelMessage: String { "Название модели, которое ожидает служба, например whisper-1." }
+    public var native_dictation_key: String { "Ключ API" }
+    public var native_dictation_keySet: String { "Задан" }
+    public var native_dictation_keyNotSet: String { "Нет" }
+    public var native_dictation_keyMessage: String { "Отправляется как токен bearer. Он хранится в Связке ключей этого iPhone и больше не показывается." }
+    public var native_dictation_keyRemove: String { "Удалить ключ" }
+    public var native_dictation_keyFailed: String { "Не удалось сохранить ключ в Связке ключей." }
+    public var native_dictation_test: String { "Проверить соединение" }
+    public var native_dictation_testing: String { "Проверка…" }
+    public var native_dictation_testOK: String { "Служба ответила." }
+    public var native_dictation_testWorks: String { "Работает" }
+    public var native_dictation_testFailed: String { "Ошибка" }
+    public var native_dictation_testOutdated: String { "Настройки изменились во время проверки. Проверьте ещё раз." }
+    public var native_dictation_serviceFooter: String { "Работает с любой службой, предлагающей API расшифровки аудио OpenAI, в том числе с вашей собственной. При ошибке в чат ничего не добавляется; вы можете отправить запись ещё раз или попробовать на этом iPhone." }
+    public var native_dictation_sendsRightAway: String { "Отправлять сразу" }
+    public var native_dictation_dictateToDraftHint: String { "Удерживайте, чтобы говорить, отпустите, чтобы получить слова как черновик. Проведите влево, чтобы отменить, вверх — чтобы продолжить без рук." }
+    public var native_dictation_finishToDraft: String { "Готово, как черновик" }
+    public var native_dictation_sendsFooter: String { "Выключено: когда вы отпускаете кнопку или касаетесь галочки, говоря без рук, слова от службы приходят черновиком, чтобы проверить их перед отправкой. Включено: они отправляются сразу после получения, если текст и изображения в поле ввода не изменились; иначе всё остаётся черновиком. Остановка всегда оставляет черновик, как и диктовка в уже введённый текст. В остальных случаях диктовка на этом iPhone отправляется, когда вы отпускаете кнопку." }
+    public var native_dictation_needsURL: String { "Сначала задайте URL сервера." }
+    public var native_dictation_save: String { "Сохранить" }
+    public var native_dictation_transcribing: String { "Расшифровка…" }
+    public var native_dictation_cancelTranscribing: String { "Отменить расшифровку" }
+    public var native_dictation_cancelTranscribingHint: String { "Коснитесь, чтобы больше не ждать; запись будет удалена." }
+    public var native_dictation_failedTitle: String { "Не удалось расшифровать" }
+    public var native_dictation_retryService: String { "Повторить" }
+    public var native_dictation_retryOnDevice: String { "Попробовать на этом iPhone" }
+    public var native_dictation_discard: String { "Удалить" }
+    public var native_dictation_recordingFailed: String { "Не удалось сохранить запись, поэтому ничего не отправлено." }
+    public var native_dictation_unreachable: String { "Служба расшифровки недоступна. Проверьте соединение или VPN." }
+    public var native_dictation_timedOut: String { "Служба расшифровки слишком долго не отвечала." }
+    public var native_dictation_unauthorized: String { "Служба расшифровки отклонила ключ API." }
+    public var native_dictation_tooLarge: String { "Запись слишком длинная для службы расшифровки." }
+    public func native_dictation_serverError(status: String) -> String {
+        "В службе расшифровки произошла ошибка (\(status))."
+    }
+    public var native_dictation_notFound: String { "По этому адресу записи не принимаются (404). Проверьте URL сервера и включён ли VPN, нужный службе." }
+    public func native_dictation_rejected(status: String) -> String {
+        "Служба расшифровки отклонила запись (\(status))."
+    }
+    public var native_dictation_malformed: String { "Не удалось прочитать ответ службы расшифровки." }
+    public var native_dictation_cancelled: String { "Расшифровка отменена." }
     public var native_scanner_openSettings: String { "Открыть Настройки" }
     public var native_scanner_unavailable: String { "На этом устройстве нет камеры для сканирования QR-кодов." }
     public var native_scanner_close: String { "Закрыть" }

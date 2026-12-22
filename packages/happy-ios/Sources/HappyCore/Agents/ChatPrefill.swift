@@ -9,9 +9,14 @@ public struct ChatPrefill: Equatable, Sendable {
     /// Exactly what the composer opens with, the caret at its end. The
     /// trailing space is part of it: the person types straight on.
     public let prefix: String
+    /// The person's own words, said into home's microphone: kept as the
+    /// conversation's draft at once, where an ask left untouched is not.
+    /// Their recording is gone, so nothing else has them.
+    public let isSaid: Bool
 
-    public init(prefix: String) {
+    public init(prefix: String, isSaid: Bool = false) {
         self.prefix = prefix
+        self.isSaid = isSaid
     }
 
     public static var agentName: ChatPrefill { ChatPrefill(prefix: L.native_chatPrefill_changeYourNameTo) }

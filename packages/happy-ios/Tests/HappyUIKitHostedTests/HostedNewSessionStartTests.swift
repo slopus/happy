@@ -164,6 +164,138 @@ final class HostedNewSessionStartTests: XCTestCase {
         return (chat, card)
     }
 
+    /// `start` as the New Tab page's remembered Start, for this test.
+    private func remember(_ start: NewTab.Start) {
+        let old = UserDefaults.standard.string(forKey: "newTab.start")
+        NewTab.saveStart(start)
+        addTeardownBlock { UserDefaults.standard.set(old, forKey: "newTab.start") }
+    }
+
+    /// Words dictated on home, a draft's or sent at once, are a task's,
+    /// though the New Tab page last started a channel's or a DM's message;
+    /// that stays remembered for the page opened empty.
+    func testHomesWordsOpenOnAThreadWhateverStartIsRemembered() async throws {
+        try await pair()
+        for start in [NewTab.Start.channel, .dm] {
+            remember(start)
+            for (draft, saying) in [("Tidy the notes", nil), (nil, "Tidy the notes")] as [(String?, String?)] {
+                let chat = NewWork.chat(session, task: await session.store.newTask(), prefill: draft.map { ChatPrefill(prefix: $0, isSaid: true) }, saying: saying)
+                chat.loadViewIfNeeded()
+                XCTAssertEqual(chat.newTab?.start, .thread)
+            }
+            XCTAssertEqual(NewTab.savedStart(), start)
+            let empty = NewWork.chat(session, task: await session.store.newTask())
+            empty.loadViewIfNeeded()
+            XCTAssertEqual(empty.newTab?.start, start)
+        }
+    }
+
+    /// Let go of on home, the words reach the new task's agent.
+    func testHomesSaidWordsGoToTheTaskWhenAChannelIsRemembered() async throws {
+        try await pair()
+        remember(.channel)
+        let chat = NewWork.chat(session, task: await session.store.newTask(), saying: "Tidy the notes")
+        // As the page is once the server's messaging is known.
+        chat.loadViewIfNeeded()
+        let tab = try XCTUnwrap(chat.newTab)
+        tab.view.start = tab.start
+        _ = try await host(chat)
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
+    /// What `record` does with a service's words, let go of with Send
+    /// Right Away, all in one turn of the main queue.
+    private func dictate(_ words: String, into record: RecordButton, meanwhile: () -> Void = {}) {
+        record.onRecording?(true)
+        record.onRecording?(false)
+        record.onTranscribing?(true)
+        meanwhile()
+        record.onTranscribing?(false)
+        record.onResult?(.send(words))
+    }
+
+    /// Another channel picked while a transcription is under way: the words
+    /// said for the first one wait as a draft, and never go to the second.
+    func testWordsStayADraftWhenTheirChannelChangedWhileTranscribing() async throws {
+        try await pair()
+        remember(.thread)
+        let (chat, card) = try await newWork()
+        let tab = try XCTUnwrap(chat.newTab)
+        let record = try XCTUnwrap(card.recordButton)
+        tab.view.onStart?(.channel)
+        tab.view.onPick?(.target(.channel(id: "first", name: "first")))
+        dictate("For the first", into: record) { tab.view.onPick?(.target(.channel(id: "second", name: "second"))) }
+        XCTAssertEqual(card.text, "For the first")
+        XCTAssertFalse(tab.sending, "the words went to the channel picked meanwhile")
+    }
+
+    /// Private turned to Shared while the service works: what was said in
+    /// private waits as a draft. Turned private, it has no new readers and goes.
+    func testPrivateWordsStayADraftWhenSharedWhileTranscribing() async throws {
+        try await pair()
+        remember(.thread)
+        let (chat, card) = try await newWork()
+        let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
+        let record = try XCTUnwrap(card.recordButton)
+        panel.setPrivate(true, playing: false)
+        dictate("For me alone", into: record) { panel.setPrivate(false, playing: false) }
+        try await assertKept("For me alone", in: card)
+        dictate("For all", into: record) { panel.setPrivate(true, playing: false) }
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
+    /// Nothing went, and the words wait in the composer, emptied here again.
+    private func assertKept(_ words: String, in card: AgentInputCardView, line: UInt = #line) async throws {
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(card.text, words, line: line)
+        let sends = await computer.sends
+        XCTAssertTrue(sends.isEmpty, "the words went", line: line)
+        card.setText("", selection: NSRange(location: 0, length: 0))
+    }
+
+    /// A private draft shared on another device: its page here still says
+    /// Private, home's row doesn't. A Surface kept for the task says nothing
+    /// about it. Private still, the words go.
+    func testPrivateWordsStayADraftWhenTheDraftIsSharedElsewhere() async throws {
+        try await pair()
+        remember(.thread)
+        let task = NewTask(client: session.client, draft: true)
+        await task.adopt(agentId: task.agentId, isPrivate: true)
+        let chat = NewWork.chat(session, task: task)
+        chat.focusesOnOpen = false
+        _ = try await host(chat)
+        let card = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
+        let panel = try XCTUnwrap(Self.views(chat.view).compactMap { $0 as? NewWorkPanel }.first)
+        let record = try XCTUnwrap(card.recordButton)
+        let session = try XCTUnwrap(self.session)
+        func home(isPrivate: Bool?) {
+            var surface = Row(id: "surface:s", nodeId: "surface:s", kind: .space, label: "Kept", agentId: task.agentId, targetKind: "surface")
+            surface.isPrivate = false
+            var row = Row(id: "task:t", nodeId: "task:t", kind: .space, label: "Draft", agentId: task.agentId, targetKind: "task")
+            row.targetId = task.identity.taskId
+            row.isDraft = true
+            row.isPrivate = isPrivate == true
+            var home = session.home
+            home.allRows = isPrivate == nil ? [surface] : [surface, row]
+            session.receive(home: home)
+        }
+        home(isPrivate: true)
+        dictate("For me alone", into: record) { home(isPrivate: false) }
+        XCTAssertTrue(panel.isPrivate)
+        try await assertKept("For me alone", in: card)
+        // Shared before the press, unseen here.
+        home(isPrivate: false)
+        dictate("For me alone", into: record)
+        try await assertKept("For me alone", in: card)
+        // Not listed on home: nothing says it is private still.
+        home(isPrivate: nil)
+        dictate("For me alone", into: record)
+        try await assertKept("For me alone", in: card)
+        home(isPrivate: true)
+        dictate("For me alone", into: record)
+        try await wait { await self.computer.sends.count == 1 }
+    }
+
     /// The composer opens on GPT Sol at Extra High, on Codex, at its speed,
     /// not on the computer's Opus; the first message goes with them and
     /// writes what it started on back, only what changed.
@@ -317,7 +449,7 @@ final class HostedNewSessionStartTests: XCTestCase {
         let page = try XCTUnwrap(navigation.topViewController as? SettingsPageViewController)
         try await wait { page.shownRow("agents-model")?.value == "GPT Sol" }
         XCTAssertEqual(page.title, "Agents")
-        XCTAssertEqual(page.shownRowIDs, [["agents-start"], ["agents-model", "agents-effort"], ["agents-access"], ["dictation-opens-task"], ["multilingual-dictation"], ["chat-pages"], ["context-ring"], ["subtle-send"]])
+        XCTAssertEqual(page.shownRowIDs, [["agents-start"], ["agents-model", "agents-effort"], ["agents-access"], ["dictation-opens-task"], ["multilingual-dictation"], ["dictation"], ["chat-pages"], ["subtle-send"]])
         XCTAssertEqual(page.shownRow("agents-start")?.title, "New Sessions Start On")
         XCTAssertEqual(page.shownRow("agents-start")?.value, "Last Session")
         XCTAssertEqual(page.shownRow("agents-effort")?.value, "Extra High")
@@ -330,10 +462,9 @@ final class HostedNewSessionStartTests: XCTestCase {
             "The model and effort of the last session you started.",
             "Follows the last session you started, on the account you last picked.",
             "What a new session may do without asking. Saved to your account, so they follow you across devices.",
-            "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background.",
+            "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background. With a transcription service and Send Right Away off (Dictation), letting go opens a new task with the words as a draft instead, whatever this says.",
             "Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language.",
             "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next.",
-            "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field.",
             "With chat pages, the send and microphone button is a shade off the message field, or white.",
         ])
         XCTAssertEqual(page.shownRow("dictation-opens-task")?.isOn, true)

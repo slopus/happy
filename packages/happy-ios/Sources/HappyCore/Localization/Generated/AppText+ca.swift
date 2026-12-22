@@ -4794,7 +4794,7 @@ extension CatalanText {
     public var native_record_send: String { "Envia" }
     public var native_record_stop: String { "Atura i edita" }
     public var native_record_opensTask: String { "Obre la tasca després de dictar" }
-    public var native_record_opensTaskFooter: String { "Mantén premut el micròfon a l’inici i deixa anar per començar una tasca amb el que has dit. Si està desactivat, et quedes a l’inici i la tasca comença en segon pla." }
+    public var native_record_opensTaskFooter: String { "Mantén premut el micròfon a l’inici i deixa anar per començar una tasca amb el que has dit. Si està desactivat, et quedes a l’inici i la tasca comença en segon pla. Amb un servei de transcripció i «Envia de seguida» desactivat (Dictat), en deixar anar sempre s’obre una tasca nova amb les paraules com a esborrany, digui el que digui aquesta opció." }
     public var native_record_multilingual: String { "Dictat multilingüe" }
     public var native_record_multilingualFooter: String { "Detecta quina de les teves dues llengües parles. Si està desactivat, el dictat fa servir la llengua més probable." }
     public var native_record_lock: String { "Llisca cap amunt per bloquejar" }
@@ -4806,6 +4806,69 @@ extension CatalanText {
     public var native_record_unavailableMessage: String { "Aquest iPhone no pot reconèixer la teva llengua al dispositiu." }
     public var native_record_nothingHeard: String { "No s’ha sentit res" }
     public var native_record_openSettings: String { "Obre Configuració" }
+    public var native_dictation_title: String { "Dictat" }
+    public var native_dictation_onDevice: String { "En aquest iPhone" }
+    public var native_dictation_service: String { "Servei de transcripció" }
+    public var native_dictation_footer: String { "En aquest iPhone, el que dius no surt mai del telèfon. Un servei de transcripció rep cada enregistrament quan l’atures i retorna les paraules com a text. No es puja res si no tries un servei aquí. Els canals i els missatges directes sempre fan servir aquest iPhone." }
+    public var native_dictation_backend: String { "Transcriu" }
+    public var native_dictation_url: String { "URL del servidor" }
+    public var native_dictation_urlNotSet: String { "Sense definir" }
+    public var native_dictation_urlMessage: String { "L’URL base d’un servei compatible amb OpenAI. Els enregistraments s’hi envien a /v1/audio/transcriptions." }
+    public var native_dictation_urlInvalid: String { "Introdueix una adreça https://, o http:// a un dispositiu de la teva xarxa local." }
+    public var native_dictation_model: String { "Model" }
+    public var native_dictation_modelOther: String { "Un altre…" }
+    public var native_dictation_modelsNeedURL: String { "Defineix un URL del servidor per veure els models." }
+    public var native_dictation_modelsLoading: String { "S’estan carregant els models…" }
+    public var native_dictation_modelsEmpty: String { "No hi ha models de transcripció a la llista. Introdueix un nom." }
+    public var native_dictation_modelUnlisted: String { "No és a la llista del servidor" }
+    public var native_dictation_modelWarning: String { "El servidor no té aquest model a la llista. Potser en farà servir un altre o rebutjarà l’enregistrament." }
+    public var native_dictation_testUnlisted: String { "El model no és a la llista del servidor" }
+    public var native_dictation_modelsUnauthorized: String { "Comprova la clau d’API per veure els models." }
+    public var native_dictation_modelsNotFound: String { "Aquí no hi ha cap llista de models (404). Introdueix un nom." }
+    public var native_dictation_modelsTimedOut: String { "La llista de models ha trigat massa. Introdueix un nom." }
+    public var native_dictation_modelsMalformed: String { "No es pot llegir la llista de models. Introdueix un nom." }
+    public var native_dictation_modelsFailed: String { "No es poden obtenir els models. Introdueix un nom." }
+    public var native_dictation_modelMessage: String { "El nom del model que espera el servei, per exemple whisper-1." }
+    public var native_dictation_key: String { "Clau d’API" }
+    public var native_dictation_keySet: String { "Definida" }
+    public var native_dictation_keyNotSet: String { "Cap" }
+    public var native_dictation_keyMessage: String { "S’envia com a testimoni de portador. Es desa al clauer d’aquest iPhone i no es torna a mostrar mai." }
+    public var native_dictation_keyRemove: String { "Elimina la clau" }
+    public var native_dictation_keyFailed: String { "No s’ha pogut desar la clau al clauer." }
+    public var native_dictation_test: String { "Prova la connexió" }
+    public var native_dictation_testing: String { "S’està provant…" }
+    public var native_dictation_testOK: String { "El servei ha respost." }
+    public var native_dictation_testWorks: String { "Funciona" }
+    public var native_dictation_testFailed: String { "Ha fallat" }
+    public var native_dictation_testOutdated: String { "La configuració ha canviat durant la prova. Torna-ho a provar." }
+    public var native_dictation_serviceFooter: String { "Funciona amb qualsevol servei que ofereixi l’API de transcripció d’àudio d’OpenAI, també un que allotgis tu. Si falla, no s’afegeix res al xat; pots tornar a enviar l’enregistrament o provar-ho en aquest iPhone." }
+    public var native_dictation_sendsRightAway: String { "Envia de seguida" }
+    public var native_dictation_dictateToDraftHint: String { "Mantén premut per parlar i deixa anar per rebre les paraules com a esborrany. Llisca cap a l’esquerra per cancel·lar o cap amunt per continuar parlant sense mans." }
+    public var native_dictation_finishToDraft: String { "Fet, com a esborrany" }
+    public var native_dictation_sendsFooter: String { "Desactivat: quan deixes anar, o toques la marca mentre parles sense mans, les paraules del servei arriben com a esborrany perquè les revisis abans d’enviar. Activat: s’envien tan bon punt arriben, tret que el text o les imatges del camp de missatge hagin canviat; aleshores tot queda com a esborrany. Aturar sempre deixa un esborrany, i també dictar en un text ja escrit. En els altres casos, el dictat en aquest iPhone s’envia quan deixes anar." }
+    public var native_dictation_needsURL: String { "Defineix primer l’URL del servidor." }
+    public var native_dictation_save: String { "Desa" }
+    public var native_dictation_transcribing: String { "S’està transcrivint…" }
+    public var native_dictation_cancelTranscribing: String { "Cancel·la la transcripció" }
+    public var native_dictation_cancelTranscribingHint: String { "Toca per deixar d’esperar; l’enregistrament es descarta." }
+    public var native_dictation_failedTitle: String { "La transcripció ha fallat" }
+    public var native_dictation_retryService: String { "Torna-ho a provar" }
+    public var native_dictation_retryOnDevice: String { "Prova-ho en aquest iPhone" }
+    public var native_dictation_discard: String { "Descarta" }
+    public var native_dictation_recordingFailed: String { "No s’ha pogut desar l’enregistrament, de manera que no s’ha enviat res." }
+    public var native_dictation_unreachable: String { "No es pot accedir al servei de transcripció. Comprova la connexió o la VPN." }
+    public var native_dictation_timedOut: String { "El servei de transcripció ha trigat massa a respondre." }
+    public var native_dictation_unauthorized: String { "El servei de transcripció ha rebutjat la clau d’API." }
+    public var native_dictation_tooLarge: String { "L’enregistrament és massa llarg per al servei de transcripció." }
+    public func native_dictation_serverError(status: String) -> String {
+        "El servei de transcripció ha tingut un problema (\(status))."
+    }
+    public var native_dictation_notFound: String { "En aquesta adreça res no accepta enregistraments (404). Comprova l’URL del servidor o si està activada la VPN que necessita el servei." }
+    public func native_dictation_rejected(status: String) -> String {
+        "El servei de transcripció ha rebutjat l’enregistrament (\(status))."
+    }
+    public var native_dictation_malformed: String { "No s’ha pogut llegir la resposta del servei de transcripció." }
+    public var native_dictation_cancelled: String { "La transcripció s’ha cancel·lat." }
     public var native_scanner_openSettings: String { "Obre Configuració" }
     public var native_scanner_unavailable: String { "Aquest dispositiu no té cap càmera que pugui escanejar codis QR." }
     public var native_scanner_close: String { "Tanca" }

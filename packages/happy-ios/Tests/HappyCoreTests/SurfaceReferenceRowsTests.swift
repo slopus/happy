@@ -10,6 +10,33 @@ import XCTest
 /// on the phone (a target the reader can't see, a kind the phone has no
 /// screen for) isn't listed.
 final class SurfaceReferenceRowsTests: XCTestCase {
+    /// The bot's Surface, listed first, knows no status: its own row says,
+    /// muted or not, though a muted one shows none.
+    func testABotKeptAsASurfaceIsIdleOnlyWhenItsOwnRowSays() throws {
+        for (status, muted) in [("working", false), ("idle", false), ("working", true), ("idle", true)] {
+            let desktop = #"""
+                {"cursor":"c","profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],
+                 "surfaces":[{"id":"kept","name":"Helper","type":"bot","members":[{"userId":null,"orderKey":"a"}],"target":{"type":"bot","state":"available","botId":"bot"}}],
+                 "bots":[{"id":"bot","name":"Helper","status":"active","agent":{"id":"agent","workspaceId":"w","status":"\#(status)"}}]}
+                """#
+            let snapshot = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(desktop.utf8))
+            var rows = SidebarRows.make(snapshot, settings: ["happy-desktop.bot.bot": .object(["muted": .bool(muted)])])
+            XCTAssertEqual(rows.first { $0.agentId == "agent" }?.targetKind, "surface")
+            XCTAssertEqual(SidebarRows.isIdle(agentId: "agent", in: rows), status == "idle")
+            XCTAssertFalse(SidebarRows.isIdle(agentId: "agent", in: rows.filter { $0.targetKind == "surface" }), "a Surface knew")
+            XCTAssertFalse(SidebarRows.isIdle(agentId: "other", in: rows), "an agent without a row was idle")
+
+            // An update as it comes, the row drawn again in place.
+            let at = try XCTUnwrap(rows.firstIndex { $0.targetKind == "bot" })
+            XCTAssertEqual(rows[at].status, status == "working" && !muted ? .working : .none)
+            let agent = try JSONDecoder().decode(AgentWire.Agent.self, from: Data(
+                #"{"id":"agent","workspaceId":"w","status":"\#(status == "working" ? "idle" : "working")"}"#.utf8))
+            SidebarRows.redraw(&rows[at], for: agent)
+            XCTAssertEqual(SidebarRows.isIdle(agentId: "agent", in: rows), status == "working")
+            XCTAssertEqual(rows[at].status, status == "idle" && !muted ? .working : .none)
+        }
+    }
+
     static let fixture = #"""
     {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],"projects":[],"workspaces":[],
      "bots":[{"id":"helper","name":"Helper","kind":"personal","status":"active","agent":{"id":"helper-a","workspaceId":"w1","status":"idle"}}],

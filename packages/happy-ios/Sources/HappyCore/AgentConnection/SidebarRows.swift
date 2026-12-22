@@ -78,6 +78,7 @@ public enum SidebarRows {
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
+            row.activity = status(agent)
             row.isSubtask = subtask
             if kind == "bot", let owner {
                 // A bot is named by its own name, never its conversation's title.
@@ -312,7 +313,9 @@ public enum SidebarRows {
     /// is now: what `Drawn` names, the rest as it was.
     /// `unreadTask`: the person's membership of the row's task says unread (§1.8).
     static func redraw(_ row: inout Row, for agent: AgentWire.Agent, unreadTask: Bool = false) {
-        row.status = row.muted ? .none : Rows.activity(agent)
+        let activity = Rows.activity(agent)
+        row.activity = activity
+        row.status = row.muted ? .none : activity
         row.unread = !row.muted && (agent.unread != nil || unreadTask)
         if row.kind == .session { row.label = agent.title ?? L.native_sidebarRows_untitled }
         row.activityTime = agent.activityAt.map(Rows.minute)
@@ -356,6 +359,14 @@ public enum SidebarRows {
     public static func row(agentId: String, spaceId: String?, in rows: [Row]) -> Row? {
         spaceId.flatMap { id in rows.first { $0.spaceId == id && $0.kind == .space } }
             ?? rows.first { $0.agentId == agentId && ($0.kind == .space || $0.kind == .session) }
+    }
+
+    /// Whether home knows the agent to be idle, a muted one too; false
+    /// where it works or no row can tell. Several rows may lead to one
+    /// agent, and a Surface that points at it knows nothing of it.
+    public static func isIdle(agentId: String, in rows: [Row]) -> Bool {
+        let known = rows.lazy.filter { $0.agentId == agentId }.compactMap(\.activity)
+        return !known.isEmpty && known.allSatisfy { $0 == Row.Status.none }
     }
 
     /// The avatar a chat's profile wears: its home row's, so the two are

@@ -4794,7 +4794,7 @@ extension TraditionalChineseText {
     public var native_record_send: String { "傳送" }
     public var native_record_stop: String { "停止並編輯" }
     public var native_record_opensTask: String { "聽寫後開啟任務" }
-    public var native_record_opensTaskFooter: String { "在首頁按住麥克風，放開後即以你所說的內容開始任務。關閉後，你會停留在首頁，任務在背景開始。" }
+    public var native_record_opensTaskFooter: String { "在首頁按住麥克風，放開後即以你所說的內容開始任務。關閉後，你會停留在首頁，任務在背景開始。使用轉寫服務且「立即傳送」（聽寫）關閉時，無論此項如何設定，放開後都會開啟一個以這些文字為草稿的新任務。" }
     public var native_record_multilingual: String { "多語言聽寫" }
     public var native_record_multilingualFooter: String { "自動偵測你正在使用兩種語言中的哪一種。關閉後，聽寫會使用你最可能使用的語言。" }
     public var native_record_lock: String { "向上滑動以鎖定" }
@@ -4806,6 +4806,69 @@ extension TraditionalChineseText {
     public var native_record_unavailableMessage: String { "這支 iPhone 無法在裝置上辨識你所使用語言的語音。" }
     public var native_record_nothingHeard: String { "沒有聽到任何內容" }
     public var native_record_openSettings: String { "打開「設定」" }
+    public var native_dictation_title: String { "聽寫" }
+    public var native_dictation_onDevice: String { "在這支 iPhone 上" }
+    public var native_dictation_service: String { "轉寫服務" }
+    public var native_dictation_footer: String { "在這支 iPhone 上處理時，你說的話不會離開手機。使用轉寫服務時，每段錄音會在你停止後傳送給該服務，並以文字形式傳回。除非你在此選擇服務，否則不會上傳任何內容。頻道和私訊一律使用這支 iPhone。" }
+    public var native_dictation_backend: String { "轉寫" }
+    public var native_dictation_url: String { "伺服器 URL" }
+    public var native_dictation_urlNotSet: String { "未設定" }
+    public var native_dictation_urlMessage: String { "相容 OpenAI 的服務的基礎 URL。錄音會傳送到該位址的 /v1/audio/transcriptions。" }
+    public var native_dictation_urlInvalid: String { "請輸入 https:// 位址，或指向區域網路中裝置的 http:// 位址。" }
+    public var native_dictation_model: String { "模型" }
+    public var native_dictation_modelOther: String { "其他…" }
+    public var native_dictation_modelsNeedURL: String { "設定伺服器 URL 後即可查看模型。" }
+    public var native_dictation_modelsLoading: String { "正在載入模型…" }
+    public var native_dictation_modelsEmpty: String { "列表中沒有轉寫模型。請輸入名稱。" }
+    public var native_dictation_modelUnlisted: String { "不在伺服器列表中" }
+    public var native_dictation_modelWarning: String { "此模型不在伺服器列表中。伺服器可能會使用其他模型或拒絕錄音。" }
+    public var native_dictation_testUnlisted: String { "模型不在伺服器列表中" }
+    public var native_dictation_modelsUnauthorized: String { "請檢查 API 金鑰以查看模型。" }
+    public var native_dictation_modelsNotFound: String { "此處沒有模型列表 (404)。請輸入名稱。" }
+    public var native_dictation_modelsTimedOut: String { "取得模型列表逾時。請輸入名稱。" }
+    public var native_dictation_modelsMalformed: String { "無法讀取模型列表。請輸入名稱。" }
+    public var native_dictation_modelsFailed: String { "無法取得模型。請輸入名稱。" }
+    public var native_dictation_modelMessage: String { "服務所需的模型名稱，例如 whisper-1。" }
+    public var native_dictation_key: String { "API 金鑰" }
+    public var native_dictation_keySet: String { "已設定" }
+    public var native_dictation_keyNotSet: String { "無" }
+    public var native_dictation_keyMessage: String { "以 Bearer 權杖形式傳送。它保存在這支 iPhone 的鑰匙圈中，不會再次顯示。" }
+    public var native_dictation_keyRemove: String { "移除金鑰" }
+    public var native_dictation_keyFailed: String { "無法將金鑰儲存到鑰匙圈。" }
+    public var native_dictation_test: String { "測試連線" }
+    public var native_dictation_testing: String { "正在測試…" }
+    public var native_dictation_testOK: String { "服務已回應。" }
+    public var native_dictation_testWorks: String { "可用" }
+    public var native_dictation_testFailed: String { "失敗" }
+    public var native_dictation_testOutdated: String { "測試期間設定已變更。請重新測試。" }
+    public var native_dictation_serviceFooter: String { "適用於任何提供 OpenAI 音訊轉寫 API 的服務，包括你自行託管的服務。如果失敗，聊天中不會加入任何內容；你可以重新傳送錄音，或在這支 iPhone 上嘗試。" }
+    public var native_dictation_sendsRightAway: String { "立即傳送" }
+    public var native_dictation_dictateToDraftHint: String { "按住說話，放開後文字會成為草稿。向左滑動取消，向上滑動可免持繼續說話。" }
+    public var native_dictation_finishToDraft: String { "完成，存為草稿" }
+    public var native_dictation_sendsFooter: String { "關閉：放開時，或在免持說話時點一下勾號，服務傳回的文字會成為草稿，供你傳送前檢查。開啟：文字一傳回就會傳送，除非輸入欄中的文字或圖片在此期間有變動；那樣所有內容都會保留為草稿。停止一律會留下草稿，在已有文字中聽寫也是如此。其他情況下，在這支 iPhone 上聽寫會在放開時傳送。" }
+    public var native_dictation_needsURL: String { "請先設定伺服器 URL。" }
+    public var native_dictation_save: String { "儲存" }
+    public var native_dictation_transcribing: String { "正在轉寫…" }
+    public var native_dictation_cancelTranscribing: String { "取消轉寫" }
+    public var native_dictation_cancelTranscribingHint: String { "點一下即可停止等待；錄音將被捨棄。" }
+    public var native_dictation_failedTitle: String { "轉寫失敗" }
+    public var native_dictation_retryService: String { "重試" }
+    public var native_dictation_retryOnDevice: String { "在這支 iPhone 上嘗試" }
+    public var native_dictation_discard: String { "捨棄" }
+    public var native_dictation_recordingFailed: String { "無法儲存錄音，因此未傳送任何內容。" }
+    public var native_dictation_unreachable: String { "無法連接轉寫服務。請檢查網路連線或 VPN。" }
+    public var native_dictation_timedOut: String { "轉寫服務回應時間過長。" }
+    public var native_dictation_unauthorized: String { "轉寫服務拒絕了 API 金鑰。" }
+    public var native_dictation_tooLarge: String { "錄音過長，轉寫服務無法處理。" }
+    public func native_dictation_serverError(status: String) -> String {
+        "轉寫服務發生問題 (\(status))。"
+    }
+    public var native_dictation_notFound: String { "此位址不接受錄音 (404)。請檢查伺服器 URL，或服務所需的 VPN 是否已開啟。" }
+    public func native_dictation_rejected(status: String) -> String {
+        "轉寫服務拒絕了錄音 (\(status))。"
+    }
+    public var native_dictation_malformed: String { "無法讀取轉寫服務的回應。" }
+    public var native_dictation_cancelled: String { "轉寫已取消。" }
     public var native_scanner_openSettings: String { "打開「設定」" }
     public var native_scanner_unavailable: String { "此裝置沒有可掃描 QR 碼的相機。" }
     public var native_scanner_close: String { "關閉" }

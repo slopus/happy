@@ -740,7 +740,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
 
     /// The pages a row opens in settings' cards.
     enum Page: CaseIterable {
-        case appearance, agents, supportUs, account, backup, language, dataStorage, agentVoice, privacy
+        case appearance, agents, supportUs, account, backup, language, dataStorage, agentVoice, privacy, dictation
     }
 
     /// Whether `profile`'s page has `page`: a computer's look, or a Happy
@@ -748,6 +748,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private func has(_ page: Page, _ profile: Profile) -> Bool {
         switch page {
         case .appearance, .agents: profile.isAgentConnection
+        // Opened from Agents' Dictation row only; search finds that row.
+        case .dictation: false
         case .agentVoice: profile.isAgentConnection || activeSession != nil
         case .privacy: true
         // An agent connection's is Support Happy, the boba row.
@@ -766,6 +768,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
         case .agentVoice: AgentVoiceViewController(status: voiceStatus)
+        case .dictation: DictationSettingsViewController()
         case .language: activeSession.map { SettingsLanguageViewController(session: $0) }
         case .dataStorage:
             // The shown profile's media: a computer's library, or the active account's.
@@ -801,6 +804,13 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// The harness's `-openAppearance`.
     func openAppearanceForHarness() { open(.appearance) }
     #endif
+
+    /// Settings › Agents › Dictation, over the Agents page.
+    private func openDictation() {
+        guard let page = make(.dictation) else { return }
+        (page as? DictationSettingsViewController)?.onChange = { [weak self] in self?.page?.reload() }
+        (self.page ?? self).navigationController?.pushViewController(page, animated: true)
+    }
 
     private func open(_ page: Page, reveal: String? = nil) {
         guard isTop, let controller = make(page) else { return }
@@ -930,6 +940,9 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.multilingualDictation, accessory: .toggle, isOn: context.account.localSettings.multilingualDictation, toggled: { [weak self] on in
                 self?.context.account.localSettings.multilingualDictation = on
             })].withFooter(Strings.Record.multilingualFooter),
+            // This phone's: where a recording becomes text.
+            [Row(SettingsIndex.dictation, value: DictationSettings.shared.backend == .service ? Strings.DictationService.service : Strings.DictationService.onDevice,
+                 action: { [weak self] in self?.openDictation() })],
             [Row(SettingsIndex.chatPages, accessory: .toggle, isOn: context.account.localSettings.chatPages, toggled: { [weak self] on in
                 self?.context.account.localSettings.chatPages = on
             })].withFooter(Strings.ChatPages.settingFooter),

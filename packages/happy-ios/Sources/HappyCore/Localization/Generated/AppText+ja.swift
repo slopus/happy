@@ -4794,7 +4794,7 @@ extension JapaneseText {
     public var native_record_send: String { "送信" }
     public var native_record_stop: String { "停止して編集" }
     public var native_record_opensTask: String { "音声入力後にタスクを開く" }
-    public var native_record_opensTaskFooter: String { "ホームのマイクを押し続けて離すと、話した内容でタスクを開始します。オフの場合はホームにとどまり、タスクはバックグラウンドで開始されます。" }
+    public var native_record_opensTaskFooter: String { "ホームのマイクを押し続けて離すと、話した内容でタスクを開始します。オフの場合はホームにとどまり、タスクはバックグラウンドで開始されます。文字起こしサービスを使い、「すぐに送信」(音声入力) がオフの場合は、この設定にかかわらず、離すと言葉が下書きとして入った新しいタスクが開きます。" }
     public var native_record_multilingual: String { "多言語音声入力" }
     public var native_record_multilingualFooter: String { "話している言語を、設定した 2 つの言語から自動で判別します。オフの場合は、最も可能性の高い言語で音声入力します。" }
     public var native_record_lock: String { "上にスライドしてロック" }
@@ -4806,6 +4806,69 @@ extension JapaneseText {
     public var native_record_unavailableMessage: String { "この iPhone では、お使いの言語の音声をデバイス上で認識できません。" }
     public var native_record_nothingHeard: String { "音声が聞き取れませんでした" }
     public var native_record_openSettings: String { "設定を開く" }
+    public var native_dictation_title: String { "音声入力" }
+    public var native_dictation_onDevice: String { "この iPhone" }
+    public var native_dictation_service: String { "文字起こしサービス" }
+    public var native_dictation_footer: String { "この iPhone で処理する場合、話した内容が電話の外に出ることはありません。文字起こしサービスを使うと、停止後に録音が送られ、言葉がテキストで返ってきます。ここでサービスを選ばない限り、何もアップロードされません。チャンネルとダイレクトメッセージでは、常にこの iPhone を使います。" }
+    public var native_dictation_backend: String { "文字起こし" }
+    public var native_dictation_url: String { "サーバー URL" }
+    public var native_dictation_urlNotSet: String { "未設定" }
+    public var native_dictation_urlMessage: String { "OpenAI 互換サービスのベース URL です。録音はその /v1/audio/transcriptions に送られます。" }
+    public var native_dictation_urlInvalid: String { "https:// のアドレス、またはローカルネットワーク上のデバイスへの http:// を入力してください。" }
+    public var native_dictation_model: String { "モデル" }
+    public var native_dictation_modelOther: String { "その他…" }
+    public var native_dictation_modelsNeedURL: String { "モデルを表示するには、サーバー URL を設定してください。" }
+    public var native_dictation_modelsLoading: String { "モデルを読み込み中…" }
+    public var native_dictation_modelsEmpty: String { "文字起こしモデルが一覧にありません。名前を入力してください。" }
+    public var native_dictation_modelUnlisted: String { "サーバーの一覧にありません" }
+    public var native_dictation_modelWarning: String { "このモデルはサーバーの一覧にありません。別のモデルが使われるか、録音が拒否される可能性があります。" }
+    public var native_dictation_testUnlisted: String { "モデルがサーバーの一覧にありません" }
+    public var native_dictation_modelsUnauthorized: String { "モデルを表示するには、API キーを確認してください。" }
+    public var native_dictation_modelsNotFound: String { "ここにはモデル一覧がありません (404)。名前を入力してください。" }
+    public var native_dictation_modelsTimedOut: String { "モデル一覧がタイムアウトしました。名前を入力してください。" }
+    public var native_dictation_modelsMalformed: String { "モデル一覧を読み取れません。名前を入力してください。" }
+    public var native_dictation_modelsFailed: String { "モデルを取得できません。名前を入力してください。" }
+    public var native_dictation_modelMessage: String { "サービスが受け付けるモデル名です (例: whisper-1)。" }
+    public var native_dictation_key: String { "API キー" }
+    public var native_dictation_keySet: String { "設定済み" }
+    public var native_dictation_keyNotSet: String { "なし" }
+    public var native_dictation_keyMessage: String { "Bearer トークンとして送信されます。この iPhone のキーチェーンに保存され、再び表示されることはありません。" }
+    public var native_dictation_keyRemove: String { "キーを削除" }
+    public var native_dictation_keyFailed: String { "キーをキーチェーンに保存できませんでした。" }
+    public var native_dictation_test: String { "接続をテスト" }
+    public var native_dictation_testing: String { "テスト中…" }
+    public var native_dictation_testOK: String { "サービスが応答しました。" }
+    public var native_dictation_testWorks: String { "動作しています" }
+    public var native_dictation_testFailed: String { "失敗" }
+    public var native_dictation_testOutdated: String { "テスト中に設定が変更されました。もう一度テストしてください。" }
+    public var native_dictation_serviceFooter: String { "OpenAI の音声文字起こし API を提供するサービスなら、自分でホストするものも含めて使えます。失敗した場合、チャットには何も追加されません。録音をもう一度送るか、この iPhone で試せます。" }
+    public var native_dictation_sendsRightAway: String { "すぐに送信" }
+    public var native_dictation_dictateToDraftHint: String { "押し続けて話し、離すと言葉が下書きとして入ります。左にスライドでキャンセル、上にスライドでハンズフリーで話し続けられます。" }
+    public var native_dictation_finishToDraft: String { "完了 (下書き)" }
+    public var native_dictation_sendsFooter: String { "オフ: 指を離すか、ハンズフリー中にチェックマークをタップすると、サービスからの言葉が下書きとして入り、送信前に確認できます。オン: 言葉が届くとすぐに送信されます。ただし、それまでに入力欄のテキストや画像が変わっていた場合は、すべて下書きのまま残ります。停止した場合と、すでに入力されているテキストに音声入力した場合は、常に下書きになります。それ以外では、この iPhone での音声入力は指を離すと送信されます。" }
+    public var native_dictation_needsURL: String { "先にサーバー URL を設定してください。" }
+    public var native_dictation_save: String { "保存" }
+    public var native_dictation_transcribing: String { "文字起こし中…" }
+    public var native_dictation_cancelTranscribing: String { "文字起こしをキャンセル" }
+    public var native_dictation_cancelTranscribingHint: String { "タップすると待機をやめ、録音は破棄されます。" }
+    public var native_dictation_failedTitle: String { "文字起こしに失敗しました" }
+    public var native_dictation_retryService: String { "再試行" }
+    public var native_dictation_retryOnDevice: String { "この iPhone で試す" }
+    public var native_dictation_discard: String { "破棄" }
+    public var native_dictation_recordingFailed: String { "録音を保存できなかったため、何も送信されませんでした。" }
+    public var native_dictation_unreachable: String { "文字起こしサービスに接続できません。接続または VPN を確認してください。" }
+    public var native_dictation_timedOut: String { "文字起こしサービスの応答に時間がかかりすぎました。" }
+    public var native_dictation_unauthorized: String { "文字起こしサービスが API キーを拒否しました。" }
+    public var native_dictation_tooLarge: String { "録音が文字起こしサービスには長すぎます。" }
+    public func native_dictation_serverError(status: String) -> String {
+        "文字起こしサービスで問題が発生しました (\(status))。"
+    }
+    public var native_dictation_notFound: String { "このアドレスでは録音を受け付けていません (404)。サーバー URL、またはサービスに必要な VPN がオンになっているかを確認してください。" }
+    public func native_dictation_rejected(status: String) -> String {
+        "文字起こしサービスが録音を拒否しました (\(status))。"
+    }
+    public var native_dictation_malformed: String { "文字起こしサービスの応答を読み取れませんでした。" }
+    public var native_dictation_cancelled: String { "文字起こしはキャンセルされました。" }
     public var native_scanner_openSettings: String { "設定を開く" }
     public var native_scanner_unavailable: String { "このデバイスには QR コードをスキャンできるカメラがありません。" }
     public var native_scanner_close: String { "閉じる" }

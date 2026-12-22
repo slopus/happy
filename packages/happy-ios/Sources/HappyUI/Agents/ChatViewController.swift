@@ -82,7 +82,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var homeCardsWatch: (@MainActor () -> Void)?
     /// The New Tab page's Thread, Channel and DM, in the panel's place
     /// (`NewTabController`); new work's only, until its first message.
-    private var newTab: NewTabController?
+    private(set) var newTab: NewTabController?
     /// The card being started and the task ID it goes under, kept so a
     /// second try of the same card answers the same task.
     private var cardStart: (cardId: String, taskId: String, mutationId: String)?
@@ -458,6 +458,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             // empty: what is said goes as the next message, or, stopped
             // while locked, waits typed in. Its bar stretches out of it
             // across the action row; the text above stays in sight.
+            // Over a draft it lies unseen over Send: held, it goes on with
+            // the draft at the caret. While the agent works it records
+            // nothing, but still takes the press over Stop and Send, so a
+            // hold there does nothing and only a tap stops or sends.
             record.bar = { [weak self] in
                 guard let self, card.window != nil else { return nil }
                 let button = record.convert(record.bounds, to: nil)
@@ -465,11 +469,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 return RecordBar(frame: RecordOverlayLayout.capsule(button: button, leading: leading), cornerRadius: button.height / 2, ground: .grown)
             }
             record.onResult = { [weak self] result in self?.dictated(result) }
-            // The words come into the composer as they are said, after
-            // what was there; thrown away, it is as it was.
+            // The words come into the composer as they are said, at the
+            // caret; thrown away, it is as it was.
             record.onRecording = { [weak self] recording in
                 guard let self else { return }
-                if recording { dictationOriginal = (card.text, card.selectedRange) }
+                // Begun twice, the first one's place holds: the text has its
+                // words in it by now.
+                if recording, dictationPlace == nil {
+                    picturesChangedWhileTranscribing = false
+                    forwardWhenPressed = forward
+                    destinationWhenPressed = destination
+                    privateWhenPressed = newWorkPanelGone ? taskRow?.isPrivate == true : newWorkPanel?.isPrivate ?? (taskRow?.isPrivate == true)
+                    if card.hasMarkedText { card.textView.unmarkText() }
+                    dictationPlace = DictationInsertion(text: card.text, selection: card.selectedRange)
+                    dictationViaService = record.recordsForService
+                }
                 card.isDictating = recording
             }
             record.onTranscript = { [weak self] finalized, volatile in
@@ -478,7 +492,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 self?.showDictation(words, volatileLength: (volatile as NSString).length)
             }
             record.onDiscard = { [weak self] in self?.discardDictation() }
+            // Not while the agent works or may, nor into a message on its
+            // way out: its text goes once taken.
+            record.canRecord = { [weak self] in
+                guard let self else { return false }
+                return !acceptingSend && newTab?.sending != true && agentIsIdle
+            }
+            // As `DictationInsertion.continuesDraft`: a lone line break counts.
+            record.continuesDraft = { [weak self] in self.map { !$0.card.isEmpty } ?? false }
             record.multilingual = { [weak self] in self?.session.localSettings.multilingualDictation ?? true }
+            // Settings › Agents › Dictation: a service, when chosen there.
+            // Words for people stay on the phone, as in their channel.
+            record.service = { [weak self] in self?.destination == nil ? DictationSettings.shared.active : nil }
+            record.serviceSends = { DictationSettings.shared.sendsRightAway }
+            record.onTranscribing = { [weak self] transcribing in self?.showTranscribing(transcribing) }
+            record.isShown = { [weak self] in self?.isFrontmost ?? false }
             // A cancel's bin stands in for add, as Telegram's for attach.
             record.binSpot = { [weak self] in RecordBinSpot(icon: self?.card.addControl) }
             card.recordButton = record
@@ -772,6 +800,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if !previewing, ReviewRequests.isComplete(chat) {
             ReviewRequests.shared.leaving(self)
         }
+        // A recording for a transcription service, or its wait, ends with
+        // the chat: its words never land elsewhere.
+        card.recordButton?.hostWillDisappear()
         MessageLiftOverlay.putBack(from: self)
         typing?.stopped()
         #if DEBUG
@@ -1501,8 +1532,38 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return view.subviews.contains { shows($0) }
     }
 
+    /// Whom the composer's words go to in place of an agent: the New Tab
+    /// page's channel or DM. A private task is a thread, whatever Start the
+    /// page hidden behind it remembers.
+    private var destination: NewTabController.Destination? {
+        newWorkPanelGone || newWorkPanel?.isPrivate == true ? nil : newTab?.destination
+    }
+
+    /// The task's own row on home, never a Surface's kept for it.
+    private var taskRow: Row? {
+        session.home.allRows.first { $0.targetKind == "task" && ($0.agentId == media.agentId || (newTask != nil && $0.targetId == newTask?.identity.taskId)) }
+    }
+
+    /// The words are its owner's alone to read: as home has the task, and
+    /// for new work as its page says too. A draft may be shared from
+    /// another device, which its page here never hears of: one home doesn't
+    /// list (yet) isn't known to be private. Work made by its first message
+    /// is as its page says.
+    private var isPrivateNow: Bool {
+        let listed = taskRow?.isPrivate
+        guard let newWorkPanel, let newTask, !newWorkPanelGone else { return listed == true }
+        return newWorkPanel.isPrivate && (listed ?? !newTask.isDraft)
+    }
+
+    /// The microphone for where the words go now (`destination`).
+    private func followDestination() {
+        updatePrimary()
+        record.refreshHint()
+    }
+
     private func setUpNewTab() {
-        let tab = NewTabController(session: session, host: self)
+        // Words said on home, or an ask typed in: a task's.
+        let tab = NewTabController(session: session, host: self, startsThread: saying != nil || prefill != nil)
         newTab = tab
         tab.text = { [weak self] in self?.card.text ?? "" }
         tab.hasPictures = { [weak self] in self?.pictures.images.isEmpty == false }
@@ -1513,6 +1574,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         tab.onStart = { [weak self] _ in
             self?.showHeader(animated: false)
             _ = self?.placeNewTab()
+            self?.followDestination()
         }
         tab.view.onFinding = { [weak self, weak tab] in
             tab?.view.findingChanged()
@@ -1521,6 +1583,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.addSubview(tab.view)
         applyHomeCards()
         showWriting()
+        followDestination()
     }
 
     /// A card's action: the server makes the task, its context and prompt
@@ -1604,6 +1667,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         newWorkPanel.setPrivate(on)
         newTask.choice = newWorkPanel.choice
         applyHomeCards()
+        followDestination()
         Task { try? await newTask.settlePrivacy() }
     }
 
@@ -1863,7 +1927,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let placeholder = own == nil && rowName?.placeholder == true && rowName?.titled == false
         if titleView.isPlaceholder != placeholder { titleView.isPlaceholder = placeholder; header.resize() }
         if title != label { title = label }
-        if newTask == nil { card.configuration.placeholder = placeholder ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label) }
+        if newTask == nil { setPlaceholder(placeholder ? Strings.Composer.inputPlaceholder : Strings.Composer.reply(to: label)) }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
             previewTitle.text = label
@@ -1922,9 +1986,33 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The microphone in the composer (`RecordButton`).
     private let record = RecordButton(style: .composer)
     private let fold = FoldWatch()
-    /// The composer as it was when the microphone was pressed, while
-    /// dictation writes after it.
-    private var dictationOriginal: (text: String, selection: NSRange)?
+    /// Where the recording under way writes into the composer, from the
+    /// press to its result; nil otherwise, so what comes late or twice
+    /// changes nothing.
+    private var dictationPlace: DictationInsertion?
+    /// The forward attached at the press. One that comes or goes since
+    /// (`restoreForward`) was never said to go: the words wait as a draft.
+    private var forwardWhenPressed: MessageForward?
+    /// Where the words went at the press: said to an agent, they never go
+    /// to a channel's people picked since, nor the other way round.
+    private var destinationWhenPressed: NewTabController.Destination?
+    /// The words were said in private: they never go to those the task was
+    /// shared with since. One made private since has no new readers.
+    private var privateWhenPressed = false
+    /// Dictation is writing into the composer: that change is no edit.
+    private var writingDictation = false
+    /// The composer's placeholder before it said "Transcribing…".
+    private var placeholderBeforeTranscribing: String?
+    /// The recording under way goes to a transcription service: a cancel
+    /// leaves the composer's text as it is now.
+    private var dictationViaService = false
+    /// The composer's pictures differ, when a service's words come back,
+    /// from when the wait began: the words then come as a draft, even with
+    /// Send Right Away, so nothing goes that wasn't said to go. Its text
+    /// counts from the press (`dictated`). An edit undone meanwhile leaves
+    /// nothing extra to send and doesn't count.
+    private var picturesChangedWhileTranscribing = false
+    private var attachmentsBeforeTranscribing: [AgentInputAttachmentPreview] = []
     /// Waits for it to be made, then names this screen after its row.
     private var made: Task<Void, Never>?
 
@@ -3276,41 +3364,140 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     // MARK: Acts
 
     private func updatePrimary() {
-        let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty || forward != nil
-        card.configuration.primaryAction = AgentInputPrimaryAction.resolve(
-            hasComposerContent: hasContent, isSendBlocked: awaitingOriginals, isSendDisabled: false, showAbortButton: chat.working && !isReduced, canAbort: true,
-            canRecord: !previewing
+        let hasText = card.hasContent
+        // Both at once: the microphone never comes or goes in between.
+        var configuration = card.configuration
+        configuration.primaryAction = AgentInputPrimaryAction.resolve(
+            hasComposerContent: hasText || !pictures.images.isEmpty || forward != nil, isSendBlocked: awaitingOriginals, isSendDisabled: false,
+            showAbortButton: chat.working && !isReduced, canAbort: true, canRecord: !previewing
         )
+        // Also while the agent works: `canRecord` refuses the hold then.
+        // Not for people, as in their channel.
+        configuration.resumesDictation = (hasText || !pictures.images.isEmpty || forward != nil) && !previewing && destination == nil
+        card.configuration = configuration
     }
 
-    /// What the microphone heard, after anything already typed: sent as
-    /// the next message, or, as a draft, left in the composer to finish.
+    /// What the microphone heard, at the caret: sent as the next message,
+    /// or, as a draft, left in the composer to finish.
     private func dictated(_ result: RecordButton.Result) {
+        guard dictationPlace != nil else { return }
         let words: String
         switch result {
         case .send(let said), .draft(let said): words = said
         }
+        // A service writes nothing until now: over an empty composer, an
+        // edit since the press was undone.
+        let untouched = dictationViaService && card.text.isEmpty
         showDictation(words, volatileLength: 0)
-        dictationOriginal = nil
+        // A draft gone on with goes only when the person sends it. Typed
+        // since the press, or attached while the service worked: that was
+        // never said to go either, so it all waits as a draft. Asked once
+        // the words are in, which is when the last edit is seen.
+        let edited = dictationPlace.map { untouched ? $0.continuesDraft : $0.staysDraft } ?? true
+        let staysDraft = edited || picturesChangedWhileTranscribing || forward != forwardWhenPressed || destination != destinationWhenPressed
+            || (privateWhenPressed && !isPrivateNow)
+        dictationPlace = nil
         card.recordEnded()
+        picturesChangedWhileTranscribing = false
         switch result {
-        case .send: send()
-        case .draft: card.focus()
+        case .send where !staysDraft: send()
+        case .send, .draft: card.focus()
         }
     }
 
-    /// What has been said so far, after what was typed before the press.
-    private func showDictation(_ words: String, volatileLength: Int) {
-        guard let original = dictationOriginal else { return }
-        let separator = original.text.isEmpty || original.text.last?.isWhitespace == true || words.isEmpty ? "" : " "
-        card.setDictatedText(original.text + separator + words, volatileLength: volatileLength)
+    /// The agent is known to be idle, for what may record. The conversation
+    /// says so once it has been read; until then, however slow that is,
+    /// home's rows do, as last heard, their status taking in the subtasks'
+    /// work too. Where neither knows, it may be at work. New work not made
+    /// yet has no agent to wait for.
+    private var agentIsIdle: Bool {
+        if chat.working { return false }
+        if chat.synced || unmadeChoice != nil { return true }
+        return SidebarRows.isIdle(agentId: media.agentId, in: session.home.allRows)
     }
 
-    /// Cancelled, or nothing heard: the composer as it was before the press.
+    /// What has been said so far, where the caret was at the press.
+    private func showDictation(_ words: String, volatileLength: Int) {
+        guard dictationPlace?.isAbandoned == false else { return }
+        if card.hasMarkedText { card.textView.unmarkText() }
+        followDictationEdit()
+        guard var place = dictationPlace, !place.isAbandoned else { return }
+        let before = place
+        place.say(words)
+        dictationPlace = place
+        writingDictation = true
+        card.setDictatedText(place.text, volatileLength: volatileLength, trailingLength: place.trailingLength, previousEnd: before.end,
+                             moving: { place.offset($0, from: before) })
+        writingDictation = false
+    }
+
+    /// The composer's text changed under a recording or its wait, taken in
+    /// edit by edit: several together could no longer be told apart. The
+    /// edit stays, and the words keep their place in it. A service's have
+    /// written nothing yet, so they can go at the caret of a text that is
+    /// another altogether. The phone's are in the text: edited themselves,
+    /// or gone with it, what the person has now stands and no more words
+    /// are written.
+    private func followDictationEdit() {
+        guard !writingDictation, var place = dictationPlace, !place.isAbandoned else { return }
+        if !place.rebase(onto: card.text, caret: NSMaxRange(card.selectedRange), replaced: card.takeReplacedRange()) {
+            if dictationViaService {
+                place.restart(text: card.text, selection: card.selectedRange)
+            } else {
+                place.abandon()
+                card.settleDictatedText()
+            }
+        }
+        dictationPlace = place
+    }
+
+    /// A transcription service has the recording: the empty composer says
+    /// so in its placeholder, never in its text, so no draft is saved with
+    /// it. Over, anything typed meanwhile stays, and the words go into it
+    /// where the recording began (`showDictation`).
+    private func showTranscribing(_ transcribing: Bool) {
+        if transcribing {
+            picturesChangedWhileTranscribing = false
+            attachmentsBeforeTranscribing = card.configuration.attachments
+            placeholderBeforeTranscribing = card.configuration.placeholder
+            card.configuration.placeholder = Strings.DictationService.transcribing
+            return
+        }
+        if let before = placeholderBeforeTranscribing { card.configuration.placeholder = before }
+        placeholderBeforeTranscribing = nil
+        if dictationPlace != nil {
+            picturesChangedWhileTranscribing = card.configuration.attachments != attachmentsBeforeTranscribing
+        }
+    }
+
+    /// The reply placeholder; while a service transcribes, kept for after.
+    private func setPlaceholder(_ text: String) {
+        if placeholderBeforeTranscribing != nil { placeholderBeforeTranscribing = text } else { card.configuration.placeholder = text }
+    }
+
+    /// This chat is what the person sees: in a window, on top of its stack,
+    /// nothing presented over it and not on its way out.
+    private var isFrontmost: Bool {
+        guard isViewLoaded, let window = view.window, window.windowScene?.isOnScreen == true,
+              presentedViewController == nil, !isMovingFromParent, !isBeingDismissed else { return false }
+        var shown: UIViewController = self
+        while let parent = shown.parent, !(parent is UINavigationController) { shown = parent }
+        guard let navigation = shown.navigationController ?? (shown.parent as? UINavigationController) else { return true }
+        return navigation.topViewController === shown && navigation.transitionCoordinator == nil
+    }
+
+    /// Cancelled, or nothing heard: the composer as it was before the press,
+    /// with what the person edited since; edited into the words, as it is.
     private func discardDictation() {
-        guard let original = dictationOriginal else { return }
-        dictationOriginal = nil
-        if card.text != original.text { card.setText(original.text, selection: original.selection) }
+        picturesChangedWhileTranscribing = false
+        guard dictationPlace != nil else { return }
+        // A service's recording never wrote into the text: what is there
+        // now (a draft synced meanwhile, words typed) stays.
+        if !dictationViaService {
+            showDictation("", volatileLength: 0)
+            if let selection = dictationPlace?.selection { card.textView.selectedRange = selection }
+        }
+        dictationPlace = nil
         card.recordEnded()
     }
 
@@ -3335,7 +3522,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func send() {
         guard !acceptingSend, !awaitingOriginals else { return }
         // A channel's or a DM's message, from the New Tab page.
-        if !newWorkPanelGone, newTab?.send() == true { return }
+        if destination != nil, newTab?.send() == true { return }
         typing?.stopped()
         let typed = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The mentions shown as "@Name" go as their links.
@@ -3714,7 +3901,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     ///
     /// It goes in once. Nothing is sent, and the conversation's stored
     /// draft is not written by opening: only typing does that, as
-    /// anywhere else, so an ask left untouched is not kept.
+    /// anywhere else, so an ask left untouched is not kept. Words the
+    /// person said on home are theirs, and kept like typed ones.
     private func showPrefill() {
         guard let prefill, !prefilled, !previewing else { return }
         prefilled = true
@@ -3728,6 +3916,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
+        if prefill.isSaid { draftEdited(card.text) }
         // On screen already: the keyboard now. Still arriving: with it.
         if view.window != nil, !focusPending { card.focus() }
     }
@@ -3949,6 +4138,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
 extension ChatViewController: AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
+        followDictationEdit()
         reshapeCard()
         updatePrimary()
         newTab?.textChanged()
@@ -3992,6 +4182,8 @@ extension ChatViewController: AgentInputCardDelegate {
             if focused { self.card.focus() }
         }
         self.editor = editor
+        // Covered by the editor: a recording for a service, or its wait, ends.
+        card.recordButton?.hostWillDisappear()
         present(editor, animated: true)
     }
 

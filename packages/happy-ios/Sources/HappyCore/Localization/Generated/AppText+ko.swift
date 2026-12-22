@@ -4794,7 +4794,7 @@ extension KoreanText {
     public var native_record_send: String { "보내기" }
     public var native_record_stop: String { "중지 후 편집" }
     public var native_record_opensTask: String { "받아쓰기 후 작업 열기" }
-    public var native_record_opensTaskFooter: String { "홈에서 마이크를 길게 누르고 놓으면 말한 내용으로 작업이 시작됩니다. 꺼져 있으면 홈에 머물고 작업은 백그라운드에서 시작됩니다." }
+    public var native_record_opensTaskFooter: String { "홈에서 마이크를 길게 누르고 놓으면 말한 내용으로 작업이 시작됩니다. 꺼져 있으면 홈에 머물고 작업은 백그라운드에서 시작됩니다. 전사 서비스를 사용하고 ‘바로 보내기’(받아쓰기)가 꺼져 있으면, 이 설정과 관계없이 버튼을 놓을 때 말한 내용이 초안으로 담긴 새 작업이 열립니다." }
     public var native_record_multilingual: String { "다국어 받아쓰기" }
     public var native_record_multilingualFooter: String { "사용하는 두 언어 중 어느 언어로 말하는지 감지합니다. 꺼져 있으면 가장 가능성이 높은 언어를 사용합니다." }
     public var native_record_lock: String { "위로 밀어서 잠금" }
@@ -4806,6 +4806,69 @@ extension KoreanText {
     public var native_record_unavailableMessage: String { "이 iPhone은 사용 중인 언어의 음성을 기기에서 인식할 수 없습니다." }
     public var native_record_nothingHeard: String { "들린 내용이 없습니다" }
     public var native_record_openSettings: String { "설정 열기" }
+    public var native_dictation_title: String { "받아쓰기" }
+    public var native_dictation_onDevice: String { "이 iPhone에서" }
+    public var native_dictation_service: String { "전사 서비스" }
+    public var native_dictation_footer: String { "이 iPhone에서 처리하면 말한 내용이 휴대폰 밖으로 나가지 않습니다. 전사 서비스를 사용하면 녹음을 멈춘 뒤 녹음이 전송되고 말한 내용이 텍스트로 돌아옵니다. 여기에서 서비스를 선택하지 않으면 아무것도 업로드되지 않습니다. 채널과 다이렉트 메시지는 항상 이 iPhone을 사용합니다." }
+    public var native_dictation_backend: String { "전사" }
+    public var native_dictation_url: String { "서버 URL" }
+    public var native_dictation_urlNotSet: String { "설정 안 됨" }
+    public var native_dictation_urlMessage: String { "OpenAI 호환 서비스의 기본 URL입니다. 녹음은 해당 서비스의 /v1/audio/transcriptions로 전송됩니다." }
+    public var native_dictation_urlInvalid: String { "https:// 주소 또는 로컬 네트워크에 있는 기기의 http:// 주소를 입력하십시오." }
+    public var native_dictation_model: String { "모델" }
+    public var native_dictation_modelOther: String { "기타…" }
+    public var native_dictation_modelsNeedURL: String { "모델을 보려면 서버 URL을 설정하십시오." }
+    public var native_dictation_modelsLoading: String { "모델 불러오는 중…" }
+    public var native_dictation_modelsEmpty: String { "목록에 전사 모델이 없습니다. 이름을 입력하십시오." }
+    public var native_dictation_modelUnlisted: String { "서버 목록에 없음" }
+    public var native_dictation_modelWarning: String { "이 모델은 서버 목록에 없습니다. 서버가 다른 모델을 사용하거나 녹음을 거부할 수 있습니다." }
+    public var native_dictation_testUnlisted: String { "모델이 서버 목록에 없음" }
+    public var native_dictation_modelsUnauthorized: String { "모델을 보려면 API 키를 확인하십시오." }
+    public var native_dictation_modelsNotFound: String { "여기에는 모델 목록이 없습니다(404). 이름을 입력하십시오." }
+    public var native_dictation_modelsTimedOut: String { "모델 목록 요청 시간이 초과되었습니다. 이름을 입력하십시오." }
+    public var native_dictation_modelsMalformed: String { "모델 목록을 읽을 수 없습니다. 이름을 입력하십시오." }
+    public var native_dictation_modelsFailed: String { "모델을 가져올 수 없습니다. 이름을 입력하십시오." }
+    public var native_dictation_modelMessage: String { "서비스에서 요구하는 모델 이름입니다(예: whisper-1)." }
+    public var native_dictation_key: String { "API 키" }
+    public var native_dictation_keySet: String { "설정됨" }
+    public var native_dictation_keyNotSet: String { "없음" }
+    public var native_dictation_keyMessage: String { "Bearer 토큰으로 전송됩니다. 이 iPhone의 키체인에 보관되며 다시 표시되지 않습니다." }
+    public var native_dictation_keyRemove: String { "키 제거" }
+    public var native_dictation_keyFailed: String { "키를 키체인에 저장할 수 없습니다." }
+    public var native_dictation_test: String { "연결 테스트" }
+    public var native_dictation_testing: String { "테스트 중…" }
+    public var native_dictation_testOK: String { "서비스가 응답했습니다." }
+    public var native_dictation_testWorks: String { "작동함" }
+    public var native_dictation_testFailed: String { "실패" }
+    public var native_dictation_testOutdated: String { "테스트 중에 설정이 변경되었습니다. 다시 테스트하십시오." }
+    public var native_dictation_serviceFooter: String { "직접 호스팅하는 서비스를 포함하여 OpenAI의 오디오 전사 API를 제공하는 모든 서비스에서 작동합니다. 실패하면 채팅에 아무것도 추가되지 않으며, 녹음을 다시 보내거나 이 iPhone에서 시도할 수 있습니다." }
+    public var native_dictation_sendsRightAway: String { "바로 보내기" }
+    public var native_dictation_dictateToDraftHint: String { "길게 누르면 말하고, 놓으면 말한 내용이 초안으로 들어옵니다. 왼쪽으로 밀면 취소, 위로 밀면 손을 떼고 계속 말할 수 있습니다." }
+    public var native_dictation_finishToDraft: String { "완료, 초안으로" }
+    public var native_dictation_sendsFooter: String { "꺼짐: 버튼을 놓거나 손을 떼고 말하는 중에 체크 표시를 탭하면 서비스에서 받은 내용이 초안으로 들어와 보내기 전에 확인할 수 있습니다. 켜짐: 내용이 도착하는 즉시 전송됩니다. 단, 그사이 입력란의 텍스트나 이미지가 바뀌었으면 모두 초안으로 남습니다. 중지하면 항상 초안으로 남으며, 이미 입력된 텍스트에 받아쓰기할 때도 마찬가지입니다. 그 밖의 경우 이 iPhone에서의 받아쓰기는 버튼을 놓으면 전송됩니다." }
+    public var native_dictation_needsURL: String { "먼저 서버 URL을 설정하십시오." }
+    public var native_dictation_save: String { "저장" }
+    public var native_dictation_transcribing: String { "전사 중…" }
+    public var native_dictation_cancelTranscribing: String { "전사 취소" }
+    public var native_dictation_cancelTranscribingHint: String { "탭하면 기다리지 않고 녹음을 버립니다." }
+    public var native_dictation_failedTitle: String { "전사 실패" }
+    public var native_dictation_retryService: String { "다시 시도" }
+    public var native_dictation_retryOnDevice: String { "이 iPhone에서 시도" }
+    public var native_dictation_discard: String { "버리기" }
+    public var native_dictation_recordingFailed: String { "녹음을 저장할 수 없어 아무것도 전송되지 않았습니다." }
+    public var native_dictation_unreachable: String { "전사 서비스에 연결할 수 없습니다. 연결 또는 VPN을 확인하십시오." }
+    public var native_dictation_timedOut: String { "전사 서비스의 응답이 너무 오래 걸렸습니다." }
+    public var native_dictation_unauthorized: String { "전사 서비스가 API 키를 거부했습니다." }
+    public var native_dictation_tooLarge: String { "녹음이 전사 서비스에서 처리하기에 너무 깁니다." }
+    public func native_dictation_serverError(status: String) -> String {
+        "전사 서비스에 문제가 발생했습니다(\(status))."
+    }
+    public var native_dictation_notFound: String { "이 주소에는 녹음을 받는 서비스가 없습니다(404). 서버 URL 또는 서비스에 필요한 VPN이 켜져 있는지 확인하십시오." }
+    public func native_dictation_rejected(status: String) -> String {
+        "전사 서비스가 녹음을 거부했습니다(\(status))."
+    }
+    public var native_dictation_malformed: String { "전사 서비스의 응답을 읽을 수 없습니다." }
+    public var native_dictation_cancelled: String { "전사가 취소되었습니다." }
     public var native_scanner_openSettings: String { "설정 열기" }
     public var native_scanner_unavailable: String { "이 기기에는 QR 코드를 스캔할 수 있는 카메라가 없습니다." }
     public var native_scanner_close: String { "닫기" }
