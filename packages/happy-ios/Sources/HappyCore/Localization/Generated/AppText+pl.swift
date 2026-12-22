@@ -6544,7 +6544,7 @@ extension PolishText {
     public var native_share_signIn: String { "Najpierw zaloguj się do Happy" }
     public var native_share_signInBody: String { "Otwórz Happy i zaloguj się, a potem wróć tutaj i stuknij Spróbuj ponownie." }
     public var native_share_unavailable: String { "Udostępnianie nie jest tu dostępne" }
-    public var native_share_unavailableBody: String { "Tylko serwery Happy Cloud przyjmują to, co udostępniasz z innych aplikacji." }
+    public var native_share_unavailableBody: String { "Nie można połączyć się z tym agentem. Sprawdź połączenie i spróbuj ponownie." }
     public var native_share_nothing: String { "Happy nie może tego otworzyć." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): zdjęcia mogą mieć najwyżej \(TextNumber.format(maxMb, "pl")) MB"

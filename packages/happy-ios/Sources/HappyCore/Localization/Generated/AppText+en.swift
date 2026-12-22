@@ -6544,7 +6544,7 @@ extension EnglishText {
     public var native_share_signIn: String { "Sign in to Happy first" }
     public var native_share_signInBody: String { "Open Happy and sign in, then come back here and tap Try again." }
     public var native_share_unavailable: String { "Sharing isn’t available here" }
-    public var native_share_unavailableBody: String { "Only Happy Cloud servers take what you share from other apps." }
+    public var native_share_unavailableBody: String { "This agent is unreachable. Check the connection and try again." }
     public var native_share_nothing: String { "Happy can’t open this." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): photos can be at most \(TextNumber.format(maxMb, "en")) MB"

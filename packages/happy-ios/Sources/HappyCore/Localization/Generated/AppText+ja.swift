@@ -6544,7 +6544,7 @@ extension JapaneseText {
     public var native_share_signIn: String { "先にHappyにサインインしてください" }
     public var native_share_signInBody: String { "Happyを開いてサインインしてからここに戻り、「再試行」をタップしてください。" }
     public var native_share_unavailable: String { "ここでは共有できません" }
-    public var native_share_unavailableBody: String { "ほかのアプリからの共有を受け取れるのはHappy Cloudのサーバーだけです。" }
+    public var native_share_unavailableBody: String { "このエージェントに接続できません。接続を確認してもう一度お試しください。" }
     public var native_share_nothing: String { "Happyでは開けません。" }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name)：写真は\(TextNumber.format(maxMb, "ja")) MBまでです"
