@@ -61,6 +61,12 @@ final class AutomataTests: XCTestCase {
         XCTAssertEqual(ConversationKind.of("ag1", home: home), .automation(hint), "its share")
         XCTAssertEqual(ConversationKind.of("ag2", home: home), .undecided)
         XCTAssertEqual(ConversationKind.of("ag1", home: self.home(), evidence: .init(automaton: hint)), .automation(hint), "the inbox or a search")
+        let nameless = ConversationEvidence(automaton: .hint(id: "a1", name: "", agentId: "ag1"))
+        XCTAssertTrue(ConversationKind.of("ag1", home: self.home(), evidence: nameless).isUnnamed)
+        var titled = nameless
+        titled.title = "Captain"
+        XCTAssertEqual(ConversationKind.of("ag1", home: self.home(), evidence: titled), .automation(hint), "the inbox, before the automata are read")
+        XCTAssertFalse(ConversationKind.automation(hint).isUnnamed)
         let replied = ConversationEvidence(repliesAsAutomaton: true, title: "Captain")
         XCTAssertEqual(ConversationKind.of("ag1", home: self.home(), evidence: replied), .automation(.hint(id: "", name: "Captain", agentId: "ag1")), "its own transcript")
         // The list's word stands over a hint, and a hint never takes its place.

@@ -32,6 +32,9 @@ final class AutomationUITests: XCTestCase {
         for word in ["Opus 5", "Medium", "Stop"] {
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch.exists, "\(word) in an automation's chat", line: line)
         }
+        for words in ["Checking the release skill", "git fetch", "Completed in"] {
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS %@", words)).firstMatch.exists, "\(words) in an automation's chat", line: line)
+        }
     }
 
     func testFromThePageToTheChatTheCanvasAndItsForm() {
@@ -114,5 +117,101 @@ final class AutomationUITests: XCTestCase {
         XCTAssertTrue(toggle.exists)
         XCTAssertGreaterThan(looked, 3)
         app.terminate()
+    }
+
+    // MARK: The other ways in
+
+    /// The app's own shell on a server that searches, shares and keeps an
+    /// inbox, its automations listed ten seconds late: what opened the
+    /// conversation is all that says what it is.
+    private func shell(_ extra: [String] = [], late: Bool = true) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-automata", "-entries", "-shell"] + (late ? ["-slowAutomata", "10"] : []) + extra
+        app.launch()
+        return app
+    }
+
+    /// Reduced from its first frame to its canvas, and named.
+    private func assertAutomation(_ app: XCUIApplication, _ name: String, line: UInt = #line) {
+        let toggle = element(app, "automaton-toggle")
+        let end = Date().addingTimeInterval(20)
+        while Date() < end, !toggle.exists { assertReduced(app, line: line) }
+        XCTAssertTrue(toggle.exists, "not the automation's chat", line: line)
+        sleep(2)
+        assertReduced(app, line: line)
+        XCTAssertTrue(app.staticTexts["Release Captain"].firstMatch.exists || app.buttons["Release Captain"].firstMatch.exists, "unnamed", line: line)
+        keep("ios-automation-from-\(name)")
+        toggle.tap()
+        XCTAssertTrue(element(app, "automaton-canvas").waitForExistence(timeout: 5), "no canvas", line: line)
+        app.terminate()
+    }
+
+    func testFromSearch() {
+        let app = shell()
+        let field = app.searchFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("release cap")
+        let found = element(app, "row:result:Release Captain")
+        XCTAssertTrue(found.waitForExistence(timeout: 8))
+        keep("ios-automation-in-search")
+        found.tap()
+        assertAutomation(app, "search")
+    }
+
+    func testFromWhatWasShared() {
+        let app = shell(["-shared"])
+        let row = element(app, "row:space:Release Captain")
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        keep("ios-automation-shared")
+        row.tap()
+        assertAutomation(app, "shared")
+    }
+
+    func testFromTheInbox() {
+        let app = shell()
+        let menu = app.buttons["drawer-menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let inbox = element(app, "drawer-list").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Inbox'")).firstMatch
+        XCTAssertTrue(inbox.waitForExistence(timeout: 8))
+        inbox.tap()
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'How’s it going?'")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8))
+        entry.tap()
+        // Signed by its name, which the inbox didn't have.
+        let signed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain'")).firstMatch
+        XCTAssertTrue(signed.waitForExistence(timeout: 5), "its replies are unsigned")
+        assertAutomation(app, "inbox")
+    }
+
+    /// Its automations listed, the inbox names the one it is about.
+    func testTheInboxNamesTheAutomation() {
+        let app = shell(late: false)
+        let menu = app.buttons["drawer-menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        let inbox = element(app, "drawer-list").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Inbox'")).firstMatch
+        XCTAssertTrue(inbox.waitForExistence(timeout: 8))
+        inbox.tap()
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Release Captain reacted' AND label CONTAINS 'in Release Captain'")).firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "it says an agent")
+        keep("ios-automation-in-inbox")
+        entry.tap()
+        assertAutomation(app, "inbox-listed")
+    }
+
+    func testFromALinkInAnotherChat() {
+        let app = shell(["-open", "chat"])
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain'")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        sleep(1)
+        keep("ios-automation-in-chat")
+        message.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 12)).tap()
+        assertAutomation(app, "chat-link")
+    }
+
+    func testFromALinkOutside() {
+        assertAutomation(shell(["-link", "agents/agent-release"]), "outside-link")
     }
 }

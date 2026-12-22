@@ -1046,6 +1046,13 @@ actor ClusterServer: AgentTransport {
                     }
                 }
             }
+            // `-entries`: the server searches, shares and keeps an inbox.
+            if ClusterAutomata.servesEntries {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
+            }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -1062,6 +1069,7 @@ actor ClusterServer: AgentTransport {
             return ok(helperJSON)
         case ("GET", "/v0/health"):
             let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
+                + (ClusterAutomata.servesEntries ? [ClusterAutomata.entryCapabilities] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
@@ -1527,6 +1535,13 @@ final class ClusterHarness {
                 if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
                 // `-offline`: the header's longest status, "Waiting for network…".
                 if arguments.contains("-offline") { NetworkPath.shared.force(false) }
+                // `-shell -link <happy link's path>`: opened from outside the app, by its web link on this server.
+                if let path = value("-link", in: arguments), let link = HappyLink("happy://" + path),
+                   let web = CloudWebLink.format(link, server: "acme"), let url = URL(string: web) {
+                    try? await Task.sleep(for: .seconds(2))
+                    Session.session(for: connection.id, context: context)?.link.want(.online)
+                    _ = coordinator.open(url)
+                }
                 if arguments.contains("-tour") {
                     if arguments.contains("-waitlisted") { await waitlistTour(window: window, context: context, alone: false) }
                     else { await tour(window: window, context: context) }

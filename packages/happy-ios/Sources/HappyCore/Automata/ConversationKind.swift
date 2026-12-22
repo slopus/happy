@@ -21,6 +21,9 @@ public enum ConversationKind: Equatable, Sendable {
         return nil
     }
 
+    /// An automation's whose name isn't known yet: its conversation says it.
+    public var isUnnamed: Bool { automaton.map { $0.isHint && $0.name.isEmpty } ?? false }
+
     /// Neither an automation's nor any other agent's for certain.
     public var isOpen: Bool { self == .undecided || self == .unknown }
 
@@ -51,7 +54,11 @@ public enum ConversationKind: Equatable, Sendable {
         if let row = rows.first(where: { $0.targetKind == "automaton" }) {
             return .automation(.hint(id: row.targetId ?? "", name: row.label, agentId: agentId))
         }
-        if let named = evidence.automaton { return .automation(named) }
+        if var named = evidence.automaton {
+            // Opened by its ID alone (the inbox): its conversation says its name.
+            if named.name.isEmpty { named.name = evidence.title ?? "" }
+            return .automation(named)
+        }
         // Any other row of its own on home says it is a bot's, a task's or a project's.
         if !rows.isEmpty { return .agent }
         if evidence.repliesAsAutomaton { return .automation(.hint(id: "", name: evidence.title ?? "", agentId: agentId)) }

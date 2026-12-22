@@ -105,6 +105,10 @@ enum ClusterChat {
                  run: pipelineRun("r-gone", "importer", "Old importer", version: 2, "aborted")),
              "The old import was stopped before it finished.")
         turn(own("Look at the inbox again.", explanation: nil), "Nothing new in the inbox.")
+        // `-entries`: a link to an automation, as an agent writes one.
+        if ClusterAutomata.servesEntries {
+            turn(person("Who is shipping the release?"), "[Release Captain](happy://agents/agent-release)")
+        }
         return turns
     }
 }

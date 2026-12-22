@@ -12,6 +12,11 @@ import UIKit
 /// taken once, as the in-memory server takes them.
 enum ClusterAutomata {
     static let server = AutomataFixtures.Server()
+    /// `-entries`: every other way in to Release Captain besides: found by
+    /// search, in the person's inbox, and linked from Chief of Staff's
+    /// conversation; `-shared`: shared with them, which lists it on home.
+    static let servesEntries = ProcessInfo.processInfo.arguments.contains("-entries")
+    static let entryCapabilities = #""search":true,"searchV2":true,"shares":true,"inbox":true"#
     /// Asked a moment ago, so the chat says it is thinking.
     private static let since = (Date().timeIntervalSince1970 * 1000).rounded() - 14_000
 
@@ -36,6 +41,7 @@ enum ClusterAutomata {
         let base = "/v0/automata/\(captain.id)"
         let captainAgent = captain.agentId ?? ""
         let agent = "/v0/agents/\(captainAgent)"
+        if servesEntries, let answer = entry(method, path, body: body) { return json(answer) }
         switch (method, path) {
         case ("GET", "/v0/automata"):
             let arguments = ProcessInfo.processInfo.arguments
@@ -85,6 +91,41 @@ enum ClusterAutomata {
                                  "pending": .array([]), "slashCommands": .array([])]))
         case ("GET", let path) where path.hasPrefix(agent + "/messages?"):
             return json(.object(["hasMore": .bool(false), "runs": .array(runs)]))
+        default:
+            return nil
+        }
+    }
+
+    /// The answers `-entries` adds, as API.md has them ("Search", "Sharing",
+    /// "Inbox"), and the agent read by its ID, as a link to it is.
+    private static func entry(_ method: String, _ path: String, body: Data?) -> JSONValue? {
+        let captain = AutomataFixtures.captain
+        let agentId = captain.agentId ?? ""
+        let at = (Date().timeIntervalSince1970 * 1000).rounded() - 300_000
+        switch (method, path) {
+        case ("POST", "/v0/search"):
+            let asked = body.flatMap { try? JSONValue.decode($0) }?["q"]?.stringValue?.lowercased() ?? ""
+            let found: [JSONValue] = !asked.isEmpty && captain.name.lowercased().contains(asked) ? [.object([
+                "type": .string("automaton"), "key": .string("automaton:\(captain.id)"), "rank": .number(1), "automatonId": .string(captain.id),
+                "agentId": .string(agentId), "name": .string(captain.name), "username": .string(captain.username ?? ""), "match": .string("name"),
+            ])] : []
+            return .object(["results": .array(found), "truncated": .bool(false), "partial": .bool(false)])
+        case ("GET", "/v0/shares"):
+            guard ProcessInfo.processInfo.arguments.contains("-shared") else { return .object(["shares": .array([])]) }
+            return .object(["shares": .array([.object([
+                "item": .string("automaton:\(captain.id)"), "title": .string(captain.name), "byUserId": .string("olga"), "at": .number(at),
+                "message": .null, "new": .bool(true), "agentId": .string(agentId), "canShare": .bool(true),
+            ])])])
+        case ("GET", let path) where path.hasPrefix("/v0/inbox?"):
+            return .object(["entries": .array([.object([
+                "id": .string("inbox1"), "kind": .string("reaction"), "actor": .object(["kind": .string("agent"), "id": .string(agentId)]),
+                "conversation": .object(["kind": .string("agent"), "agentId": .string(agentId), "taskId": .null, "botId": .null, "automatonId": .string(captain.id)]),
+                "messageId": .string("m2"), "emoji": .string("🚢"), "excerpt": .string("How’s it going?"), "createdAt": .number(at), "readAt": .null,
+            ])]), "unread": .number(1), "nextBefore": .null])
+        case ("POST", "/v0/inbox/read"):
+            return .object(["unread": .number(0)])
+        case ("GET", "/v0/agents/\(agentId)"):
+            return .object(["agent": .object(["id": .string(agentId), "workspaceId": .string("w-release"), "status": .string("running"), "title": .string(captain.name)])])
         default:
             return nil
         }

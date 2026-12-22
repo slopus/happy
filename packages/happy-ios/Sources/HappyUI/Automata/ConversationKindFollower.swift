@@ -36,7 +36,7 @@ final class ConversationKindFollower {
 
     /// The conversation as it is read: it may say what it is.
     func hear(_ chat: ChatSnapshot) {
-        guard kind.isOpen, chat.loaded else { return }
+        guard kind.isOpen || kind.isUnnamed, chat.loaded else { return }
         let before = evidence
         evidence.hear(chat)
         guard evidence != before else { return }
