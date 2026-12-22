@@ -90,7 +90,12 @@ internal object SharedInbox {
     }
 
     /** Gone into a chat, which has its files now. False when it was no longer the one waiting. */
-    fun taken(share: IncomingShare): Boolean = inbox.compareAndSet(share, null)
+    fun taken(share: IncomingShare): Boolean {
+        if (!inbox.compareAndSet(share, null)) return false
+        // Its words are in the draft now; only the files are still needed here.
+        scope.async { KeptShare.forget(share.directory) }
+        return true
+    }
 
     fun say(problems: List<StagingProblem>, leftOut: Int, limit: Int) {
         if (problems.isNotEmpty() || leftOut > 0) report.value = ShareReport(problems, leftOut, limit)
