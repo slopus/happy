@@ -29,22 +29,21 @@ object AutomataFixtures {
     const val SCOUT = "auto-scout"
     const val SCOUT_AGENT = "agent-scout"
 
-    fun automata(now: Long, pending: Boolean): List<AutomatonInfo> = listOf(
-        AutomatonInfo.parse(
-            json(
-                """{"id":"$CAPTAIN","name":"Release Captain","username":"release-captain","agentId":"$CAPTAIN_AGENT",
-                "status":{"state":"ongoing","title":"Shipping 2026.12.6","summary":"iOS is on TestFlight; waiting on the Android build.","status":{"label":"Building","icon":"hammer-outline"},"updatedAt":${now - 120_000}},
-                ${if (pending) """"replyPending":{"since":${now - 14_000}},""" else ""}
-                "version":"v7","createdAt":${now - 86_400_000}}""",
-            ),
-        )!!,
-        AutomatonInfo.parse(
-            json(
-                """{"id":"$SCOUT","name":"Market Scout","username":"market-scout","agentId":"$SCOUT_AGENT",
-                "status":{"state":"blocked","title":"Needs a Crunchbase key","summary":"Paused until someone adds the key.","updatedAt":${now - 3_600_000}},
-                "version":"v2","createdAt":${now - 172_800_000}}""",
-            ),
-        )!!,
+    fun automata(now: Long, pending: Boolean): List<AutomatonInfo> = automataWire(now, pending).map { AutomatonInfo.parse(it)!! }
+
+    /** The automata as `GET /v0/automata` lists them. */
+    fun automataWire(now: Long, pending: Boolean): List<JsonObject> = listOf(
+        json(
+            """{"id":"$CAPTAIN","name":"Release Captain","username":"release-captain","agentId":"$CAPTAIN_AGENT",
+            "status":{"state":"ongoing","title":"Shipping 2026.12.6","summary":"iOS is on TestFlight; waiting on the Android build.","status":{"label":"Building","icon":"hammer-outline"},"updatedAt":${now - 120_000}},
+            ${if (pending) """"replyPending":{"since":${now - 14_000}},""" else ""}
+            "canShare":true,"version":"v7","createdAt":${now - 86_400_000}}""",
+        ),
+        json(
+            """{"id":"$SCOUT","name":"Market Scout","username":"market-scout","agentId":"$SCOUT_AGENT",
+            "status":{"state":"blocked","title":"Needs a Crunchbase key","summary":"Paused until someone adds the key.","updatedAt":${now - 3_600_000}},
+            "version":"v2","createdAt":${now - 172_800_000}}""",
+        ),
     )
 
     /** A Gen UI form asking which track to ship to: open, so it needs input. */
@@ -118,6 +117,7 @@ object AutomataFixtures {
      */
     class Backend(private val now: Long) : AutomataBackend {
         private var canvas = canvas()
+        val wire: JsonObject get() = synchronized(this) { canvas }
 
         override suspend fun canvas(automatonId: String): CanvasSnapshot? = if (automatonId == CAPTAIN) CanvasSnapshot.parse(canvas) else CanvasSnapshot()
         override suspend fun widget(automatonId: String, widgetId: String): CanvasWidget? = CanvasWidget.parse(widgetJson(widgetId))
@@ -158,7 +158,7 @@ object AutomataFixtures {
         override suspend fun activityMedia(activityId: String, index: Int): ByteArray = ByteArray(0)
 
         @Synchronized
-        private fun widgetJson(id: String): JsonObject? =
+        fun widgetJson(id: String): JsonObject? =
             (canvas["widgets"] as JsonArray).map { it.jsonObject }.firstOrNull { (it["id"] as JsonPrimitive).content == id }
     }
 
