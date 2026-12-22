@@ -11,6 +11,7 @@ export const isStableTaskId = (id: string) => /^GFT-[a-z0-9]{8}$/.test(id);
 export function createTaskIdentityStore(storage: string) {
     const root = join(storage, 'task-identities');
     const associations = createGoalAssociationStore(storage);
+    const remembered = new Set<string>();
     const read = async (path: string) => {
         try { return JSON.parse((await readBoundedFile(await realpath(root), await realpath(path), 32 * 1024)).toString('utf8')); }
         catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
@@ -69,9 +70,15 @@ export function createTaskIdentityStore(storage: string) {
         },
         remember: async (task: GoalTask, directory = dirname(task.indexPath)) => {
             if (isStableTaskId(task.id)) {
-                await writeOnce(join(root, 'paths', digest(directory), 'first.json'), { id: task.id, directory });
-                await writeOnce(join(root, 'paths', digest(directory), `${digest(task.id)}.json`), { id: task.id, directory });
-                await writeOnce(join(root, digest(task.id), `${digest(join(directory, 'index.md'))}.json`), { id: task.id, directory });
+                const key = `${task.id}\0${directory}`;
+                if (remembered.has(key)) return;
+                await Promise.all([
+                    writeOnce(join(root, 'paths', digest(directory), 'first.json'), { id: task.id, directory }),
+                    writeOnce(join(root, 'paths', digest(directory), `${digest(task.id)}.json`), { id: task.id, directory }),
+                    writeOnce(join(root, digest(task.id), `${digest(join(directory, 'index.md'))}.json`), { id: task.id, directory }),
+                ]);
+                if (remembered.size >= 4096) remembered.clear();
+                remembered.add(key);
             }
         },
         session: async (sessionId: string): Promise<string | undefined> => {

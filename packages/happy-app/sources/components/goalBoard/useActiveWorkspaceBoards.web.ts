@@ -52,6 +52,7 @@ export function useActiveWorkspaceBoards(input: {
     revision?: string;
     selectedFeaturePath?: string;
     selectedBoard?: ProjectBoardData | null;
+    onBoardUpdated?: (featurePath: string, board: ProjectBoardData) => void;
 }) {
     const {
         machineId,
@@ -63,7 +64,10 @@ export function useActiveWorkspaceBoards(input: {
         revision,
         selectedFeaturePath,
         selectedBoard,
+        onBoardUpdated,
     } = input;
+    const onBoardUpdatedRef = React.useRef(onBoardUpdated);
+    onBoardUpdatedRef.current = onBoardUpdated;
     const owner = ownerIdentity();
     const scopeTuple = JSON.stringify([owner, machineId]);
     const scopeRef = React.useRef(scopeTuple);
@@ -89,9 +93,11 @@ export function useActiveWorkspaceBoards(input: {
     const [taskHistories, setTaskHistories] = React.useState<Record<string, GoalTaskSession[]>>({});
     const [loadingTasks, setLoadingTasks] = React.useState<Record<string, boolean>>({});
     const [optimisticTasksByFeature, setOptimisticTasksByFeature] = React.useState<Record<string, Array<{ task: GoalTask; epoch: number; featureTitle?: string }>>>({});
+    const [optimisticStatusByFeature, setOptimisticStatusByFeature] = React.useState<Record<string, Record<string, { status: GoalTask['status']; epoch: number }>>>({});
 
     // Track last verified revision and monotonically increasing request epoch per key to drop stale responses.
     const verifiedBoardRef = React.useRef(new Map<string, string>());
+    const loadingBoardRevisionRef = React.useRef(new Map<string, string>());
     const loadingGlobalRevision = React.useRef(new Map<string, string>());
     const verifiedGlobalRef = React.useRef(new Map<string, string>());
     const loadingTaskInFlight = React.useRef(new Map<string, { revTag: string; reqEpoch: number; promise: Promise<GoalTaskSession[]> }>());
@@ -117,7 +123,9 @@ export function useActiveWorkspaceBoards(input: {
         setTaskHistories({});
         setLoadingTasks({});
         setOptimisticTasksByFeature({});
+        setOptimisticStatusByFeature({});
         verifiedBoardRef.current.clear();
+        loadingBoardRevisionRef.current.clear();
         verifiedGlobalRef.current.clear();
         loadingGlobalRevision.current.clear();
         loadingTaskInFlight.current.clear();
@@ -128,11 +136,17 @@ export function useActiveWorkspaceBoards(input: {
         taskEpochRef.current.clear();
     }, [scopeTuple]);
 
-    // Mirror parent's selectedBoard only when its featurePath matches selectedFeaturePath.
+    // Mirror parent's selectedBoard only when its featurePath matches and it is not older than
+    // a fresher post-mutation board already loaded by this hook.
     React.useEffect(() => {
         if (!selectedFeaturePath || !selectedBoard) return;
         if (selectedBoard.snapshot.featurePath !== selectedFeaturePath) return;
-        setBoards(prev => (prev[selectedFeaturePath] === selectedBoard ? prev : { ...prev, [selectedFeaturePath]: selectedBoard }));
+        setBoards(prev => {
+            const existing = prev[selectedFeaturePath];
+            if (existing === selectedBoard) return prev;
+            if (existing && selectedBoard.snapshot.updatedAt < existing.snapshot.updatedAt) return prev;
+            return { ...prev, [selectedFeaturePath]: selectedBoard };
+        });
     }, [selectedFeaturePath, selectedBoard]);
 
     const hydrateTaskCachesForBoard = React.useCallback(
@@ -170,7 +184,8 @@ export function useActiveWorkspaceBoards(input: {
             if (!machineId || offline) return;
             const reqScope = scopeTuple;
             const revTag = revision ?? '';
-            if (!force && verifiedBoardRef.current.get(featurePath) === revTag) return;
+            if (!force && (verifiedBoardRef.current.get(featurePath) === revTag || loadingBoardRevisionRef.current.get(featurePath) === revTag)) return;
+            loadingBoardRevisionRef.current.set(featurePath, revTag);
             const reqEpoch = (boardEpochRef.current.get(featurePath) ?? 0) + 1;
             boardEpochRef.current.set(featurePath, reqEpoch);
             setLoadingFeatures(prev => (prev[featurePath] ? prev : { ...prev, [featurePath]: true }));
@@ -184,6 +199,7 @@ export function useActiveWorkspaceBoards(input: {
                 verifiedBoardRef.current.set(featurePath, revTag);
                 writeProjectCache(projectCacheKey('board', machineId, featurePath), data, revision);
                 setBoards(prev => ({ ...prev, [featurePath]: data }));
+                onBoardUpdatedRef.current?.(featurePath, data);
                 setOptimisticTasksByFeature(prev => {
                     const list = prev[featurePath];
                     if (!list || list.length === 0) return prev;
@@ -191,6 +207,24 @@ export function useActiveWorkspaceBoards(input: {
                     if (remaining.length === list.length) return prev;
                     const next = { ...prev };
                     if (remaining.length > 0) next[featurePath] = remaining;
+                    else delete next[featurePath];
+                    return next;
+                });
+                setOptimisticStatusByFeature(prev => {
+                    const map = prev[featurePath];
+                    if (!map) return prev;
+                    let changed = false;
+                    const remaining: Record<string, { status: GoalTask['status']; epoch: number }> = {};
+                    for (const [tid, entry] of Object.entries(map)) {
+                        if (entry.epoch > reqEpoch) {
+                            remaining[tid] = entry;
+                        } else {
+                            changed = true;
+                        }
+                    }
+                    if (!changed) return prev;
+                    const next = { ...prev };
+                    if (Object.keys(remaining).length > 0) next[featurePath] = remaining;
                     else delete next[featurePath];
                     return next;
                 });
@@ -208,6 +242,7 @@ export function useActiveWorkspaceBoards(input: {
                 setErrorsByFeature(prev => ({ ...prev, [featurePath]: error instanceof Error ? error.message : String(error) }));
             } finally {
                 if (aliveRef.current && accountRuntimeCurrent() && scopeRef.current === reqScope && boardEpochRef.current.get(featurePath) === reqEpoch) {
+                    loadingBoardRevisionRef.current.delete(featurePath);
                     setLoadingFeatures(prev => (prev[featurePath] ? { ...prev, [featurePath]: false } : prev));
                 }
             }
@@ -421,6 +456,7 @@ export function useActiveWorkspaceBoards(input: {
         // Invalidate any older pre-create fetchBoard in flight so a stale response cannot erase the optimistic task.
         const nextEpoch = (boardEpochRef.current.get(featurePath) ?? 0) + 1;
         boardEpochRef.current.set(featurePath, nextEpoch);
+        loadingBoardRevisionRef.current.delete(featurePath);
         setOptimisticTasksByFeature(prev => {
             const existing = prev[featurePath] ?? [];
             const filtered = existing.filter(entry => entry.task.id !== task.id);
@@ -431,11 +467,52 @@ export function useActiveWorkspaceBoards(input: {
         });
     }, []);
 
+    const effectiveBoardsRef = React.useRef<Record<string, ProjectBoardData>>({});
+
+    const updateLocalTaskStatus = React.useCallback((featurePath: string, taskId: string, status: GoalTask['status']) => {
+        // Invalidate any older in-flight fetchBoard so a stale snapshot cannot revert the saved task status.
+        const nextEpoch = (boardEpochRef.current.get(featurePath) ?? 0) + 1;
+        boardEpochRef.current.set(featurePath, nextEpoch);
+        loadingBoardRevisionRef.current.delete(featurePath);
+        setOptimisticStatusByFeature(prev => ({
+            ...prev,
+            [featurePath]: {
+                ...(prev[featurePath] ?? {}),
+                [taskId]: { status, epoch: nextEpoch },
+            },
+        }));
+        const currentBoard = effectiveBoardsRef.current[featurePath];
+        if (currentBoard) {
+            let changed = false;
+            const tasks = currentBoard.snapshot.tasks.map(item => {
+                if (item.id !== taskId || item.status === status) return item;
+                changed = true;
+                return { ...item, status };
+            });
+            if (changed) {
+                const nextBoard: ProjectBoardData = {
+                    ...currentBoard,
+                    snapshot: {
+                        ...currentBoard.snapshot,
+                        updatedAt: currentBoard.snapshot.updatedAt + 1,
+                        tasks,
+                    },
+                };
+                if (machineId) {
+                    writeProjectCache(projectCacheKey('board', machineId, featurePath), nextBoard, revision);
+                }
+                setBoards(prev => ({ ...prev, [featurePath]: nextBoard }));
+                onBoardUpdatedRef.current?.(featurePath, nextBoard);
+            }
+        }
+    }, [machineId, revision]);
+
     // Synchronously overlay O(1) parsed local caches and optimistic created tasks on render 0 so
     // /projects renders cached boards immediately and stale selectedBoard props never erase optimistic tasks.
     const effectiveBoards = React.useMemo(() => {
         const base = isSameScope ? boards : {};
         const optimisticMap = isSameScope ? optimisticTasksByFeature : {};
+        const statusMap = isSameScope ? optimisticStatusByFeature : {};
         let next: Record<string, ProjectBoardData> | null = null;
         if (selectedFeaturePath && selectedBoard && selectedBoard.snapshot.featurePath === selectedFeaturePath && !base[selectedFeaturePath]) {
             next = { ...base, [selectedFeaturePath]: selectedBoard };
@@ -491,8 +568,33 @@ export function useActiveWorkspaceBoards(input: {
                 }
             }
         }
+        const statusEntries = Object.entries(statusMap);
+        if (statusEntries.length > 0) {
+            for (const [fp, taskPatch] of statusEntries) {
+                const current = (next ?? base)[fp];
+                if (!current) continue;
+                let changed = false;
+                const patchedTasks = current.snapshot.tasks.map(item => {
+                    const patch = taskPatch[item.id];
+                    if (!patch || item.status === patch.status) return item;
+                    changed = true;
+                    return { ...item, status: patch.status };
+                });
+                if (changed) {
+                    if (!next) next = { ...base };
+                    next[fp] = {
+                        ...current,
+                        snapshot: {
+                            ...current.snapshot,
+                            tasks: patchedTasks,
+                        },
+                    };
+                }
+            }
+        }
         return next ?? base;
-    }, [scopeTuple, isSameScope, boards, optimisticTasksByFeature, selectedFeaturePath, selectedBoard, machineId, featureKey]);
+    }, [scopeTuple, isSameScope, boards, optimisticTasksByFeature, optimisticStatusByFeature, selectedFeaturePath, selectedBoard, machineId, featureKey]);
+    effectiveBoardsRef.current = effectiveBoards;
 
     const effectiveGlobalSessions = React.useMemo(() => {
         const base = isSameScope ? globalSessions : {};
@@ -550,5 +652,6 @@ export function useActiveWorkspaceBoards(input: {
         addLocalGlobalSession,
         addLocalTaskSession,
         addLocalTask,
+        updateLocalTaskStatus,
     };
 }

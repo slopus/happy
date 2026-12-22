@@ -606,13 +606,15 @@ function ProjectGoalsOwner({ machineId, machines, params, navigation }: {
             loading={!data.contentLoaded && (data.status === 'loading' || data.status === 'connecting')}
             readOnly={readOnly}
             surface={surface}
-            revision={JSON.stringify([feature?.revision, (selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
+            revision={JSON.stringify([(selectedMachine?.daemonState as { goalProjectRevision?: string } | null)?.goalProjectRevision, scopeRefresh])}
             dataStatusLabel={desktopDataStatusLabel}
             libraryOpen={libraryModalOpen}
             onLibraryOpenChange={setLibraryModalOpen}
             onNavigate={go}
             onOpenSession={sessionId => guardDesktopStewardLeave(() => router.push(`/session/${encodeURIComponent(sessionId)}` as any))}
             onRefresh={async () => { setScopeRefresh(value => value + 1); await data.refresh(); }}
+            onRefreshCatalog={data.refreshCatalog}
+            onBoardUpdated={data.syncBoard}
             onOpenRetrospective={!readOnly && (feature || project) ? () => setReviewOpen(true) : undefined}
             canvasAvailable={canvasAvailable}
             onOpenCanvas={canvasAvailable ? openCanvas : undefined}

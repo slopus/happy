@@ -49,7 +49,14 @@ export function ProjectRetrospective({ machineId, featurePaths, disabled, onClos
         return () => { active.current = false; generation.current++; };
     }, [machineId, scopeKey]);
     useProjectModalEscape(onClose, busy);
-    const refreshed = async () => { await load(); if (current()) await onSaved(); };
+    const refreshed = async () => {
+        try {
+            await load();
+            if (current()) await onSaved();
+        } catch (err) {
+            if (current()) setError(String(err));
+        }
+    };
     const run = async () => {
         if (lock.current || !current()) return;
         lock.current = true; setBusy(true); setError('');

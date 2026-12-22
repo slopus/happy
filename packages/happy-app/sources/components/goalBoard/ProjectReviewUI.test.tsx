@@ -44,6 +44,22 @@ describe('manual progress and retrospective interaction', () => {
         expect(source).toContain('status: pending'); expect(readGoalReview(source)?.statusChanges[0].revertedAt).toBeTypeOf('number');
         expect(button('project-progress-undo')).toBeUndefined();
     });
+    it('shows saving feedback during writeText and closes immediately after durable write without awaiting slow onSaved', async () => {
+        let resolveWrite!: (value: { hash: string }) => void;
+        mocks.write.mockImplementationOnce((_path, content) => new Promise(resolve => {
+            resolveWrite = value => { source = content; hash = value.hash; resolve(value); };
+        }));
+        const onSaved = vi.fn(() => new Promise<void>(() => {}));
+        await mount(<ProjectTaskProgress machineId="m" featurePath="/feature" task={task} onSaved={onSaved} />);
+        await press('project-task-progress-GFT-abcdefgh');
+        await press('project-progress-option-review');
+        act(() => { void button('project-progress-save').props.onPress(); });
+        expect(button('project-progress-save').props.label).toBe('artifacts.saving');
+        expect(button('project-progress-save').props.disabled).toBe(true);
+        await act(async () => { resolveWrite({ hash: 'two' }); });
+        expect(onSaved).toHaveBeenCalledExactlyOnceWith('review');
+        expect(button('project-progress-save')).toBeUndefined();
+    });
     it('shows a conflict instead of overwriting a newer file', async () => {
         await mount(<ProjectTaskProgress machineId="m" featurePath="/feature" task={task} />);
         await press('project-task-progress-GFT-abcdefgh'); await press('project-progress-option-done');

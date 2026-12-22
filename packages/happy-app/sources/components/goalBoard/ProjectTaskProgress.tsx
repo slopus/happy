@@ -11,7 +11,7 @@ import { GoalBoardButton as Button } from './GoalBoardButton';
 import { ProjectTaskStatus } from './ProjectTaskStatus';
 
 export function ProjectTaskProgress({ machineId, featurePath, task, disabled, onSaved, compact = false }: {
-    machineId: string; featurePath: string; task: GoalTask; disabled?: boolean; onSaved?: () => Promise<void>; compact?: boolean;
+    machineId: string; featurePath: string; task: GoalTask; disabled?: boolean; onSaved?: (nextStatus?: GoalTaskStatus) => void | Promise<void>; compact?: boolean;
 }) {
     const { theme } = useUnistyles();
     const [open, setOpen] = React.useState(false);
@@ -19,14 +19,15 @@ export function ProjectTaskProgress({ machineId, featurePath, task, disabled, on
         {open && <ProgressEditor machineId={machineId} featurePath={featurePath} task={task} onClose={() => setOpen(false)} onSaved={onSaved} />}</>;
 }
 function ProgressEditor({ machineId, featurePath, task, onClose, onSaved }: {
-    machineId: string; featurePath: string; task: GoalTask; onClose: () => void; onSaved?: () => Promise<void>;
+    machineId: string; featurePath: string; task: GoalTask; onClose: () => void; onSaved?: (nextStatus?: GoalTaskStatus) => void | Promise<void>;
 }) {
     const { width, height } = useWindowDimensions();
     const [file, setFile] = React.useState<{ content: string; hash: string }>();
     const [status, setStatus] = React.useState<GoalTaskStatus>(task.status);
     const [reason, setReason] = React.useState('');
     const [error, setError] = React.useState('');
-    const [busy, setBusy] = React.useState(false);
+    const [busyAction, setBusyAction] = React.useState<'save' | 'undo' | null>(null);
+    const busy = busyAction !== null;
     const lock = React.useRef(false);
     const owner = React.useMemo(() => JSON.stringify(getRuntimeAccountSelection()), []);
     const alive = React.useRef(true);
@@ -41,7 +42,7 @@ function ProgressEditor({ machineId, featurePath, task, onClose, onSaved }: {
     useProjectModalEscape(onClose, busy);
     const save = async (undo?: string) => {
         if (!file || lock.current || !current()) return;
-        lock.current = true; setBusy(true); setError('');
+        lock.current = true; setBusyAction(undo ? 'undo' : 'save'); setError('');
         try {
             const content = undo ? undoGoalTaskStatus(file.content, undo, Date.now()) : changeGoalTaskStatus(file.content, status, {
                 id: `user-${Date.now()}-${Math.random().toString(36).slice(2)}`, at: Date.now(), actor: 'user',
@@ -49,11 +50,14 @@ function ProgressEditor({ machineId, featurePath, task, onClose, onSaved }: {
             });
             const result = await binding.writeText(task.indexPath, content, file.hash);
             if (!current()) return;
-            setFile({ content, hash: result.hash }); setStatus(readGoalTaskStatus(content)); setReason('');
-            await onSaved?.();
+            const nextStatus = readGoalTaskStatus(content);
+            setFile({ content, hash: result.hash }); setStatus(nextStatus); setReason('');
+            // Close immediately after the durable write succeeds; let callers reconcile in the background
+            // instead of blocking modal dismissal on full-workspace refreshes.
+            void Promise.resolve(onSaved?.(nextStatus)).catch(() => undefined);
             if (current()) onClose();
         } catch (err) { if (current()) setError(String(err)); }
-        finally { lock.current = false; if (current()) setBusy(false); }
+        finally { lock.current = false; if (current()) setBusyAction(null); }
     };
     const history = file ? readGoalReview(file.content)?.statusChanges ?? [] : [];
     const latest = history.at(-1);
@@ -62,7 +66,7 @@ function ProgressEditor({ machineId, featurePath, task, onClose, onSaved }: {
         <ScrollView contentContainerStyle={styles.content}><Text style={styles.body}>{task.title}</Text><Text style={styles.secondary}>{t('projectGoals.progressNotRecognition')}</Text>
             <View style={styles.options}>{(['pending', 'running', 'review', 'done', 'blocked', ...(status === 'unknown' ? ['unknown'] : [])] as GoalTaskStatus[]).map(value => <Button key={value} variant="chip" label={t(`goalBoard.status.${value}`)} selected={status === value} disabled={!file || busy} onPress={() => setStatus(value)} testID={`project-progress-option-${value}`}><Text style={styles.body}>{t(`goalBoard.status.${value}`)}</Text></Button>)}</View>
             <TextInput value={reason} onChangeText={setReason} editable={!busy} accessibilityLabel={t('projectGoals.progressReason')} placeholder={t('projectGoals.progressReason')} style={styles.input} />
-            <Button variant="primary" label={t('common.save')} disabled={!file || busy || status === readGoalTaskStatus(file.content)} onPress={() => { void save(); }} testID="project-progress-save"><Text style={styles.body}>{t('common.save')}</Text></Button>
+            <Button variant="primary" label={busyAction === 'save' ? t('artifacts.saving') : t('common.save')} disabled={!file || busy || status === readGoalTaskStatus(file.content)} onPress={() => { void save(); }} testID="project-progress-save"><Text style={styles.body}>{busyAction === 'save' ? t('artifacts.saving') : t('common.save')}</Text></Button>
             {latest && <View style={styles.content}><Text style={styles.secondary}>{t(`goalBoard.status.${latest.from}`)} → {t(`goalBoard.status.${latest.to}`)}</Text><Text style={styles.body}>{latest.reason}</Text>{latest.evidence.map((value, i) => <Text key={i} selectable style={styles.secondary}>{value}</Text>)}<Button label={t('projectGoals.undoProgress')} disabled={busy || latest.revertedAt !== undefined || !file || readGoalTaskStatus(file.content) !== latest.to} onPress={() => { void save(latest.id); }} testID="project-progress-undo"><Text style={styles.link}>{t(latest.revertedAt !== undefined ? 'projectGoals.progressUndone' : 'projectGoals.undoProgress')}</Text></Button></View>}
             {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         </ScrollView>

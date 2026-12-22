@@ -418,4 +418,27 @@ describe('Goal Archive & Trash Manager (real filesystem)', () => {
         expect(res.purgedCount).toBe(1);
         expect(res.nextExpiresAt).toBe(1_700_000_050_000 + GOAL_TRASH_RETENTION_MS);
     });
+
+    it('validates direct and nested parent paths strictly without scanning unrelated projects on create', async () => {
+        const f = await makeFixture();
+        const proj = await f.manager.create({ kind: 'project', title: 'Direct Host' });
+        const feat = await f.manager.create({ kind: 'feature', parentPath: proj.path, title: 'Sub Feature' });
+        const directTask = await f.manager.create({ kind: 'task', parentPath: proj.path, title: 'Direct Task' });
+        const nestedTask = await f.manager.create({ kind: 'task', parentPath: feat.path, title: 'Nested Task' });
+        expect(directTask.projectPath).toBe(proj.path);
+        expect(nestedTask.projectPath).toBe(proj.path);
+        expect(directTask.taskId).not.toBe(nestedTask.taskId);
+
+        // Creating a feature under a feature or task must be rejected with the exact error
+        await expect(f.manager.create({ kind: 'feature', parentPath: feat.path, title: 'Bad Feature' }))
+            .rejects.toThrow('Target parent is not a valid project');
+        await expect(f.manager.create({ kind: 'task', parentPath: directTask.path, title: 'Bad Nested Task' }))
+            .rejects.toThrow('Target parent is not a valid project or feature');
+
+        // A directory without index.md cannot host tasks or features
+        const unindexed = join(f.projectsRoot, 'unindexed-dir');
+        await mkdir(unindexed, { recursive: true });
+        await expect(f.manager.create({ kind: 'task', parentPath: unindexed, title: 'Orphan Task' }))
+            .rejects.toThrow('Target parent is not a valid project or feature');
+    });
 });

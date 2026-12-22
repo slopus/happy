@@ -627,6 +627,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         revision,
         selectedFeaturePath: activeFeature?.projectChatOnly ? undefined : activeFeature?.featurePath,
         selectedBoard,
+        onBoardUpdated: props.onBoardUpdated,
     });
 
     const currentBoard = React.useMemo(() => {
@@ -1759,7 +1760,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             }
             manageLockRef.current = false;
             setManageBusy(false);
-            void Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
+            const refreshCatalog = props.onRefreshCatalog ?? props.onRefresh;
+            void Promise.all([refreshCatalog(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
@@ -2016,18 +2018,23 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 requestReveal(`tree-task-${res.taskId}`);
                 navigateSafe({ project: res.projectPath, feature: res.featurePath, task: res.taskId, conversation: undefined });
             }
-            // Release busy lock immediately after mutation succeeds; reconcile catalog & targeted board in background
-            // so sidebar actions (`···`) are never locked out for 3–5s waiting on full workspace refresh.
+            // Release busy lock immediately after mutation succeeds; reconcile only the affected scope in
+            // background so sidebar actions (`···`) stay responsive and unrelated projects are not re-fetched.
             manageLockRef.current = false;
             setManageBusy(false);
-            const catalogRefresh = props.onRefresh().then(() => {
-                if (aliveRef.current && accountKey() === owner) {
-                    setReconciledRefreshSeq(prev => Math.max(prev, createdSeq));
-                }
-            });
-            const backgroundRefreshes: Promise<unknown>[] = [catalogRefresh];
+            const backgroundRefreshes: Promise<unknown>[] = [];
+            if (payload.kind !== 'task') {
+                const refreshCatalog = props.onRefreshCatalog ?? props.onRefresh;
+                backgroundRefreshes.push(
+                    refreshCatalog().then(() => {
+                        if (aliveRef.current && accountKey() === owner) {
+                            setReconciledRefreshSeq(prev => Math.max(prev, createdSeq));
+                        }
+                    }),
+                );
+                backgroundRefreshes.push(refreshArchiveState(true));
+            }
             if (res.featurePath) backgroundRefreshes.push(activeBoards.refreshFeature(res.featurePath));
-            if (payload.kind !== 'task') backgroundRefreshes.push(refreshArchiveState(true));
             void Promise.all(backgroundRefreshes).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
@@ -2087,7 +2094,17 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                 setFormDialog(null);
                 manageLockRef.current = false;
                 setManageBusy(false);
-                void Promise.all([props.onRefresh(), activeBoards.refreshAll()]).catch(() => undefined);
+                if (payload.kind === 'task') {
+                    const parentFeaturePath = payload.targetPath.replace(/[\\/]tasks[\\/][^\\/]+$/, '');
+                    if (parentFeaturePath && parentFeaturePath !== payload.targetPath) {
+                        void activeBoards.refreshFeature(parentFeaturePath).catch(() => undefined);
+                    } else {
+                        void activeBoards.refreshAll().catch(() => undefined);
+                    }
+                } else {
+                    const refreshCatalog = props.onRefreshCatalog ?? props.onRefresh;
+                    void Promise.all([refreshCatalog(), activeBoards.refreshAll()]).catch(() => undefined);
+                }
             }
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
@@ -2175,7 +2192,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             });
             manageLockRef.current = false;
             setManageBusy(false);
-            const catalogRefresh = props.onRefresh().then(() => {
+            const refreshCatalog = props.onRefreshCatalog ?? props.onRefresh;
+            const catalogRefresh = refreshCatalog().then(() => {
                 if (aliveRef.current && accountKey() === owner) {
                     setReconciledRefreshSeq(prev => Math.max(prev, movedSeq));
                 }
@@ -2308,7 +2326,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             closeConfirmAndReturn(state.returnToLibraryTab);
             manageLockRef.current = false;
             setManageBusy(false);
-            void Promise.all([props.onRefresh(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
+            const refreshCatalog = props.onRefreshCatalog ?? props.onRefresh;
+            void Promise.all([refreshCatalog(), activeBoards.refreshAll(), refreshArchiveState(true)]).catch(() => undefined);
         } catch (err) {
             if (aliveRef.current && accountKey() === owner) {
                 setManageError(err instanceof Error ? err.message : String(err));
@@ -2659,7 +2678,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             readOnly={readOnly}
                             busy={actionBusy}
                             surface={props.surface}
-                            revision={revision}
+                            revision={JSON.stringify([revision, currentBoard?.snapshot.revision])}
                             leftOpen={leftOpen}
                             setLeftOpen={setLeftOpen}
                             onManualLeftOpen={handleManualLeftOpen}
@@ -2704,8 +2723,14 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
                             onOpenCanvas={props.onOpenCanvas}
                             onClearConversation={() => navigateSafe({ conversation: undefined, author: undefined })}
                             stewardPanelDirtyRef={stewardPanelDirtyRef}
+                            onTaskStatusSaved={(taskId, nextStatus) => {
+                                if (nextStatus) {
+                                    activeBoards.updateLocalTaskStatus(activeFeature.featurePath, taskId, nextStatus);
+                                }
+                                void activeBoards.refreshFeature(activeFeature.featurePath).catch(() => undefined);
+                            }}
                             onRefresh={async () => {
-                                await Promise.all([props.onRefresh(), activeBoards.refreshAll()]);
+                                await activeBoards.refreshFeature(activeFeature.featurePath);
                             }}
                         />
                     </SessionFileWorkspaceProvider>
@@ -2886,6 +2911,7 @@ type ActiveFeatureStageProps = {
     onOpenCanvas?: () => void;
     onClearConversation: () => void;
     stewardPanelDirtyRef: React.MutableRefObject<boolean>;
+    onTaskStatusSaved?: (taskId: string, nextStatus?: GoalTask['status']) => void;
     onRefresh: () => Promise<void>;
 };
 
@@ -3291,7 +3317,13 @@ function ActiveFeatureStage(props: ActiveFeatureStageProps) {
                             featurePath={feature.featurePath}
                             task={task}
                             disabled={offline || busy}
-                            onSaved={props.onRefresh}
+                            onSaved={nextStatus => {
+                                if (props.onTaskStatusSaved) {
+                                    props.onTaskStatusSaved(task.id, nextStatus);
+                                    return;
+                                }
+                                return props.onRefresh();
+                            }}
                         />
                         <View style={styles.inlineRow}>
                             {canExecute && (

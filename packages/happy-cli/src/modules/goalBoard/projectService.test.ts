@@ -1259,4 +1259,28 @@ describe('project small steward launch and engineering root association', () => 
         expect(handlers.has('goalProjectStewardConfigRead')).toBe(true);
         expect(handlers.has('goalProjectStewardConfigWrite')).toBe(true);
     });
+
+    it('invalidates in-flight identityCatalog on task creation so immediate post-create board reads never drop the new task', async () => {
+        const f = await fixture();
+        // Start a concurrent board read (which launches identityCatalog()) alongside task creation.
+        const concurrentRead = f.service.board(f.feature);
+        const created = await f.service.archiveManager.create({
+            kind: 'task',
+            parentPath: f.feature,
+            title: 'Concurrent Created Task',
+        });
+        expect(created.taskId).toMatch(/^GFT-[a-z0-9]{8}$/);
+        // Immediate post-create board read MUST invalidate any pre-mutation in-flight identityCatalog
+        // and include the newly created task without emitting an Ambiguous task identity warning.
+        const [firstBoard, afterCreate] = await Promise.all([concurrentRead, f.service.board(f.feature)]);
+        expect(firstBoard.success).toBe(true);
+        expect(afterCreate.snapshot.tasks.map(t => t.id)).toContain(created.taskId);
+        expect(afterCreate.snapshot.warnings.some(w => w.includes(created.taskId!))).toBe(false);
+        const readCreated = await f.service.files({
+            featurePath: f.feature,
+            taskId: created.taskId!,
+            path: join(created.path, 'index.md'),
+        }, 'read');
+        expect(readCreated.success).toBe(true);
+    });
 });

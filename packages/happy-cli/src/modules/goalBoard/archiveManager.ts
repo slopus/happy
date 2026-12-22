@@ -18,7 +18,7 @@ import {
     type GoalTrashEntry,
 } from '@slopus/happy-wire';
 import { discoverRoots, readProjects, safePath, within } from './catalog';
-import { digest, titleOf } from './parser';
+import { digest, readDocument, titleOf } from './parser';
 
 const ENTRY_ID_RE = /^[a-z0-9][a-z0-9_-]{3,120}$/i;
 const TASK_ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -215,29 +215,44 @@ async function uniqueDirectoryName(parentDir: string, baseName: string): Promise
 
 async function generateUniqueTaskId(projectsRoot: string): Promise<string> {
     const assigned = new Set<string>();
-    async function collectFromTasks(tasksDir: string) {
-        const dirs = await readdir(tasksDir, { withFileTypes: true }).catch(() => []);
-        for (const entry of dirs) {
-            if (!entry.isDirectory()) continue;
-            const raw = await readFile(join(tasksDir, entry.name, 'index.md'), 'utf8').catch(() => '');
-            const frontmatter = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
-            const id = frontmatter.match(/^task_id:\s*(GFT-[a-z0-9]{8})\s*$/m)?.[1];
-            if (id) assigned.add(id);
+    const TASK_ID_SCAN_CONCURRENCY = 16;
+    const runBounded = async <T>(items: T[], worker: (item: T) => Promise<void>) => {
+        for (let i = 0; i < items.length; i += TASK_ID_SCAN_CONCURRENCY) {
+            await Promise.all(items.slice(i, i + TASK_ID_SCAN_CONCURRENCY).map(worker));
         }
-    }
-    const projectDirs = await readdir(projectsRoot, { withFileTypes: true }).catch(() => []);
-    for (const project of projectDirs) {
-        if (!project.isDirectory()) continue;
+    };
+    const isScannableDir = (entry: { isDirectory: () => boolean; name: string }) =>
+        entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'templates';
+
+    const taskIndexPaths: string[] = [];
+    const collectTaskContainers = async (container: string) => {
+        const entries = await readdir(container, { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+            if (isScannableDir(entry)) {
+                taskIndexPaths.push(join(container, entry.name, 'index.md'));
+            }
+        }
+    };
+
+    const projectDirs = (await readdir(projectsRoot, { withFileTypes: true }).catch(() => [])).filter(isScannableDir);
+    const taskContainers: string[] = [];
+    await runBounded(projectDirs, async project => {
         const pPath = join(projectsRoot, project.name);
-        await collectFromTasks(join(pPath, 'tasks'));
+        taskContainers.push(join(pPath, 'tasks'));
         const featuresDir = join(pPath, 'features');
-        const features = await readdir(featuresDir, { withFileTypes: true }).catch(() => []);
+        const features = (await readdir(featuresDir, { withFileTypes: true }).catch(() => [])).filter(isScannableDir);
         for (const feature of features) {
-            if (!feature.isDirectory()) continue;
-            await collectFromTasks(join(featuresDir, feature.name, 'tasks'));
-            await collectFromTasks(join(featuresDir, feature.name, 'archive'));
+            taskContainers.push(join(featuresDir, feature.name, 'tasks'));
+            taskContainers.push(join(featuresDir, feature.name, 'archive'));
         }
-    }
+    });
+    await runBounded(taskContainers, collectTaskContainers);
+    await runBounded(taskIndexPaths, async indexPath => {
+        const raw = await readFile(indexPath, 'utf8').catch(() => '');
+        const frontmatter = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
+        const id = frontmatter.match(/^task_id:\s*(GFT-[a-z0-9]{8})\s*$/m)?.[1];
+        if (id) assigned.add(id);
+    });
     for (let attempt = 0; attempt < 200; attempt++) {
         const candidate = 'GFT-' + Array.from({ length: 8 }, () => TASK_ID_ALPHABET[randomInt(TASK_ID_ALPHABET.length)]).join('');
         if (!assigned.has(candidate)) return candidate;
@@ -684,10 +699,11 @@ export function createGoalArchiveManager(deps: GoalArchiveManagerDependencies) {
         const { projectsRoot, libraryRoot, actual: parentDir } = await resolveRootForPath(data.parentPath);
         return withRootLock(libraryRoot, async () => {
             await assertSafeExistingDirectory(projectsRoot, parentDir);
-            const projects = await readProjects([projectsRoot]);
+            const realProjectsRoot = await realpath(projectsRoot);
             if (data.kind === 'feature') {
-                const project = projects.find(p => p.projectPath === parentDir);
-                if (!project) throw new Error('Target parent is not a valid project');
+                const validProjectParent = dirname(parentDir) === realProjectsRoot
+                    && await readDocument(realProjectsRoot, join(parentDir, 'index.md')).then(() => true, () => false);
+                if (!validProjectParent) throw new Error('Target parent is not a valid project');
                 await checkSiblingTitleConflict(parentDir, 'feature', data.title);
                 const featuresDir = await ensureContainedDirectory(projectsRoot, join(parentDir, 'features'));
                 const dirName = await uniqueDirectoryName(featuresDir, sanitizeSlug(data.title, 'feature'));
@@ -716,14 +732,22 @@ export function createGoalArchiveManager(deps: GoalArchiveManagerDependencies) {
                     success: true as const,
                     kind: 'feature' as const,
                     path: realFeature,
-                    projectPath: project.projectPath,
+                    projectPath: parentDir,
                     featurePath: realFeature,
                     title: data.title,
                 };
             }
-            // kind === 'task'
-            const ownerProject = projects.find(p => p.projectPath === parentDir || p.features.some(f => f.featurePath === parentDir));
-            if (!ownerProject) throw new Error('Target parent is not a valid project or feature');
+            // kind === 'task': validate target parent directly without scanning unrelated projects.
+            let ownerProjectPath: string | null = null;
+            if (dirname(parentDir) === realProjectsRoot) {
+                const readable = await readDocument(realProjectsRoot, join(parentDir, 'index.md')).then(() => true, () => false);
+                if (readable) ownerProjectPath = parentDir;
+            } else if (basename(dirname(parentDir)) === 'features' && dirname(dirname(dirname(parentDir))) === realProjectsRoot) {
+                const candidateProject = dirname(dirname(parentDir));
+                const featureReadable = await readDocument(realProjectsRoot, join(parentDir, 'index.md')).then(() => true, () => false);
+                if (featureReadable) ownerProjectPath = candidateProject;
+            }
+            if (!ownerProjectPath) throw new Error('Target parent is not a valid project or feature');
             await checkSiblingTitleConflict(parentDir, 'task', data.title);
             const tasksDir = await ensureContainedDirectory(projectsRoot, join(parentDir, 'tasks'));
             const num = await nextTaskNumber(tasksDir);
@@ -759,7 +783,7 @@ export function createGoalArchiveManager(deps: GoalArchiveManagerDependencies) {
                 success: true as const,
                 kind: 'task' as const,
                 path: realTask,
-                projectPath: ownerProject.projectPath,
+                projectPath: ownerProjectPath,
                 featurePath: parentDir,
                 taskId,
                 title: displayTitle,

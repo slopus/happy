@@ -30,12 +30,19 @@ export function useCachedProjectResource<T>(key: string, schema: z.ZodType<T>, r
             if (context.current === key && generation.current === epoch) setRequest({ key, loading: false, fresh: false, error: error instanceof Error ? error.message : String(error) });
         }
     }, [enabled, key, read, revision]);
+    const setLocalValue = React.useCallback((nextValue: T) => {
+        if (!accountRuntimeCurrent()) return;
+        generation.current++;
+        writeProjectCache(key, nextValue, revision);
+        setState({ key, value: nextValue });
+        setRequest({ key, loading: false, error: null, fresh: true });
+    }, [key, revision]);
     React.useEffect(() => {
         if (enabled) void refresh();
         else setRequest(previous => ({ ...previous, loading: false, fresh: false }));
         return () => { generation.current++; };
     }, [refresh, enabled]);
-    return { value: state?.key === key ? state.value : cached?.value ?? null, refresh,
+    return { value: state?.key === key ? state.value : cached?.value ?? null, refresh, setLocalValue,
         loading: enabled && request.key === key && request.loading, error: request.key === key ? request.error : null,
         fresh: enabled && request.key === key && request.fresh };
 }
@@ -59,6 +66,15 @@ export function useProjectData(machineId: string, featurePath?: string) {
     const catalog = useCachedProjectResource(projectCacheKey('catalog', machineId), projectCatalogSchema, readCatalog, enabled, invalidation);
     const board = useCachedProjectResource(projectCacheKey('board', machineId, featurePath), projectBoardSchema, readBoard, enabled && !!featurePath, boardRevision);
     const canRetryMachine = connected && !online && machinesStatus === 'error';
+    const refreshCatalog = React.useCallback(async () => {
+        if (canRetryMachine) { await sync.refreshMachines().catch(() => {}); return; }
+        await catalog.refresh();
+    }, [canRetryMachine, catalog.refresh]);
+    const syncBoard = React.useCallback((targetFeaturePath: string, nextBoard: NonNullable<typeof board.value>) => {
+        if (featurePath && targetFeaturePath === featurePath) {
+            board.setLocalValue(nextBoard);
+        }
+    }, [featurePath, board.setLocalValue]);
     const refresh = React.useCallback(async () => {
         if (canRetryMachine) { await sync.refreshMachines().catch(() => {}); return; }
         await Promise.all([catalog.refresh(), ...(featurePath ? [board.refresh()] : [])]);
@@ -66,7 +82,7 @@ export function useProjectData(machineId: string, featurePath?: string) {
     const resource = featurePath ? board : catalog;
     const error = (!online && machinesStatus === 'error' ? t('projectGoals.machineLoadFailed') : null) || resource.error || catalog.error;
     return { projects: catalog.value ?? [], board: featurePath ? board.value : null,
-        loading: resource.loading || (connected && !online && machinesStatus === 'loading'), error, refresh, canRetryMachine, offline: !online || !connected, loaded: catalog.value !== null,
+        loading: resource.loading || (connected && !online && machinesStatus === 'loading'), error, refresh, refreshCatalog, syncBoard, canRetryMachine, offline: !online || !connected, loaded: catalog.value !== null,
         contentLoaded: resource.value !== null, stale: resource.value !== null && (!resource.fresh || resource.loading),
         status: projectCatalogState({ connected, online, machinesStatus, loading: resource.loading, loaded: resource.value !== null, error }) };
 }

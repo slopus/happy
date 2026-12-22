@@ -62,6 +62,14 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     const watchers = new Map<string, { watcher: FSWatcher; identity: string }>();
     const inFlight = new Map<string, Promise<SpawnSessionResult>>();
     const authorInFlight = new Map<string, { inputHash: string; promise: Promise<SpawnSessionResult> }>();
+    const inFlightIdentityCatalog = new Map<string, Promise<Array<{ entry: CatalogRecord; task: GoalTask }>>>();
+    const invalidateIdentityCatalog = () => {
+        inFlightIdentityCatalog.clear();
+    };
+    const notifyChanged = (change?: GoalProjectCanvasChangeNotice) => {
+        invalidateIdentityCatalog();
+        return deps.changed(change);
+    };
     const transfers = new Map<string, { scope: boolean; featureReadOnly: boolean; featurePath: string; taskId?: string; directory: string; root: string; path: string; revision: string; expiresAt: number }>();
     const identities = createTaskIdentityStore(deps.storageDirectory);
     const associations = createGoalAssociationService(deps);
@@ -70,7 +78,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         workingDirectory: deps.workingDirectory,
         homeDirectory: deps.homeDirectory,
         now: deps.now,
-        changed: () => deps.changed(),
+        changed: () => notifyChanged(),
         onTrashChanged: () => { trashExpiry?.reschedule(); },
     });
     if (deps.enableTrashExpiry !== false) {
@@ -111,7 +119,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         if (!root) throw new Error('Scope root is unavailable');
         return { directory, root };
     };
-    const canvas = createProjectCanvasService(deps.storageDirectory, async projectPath => (await scopeFor(projectPath, true)).directory, deps.changed);
+    const canvas = createProjectCanvasService(deps.storageDirectory, async projectPath => (await scopeFor(projectPath, true)).directory, notifyChanged);
     const overview = async (input: unknown) => {
         const { directory } = await scopeFor(z.object({ scopePath: pathInput }).parse(input).scopePath);
         const indexPath = join(directory, 'index.md');
@@ -142,33 +150,51 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
             .slice(0, 25).map(({ metadata, ...session }) => ({ ...session, lifecycleState: metadata.lifecycleState }));
         return { success: true, sessions };
     };
-    const identityCatalog = async (strictProjectPath?: string) => {
-        const result: Array<{ entry: CatalogRecord; task: GoalTask }> = [];
-        const duplicateIds = new Set<string>();
-        const entries = await catalog();
-        if (strictProjectPath) {
-            if (entries.length >= MAX_CATALOG) throw new Error('Project catalog limit reached; complete conversation totals are unavailable');
-            for (const root of await discoverRoots(deps.workingDirectory, deps.homeDirectory)) {
-                if ((await readdir(root)).length > MAX_CATALOG) throw new Error('Project directory limit reached; complete conversation totals are unavailable');
+    const identityCatalog = (strictProjectPath?: string) => {
+        const key = strictProjectPath ?? '';
+        const existing = inFlightIdentityCatalog.get(key);
+        if (existing) return existing;
+        const pending = (async () => {
+            const result: Array<{ entry: CatalogRecord; task: GoalTask }> = [];
+            const duplicateIds = new Set<string>();
+            const entries = await catalog();
+            if (strictProjectPath) {
+                if (entries.length >= MAX_CATALOG) throw new Error('Project catalog limit reached; complete conversation totals are unavailable');
+                for (const root of await discoverRoots(deps.workingDirectory, deps.homeDirectory)) {
+                    if ((await readdir(root)).length > MAX_CATALOG) throw new Error('Project directory limit reached; complete conversation totals are unavailable');
+                }
+                for (const projectPath of new Set(entries.map(entry => entry.projectPath!))) {
+                    const features = await readdir(join(projectPath, 'features')).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
+                    if (features.length > MAX_CATALOG) throw new Error('Feature directory limit reached; complete conversation totals are unavailable');
+                }
             }
-            for (const projectPath of new Set(entries.map(entry => entry.projectPath!))) {
-                const features = await readdir(join(projectPath, 'features')).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
-                if (features.length > MAX_CATALOG) throw new Error('Feature directory limit reached; complete conversation totals are unavailable');
+            const BOARD_CONCURRENCY = 16;
+            for (let i = 0; i < entries.length; i += BOARD_CONCURRENCY) {
+                const batch = entries.slice(i, i + BOARD_CONCURRENCY);
+                const parsedBatch = await Promise.all(batch.map(entry =>
+                    parseBoard(entry, { featureOnly: true, finalOnly: true, ...(strictProjectPath ? { strictCompleteness: true } : {}) })
+                        .then(({ snapshot }) => ({ entry, snapshot })),
+                ));
+                for (const { entry, snapshot } of parsedBatch) {
+                    if (strictProjectPath && snapshot.warnings.some(warning => /truncat|limit reached|budget exceeded/i.test(warning)
+                        || (entry.projectPath === strictProjectPath && /Unavailable (task entry|navigation)/i.test(warning))))
+                        throw new Error('Task catalog is incomplete; complete conversation totals are unavailable');
+                    for (const id of snapshot.ambiguousTaskIds ?? []) duplicateIds.add(id);
+                    for (const task of snapshot.tasks) result.push({ entry, task });
+                }
             }
-        }
-        for (const entry of entries) {
-            const { snapshot } = await parseBoard(entry, { featureOnly: true, finalOnly: true, ...(strictProjectPath ? { strictCompleteness: true } : {}) });
-            if (strictProjectPath && snapshot.warnings.some(warning => /truncat|limit reached|budget exceeded/i.test(warning)
-                || (entry.projectPath === strictProjectPath && /Unavailable (task entry|navigation)/i.test(warning))))
-                throw new Error('Task catalog is incomplete; complete conversation totals are unavailable');
-            for (const id of snapshot.ambiguousTaskIds ?? []) duplicateIds.add(id);
-            for (const task of snapshot.tasks) result.push({ entry, task });
-        }
-        const stableIds = result.filter(({ task }) => isStableTaskId(task.id)).map(({ task }) => task.id);
-        for (const id of stableIds.filter((id, i) => stableIds.indexOf(id) !== i)) duplicateIds.add(id);
-        const unique = result.filter(({ task }) => !duplicateIds.has(task.id));
-        for (const { task } of unique) await identities.remember(task);
-        return unique;
+            const stableIds = result.filter(({ task }) => isStableTaskId(task.id)).map(({ task }) => task.id);
+            for (const id of stableIds.filter((id, i) => stableIds.indexOf(id) !== i)) duplicateIds.add(id);
+            const unique = result.filter(({ task }) => !duplicateIds.has(task.id));
+            for (let i = 0; i < unique.length; i += BOARD_CONCURRENCY) {
+                await Promise.all(unique.slice(i, i + BOARD_CONCURRENCY).map(({ task }) => identities.remember(task)));
+            }
+            return unique;
+        })();
+        inFlightIdentityCatalog.set(key, pending);
+        return pending.finally(() => {
+            if (inFlightIdentityCatalog.get(key) === pending) inFlightIdentityCatalog.delete(key);
+        });
     };
     const resolveWorkspace = async (input: unknown) => {
         const data = z.object({ sessionId: z.string().min(1).max(2048), path: pathInput,
@@ -285,7 +311,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 if (watchers.get(directory)?.identity === identity) continue;
                 watchers.get(directory)?.watcher.close(); watchers.delete(directory);
                 if (watchers.size >= 400) { const oldest = watchers.keys().next().value!; watchers.get(oldest)?.watcher.close(); watchers.delete(oldest); }
-                const watcher = watch(directory, { persistent: false }, () => { if (!disposed) void Promise.resolve(deps.changed()).catch(() => {}); });
+                const watcher = watch(directory, { persistent: false }, () => { if (!disposed) void Promise.resolve(notifyChanged()).catch(() => {}); });
                 watcher.on('error', () => { watcher.close(); if (watchers.get(directory)?.watcher === watcher) watchers.delete(directory); });
                 watchers.set(directory, { watcher, identity });
             } catch { /* Explicit refresh remains available. */ }
@@ -499,6 +525,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
             const content = /^---\r?\n/.test(text) ? text.replace(/^(---\r?\n)/, `$1task_id: ${taskId}\n`) : `---\ntask_id: ${taskId}\n---\n${text}`;
             const { createWorkspaceFileHandlers } = await import('../common/workspaceFiles');
             const saved = await createWorkspaceFileHandlers(directory).write({ path: task.indexPath, content: Buffer.from(content).toString('base64'), expectedHash: sha256(source) });
+            invalidateIdentityCatalog();
             if (saved.success) ({ entry, task, directory } = await taskFor({ featurePath: entry.featurePath, taskId }));
             else {
                 // Another launcher may have won the same compare-and-write. Join its identity.
@@ -550,7 +577,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
             } catch (error) {
                 receipt.state = 'uncertain'; await saveJSON(file, receipt);
                 return { type: 'error', errorMessage: `Launch outcome is uncertain; no automatic resubmission. ${error instanceof Error ? error.message : 'Launch failed'}` };
-            } finally { await deps.changed(); }
+            } finally { await notifyChanged(); }
         })();
         inFlight.set(operationKey, operation);
         try { return await operation; } finally { inFlight.delete(operationKey); }
@@ -583,7 +610,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 throw new Error('Immutable rollover records under rollovers/ cannot be edited directly');
             }
             const result = await handlers.write({ path, content: data.content!, expectedHash: data.expectedHash });
-            if (result.success) { await deps.changed(); return { ...result, revision: goalFileRevision(await stat(path)) }; }
+            if (result.success) { await notifyChanged(); return { ...result, revision: goalFileRevision(await stat(path)) }; }
             return result;
         }
         // Transfer bounded chunks over encrypted RPC; never exceed the relay's frame limit.
@@ -626,7 +653,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 if (digest(artifact.url!) !== data.expectedRevision) throw new Error('The deliverable link changed. Open it again before accepting.');
                 hash = sha256(Buffer.from(artifact.url!));
             }
-            await saveJSON(file, { revision: data.expectedRevision, hash, reviewedAt: Date.now() }); await deps.changed(); return { success: true };
+            await saveJSON(file, { revision: data.expectedRevision, hash, reviewedAt: Date.now() }); await notifyChanged(); return { success: true };
         });
         approvalLocks.set(file, pending);
         try { return await pending; } finally { if (approvalLocks.get(file) === pending) approvalLocks.delete(file); }
@@ -817,7 +844,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                     errorMessage: `Project steward launch outcome is uncertain${receipt.sessionId ? ` (session ${receipt.sessionId} may already exist)` : ''}; no automatic resubmission. ${error instanceof Error ? error.message : 'Launch failed'}`,
                 };
             } finally {
-                if (changed) await deps.changed();
+                if (changed) await notifyChanged();
             }
         })();
         authorInFlight.set(operationKey, { inputHash, promise: operation });
@@ -958,11 +985,11 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 },
                 engineeringPath => validateEngineeringDirectory(engineeringPath, matchedProject),
             );
-            if (result.success) await deps.changed();
+            if (result.success) await notifyChanged();
             return result;
         },
         isDisposed: () => disposed,
-        dispose() { disposed = true; trashExpiry?.dispose(); associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
+        dispose() { disposed = true; invalidateIdentityCatalog(); trashExpiry?.dispose(); associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
     };
 }
 

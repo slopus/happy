@@ -1917,4 +1917,152 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             globalThis.cancelAnimationFrame = origCancelRaf;
         }
     });
+
+    it('updates task status optimistically and avoids full-workspace onRefresh storms on task status save and task creation', async () => {
+        const boardP1 = {
+            snapshot: {
+                featurePath: '/p1',
+                title: 'P1',
+                revision: 'r1',
+                updatedAt: 1000,
+                warnings: [],
+                tasks: [
+                    {
+                        id: 't1',
+                        code: 'TASK 01',
+                        title: 'Existing Task',
+                        status: 'pending' as const,
+                        goal: 'Check status update',
+                        indexPath: '/p1/tasks/01/index.md',
+                        dependencies: [],
+                        expectedDeliverables: [],
+                        artifacts: [],
+                        execution: { state: 'never' as const },
+                    },
+                ],
+            },
+            sessions: {},
+        };
+        const boardP2 = {
+            snapshot: { featurePath: '/p2', title: 'P2', revision: 'r2', updatedAt: 1000, warnings: [], tasks: [] },
+            sessions: {},
+        };
+        mock.libraryItems = [
+            { machineId: 'm1', kind: 'project', projectPath: '/p1', state: 'active', favorite: true, title: 'P1' },
+            { machineId: 'm1', kind: 'project', projectPath: '/p2', state: 'active', favorite: true, title: 'P2' },
+        ];
+        let resolveP1Refresh: ((value: any) => void) | undefined;
+        mock.loadProjectGoalBoard = vi.fn(async (_machineId: string, featurePath: string, readVersion?: string) => {
+            if (featurePath === '/p1' && readVersion?.includes(':force:')) {
+                return new Promise(resolve => { resolveP1Refresh = resolve; });
+            }
+            return featurePath === '/p1' ? boardP1 : boardP2;
+        });
+        mock.createGoalItem = vi.fn(async (_m: string, payload: any) => {
+            if (payload.kind === 'task') {
+                return { success: true, kind: 'task', path: '/p1/tasks/02-fast', projectPath: '/p1', featurePath: '/p1', taskId: 'GFT-fast0001', title: payload.title };
+            }
+            return { success: true, kind: 'project', path: '/p3', projectPath: '/p3', title: payload.title };
+        });
+
+        const onRefresh = vi.fn().mockResolvedValue(undefined);
+        const onRefreshCatalog = vi.fn().mockResolvedValue(undefined);
+        const onBoardUpdated = vi.fn();
+        const twoProjects = [
+            { projectPath: '/p1', title: 'P1', features: [], direct: { featurePath: '/p1', title: 'P1' } },
+            { projectPath: '/p2', title: 'P2', features: [], direct: { featurePath: '/p2', title: 'P2' } },
+        ];
+
+        renderWorkspace({
+            projects: twoProjects,
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: undefined,
+            selectedBoard: boardP1,
+            onRefresh,
+            onRefreshCatalog,
+            onBoardUpdated,
+        });
+        await act(async () => {});
+        mock.loadProjectGoalBoard.mockClear();
+        onBoardUpdated.mockClear();
+
+        // 1) Task status save optimistically updates task status at 0ms while refreshFeature(/p1) is still pending,
+        //    notifies onBoardUpdated, and never touches /p2 or full onRefresh/onRefreshCatalog.
+        const progressEl = renderer.root.findByType('TaskProgressMock');
+        expect(progressEl.props.task.status).toBe('pending');
+        act(() => {
+            progressEl.props.onSaved('review');
+        });
+        expect(renderer.root.findByType('TaskProgressMock').props.task.status).toBe('review');
+        expect(onBoardUpdated).toHaveBeenCalledWith(
+            '/p1',
+            expect.objectContaining({
+                snapshot: expect.objectContaining({
+                    tasks: expect.arrayContaining([expect.objectContaining({ id: 't1', status: 'review' })]),
+                }),
+            }),
+        );
+        // A stale selectedBoard prop arriving later must NOT regress the fresher saved status!
+        renderWorkspace({
+            projects: twoProjects,
+            selectedProjectPath: '/p1',
+            selectedFeaturePath: '/p1',
+            selectedTaskId: 't1',
+            selectedConversationId: undefined,
+            selectedBoard: { ...boardP1, snapshot: { ...boardP1.snapshot, updatedAt: 900 } },
+            onRefresh,
+            onRefreshCatalog,
+            onBoardUpdated,
+        });
+        await act(async () => {});
+        expect(renderer.root.findByType('TaskProgressMock').props.task.status).toBe('review');
+        expect(onRefresh).not.toHaveBeenCalled();
+        expect(onRefreshCatalog).not.toHaveBeenCalled();
+        expect(mock.loadProjectGoalBoard).toHaveBeenCalledTimes(1);
+        expect(mock.loadProjectGoalBoard).toHaveBeenCalledWith('m1', '/p1', expect.stringContaining(':force:'));
+        await act(async () => {
+            resolveP1Refresh?.({
+                ...boardP1,
+                snapshot: {
+                    ...boardP1.snapshot,
+                    revision: 'r1-updated',
+                    tasks: [{ ...boardP1.snapshot.tasks[0], status: 'review' }],
+                },
+            });
+        });
+
+        // 2) Creating a task under /p1 only refreshes /p1 board — never triggers full catalog onRefresh/onRefreshCatalog or /p2.
+        mock.loadProjectGoalBoard.mockClear();
+        act(() => {
+            renderer.root.findAll((n: any) => n.props?.testID === 'tree-project-menu-/p1')[0].props.onPress({});
+        });
+        act(() => {
+            renderer.root.findAll((n: any) => n.props?.testID === 'menu-action-new-task')[0].props.onPress();
+        });
+        act(() => {
+            renderer.root.findAll((n: any) => n.props?.testID === 'goal-form-title-input')[0].props.onChangeText('Fast Task');
+        });
+        await act(async () => {
+            await renderer.root.findAll((n: any) => n.props?.testID === 'goal-form-submit')[0].props.onPress();
+        });
+        expect(onRefresh).not.toHaveBeenCalled();
+        expect(onRefreshCatalog).not.toHaveBeenCalled();
+        expect(mock.loadProjectGoalBoard).toHaveBeenCalledWith('m1', '/p1', expect.stringContaining(':force:'));
+        expect(mock.loadProjectGoalBoard.mock.calls.some((call: any[]) => call[1] === '/p2')).toBe(false);
+
+        // 3) Creating a top-level project uses targeted onRefreshCatalog instead of full scopeRefresh onRefresh.
+        act(() => {
+            renderer.root.findAll((n: any) => n.props?.testID === 'tree-create-project')[0].props.onPress();
+        });
+        act(() => {
+            renderer.root.findAll((n: any) => n.props?.testID === 'goal-form-title-input')[0].props.onChangeText('Catalog Only Project');
+        });
+        await act(async () => {
+            await renderer.root.findAll((n: any) => n.props?.testID === 'goal-form-submit')[0].props.onPress();
+        });
+        expect(onRefreshCatalog).toHaveBeenCalledTimes(1);
+        expect(onRefresh).not.toHaveBeenCalled();
+    });
 });

@@ -34,6 +34,8 @@ export type ProjectTreeWorkspaceProps = {
     onNavigate: (patch: { project?: string; feature?: string; task?: string; conversation?: string; author?: string; view?: string; file?: string }) => void;
     onOpenSession?: (sessionId: string) => void;
     onRefresh: () => Promise<void>;
+    onRefreshCatalog?: () => Promise<void>;
+    onBoardUpdated?: (featurePath: string, board: ProjectBoardData) => void;
     onOpenRetrospective?: () => void;
     canvasAvailable?: boolean;
     onOpenCanvas?: () => void;
