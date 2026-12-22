@@ -6491,6 +6491,15 @@ extension TraditionalChineseText {
         "無法變更「\(name)」的圖示。"
     }
     public var native_entityIcons_failedUnnamed: String { "無法變更圖示。" }
+    public var native_entityIcons_title: String { "圖示" }
+    public var native_entityIcons_name: String { "名稱" }
+    public var native_entityIcons_shape: String { "形狀" }
+    public var native_entityIcons_fill: String { "填色" }
+    public var native_entityIcons_icons: String { "圖示" }
+    public var native_entityIcons_upload: String { "上傳" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "無法重新命名「\(name)」。"
+    }
     public var native_handbook_title: String { "手冊" }
     public var native_handbook_search: String { "搜尋手冊" }
     public var native_handbook_private: String { "私人" }

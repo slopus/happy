@@ -6491,6 +6491,15 @@ extension FrenchText {
         "Impossible de modifier l’icône de « \(name) »."
     }
     public var native_entityIcons_failedUnnamed: String { "Impossible de modifier l’icône." }
+    public var native_entityIcons_title: String { "Icône" }
+    public var native_entityIcons_name: String { "Nom" }
+    public var native_entityIcons_shape: String { "Forme" }
+    public var native_entityIcons_fill: String { "Remplissage" }
+    public var native_entityIcons_icons: String { "Icônes" }
+    public var native_entityIcons_upload: String { "Importer" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "Impossible de renommer « \(name) »."
+    }
     public var native_handbook_title: String { "Manuel" }
     public var native_handbook_search: String { "Rechercher dans le manuel" }
     public var native_handbook_private: String { "Privé" }

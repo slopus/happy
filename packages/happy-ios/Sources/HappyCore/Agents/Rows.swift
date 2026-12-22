@@ -162,6 +162,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A task's or channel's mark is an icon of its own
     /// (`capabilities.entityAvatars`), which Remove Icon takes away.
     public var ownIcon = false
+    /// The server's built-in icon it wears, if it does
+    /// (`capabilities.entityIcons`): the picker starts from it.
+    public var builtInIcon: EntityIcon?
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false

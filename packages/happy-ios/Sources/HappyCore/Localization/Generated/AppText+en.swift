@@ -6491,6 +6491,15 @@ extension EnglishText {
         "Could not change the icon of “\(name)”."
     }
     public var native_entityIcons_failedUnnamed: String { "Could not change the icon." }
+    public var native_entityIcons_title: String { "Icon" }
+    public var native_entityIcons_name: String { "Name" }
+    public var native_entityIcons_shape: String { "Shape" }
+    public var native_entityIcons_fill: String { "Fill" }
+    public var native_entityIcons_icons: String { "Icons" }
+    public var native_entityIcons_upload: String { "Upload" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "Could not rename “\(name)”."
+    }
     public var native_handbook_title: String { "Handbook" }
     public var native_handbook_search: String { "Search the handbook" }
     public var native_handbook_private: String { "Private" }

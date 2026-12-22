@@ -9438,6 +9438,13 @@
   "native.entityIcons.remove": "Remove Icon",
   "native.entityIcons.failed": "Could not change the icon of “${name}”.",
   "native.entityIcons.failedUnnamed": "Could not change the icon.",
+  "native.entityIcons.title": "Icon",
+  "native.entityIcons.name": "Name",
+  "native.entityIcons.shape": "Shape",
+  "native.entityIcons.fill": "Fill",
+  "native.entityIcons.icons": "Icons",
+  "native.entityIcons.upload": "Upload",
+  "native.entityIcons.renameFailed": "Could not rename “${name}”.",
   "native.handbook.title": {
     "t": "Handbook",
     "note": "Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow."

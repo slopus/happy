@@ -1,0 +1,115 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+public enum EntityIconPickerMetrics {
+    public static let inset: CGFloat = 20
+    public static let top: CGFloat = 16
+    /// The icon as it stands now, beside its title.
+    public static let preview: CGFloat = 64
+    public static let previewRadius: CGFloat = 14
+    public static let previewGap: CGFloat = 14
+    public static let field: CGFloat = 44
+    public static let sectionGap: CGFloat = 24
+    public static let labelGap: CGFloat = 8
+    /// A colour's dot: as large as this, smaller where a row has to fit.
+    public static let swatch: CGFloat = 32
+    public static let swatchMinGap: CGFloat = 6
+    /// A grid tile, and the icon drawn in it.
+    public static let tile: CGFloat = 56
+    public static let tileIcon: CGFloat = 40
+    public static let tileRadius: CGFloat = 12
+    public static let tileMinGap: CGFloat = 8
+    public static let remove: CGFloat = 44
+    public static let bottom: CGFloat = 24
+}
+
+/// The icon picker's sheet, under its navigation bar, scrolling as one:
+///
+///     [icon] [ title field            ]
+///     Shape
+///     ● ● ● ● ● ● ● ● ●
+///     Fill
+///     ● ● ● ● ● ● ● ● ●
+///     Icon
+///     ▢ ▢ ▢ ▢ ▢ ▢     the server's icons, then Upload
+///     ▢ ▢ ▢ ▢ ▢ ▢
+///     Remove icon     where it has one
+///
+/// Without the server's icons (an older server, or none read yet) there
+/// are no colour rows and the grid holds Upload alone.
+public struct EntityIconPickerLayout: Equatable, Sendable {
+    public var preview: CGRect
+    public var field: CGRect
+    public var shapeLabel: CGRect?
+    public var shapes: [CGRect]
+    public var fillLabel: CGRect?
+    public var fills: [CGRect]
+    public var gridLabel: CGRect
+    /// The icons' tiles in order, then Upload's.
+    public var tiles: [CGRect]
+    public var remove: CGRect?
+    public var contentHeight: CGFloat
+
+    /// `width` across, inside `safe`'s sides; `tiles` counts Upload's;
+    /// `label` is a section label's measured height.
+    public init(width: CGFloat, safe: LayoutInsets, colors: Int, tiles: Int, removable: Bool, label: CGFloat) {
+        typealias M = EntityIconPickerMetrics
+        let left = max(0, safe.left) + M.inset
+        let across = max(0, width - max(0, safe.left) - max(0, safe.right) - 2 * M.inset)
+        var y = M.top
+        preview = CGRect(x: left, y: y, width: M.preview, height: M.preview)
+        let fieldX = left + M.preview + M.previewGap
+        field = CGRect(x: fieldX, y: y + ((M.preview - M.field) / 2).rounded(), width: max(0, left + across - fieldX), height: M.field)
+        y += M.preview + M.sectionGap
+
+        func row(_ count: Int) -> [CGRect] {
+            guard count > 0 else { return [] }
+            let side = min(M.swatch, max(1, ((across - CGFloat(count - 1) * M.swatchMinGap) / CGFloat(count)).rounded(.down)))
+            let gap = count > 1 ? (across - CGFloat(count) * side) / CGFloat(count - 1) : 0
+            return (0..<count).map { CGRect(x: (left + CGFloat($0) * (side + gap)).rounded(), y: y, width: side, height: side) }
+        }
+        if colors > 0 {
+            shapeLabel = CGRect(x: left, y: y, width: across, height: label)
+            y += label + M.labelGap
+            shapes = row(colors)
+            y += (shapes.first?.height ?? 0) + M.sectionGap
+            fillLabel = CGRect(x: left, y: y, width: across, height: label)
+            y += label + M.labelGap
+            fills = row(colors)
+            y += (fills.first?.height ?? 0) + M.sectionGap
+        } else {
+            shapeLabel = nil
+            shapes = []
+            fillLabel = nil
+            fills = []
+        }
+
+        gridLabel = CGRect(x: left, y: y, width: across, height: label)
+        y += label + M.labelGap
+        let columns = max(1, Int((across + M.tileMinGap) / (M.tile + M.tileMinGap)))
+        let gap = columns > 1 ? (across - CGFloat(columns) * M.tile) / CGFloat(columns - 1) : 0
+        let top = y
+        self.tiles = (0..<max(0, tiles)).map { index in
+            let column = CGFloat(index % columns), line = CGFloat(index / columns)
+            return CGRect(x: (left + column * (M.tile + gap)).rounded(), y: top + line * (M.tile + M.tileMinGap), width: M.tile, height: M.tile)
+        }
+        if let last = self.tiles.last { y = last.maxY }
+
+        if removable {
+            y += M.sectionGap
+            remove = CGRect(x: left, y: y, width: across, height: M.remove)
+            y += M.remove
+        } else {
+            remove = nil
+        }
+        contentHeight = y + M.bottom + max(0, safe.bottom)
+    }
+
+    /// The icon drawn in a tile at `tile`.
+    public static func icon(in tile: CGRect) -> CGRect {
+        let side = EntityIconPickerMetrics.tileIcon
+        return CGRect(x: tile.minX + ((tile.width - side) / 2).rounded(), y: tile.minY + ((tile.height - side) / 2).rounded(), width: side, height: side)
+    }
+}

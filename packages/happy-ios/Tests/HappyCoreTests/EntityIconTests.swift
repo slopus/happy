@@ -96,6 +96,36 @@ final class EntityIconTests: XCTestCase {
         XCTAssertEqual(withdrawn?.references.servesEntityAvatars, false)
     }
 
+    /// A built-in icon is drawn from its avatar route as a picture is,
+    /// over its thumbhash, and Remove Icon takes it away; its name and
+    /// colours only preselect the picker.
+    func testABuiltInIconIsDrawnAsAPicture() throws {
+        let json = ##"{"kind":"icon","name":"rocket","primary":"#ff8800","secondary":"#112233","thumbhash":"\##(Self.hash)"}"##
+        let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
+        XCTAssertTrue(avatar.isOwn)
+        XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", primary: "#ff8800", secondary: "#112233"))
+        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .image(path: "/v0/tasks/t1/avatar", thumbhash: Self.hash))
+        XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
+        XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "emoji"), path: "/x"))
+    }
+
+    func testTheIconsBodyAndTilePath() {
+        let icon = EntityIcon(name: "rocket", primary: "#FF8800", secondary: "#112233")
+        XCTAssertEqual(icon.body, .object(["kind": .string("icon"), "name": .string("rocket"), "primary": .string("#ff8800"), "secondary": .string("#112233")]))
+        XCTAssertEqual(icon.path, "/v0/entity-icons/rocket.png?primary=%23ff8800&secondary=%23112233")
+    }
+
+    /// The grid and the colour rows are the server's, in its order; what a
+    /// PUT wouldn't take is left out.
+    func testTheCatalogIsTheServers() throws {
+        let json = ##"{"icons":["rocket","star",null,"rocket",""],"palette":[{"primary":"#5F6368","secondary":"#dadce0"},{"primary":"red","secondary":"#f6aea9"},{"primary":"#1a73e8"}]}"##
+        let catalog = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(catalog.icons, ["rocket", "star"])
+        XCTAssertEqual(catalog.palette, [EntityIconCatalog.Pair(primary: "#5f6368", secondary: "#dadce0")])
+        XCTAssertEqual(catalog.secondary(for: "#5F6368"), "#dadce0")
+        XCTAssertNil(catalog.secondary(for: "#000000"))
+    }
+
     private struct NoComputer: AgentTransport {
         func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
             HTTP1Response(status: 404, body: Data("{}".utf8))

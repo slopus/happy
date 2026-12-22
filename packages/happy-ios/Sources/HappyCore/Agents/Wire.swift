@@ -154,6 +154,9 @@ extension AgentWire {
             /// Icons of their own on tasks, Spaces and channels
             /// (`PUT`/`DELETE …/avatar`), which people may change; missing is none.
             public var entityAvatars: Bool?
+            /// The server's built-in icons for them, in two colours
+            /// (`GET /v0/entity-icons`, a JSON `PUT …/avatar`); missing is none.
+            public var entityIcons: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -304,18 +307,39 @@ extension AgentWire {
     public struct Avatar: Equatable, Sendable, Codable {
         public var thumbhash: String?
         /// A task's, Space's or channel's: `image` for a picture of its own
-        /// (`capabilities.entityAvatars`); a bot's says none.
+        /// (`capabilities.entityAvatars`), `icon` for one of the server's
+        /// built-in icons in two colours (`capabilities.entityIcons`); a
+        /// bot's says none.
         public var kind: String?
+        /// An `icon`'s name and colours (`#rrggbb`), as the server keeps
+        /// them: the picker starts from them. The server renders it; the
+        /// row draws its avatar route as it draws a picture.
+        public var name: String?
+        public var primary: String?
+        public var secondary: String?
 
-        public init(thumbhash: String? = nil, kind: String? = nil) {
+        public init(thumbhash: String? = nil, kind: String? = nil, name: String? = nil, primary: String? = nil, secondary: String? = nil) {
             self.thumbhash = thumbhash
             self.kind = kind
+            self.name = name
+            self.primary = primary
+            self.secondary = secondary
+        }
+
+        /// A picture or an icon a person set, which Remove Icon takes away.
+        public var isOwn: Bool { kind == "image" || kind == "icon" }
+
+        /// The built-in icon it is, if it is one.
+        public var builtIn: EntityIcon? {
+            guard kind == "icon", let name, let primary, let secondary else { return nil }
+            return EntityIcon(name: name, primary: primary, secondary: secondary)
         }
 
         /// A task's, Space's or channel's icon as the row draws it, read
-        /// from `path` over its ThumbHash; nil for anything but a picture.
+        /// from `path` over its ThumbHash: the server serves a picture and
+        /// an icon alike. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
-            guard let avatar, avatar.kind == "image" else { return nil }
+            guard let avatar, avatar.isOwn else { return nil }
             return .image(path: path, thumbhash: avatar.thumbhash)
         }
     }

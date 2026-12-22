@@ -11699,6 +11699,20 @@ public protocol AppText: Sendable {
     func native_entityIcons_failed(name: String) -> String
     /// native.entityIcons.failedUnnamed: Could not change the icon.
     var native_entityIcons_failedUnnamed: String { get }
+    /// native.entityIcons.title: Icon
+    var native_entityIcons_title: String { get }
+    /// native.entityIcons.name: Name
+    var native_entityIcons_name: String { get }
+    /// native.entityIcons.shape: Shape
+    var native_entityIcons_shape: String { get }
+    /// native.entityIcons.fill: Fill
+    var native_entityIcons_fill: String { get }
+    /// native.entityIcons.icons: Icons
+    var native_entityIcons_icons: String { get }
+    /// native.entityIcons.upload: Upload
+    var native_entityIcons_upload: String { get }
+    /// native.entityIcons.renameFailed: Could not rename “${name}”.
+    func native_entityIcons_renameFailed(name: String) -> String
     /// native.handbook.title: Handbook
     /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
     var native_handbook_title: String { get }
@@ -12014,7 +12028,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5221)
+        index.reserveCapacity(5228)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17896,6 +17910,13 @@ extension TranslationCatalog {
         index["native.entityIcons.remove"] = { text, _ in text.native_entityIcons_remove }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
+        index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
+        index["native.entityIcons.name"] = { text, _ in text.native_entityIcons_name }
+        index["native.entityIcons.shape"] = { text, _ in text.native_entityIcons_shape }
+        index["native.entityIcons.fill"] = { text, _ in text.native_entityIcons_fill }
+        index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
+        index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
+        index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
         index["native.handbook.title"] = { text, _ in text.native_handbook_title }
         index["native.handbook.search"] = { text, _ in text.native_handbook_search }
         index["native.handbook.private"] = { text, _ in text.native_handbook_private }
@@ -17965,6 +17986,9 @@ extension TranslationCatalog {
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
         index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
         index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
@@ -17972,9 +17996,6 @@ extension TranslationCatalog {
         index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
         index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
         index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.share.sendTo"] = { text, _ in text.native_share_sendTo }
         index["native.share.openHappy"] = { text, _ in text.native_share_openHappy }
         index["native.share.openHappyBody"] = { text, _ in text.native_share_openHappyBody }

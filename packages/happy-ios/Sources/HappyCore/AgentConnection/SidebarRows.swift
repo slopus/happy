@@ -93,7 +93,8 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
-                row.ownIcon = owner?.avatar?.kind == "image"
+                row.ownIcon = owner?.avatar?.isOwn == true
+                row.builtInIcon = owner?.avatar?.builtIn
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
