@@ -301,7 +301,7 @@ class AutomatonCanvasSource(
     @Volatile private var generation = 0L
 
     /** Follows the canvas until cancelled. */
-    suspend fun follow() = coroutineScope {
+    suspend fun follow(): Unit = coroutineScope {
         launch { for (ask in asks) read() }
         if (events == null) {
             refresh()
