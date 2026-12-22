@@ -363,7 +363,7 @@ final class HomeCardIconView: UIView {
         emoji.textAlignment = .center
         emoji.adjustsFontSizeToFitWidth = true
         emoji.minimumScaleFactor = 0.5
-        picture.contentMode = .scaleAspectFill
+        picture.contentMode = .scaleAspectFit
         picture.clipsToBounds = true
         picture.layer.cornerRadius = size * 0.25
         picture.layer.cornerCurve = .continuous

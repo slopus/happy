@@ -254,8 +254,7 @@ final class AccountSwitcher: NSObject {
         return UIGraphicsImageRenderer(size: size).image { _ in
             let rect = CGRect(origin: .zero, size: size)
             UIBezierPath(ovalIn: rect).addClip()
-            // Cropped to its middle, never stretched.
-            image.draw(in: AttachPreviewLayout.fill(image.size, in: size))
+            image.draw(in: rect)
         }.withRenderingMode(.alwaysOriginal)
     }
 
