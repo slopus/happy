@@ -84,6 +84,7 @@ actor ClusterServer: AgentTransport {
         """#
     }
     /// `-automata`: Release Captain and Market Scout (`ClusterAutomata`).
+    private var stickersOff = false
     private let servesAutomata = ProcessInfo.processInfo.arguments.contains("-automata")
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
@@ -947,7 +948,7 @@ actor ClusterServer: AgentTransport {
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
-        if let answer = ClusterStickers.answer(method, path, sent: sent) { return answer }
+        if let answer = ClusterStickers.answer(method, path, sent: sent, off: stickersOff) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
             // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
@@ -1280,10 +1281,19 @@ actor ClusterServer: AgentTransport {
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
         // So does `-agentforwards`: without one a chat's header soon says the network blocks Happy.
-        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served else { throw URLError(.notConnectedToInternet) }
+        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served || ClusterStickers.switches != nil else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
+        if let seconds = ClusterStickers.switches, streams.count == 1 {
+            Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    self.stickersOff.toggle()
+                    self.publish([("stickers.updated", "{}")])
+                }
+            }
+        }
         if livePipelines, streams.count == 1 {
             Task {
                 for _ in 0..<8 {
