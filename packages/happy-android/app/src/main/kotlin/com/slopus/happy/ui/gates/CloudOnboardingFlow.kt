@@ -1050,6 +1050,9 @@ private class GateCheckout(private val driver: OnboardingDriver, private val id:
     }
 
     suspend fun refresh(sync: suspend () -> Unit) {
+        // The page come back from: another may be opened before this ends.
+        val attempt = attempt
+        val opened = opened
         // A failed sync still allows the gate to confirm a webhook. It cannot confirm dismissal.
         val failure = runCatching { sync() }.exceptionOrNull()
         try {
