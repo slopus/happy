@@ -29,9 +29,9 @@ enum Forwarding {
             let messaging = session.engine.messaging
             @MainActor func show(_ state: MessagingLibrary.State) async {
                 guard state.loaded else { return }
-                let (home, references, people) = (session.home, session.snapshot.references, teammates)
+                let (home, references, people, agents) = (session.home, session.snapshot.references, teammates, session.home.serves("agentForwards"))
                 let next = await Task.detached(priority: .userInitiated) {
-                    ChatPicker.make(home: home, messaging: state, teammates: people, agents: false) {
+                    ChatPicker.make(home: home, messaging: state, teammates: people, agents: agents) {
                         HappyReferences.plain($0, instanceId: references.instanceId, server: references.server, view: references.view)
                     }
                 }.value
@@ -74,8 +74,25 @@ enum Forwarding {
                     Alerts.show(Strings.Messaging.failed, Store.describe(error), on: host.presentedViewController ?? host)
                 }
             }
-        case .agent:
-            break
+        case .agent(let id):
+            open(agent: id, title: chat.isPlaceholder ? "" : chat.title, with: forward, session: session, host: host)
+        }
+    }
+
+    private static func open(agent id: String, title: String, with forward: MessageForward, session: Session, host: ChannelViewController) {
+        let stack = host.navigationController?.viewControllers ?? []
+        if let open = stack.last(where: { ($0 as? ChatViewController)?.shownAgentId == id }) as? ChatViewController {
+            host.dismiss(animated: true)
+            host.navigationController?.popToViewController(open, animated: true)
+            return open.attach(forward)
+        }
+        Task {
+            await session.drafts.attach(forward, toAgent: id)
+            let row = session.home.allRows.first { $0.agentId == id }
+            let next = ChatViewController(session: session, agentId: id, title: title, spaceId: row?.spaceId, intro: nil)
+            next.startsWriting = true
+            host.navigationController?.pushViewController(next, animated: false)
+            host.dismiss(animated: true)
         }
     }
 

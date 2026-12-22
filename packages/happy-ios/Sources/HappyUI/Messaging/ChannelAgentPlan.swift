@@ -31,7 +31,8 @@ extension ChatPlanner {
     /// checks, on the quiet ground Markdown and cards are drawn for.
     static func channelForward(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
         let people = key.people
-        let own = item.author == people?.me
+        // On its way, or outside a team, an agent's conversation names nobody.
+        let own = people == nil || item.author == nil || item.author == people?.me
         let author = item.author ?? ""
         let personName = people?.name(item.author) ?? ""
         let name = own || item.continues || people?.showsAuthors != true ? nil
@@ -45,7 +46,7 @@ extension ChatPlanner {
                                         syntax: CodeSyntaxService, copied: String?) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
-        let faces = key.people?.showsAuthors ?? true
+        let faces = key.people?.showsAuthors == true
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own)
         let lead = ChannelLead(item, people: key.people, filled: false, in: environment)
         let ink = own ? Palette.deliveryInk : Palette.textSecondary
@@ -84,6 +85,7 @@ extension ChatPlanner {
             if let person { hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openPerson(person))) }
         }
         hits += body.hits
+        if own, case .failed = item.delivery { hits.append(ChatHit(frame: layout.bubble, action: .retry(localId: item.id))) }
         // A hold anywhere on it lifts it with the channel's actions.
         hits.append(ChatHit(frame: layout.bubble, action: .copyMenu(item.text), hold: true))
         let label = ([said] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")

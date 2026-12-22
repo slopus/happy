@@ -2253,7 +2253,7 @@ public actor SyncEngine {
             guard let files = message.files, files.indices.contains(index) else { return (message, false) }
             message.files?.remove(at: index)
         }
-        if message.text.isEmpty, message.pictures.isEmpty, (message.files ?? []).isEmpty {
+        if message.isEmpty {
             try await database.acknowledgeMessage(id)
             deliveryMeasurements[id] = nil
             messageRetries[id] = nil
@@ -2378,7 +2378,23 @@ public actor SyncEngine {
             guard current(generation), var latest = try? await database.queuedMessage(head.id), current(generation) else { return }
             if let error = error as? AgentClientError {
                 let status = error.status ?? 0
-                if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
+                if latest.forward != nil, MessageForward.isRefused(error) {
+                    // What it forwards is gone for good: said once, and the
+                    // person's own words stay to be sent on their own.
+                    let reason = MessageForward.refusal(error)
+                    latest.forward = nil
+                    latest.failure = reason
+                    do {
+                        if latest.isEmpty { try await database.acknowledgeMessage(latest.id) } else { try await database.updateMessage(latest) }
+                        guard current(generation) else { return }
+                        messageRetries[latest.id] = nil
+                        deliveryChanged(latest.id, .failed)
+                        for listener in messageListeners.values where listener.agentID == latest.agentID {
+                            listener.continuation.yield(.forwardRefused(latest.id, reason))
+                        }
+                        return
+                    } catch { /* Back off on a local write failure too. */ }
+                } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
                     latest.failure = Store.describe(error)
                     do {
                         try await database.updateMessage(latest)

@@ -1012,6 +1012,9 @@ extension AgentWire {
         /// The person's answer to a non-blocking Gen UI form, on the
         /// message the agent hears it in.
         public var genUiForm: GenUIFormAnswer?
+        /// The channel message a person forwarded here, which the message's
+        /// first blocks hold.
+        public var forwarded: ForwardedMessage?
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -1021,7 +1024,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -1034,6 +1037,28 @@ extension AgentWire {
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
             genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
+            forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
+        }
+    }
+
+    /// A Happy Messaging message forwarded into an agent's conversation
+    /// (`metadata.forwarded`): whose it is, its words, and how many of the
+    /// message's first blocks hold it. Of those only the files are shown;
+    /// their text is the server's to the model.
+    public struct ForwardedMessage: Equatable, Sendable, Codable {
+        public var from: MessagingWire.Message.ForwardedFrom { boxed.value }
+        private var boxed: Boxed<MessagingWire.Message.ForwardedFrom>
+        public var text: String
+        public var blocks: Int
+
+        private enum CodingKeys: String, CodingKey {
+            case boxed = "from", text, blocks
+        }
+
+        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int) {
+            boxed = .value(from)
+            self.text = text
+            self.blocks = blocks
         }
     }
 

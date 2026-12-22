@@ -261,6 +261,15 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var showingDraft = false
     /// The last keystroke's stamp, never going back.
     private var lastDraftEdit: Double = 0
+    /// The channel message the next send forwards, under its bar over the
+    /// composer; kept on this phone beside the draft.
+    private var forward: MessageForward?
+    private let forwardBar = ComposerReplyBar()
+    private var forwardRefusals = 0
+    private var channelNames: [String: String] = [:]
+    private var channelsLooked: Set<String> = []
+    /// Opened to send something on: the keyboard comes up with it.
+    var startsWriting = false
     #if DEBUG
     private var probe: ScrollProbe?
     private var composeTrace: ComposeTrace?
@@ -500,6 +509,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // alone carries (`ChatComposerMotion`), so the two never add up.
         card.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
         view.addSubview(card)
+        forwardBar.alpha = 0
+        forwardBar.isHidden = previewing
+        forwardBar.accessibilityElementsHidden = true
+        forwardBar.onClose = { [weak self] in self?.attach(nil) }
+        view.addSubview(forwardBar)
+        restoreForward()
         if pagesOn { view.addSubview(tabs) }
         questionDock.isHidden = true
         questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
@@ -521,7 +536,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         view.addSubview(mentions.list)
         readTeammates()
         // A member's name and face, once known, are drawn on their messages.
-        session.viewerPeople.watch(self) { [weak self] in self?.replan() }
+        session.viewerPeople.watch(self) { [weak self] in self?.nameForward(); self?.replan() }
         header.onOpen = { [weak self] in self?.openDetail() }
 
         keyboardTracker.isHidden = true
@@ -692,6 +707,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         focusIfReady()
+        if startsWriting {
+            startsWriting = false
+            card.focus()
+        }
+        sayForwardRefused()
         automatonShare?.appeared()
         // The edge's swipe is always back's, on every page.
         if pagesOn, !popWaits, let pop = navigationController?.interactivePopGestureRecognizer {
@@ -1135,13 +1155,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// included: what UltraView's keyboard controller carries on the
     /// keyboard as a finger drags it.
     private var heightAboveKeyboard: CGFloat {
-        max(0, view.bounds.maxY - (ultraKeyboard?.height ?? 0) - card.frame.minY)
+        max(0, view.bounds.maxY - (ultraKeyboard?.height ?? 0) - composerFrame.minY)
     }
 
     /// What rides the keyboard: placed from its top, so carried with it.
     /// The New Tab page isn't one: it is placed on every frame from where
     /// the card is drawn (`placeNewTab`).
-    private var keyboardRiders: [UIView] { [card, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, forwardBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -1908,6 +1928,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if snapshot.draftUpdatedAt >= lastDraftEdit { showDraft(snapshot.draft) }
         }
         if snapshot.localDraftLoaded { showPrefill() }
+        nameChannels()
+        sayForwardRefused()
         var wanted: [String] = []
         for item in snapshot.items where item.revision == 0 || proposalsLooked[item.id] != item.revision {
             proposalsLooked[item.id] = item.revision
@@ -2077,9 +2099,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         for item in chat.items where item.role == .user {
             if let author = item.author, author != me { others.insert(author) }
         }
-        guard !others.isEmpty else { return nil }
+        // Those whose words were forwarded here are only named.
+        let origins = chat.items.compactMap(\.forwarded)
+        guard !others.isEmpty || !origins.isEmpty else { return nil }
         let people = session.viewerPeople
-        people.want(Array(others))
+        let quoted = Set(origins.map(\.author))
+        people.want(Array(others.union(quoted)))
         var names: [String: String] = [:]
         var marks: [String: Row.Mark] = [:]
         for id in others {
@@ -2087,7 +2112,23 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if let name = user?.name { names[id] = name }
             marks[id] = ChannelChat.mark(id, photo: user?.photo?.thumbhash, has: user?.photo != nil)
         }
-        return ChatPeople(me: me, names: names, marks: marks)
+        for id in quoted { if let name = people.user(id)?.name { names[id] = name } }
+        return ChatPeople(me: me, names: names, marks: marks, showsAuthors: !others.isEmpty, channels: channelNames)
+    }
+
+    /// The names of the public channels messages were forwarded here from,
+    /// read once one shows.
+    private func nameChannels() {
+        let wanted = Set(chat.items.compactMap { $0.forwarded?.channelId }).subtracting(channelsLooked)
+        guard !wanted.isEmpty else { return }
+        channelsLooked.formUnion(wanted)
+        let messaging = session.engine.messaging
+        Task { [weak self] in
+            let known = await messaging.current.channels.filter { wanted.contains($0.id) }.compactMap { joined in joined.channel.name.map { (joined.id, $0) } }
+            guard let self, !known.isEmpty else { return }
+            channelNames.merge(known) { _, last in last }
+            replan()
+        }
     }
 
     /// The composer's model, named as its picker names it.
@@ -2689,7 +2730,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             maxContentWidth: ContentWidth.maxWidth,
             tabBar: tabBarHeight,
             placement: .glass
-        ) { [card] width in card.height(fitting: width) }
+        ) { [card] width in card.height(fitting: width) + self.forwardRoom(width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
         let pinsRoom = pinned?.room ?? 0
         pinned?.layout(width: view.bounds.width, barFoot: view.safeAreaInsets.top, maxWidth: ContentWidth.maxWidth)
@@ -2698,7 +2739,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if viewers.slot.frame != frame { viewers.slot.frame = frame }
             updateViewers(animated: true)
         }
-        card.setLayoutFrame(screen.card)
+        // The forward's bar over the card, or, put away, behind it.
+        let composer = ComposerReplyLayout.split(screen.card, room: forwardRoom(screen.card.width))
+        card.setLayoutFrame(composer.card)
+        forwardBar.setLayoutFrame(forward == nil ? CGRect(origin: composer.card.origin, size: forwardBar.layout(width: composer.card.width).size) : composer.bar)
         // The docked question sits on the card; the transcript ends above it.
         var dock = CGRect(x: screen.card.minX, y: screen.card.minY, width: screen.card.width, height: 0)
         if !questionDock.isHidden {
@@ -2764,6 +2808,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mayWrite = may
         card.configuration.isEditable = may
         card.isHidden = !may
+        forwardBar.isHidden = !may
         readOnlyNote.isHidden = may
         if !may { card.blur(); card.textView.resignFirstResponder() }
         showHeader(animated: false)
@@ -3075,7 +3120,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     // MARK: Acts
 
     private func updatePrimary() {
-        let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty
+        let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty || forward != nil
         card.configuration.primaryAction = AgentInputPrimaryAction.resolve(
             hasComposerContent: hasContent, isSendBlocked: awaitingOriginals, isSendDisabled: false, showAbortButton: chat.working, canAbort: true,
             canRecord: !previewing
@@ -3148,19 +3193,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let previews = waiting.map {
             PreviewAttachment(id: $0.id, thumbnail: $0.attachment.fileURL, width: $0.attachment.width, height: $0.attachment.height)
         }
-        guard !text.isEmpty || !picked.isEmpty || !previews.isEmpty else { return }
+        let forward = forward
+        guard !text.isEmpty || !picked.isEmpty || !previews.isEmpty || forward != nil else { return }
         // One of the agent's commands, typed out: it runs, never sent as
-        // words. Pictures make it a message.
-        if picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
+        // words. Pictures make it a message, and so does a forward, whose
+        // comment it is.
+        if forward == nil, picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
             return run(invocation.command, arguments: invocation.arguments)
         }
         // New work's first message as one of the connection's skills: sent
         // as a skill goes in any chat, making the task as any first message.
-        let skill = picked.isEmpty && previews.isEmpty && offersGlobalSkills ? SlashCommands.invocation(text, in: globalSkills) : nil
+        let skill = forward == nil && picked.isEmpty && previews.isEmpty && offersGlobalSkills ? SlashCommands.invocation(text, in: globalSkills) : nil
         // A question waiting takes what is typed as its answer, as on
         // desktop: each prompt its ticked options, else the words. Words
         // no prompt needed still go as a message.
-        if let ask = waitingQuestion, ask.phase != .submitting, !text.isEmpty {
+        if forward == nil, let ask = waitingQuestion, ask.phase != .submitting, !text.isEmpty {
             let (answers, textUsed) = ask.answers(typed: text)
             let conversation = conversation
             Task { await conversation.answer(answers) }
@@ -3202,7 +3249,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let accepted = if let skill {
                 await conversation.sendFirstSkill(id: id, skill.command, arguments: skill.arguments)
             } else {
-                await conversation.send(id: id, text: text, attachments: picked, previews: previews)
+                await conversation.send(id: id, text: text, attachments: picked, previews: previews, forward: forward)
             }
             acceptingSend = false
             if !accepted, !newWorkPanelGone { newWorkPanel?.isLocked = false }
@@ -3211,6 +3258,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if card.text.trimmingCharacters(in: .whitespacesAndNewlines) == typed {
                     card.setText("", selection: NSRange(location: 0, length: 0))
                 }
+                if let forward, self.forward == forward { attach(nil, animated: false) }
                 staged.removeSent(pickedIDs)
                 let handed = staged.handOff(waiting.map(\.id))
                 guard !handed.isEmpty else { return }
@@ -3233,6 +3281,80 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
+    // MARK: Forwards
+
+    /// What the forward's bar takes over the composer's card; none without one.
+    private func forwardRoom(_ width: CGFloat) -> CGFloat { forward == nil ? 0 : forwardBar.layout(width: width).room }
+
+    /// The card and the forward's bar over it.
+    private var composerFrame: CGRect { forward == nil ? card.frame : card.frame.union(forwardBar.frame) }
+
+    /// The next send takes `next` along, in place of any other; nil lets it
+    /// go. What is typed stays.
+    func attach(_ next: MessageForward?, animated: Bool = true) {
+        guard next != forward else { return }
+        let (drafts, agentId) = (session.drafts, media.agentId)
+        Task { await drafts.attach(next, toAgent: agentId) }
+        show(forward: next, animated: animated)
+        guard next != nil else { return }
+        card.focus()
+        UIAccessibility.post(notification: .layoutChanged, argument: forwardBar)
+    }
+
+    private func show(forward next: MessageForward?, animated: Bool) {
+        forward = next
+        if let next {
+            for file in next.message.attachments {
+                var one = Media(channelFile: file)
+                one.origin = .init(channelId: next.message.channelId, file: file)
+                media.register(one)
+            }
+            session.viewerPeople.want([next.author.userId])
+            nameForward()
+        }
+        forwardBar.accessibilityElementsHidden = next == nil
+        updatePrimary()
+        guard isViewLoaded, view.window != nil, animated else {
+            forwardBar.alpha = next == nil ? 0 : 1
+            if isViewLoaded { view.setNeedsLayout() }
+            return
+        }
+        insetMotion = insetMotion(easingIn: 0.2)
+        defer { insetMotion = nil }
+        UIView.animate(withDuration: 0.2) {
+            self.forwardBar.alpha = next == nil ? 0 : 1
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+        }
+    }
+
+    /// The bar, by its author's name once that is known.
+    private func nameForward() {
+        guard let forward else { return }
+        let people = session.viewerPeople
+        forwardBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+        view.setNeedsLayout()
+    }
+
+    /// The forward left over this composer, back with it.
+    private func restoreForward() {
+        guard !previewing, newTask == nil else { return }
+        let (drafts, agentId) = (session.drafts, media.agentId)
+        Task { [weak self] in
+            let kept = await drafts.forward(toAgent: agentId)
+            guard let self, let kept, forward == nil else { return }
+            show(forward: kept, animated: false)
+        }
+    }
+
+    /// Says once that what was forwarded here is gone; the message it went
+    /// with waits, failed, with its words.
+    private func sayForwardRefused() {
+        guard chat.forwardRefusals != forwardRefusals, let reason = chat.forwardRefusal, view.window != nil, presentedViewController == nil else { return }
+        forwardRefusals = chat.forwardRefusals
+        Alerts.show(Strings.Messaging.notSent, reason, on: self)
+    }
+
     // MARK: Mentions
 
     private func updateMentions() {
@@ -3251,7 +3373,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func placeMentions() {
-        mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
+        mentions.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
     }
 
     /// A person picked for the `@` word at the caret: it shows as "@Name"
@@ -3292,7 +3414,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func placeSlash() {
-        slash.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
+        slash.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
     }
 
     /// A pick from the palette: one that takes arguments waits for them
@@ -3527,6 +3649,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             Task { await conversation.removeAttachment(messageId, key: piece) }
         case .openMedia(let key):
             open(key)
+        case .openForwarded(let channelId, let messageId):
+            openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: sidebarRows, session: session)
         case .toggleDownload(let key):
             // Here already: the ring is gone, so the tap opens it.
             if media.isDownloaded(key) { open(key) } else { media.toggleDownload(key) }
@@ -3705,7 +3829,7 @@ extension ChatViewController: AgentInputCardDelegate {
     }
 
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) {
-        if card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, pictures.images.isEmpty {
+        if card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, pictures.images.isEmpty, forward == nil {
             guard chat.working else { return }
             let conversation = conversation
             Task { await conversation.abort() }
