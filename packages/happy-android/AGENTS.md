@@ -5092,7 +5092,12 @@ way.
   came from. `ShareTargets` offers the chats the person has sent to in the
   system's sheet, only the open account's; `ShareTargetsEffect` takes them back
   when the chat or the account goes. The ID in a share only picks a chat the
-  account has. `ShareTeam` (tests) is a whole server in memory for it.
+  account has. `ShareTeam` (tests) is a whole server in memory for it. Words
+  shared to an agent wait on disk (`AgentSession.sharedWords`) until its draft
+  has them (`Conversation.putInDraft`; `prefill` still saves nothing). Files in
+  an agent's composer are the page's, as picked ones are: leaving the chat lets
+  go of them. Copies older than two days are swept at each new share and once
+  after the first screen is up (`SharedInbox.sweep`).
 - The bar stands on the composer's own glass, so a chat's wallpaper never
   shows through its words.
 - `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;

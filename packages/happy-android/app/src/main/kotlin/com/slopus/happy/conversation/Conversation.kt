@@ -1750,6 +1750,47 @@ class Conversation(
         }
     }
 
+    /** What [putInDraft] wrote that the agent hasn't got yet, and who to tell when it has. */
+    private var unkept: Pair<String, () -> Unit>? = null
+
+    /**
+     * [prefill] for [words] that are the person's already (shared from another
+     * app), so they are the draft from the start: saved with the agent at once,
+     * as typed ones are after a pause. [onKept] hears when the agent has them, or
+     * they were sent or cleared; until then whoever asked still holds them, and
+     * asks again when the chat next opens. Asked again meanwhile, nothing doubles.
+     */
+    fun putInDraft(words: String, onKept: () -> Unit) {
+        scope.launch(lane) {
+            if (words.isEmpty()) return@launch
+            state.first { it.loaded }
+            val before = unkept?.first
+            unkept = words to onKept
+            if (before == words) return@launch
+            val next = when {
+                draft.isBlank() -> words
+                draft.startsWith(words) -> draft
+                // More came before the first was kept: only the new goes above.
+                before != null && words.endsWith(before) && draft.startsWith(before) -> words.removeSuffix(before) + draft
+                else -> words + "\n\n" + draft
+            }
+            val arrived = next != draft
+            setDraftNow(next)
+            if (created) saveDraftSoon(0)
+            publish {
+                it.copy(
+                    draftArrivals = it.draftArrivals + if (arrived) 1 else 0,
+                    composerFocus = ComposerFocus((it.composerFocus?.serial ?: 0) + 1, words.length),
+                )
+            }
+        }
+    }
+
+    private fun wordsKept() {
+        unkept?.second?.invoke()
+        unkept = null
+    }
+
     /**
      * A Gen UI action's [result] as this person's message to this agent,
      * drawn at once under the ID the computer will tell the agent with
@@ -2483,6 +2524,7 @@ class Conversation(
         draftUpdatedAt = stamp
         draftSynced = false
         draftRevision++
+        if (text.isEmpty()) wordsKept()
         if (created) saveDraftSoon(if (text.isEmpty()) 0 else draftDebounceMillis)
     }
 
@@ -2508,7 +2550,10 @@ class Conversation(
             val saved = api.saveDraft(agentId, text, mode, stamp)
             outbox?.draftSaved(agentId, stamp)
             if (revision != draftRevision) return
-            if ((saved?.updatedAt ?: 0) > stamp) saved?.let(::adoptDraft) else draftSynced = true
+            if ((saved?.updatedAt ?: 0) > stamp) saved?.let(::adoptDraft) else {
+                draftSynced = true
+                wordsKept()
+            }
             publish()
         } catch (e: CancellationException) {
             throw e

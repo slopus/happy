@@ -18,8 +18,8 @@ import java.util.UUID
 /** One share on its way to a chat: being copied, then held until a chat is chosen or it is given up. */
 internal class IncomingShare(val id: String, val target: String?, val hasFiles: Boolean, val directory: File, val content: Deferred<SharedContent>)
 
-/** What was shared, for the composer of the one agent's page on the stack it was opened with ([entryId]). */
-internal class SharedForAgent(val entryId: String, val text: String, val files: List<AttachmentPreview>, val problems: List<StagingProblem>, val leftOut: Int)
+/** The files shared, for the composer of the one agent's page on the stack it was opened with ([entryId]); the words are in [com.slopus.happy.agent.AgentSession.sharedWords]. */
+internal class SharedForAgent(val entryId: String, val files: List<AttachmentPreview>, val problems: List<StagingProblem>, val leftOut: Int)
 
 /** What didn't go into the message, to be said once: each of [problems], and how many were past its [limit]. */
 internal data class ShareReport(val problems: List<StagingProblem>, val leftOut: Int, val limit: Int)
@@ -79,8 +79,16 @@ internal object SharedInbox {
         previous?.let(::drop)
     }
 
+    /** As the app starts: what an earlier share left, by the same rule as when a new one comes. Off the main thread. */
+    fun sweep(context: Context) = sweep(File(context.cacheDir, DIRECTORY), inbox.value?.id)
+
+    /** The account was signed out of: nothing shared is kept but a share still waiting for its chat. */
+    fun wipe(context: Context) {
+        File(context.cacheDir, DIRECTORY).listFiles()?.forEach { if (it.name != inbox.value?.id) it.deleteRecursively() }
+    }
+
     /** Copies nobody will send any more: a chosen share's files stay until their message has gone. */
-    private fun sweep(root: File, except: String) {
+    private fun sweep(root: File, except: String?) {
         root.listFiles()?.forEach { if (it.name != except && System.currentTimeMillis() - it.lastModified() > KEPT_MILLIS) it.deleteRecursively() }
     }
 
@@ -92,7 +100,7 @@ internal object SharedInbox {
     /** Gone into a chat, which has its files now. False when it was no longer the one waiting. */
     fun taken(share: IncomingShare): Boolean {
         if (!inbox.compareAndSet(share, null)) return false
-        // Its words are in the draft now; only the files are still needed here.
+        // Its words go to the chat's draft, on disk; only the files are still needed here.
         scope.async { KeptShare.forget(share.directory) }
         return true
     }

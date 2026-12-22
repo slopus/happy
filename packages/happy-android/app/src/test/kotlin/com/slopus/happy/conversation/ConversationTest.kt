@@ -41,6 +41,7 @@ private class FakeAgent {
     var page = """{"runs":[],"hasMore":false}"""
     var failSends = 0
     var failOlder = false
+    var refuseDrafts = false
     var sendStatus = 202
     var sendRefusal = """{"error":"Unknown model.","code":"invalid_request"}"""
     var beforeBootstrap: suspend () -> Unit = {}
@@ -146,6 +147,7 @@ private class FakeAgent {
                     else -> skillPages[cursor]?.let(::ok) ?: TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
                 }
             }
+            route.endsWith("/draft") && refuseDrafts -> throw java.io.IOException("offline")
             route.endsWith("/draft") -> ok("""{"draft":${(body as JsonObject).let { """{"value":${it["draft"]},"updatedAt":${it["updatedAt"]}}""" }}}""")
             else -> ok("{}")
         }
@@ -1349,6 +1351,47 @@ class ConversationTest {
         advanceUntilIdle()
         assertEquals("Change this agent connection's avatar: ", chat.state.value.draft)
         assertEquals(1, chat.state.value.draftArrivals)
+    }
+
+    @Test fun `shared words are the agent's draft at once, over its own, and said kept once it has them`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = agent.bootstrap.replace(
+            """"draft":{"value":null,"updatedAt":null}""",
+            """"draft":{"value":{"text":"keep me","providerId":"claude","modelId":"anthropic/opus-5","effort":"high","serviceTier":null,"permissionMode":"auto"},"updatedAt":900}""",
+        )
+        var kept = 0
+        val chat = conversation(agent)
+        chat.putInDraft("Shared") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Shared\n\nkeep me", chat.state.value.draft)
+        assertEquals("Shared".length, chat.state.value.composerFocus?.cursor)
+        val saved = agent.requests.last { it.second.endsWith("/draft") }.third!!
+        assertTrue("nothing typed, and the agent has it", "Shared\\n\\nkeep me" in saved.toString())
+        assertEquals(1, kept)
+        // Asked again by a chat opened before that was heard: not doubled.
+        chat.putInDraft("Shared") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Shared\n\nkeep me", chat.state.value.draft)
+        assertEquals(2, kept)
+    }
+
+    @Test fun `shared words the agent couldn't be told of are not said kept until sent or cleared`() = runTest {
+        val agent = FakeAgent()
+        agent.refuseDrafts = true
+        var kept = 0
+        val chat = conversation(agent)
+        chat.putInDraft("One") { kept++ }
+        advanceUntilIdle()
+        assertEquals("One", chat.state.value.draft)
+        assertEquals(0, kept)
+        // More is shared before the first is kept: whoever holds them holds both.
+        chat.putInDraft("Two\n\nOne") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Two\n\nOne", chat.state.value.draft)
+        assertEquals(0, kept)
+        chat.setDraft("")
+        advanceUntilIdle()
+        assertEquals(1, kept)
     }
 
     @Test fun `the chief of staff is the active bot with its system key`() = runTest {
