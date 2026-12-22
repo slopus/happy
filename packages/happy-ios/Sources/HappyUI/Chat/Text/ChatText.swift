@@ -132,12 +132,14 @@ enum ChatSpans {
         case .mention(let me):
             attributes[.foregroundColor] = UIColor(Palette.mention)
             attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
             if me { attributes[.backgroundColor] = UIColor(Palette.mentionMe) }
             return attributes
         case .channel:
             // A channel reads as a mention does, and opens on a tap.
             attributes[.foregroundColor] = UIColor(Palette.mention)
             attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
             attributes[.chatLink] = url
             return attributes
         case .words: return everyLink ? linked() : attributes
@@ -175,6 +177,10 @@ extension NSAttributedString.Key {
     /// A link to a conversation whose work runs now: its words carry the
     /// band (`ChatSheen`). TextKit ignores it.
     static let chatBusy = NSAttributedString.Key("HappyChatBusy")
+    /// A person or channel named in a message, in the mention's ink: a
+    /// filled bubble draws it in its own ink instead (`ChatPlanner.inked`).
+    /// TextKit ignores it.
+    static let chatMention = NSAttributedString.Key("HappyChatMention")
     /// The pixels per point of the screen text made at a text size is drawn
     /// on (`TextEnvironment.displayScale`), so `ChatTextLayout` rounds its
     /// box up to that screen's pixels. TextKit ignores it.

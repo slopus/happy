@@ -748,6 +748,12 @@ actor ChatPlanner {
     static func inked(_ string: NSAttributedString, _ ink: ColorToken) -> NSAttributedString {
         let mention = UIColor(Palette.mention)
         let lit = NSMutableAttributedString(attributedString: string)
+        // A link's mention is marked; a dynamic ink made again isn't equal to the one it was made from.
+        lit.enumerateAttribute(.chatMention, in: NSRange(location: 0, length: lit.length)) { value, range, _ in
+            guard value != nil else { return }
+            lit.addAttribute(.foregroundColor, value: UIColor(ink), range: range)
+            lit.removeAttribute(.backgroundColor, range: range)
+        }
         lit.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: lit.length)) { value, range, _ in
             guard (value as? UIColor) == mention else { return }
             lit.addAttribute(.foregroundColor, value: UIColor(ink), range: range)
