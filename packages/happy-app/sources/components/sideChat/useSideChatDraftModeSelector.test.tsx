@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
     codexLoading: false,
     codexError: null as string | null,
     codexReload: vi.fn(async () => true),
+    codexModelCatalog: undefined as 1 | undefined,
+    codexCatalog: null as any,
+    codexCatalogArgs: null as any,
+    codexRefresh: vi.fn(async () => {}),
     magpieCatalog: null as any,
     agentDefaults: {} as Record<string, any>,
 }));
@@ -30,6 +34,7 @@ vi.mock('@/sync/storage', () => ({
         metadata: {
             cliAvailability: { claude: true, codex: true, antigravity: true, opencode: true },
             magpieModelCatalog: Boolean(mocks.magpieCatalog),
+            codexModelCatalog: mocks.codexModelCatalog,
         },
     }),
     useSetting: (key: string) => key === 'agentDefaultOverrides' ? mocks.agentDefaults : ({ 'm-1': ['claude', 'codex', 'antigravity', 'opencode'] }),
@@ -42,6 +47,18 @@ vi.mock('@/hooks/useCodexAccounts', () => ({
         profiles: [],
         reload: mocks.codexReload,
     }),
+}));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: (args: any) => {
+        mocks.codexCatalogArgs = args;
+        return {
+            catalog: args.enabled ? mocks.codexCatalog : null,
+            loading: false,
+            error: false,
+            fresh: Boolean(mocks.codexCatalog),
+            refresh: mocks.codexRefresh,
+        };
+    },
 }));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({
     useClaudeModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn() }),
@@ -101,6 +118,10 @@ beforeEach(() => {
     mocks.codexLoading = false;
     mocks.codexError = null;
     mocks.codexReload.mockReset();
+    mocks.codexModelCatalog = undefined;
+    mocks.codexCatalog = null;
+    mocks.codexCatalogArgs = null;
+    mocks.codexRefresh.mockReset().mockResolvedValue(undefined);
     mocks.magpieCatalog = null;
 });
 
@@ -315,5 +336,61 @@ describe('useSideChatDraftModeSelector', () => {
 
         act(() => root.render(<NativeHarness />));
         expect(latest.modeSelector.supportsFast).toBe(true);
+    });
+
+    it('discovers live Codex models, effort levels, Fast support, and refresh without historical Codex sessions while gating on active', async () => {
+        const claudeParent = makeParentSession();
+        claudeParent.metadata!.flavor = 'claude';
+        claudeParent.metadata!.models = undefined;
+        mocks.sessions = [];
+        mocks.codexModelCatalog = 1;
+        mocks.codexCatalog = {
+            source: 'codex-native',
+            observedAt: Date.now(),
+            profileId: 'codex-prof-1',
+            models: [{
+                code: 'gpt-6.3-astra',
+                value: 'GPT-6.3 Astra',
+                isDefault: true,
+                supportedEffortLevels: ['low', 'high', 'ultra'],
+                serviceTiers: [{ id: 'priority', name: 'Fast' }],
+            }],
+        };
+        let latest!: ReturnType<typeof useSideChatDraftModeSelector>;
+
+        function Harness({ active }: { active: boolean }) {
+            latest = useSideChatDraftModeSelector({
+                parentSession: claudeParent,
+                draftId: 'draft-live-codex',
+                agent: 'codex',
+                modelMode: null,
+                effortLevel: null,
+                fastMode: false,
+                expectedCodexAccountProfileId: 'codex-prof-1',
+                magpieModel: null,
+                launchLocked: false,
+                active,
+                onChange: vi.fn(),
+            });
+            return null;
+        }
+
+        act(() => root.render(<Harness active={false} />));
+        expect(mocks.codexCatalogArgs).toMatchObject({ enabled: false });
+        expect(latest.modeSelector.modelOptions.map(m => m.key)).toEqual(['default']);
+
+        act(() => root.render(<Harness active={true} />));
+        expect(mocks.codexCatalogArgs).toMatchObject({
+            machineId: 'm-1',
+            directory: '/repo',
+            accountScopeKey: 'codex-prof-1',
+            expectedCodexAccountProfileId: 'codex-prof-1',
+            enabled: true,
+        });
+        expect(latest.modeSelector.modelOptions.map(m => m.key)).toEqual(['gpt-6.3-astra']);
+        expect(latest.modeSelector.effortOptions.map(e => e.key)).toContain('ultra');
+        expect(latest.modeSelector.supportsFast).toBe(true);
+        await act(async () => { await latest.modeSelector.onRefreshModels?.(); });
+        expect(mocks.codexRefresh).toHaveBeenCalledOnce();
     });
 });

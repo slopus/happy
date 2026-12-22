@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CodexModelCatalogSchema } from '@slopus/happy-wire';
 import type { Session } from '@/sync/storageTypes';
-import { getLatestSessionModelMetadata } from './newSessionModelMetadata';
+import { buildCodexCatalogMetadata, getLatestSessionModelMetadata } from './newSessionModelMetadata';
+import { supportsCodexFast } from './codexFast';
 
 function session(args: {
     id: string;
@@ -168,4 +170,79 @@ it('requires an identified machine before borrowing Antigravity history', () => 
     const sessions = [session({ id: 'old', machineId: 'mac', flavor: 'antigravity', activeAt: 1,
         models: [{ code: 'neon', value: 'Neon' }] })];
     expect(getLatestSessionModelMetadata({ sessions, selectedMachineId: null, agent: 'antigravity' })).toBeNull();
+});
+
+describe('buildCodexCatalogMetadata', () => {
+    it('preserves live serviceTiers across wire parsing and lets empty live serviceTiers override stale history', () => {
+        const parsed = CodexModelCatalogSchema.parse({
+            source: 'codex-account',
+            observedAt: 1700000001000,
+            profileId: 'prof-1',
+            models: [
+                {
+                    code: 'gpt-6.3-astra',
+                    value: 'GPT-6.3 Astra',
+                    isDefault: true,
+                    supportedEffortLevels: ['low', 'high'],
+                    serviceTiers: [{ id: 'priority', name: 'Fast' }],
+                },
+                {
+                    code: 'gpt-6.2-sol',
+                    value: 'GPT-6.2 Sol',
+                    serviceTiers: [],
+                },
+            ],
+        });
+        const fallback = {
+            host: 'mac',
+            path: '/repo',
+            flavor: 'codex',
+            models: [
+                { code: 'gpt-6.2-sol', value: 'GPT-6.2 Sol', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+                { code: 'stale-removed', value: 'Stale', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+            ],
+        };
+        const metadata = buildCodexCatalogMetadata({
+            catalog: parsed,
+            fallbackMetadata: fallback,
+            host: 'mac',
+            path: '/repo',
+            machineId: 'm1',
+            codexAccountProfileId: 'prof-1',
+        });
+
+        expect(metadata.models?.map((m) => m.code)).toEqual(['gpt-6.3-astra', 'gpt-6.2-sol']);
+        expect(supportsCodexFast(metadata, 'gpt-6.3-astra')).toBe(true);
+        expect(supportsCodexFast(metadata, 'default')).toBe(true);
+        expect(supportsCodexFast(metadata, 'gpt-6.2-sol')).toBe(false);
+    });
+
+    it('falls back per-model serviceTiers only when an older daemon omits serviceTiers without concatenating stale models', () => {
+        const olderDaemonCatalog = CodexModelCatalogSchema.parse({
+            source: 'codex-account',
+            observedAt: 1700000002000,
+            profileId: 'prof-1',
+            models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3 Astra', isDefault: true }],
+        });
+        const fallback = {
+            host: 'mac',
+            path: '/repo',
+            flavor: 'codex',
+            models: [
+                { code: 'gpt-6.3-astra', value: 'GPT-6.3 Astra', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+                { code: 'stale-only', value: 'Stale Only', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+            ],
+        };
+        const metadata = buildCodexCatalogMetadata({
+            catalog: olderDaemonCatalog,
+            fallbackMetadata: fallback,
+            host: 'mac',
+            path: '/repo',
+            machineId: 'm1',
+            codexAccountProfileId: 'prof-1',
+        });
+
+        expect(metadata.models?.map((m) => m.code)).toEqual(['gpt-6.3-astra']);
+        expect(supportsCodexFast(metadata, 'gpt-6.3-astra')).toBe(true);
+    });
 });

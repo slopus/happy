@@ -14,6 +14,7 @@ it('accepts new codex models and effort levels while stripping unrelated fields'
                 isDefault: true,
                 description: 'Latest frontier model',
                 supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+                serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Priority tier', extra: 1 }],
                 internal: true,
             },
         ],
@@ -28,6 +29,7 @@ it('accepts new codex models and effort levels while stripping unrelated fields'
                 isDefault: true,
                 description: 'Latest frontier model',
                 supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+                serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Priority tier' }],
             },
         ],
     });

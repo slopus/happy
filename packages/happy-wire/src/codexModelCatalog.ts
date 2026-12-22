@@ -5,12 +5,19 @@ export const CodexModelCatalogRequestSchema = z.object({
     codexSessionGrant: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
 }).strict();
 
+export const CodexModelServiceTierSchema = z.object({
+    id: z.string().min(1).max(64),
+    name: z.string().min(1).max(256),
+    description: z.string().max(4096).nullish(),
+});
+
 export const CodexModelOptionSchema = z.object({
     code: z.string().min(1).max(512),
     value: z.string().min(1).max(1024),
     isDefault: z.boolean().optional(),
     description: z.string().max(4096).nullish(),
     supportedEffortLevels: z.array(z.string().min(1).max(64)).max(32).optional(),
+    serviceTiers: z.array(CodexModelServiceTierSchema).max(32).optional(),
 });
 
 export const CodexModelCatalogSchema = z.object({

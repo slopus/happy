@@ -79,10 +79,15 @@ export const AgentDefaultsFields = React.memo<AgentDefaultsFieldsProps>(function
     const permissionOptions = getHardcodedPermissionModes(agent, t);
     const modelOptions = (liveModelOptions?.length ? [...liveModelOptions] : getHardcodedModelModes(agent, t))
         .filter((option) => option.key !== 'default');
+    const hasModelOverride = hasAgentDefaultOverride(overrides, agent, 'modelMode');
     const modelOverrideMissing = modelCatalogFresh
+        && hasModelOverride
         && effectiveDefaults.modelMode !== 'default'
         && !modelOptions.some((option) => option.key === effectiveDefaults.modelMode);
-    const effortModelKey = modelOverrideMissing ? getCodeAgentDefaults(agent).modelMode : effectiveDefaults.modelMode;
+    const baseEffortModelKey = modelOverrideMissing ? codeDefaults.modelMode : effectiveDefaults.modelMode;
+    const effortModelKey = (agent === 'antigravity' || agent === 'codex') && baseEffortModelKey === 'default'
+        ? (modelMetadata?.currentModelCode ?? modelMetadata?.models?.find((model) => model.isDefault)?.code ?? 'default')
+        : baseEffortModelKey;
     const effortOptions = getEffortLevelsForModel(agent, effortModelKey, modelMetadata);
 
     const fields: FieldConfig[] = [
@@ -118,7 +123,7 @@ export const AgentDefaultsFields = React.memo<AgentDefaultsFieldsProps>(function
                 const selectedValueMissing = modelCatalogFresh
                     && config.field !== 'permissionMode'
                     && (modelOverrideMissing
-                        || (effectiveValue !== 'default' && !config.options.some((option) => option.key === effectiveValue)));
+                        || (hasOverride && effectiveValue != null && effectiveValue !== 'default' && !config.options.some((option) => option.key === effectiveValue)));
                 const detailValue = selectedValueMissing ? config.codeDefaultKey : effectiveValue;
                 const detail = hasOverride && !selectedValueMissing
                     ? optionName(displayOptions, overrideValue)

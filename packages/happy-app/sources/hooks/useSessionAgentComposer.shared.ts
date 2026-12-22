@@ -3,7 +3,7 @@ import { getAgentPermissionModeForTaskLevel, getTaskPermissionLevelForAgentMode,
 import * as React from 'react';
 import { useAllSessions, useMachine, useSetting } from '@/sync/storage';
 import { enabledCodingAgents } from '@/utils/codingAgentSelection';
-import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
+import { buildCodexCatalogMetadata, getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
 import { supportsAgentAttachments } from '@/utils/newSessionExperience';
 import { getSuggestedModelModes, getEffortLevelsForModel } from '@/components/modelModeOptions';
@@ -11,6 +11,7 @@ import { isMachineOnline } from '@/utils/machineUtils';
 import { supportsCodexFast } from '@/utils/codexFast';
 import { useClaudeModelCatalog } from './useClaudeModelCatalog';
 import { useAntigravityModelCatalog } from './useAntigravityModelCatalog';
+import { useCodexModelCatalog } from './useCodexModelCatalog';
 import { useMagpieModelCatalog } from './useMagpieModelCatalog';
 import { useCodexAccounts } from './useCodexAccounts';
 import { useSpawnSession } from './useSpawnSession';
@@ -97,10 +98,41 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const magpieModels = magpieMetadata ? getSuggestedModelModes('codex', magpieMetadata, t) : [];
     const claude = useClaudeModelCatalog({ machineId, directory, enabled: pending && selected === 'claude' && online });
     const antigravity = useAntigravityModelCatalog({ machineId, directory, enabled: pending && selected === 'antigravity' && online });
+    const canDiscoverCodex = selected === 'codex'
+        && current !== 'codex'
+        && online
+        && accountProfile !== undefined
+        && machine?.metadata?.codexModelCatalog === 1
+        && Boolean(directory)
+        && available.some(agent => agent.key === 'codex');
+    const codex = useCodexModelCatalog({
+        machineId,
+        directory,
+        accountScopeKey: accountProfile ?? null,
+        expectedCodexAccountProfileId: accountProfile,
+        enabled: canDiscoverCodex,
+        cacheEnabled: selected === 'codex'
+            && current !== 'codex'
+            && accountProfile !== undefined
+            && Boolean(directory)
+            && available.some(agent => agent.key === 'codex'),
+    });
     const metadata = getLatestSessionModelMetadata({ sessions, selectedMachineId: machineId, agent: selected, codexAccountProfileId: accountProfile });
+    const codexMetadata: Metadata | null = selected === 'codex' && codex.catalog
+        ? buildCodexCatalogMetadata({
+            catalog: codex.catalog,
+            fallbackMetadata: metadata,
+            host: machine?.metadata?.host ?? '',
+            path: directory ?? '',
+            machineId,
+            codexAccountProfileId: accountProfile,
+        })
+        : metadata;
     const modelMetadata: Metadata | null = selected === 'antigravity' && antigravity.catalog
         ? { host: '', path: directory ?? '', flavor: 'antigravity', ...antigravity.catalog, modelsUpdatedAt: antigravity.catalog.observedAt }
-        : useMagpie ? magpieMetadata : selected === 'claude' && claude.catalog
+        : useMagpie ? magpieMetadata
+        : selected === 'codex' ? codexMetadata
+        : selected === 'claude' && claude.catalog
         ? { ...metadata, host: metadata?.host ?? '', path: directory ?? '', flavor: 'claude', models: claude.catalog.models, modelsUpdatedAt: claude.catalog.observedAt }
         : metadata;
     const models = selected === 'antigravity' && antigravity.catalog?.models.length === 0 ? [] : useMagpie ? magpieModels : selected === 'codex' && (accountProfile === undefined || !modelMetadata?.models?.length)
@@ -303,9 +335,9 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const nativeRoutes = selected === 'codex' ? magpieModels.map(model => ({
         ...model, key: `magpie::${model.key}`, connectionLabel: 'Magpie',
     })) : [];
-    const accountModels = selected === 'codex' && (accountProfile === undefined || !metadata?.models?.length)
+    const accountModels = selected === 'codex' && (accountProfile === undefined || !codexMetadata?.models?.length)
         ? [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }]
-        : getSuggestedModelModes(selected, metadata, t);
+        : getSuggestedModelModes(selected, codexMetadata, t);
     const sourceModels = (useMagpie ? current === 'codex' ? base.modelOptions : accountModels : pending ? models : base.modelOptions)
         .map(model => ({ ...model, ...(nativeRoutes.length && current === 'codex' && (!pending || useMagpie)
             ? { connectionLabel: runningMagpie ? 'Magpie' : session.metadata?.codexAccountProfileId ? 'ChatGPT' : 'Codex' } : {}) }));
@@ -320,7 +352,15 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const displayedModel = useMagpie
         ? { key: `magpie::${choice?.modelMode}`, name: magpieModels.find(model => model.key === choice?.modelMode)?.name ?? choice?.modelMode ?? '' }
         : pending ? stagedModel : base.model;
-    const refreshCurrent = pending ? (selected === 'claude' ? claude.refresh : selected === 'antigravity' ? antigravity.refresh : undefined) : base.onRefreshModels;
+    const refreshCurrent = pending
+        ? (selected === 'claude'
+            ? claude.refresh
+            : selected === 'antigravity'
+                ? antigravity.refresh
+                : canDiscoverCodex
+                    ? codex.refresh
+                    : undefined)
+        : base.onRefreshModels;
     const onModelChange = (key: string) => {
         if (!paneActive || busy || attemptRef.current || !options.some(model => model.key === key)) return;
         if (key.startsWith('magpie::')) {
@@ -398,9 +438,12 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         } : undefined,
         modeSelector: {
             ...(pending ? {
-                online: effectiveOnline, unifiedCodex: selected === 'codex', refreshScope: `${scope}:${selected}`,
-                modelsLoading: selected === 'antigravity' && antigravity.loading,
-                modelsError: selected === 'antigravity' && antigravity.error,
+                online: effectiveOnline, unifiedCodex: selected === 'codex',
+                refreshScope: `${scope}:${selected}:${selected === 'codex' ? (accountProfile ?? 'unbound') : ''}`,
+                modelsLoading: (selected === 'antigravity' && antigravity.loading)
+                    || (canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codex.loading),
+                modelsError: (selected === 'antigravity' && antigravity.error)
+                    || (canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codex.error),
                 selectionUnavailable: antigravityUnavailable,
                 effort: effortLevels.find(e => e.key === selection.effortLevel) ?? null, effortOptions: effortLevels,
                 onEffortChange: key => update({ effortLevel: key,
@@ -413,7 +456,12 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             model: displayedModel,
             modelOptions: options,
             onRefreshModels: discoverMagpie || refreshCurrent ? async () => {
-                await Promise.all([discoverMagpie ? magpie.refresh() : undefined, refreshCurrent?.()]);
+                const results = await Promise.allSettled([
+                    discoverMagpie ? magpie.refresh() : Promise.resolve(),
+                    refreshCurrent ? refreshCurrent() : Promise.resolve(),
+                ]);
+                const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+                if (rejected) throw rejected.reason;
             } : undefined,
             onOpenModels: pending ? selected === 'antigravity' ? antigravity.ensureFresh : undefined : base.onOpenModels,
             onModelChange,

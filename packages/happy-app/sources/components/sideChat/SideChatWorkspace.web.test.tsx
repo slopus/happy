@@ -133,6 +133,9 @@ vi.mock('@/sync/sync', () => ({
 vi.mock('@/hooks/useCodexAccounts', () => ({
     useCodexAccounts: () => mocks.codexAccounts,
 }));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: () => ({ catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn() }),
+}));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({
     useClaudeModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn() }),
 }));

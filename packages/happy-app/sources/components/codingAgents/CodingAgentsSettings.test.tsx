@@ -12,8 +12,13 @@ const mocks = vi.hoisted(() => ({
     reconcile: vi.fn(),
     online: true,
     codexAccounts: { loading: false, error: null, bindings: [] } as any,
-    codexCatalog: { catalog: null, loading: false, error: false, refresh: vi.fn() } as any,
+    codexCatalog: { catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn() } as any,
     codexCatalogArgs: null as any,
+    antigravityCatalog: { catalog: null, loading: false, error: false, verified: false, refresh: vi.fn() } as any,
+    antigravityCatalogArgs: null as any,
+    claudeCatalog: { catalog: null, loading: false, error: false, refresh: vi.fn() } as any,
+    claudeCatalogArgs: null as any,
+    machineCapabilities: { codexModelCatalog: 1, antigravityModelCatalog: 1 } as { codexModelCatalog?: 1; antigravityModelCatalog?: 1 },
 }));
 
 vi.mock('react-native', () => ({
@@ -69,15 +74,33 @@ vi.mock('@/hooks/useCodexModelCatalog', () => ({
         return mocks.codexCatalog;
     },
 }));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: (args: any) => {
+        mocks.antigravityCatalogArgs = args;
+        return {
+            ...mocks.antigravityCatalog,
+            catalog: args.enabled ? mocks.antigravityCatalog.catalog : null,
+            verified: Boolean(args.enabled && mocks.antigravityCatalog.verified),
+        };
+    },
+}));
+vi.mock('@/hooks/useClaudeModelCatalog', () => ({
+    useClaudeModelCatalog: (args: any) => {
+        mocks.claudeCatalogArgs = args;
+        return {
+            ...mocks.claudeCatalog,
+            catalog: args.enabled ? mocks.claudeCatalog.catalog : null,
+        };
+    },
+}));
 vi.mock('@/text', () => ({ getCurrentLanguage: () => 'zh-Hans', t: (key: string) => key }));
 vi.mock('@/sync/storage', async () => {
     const ReactModule = await import('react');
-    const machines = [
-        { id: 'm1', metadata: { displayName: 'Mac', host: 'mac', homeDir: '/Users/test', codexModelCatalog: 1, cliAvailability: { codex: true, claude: true } } },
-        { id: 'm2', metadata: { displayName: 'Mac Mini', host: 'mac-mini', homeDir: '/Users/test', codexModelCatalog: 1, cliAvailability: { codex: true } } },
-    ];
     return {
-        useAllMachines: () => machines,
+        useAllMachines: () => [
+            { id: 'm1', metadata: { displayName: 'Mac', host: 'mac', homeDir: '/Users/test', ...mocks.machineCapabilities, cliAvailability: { codex: true, claude: true, antigravity: true } } },
+            { id: 'm2', metadata: { displayName: 'Mac Mini', host: 'mac-mini', homeDir: '/Users/test', codexModelCatalog: 1, cliAvailability: { codex: true } } },
+        ],
         storage: { getState: () => ({ settings: { codingAgentMachines: mocks.configured } }) },
         useSettingMutable: (key: string) => {
             if (key === 'agentDefaultOverrides') {
@@ -119,8 +142,13 @@ beforeEach(() => {
     mocks.overrides = {};
     mocks.online = true;
     mocks.codexAccounts = { loading: false, error: null, bindings: [] };
-    mocks.codexCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn() };
+    mocks.codexCatalog = { catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn().mockResolvedValue(undefined) };
     mocks.codexCatalogArgs = null;
+    mocks.antigravityCatalog = { catalog: null, loading: false, error: false, verified: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.antigravityCatalogArgs = null;
+    mocks.claudeCatalog = { catalog: null, loading: false, error: false, refresh: vi.fn().mockResolvedValue(undefined) };
+    mocks.claudeCatalogArgs = null;
+    mocks.machineCapabilities = { codexModelCatalog: 1, antigravityModelCatalog: 1 };
     vi.clearAllMocks();
     mocks.inspect.mockResolvedValue({ agents: [agent], checkedAt: 1 });
 });
@@ -261,6 +289,130 @@ describe('coding agent settings (unified Master-Detail)', () => {
         expect(modelTrigger.props.accessibilityLabel).toContain('agentDefaults.defaultValue');
         expect(effortTrigger.props.accessibilityLabel).toContain('agentDefaults.defaultValue');
         expect(renderer.root.findAllByProps({ testID: 'agent-default-option-codex-modelMode-removed-model' })).toHaveLength(0);
+        act(() => renderer.unmount());
+    });
+
+    it('uses the selected machine live Antigravity catalog for models and thoughtLevels and refreshes on check', async () => {
+        mocks.antigravityCatalog = {
+            catalog: {
+                source: 'antigravity-native',
+                observedAt: 1700000000000,
+                currentModelCode: 'gemini-4-neon',
+                models: [{
+                    code: 'gemini-4-neon',
+                    value: 'Gemini 4 Neon',
+                    description: 'Latest AGY model',
+                    isDefault: true,
+                }],
+                thoughtLevels: [
+                    { code: 'low', value: 'Low' },
+                    { code: 'high', value: 'High' },
+                ],
+                currentThoughtLevelCode: 'high',
+            },
+            loading: false,
+            error: false,
+            verified: true,
+            refresh: vi.fn().mockResolvedValue(undefined),
+        };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+        expect(mocks.antigravityCatalogArgs.enabled).toBe(false);
+
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-antigravity').props.onPress());
+        expect(mocks.antigravityCatalogArgs).toMatchObject({
+            machineId: 'm1',
+            directory: '/Users/test',
+            enabled: true,
+        });
+
+        const modelTrigger = findHostByTestID(renderer.root, 'agent-default-select-antigravity-modelMode');
+        act(() => modelTrigger.props.onPress());
+        expect(findHostByTestID(renderer.root, 'agent-default-option-antigravity-modelMode-gemini-4-neon')).toBeDefined();
+
+        const effortTrigger = findHostByTestID(renderer.root, 'agent-default-select-antigravity-effortLevel');
+        act(() => effortTrigger.props.onPress());
+        expect(findHostByTestID(renderer.root, 'agent-default-option-antigravity-effortLevel-high')).toBeDefined();
+
+        await act(async () => findHostByTestID(renderer.root, 'coding-agent-check-antigravity').props.onPress());
+        expect(mocks.antigravityCatalog.refresh).toHaveBeenCalledOnce();
+        act(() => renderer.unmount());
+    });
+
+    it('gates Antigravity live catalog on machine capability and only clears removed overrides once verified', async () => {
+        mocks.overrides = { antigravity: { modelMode: 'removed-agy', effortLevel: 'max' } };
+        mocks.machineCapabilities = { codexModelCatalog: 1 };
+        mocks.antigravityCatalog = {
+            catalog: {
+                source: 'antigravity-native',
+                observedAt: 1700000000000,
+                currentModelCode: 'gemini-4-neon',
+                models: [{ code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true }],
+                thoughtLevels: [{ code: 'low', value: 'Low' }],
+            },
+            loading: false,
+            error: false,
+            verified: false,
+            refresh: vi.fn().mockResolvedValue(undefined),
+        };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-antigravity').props.onPress());
+        expect(mocks.antigravityCatalogArgs.enabled).toBe(false);
+        // Without antigravityModelCatalog capability, no live catalog is read and the saved override is untouched.
+        expect(renderer.root.findAllByProps({ testID: 'agent-default-select-antigravity-modelMode' })).toHaveLength(0);
+        expect(mocks.overrides.antigravity?.modelMode).toBe('removed-agy');
+
+        // Enabled with an unverified cached snapshot still preserves the user's override.
+        mocks.machineCapabilities = { codexModelCatalog: 1, antigravityModelCatalog: 1 };
+        await act(async () => { renderer.update(<CodingAgentsSettings />); });
+        expect(mocks.antigravityCatalogArgs.enabled).toBe(true);
+        expect(findHostByTestID(renderer.root, 'agent-default-select-antigravity-modelMode').props.accessibilityLabel).toContain('removed-agy');
+
+        // Once verified, the removed override falls back to the code default.
+        mocks.antigravityCatalog = { ...mocks.antigravityCatalog, verified: true };
+        await act(async () => { renderer.update(<CodingAgentsSettings />); });
+        expect(findHostByTestID(renderer.root, 'agent-default-select-antigravity-modelMode').props.accessibilityLabel).toContain('agentDefaults.defaultValue');
+        expect(findHostByTestID(renderer.root, 'agent-default-select-antigravity-effortLevel').props.accessibilityLabel).toContain('agentDefaults.defaultValue');
+        act(() => renderer.unmount());
+    });
+
+    it('uses the selected machine live Claude catalog without wiping a valid effort override and refreshes on check/update', async () => {
+        mocks.overrides = { claude: { effortLevel: 'high' } };
+        mocks.claudeCatalog = {
+            catalog: {
+                source: 'claude-native',
+                observedAt: 1700000000000,
+                models: [{
+                    code: 'claude-opus-4-7',
+                    value: 'Claude Opus 4.7',
+                    supportedEffortLevels: ['low', 'medium', 'high', 'max'],
+                }],
+            },
+            loading: false,
+            error: false,
+            refresh: vi.fn().mockResolvedValue(undefined),
+        };
+        mocks.update.mockResolvedValue({ success: true, reason: 'updated', agent: { ...agent, version: '1.1.0', updateToken: undefined } });
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<CodingAgentsSettings />); });
+        act(() => findHostByTestID(renderer.root, 'coding-agent-select-claude').props.onPress());
+        expect(mocks.claudeCatalogArgs).toMatchObject({
+            machineId: 'm1',
+            directory: '/Users/test',
+            enabled: true,
+        });
+
+        const modelTrigger = findHostByTestID(renderer.root, 'agent-default-select-claude-modelMode');
+        act(() => modelTrigger.props.onPress());
+        expect(findHostByTestID(renderer.root, 'agent-default-option-claude-modelMode-claude-opus-4-7')).toBeDefined();
+        expect(findHostByTestID(renderer.root, 'agent-default-select-claude-effortLevel').props.accessibilityLabel).toContain('high');
+
+        await act(async () => findHostByTestID(renderer.root, 'coding-agent-check-claude').props.onPress());
+        expect(mocks.claudeCatalog.refresh).toHaveBeenCalledTimes(1);
+        const updateButton = renderer.root.findByProps({ accessibilityLabel: 'codingAgents.update Claude Code' });
+        await act(async () => updateButton.props.onPress());
+        expect(mocks.claudeCatalog.refresh).toHaveBeenCalledTimes(2);
         act(() => renderer.unmount());
     });
 

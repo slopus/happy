@@ -63,6 +63,9 @@ vi.mock('@/sync/persistence', () => ({ flushSessionDraftsStorage: vi.fn(async ()
 vi.mock('@/hooks/useCodexAccounts', () => ({
     useCodexAccounts: () => ({ loading: false, error: null, bindings: [], profiles: [], reload: vi.fn(async () => true) }),
 }));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: () => ({ catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn() }),
+}));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({
     useClaudeModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn() }),
 }));

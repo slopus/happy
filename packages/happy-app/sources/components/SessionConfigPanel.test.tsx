@@ -4,6 +4,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { Platform } from 'react-native';
 import { appThemes } from '@/themePacks';
+import { clearCodexModelCatalogCache } from '@/sync/codexModelCatalogPersistence';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
@@ -15,8 +16,10 @@ const mocks = vi.hoisted(() => ({
     confirm: vi.fn(),
     readClaudeModels: vi.fn(),
     readAntigravityModels: vi.fn(),
+    readCodexModels: vi.fn(),
     magpieCatalog: null as any,
     discoverMagpie: false,
+    discoverCodex: false,
     listWorktrees: vi.fn().mockResolvedValue([]),
     modelTriggerFocus: vi.fn(),
     pickerCloseFocus: vi.fn(),
@@ -111,6 +114,7 @@ vi.mock('@/sync/storage', () => {
             homeDir: '/Users/test',
             cliAvailability: mocks.cliAvailability,
             get magpieModelCatalog() { return mocks.discoverMagpie ? 1 : undefined; },
+            get codexModelCatalog() { return mocks.discoverCodex ? 1 : undefined; },
         },
     }, {
         id: 'other-mac',
@@ -120,6 +124,7 @@ vi.mock('@/sync/storage', () => {
             displayName: 'Other Mac',
             homeDir: '/Users/other',
             cliAvailability: { codex: true },
+            get codexModelCatalog() { return mocks.discoverCodex ? 1 : undefined; },
         },
     }];
     const sessions: unknown[] = [{
@@ -200,7 +205,7 @@ vi.mock('@/hooks/useNewSessionDraft', async () => {
 });
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
 vi.mock('@/utils/worktree', () => ({ listWorktrees: mocks.listWorktrees }));
-vi.mock('@/sync/ops', () => ({ machineBrowseDirectory: mocks.browseDirectory, machineGetClaudeModelCatalog: mocks.readClaudeModels, machineGetAntigravityModelCatalog: mocks.readAntigravityModels }));
+vi.mock('@/sync/ops', () => ({ machineBrowseDirectory: mocks.browseDirectory, machineGetClaudeModelCatalog: mocks.readClaudeModels, machineGetAntigravityModelCatalog: mocks.readAntigravityModels, machineGetCodexModelCatalog: mocks.readCodexModels }));
 vi.mock('@/utils/pathUtils', () => ({ resolveAbsolutePath: (path: string) => path }));
 vi.mock('@/utils/sessionUtils', () => ({
     formatLastSeen: () => 'now',
@@ -263,10 +268,13 @@ describe('SessionConfigPanel composer layout', () => {
         vi.clearAllMocks();
         mocks.readClaudeModels.mockReset().mockRejectedValue(new Error('Old runtime'));
         mocks.readAntigravityModels.mockReset().mockRejectedValue(new Error('Old runtime'));
+        mocks.readCodexModels.mockReset().mockRejectedValue(new Error('Old runtime'));
+        clearCodexModelCatalogCache();
         mocks.codexAccounts = { loading: false, error: null, bindings: [] };
         mocks.sessionsOverride = null;
         mocks.magpieCatalog = null;
         mocks.discoverMagpie = false;
+        mocks.discoverCodex = false;
         for (const key of Object.keys(mocks.cliAvailability)) delete mocks.cliAvailability[key];
         mocks.cliAvailability.codex = true;
         mocks.configuredAgents = { mac: ['codex', 'claude'], 'other-mac': ['codex'] };
@@ -1274,5 +1282,148 @@ describe('SessionConfigPanel composer layout', () => {
         act(() => renderer.root.findByProps({ testID: 'session-config-path-trigger' }).props.onPress());
         act(() => renderer.root.findByProps({ accessibilityLabel: 'Project' }).props.onChangeText('/Users/test/new-project'));
         expect(ref.current.getSelection().worktreeKey).toBe('__none__');
+    });
+
+    it('discovers live Codex models, per-model efforts, and Fast mode with zero historical sessions and supports refresh', async () => {
+        mocks.discoverCodex = true;
+        mocks.sessionsOverride = [];
+        mocks.codexAccounts = { loading: false, error: null, bindings: [{ machineId: 'mac', profileId: 'prof-live' }] };
+        mocks.readCodexModels
+            .mockResolvedValueOnce({
+                source: 'codex-native',
+                observedAt: 1700000001000,
+                profileId: 'prof-live',
+                models: [{
+                    code: 'gpt-6.3-astra',
+                    value: 'GPT-6.3 Astra',
+                    isDefault: true,
+                    supportedEffortLevels: ['low', 'high', 'ultra'],
+                    serviceTiers: [{ id: 'priority', name: 'Fast' }],
+                }],
+            })
+            .mockResolvedValueOnce({
+                source: 'codex-native',
+                observedAt: 1700000002000,
+                profileId: 'prof-live',
+                models: [
+                    {
+                        code: 'gpt-6.3-astra',
+                        value: 'GPT-6.3 Astra',
+                        isDefault: true,
+                        supportedEffortLevels: ['low', 'high', 'ultra'],
+                        serviceTiers: [{ id: 'priority', name: 'Fast' }],
+                    },
+                    {
+                        code: 'gpt-6.4-nova',
+                        value: 'GPT-6.4 Nova',
+                        supportedEffortLevels: ['medium', 'max'],
+                    },
+                ],
+            });
+        mocks.draftStore.setState({
+            selectedPath: '/Users/test/happy',
+            agentType: 'codex',
+            modelMode: 'default',
+            effortLevel: 'ultra',
+            modelSelection: undefined,
+            effortSelection: { agent: 'codex', defaultValue: 'medium' },
+        });
+        const ref = React.createRef<any>();
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />);
+            await Promise.resolve();
+        });
+        expect(mocks.readCodexModels).toHaveBeenCalledWith('mac', '/Users/test/happy', { expectedCodexAccountProfileId: 'prof-live' });
+        expect(ref.current.getSelection()).toMatchObject({
+            modelKey: 'gpt-6.3-astra',
+            effortKey: 'ultra',
+            expectedCodexAccountProfileId: 'prof-live',
+        });
+
+        // Open model panel & trigger refresh to pull the new model
+        act(() => renderer.root.findByProps({ testID: 'session-composer-mode-trigger' }).props.onPress());
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'session-composer-open-models' }).props.onPress();
+            await Promise.resolve();
+        });
+        expect(mocks.readCodexModels).toHaveBeenCalledTimes(2);
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-model-codex::gpt-6.4-nova' }).length).toBeGreaterThan(0);
+    });
+
+    it('replaces stale historical Codex models with the live catalog without concatenating and stays gated on old daemons', async () => {
+        mocks.discoverCodex = false;
+        const ref = React.createRef<any>();
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />);
+            await Promise.resolve();
+        });
+        expect(mocks.readCodexModels).not.toHaveBeenCalled();
+        expect(ref.current.getSelection().modelKey).toBe('gpt-5.6-sol');
+
+        act(() => renderer.unmount());
+        renderer = undefined;
+
+        mocks.discoverCodex = true;
+        mocks.readCodexModels.mockResolvedValue({
+            source: 'codex-native',
+            observedAt: 1700000003000,
+            models: [{
+                code: 'gpt-6.3-astra',
+                value: 'GPT-6.3 Astra',
+                isDefault: true,
+                supportedEffortLevels: ['low', 'high'],
+            }],
+        });
+        mocks.draftStore.setState({
+            selectedPath: '/Users/test/happy',
+            agentType: 'codex',
+            modelMode: 'default',
+            modelSelection: undefined,
+            effortSelection: undefined,
+        });
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />);
+            await Promise.resolve();
+        });
+        expect(ref.current.getSelection().modelKey).toBe('gpt-6.3-astra');
+        act(() => renderer.root.findByProps({ testID: 'session-composer-mode-trigger' }).props.onPress());
+        await act(async () => {
+            renderer.root.findByProps({ testID: 'session-composer-open-models' }).props.onPress();
+            await Promise.resolve();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-model-codex::gpt-6.3-astra' }).length).toBeGreaterThan(0);
+        expect(renderer.root.findAllByProps({ testID: 'session-composer-model-codex::gpt-5.6-sol' })).toHaveLength(0);
+    });
+
+    it('never leaks the previous machine debounced directory into the newly selected machine Codex catalog probe', async () => {
+        mocks.discoverCodex = true;
+        mocks.sessionsOverride = [];
+        mocks.readCodexModels.mockResolvedValue({
+            source: 'codex-native',
+            observedAt: 1700000004000,
+            models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3 Astra', isDefault: true }],
+        });
+        mocks.draftStore.setState({
+            selectedMachineId: 'mac',
+            selectedPath: '/Users/test/happy',
+            agentType: 'codex',
+            modelMode: 'default',
+            modelSelection: undefined,
+            effortSelection: undefined,
+        });
+        await act(async () => {
+            renderer = TestRenderer.create(<SessionConfigPanel layout="inline" collapsible={false} />);
+            await Promise.resolve();
+        });
+        expect(mocks.readCodexModels).toHaveBeenCalledWith('mac', '/Users/test/happy', { expectedCodexAccountProfileId: null });
+
+        mocks.readCodexModels.mockClear();
+        // Match real useNewSessionDraft.setMachineId(id), which resets selectedPath and worktreeKey to null.
+        await act(async () => {
+            mocks.draftStore.setState({ selectedMachineId: 'other-mac', selectedPath: null, worktreeKey: null });
+            await Promise.resolve();
+        });
+        expect(mocks.readCodexModels.mock.calls.some(([m, dir]) => m === 'other-mac' && dir === '/Users/test/happy')).toBe(false);
+        expect(mocks.readCodexModels).toHaveBeenCalledWith('other-mac', '/Users/other', { expectedCodexAccountProfileId: null });
     });
 });

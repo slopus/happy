@@ -44,6 +44,7 @@ import { useNewSessionDraft } from '@/hooks/useNewSessionDraft';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
 import { useClaudeModelCatalog } from '@/hooks/useClaudeModelCatalog';
 import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
+import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useShallow } from 'zustand/react/shallow';
 import type { Machine, Session } from '@/sync/storageTypes';
 import {
@@ -58,7 +59,7 @@ import {
 } from '@/components/modelModeOptions';
 import { getAgentPickerItems, getModePickerItems } from '@/utils/newSessionPickerItems';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
-import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
+import { buildCodexCatalogMetadata, getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { supportsCodexFast } from '@/utils/codexFast';
 import {
     getSessionConfigExperience,
@@ -946,20 +947,31 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             setSelectedPath(nextPath);
         }, [resolvedSelectedPath, selectedHomeDir, setSelectedPath]);
 
-        const [debouncedResolvedSelectedPath, setDebouncedResolvedSelectedPath] = React.useState<string | null>(resolvedSelectedPath);
+        const [debouncedPathState, setDebouncedPathState] = React.useState<{
+            machineId: string | null;
+            path: string | null;
+        }>({ machineId: selectedMachineId, path: resolvedSelectedPath });
 
         React.useEffect(() => {
             if (!resolvedSelectedPath) {
-                setDebouncedResolvedSelectedPath(null);
+                setDebouncedPathState({ machineId: selectedMachineId, path: null });
+                return;
+            }
+            if (debouncedPathState.machineId !== selectedMachineId) {
+                setDebouncedPathState({ machineId: selectedMachineId, path: resolvedSelectedPath });
                 return;
             }
 
             const timeout = setTimeout(() => {
-                setDebouncedResolvedSelectedPath(resolvedSelectedPath);
+                setDebouncedPathState({ machineId: selectedMachineId, path: resolvedSelectedPath });
             }, WORKTREE_PATH_DEBOUNCE_MS);
 
             return () => clearTimeout(timeout);
-        }, [resolvedSelectedPath]);
+        }, [debouncedPathState.machineId, resolvedSelectedPath, selectedMachineId]);
+
+        const debouncedResolvedSelectedPath = debouncedPathState.machineId === selectedMachineId
+            ? (resolvedSelectedPath ? debouncedPathState.path : null)
+            : resolvedSelectedPath;
 
         // Fetch existing worktrees from the selected machine/path
         const [worktreeItems, setWorktreeItems] = React.useState<PickerItem[] | null>(null);
@@ -1060,6 +1072,37 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             directory: claudeCatalogDirectory,
             enabled: selectedAgent === 'claude' && !!selectedMachine && isMachineOnline(selectedMachine),
         });
+        const codexCatalogDirectory = worktreeKey && !['__none__', '__new__'].includes(worktreeKey)
+            ? worktreeKey
+            : debouncedResolvedSelectedPath ?? selectedHomeDir ?? null;
+        const canDiscoverCodex = selectedAgent === 'codex'
+            && !!selectedMachine
+            && isMachineOnline(selectedMachine)
+            && codexAccountProfileId !== undefined
+            && selectedMachine.metadata?.codexModelCatalog === 1
+            && Boolean(codexCatalogDirectory)
+            && availableAgents.some(agent => agent.key === 'codex')
+            && !(discoverLocalDefault && (!magpie.resolved || Boolean(magpieMetadata)));
+        const codexCatalog = useCodexModelCatalog({
+            machineId: selectedMachineId,
+            directory: codexCatalogDirectory,
+            accountScopeKey: codexAccountProfileId ?? null,
+            expectedCodexAccountProfileId: codexAccountProfileId,
+            enabled: canDiscoverCodex,
+            cacheEnabled: selectedAgent === 'codex'
+                && codexAccountProfileId !== undefined
+                && Boolean(codexCatalogDirectory)
+                && availableAgents.some(agent => agent.key === 'codex')
+                && !(discoverLocalDefault && (!magpie.resolved || Boolean(magpieMetadata))),
+        });
+        const codexMetadata = React.useMemo((): Session['metadata'] => codexCatalog.catalog ? buildCodexCatalogMetadata({
+            catalog: codexCatalog.catalog,
+            fallbackMetadata: modelMetadata,
+            host: selectedMachine?.metadata?.host ?? '',
+            path: codexCatalogDirectory ?? '',
+            machineId: selectedMachineId,
+            codexAccountProfileId,
+        }) : modelMetadata, [codexCatalog.catalog, codexCatalogDirectory, selectedMachine?.metadata?.host, selectedMachineId, codexAccountProfileId, modelMetadata]);
         const antigravityModels = useAntigravityModelCatalog({
             machineId: selectedMachineId, directory: catalogDirectory,
             enabled: selectedAgent === 'antigravity' && !!selectedMachine && isMachineOnline(selectedMachine),
@@ -1075,6 +1118,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             if (selectedAgent === 'antigravity') return antigravityMetadata;
             // While discovery is pending, leave the default to the native CLI.
             if (useMagpie || (discoverLocalDefault && (!magpie.resolved || magpieMetadata))) return magpieMetadata;
+            if (selectedAgent === 'codex') return codexMetadata;
             if (selectedAgent !== 'claude' || !claudeModels.catalog) return modelMetadata;
             return {
                 ...modelMetadata,
@@ -1082,7 +1126,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 machineId: selectedMachineId ?? undefined,
                 models: claudeModels.catalog.models, modelsUpdatedAt: claudeModels.catalog.observedAt,
             };
-        }, [antigravityMetadata, useMagpie, discoverLocalDefault, magpie.resolved, magpieMetadata, selectedAgent, claudeModels.catalog, modelMetadata, selectedMachineId, claudeCatalogDirectory]);
+        }, [antigravityMetadata, codexMetadata, useMagpie, discoverLocalDefault, magpie.resolved, magpieMetadata, selectedAgent, claudeModels.catalog, modelMetadata, selectedMachineId, claudeCatalogDirectory]);
         React.useEffect(() => {
             const pending = pendingClaudeSelection.current;
             if (selectedAgent !== 'claude' || !claudeModels.catalog || !pending) return;
@@ -1110,7 +1154,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             [antigravityModels.catalog, effectiveModelMetadata, selectedAgent, getNewSessionModels, draft.modelMode, claudeSelectionScope, useMagpie, magpieModels],
         );
         const composerModels = React.useMemo(() => {
-            const currentModels = useMagpie ? getNewSessionModels('codex', modelMetadata) : modelModes;
+            const currentModels = useMagpie ? getNewSessionModels('codex', codexMetadata) : modelModes;
             const concrete = selectedAgent === 'claude' ? currentModels : currentModels.filter(model => model.key !== 'default');
             const labels = magpieModels.length > 0 && selectedAgent === 'codex' && codexAccountProfileId
                 ? { connectionLabel: 'ChatGPT' } : {};
@@ -1121,7 +1165,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             return [...normal, ...(selectedAgent === 'codex' ? magpieModels : []).map(model => ({
                 ...model, key: `magpie::${model.key}`, connectionLabel: 'Magpie',
             }))];
-        }, [modelModes, magpieModels, selectedAgent, codexAccountProfileId, useMagpie, getNewSessionModels, modelMetadata]);
+        }, [modelModes, magpieModels, selectedAgent, codexAccountProfileId, useMagpie, getNewSessionModels, codexMetadata]);
         // Keep only explicit selections from this composer. Never carry a
         // connection or a stale default across machines, projects or accounts.
         const codexScope = JSON.stringify([selectedMachineId, catalogDirectory, codexAccountProfileId]);
@@ -1511,7 +1555,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                         resetAntigravityEffortForModel(key);
                         setSelectedModelKey(key);
                         draft.setModelMode(modelModes[next]?.key ?? 'default');
-                        if (!supportsCodexFast(modelMetadata, key)) setFastMode(false);
+                        if (!supportsCodexFast(effectiveModelMetadata, key)) setFastMode(false);
                     }
                     break;
                 }
@@ -1547,7 +1591,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             dismissPicker,
             draft.setEffortLevel,
             draft.setModelMode,
-            modelMetadata,
+            effectiveModelMetadata,
             selectedAgent,
             setFastMode,
             draft.setPermissionMode,
@@ -1821,20 +1865,36 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                     unifiedCodex={selectedAgent === 'codex'}
                                     online={!isOffline}
                                     preferModelList={canDiscoverMagpie}
-                                    modelsLoading={selectedAgent === 'antigravity' && antigravityModels.loading}
-                                    modelsError={selectedAgent === 'antigravity' && antigravityModels.error}
+                                    modelsLoading={(selectedAgent === 'antigravity' && antigravityModels.loading)
+                                        || (selectedAgent === 'codex' && canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codexCatalog.loading)}
+                                    modelsError={(selectedAgent === 'antigravity' && antigravityModels.error)
+                                        || (selectedAgent === 'codex' && canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codexCatalog.error)}
                                     selectionUnavailable={antigravitySelectionUnavailable}
                                     ownerScope={JSON.stringify([selectedMachineId, catalogDirectory, codexAccountProfileId])}
                                     model={displayedModel ? { ...displayedModel, key: `${useMagpie || (selectedAgent === 'codex' && codexAccountProfileId === null && magpieModels.some(model => model.key === displayedModel.key)) ? 'magpie' : selectedAgent}::${displayedModel.key}` } : null}
                                     modelOptions={composerModels}
-                                    refreshScope={JSON.stringify([selectedMachineId, selectedAgent, claudeCatalogDirectory])}
+                                    refreshScope={JSON.stringify([
+                                        selectedMachineId,
+                                        selectedAgent,
+                                        selectedAgent === 'claude'
+                                            ? claudeCatalogDirectory
+                                            : selectedAgent === 'codex'
+                                                ? codexCatalogDirectory
+                                                : catalogDirectory,
+                                        selectedAgent === 'codex' ? codexAccountProfileId : null,
+                                    ])}
                                     onOpenModels={selectedAgent === 'antigravity' ? antigravityModels.ensureFresh : undefined}
-                                    onRefreshModels={canDiscoverMagpie || selectedAgent === 'claude' || selectedAgent === 'antigravity'
-                                        ? async () => { await Promise.all([
-                                            canDiscoverMagpie ? magpie.refresh() : undefined,
-                                            selectedAgent === 'claude' ? claudeModels.refresh() : undefined,
-                                            selectedAgent === 'antigravity' ? antigravityModels.refresh() : undefined,
-                                        ]); } : undefined}
+                                    onRefreshModels={canDiscoverMagpie || canDiscoverCodex || selectedAgent === 'claude' || selectedAgent === 'antigravity'
+                                        ? async () => {
+                                            const results = await Promise.allSettled([
+                                                canDiscoverMagpie ? magpie.refresh() : Promise.resolve(),
+                                                canDiscoverCodex ? codexCatalog.refresh() : Promise.resolve(),
+                                                selectedAgent === 'claude' ? claudeModels.refresh() : Promise.resolve(),
+                                                selectedAgent === 'antigravity' ? antigravityModels.refresh() : Promise.resolve(),
+                                            ]);
+                                            const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+                                            if (rejected) throw rejected.reason;
+                                        } : undefined}
                                     effort={showEffort ? currentEffort : null}
                                     effortOptions={showEffort ? effortLevels : []}
                                     fastMode={fastMode}
@@ -1864,14 +1924,14 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                         const prefix = `${selectedAgent}::`;
                                         if (!key.startsWith(prefix)) return;
                                         const nextModel = key.slice(prefix.length);
-                                        if (!(useMagpie ? getNewSessionModels('codex', modelMetadata) : modelModes).some(mode => mode.key === nextModel)) return;
+                                        if (!(useMagpie ? getNewSessionModels('codex', codexMetadata) : modelModes).some(mode => mode.key === nextModel)) return;
                                         if (selectedAgent === 'claude') {
                                             verifiedClaudeSelection.current = { scope: claudeSelectionScope, model: modelModes.find(mode => mode.key === nextModel)! };
                                         }
                                         resetAntigravityEffortForModel(nextModel);
                                         setSelectedModelKey(nextModel);
                                         draft.setModelMode(nextModel);
-                                        if (!supportsCodexFast(modelMetadata, nextModel)) setFastMode(false);
+                                        if (!supportsCodexFast(selectedAgent === 'codex' ? codexMetadata : effectiveModelMetadata, nextModel)) setFastMode(false);
                                     }}
                                     onEffortChange={(key) => {
                                         const next = effortLevels.findIndex((level) => level.key === key);

@@ -13,12 +13,16 @@ import { SettingsSelect, type SettingsSelectOption } from '@/components/settings
 import { useIsDesktopModalScene } from '@/components/DesktopModalScene';
 import { navigateDesktopModalBack } from '@/navigation/desktopModalNavigation';
 import { Typography } from '@/constants/Typography';
+import { getEffortLevelsForModel } from '@/components/modelModeOptions';
 import { useAllMachines, useAllSessions } from '@/sync/storage';
-import type { Machine } from '@/sync/storageTypes';
+import type { Machine, Metadata } from '@/sync/storageTypes';
 import { getFirstSubmissionScope, subscribeFirstSubmissionScope } from '@/sync/firstSubmissionScope';
 import { getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { createMachineDelegationRole, updateMachineDelegationRole, deleteMachineDelegationRole } from '@/sync/apiDelegation';
 import { useMachineDelegationRoles } from '@/hooks/useMachineDelegationRoles';
+import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
+import { useCodexAccounts } from '@/hooks/useCodexAccounts';
+import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useMagpieModelCatalog } from '@/hooks/useMagpieModelCatalog';
 import { getRoleConfigurationSavedHandoff, readRoleConfiguration, type RoleConfigurationHandoff, type RoleConfigurationRequest } from '@/sync/roleConfigurationHandoff';
 import { useRoleFlowNavigationBack } from '@/hooks/useRoleFlowNavigationBack';
@@ -33,7 +37,7 @@ type Draft = { name: string; description: string; agent: 'codex' | 'antigravity'
 type ViewName = 'list' | 'detail' | 'create' | 'edit';
 const roleFlowScrollKey = (view: ViewName, step: 1 | 2, roleId: string | null) => view === 'list' ? 'list' : `${view}:${view === 'create' ? step : roleId ?? ''}`;
 type DraftCache = { selectedId: string | null; view: ViewName; step: 1 | 2; query: string; drafts: Map<string | null, Draft>; baselines: Map<string | null, string>; baseline: string; roles: DelegationRole[]; clientRoleId?: string; appliedReturnKey?: string; consumedSavedKeys?: Set<string>; scrollPositions?: Map<string, number>; advanced?: boolean };
-type Model = { code: string; value: string; supportedEffortLevels?: string[] };
+type Model = { code: string; value: string; isDefault?: boolean; supportedEffortLevels?: string[] };
 type Props = { initialMachineId?: string; initialRoleId?: string; onConfigureWithAI?: (request: RoleConfigurationRequest) => Promise<void> | void };
 const newDraft = (): Draft => ({ name: '', description: '', agent: 'antigravity', model: '', effort: '', autoDelegate: false });
 const fromRole = (role: DelegationRole): Draft => ({ name: role.name, description: role.description, agent: role.agent, model: role.model ?? '', effort: role.effort ?? '', autoDelegate: role.autoDelegate });
@@ -195,18 +199,109 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
             setSelectedId(created.id); setDraft(next); setView('detail'); setFailure(null); setFieldError(null);
         }
     }, [roles, view, selectedId, draft, canManage, controller.loading, controller.error, cache, machine.id]);
-    const catalog = useMagpieModelCatalog(machine.id, machine.metadata?.homeDir ?? null,
-        canManage && editing && draft.agent === 'codex' && machine.metadata?.magpieModelCatalog === 1);
-    const models = React.useMemo(() => {
-        const known = new Map<string, Model>();
-        for (const session of sessions) {
-            if (session.metadata?.machineId !== machine.id || session.metadata.flavor !== draft.agent) continue;
-            for (const model of session.metadata.models ?? []) if (!known.has(model.code)) known.set(model.code, model);
+    const catalogDirectory = machine.metadata?.homeDir ?? null;
+    const codexAccounts = useCodexAccounts();
+    const codexAccountReady = !codexAccounts.loading && !codexAccounts.error;
+    const codexAccountProfileId = codexAccountReady
+        ? codexAccounts.bindings.find((binding) => binding.machineId === machine.id)?.profileId ?? null
+        : undefined;
+    const canReadMagpie = canManage && editing && draft.agent === 'codex'
+        && machine.metadata?.magpieModelCatalog === 1 && Boolean(catalogDirectory);
+    const canReadCodex = canManage && editing && draft.agent === 'codex'
+        && codexAccountReady && machine.metadata?.codexModelCatalog === 1 && Boolean(catalogDirectory);
+    const canReadAntigravity = canManage && editing && draft.agent === 'antigravity'
+        && machine.metadata?.antigravityModelCatalog === 1 && Boolean(catalogDirectory);
+    const catalog = useMagpieModelCatalog(machine.id, catalogDirectory, canReadMagpie);
+    const codexCatalog = useCodexModelCatalog({
+        machineId: machine.id,
+        directory: catalogDirectory,
+        accountScopeKey: codexAccountProfileId ?? null,
+        expectedCodexAccountProfileId: codexAccountProfileId,
+        enabled: canReadCodex,
+        cacheEnabled: editing && draft.agent === 'codex' && codexAccountReady && Boolean(catalogDirectory),
+    });
+    const antigravityCatalog = useAntigravityModelCatalog({
+        machineId: machine.id,
+        directory: catalogDirectory,
+        enabled: canReadAntigravity,
+    });
+    const models = React.useMemo<Model[]>(() => {
+        if (draft.agent === 'antigravity') {
+            if (antigravityCatalog.catalog) {
+                return antigravityCatalog.catalog.models;
+            }
+            const known = new Map<string, Model>();
+            for (const session of sessions) {
+                if (session.metadata?.machineId !== machine.id || session.metadata.flavor !== 'antigravity') continue;
+                for (const model of session.metadata.models ?? []) if (!known.has(model.code)) known.set(model.code, model);
+            }
+            return [...known.values()];
         }
-        if (draft.agent === 'codex') for (const model of catalog.catalog?.models ?? []) known.set(model.code, model);
+        const known = new Map<string, Model>();
+        if (codexCatalog.catalog?.models.length) {
+            for (const model of codexCatalog.catalog.models) known.set(model.code, model);
+        } else if (codexAccountReady) {
+            for (const session of sessions) {
+                if (session.metadata?.machineId !== machine.id || session.metadata.flavor !== 'codex') continue;
+                if (session.metadata.codexMagpieConnection) continue;
+                if ((session.metadata.codexAccountProfileId ?? null) !== codexAccountProfileId) continue;
+                for (const model of session.metadata.models ?? []) if (!known.has(model.code)) known.set(model.code, model);
+            }
+        }
+        for (const model of catalog.catalog?.models ?? []) known.set(model.code, model);
         return [...known.values()];
-    }, [sessions, machine.id, draft.agent, catalog.catalog]);
+    }, [
+        sessions,
+        machine.id,
+        draft.agent,
+        codexAccountReady,
+        codexAccountProfileId,
+        codexCatalog.catalog,
+        catalog.catalog,
+        antigravityCatalog.catalog,
+    ]);
     const model = models.find(item => item.code === draft.model);
+    const antigravityMetadata = React.useMemo<Metadata | null>(() => {
+        if (draft.agent !== 'antigravity') return null;
+        if (antigravityCatalog.catalog) {
+            return {
+                host: machine.metadata?.host ?? '',
+                path: catalogDirectory ?? '',
+                flavor: 'antigravity',
+                models: antigravityCatalog.catalog.models,
+                modelsUpdatedAt: antigravityCatalog.catalog.observedAt,
+                currentModelCode: antigravityCatalog.catalog.currentModelCode ?? undefined,
+                thoughtLevels: antigravityCatalog.catalog.thoughtLevels,
+                currentThoughtLevelCode: antigravityCatalog.catalog.currentThoughtLevelCode ?? undefined,
+            };
+        }
+        return sessions.find(
+            (session) => session.metadata?.machineId === machine.id
+                && session.metadata.flavor === 'antigravity'
+                && Boolean(session.metadata.models?.length || session.metadata.thoughtLevels?.length),
+        )?.metadata ?? null;
+    }, [draft.agent, antigravityCatalog.catalog, machine.metadata?.host, machine.id, catalogDirectory, sessions]);
+    const effortOptions = React.useMemo(() => {
+        if (draft.agent === 'antigravity') {
+            const effortModelKey = draft.model
+                || antigravityMetadata?.currentModelCode
+                || antigravityMetadata?.models?.find((item) => item.isDefault)?.code
+                || '';
+            return getEffortLevelsForModel('antigravity', effortModelKey, antigravityMetadata)
+                .map((level) => ({ value: level.key, label: level.name }));
+        }
+        const targetModel = draft.model ? model : models.find((item) => item.isDefault);
+        return (targetModel?.supportedEffortLevels ?? []).map((effort) => ({ value: effort, label: effort }));
+    }, [draft.agent, draft.model, antigravityMetadata, model, models]);
+    const supportsLiveModelRefresh = Boolean(catalogDirectory) && (
+        draft.agent === 'codex'
+            ? (machine.metadata?.codexModelCatalog === 1 || machine.metadata?.magpieModelCatalog === 1)
+            : machine.metadata?.antigravityModelCatalog === 1
+    );
+    const canRefreshModels = canReadCodex || canReadMagpie || canReadAntigravity;
+    const modelCatalogBusy = catalogBusy
+        || (canReadCodex && codexCatalog.loading)
+        || (canReadAntigravity && antigravityCatalog.loading);
     const lastRequestedRole = React.useRef<string | undefined>(undefined);
     React.useEffect(() => {
         if (returnRecord?.returnContext) return;
@@ -373,10 +468,18 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
         finally { if (current(token)) setOperation(null); }
     };
     const refreshModels = async () => {
-        if (catalogBusy || !canManage) return;
+        if (modelCatalogBusy || !canManage || !canRefreshModels) return;
+        const tasks: Array<Promise<unknown>> = [];
+        if (canReadCodex) tasks.push(codexCatalog.refresh());
+        if (canReadMagpie) tasks.push(catalog.refresh());
+        if (canReadAntigravity) tasks.push(antigravityCatalog.refresh());
+        if (tasks.length === 0) return;
         const token = controller.scope; setCatalogOperation(token); setFailure(null);
-        try { await catalog.refresh(); }
-        catch (error) { if (current(token)) setFailure(errorText(error)); }
+        try {
+            const results = await Promise.allSettled(tasks);
+            const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+            if (rejected) throw rejected.reason;
+        } catch (error) { if (current(token)) setFailure(errorText(error)); }
         finally { if (current(token)) setCatalogOperation(null); }
     };
     const chooseModel = () => {
@@ -417,7 +520,7 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
                 icon={<CodingAgentIcon agent={agent} size={22} />} onPress={() => { if (draft.agent !== agent) { edit({ agent, model: '', effort: '' }); setShowModels(false); } }} testID={`delegation-settings-agent-${agent}`} />)}
         </View></Field>
         <Item title={t('delegation.model')} detail={modelLabel(draft.model || undefined)} onPress={chooseModel} disabled={busy} aria-expanded={showModels} testID="delegation-settings-model-picker" />
-        {draft.agent === 'codex' && machine.metadata?.magpieModelCatalog === 1 ? <Item title={t('delegation.refreshModels')} disabled={busy || catalogBusy || !canManage} loading={catalogBusy} onPress={() => { void refreshModels(); }} showChevron={false} testID="delegation-settings-model-refresh" /> : null}
+        {supportsLiveModelRefresh ? <Item title={t('delegation.refreshModels')} disabled={busy || modelCatalogBusy || !canManage || !canRefreshModels} loading={modelCatalogBusy} onPress={() => { void refreshModels(); }} showChevron={false} testID="delegation-settings-model-refresh" /> : null}
         <SettingsRow
             title={t('delegation.effort')}
             showReset={Boolean(draft.effort)}
@@ -431,15 +534,15 @@ const RoleEditor = React.memo(function RoleEditor({ machine, caches, initialRole
                     accessibilityLabel={t('delegation.effort')}
                     title={t('delegation.effort')}
                     value={draft.effort || '__native_default__'}
-                    displayLabel={draft.effort || t('delegation.nativeDefault')}
+                    displayLabel={effortOptions.find((option) => option.value === draft.effort)?.label ?? (draft.effort || t('delegation.nativeDefault'))}
                     disabled={busy}
                     align="right"
                     options={[
                         { value: '__native_default__', label: t('delegation.nativeDefault'), testID: 'delegation-effort-default' },
-                        ...(model?.supportedEffortLevels ?? []).map((effort) => ({
-                            value: effort,
-                            label: effort,
-                            testID: `delegation-effort-${effort}`,
+                        ...effortOptions.map((effort) => ({
+                            value: effort.value,
+                            label: effort.label,
+                            testID: `delegation-effort-${effort.value}`,
                         })),
                     ]}
                     onChange={(nextEffort) => edit({ effort: nextEffort === '__native_default__' ? '' : nextEffort })}

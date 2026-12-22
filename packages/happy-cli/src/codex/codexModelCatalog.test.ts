@@ -40,6 +40,7 @@ describe('readCodexModelCatalog', () => {
                             { reasoningEffort: 'max', description: '' },
                         ],
                         defaultReasoningEffort: 'high',
+                        serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Priority processing' }],
                     },
                     {
                         model: 'hidden-internal',
@@ -97,12 +98,14 @@ describe('readCodexModelCatalog', () => {
                 isDefault: true,
                 description: 'Latest frontier model',
                 supportedEffortLevels: ['low', 'high', 'max'],
+                serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Priority processing' }],
             },
             {
                 code: 'gpt-6.2-sol',
                 value: 'GPT-6.2-Sol',
                 description: 'Fast coding model',
                 supportedEffortLevels: ['medium'],
+                serviceTiers: [],
             },
         ]);
         expect(capturedEnv?.HTTPS_PROXY).toBe('http://127.0.0.1:10802');

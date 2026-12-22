@@ -11,6 +11,8 @@ import { SettingsScopeBar } from '@/components/settings/SettingsScopeBar';
 import { SettingsSelect, type SettingsSelectOption } from '@/components/settings/SettingsSelect';
 import { Typography } from '@/constants/Typography';
 import { mapMetadataOptions } from '@/components/modelModeOptions';
+import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
+import { useClaudeModelCatalog } from '@/hooks/useClaudeModelCatalog';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
 import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useNewSessionDraft } from '@/hooks/useNewSessionDraft';
@@ -96,16 +98,17 @@ export default function CodingAgentsSettings() {
     const machine = machines.find((item) => item.id === machineId);
     const online = !!machine && isMachineOnline(machine);
 
-    // Model defaults are scoped to the selected machine and Codex account. The
-    // daemon's native model/list is the source of truth whenever it advertises
-    // the catalog RPC. Static options remain a disconnected/older-daemon fallback.
+    // Model defaults are scoped to the selected machine (and Codex account).
+    // The daemon's live model catalog is the source of truth whenever supported;
+    // static options remain a disconnected/older-daemon fallback.
+    const catalogDirectory = machine?.metadata?.homeDir ?? null;
     const codexAccounts = useCodexAccounts();
     const codexAccountProfileId = codexAccounts.loading || codexAccounts.error
         ? undefined
         : codexAccounts.bindings.find((binding) => binding.machineId === machineId)?.profileId ?? null;
     const codexCatalog = useCodexModelCatalog({
         machineId: machineId || null,
-        directory: machine?.metadata?.homeDir ?? null,
+        directory: catalogDirectory,
         accountScopeKey: codexAccountProfileId ?? null,
         expectedCodexAccountProfileId: codexAccountProfileId,
         enabled: selectedAgentId === 'codex'
@@ -113,26 +116,89 @@ export default function CodingAgentsSettings() {
             && !codexAccounts.loading
             && !codexAccounts.error
             && machine?.metadata?.codexModelCatalog === 1
-            && Boolean(machine?.metadata?.homeDir),
+            && Boolean(catalogDirectory),
         cacheEnabled: selectedAgentId === 'codex'
             && !codexAccounts.loading
             && !codexAccounts.error
-            && Boolean(machine?.metadata?.homeDir),
+            && Boolean(catalogDirectory),
     });
-    const liveCodexModelOptions = React.useMemo(
-        () => codexCatalog.catalog ? mapMetadataOptions(codexCatalog.catalog.models) : null,
-        [codexCatalog.catalog],
-    );
-    const liveCodexMetadata = React.useMemo<Metadata | null>(() => {
-        if (!codexCatalog.catalog) return null;
-        return {
-            host: machine?.metadata?.host ?? '',
-            path: machine?.metadata?.homeDir ?? '',
-            flavor: 'codex',
-            models: codexCatalog.catalog.models,
-            modelsUpdatedAt: codexCatalog.catalog.observedAt,
-        };
-    }, [codexCatalog.catalog, machine?.metadata?.host, machine?.metadata?.homeDir]);
+    const antigravityCatalog = useAntigravityModelCatalog({
+        machineId: machineId || null,
+        directory: catalogDirectory,
+        enabled: selectedAgentId === 'antigravity'
+            && online
+            && machine?.metadata?.antigravityModelCatalog === 1
+            && Boolean(catalogDirectory),
+    });
+    const claudeCatalog = useClaudeModelCatalog({
+        machineId: machineId || null,
+        directory: catalogDirectory,
+        enabled: selectedAgentId === 'claude'
+            && online
+            && Boolean(catalogDirectory),
+    });
+    const liveCatalogRefreshRef = React.useRef<Partial<Record<CodingAgentId, () => Promise<void>>>>({});
+    liveCatalogRefreshRef.current = {
+        codex: codexCatalog.refresh,
+        antigravity: antigravityCatalog.refresh,
+        claude: claudeCatalog.refresh,
+    };
+    const liveModelCatalog = React.useMemo(() => {
+        if (selectedAgentId === 'codex') {
+            return {
+                options: codexCatalog.catalog?.models.length ? mapMetadataOptions(codexCatalog.catalog.models) : null,
+                metadata: codexCatalog.catalog ? {
+                    host: machine?.metadata?.host ?? '',
+                    path: catalogDirectory ?? '',
+                    flavor: 'codex',
+                    models: codexCatalog.catalog.models,
+                    modelsUpdatedAt: codexCatalog.catalog.observedAt,
+                } as Metadata : null,
+                fresh: Boolean(codexCatalog.fresh && codexCatalog.catalog?.models.length),
+            };
+        }
+        if (selectedAgentId === 'antigravity') {
+            return {
+                options: antigravityCatalog.catalog?.models.length ? mapMetadataOptions(antigravityCatalog.catalog.models) : null,
+                metadata: antigravityCatalog.catalog ? {
+                    host: machine?.metadata?.host ?? '',
+                    path: catalogDirectory ?? '',
+                    flavor: 'antigravity',
+                    models: antigravityCatalog.catalog.models,
+                    modelsUpdatedAt: antigravityCatalog.catalog.observedAt,
+                    currentModelCode: antigravityCatalog.catalog.currentModelCode ?? undefined,
+                    thoughtLevels: antigravityCatalog.catalog.thoughtLevels,
+                    currentThoughtLevelCode: antigravityCatalog.catalog.currentThoughtLevelCode ?? undefined,
+                } as Metadata : null,
+                fresh: Boolean(antigravityCatalog.verified && antigravityCatalog.catalog?.models.length),
+            };
+        }
+        if (selectedAgentId === 'claude') {
+            return {
+                options: claudeCatalog.catalog?.models.length ? mapMetadataOptions(claudeCatalog.catalog.models) : null,
+                metadata: claudeCatalog.catalog ? {
+                    host: machine?.metadata?.host ?? '',
+                    path: catalogDirectory ?? '',
+                    flavor: 'claude',
+                    models: claudeCatalog.catalog.models,
+                    modelsUpdatedAt: claudeCatalog.catalog.observedAt,
+                } as Metadata : null,
+                fresh: Boolean(claudeCatalog.catalog?.models.length && !claudeCatalog.loading && !claudeCatalog.error),
+            };
+        }
+        return { options: undefined, metadata: undefined, fresh: undefined };
+    }, [
+        selectedAgentId,
+        codexCatalog.catalog,
+        codexCatalog.fresh,
+        antigravityCatalog.catalog,
+        antigravityCatalog.verified,
+        claudeCatalog.catalog,
+        claudeCatalog.loading,
+        claudeCatalog.error,
+        machine?.metadata?.host,
+        catalogDirectory,
+    ]);
 
     const [configured, setConfigured] = useSettingMutable('codingAgentMachines');
     const [agentDefaultOverrides, setAgentDefaultOverrides] = useSettingMutable('agentDefaultOverrides');
@@ -166,7 +232,7 @@ export default function CodingAgentsSettings() {
                         ? [...items.filter((item) => item.id !== id), ...result.agents.filter((item) => item.id === id)]
                         : result.agents
                 ));
-                if (id === 'codex') void codexCatalog.refresh().catch(() => {});
+                if (id) void liveCatalogRefreshRef.current[id]?.().catch(() => {});
             }
         } catch {
             if (current === generation.current) {
@@ -228,7 +294,7 @@ export default function CodingAgentsSettings() {
             setObservations((items) => items.map((item) => (
                 item.id === agent.id ? (result.agent ?? { ...item, updateToken: undefined }) : item
             )));
-            if (agent.id === 'codex' && result.success) void codexCatalog.refresh().catch(() => {});
+            if (result.success) void liveCatalogRefreshRef.current[agent.id]?.().catch(() => {});
         } catch {
             if (current === generation.current) {
                 setRowNotices((items) => ({ ...items, [agent.id]: t('codingAgents.failed') }));
@@ -584,9 +650,9 @@ export default function CodingAgentsSettings() {
                                 agent={selectedAgentId}
                                 overrides={agentDefaultOverrides}
                                 onUpdateOverride={updateOverride}
-                                modelOptions={selectedAgentId === 'codex' ? liveCodexModelOptions : undefined}
-                                modelMetadata={selectedAgentId === 'codex' ? liveCodexMetadata : undefined}
-                                modelCatalogFresh={selectedAgentId === 'codex' ? codexCatalog.fresh : undefined}
+                                modelOptions={liveModelCatalog.options}
+                                modelMetadata={liveModelCatalog.metadata}
+                                modelCatalogFresh={liveModelCatalog.fresh}
                             />
                         </View>
                     </View>

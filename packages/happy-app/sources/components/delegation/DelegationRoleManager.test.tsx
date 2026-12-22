@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 import { DelegationRoleManager } from './DelegationRoleManager';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), confirm: vi.fn(), refreshCatalog: vi.fn(), clipboard: vi.fn(), configure: vi.fn(), randomUUID: vi.fn(), modalShow: vi.fn(), modalHide: vi.fn(), setParams: vi.fn(), back: vi.fn(), replace: vi.fn(), readRecord: vi.fn(), savedHandoff: vi.fn(), modalClose: vi.fn(), params: {} as Record<string, string>, flowNavigation: null as any,
+const mocks = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), confirm: vi.fn(), refreshCatalog: vi.fn(), refreshCodexCatalog: vi.fn(), refreshAntigravityCatalog: vi.fn(), clipboard: vi.fn(), configure: vi.fn(), randomUUID: vi.fn(), modalShow: vi.fn(), modalHide: vi.fn(), setParams: vi.fn(), back: vi.fn(), replace: vi.fn(), readRecord: vi.fn(), savedHandoff: vi.fn(), modalClose: vi.fn(), params: {} as Record<string, string>, flowNavigation: null as any,
     machines: [] as any[], sessions: [] as any[], scope: { key: 'account-a', serverUrl: 'https://example.test' } as { key: string; serverUrl: string } | null,
     owner: { key: 'account-a', generation: 'one', serverUrl: 'https://example.test' }, listeners: new Set<() => void>(), catalog: null as any,
+    codexAccounts: { loading: false, error: null as string | null, bindings: [] as Array<{ machineId: string; profileId: string | null }> },
+    codexCatalog: null as any, codexCatalogArgs: null as any,
+    antigravityCatalog: null as any, antigravityCatalogArgs: null as any,
     status: 'connected' as 'disconnected' | 'connecting' | 'connected' | 'error', statusListeners: new Set<(status: string) => void>(),
     savedResultListeners: new Set<(result: { machineId: string; roleId: string }) => void>() }));
 vi.mock('react-native', () => ({ ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator', useWindowDimensions: () => ({ width: 1440, height: 1000 }), Pressable: 'Pressable', Switch: 'Switch', Text: 'Text', TextInput: 'TextInput', View: 'View', Platform: { OS: 'web', select: (value: any) => value.web ?? value.default } }));
@@ -46,6 +49,19 @@ vi.mock('@/sync/apiSocket', () => ({ apiSocket: { onStatusChange: (listener: (st
     mocks.statusListeners.add(listener); listener(mocks.status); return () => mocks.statusListeners.delete(listener);
 } } }));
 vi.mock('@/hooks/useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.catalog, refresh: mocks.refreshCatalog }) }));
+vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => mocks.codexAccounts }));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: (args: any) => {
+        mocks.codexCatalogArgs = args;
+        return { catalog: args.enabled ? mocks.codexCatalog : null, loading: false, error: false, fresh: Boolean(mocks.codexCatalog), refresh: mocks.refreshCodexCatalog };
+    },
+}));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: (args: any) => {
+        mocks.antigravityCatalogArgs = args;
+        return { catalog: args.enabled ? mocks.antigravityCatalog : null, loading: false, error: false, verified: Boolean(mocks.antigravityCatalog), refresh: mocks.refreshAntigravityCatalog };
+    },
+}));
 const role = { id: 'writer-id', name: 'Writer', description: 'Write documentation', agent: 'antigravity' as const, model: 'native-exact', effort: 'high', autoDelegate: true, createdAt: 1, updatedAt: 2 };
 const machine = (id: string) => ({ id, active: true, metadata: { host: id, homeDir: '/fixture', delegationRoles: 1 } });
 
@@ -65,6 +81,12 @@ describe('role management workflow', () => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; vi.clearAllMocks();
         mocks.params = {}; mocks.readRecord.mockReturnValue(null); mocks.savedHandoff.mockReturnValue(null); mocks.flowNavigation = null;
         mocks.machines = [machine('machine-a'), machine('machine-b')]; mocks.sessions = []; mocks.catalog = null;
+        mocks.codexAccounts = { loading: false, error: null, bindings: [] };
+        mocks.codexCatalog = null; mocks.codexCatalogArgs = null;
+        mocks.antigravityCatalog = null; mocks.antigravityCatalogArgs = null;
+        mocks.refreshCatalog.mockReset().mockResolvedValue(undefined);
+        mocks.refreshCodexCatalog.mockReset().mockResolvedValue(undefined);
+        mocks.refreshAntigravityCatalog.mockReset().mockResolvedValue(undefined);
         mocks.status = 'connected'; mocks.statusListeners.clear(); mocks.savedResultListeners.clear();
         mocks.scope = { key: 'account-a', serverUrl: 'https://example.test' }; mocks.owner = { ...mocks.scope, generation: String(++generation) };
         mocks.list.mockResolvedValue([role]); mocks.confirm.mockResolvedValue(true); mocks.remove.mockResolvedValue([]);
@@ -345,6 +367,118 @@ describe('role management workflow', () => {
         expect(find('delegation-settings-description').props.value).toBe('My newer independent change');
         mocks.confirm.mockResolvedValueOnce(false); await press('delegation-settings-save');
         expect(mocks.confirm.mock.calls.at(-1)?.[0]).toBe('delegation.roleChangedTitle'); expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it('uses live Antigravity catalog models and thoughtLevels without concatenating stale history and refreshes via the existing row', async () => {
+        mocks.machines = [{ id: 'machine-a', active: true, metadata: { host: 'machine-a', homeDir: '/fixture', delegationRoles: 1, antigravityModelCatalog: 1 } }];
+        mocks.sessions = [{ metadata: { machineId: 'machine-a', flavor: 'antigravity', models: [{ code: 'stale-agy', value: 'Stale AGY' }] } }];
+        mocks.antigravityCatalog = {
+            source: 'antigravity-native',
+            observedAt: 1700000001000,
+            currentModelCode: 'gemini-4-neon',
+            models: [{ code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true }],
+            thoughtLevels: [{ code: 'low', value: 'Low' }, { code: 'high', value: 'High' }],
+            currentThoughtLevelCode: 'high',
+        };
+        await render(); await create(); edit('delegation-settings-name', 'AGY Role'); edit('delegation-settings-description', 'Review');
+        await press('delegation-settings-next');
+
+        expect(mocks.antigravityCatalogArgs).toMatchObject({ machineId: 'machine-a', directory: '/fixture', enabled: true });
+        await press('delegation-settings-model-picker');
+        expect(mocks.modalShow.mock.calls[0][0].props.models).toEqual([{ code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true }]);
+
+        // Native default resolves Antigravity thoughtLevels from the same live catalog
+        await press('delegation-settings-effort-picker');
+        expect(find('delegation-effort-high')).toBeDefined();
+
+        await press('delegation-settings-model-refresh');
+        expect(mocks.refreshAntigravityCatalog).toHaveBeenCalledOnce();
+    });
+
+    it('uses account-scoped live Codex catalog without concatenating stale history and refreshes both Codex and Magpie when supported', async () => {
+        mocks.machines = [{
+            id: 'machine-a',
+            active: true,
+            metadata: { host: 'machine-a', homeDir: '/fixture', delegationRoles: 1, codexModelCatalog: 1, magpieModelCatalog: 1 },
+        }];
+        mocks.codexAccounts = { loading: false, error: null, bindings: [{ machineId: 'machine-a', profileId: 'prof-1' }] };
+        mocks.sessions = [
+            { metadata: { machineId: 'machine-a', flavor: 'codex', codexAccountProfileId: 'prof-1', models: [{ code: 'stale-codex', value: 'Stale Codex' }] } },
+            { metadata: { machineId: 'machine-a', flavor: 'codex', codexAccountProfileId: 'prof-other', models: [{ code: 'other-account', value: 'Other Account' }] } },
+        ];
+        mocks.codexCatalog = {
+            source: 'codex-native',
+            observedAt: 1700000002000,
+            profileId: 'prof-1',
+            models: [{ code: 'gpt-6.3-astra', value: 'GPT-6.3 Astra', isDefault: true, supportedEffortLevels: ['low', 'ultra'] }],
+        };
+        mocks.catalog = {
+            observedAt: 1700000002000,
+            models: [{ code: 'gateway-pro', value: 'Gateway Pro', supportedEffortLevels: ['medium'] }],
+        };
+        await render(); await create(); edit('delegation-settings-name', 'Codex Role'); edit('delegation-settings-description', 'Build');
+        await press('delegation-settings-next');
+        await press('delegation-settings-agent-codex');
+
+        expect(mocks.codexCatalogArgs).toMatchObject({
+            machineId: 'machine-a',
+            directory: '/fixture',
+            accountScopeKey: 'prof-1',
+            expectedCodexAccountProfileId: 'prof-1',
+            enabled: true,
+        });
+        await press('delegation-settings-model-picker');
+        expect(mocks.modalShow.mock.calls[0][0].props.models.map((m: any) => m.code)).toEqual(['gpt-6.3-astra', 'gateway-pro']);
+
+        await press('delegation-settings-effort-picker');
+        expect(find('delegation-effort-ultra')).toBeDefined();
+
+        await press('delegation-settings-model-refresh');
+        expect(mocks.refreshCodexCatalog).toHaveBeenCalledOnce();
+        expect(mocks.refreshCatalog).toHaveBeenCalledOnce();
+    });
+
+    it('isolates historical Codex fallback by bound account when live catalog capability is absent', async () => {
+        mocks.codexAccounts = { loading: false, error: null, bindings: [{ machineId: 'machine-a', profileId: 'prof-1' }] };
+        mocks.sessions = [
+            { metadata: { machineId: 'machine-a', flavor: 'codex', codexAccountProfileId: 'prof-1', models: [{ code: 'mine', value: 'Mine' }] } },
+            { metadata: { machineId: 'machine-a', flavor: 'codex', codexAccountProfileId: 'prof-2', models: [{ code: 'other', value: 'Other' }] } },
+        ];
+        await render(); await create(); edit('delegation-settings-name', 'Fallback Role'); edit('delegation-settings-description', 'Fallback');
+        await press('delegation-settings-next');
+        await press('delegation-settings-agent-codex');
+
+        expect(mocks.codexCatalogArgs.enabled).toBe(false);
+        expect(find('delegation-settings-model-refresh')).toBeUndefined();
+        await press('delegation-settings-model-picker');
+        expect(mocks.modalShow.mock.calls[0][0].props.models.map((m: any) => m.code)).toEqual(['mine']);
+    });
+
+    it('keeps an empty live Antigravity catalog empty instead of falling back to stale history and renders thoughtLevel labels', async () => {
+        mocks.machines = [{ id: 'machine-a', active: true, metadata: { host: 'machine-a', homeDir: '/fixture', delegationRoles: 1, antigravityModelCatalog: 1 } }];
+        mocks.sessions = [{ metadata: { machineId: 'machine-a', flavor: 'antigravity', models: [{ code: 'stale-agy', value: 'Stale AGY' }] } }];
+        mocks.antigravityCatalog = {
+            source: 'antigravity-native',
+            observedAt: 1700000003000,
+            models: [],
+        };
+        await render(); await create(); edit('delegation-settings-name', 'Empty AGY'); edit('delegation-settings-description', 'Verify');
+        await press('delegation-settings-next');
+        await press('delegation-settings-model-picker');
+        expect(mocks.modalShow.mock.calls[0][0].props.models).toEqual([]);
+
+        // Verify distinct code vs display label on Antigravity thoughtLevels
+        mocks.antigravityCatalog = {
+            source: 'antigravity-native',
+            observedAt: 1700000004000,
+            currentModelCode: 'gemini-4-neon',
+            models: [{ code: 'gemini-4-neon', value: 'Gemini 4 Neon', isDefault: true }],
+            thoughtLevels: [{ code: 'high', value: 'Deep Thinking' }],
+        };
+        await act(async () => { renderer.update(<DelegationRoleManager initialMachineId="machine-a" />); });
+        await press('delegation-settings-effort-picker');
+        await press('delegation-effort-high');
+        expect(find('delegation-settings-effort-picker').props.accessibilityLabel).toContain('Deep Thinking');
     });
 
 });

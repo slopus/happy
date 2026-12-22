@@ -50,6 +50,8 @@ export interface CodexModelCatalogClient {
             isDefault: boolean;
             supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }>;
             defaultReasoningEffort: string;
+            serviceTiers?: Array<{ id: string; name: string; description?: string | null }>;
+            service_tiers?: Array<{ id: string; name: string; description?: string | null }>;
         }>;
         nextCursor: string | null;
     }>;
@@ -98,6 +100,7 @@ async function listVisibleCodexModels(
                             ...(option.isDefault ? { isDefault: true } : {}),
                             description: option.description ?? null,
                             ...(option.supportedEffortLevels ? { supportedEffortLevels: option.supportedEffortLevels } : {}),
+                            serviceTiers: option.serviceTiers ?? [],
                         });
                     }
                     cursor = page.nextCursor ?? null;

@@ -4,13 +4,14 @@ import { useAllSessions, useMachine, useSetting } from '@/sync/storage';
 import type { Metadata, Session } from '@/sync/storageTypes';
 import { resolvePortableForkAgent, type PortableForkAgent } from '@/sync/portableForkRuntime';
 import { enabledCodingAgents } from '@/utils/codingAgentSelection';
-import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
+import { buildCodexCatalogMetadata, getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { codexCatalogDefault, getEffortLevelsForModel, getSuggestedModelModes, type ModeOption } from '@/components/modelModeOptions';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { supportsCodexFast } from '@/utils/codexFast';
 import { useCodexAccounts } from '@/hooks/useCodexAccounts';
+import { useCodexModelCatalog } from '@/hooks/useCodexModelCatalog';
 import { useClaudeModelCatalog } from '@/hooks/useClaudeModelCatalog';
 import { useAntigravityModelCatalog } from '@/hooks/useAntigravityModelCatalog';
 import { useMagpieModelCatalog } from '@/hooks/useMagpieModelCatalog';
@@ -139,6 +140,22 @@ export function useSideChatDraftModeSelector({
 
     const claude = useClaudeModelCatalog({ machineId, directory, enabled: agent === 'claude' && online });
     const antigravity = useAntigravityModelCatalog({ machineId, directory, enabled: agent === 'antigravity' && online });
+    const canDiscoverCodex = agent === 'codex'
+        && online
+        && active
+        && accountProfile !== undefined
+        && machine?.metadata?.codexModelCatalog === 1
+        && Boolean(directory);
+    const codex = useCodexModelCatalog({
+        machineId,
+        directory,
+        accountScopeKey: accountProfile ?? null,
+        expectedCodexAccountProfileId: accountProfile,
+        enabled: canDiscoverCodex,
+        cacheEnabled: agent === 'codex'
+            && accountProfile !== undefined
+            && Boolean(directory),
+    });
 
     const latestMetadata = React.useMemo(() => {
         if (agent === parentAgent && parentSession.metadata?.models?.length) {
@@ -158,6 +175,20 @@ export function useSideChatDraftModeSelector({
         });
     }, [accountProfile, agent, machineId, parentAgent, parentSession.metadata, sessions]);
 
+    const codexMetadata: Metadata | null = React.useMemo(() => {
+        if (agent === 'codex' && codex.catalog) {
+            return buildCodexCatalogMetadata({
+                catalog: codex.catalog,
+                fallbackMetadata: latestMetadata,
+                host: latestMetadata?.host ?? machine?.metadata?.host ?? '',
+                path: directory ?? '',
+                machineId,
+                codexAccountProfileId: accountProfile,
+            });
+        }
+        return latestMetadata;
+    }, [accountProfile, agent, codex.catalog, directory, latestMetadata, machine?.metadata?.host, machineId]);
+
     const modelMetadata: Metadata | null = React.useMemo(() => {
         if (useMagpie) return magpieMetadata;
         if (agent === 'antigravity' && antigravity.catalog) {
@@ -169,6 +200,7 @@ export function useSideChatDraftModeSelector({
                 modelsUpdatedAt: antigravity.catalog.observedAt,
             };
         }
+        if (agent === 'codex') return codexMetadata;
         if (agent === 'claude' && claude.catalog) {
             return {
                 ...latestMetadata,
@@ -180,18 +212,18 @@ export function useSideChatDraftModeSelector({
             };
         }
         return latestMetadata;
-    }, [agent, antigravity.catalog, claude.catalog, directory, latestMetadata, magpieMetadata, useMagpie]);
+    }, [agent, antigravity.catalog, claude.catalog, codexMetadata, directory, latestMetadata, magpieMetadata, useMagpie]);
 
     const nativeModels = React.useMemo<ModeOption[]>(() => {
         if (agent === 'antigravity' && antigravity.catalog?.models.length === 0) return [];
-        if (agent === 'codex' && (accountProfile === undefined || !latestMetadata?.models?.length)) {
+        if (agent === 'codex' && (accountProfile === undefined || !codexMetadata?.models?.length)) {
             return [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }];
         }
-        const suggested = getSuggestedModelModes(agent, useMagpie ? latestMetadata : modelMetadata, t);
+        const suggested = getSuggestedModelModes(agent, useMagpie ? codexMetadata : modelMetadata, t);
         return suggested.length > 0
             ? suggested
             : [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }];
-    }, [accountProfile, agent, antigravity.catalog?.models.length, latestMetadata, modelMetadata, useMagpie]);
+    }, [accountProfile, agent, antigravity.catalog?.models.length, codexMetadata, modelMetadata, useMagpie]);
 
     const magpieRoutes = React.useMemo<ModeOption[]>(
         () => (agent === 'codex'
@@ -404,24 +436,38 @@ export function useSideChatDraftModeSelector({
         };
     }, [accountProfile, active, agent, defaultResetEffort, defaultResetModel, launchLocked, onChange]);
 
-    const refreshCurrent = agent === 'claude' ? claude.refresh : agent === 'antigravity' ? antigravity.refresh : undefined;
+    const refreshCurrent = agent === 'claude'
+        ? claude.refresh
+        : agent === 'antigravity'
+            ? antigravity.refresh
+            : canDiscoverCodex
+                ? codex.refresh
+                : undefined;
     const onRefreshModels = React.useMemo(() => {
         if (!discoverMagpie && !refreshCurrent) return undefined;
         return async () => {
-            await Promise.all([discoverMagpie ? magpie.refresh() : undefined, refreshCurrent?.()]);
+            const results = await Promise.allSettled([
+                discoverMagpie ? magpie.refresh() : Promise.resolve(),
+                refreshCurrent ? refreshCurrent() : Promise.resolve(),
+            ]);
+            const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+            if (rejected) throw rejected.reason;
         };
     }, [discoverMagpie, magpie.refresh, refreshCurrent]);
 
     const modeSelector = React.useMemo<SessionComposerModeSelectorConfig>(() => ({
         ownerScope: `sidechat-draft:${draftId}`,
-        refreshScope: `sidechat-draft:${draftId}:${agent}`,
+        refreshScope: `sidechat-draft:${draftId}:${agent}:${agent === 'codex' ? (accountProfile ?? 'unbound') : ''}`,
         online: online && active && !launchLocked,
         unifiedCodex: agent === 'codex',
         preferModelList: options.length > 1,
         model: displayedModel,
         modelOptions: options,
-        modelsLoading: agent === 'antigravity' && antigravity.loading,
-        modelsError: (agent === 'antigravity' && antigravity.error) || (agent === 'claude' && claude.error),
+        modelsLoading: (agent === 'antigravity' && antigravity.loading)
+            || (canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codex.loading),
+        modelsError: (agent === 'antigravity' && antigravity.error)
+            || (agent === 'claude' && claude.error)
+            || (canDiscoverCodex && !useMagpie && !codexMetadata?.models?.length && codex.error),
         effort: displayedEffort,
         effortOptions,
         fastMode: effectiveFastMode,
@@ -439,13 +485,18 @@ export function useSideChatDraftModeSelector({
             onSelect: handleSelectAgent,
         },
     }), [
+        accountProfile,
         active,
         agent,
         agentChoices,
         antigravity.ensureFresh,
         antigravity.error,
         antigravity.loading,
+        canDiscoverCodex,
         claude.error,
+        codex.error,
+        codex.loading,
+        codexMetadata?.models?.length,
         displayedEffort,
         displayedModel,
         draftId,
