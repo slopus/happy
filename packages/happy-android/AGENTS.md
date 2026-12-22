@@ -5304,21 +5304,26 @@ link as "@Name" in the strong face through an `OutputTransformation`
 steps over it and a delete into it takes it whole, keyboard or IME. Debug
 builds' `ViewersFixturesActivity` chat offers its people.
 
-`@` mentions everything desktop's happyAgentMentionPlaces.ts does, in the
-agent composer and a channel's alike (`searchMentions`,
-`autocomplete/SuggestionPlaces.kt`): people, the chat's own first (in an
-agent chat those who wrote there; in a channel or DM its members, after Happy
-and `@channel`) and then everyone else on the server (Steve), five of each,
-then the reader's Surfaces, then their bots, tasks and project chats (the chat itself
-left out), five of each, each written as its `happy://users|surfaces|agents`
-link. `#` (at the start or after a space; a space closes it, so `# Heading`
+`@` and `#` are one list in every composer (`autocomplete/Mentions`, over
+`searchMentions` and `searchChannels` in `autocomplete/SuggestionPlaces.kt`):
+an agent chat's, new work's, a channel's or DM's differ only in their people,
+the chat itself (never offered) and a channel's leading `@happy` and
+`@channel` rows. `@` offers people, the chat's own first (in an agent chat
+those who wrote there; in a channel or DM its members) and then anyone on the
+server, five together; then, five of each, the reader's tasks, bots, project
+chats, automata, artifacts (the catalog), Spaces (the joined ones, read as
+Spaces' own list reads them) and Surfaces, each written as its
+`happy://users|agents|artifacts|spaces|surfaces` link (Steve: "just like in
+tasks"). The list follows what loads while it shows (`SuggestionSource.updates`):
+a composer opened from launch or a push, before the places are derived, fills
+in as they come. `#` (at the start or after a space; a space closes it, so `# Heading`
 stays Markdown) offers every channel the reader can open (`searchChannels`):
 their own, then every public one on the server, which the first `#` reads
 (`MessagingSource.readPublic`, `GET …/channels/browse`, once while the app
 runs, into `browsed`), never a DM or an archived one, five at most, written
 `[name](happy://channels/<id>)`. Both read `AgentSession.mentionPlaces`
 (`MentionSource`) through `LocalMentionPlaces`. The field shows a
-person, agent or Surface link as "@Name" and a channel link as "#name", one
+person, agent, artifact, Space or Surface link as "@Name" and a channel link as "#name", one
 token each (`composerMentions`). Only the channel's members go into a
 message's `mentions`, which the server holds to them (`channelDraftMessage`):
 a member's link is sent as "@Name" with their ID, anyone else's stays its
@@ -5327,5 +5332,7 @@ link in the words, so sending or editing it is never refused. `happy://channels/
 shows it as a "#name" chip in the mention's face with the live name
 (`References.channels`, which a link to an unknown channel fills by reading
 the public ones) that opens the channel, and one the reader can't see as
-"#label", inert. `MessagingShots`' `channel-places`, `channel-hash` and
-`channel-chip` show it.
+"#label", inert. A Space link reads as the Space's title now where the reader joined it
+(`References.spaces`). `MessagingShots`' `channel-at`, `channel-places`,
+`channel-hash` and `channel-chip` show it, the places derived from a loaded
+connection and arriving after the picker opens.
