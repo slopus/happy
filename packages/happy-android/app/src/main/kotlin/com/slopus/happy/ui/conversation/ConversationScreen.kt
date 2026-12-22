@@ -510,6 +510,9 @@ fun ConversationScreen(
     val canvasShown = automaton?.canvasShown == true
     val reveal = com.slopus.happy.ui.automata.rememberCanvasReveal(canvasShown)
     val chatShown by remember { derivedStateOf { reveal.value < 1f } }
+    // A forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
+    LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
+    LaunchedEffect(canvasShown) { if (canvasShown) nameReturns = 0 }
     val canvasDrawn by remember { derivedStateOf { reveal.value > 0f } }
     // The canvas has a recording of its own: a source holds one content, and in the chat's the canvas would stay drawn after it goes.
     val canvasGlass = if (automaton != null) rememberGlassSource(colors.surface) else null
@@ -774,7 +777,6 @@ fun ConversationScreen(
                                 )
                             }
                             if (forwarding != null) com.slopus.happy.ui.messaging.AttachedBar(forwarding.attached, forwarding.loadPicture, forwarding.onCancel, glass)
-                            LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
                             ConversationComposer(
                                 state = state,
                                 text = text,
