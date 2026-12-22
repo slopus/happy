@@ -17,7 +17,8 @@ import kotlinx.serialization.json.JsonObject
  * bots and tasks this phone holds. An agent reads as its conversation's
  * name (a bot's or task's own as the bot's or task's), a workspace as the
  * bot, task or subtask it holds, an artifact as its current title, a person
- * as "@" and their name, set apart when it is the reader. An agent the
+ * as "@" and their name, set apart when it is the reader, a channel the
+ * reader can open as "#" and its name. An agent the
  * lists don't hold reads as it was read by its ID ([agentTitles]): its
  * title, "an agent you don't have access to" where the reader may not see
  * it (a link that says so when tapped, never "deleted"), else inert. What else they don't hold (a project, a service, a kind this
@@ -43,6 +44,8 @@ data class References(
     val surfaces: Map<String, String> = emptyMap(),
     /** Agents the lists don't hold, as read by ID (`GET /v0/agents/:id`); absent until read. */
     val agentTitles: Map<String, AgentTitle> = emptyMap(),
+    /** The channels the reader can open, by ID, as named: those they are in and the public ones the phone has seen; never a DM. */
+    val channels: Map<String, String> = emptyMap(),
 ) {
     /** Something a reference can open: a conversation. */
     data class Entity(val label: String, val agentId: String)
@@ -116,6 +119,8 @@ data class References(
                 }
             }
             "surface" -> surfaces[reference.id]?.let { name -> View.Link(name.trim().ifEmpty { words.untitledSurface }) } ?: inert
+            // A channel is "#" and its live name, a chip that opens it.
+            "channel" -> channels[reference.id]?.trim()?.removePrefix("#")?.takeIf { it.isNotEmpty() }?.let { View.Link("#$it") } ?: inert
             // Projects aren't on this phone; services open nowhere yet.
             else -> inert
         }

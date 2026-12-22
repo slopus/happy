@@ -336,7 +336,7 @@ internal fun ConversationComposer(
 
             override fun erase() {
                 val words = field.text.toString()
-                val mentions = com.slopus.happy.autocomplete.draftMentions(words).map { it.start until it.end }
+                val mentions = com.slopus.happy.autocomplete.composerMentions(words).map { it.start until it.end }
                 val (from, to) = com.slopus.happy.stickers.EmojiKeyboard.erase(words, field.selection.min, field.selection.max, mentions) ?: return
                 field.edit {
                     replace(from, to, "")

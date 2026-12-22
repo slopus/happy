@@ -743,7 +743,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         conversation.sendSticker(sticker)
     }
     // A command's artwork is read and kept as the agent's other pictures are.
-    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
+    ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
         ConversationScreen(
             state = shownState,
             opensAttach = route.attach,

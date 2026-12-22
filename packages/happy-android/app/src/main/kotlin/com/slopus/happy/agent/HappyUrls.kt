@@ -11,7 +11,7 @@ import java.nio.charset.CodingErrorAction
  * writes them, so the phone agrees with the daemon and every other client
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
- * `happy://settings/providers`, `happy://agents/<a>/messages/<m>` and the
+ * `happy://settings/providers`, `happy://channels/<c>`, `happy://agents/<a>/messages/<m>` and the
  * API's `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
@@ -30,6 +30,8 @@ enum class HappyReferenceKind(val host: String) {
     Service("services"),
     Surface("surfaces"),
     User("users"),
+    /** A Happy Messaging channel, never a DM (`happy://channels/<id>`); its messages have their own [HappyLink.Message]. */
+    Channel("channels"),
 }
 
 /** What a Happy URL names: an entity, or a file in a workspace. */
@@ -55,7 +57,11 @@ sealed interface HappyLink {
     /** A Space opens its published version unless the link explicitly asks for the draft. */
     data class Space(val id: String, val preview: Boolean = false) : HappyLink
 
-    /** A Happy Messaging channel or DM: only a push names one, never a URL (the grammar has none). */
+    /**
+     * A Happy Messaging channel or DM a push or a share names. A URL never
+     * parses to this: `happy://channels/<id>` is a [Reference] of kind
+     * [HappyReferenceKind.Channel].
+     */
     data class Channel(val channelId: String) : HappyLink
 
     /**
@@ -105,7 +111,7 @@ object HappyUrls {
     private val INSTANCE_ID = Regex("[a-z][a-z0-9]{23}")
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
-    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|users)/($ID)(?:\\?version=($VERSION))?")
+    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|users|channels)/($ID)(?:\\?version=($VERSION))?")
     private val SPACE = Regex("""happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?""")
     private val SERVICE = Regex("happy://workspaces/($ID)/services/($ID)")
     private val FILE = Regex("happy://(agents|workspaces)/($ID)/files/($ENCODED_PATH)(?:$LINES)?")
@@ -193,7 +199,8 @@ object HappyUrls {
                 val query = SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
                 "happy://settings/${link.page}" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
             }
-            is HappyLink.Channel -> throw IllegalArgumentException("A channel has no Happy URL.")
+            // A push's or share's destination; a channel's link is a [HappyLink.Reference].
+            is HappyLink.Channel -> throw IllegalArgumentException("A channel destination has no Happy URL.")
             is HappyLink.Message -> {
                 val place = when (val at = link.conversation) {
                     is HappyLink.MessagePlace.Agent -> "agents/${at.agentId}"

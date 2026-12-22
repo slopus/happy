@@ -37,6 +37,20 @@ data class MessagingList(
 ) {
     operator fun get(channelId: String): JoinedChannel? = channels.firstOrNull { it.id == channelId }
 
+    /**
+     * The channels a `#` names, joined or not: the reader's own channels (never
+     * a DM or an archived one) in [named]'s order, then [browsed]'s public ones
+     * they aren't in, by name. Each with whether the reader is in it.
+     */
+    fun linkable(browsed: List<Channel>): List<Pair<Channel, Boolean>> {
+        val joined = named.filter { it.channel.archivedAt == null && !it.channel.name.isNullOrBlank() }.map { it.channel to true }
+        val ids = joined.mapTo(HashSet()) { it.first.id }
+        val others = browsed.filter { it.id !in ids && !it.isDm && !it.isPrivate && it.archivedAt == null && !it.name.isNullOrBlank() }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
+            .map { it to false }
+        return joined + others
+    }
+
     /** Default channel first, then channels by name. */
     val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(
         compareByDescending<JoinedChannel> { it.channel.isDefault }
@@ -112,6 +126,10 @@ class MessagingSource(
     }
     private val state = MutableStateFlow(MessagingList())
     val list: StateFlow<MessagingList> = state.asStateFlow()
+
+    private val browsedState = MutableStateFlow<List<Channel>>(emptyList())
+    /** The public channels the last [browse] found, joined or not: a `#` offers them, and a link to one opens it. Not kept across launches. */
+    val browsed: StateFlow<List<Channel>> = browsedState.asStateFlow()
 
     private val workingState = MutableStateFlow<Map<String, List<AgentWorking>>>(emptyMap())
     /** Each channel's @happy agents at work now: every snapshot's `agentsWorking`, and `messaging.agent_working` between. */
@@ -429,7 +447,9 @@ class MessagingSource(
 
     suspend fun openDm(userIds: List<String>): JoinedChannel = backend.openDm(userIds).also(::put)
 
-    suspend fun browse(): List<Channel> = backend.browse().filter { state.value[it.id] == null && it.archivedAt == null }
+    suspend fun browse(): List<Channel> = backend.browse()
+        .also { found -> browsedState.value = found.filter { !it.isDm && !it.isPrivate && it.archivedAt == null } }
+        .filter { state.value[it.id] == null && it.archivedAt == null }
 
     /** [change] to [channel] against the version shown; a stale one is read again and tried once more. */
     suspend fun update(channel: Channel, change: ChannelChange, mutationId: String = AgentClient.newId()): Channel {

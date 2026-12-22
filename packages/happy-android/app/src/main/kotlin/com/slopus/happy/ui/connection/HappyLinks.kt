@@ -196,7 +196,7 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
 }
 
 /**
- * [link] on [connectionId]: an artifact, a conversation, a Surface,
+ * [link] on [connectionId]: an artifact, a conversation, a Surface, a channel,
  * a workspace's file at its line. What the phone has no screen for
  * (a workspace, project, service or person) opens the connection's home.
  */
@@ -208,6 +208,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             )
             HappyReferenceKind.Agent -> openConversation(connectionId, link.id)
             HappyReferenceKind.Surface -> navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, link.id))
+            HappyReferenceKind.Channel -> openChannel(connectionId, link.id)
             else -> popBackStack(HomeRoute, inclusive = false)
         }
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).

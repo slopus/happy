@@ -497,6 +497,9 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
         if (url != null && com.slopus.happy.references.HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing, as in a conversation.
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { appendSpan() }
+        } else if (url != null && onLink != null && com.slopus.happy.references.HappyReferences.channel(url) != null) {
+            // A channel: "#name" in a person's strong face, with no underline, opening the channel.
+            withLink(LinkAnnotation.Clickable(url) { onLink(url) }) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { appendSpan() } }
         } else if (url != null && onLink != null) {
             withLink(LinkAnnotation.Clickable(url, LinkStyles) { onLink(url) }) { withStyle(style) { appendSpan() } }
         } else if (url != null && isHttpMarkdownLink(url)) {

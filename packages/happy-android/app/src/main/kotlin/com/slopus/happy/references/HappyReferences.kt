@@ -33,7 +33,7 @@ object HappyReferences {
     }
 
     /** The kinds a reader resolves; any other well-formed kind reads as inert text. */
-    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "service", "surface", "user")
+    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "service", "surface", "user", "channel")
 
     internal const val MAX_TAG_LENGTH = 512
     internal const val MAX_VALUE_LENGTH = 256
@@ -92,11 +92,19 @@ object HappyReferences {
     fun mention(url: String): Boolean = reference(url)?.first?.kind == "user"
 
     /**
-     * Whether a link to [url] shows as "@Name" in the composer (desktop's
-     * composerDraftParse): a person or an agent. Only what the field shows;
-     * [mention] stays a person alone.
+     * What a link to [url] shows as in the composer (desktop's
+     * composerDraftParse): "@" for a person, an agent or a Surface, "#" for
+     * a channel; null for any other link, which stays as written. Only what
+     * the field shows; [mention] stays a person alone.
      */
-    fun composerMention(url: String): Boolean = reference(url)?.first?.kind.let { it == "user" || it == "agent" }
+    fun composerMention(url: String): Char? = when (reference(url)?.first?.kind) {
+        "user", "agent", "surface" -> '@'
+        "channel" -> '#'
+        else -> null
+    }
+
+    /** The channel [url] names (`happy://channels/<id>`, or a share or web app link to one), by ID; null for anything else. */
+    fun channel(url: String): String? = reference(url)?.first?.takeIf { it.kind == "channel" }?.id
 
     /** Whether [url] mentions [userId]. */
     fun mentions(url: String, userId: String): Boolean = reference(url)?.first?.let { it.kind == "user" && it.id == userId } == true
@@ -157,8 +165,12 @@ object HappyReferences {
                 is HappyLink.Reference -> {
                     val reference = target.tagReference()
                     val placeholder = label(references.placeholder(reference))
-                    if (url.locked && here?.invoke(url) != true) return@replace unresolved(placeholder)
                     val shown = references.view(reference)
+                    // A channel the reader can't see is "#" and the words it was written with, opening nothing.
+                    if (reference.kind == "channel" && (shown !is References.View.Link || url.locked && here?.invoke(url) != true)) {
+                        return@replace label(match.label).removePrefix("#").takeIf { it.isNotEmpty() }?.let { "#$it" } ?: unresolved(placeholder)
+                    }
+                    if (url.locked && here?.invoke(url) != true) return@replace unresolved(placeholder)
                     val name = label(shown.label).ifEmpty { placeholder }
                     when {
                         shown !is References.View.Text -> link(name)
@@ -280,6 +292,7 @@ object HappyReferences {
             HappyReferenceKind.Service -> "service"
             HappyReferenceKind.Surface -> "surface"
             HappyReferenceKind.User -> "user"
+            HappyReferenceKind.Channel -> "channel"
         }
         return Reference(kind, id, version, workspaceId)
     }

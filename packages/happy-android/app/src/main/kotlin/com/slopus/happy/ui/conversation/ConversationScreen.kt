@@ -349,11 +349,18 @@ fun ConversationScreen(
     // "/" opens the agent's commands over the composer, as desktop's palette does; a new chat's, the computer's skills.
     val commands by rememberUpdatedState(state.commands)
     val onCommand by rememberUpdatedState(actions.onCommand)
-    // "@" offers the team, as desktop's mention list does, in a new chat as in one under way.
+    // "@" offers the team, as desktop's mention list does, in a new chat as in one under way,
     val team by rememberUpdatedState(people)
     val reader by rememberUpdatedState(self)
-    val commandSource = remember(state.agent?.id) {
-        ConversationCommands(state.agent?.id, { commands }, { team }, { reader }) { command -> onCommand(command.name, null) }
+    // and the reader's Surfaces and chats; "#" the channels. Those who wrote here are offered first.
+    val places = com.slopus.happy.ui.autocomplete.LocalMentionPlaces.current
+    val rows by rememberUpdatedState(state.rows)
+    val commandSource = remember(state.agent?.id, places) {
+        ConversationCommands(
+            state.agent?.id, { commands }, { team }, { reader },
+            places = { places?.value ?: com.slopus.happy.autocomplete.MentionPlaces.Empty },
+            present = { rows.mapNotNullTo(HashSet()) { (it as? com.slopus.happy.conversation.ConversationRow.User)?.author?.takeIf(String::isNotEmpty) } },
+        ) { command -> onCommand(command.name, null) }
     }
     val autocomplete = com.slopus.happy.ui.autocomplete.rememberComposerAutocomplete(
         text,

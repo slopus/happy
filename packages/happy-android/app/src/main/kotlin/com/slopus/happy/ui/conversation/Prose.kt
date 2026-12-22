@@ -256,12 +256,15 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             textDecoration = com.slopus.happy.ui.chat.strikeThrough(span),
         )
         val url = span.url
-        if (url != null && HappyReferences.mention(url) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
-            // A channel's @mention: highlighted as it was, and a link that opens the person where the page opens people.
+        if (url != null && (HappyReferences.mention(url) || HappyReferences.channel(url) != null) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
+            // A channel's @mention or #channel: highlighted as it was, and a link that opens the person or the channel.
             withLink(LinkAnnotation.Url(url)) { withStyle(style) { append(span.text) } }
         } else if (url != null && HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing (desktop's MessageMention).
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+        } else if (url != null && HappyReferences.channel(url) != null) {
+            // A channel: "#name" in a person's strong face, with no underline, opening the channel.
+            withLink(LinkAnnotation.Url(url)) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) } }
         } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
             withLink(LinkAnnotation.Url(url)) { withStyle(LinkUnderline.merge(style)) { append(span.text) } }
         } else if (SpanStyle.Code in span.styles) {

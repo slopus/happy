@@ -28,6 +28,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.HappyUrl
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationRowBuilder
+import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
@@ -318,9 +319,12 @@ internal fun channelMarkdown(text: String, ids: List<String>, me: String?, every
     val people = ids.associateBy { "@${nameOf(it)}" }
     val summons = HappyAgent.SUMMONS.containsMatchIn(text)
     val channel = ChannelMention.WORD.containsMatchIn(text)
-    if (names.isEmpty() && !summons && !channel) return blocks
+    val channelLinks = References.mayHold(text)
+    if (names.isEmpty() && !summons && !channel && !channelLinks) return blocks
     val pattern = if (names.isEmpty()) null else Regex("(?<![\\p{L}\\p{N}_@])(?:${names.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}_])")
     fun spans(items: List<MarkdownSpan>) = items.flatMap { span ->
+        // A #channel link is a chip as a person's mention is.
+        if (span.url != null && SpanStyle.Mention !in span.styles && HappyReferences.channel(span.url) != null) return@flatMap listOf(span.copy(styles = span.styles + SpanStyle.Mention))
         if (span.url != null || span.math != null || SpanStyle.Code in span.styles) return@flatMap listOf(span)
         val matches = (pattern?.findAll(span.text).orEmpty() + (if (summons) HappyAgent.SUMMONS.findAll(span.text) else emptySequence()) +
             if (channel) ChannelMention.WORD.findAll(span.text) else emptySequence())

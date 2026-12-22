@@ -1175,6 +1175,20 @@ class AgentSession internal constructor(
     /** The connection as it is kept now; null once it is gone from the phone. */
     val connection: com.slopus.happy.connection.AgentConnection? get() = connections.accounts.value.firstOrNull { it.id == connectionId }
 
+    /**
+     * What the composer's `@` and `#` offer besides people: the person's
+     * Surfaces, bots, tasks and project chats, and the channels
+     * ([com.slopus.happy.autocomplete.MentionPlaces]), derived off the main thread.
+     */
+    val mentionPlaces: StateFlow<com.slopus.happy.autocomplete.MentionPlaces> by lazy {
+        val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
+            ?: kotlinx.coroutines.flow.flowOf(emptyList())
+        combine(catalog, feed, channels) { catalog, feed, linkable -> com.slopus.happy.autocomplete.MentionPlaces.of(catalog, feed, linkable) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.Eagerly, com.slopus.happy.autocomplete.MentionPlaces.Empty)
+    }
+
     /** What the Happy references in this connection's messages read as, and the titles and names they need read. */
     val references: com.slopus.happy.references.ReferenceReader by lazy {
         com.slopus.happy.references.ReferenceReader(
@@ -1188,6 +1202,9 @@ class AgentSession internal constructor(
             },
             directory = team.users.map { users -> users.mapNotNull { (id, user) -> user.name.takeIf(String::isNotEmpty)?.let { id to it } }.toMap() },
             users = readNames,
+            channels = messaging?.let { source ->
+                combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed).associate { (channel, _) -> channel.id to channel.name.orEmpty() } }
+            } ?: kotlinx.coroutines.flow.flowOf(emptyMap()),
         )
     }
 
