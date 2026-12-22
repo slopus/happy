@@ -49,7 +49,7 @@ actor EventStreamRace {
             incumbent = winner
         }
         winner = nil
-        add(after: cursor)
+        add(after: cursor, freshConnection: remaining != nil)
         expireAfter(remaining ?? limit)
     }
 
@@ -72,12 +72,16 @@ actor EventStreamRace {
         }
     }
 
-    private func add(after cursor: String?) {
+    private func add(after cursor: String?, freshConnection: Bool = false) {
         guard !closed else { return }
         let id = UUID(), open = open
         readers[id] = Task { [weak self] in
             do {
-                let source = try await open(cursor)
+                // An HTTP/2 connection with no incoming packets can also
+                // trap a second request. Only the silence probe bypasses it.
+                let source = try await CloudHTTPPool.$freshConnection.withValue(freshConnection) {
+                    try await open(cursor)
+                }
                 for try await frame in source {
                     guard !Task.isCancelled else { return }
                     await self?.receive(frame, from: id)
