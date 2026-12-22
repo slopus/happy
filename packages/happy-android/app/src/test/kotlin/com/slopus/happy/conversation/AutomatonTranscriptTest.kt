@@ -165,4 +165,101 @@ class AutomatonTranscriptTest {
         val signed = AutomatonTranscript.signed(listOf(reply, bar, reply.copy(key = "m2:0")))
         assertEquals(listOf("m1:0:signed", "m1:0", "m1:reactions", "m2:0"), signed.map { it.key })
     }
+
+    private val sends = java.util.Collections.synchronizedList(ArrayList<kotlinx.serialization.json.JsonObject>())
+
+    /** A chat on a server where no model is set up: its bootstrap has no mode and its config names none. */
+    private fun TestScope.modelless(automaton: Boolean, outbox: CloudOutbox? = null, mode: String = "null") = Conversation(
+        api = ConversationApi({ _, path, body, _ ->
+            val route = path.substringBefore('?')
+            if (route.endsWith("/send")) sends += body as kotlinx.serialization.json.JsonObject
+            val answer = when {
+                route.endsWith("/bootstrap") ->
+                    """{"agent":{"id":"root","workspaceId":"w1","status":"idle","title":"Captain"},"mode":$mode,"draft":{"value":null,"updatedAt":null},"pending":[]}"""
+                route.endsWith("/messages") -> """{"runs":[],"hasMore":false}"""
+                route == "/v0/config" -> """{"defaults":null,"providers":[],"models":[]}"""
+                else -> "{}"
+            }
+            TransportResponse(200, body = answer.toByteArray())
+        }),
+        signals = MutableSharedFlow(),
+        scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob().also { jobs += it }),
+        agentId = "root",
+        lane = StandardTestDispatcher(testScheduler),
+        io = StandardTestDispatcher(testScheduler),
+        disk = StandardTestDispatcher(testScheduler),
+        now = { 1000L },
+        retryDelayMillis = 1,
+        record = {},
+        errorShown = { _, _ -> },
+        outbox = outbox,
+        cloudFiles = outbox != null,
+        automaton = { automaton },
+    ).also { it.start() }
+
+    /** The journal's writes are on the real disk, off the test's clock. */
+    private fun TestScope.settle(done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        do { advanceUntilIdle(); if (done()) return; Thread.sleep(5) } while (System.currentTimeMillis() < until)
+    }
+
+    @Test fun `a message to an automaton needs no model here and names none`() = runTest {
+        val chat = modelless(automaton = true)
+        advanceUntilIdle()
+        chat.setDraft("Ship it")
+        chat.send("Ship it")
+        advanceUntilIdle()
+        val body = sends.single()
+        assertFalse("mode" in body)
+        assertEquals("\"Ship it\"", body["text"].toString())
+        assertTrue(chat.state.value.rows.filterIsInstance<ConversationRow.User>().none { it.delivery is Delivery.Failed })
+    }
+
+    @Test fun `a message to an automaton carries the mode its chat has`() = runTest {
+        val chat = modelless(automaton = true, mode = """{"providerId":"codex","modelId":"m","effort":"low","permissionMode":"auto"}""")
+        advanceUntilIdle()
+        chat.send("Ship it")
+        advanceUntilIdle()
+        assertTrue("mode" in sends.single())
+    }
+
+    @Test fun `a message to any other agent still needs a model`() = runTest {
+        val chat = modelless(automaton = false)
+        advanceUntilIdle()
+        chat.send("Ship it")
+        advanceUntilIdle()
+        assertTrue(sends.isEmpty())
+        assertTrue(chat.state.value.rows.filterIsInstance<ConversationRow.User>().single().delivery is Delivery.Failed)
+    }
+
+    @Test fun `kept on the phone, a message to an automaton still goes without a model once the app knows less`() = runTest {
+        val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+        try {
+            val outbox = CloudOutbox(folder)
+            outbox.load()
+            // Written while the chat was known for an automaton's, then sent by a new process that doesn't know yet.
+            outbox.enqueue(CloudSend("root", "s1", "Ship it", 1L, automaton = true), null, emptyList(), emptyList(), emptyList())
+            modelless(automaton = false, outbox = CloudOutbox(folder))
+            settle { sends.isNotEmpty() }
+            assertFalse("mode" in sends.single())
+            assertEquals("\"s1\"", sends.single()["id"].toString())
+        } finally {
+            jobs.forEach { it.cancel() }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun `written to the phone first, a message to an automaton is kept as one`() = runTest {
+        val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+        try {
+            val chat = modelless(automaton = true, outbox = CloudOutbox(folder))
+            advanceUntilIdle()
+            chat.send("Ship it")
+            settle { sends.isNotEmpty() }
+            assertFalse("mode" in sends.single())
+        } finally {
+            jobs.forEach { it.cancel() }
+            folder.deleteRecursively()
+        }
+    }
 }

@@ -320,6 +320,8 @@ fun ConversationScreen(
     automaton: com.slopus.happy.ui.automata.AutomatonPane? = null,
     /** Whether this is an automaton's chat isn't known yet: its bar and a spinner, nothing of either kind of chat. */
     deciding: Boolean = false,
+    /** While [deciding], the answer isn't coming on its own: a page that says so in the spinner's place, whose Retry asks again. */
+    onDecide: (() -> Unit)? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -486,6 +488,7 @@ fun ConversationScreen(
     val seeking = automaton != null && state.loaded && state.rows.isEmpty() && state.hasMore && !state.olderFailed
     LaunchedEffect(seeking, state.loadingOlder) { if (seeking && !state.loadingOlder) actions.onLoadOlder(false) }
     val phase = when {
+        deciding && onDecide != null -> TranscriptPhase.Failed
         deciding || !state.loaded || seeking -> TranscriptPhase.Loading
         state.error != null && state.rows.isEmpty() -> TranscriptPhase.Failed
         state.rows.isEmpty() -> TranscriptPhase.Empty
@@ -602,7 +605,10 @@ fun ConversationScreen(
                                 title = stringResource(R.string.conversation_load_failed),
                                 body = state.error?.let { problemText(it) },
                                 icon = Ionicon.CloudOfflineOutline,
-                                action = stringResource(R.string.common_retry) to actions.onRetryLoad,
+                                action = stringResource(R.string.common_retry) to {
+                                    onDecide?.invoke()
+                                    if (onDecide == null || state.error != null) actions.onRetryLoad()
+                                },
                                 tag = ConversationScreenTags.ERROR,
                                 modifier = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight),
                             )

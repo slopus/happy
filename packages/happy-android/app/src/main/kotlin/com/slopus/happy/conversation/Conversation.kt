@@ -267,9 +267,13 @@ class Conversation(
     private val self: () -> String? = { null },
     /** How much of the transcript shows at first ([setDisplay]). */
     initialDisplay: TranscriptDisplay = TranscriptDisplay.Full,
+    /** Whether its agent is an automaton's, as far as is known now; one shown as its replies is ([display]). */
+    private val automaton: () -> Boolean = { false },
 ) {
     /** [setDisplay]'s. */
     private var display: TranscriptDisplay = initialDisplay
+    /** Its agent runs on the automaton's own model: a send needs none picked or set up here. */
+    private val ownModel: Boolean get() = display == TranscriptDisplay.AutomatonReplies || automaton()
     /** What the server says of the reply owed here: since when, and the automaton's version that says so ([setReplyPending]). */
     private var replyPending: Pair<Long?, String>? = null
     /** The person wrote at this time while the automaton was at this version: a reply is owed until the server says anything newer. */
@@ -580,7 +584,8 @@ class Conversation(
                 if (closed) return@withLock false
                 val entered = draftRevision
                 val at = now()
-                val selected = mode ?: catalog?.let(::defaultMode)
+                val ownModel = ownModel
+                val selected = mode ?: if (ownModel) null else catalog?.let(::defaultMode)
                 try {
                     restoreQueue()
                     if (id in messages || outgoing.any { it.id == id }) return@withLock false
@@ -593,7 +598,7 @@ class Conversation(
                     val words = if (voice) text else first?.let { skillText(it.command.name, it.arguments) } ?: text.trim()
                     val stamp = if (!voice && entered == draftRevision) maxOf(now(), draftUpdatedAt + 1) else null
                     val record = box.enqueue(
-                        CloudSend(agentId, id, words, at, newTask, choice, draftTask, voice, selected, toolRequest, first?.command?.name, forward = forward?.toJson()),
+                        CloudSend(agentId, id, words, at, newTask, choice, draftTask, voice, selected, toolRequest, first?.command?.name, forward = forward?.toJson(), automaton = ownModel),
                         stamp, pictureFiles(pictures), shown, files,
                     )
                     val send = outgoingOf(record).also { it.images = shown; it.delivery = delivery }
@@ -1935,7 +1940,9 @@ class Conversation(
                     made = true
                     // A draft made before Private was chosen: the computer has it first.
                     settlePrivacy()
-                    val mode = next.stored?.mode ?: sendingMode() ?: throw IllegalStateException("No model is set up on this computer.")
+                    val mode = next.stored?.mode
+                        ?: if (ownModel || next.stored?.automaton == true) this.mode
+                        else sendingMode() ?: throw IllegalStateException("No model is set up on this computer.")
                     // Pictures inline and files in the workspace only where the computer takes no attachments.
                     val attached = attachments(next)
                     val attachments = attached ?: upload(next.files)
@@ -1979,8 +1986,10 @@ class Conversation(
                     // The first message of new work is its start: the person's next new chat opens on it.
                     if (starting) {
                         starting = false
-                        recordStarted(mode)
-                        onStarted(mode)
+                        mode?.let {
+                            recordStarted(it)
+                            onStarted(it)
+                        }
                     }
                     if (message != null && message.id !in messages) {
                         messages[message.id] = message
@@ -2599,7 +2608,8 @@ class Conversation(
         val text = draft
         val stamp = draftUpdatedAt
         try {
-            val mode = sendingMode() ?: return
+            // An automaton's chat never takes the catalog's default for its own: its sends would carry that.
+            val mode = (if (ownModel) mode ?: defaultMode(readCatalog()) else sendingMode()) ?: return
             val saved = api.saveDraft(agentId, text, mode, stamp)
             outbox?.draftSaved(agentId, stamp)
             if (revision != draftRevision) return

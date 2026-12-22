@@ -216,7 +216,8 @@ open class ConversationApi(
         id: String,
         text: String,
         images: List<Block.Image>,
-        mode: Mode,
+        /** Null only to an automaton, whose agent runs on the automaton's own model: the send route takes no other without one. */
+        mode: Mode?,
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
         forward: com.slopus.happy.messaging.PendingForward? = null,
@@ -253,7 +254,7 @@ open class ConversationApi(
                     )
                 }
             })
-            put("mode", mode.json())
+            mode?.let { put("mode", it.json()) }
             if (mentions()) HappyReferences.mentioned(text).takeIf { it.isNotEmpty() }?.let { ids -> put("mentions", JsonArray(ids.map(::JsonPrimitive))) }
         }
         // Pictures make it a file's size: a file's client and deadline.

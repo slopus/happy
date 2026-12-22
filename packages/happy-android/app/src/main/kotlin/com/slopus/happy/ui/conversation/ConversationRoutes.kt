@@ -356,6 +356,7 @@ internal fun AgentSession.makeConversation(
     // An automaton's shows its replies alone from the first row; one found out later is switched by its screen.
     initialDisplay = if (newTask == null && automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found) com.slopus.happy.conversation.TranscriptDisplay.AutomatonReplies
         else com.slopus.happy.conversation.TranscriptDisplay.Full,
+    automaton = { automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found },
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */
@@ -767,6 +768,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             onRefreshUsage = session.usage::refresh,
             automaton = automaton.pane,
             deciding = automaton.deciding,
+            onDecide = automaton.onDecide,
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,
