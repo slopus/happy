@@ -6365,7 +6365,6 @@ extension RussianText {
     public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
     public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
     public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }
-    public var native_messaging_originalMessage: String { "Исходное сообщение" }
     public var native_messaging_forYou: String { "вы" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension RussianText {
     public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
     public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
     public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
+    public var native_messaging_reply: String { "Ответить" }
+    public var native_messaging_forward: String { "Переслать" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "Ответ для: \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Отменить ответ" }
+    public var native_messaging_photo: String { "Фото" }
+    public var native_messaging_video: String { "Видео" }
+    public var native_messaging_card: String { "Карточка" }
+    public var native_messaging_deletedMessage: String { "Удалённое сообщение" }
+    public var native_messaging_earlierMessage: String { "Предыдущее сообщение" }
+    public var native_messaging_replyDeleted: String { "Сообщение, на которое вы отвечаете, удалено." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "Ответ для: \(name) – \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Переслано от: \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Переслано от: \(name) из #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Переслать…" }
+    public var native_messaging_addMessage: String { "Добавить сообщение" }
+    public var native_messaging_searchChats: String { "Поиск чатов" }
+    public var native_messaging_noChatsMatch: String { "Нет чатов, подходящих под запрос." }
+    public var native_messaging_noChats: String { "Вы пока не состоите ни в одном чате." }
+    public var native_messaging_forwarded: String { "Переслано" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "Не удалось переслать: \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "Нажмите «Переслать», чтобы повторить попытку." }
+    public var native_messaging_forwardSourceDeleted: String { "Сообщение удалено, переслать его нельзя." }
 }

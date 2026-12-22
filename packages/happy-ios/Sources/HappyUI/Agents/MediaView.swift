@@ -168,6 +168,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         picture.layer.removeAllAnimations()
         picture.alpha = 1
         picture.image = nil
+        isAccessibilityElement = media?.thumbnail != true
         accessibilityLabel = media?.label
         accessibilityTraits = media?.isVideo == true ? .button : .image
         accessibilityValue = Strings.mediaLoading
@@ -247,7 +248,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
 
     /// Follows the download behind the tile, once its source can be found.
     private func followDownload() {
-        let found = media.flatMap { $0.upload == nil ? source()?.download($0.key) : nil }
+        let found = media.flatMap { $0.upload == nil && !$0.thumbnail ? source()?.download($0.key) : nil }
         if let old = download?.boardKey, old != found?.boardKey { DownloadRings.shared.forget(self, key: old) }
         download = found
         guard let found else {

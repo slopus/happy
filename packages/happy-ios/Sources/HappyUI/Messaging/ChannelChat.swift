@@ -27,7 +27,11 @@ enum ChannelChat {
     /// held wait until older history is read.
     /// `receipts`: how far each of the reader's own messages has been read,
     /// where the server keeps read receipts; nil where it doesn't.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], receipts: [String: ReadReceipt]? = nil, now: Date = Date(),
+    /// `channels`: the channels the reader's phone knows, by ID, with
+    /// their names, which a forwarded message's line says; `references`:
+    /// what the references quoted words make read as.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, calls: [HappyCallEntry] = [], receipts: [String: ReadReceipt]? = nil,
+                                  channels: [String: String] = [:], references: References = References(), now: Date = Date(),
                                   calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
         var previous: MessagingWire.Message?
@@ -52,7 +56,8 @@ enum ChannelChat {
                 previous = nil
             }
         }
-        let held = Dictionary(feed.messages.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        // What replies answer: as the history holds it, else as it came beside them.
+        let held = feed.referenced.merging(feed.messages.lazy.map { ($0.id, $0) }) { _, last in last }
         for message in feed.messages {
             callsUpTo(message.createdAt)
             dayPill(message.createdAt, before: message.id)
@@ -75,13 +80,17 @@ enum ChannelChat {
                 let visual = files.filter(\.isVisual)
                 if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
                 pieces += files.filter { !$0.isVisual }.map { .file($0) }
-                if message.isAgent { pieces += embeds(message) }
+                // An agent's, and a person's forward of one.
+                pieces += embeds(message)
             }
             // A member's agent's message is Happy's, in the agent's own words (Markdown).
             var item = ChatItem(id: message.id, role: message.isAgent ? .agent : .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
-            if let agent = message.agent {
-                item.agentOwner = agent.ownerUserId
-                item.replyTo = message.replyToId.map { quote($0, held[$0]) }
+            item.agentOwner = message.agent?.ownerUserId
+            if !deleted {
+                item.replyTo = message.replyToId.map { quote($0, held[$0], references: references) }
+                item.forwarded = message.forwardedFrom.map { from in
+                    ChatItem.Forwarded(author: from.authorUserId, byAgent: from.agent != nil, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
+                }
             }
             // The server holds it: one check, two once read where receipts say so.
             if message.isOwn(me) { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
@@ -120,6 +129,7 @@ enum ChannelChat {
             }
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
+            item.replyTo = pending.replyToId.map { quote($0, held[$0], references: references) }
             item.mentions = pending.mentions
             item.mentionsChannel = pending.mentionsChannel == true
             item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - (lastTime ?? 0) <= MessagingRules.groupWindow
@@ -159,15 +169,19 @@ enum ChannelChat {
         }
     }
 
-    /// The quote over a reply: who wrote what it answers and its words on
-    /// one line, or, when it isn't held, only where it is.
-    nonisolated static func quote(_ id: String, _ original: MessagingWire.Message?) -> ChatItem.ReplyQuote {
+    /// The quote over a reply: who wrote what it answers, its words on one
+    /// line and its first picture; when it was deleted, only that; and
+    /// when it isn't held, only where it is.
+    nonisolated static func quote(_ id: String, _ original: MessagingWire.Message?, references: References = References()) -> ChatItem.ReplyQuote {
         guard let original else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: "") }
-        let words = original.status == .deleted ? Strings.Messaging.deleted
-            : original.text.isEmpty ? original.attachments.first.map { $0.kind == .video ? Strings.video : $0.kind == .photo ? Strings.picture : $0.name } ?? ""
-            : original.text
-        let line = words.split(whereSeparator: \.isNewline).joined(separator: " ")
-        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, text: String(line.prefix(200)))
+        guard original.status == .active else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: Strings.Messaging.deletedMessage, deleted: true) }
+        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, text: excerpt(original, references: references),
+                                   media: MessageExcerpt.thumbnail(original).map(media))
+    }
+
+    /// What `message` is called on one line: its words, or what it is.
+    nonisolated static func excerpt(_ message: MessagingWire.Message, references: References) -> String {
+        Strings.Messaging.excerpt(MessageExcerpt(message) { HappyReferences.plain($0, instanceId: references.instanceId, server: references.server, view: references.view) })
     }
 
     /// The day each item falls on, by ID, as its day's pill names it:

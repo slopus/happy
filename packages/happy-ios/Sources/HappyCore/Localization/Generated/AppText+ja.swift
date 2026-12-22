@@ -6365,7 +6365,6 @@ extension JapaneseText {
     public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
     public var native_messaging_noHappyYet: String { "Happy との会話はまだありません" }
     public var native_messaging_noHappyYetBody: String { "ここで @happy にメンションすると、あなたの Happy に頼めます。会話が始まると、ここから開けます。" }
-    public var native_messaging_originalMessage: String { "元のメッセージ" }
     public var native_messaging_forYou: String { "あなた" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension JapaneseText {
     public var native_computerHandoff_screenTitle: String { "コンピューターで続ける" }
     public var native_computerHandoff_waitingTitle: String { "コンピューターで続行中" }
     public var native_computerHandoff_waitingBody: String { "コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。" }
+    public var native_messaging_reply: String { "返信" }
+    public var native_messaging_forward: String { "転送" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "\(name) に返信"
+    }
+    public var native_messaging_cancelReply: String { "返信をキャンセル" }
+    public var native_messaging_photo: String { "写真" }
+    public var native_messaging_video: String { "動画" }
+    public var native_messaging_card: String { "カード" }
+    public var native_messaging_deletedMessage: String { "削除されたメッセージ" }
+    public var native_messaging_earlierMessage: String { "以前のメッセージ" }
+    public var native_messaging_replyDeleted: String { "返信先のメッセージは削除されました。" }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "\(name) への返信: \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "\(name) からの転送"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "#\(channel) の \(name) からの転送"
+    }
+    public var native_messaging_forwardTo: String { "転送先…" }
+    public var native_messaging_addMessage: String { "メッセージを追加" }
+    public var native_messaging_searchChats: String { "チャットを検索" }
+    public var native_messaging_noChatsMatch: String { "一致するチャットがありません。" }
+    public var native_messaging_noChats: String { "まだどのチャットにも参加していません。" }
+    public var native_messaging_forwarded: String { "転送しました" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "\(chats) に転送できませんでした"
+    }
+    public var native_messaging_forwardFailedBody: String { "もう一度試すには「転送」をタップしてください。" }
+    public var native_messaging_forwardSourceDeleted: String { "メッセージが削除されたため、転送できません。" }
 }

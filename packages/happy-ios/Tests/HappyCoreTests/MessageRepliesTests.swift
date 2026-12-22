@@ -262,6 +262,18 @@ final class MessageForwardTests: XCTestCase {
         XCTAssertEqual(again.first?.body, before.last { $0.channel == "e" }?.body)
     }
 
+    func testPickingAgainKeepsTheIDsOfWhatWasOnItsWay() {
+        var first = MessageForward(source: source, comment: "look", to: ["d", "e"])
+        first.targets[1].commented = true
+        let same = first.again(comment: "look", to: ["e", "f"])
+        XCTAssertEqual(same.targets.map(\.channelId), ["e", "f"])
+        XCTAssertEqual(same.targets[0], first.targets[1])
+        let reworded = first.again(comment: "see this", to: ["d", "e"])
+        XCTAssertNotEqual(reworded.targets[0].commentId, first.targets[0].commentId, "another comment is another message")
+        XCTAssertEqual(reworded.targets[0].forwardId, first.targets[0].forwardId)
+        XCTAssertEqual(reworded.targets[1], first.targets[1], "its comment is there already")
+    }
+
     func testADeletedMessageSaysSo() async {
         let server = RepliesServer()
         await server.hold(original(.deleted))

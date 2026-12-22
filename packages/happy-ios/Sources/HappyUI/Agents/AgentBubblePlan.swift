@@ -19,7 +19,7 @@ extension ChatPlanner {
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true, copied: copied, inner: inner) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: false, name: nil, quote: nil, parts: parts,
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: false, name: nil, parts: parts,
                                           time: time?.size ?? .zero, showsFace: false, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message

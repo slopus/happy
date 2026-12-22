@@ -293,6 +293,9 @@ struct ChatMedia: Equatable, Sendable {
     /// Each corner's own radius, as a channel rounds its bubbles (nil:
     /// the chat's tile).
     var corners: MessageLayout.Corners? = nil
+    /// Small in the quote of a message: a picture only, with no ring,
+    /// badge or element of its own.
+    var thumbnail = false
 }
 
 /// A picture or video of a message on its way: how far it is lives on
@@ -399,6 +402,9 @@ enum ChatRowAction: Equatable, Sendable {
     case openSpace(id: String, title: String)
     /// The quote over a reply in a channel: the message it answers.
     case openReply(messageId: String)
+    /// "Forwarded from" over a channel's message: the original, in the
+    /// public channel it was in.
+    case openForwarded(channelId: String, messageId: String)
 
     // Long presses
 
