@@ -4570,7 +4570,9 @@ before the chat opened can't make it ordinary.
 
 - **Chat:** `TranscriptDisplay.AutomatonReplies` keeps people's messages, each
   `automaton_reply` as text and each `gen_ui` card, signed
-  (`ConversationRow.Signature`) where the automaton's run begins. No model
+  (`ConversationRow.Signature`) where the automaton's run begins. With Always
+  use bubbles they are in the words' bubbles, the signature starting where
+  those do; the canvas stays on the plain page. No model
   chips, no Stop, and the title opens nothing. A send needs no model: the
   server runs the automaton's own, so `mode` is left out where none is known
   (`CloudSend.automaton` in the outbox). Any other chat still needs one.

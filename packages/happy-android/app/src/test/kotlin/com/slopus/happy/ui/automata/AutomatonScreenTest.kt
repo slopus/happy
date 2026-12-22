@@ -19,6 +19,7 @@ import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.TranscriptDisplay
 import com.slopus.happy.shares.AutomatonInfo
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.conversation.AgentBubbleTags
 import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
@@ -45,7 +46,7 @@ class AutomatonScreenTest {
     )
     private var details = 0
 
-    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null) {
+    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false) {
         rule.setHappyContent {
             val scope = rememberCoroutineScope()
             var canvas by remember { mutableStateOf(false) }
@@ -57,6 +58,7 @@ class AutomatonScreenTest {
                 automaton = if (automatons) AutomatonPane(automaton, source, view, canvas, { canvas = it }, CanvasActions()) else null,
                 deciding = deciding,
                 onDecide = onDecide,
+                bubbles = bubbles,
             )
         }
         rule.waitForIdle()
@@ -80,6 +82,18 @@ class AutomatonScreenTest {
         rule.waitForIdle()
         assertEquals(0, count(AutomatonCanvasTags.CANVAS))
         assertEquals(1, count(ConversationComposerTags.INPUT))
+    }
+
+    @Test fun inBubblesItsRepliesAreSignedWhereTheyStart() {
+        show(automatons = true, bubbles = true)
+        assertEquals(1, count(AgentBubbleTags.WORDS))
+        assertEquals("nothing of its work", 0, count(AgentBubbleTags.WORK))
+        fun left(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+        assertEquals(left(AgentBubbleTags.WORDS), left(AutomatonChatTags.SIGNATURE_FACE), 0.5f)
+        rule.onNodeWithTag(AutomatonToggleTags.CANVAS, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(AutomatonCanvasTags.CANVAS))
+        assertEquals(0, count(AgentBubbleTags.WORDS))
     }
 
     @Test fun anOrdinaryChatIsAsItWas() {
