@@ -205,7 +205,7 @@ class ShareFlowTest {
         waitFor("its draft at once, nothing typed") { team.drafts["scout"]?.contains("Who is this?") == true }
         val words = graph.agentSessions.session(connection)!!.sharedWords.text
         waitFor("and held here no longer") { words.value.isEmpty() }
-        assertTrue("the photo is only the share's, for the sweep to take", directory.walk().any { it.name == "holiday.jpg" })
+        assertTrue("the photo is only the share's, for the sweep to take", File(directory, "photos").walk().any(File::isFile))
         back()
         waitFor("home") { at<HomeRoute>() }
         rule.runOnUiThread { nav!!.openConversation(connection, "scout") }
