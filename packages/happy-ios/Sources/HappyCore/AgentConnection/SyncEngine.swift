@@ -243,7 +243,15 @@ public actor SyncEngine {
     /// Frames after a missing update are safe to resume past only once a
     /// successful home read has covered the outstanding repair.
     private var uncommittedCursor: String?
-    private var verifiedDaemon: String?
+    /// An engine belongs to one sign-in. All Cloud pods for that account
+    /// serve the same journal and intentionally omit daemonId. Other servers
+    /// must prove they are the same daemon, even when they also use HTTPS.
+    private enum Journal: Equatable { case cloud, daemon(String) }
+    private var verifiedJournal: Journal?
+    private func journal(_ daemon: String?) -> Journal? {
+        if let daemon { return .daemon(daemon) }
+        return cloud && client.signsIn ? .cloud : nil
+    }
     /// When the stream last brought a frame, or was paused while live.
     private var streamHeard: ContinuousClock.Instant?
     /// How long the stream may be away and still pick up where it left off.
@@ -766,7 +774,7 @@ public actor SyncEngine {
                 // after 30 s, ~3 MB after 200 s on a busy computer) outweighs
                 // reading again, so the stream opens from now, with home and
                 // the chats on screen read beside it.
-                var resuming = desktop != nil && verifiedDaemon != nil && streamCursor != nil
+                var resuming = desktop != nil && verifiedJournal != nil && streamCursor != nil
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
                 let client = client
                 let events = EventStreamRace { cursor in
@@ -806,8 +814,11 @@ public actor SyncEngine {
                         let gap = hello["gap"] == .bool(true)
                         let daemon = hello["daemonId"]?.stringValue
                         let fresh = !resuming || gap || hello["resumed"] != .bool(true)
-                        // Everything since the cursor follows, from the same process.
-                        let continued = resuming && !fresh && daemon != nil && daemon == verifiedDaemon
+                        // The server must explicitly confirm the cursor. A gap,
+                        // refusal or change of journal requires another owner check.
+                        let source = journal(daemon)
+                        let same = source != nil && source == verifiedJournal
+                        let continued = !fresh && same
                         if !continued { eventIDs = []; eventOrder = [] }
                         // Something was missed, or another process answered:
                         // read beside the stream, and its owner checked before
@@ -821,8 +832,7 @@ public actor SyncEngine {
                         // same owner: a pause before this stream's read lands
                         // still lets the next wake pick up where it left off,
                         // and what home lacks stays stale (`signalled`).
-                        let same = daemon != nil && daemon == verifiedDaemon
-                        verifiedDaemon = verified || continued || same ? daemon : nil
+                        verifiedJournal = verified || continued || (same && !cloud) ? source : nil
                         if fresh {
                             // Taken whatever its order: cursors grow only within one journal (`HelloCursors`).
                             let held = HelloCursors(resume: streamCursor, covered: cursor)
@@ -1257,7 +1267,7 @@ public actor SyncEngine {
         if !verified {
             verified = true
             if snapshot.live {
-                verifiedDaemon = streamDaemon
+                verifiedJournal = journal(streamDaemon)
                 if !cloud { snapshot.syncing = false }
             }
             await allowDelivery(generation)
