@@ -119,6 +119,94 @@ final class AutomationUITests: XCTestCase {
         app.terminate()
     }
 
+    // MARK: How it looks
+
+    /// Every kind of reply (`-looks`), from the newest back to the first:
+    /// each run's first reply is signed, the ones after it are not.
+    private func looks(_ name: String, _ extra: [String] = []) -> XCUIApplication {
+        let app = launch(["-looks"] + extra)
+        XCTAssertTrue(element(app, "automaton-toggle").waitForExistence(timeout: 20))
+        sleep(2)
+        var said: Set<String> = []
+        for page in 0..<7 {
+            assertReduced(app)
+            keep("ios-look-\(name)-\(page)")
+            for message in app.descendants(matching: .any).matching(identifier: "message").allElementsBoundByIndex { said.insert(message.label) }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            sleep(1)
+        }
+        func signed(_ words: String, _ expected: Bool, line: UInt = #line) {
+            let found = said.filter { $0.contains(words) && !$0.contains("Ship 2026") }
+            XCTAssertFalse(found.isEmpty, "\(words) never shown in \(said)", line: line)
+            for label in found { XCTAssertEqual(label.hasPrefix("Release Captain"), expected, label, line: line) }
+        }
+        signed("On it.", true)
+        signed("iOS build 195", true)
+        signed("Android is next", false)
+        signed("What changed", false)
+        signed("Crash-free users", true)
+        signed("Both are above", true)
+        signed("Where should Android go", true)
+        return app
+    }
+
+    func testHowItLooks() { looks("light").terminate() }
+    func testHowItLooksDark() {
+        let app = looks("dark", ["-dark"])
+        element(app, "automaton-toggle").tap()
+        XCTAssertTrue(element(app, "automaton-canvas").waitForExistence(timeout: 5))
+        sleep(2)
+        keep("ios-look-dark-canvas")
+        app.terminate()
+    }
+    func testHowItLooksWithoutBubbles() { looks("plain", ["-plain"]).terminate() }
+
+    /// Another agent's, the same words with its work in sight.
+    func testHowAnOrdinaryChatLooks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-automata", "-looks", "-open", "ordinary"]
+        app.launch()
+        XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 20))
+        sleep(3)
+        XCTAssertFalse(element(app, "automaton-toggle").exists)
+        for page in 0..<6 {
+            keep("ios-look-ordinary-\(page)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            sleep(1)
+        }
+        app.terminate()
+    }
+
+    /// Sent, taken, thought about and answered, then the canvas and back.
+    func testSendingAndTheCanvasAndBack() {
+        let app = launch(["-looks"])
+        let toggle = element(app, "automaton-toggle")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20))
+        let composer = app.textViews["composer"]
+        composer.tap()
+        composer.typeText("Mention the new canvas too")
+        keep("ios-look-send-typed")
+        app.buttons["Send"].tap()
+        let mine = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS 'Mention the new canvas too'")).firstMatch
+        XCTAssertTrue(mine.waitForExistence(timeout: 5))
+        sleep(1)
+        keep("ios-look-send-thinking")
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain, Noted.'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 12))
+        sleep(2)
+        keep("ios-look-send-answered")
+        assertReduced(app)
+        toggle.tap()
+        XCTAssertTrue(element(app, "automaton-canvas").waitForExistence(timeout: 5))
+        sleep(2)
+        keep("ios-look-canvas")
+        toggle.tap()
+        sleep(1)
+        XCTAssertTrue(answer.isHittable)
+        keep("ios-look-back")
+        app.terminate()
+    }
+
     // MARK: The other ways in
 
     /// The app's own shell on a server that searches, shares and keeps an

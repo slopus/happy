@@ -21,7 +21,7 @@ enum ClusterAutomata {
     private static let since = (Date().timeIntervalSince1970 * 1000).rounded() - 14_000
 
     /// Release Captain with a picture; Market Scout with its placeholder.
-    private static func automaton(_ one: Automaton) -> JSONValue {
+    private static func automaton(_ one: Automaton, awaited: Double?) -> JSONValue {
         let status = one.status.map { status -> JSONValue in
             .object(["state": .string(status.state.rawValue), "outcome": status.outcome.map { .string($0.rawValue) } ?? .null, "title": .string(status.title),
                      "summary": .string(status.summary), "updatedAt": .number((Date().timeIntervalSince1970 * 1000).rounded() - 120_000),
@@ -30,7 +30,7 @@ enum ClusterAutomata {
         return .object(["id": .string(one.id), "name": .string(one.name), "username": one.username.map(JSONValue.string) ?? .null, "agentId": .string(one.agentId ?? ""),
                         "canShare": .bool(one.canShare), "archivedAt": .null, "status": status ?? .null, "audience": .object(["kind": .string("everyone")]),
                         "avatar": one.id == AutomataFixtures.captain.id ? .object(["url": .string("/v0/automata/\(one.id)/avatar"), "digest": .string("captain-1")]) : .null,
-                        "replyPending": one.replyPendingSince == nil ? .null : .object(["since": .number(since)]), "version": .string("v1")])
+                        "replyPending": one.replyPendingSince == nil ? .null : awaited.map { .object(["since": .number($0)]) } ?? .null, "version": .string("v1")])
     }
 
     static func answer(_ method: String, _ path: String, body: Data?) async -> HTTP1Response? {
@@ -48,7 +48,8 @@ enum ClusterAutomata {
             if let index = arguments.firstIndex(of: "-slowAutomata"), arguments.indices.contains(index + 1), let seconds = Double(arguments[index + 1]) {
                 try? await Task.sleep(for: .seconds(seconds))
             }
-            return json(.object(["automata": .array(AutomataFixtures.automata.map(automaton))]))
+            let awaited = ClusterAutomataLooks.served ? await ClusterAutomataLooks.shared.awaited : since
+            return json(.object(["automata": .array(AutomataFixtures.automata.map { automaton($0, awaited: awaited) })]))
         case ("GET", let path) where path.hasPrefix("/v0/automata/") && path.hasSuffix("/avatar"):
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: avatar)
         case ("GET", base + "/canvas"):
@@ -90,7 +91,12 @@ enum ClusterAutomata {
             return json(.object(["agent": .object(["id": .string(captainAgent), "workspaceId": .string("w-release"), "status": .string("running"), "title": .string(captain.name)]),
                                  "pending": .array([]), "slashCommands": .array([])]))
         case ("GET", let path) where path.hasPrefix(agent + "/messages?"):
-            return json(.object(["hasMore": .bool(false), "runs": .array(runs)]))
+            return json(.object(["hasMore": .bool(false), "runs": .array(ClusterAutomataLooks.served ? await ClusterAutomataLooks.shared.runs(captainAgent) : runs)]))
+        case ("GET", "/v0/agents/\(ClusterAutomataLooks.ordinaryId)/bootstrap") where ClusterAutomataLooks.served:
+            return json(.object(["agent": .object(["id": .string(ClusterAutomataLooks.ordinaryId), "workspaceId": .string("w-ordinary"), "status": .string("idle"), "title": .string("Ship 2026.12.6")]),
+                                 "pending": .array([]), "slashCommands": .array([])]))
+        case ("GET", let path) where ClusterAutomataLooks.served && path.hasPrefix("/v0/agents/\(ClusterAutomataLooks.ordinaryId)/messages?"):
+            return json(.object(["hasMore": .bool(false), "runs": .array(await ClusterAutomataLooks.shared.runs(ClusterAutomataLooks.ordinaryId))]))
         default:
             return nil
         }

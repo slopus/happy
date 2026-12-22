@@ -1008,6 +1008,15 @@ actor ClusterServer: AgentTransport {
             try? await Task.sleep(for: .seconds(0.6))
             return ok(#"{"task":{"id":"\#(sent?["id"]?.stringValue ?? "t")","agent":{"id":"\#(ClusterChat.agentId)"}},"membership":{},"agentId":"\#(ClusterChat.agentId)"}"#, status: 201)
         }
+        if servesAutomata, ClusterAutomataLooks.served, method == "POST", path.hasPrefix("/v0/agents/"), path.hasSuffix("/send") {
+            let agentId = String(path.split(separator: "/")[2])
+            publish(await ClusterAutomataLooks.shared.take(sent, to: agentId))
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                self.publish(await ClusterAutomataLooks.shared.answer(sent, from: agentId))
+            }
+            return ok("{}")
+        }
         if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
@@ -1052,6 +1061,13 @@ actor ClusterServer: AgentTransport {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
+            }
+            // `-looks`: its forms are taken, an ordinary agent's too.
+            if ClusterAutomataLooks.served {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -1247,7 +1263,7 @@ actor ClusterServer: AgentTransport {
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
         // So does `-agentforwards`: without one a chat's header soon says the network blocks Happy.
-        guard livePipelines || servesCalls || servesAgentForwards else { throw URLError(.notConnectedToInternet) }
+        guard livePipelines || servesCalls || servesAgentForwards || ClusterAutomataLooks.served else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
@@ -1568,6 +1584,8 @@ final class ClusterHarness {
                 return
             }
             guard let session = Session.session(for: connection.id, context: context) else { return }
+            // `-plain`: Always use bubbles off.
+            if arguments.contains("-plain") { session.localSettings.alwaysBubbles = false }
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -1693,6 +1711,10 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(0.6))
                     form.submit(element: "go")
                 }
+            case "ordinary":
+                // `-looks`: an agent's own conversation, with its work in sight.
+                session.link.want(.online)
+                navigation.pushViewController(ChatViewController(session: session, agentId: ClusterAutomataLooks.ordinaryId, title: "Ship 2026.12.6", spaceId: nil, intro: nil), animated: false)
             case "chat":
                 // Chief of Staff's conversation; `-toggle <message>` opens one, `-tap <run>` opens a result's run.
                 let chat = ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)
