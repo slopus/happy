@@ -77,6 +77,30 @@ Use `--clean-build` on `ios`, `android` or `all` when a build behaves unlike its
 source, or after an unexplained cache warning. It uses nothing that was kept.
 `clean --caches` deletes the caches themselves.
 
+## How long it takes
+
+Measured on 2026-12-21, one run each, **unsigned** (`warm`): signing, the IPA export,
+verification and store processing come on top. The iOS baseline is the archive alone;
+the other rows are the whole script step.
+
+| iOS, happy-mac-2 (load 4-13) | Production | Preview after it |
+| --- | ---: | ---: |
+| Before: every archive compiled in full | 393-402 s | 391-406 s |
+| First run with empty caches, calls core included | 702 s | 27 s |
+| Commit already built, new build number | 33 s | 29 s |
+| One line changed in HappyUI | 146 s | 27 s |
+| One line changed in HappyCore | 251 s | 28 s |
+
+| Android bundle, core (48 cores, load 16-45) | |
+| --- | ---: |
+| Only downloads kept | 494 s, 588 s |
+| One line changed in the app | 237 s |
+| New commit, nothing in Android changed (its hash is compiled in) | 202 s |
+| Same commit again | 21 s |
+
+For the HappyCore and Android app changes, a build without the cache was compared
+too: the app binary and resources, and every file in the bundle, were identical.
+
 ## Hotfix
 
 1. Land the fix on `main`.
