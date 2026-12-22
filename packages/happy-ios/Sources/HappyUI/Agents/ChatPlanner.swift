@@ -61,6 +61,10 @@ actor ChatPlanner {
         /// another person's bubble at the left (`agentBubble`), its tool
         /// calls and other work in quieter ones (`quietBubble`).
         var bubbles = false
+        /// The Chief of Staff's own picture, in its conversation: beside the
+        /// last of its bubbles, where the screen is wide enough (`faces`).
+        var agentFace: Row.Mark?
+        var faces: Bool { bubbles && agentFace != nil && width >= AgentReplyLayout.faceWidth }
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
@@ -291,8 +295,8 @@ actor ChatPlanner {
             return quietBubble(item, key: key) { own(item, explanation: explanation, key: $0, opened: opened, syntax: syntax) }
         }
         switch item.role {
-        case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax, copied: copied == Self.detailsCopy(item.id))
-        case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
+        case .failure(let failure): return groundBubble(item, key: key) { Self.failure(failure, id: item.id, key: $0, syntax: syntax, copied: copied == Self.detailsCopy(item.id)) }
+        case .unreadable(let unreadable): return groundBubble(item, key: key) { Self.unreadable(unreadable, id: item.id, key: $0, syntax: syntax) }
         case .tool(let tool):
             if item.pieces.isEmpty { return quietBubble(item, key: key) { Self.tool(tool, id: item.id, key: $0) } }
             // A direct Gen UI, or an artifact's card, is the reply itself: no
@@ -304,7 +308,7 @@ actor ChatPlanner {
             return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
         case .turnEnd(let ended): return quietBubble(item, key: key) { Self.turnEnd(ended, id: item.id, key: $0) }
         case .trace(let trace): return quietBubble(item, key: key, foot: TraceLayout.Metrics.top) { Self.trace(trace, id: item.id, key: $0) }
-        case .question(let ask): return Self.question(ask, id: item.id, key: key)
+        case .question(let ask): return groundBubble(item, key: key, fills: true) { Self.question(ask, id: item.id, key: $0) }
         // Live, its calls come and go on one line: the bubble keeps one width till the run is over.
         case .section(let section): return quietBubble(item, key: key, fills: section.live) { Self.section(section, id: item.id, key: $0) }
         case .thinking: return quietBubble(item, key: key) { Self.thinking(item, key: $0, syntax: syntax) }
@@ -1260,7 +1264,7 @@ actor ChatPlanner {
         for item in items {
             if case .turnEnd(let ended) = item.role, let turn = item.turn,
                let at = result.lastIndex(where: { if case .trace = $0.role { false } else { true } }),
-               result[at].turn == turn, result[at].agentBubble == .words, !result[at].pieces.isEmpty {
+               result[at].turn == turn, result[at].isAnswer {
                 result[at].ended = ended
             } else {
                 result.append(item)
@@ -1285,6 +1289,10 @@ actor ChatPlanner {
                 let ends = index + 1 == items.count || items[index + 1].agentBubble != kind
                 if items[index].continues != continues { items[index].continues = continues }
                 if items[index].endsRun != ends { items[index].endsRun = ends }
+                let closes = index + 1 == items.count || items[index + 1].agentBubble == nil
+                if items[index].closesAgent != closes { items[index].closesAgent = closes }
+                // When it was written, on the last bubble of its words.
+                if items[index].time == nil, items[index].isAnswer, index + 1 == items.count || !items[index + 1].isAnswer { items[index].time = items[index].madeAt }
             }
         }
         for index in items.indices {

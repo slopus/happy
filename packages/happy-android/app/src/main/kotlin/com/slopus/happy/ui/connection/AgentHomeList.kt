@@ -337,6 +337,11 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
     }
 }
 
+/** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [picture], else its own. */
+internal fun chiefFace(picture: String?, thumbhash: String?): @Composable (Dp) -> Unit = { size ->
+    if (picture != null) AgentPicture(picture, thumbhash, size, size / 2) else ChiefOfStaffMark(size, size / 2)
+}
+
 /** The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`), for one whose computer serves none. */
 @Composable
 internal fun ChiefOfStaffMark(size: Dp, radius: Dp) {

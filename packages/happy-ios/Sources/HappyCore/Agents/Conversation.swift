@@ -208,6 +208,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// The last of its author's run in a channel: their face is beside it,
     /// and the next message is a new run's.
     public var endsRun = true { didSet { revision = 0 } }
+    /// The last of the agent's bubbles before anyone else's: the agent's
+    /// face, where one shows, is beside it (Always use bubbles).
+    public var closesAgent = false { didSet { revision = 0 } }
     /// Emoji reactions on the message, under its last row; empty without.
     public var reactions: [Reaction] = [] { didSet { revision = 0 } }
     /// The message the reactions are on (an agent's words after a tool

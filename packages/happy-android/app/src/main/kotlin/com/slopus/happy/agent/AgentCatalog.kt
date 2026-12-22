@@ -75,6 +75,10 @@ data class AgentCatalog(
         chiefOfStaff?.name?.takeIf { it.isNotBlank() }
             ?: bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.string("name")?.takeIf { it.isNotBlank() }
 
+    /** The Chief of Staff's bot, where [agentId] is its conversation. */
+    fun chiefOfStaff(agentId: String): JsonObject? =
+        bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() && (it["agent"] as? JsonObject)?.string("id") == agentId }
+
     /** [chiefOfStaff] renamed by its bot's `bot.updated` ([data]) with `changes.name`, unless an as new or newer version is held. */
     private fun withChiefOfStaffUpdate(data: JsonObject): AgentCatalog {
         val chief = chiefOfStaff ?: return this

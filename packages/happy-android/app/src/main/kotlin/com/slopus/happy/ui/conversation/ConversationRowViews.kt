@@ -537,7 +537,7 @@ private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, 
     val reveal = rememberTextReveal(row.key, streaming = row.live != null) { row.live?.isFresh() == true }
     val text = live?.text ?: row.text
     val blocks = live?.blocks ?: row.blocks
-    if (run != null) WordsBubble(ProseSource(row.key, ProseKind.AgentBubble, text, blocks), run, actions.legacy, modifier, reveal)
+    if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal)
     else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
 }
 

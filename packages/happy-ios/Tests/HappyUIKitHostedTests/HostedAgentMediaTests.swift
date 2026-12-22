@@ -252,7 +252,8 @@ final class HostedAgentMediaTests: XCTestCase {
         // Two columns under the line, 8 apart, 8 under it.
         let grid = frames(chat, "t-read-2")
         XCTAssertEqual(grid.count, 2)
-        XCTAssertEqual(grid[0].minY, 34)
+        // 34 under its line, in a bubble that goes on 1 under the one before.
+        XCTAssertEqual(grid[0].minY, 35)
         XCTAssertEqual(grid[1].minX - grid[0].maxX, 8, accuracy: 0.5)
         XCTAssertEqual(grid[0].minY, grid[1].minY)
         let shown = media(chat, "t-show")

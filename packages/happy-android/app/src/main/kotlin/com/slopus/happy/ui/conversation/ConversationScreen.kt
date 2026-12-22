@@ -286,6 +286,8 @@ fun ConversationScreen(
     newTab: NewTabShown? = null,
     /** Always use bubbles: the agent's words and work are bubbles too ([AgentBubbles]), over the channels' wallpaper. */
     bubbles: Boolean = false,
+    /** With [bubbles], the agent's face beside them ([LocalAgentFace]): the Chief of Staff's alone. */
+    face: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -342,7 +344,7 @@ fun ConversationScreen(
     val placedRows = remember(state.rows, self, people, someone, receipts) {
         com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone), receipts?.states, receipts?.enabled == true)
     }
-    Typesetter.of(androidx.compose.ui.platform.LocalContext.current).bubbles = bubbles
+    Typesetter.of(androidx.compose.ui.platform.LocalContext.current).let { it.bubbles = bubbles; it.faced = face != null }
     val shown = remember(placedRows, state.times, bubbles) { if (bubbles) AgentBubbles.of(placedRows, state.times) else AgentBubbles(placedRows, emptyMap()) }
     val shownRows = shown.rows
     val rows by rememberUpdatedState(shownRows)
@@ -461,7 +463,7 @@ fun ConversationScreen(
     val lift = remember { MessageLift() }
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMessageLift provides lift) {
+        CompositionLocalProvider(LocalMessageLift provides lift, LocalAgentFace provides face.takeIf { bubbles }) {
             GlassBarLayout(
                 // Under the editor, TalkBack has the editor alone.
                 modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)

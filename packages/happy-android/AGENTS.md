@@ -3102,7 +3102,13 @@ notes) in quieter bubbles of their own: flat, outlined, greyer
 as what they say but for a live section. Words and work each make their own
 runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
 bubble, at the start of the time's line, for display only: the state keeps
-its `TurnEnd` row. The page is the channels' wallpaper.
+its `TurnEnd` row. The page is the channels' wallpaper. A question, a
+failure and a message that can't be shown are in the words' bubble too, so
+everything the agent says starts at one edge. In the Chief of Staff's own
+conversation its face (28, round) is beside the last of its bubbles, which
+all start after its lane (48 in); a column under 380 wide has neither
+(`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
+together). No other agent's face shows.
 
 **No copy buttons**: no message, code block, quote or turn end has one.
 A hold offers Copy and Select.

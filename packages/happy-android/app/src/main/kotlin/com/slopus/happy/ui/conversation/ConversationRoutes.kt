@@ -545,9 +545,19 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     typesetter.reportPalette(ProsePalette.of(HappyTheme.colors))
     val bubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
     typesetter.bubbles = bubbles
+    typesetter.faced = remember(session, route.agentId) { route.agentId?.let { session.catalog.value.chiefOfStaff(it) } != null }
     com.slopus.happy.ui.references.ProvideReferenceWords(session.references)
     val holder = viewModel(key = "conversation") { ConversationHolder(session, route, createSavedStateHandle(), typesetter) }
     val conversation = holder.conversation
+    // The Chief of Staff's own picture is beside its bubbles, on a screen wide enough.
+    val chief by remember(session, conversation) { session.catalog.map { it.chiefOfStaff(conversation.agentId) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(session.catalog.value.chiefOfStaff(conversation.agentId))
+    val face = remember(chief) {
+        chief?.let { bot ->
+            val avatar = bot["avatar"] as? kotlinx.serialization.json.JsonObject
+            com.slopus.happy.ui.connection.chiefFace(avatar?.let { "/v0/bots/${com.slopus.happy.agent.AgentClient.escape(bot.string("id").orEmpty())}/avatar" }, avatar?.string("thumbhash"))
+        }
+    }
     com.slopus.happy.ui.components.StartedEffect(conversation) {
         holder.hold.observe(true)
         try { kotlinx.coroutines.awaitCancellation() } finally { holder.hold.observe(false) }
@@ -735,6 +745,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             onRefreshUsage = session.usage::refresh,
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
+            face = face,
             actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, you, someone) {
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(

@@ -53,6 +53,8 @@ object AgentBubbleTags {
     const val WORDS = "conversation.bubble.words"
     /** Its work: a tool call, a run of them, a fold control. */
     const val WORK = "conversation.bubble.work"
+    /** The Chief of Staff's face beside the last of its bubbles. */
+    const val FACE = "conversation.bubble.face"
 }
 
 /**
@@ -74,9 +76,17 @@ object AgentBubbleSpec {
     /** The foot's line, 4 under the words. */
     val footGap = 4.dp
 
+    /** The narrowest column the Chief of Staff's face shows in ([LocalAgentFace]; iOS `AgentReplyLayout.faceWidth`): under it, its lane is the words'. */
+    val faceWidth = 380.dp
+
+    fun faces(column: Int, density: Density, faced: Boolean): Boolean = faced && with(density) { column >= faceWidth.roundToPx() }
+
+    /** Where the agent's bubbles start: after the face's lane where it shows. */
+    fun side(column: Int, density: Density, faced: Boolean): Int = with(density) { (if (faces(column, density, faced)) PeerSpec.side else PeerSpec.sideDirect).roundToPx() }
+
     /** How wide a bubble's inside may be in a row [column] pixels wide. */
-    fun inner(column: Int, density: Density): Int = with(density) {
-        (minOf(column - PeerSpec.sideDirect.roundToPx() - PeerSpec.far.roundToPx(), PeerSpec.widthMax.roundToPx()) - 2 * PeerSpec.paddingHorizontal.roundToPx()).coerceAtLeast(1)
+    fun inner(column: Int, density: Density, faced: Boolean = false): Int = with(density) {
+        (minOf(column - side(column, density, faced) - PeerSpec.far.roundToPx(), PeerSpec.widthMax.roundToPx()) - 2 * PeerSpec.paddingHorizontal.roundToPx()).coerceAtLeast(1)
     }
 }
 
@@ -90,6 +100,8 @@ data class AgentRun(
     val time: Long? = null,
     /** How its turn ended, on the answer it ended with. */
     val ended: ConversationRow.TurnEnd? = null,
+    /** The last of the agent's bubbles before anyone else's: its face is beside it. */
+    val closes: Boolean = false,
 )
 
 /** A transcript's rows and how each of the agent's stands, by key. */
@@ -111,7 +123,7 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                 var at = index + 1
                 while (rows.getOrNull(at).let { it is ConversationRow.ReactionBar || (it is ConversationRow.Trace && it.turn == row.turn) }) at++
                 val answer = rows.getOrNull(at) ?: return@forEachIndexed
-                if (answer.isWork() == false) {
+                if (answer.isAnswer()) {
                     ended[answer.key] = row
                     moved += row.key
                 }
@@ -127,16 +139,20 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
             shown.forEachIndexed { index, row ->
                 val work = row.isWork() ?: return@forEachIndexed
                 val newer = near(index, -1)
-                val message = row.key.substringBefore(':')
-                val last = work || newer?.isWork() != false || newer.key.substringBefore(':') != message
-                runs[row.key] = AgentRun(work, near(index, 1)?.isWork() != work, newer?.isWork() != work, if (work || !last) null else times[message], ended[row.key])
+                val time = if (row.isAnswer() && newer?.isAnswer() != true) times[row.key.substringBefore(':')] else null
+                runs[row.key] = AgentRun(work, near(index, 1)?.isWork() != work, newer?.isWork() != work, time, ended[row.key], closes = newer?.isWork() == null)
             }
             return AgentBubbles(shown, runs)
         }
 
+        /** The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended. */
+        private fun ConversationRow.isAnswer(): Boolean =
+            isWork() == false && this !is ConversationRow.Ask && this !is ConversationRow.Failure && this !is ConversationRow.Undisplayable
+
         /** The agent's work (true), its words or a card that is its reply (false), or neither (null). */
         private fun ConversationRow.isWork(): Boolean? = when (this) {
             is ConversationRow.Text, is ConversationRow.Picture, is ConversationRow.GenUi, is ConversationRow.Artifact -> false
+            is ConversationRow.Ask, is ConversationRow.Failure, is ConversationRow.Undisplayable -> false
             is ConversationRow.Media -> tool != null
             is ConversationRow.Tool -> tool.space == null
             is ConversationRow.Section, is ConversationRow.Reasoning, is ConversationRow.Collaborator, is ConversationRow.Trace, is ConversationRow.TurnEnd -> true
@@ -145,6 +161,9 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
         }
     }
 }
+
+/** The Chief of Staff's picture in its own conversation, drawn at the size it is given ([AgentBubbleSpec.faceWidth]); null for any other agent. */
+val LocalAgentFace = staticCompositionLocalOf<(@Composable (Dp) -> Unit)?> { null }
 
 /** Set inside a [WorkBubble]: [hugs], its row is as wide as what it says. */
 internal class WorkGround(val hugs: Boolean)
@@ -160,7 +179,7 @@ internal fun Modifier.workWidth(): Modifier = if (LocalWorkBubble.current?.hugs 
 internal fun workInk(): Color = if (LocalWorkBubble.current != null) AgentBubbleSpec.workInk(HappyTheme.colors) else HappyTheme.colors.textSecondary
 
 @Composable
-internal fun workKind(kind: ProseKind): ProseKind = if (LocalWorkBubble.current != null) kind.bubbled else kind
+internal fun workKind(kind: ProseKind): ProseKind = if (LocalWorkBubble.current != null) kind.bubbled(LocalAgentFace.current != null) else kind
 
 /** A row whose bubble starts at the left, apart from the run over it, and which tells the typesetter its column ([ProseKind.reportsColumn]). */
 @Composable
@@ -168,16 +187,21 @@ private fun BubbleLane(run: AgentRun, modifier: Modifier, content: @Composable (
     val typesetter = Typesetter.of(LocalContext.current)
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Box(
-        modifier
-            .fillMaxWidth()
-            .layout { measurable, constraints ->
-                if (constraints.hasBoundedWidth) typesetter.reportColumn(constraints.maxWidth, density, rtl)
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-            }
-            .padding(start = PeerSpec.sideDirect, end = PeerSpec.far, top = if (run.starts) PeerSpec.runGap else PeerSpec.lineGap),
-    ) { content() }
+    val face = LocalAgentFace.current
+    Layout(
+        contents = listOf(content, { if (face != null && run.closes) Box(Modifier.testTag(AgentBubbleTags.FACE)) { face(PeerSpec.face) } }),
+        modifier = modifier.fillMaxWidth().padding(top = if (run.starts) PeerSpec.runGap else PeerSpec.lineGap),
+    ) { (bubbles, faces), constraints ->
+        val column = constraints.maxWidth
+        if (constraints.hasBoundedWidth) typesetter.reportColumn(column, density, rtl)
+        val side = AgentBubbleSpec.side(column, density, face != null)
+        val bubble = bubbles.single().measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (column - side - PeerSpec.far.roundToPx()).coerceAtLeast(0)))
+        val shown = if (AgentBubbleSpec.faces(column, density, face != null)) faces.firstOrNull()?.measure(constraints.copy(minWidth = 0, minHeight = 0)) else null
+        layout(column, bubble.height) {
+            bubble.placeRelative(side, 0)
+            shown?.placeRelative(PeerSpec.lane.roundToPx(), bubble.height - shown.height)
+        }
+    }
 }
 
 /** The agent's words' bubble: another person's ([PeerSpec]), with its foot. */

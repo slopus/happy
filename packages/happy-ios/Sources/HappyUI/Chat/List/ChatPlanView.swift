@@ -418,7 +418,8 @@ final class ChatPlanView: UIView {
     private func style(_ view: ChatBoxView, _ box: ChatBox) {
         view.setLayoutFrame(box.frame)
         view.alpha = box.alpha
-        view.layer.borderWidth = box.borderWidth
+        // One whose corners each have their own radius draws its edge along them (`shape`).
+        view.layer.borderWidth = box.radii == nil ? box.borderWidth : 0
         view.layer.borderColor = box.border.map { UIColor($0).resolvedColor(with: traitCollection).cgColor }
         view.shape(box, traits: traitCollection)
     }
