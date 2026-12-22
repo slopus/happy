@@ -65,6 +65,6 @@ class ShareTargetsTest {
     }
 
     private companion object {
-        const val INSTANCE = "0193a0b2-1111-7222-8333-444455556666"
+        const val INSTANCE = "k3v9q2x7m4p8r1t6w5y0z2ab"
     }
 }
