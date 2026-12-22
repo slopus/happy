@@ -1,14 +1,11 @@
 # The app with its share extension. Opt-in, as AppClip/FullApp.yml is: the
 # extension's App IDs, the App Group and their profiles don't exist yet, so
 # project.yml (every ordinary and store build) knows nothing of it.
-# Generate with: xcodegen --spec Share/FullApp.yml --project .
+# Generate with: xcodegen generate --spec Share.yml
 include:
   - path: ../project.yml
     relativePaths: true
 name: HappyWithShare
-packages:
-  HappyIOS:
-    path: .
 targets:
   Happy:
     # The host must declare the intent before iOS accepts a suggested
