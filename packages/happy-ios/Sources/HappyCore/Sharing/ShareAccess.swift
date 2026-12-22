@@ -1,0 +1,82 @@
+import Foundation
+
+/// What the share extension sends with: one Happy Cloud server's address
+/// and the app's current access token there, which ends within the hour.
+/// Never a refresh token: the extension can't renew it, so it can't end the
+/// app's sign-in either.
+public struct ShareAccess: Codable, Equatable, Sendable {
+    public var origin: String
+    public var token: String
+    public var expiresAt: Date
+
+    public init(origin: String, token: String, expiresAt: Date) {
+        self.origin = origin; self.token = token; self.expiresAt = expiresAt
+    }
+
+    /// How long a token must still have for a send to start.
+    static let margin: TimeInterval = 60
+
+    public func isLive(at now: Date) -> Bool { expiresAt.timeIntervalSince(now) > Self.margin }
+}
+
+/// Where the extension's credential comes from. The one piece to replace
+/// for another way of signing the extension in.
+public protocol ShareAccessSource: Sendable {
+    /// What to send to the connection `id` with now. Throws `ShareError.openHappy`
+    /// when there is none that still works.
+    func access(for id: String) async throws -> ShareAccess
+}
+
+/// The app's side: it writes what the source reads.
+public protocol ShareAccessStore: Sendable {
+    func save(_ access: ShareAccess, for id: String)
+    func remove(_ id: String)
+    /// Removes every one but these connections'.
+    func keep(_ ids: Set<String>)
+}
+
+public enum ShareError: Error, Equatable, Sendable {
+    /// The access token is missing, over or refused: the app gets another
+    /// as it opens.
+    case openHappy
+}
+
+/// The access tokens in a Keychain group the app and its extension share:
+/// on this device only, never in iCloud Keychain or a backup restored
+/// elsewhere, readable once the phone was unlocked.
+public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
+    static let service = "happy-ios:share-access"
+    private let backend: any AccountKeychainBackend
+    private let now: @Sendable () -> Date
+
+    public init(backend: any AccountKeychainBackend, now: @escaping @Sendable () -> Date = Date.init) {
+        self.backend = backend; self.now = now
+    }
+
+    private func query(_ id: String) -> KeychainItemQuery {
+        KeychainItemQuery(service: Self.service, account: Data(id.utf8), generic: Data(id.utf8))
+    }
+
+    /// One that can't be written is removed: an old token is worse than none.
+    public func save(_ access: ShareAccess, for id: String) {
+        guard HappyCloud.isCloud(access.origin), let data = try? JSONEncoder().encode(access) else { return remove(id) }
+        do {
+            if try backend.add(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly) == .duplicate {
+                try backend.update(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly)
+            }
+        } catch { remove(id) }
+    }
+
+    public func remove(_ id: String) { try? backend.removeAccount(query(id)) }
+
+    public func keep(_ ids: Set<String>) {
+        for id in (try? backend.accounts(service: Self.service)) ?? [] where !ids.contains(id) { remove(id) }
+    }
+
+    public func access(for id: String) async throws -> ShareAccess {
+        guard let data = try? backend.copyData(query(id)), let access = try? JSONDecoder().decode(ShareAccess.self, from: data),
+              // A token goes to Happy Cloud over HTTPS or nowhere.
+              HappyCloud.isCloud(access.origin), access.isLive(at: now()) else { throw ShareError.openHappy }
+        return access
+    }
+}

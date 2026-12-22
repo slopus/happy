@@ -212,20 +212,28 @@ public struct SecureStoreCredentialStore: CredentialStore {
 import Security
 
 /// The real Keychain. Queries carry no access group, so they resolve to the
-/// app's default group (team id + bundle id), the same one the RN build used;
-/// the app has no `keychain-access-groups` entitlement to share it. Items are
+/// app's default group (team id + bundle id), the same one the RN build used,
+/// unless one is given: only what the share extension reads has one
+/// (`KeychainShareAccessStore`). Items are
 /// added with `kSecAttrSynchronizable` false (never iCloud Keychain) and no
 /// `SecAccessControl`.
 public struct SecurityKeychainBackend: AccountKeychainBackend {
-    public init() {}
+    private let accessGroup: String?
+
+    public init(accessGroup: String? = nil) { self.accessGroup = accessGroup }
+
+    private func inGroup(_ attributes: [String: Any]) -> [String: Any] {
+        guard let accessGroup else { return attributes }
+        return attributes.merging([kSecAttrAccessGroup as String: accessGroup]) { $1 }
+    }
 
     public func accounts(service: String) throws -> [String] {
-        let query: [String: Any] = [
+        let query = inGroup([
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecReturnAttributes as String: kCFBooleanTrue,
-        ]
+            kSecReturnAttributes as String: kCFBooleanTrue as Any,
+        ])
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return [] }
@@ -239,12 +247,12 @@ public struct SecurityKeychainBackend: AccountKeychainBackend {
     }
 
     public func removeAccount(_ query: KeychainItemQuery) throws {
-        let status = SecItemDelete(Self.attributes(query) as CFDictionary)
+        let status = SecItemDelete(inGroup(Self.attributes(query)) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainStatusError(status) }
     }
 
     public func copyData(_ query: KeychainItemQuery) throws -> Data? {
-        var attributes = Self.attributes(query)
+        var attributes = inGroup(Self.attributes(query))
         attributes[kSecMatchLimit as String] = kSecMatchLimitOne
         attributes[kSecReturnData as String] = kCFBooleanTrue
         var item: CFTypeRef?
@@ -257,7 +265,7 @@ public struct SecurityKeychainBackend: AccountKeychainBackend {
     }
 
     public func add(_ query: KeychainItemQuery, data: Data, accessibility: KeychainAccessibility) throws -> KeychainAddResult {
-        let status = SecItemAdd(Self.adding(query, data: data, accessibility: accessibility) as CFDictionary, nil)
+        let status = SecItemAdd(inGroup(Self.adding(query, data: data, accessibility: accessibility)) as CFDictionary, nil)
         switch status {
         case errSecSuccess: return .added
         case errSecDuplicateItem: return .duplicate
@@ -266,17 +274,17 @@ public struct SecurityKeychainBackend: AccountKeychainBackend {
     }
 
     public func update(_ query: KeychainItemQuery, data: Data) throws {
-        let status = SecItemUpdate(Self.attributes(query) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let status = SecItemUpdate(inGroup(Self.attributes(query)) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         guard status == errSecSuccess else { throw KeychainStatusError(status) }
     }
 
     public func update(_ query: KeychainItemQuery, data: Data, accessibility: KeychainAccessibility) throws {
-        let status = SecItemUpdate(Self.attributes(query) as CFDictionary, Self.updating(data, accessibility: accessibility) as CFDictionary)
+        let status = SecItemUpdate(inGroup(Self.attributes(query)) as CFDictionary, Self.updating(data, accessibility: accessibility) as CFDictionary)
         guard status == errSecSuccess else { throw KeychainStatusError(status) }
     }
 
     public func delete(_ query: KeychainItemQuery) {
-        SecItemDelete(Self.attributes(query) as CFDictionary)
+        SecItemDelete(inGroup(Self.attributes(query)) as CFDictionary)
     }
 
     /// What SecItemAdd gets.
