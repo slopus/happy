@@ -202,7 +202,18 @@ class MessagingSource(
         return JoinedChannel(
             latest, incoming.membership.following(latest),
             if (covers && fresh) incoming.read else read,
+            newerLast(lastMessage, incoming.lastMessage),
         )
+    }
+
+    private fun newerLast(held: ChannelMessage?, incoming: ChannelMessage?): ChannelMessage? =
+        ChannelFeed.merge(listOfNotNull(held), listOfNotNull(incoming)).lastOrNull()
+
+    /** [message], new or changed, as its channel's last line where it is the newest. */
+    private fun noteLast(message: ChannelMessage) {
+        val held = state.value[message.channelId] ?: return
+        val next = newerLast(held.lastMessage, message.forLastLine())
+        if (next != held.lastMessage) change { list -> list.map { if (it.id == held.id) it.copy(lastMessage = next) else it } }
     }
 
     /** What a snapshot of [channel] says is at work there stands, over whatever events said before it. */
@@ -301,6 +312,7 @@ class MessagingSource(
             }
             MESSAGE_UPDATED -> {
                 val message = ChannelMessage.parse(data["message"]) ?: return
+                noteLast(message)
                 // Edits can change mentions; deletions can change both unread counts.
                 if (state.value[message.channelId]?.read?.readSeq?.let { message.seq > it } == true) refresh()
             }
@@ -316,11 +328,13 @@ class MessagingSource(
      * A service message only moves the channel on: it is nobody's to read, and the reader's own joining doesn't read the rest.
      */
     private fun arrived(message: ChannelMessage) {
+        noteLast(message)
         val joined = state.value[message.channelId]
         if (joined == null) {
             // Joined somewhere else (a DM someone started): read it in.
             scope.launch {
                 fetch(message.channelId)
+                synchronized(this@MessagingSource) { noteLast(message) }
                 hear(message)
             }
             return
@@ -345,7 +359,7 @@ class MessagingSource(
         }
         // A new message shows a hidden channel again to every member, as the server does.
         val membership = joined.membership.copy(hidden = false)
-        change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, membership, read) else it } }
+        change { list -> list.map { if (it.id == joined.id) it.copy(channel = channel, membership = membership, read = read) else it } }
     }
 
     @Synchronized
@@ -437,8 +451,31 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
-    /** Message [messageId] of [channelId] on its way to other chats. */
-    fun forward(channelId: String, messageId: String): ChannelForward = ChannelForward(this, channelId, messageId)
+    /** The message a forward picker is up for, as the page it was picked on held it. */
+    @Volatile private var forwarding: PendingForward? = null
+
+    /** Forward was chosen on [message], of a channel that is [public] or not. */
+    fun pickForward(message: ChannelMessage, public: Boolean) {
+        forwarding = PendingForward.of(message, public)
+    }
+
+    /** What was picked to forward: held since [pickForward], else (the process was gone meanwhile) read again. */
+    suspend fun pickedForward(channelId: String, messageId: String): PendingForward {
+        forwarding?.takeIf { it.message.id == messageId && it.message.channelId == channelId }?.let { return it }
+        val message = backend.messagesAround(channelId, messageId, limit = 1).messages.firstOrNull { it.id == messageId } ?: throw MessagingException(MessagingRefusal.NotFound)
+        if (!message.isQuotable) throw MessagingException(MessagingRefusal.Conflict(ClusterMessaging.DELETED, null))
+        val channel = state.value[channelId]?.channel ?: backend.preview(channelId)
+        return PendingForward.of(message, channel?.isPrivate == false).also { forwarding = it }
+    }
+
+    /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
+    internal val composing = MutableStateFlow<String?>(null)
+
+    /** Puts [forward] over [channelId]'s composer, to go with its next send. */
+    fun attachForward(channelId: String, forward: PendingForward) {
+        drafts.forward(channelId, forward)
+        composing.value = channelId
+    }
 
     companion object {
         const val RESOURCE = "messaging"
@@ -487,6 +524,7 @@ class MessagingSource(
                 put("notifyInherited", joined.membership.notifyInherited)
                 put("hidden", joined.membership.hidden)
             })
+            joined.lastMessage?.let { put("lastMessage", it.toJson()) }
             put("read", buildJsonObject {
                 put("readSeq", joined.read.readSeq)
                 put("lastSeq", joined.read.lastSeq)

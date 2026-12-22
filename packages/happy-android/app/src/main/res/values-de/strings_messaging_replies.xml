@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Weitergeleitet von %1$s</string>
     <string name="messaging_forwarded_from_in">Weitergeleitet von %1$s in #%2$s</string>
     <string name="messaging_forward_to">Weiterleiten an…</string>
-    <string name="messaging_forward_search">Chats suchen</string>
-    <string name="messaging_forward_comment">Nachricht hinzufügen</string>
-    <string name="messaging_forward_empty">Keine Chats gefunden</string>
-    <string name="messaging_forwarded">Nachricht weitergeleitet</string>
-    <string name="messaging_forward_done">Weitergeleitet</string>
-    <string name="messaging_forward_failed">Weiterleiten an %1$s nicht möglich.</string>
+    <string name="messaging_forwarding_from">Weiterleiten von %1$s</string>
+    <string name="messaging_forward_cancel">Weiterleiten abbrechen</string>
+    <string name="messaging_forward_gone">Die Nachricht wurde gelöscht.</string>
 </resources>

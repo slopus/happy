@@ -182,28 +182,116 @@ class ChannelRepliesTest {
         scope.cancel()
     }
 
-    @Test fun aForwardGoesToEachChatOnItsOwnAfterItsComment() {
+    private val elsewhere = PendingForward.of(ChannelMessage.parse(json(message("f1", 9, "The branch is cut.").replace("\"c1\"", "\"c-far\"")))!!, public = true)
+
+    @Test fun aForwardShowsAtOnceAndGoesAfterItsCommentWhichGoesOnce() {
         var down = true
-        val server = Server { _, path, body ->
-            if (down && "/c-down/" in path && "forward" in body!!) throw AgentApiException(403, "forbidden", "No.")
-            """{"message":${message(body!!.id(), 1)},"referencedMessages":[]}"""
+        val server = server { body ->
+            if (down && "forward" in body) throw AgentApiException(500, "oops", "No.")
+            message(body.id(), if ("forward" in body) 44 else 43)
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        runBlocking {
-            val forward = MessagingSource(server.backend, MutableSharedFlow(), scope, { "u-me" }).forward("c1", "m42")
-            assertEquals(mapOf("c-down" to MessagingRefusal.Forbidden), forward.send(listOf("c-up", "c-down"), " Look at this "))
-            val up = server.posts().filter { it.first == "POST /c-up/messages" }.map { it.second!! }
-            assertEquals("Look at this", up[0].string("text"))
-            assertEquals(json("""{"channelId":"c1","messageId":"m42"}"""), up[1]["forward"])
-            assertEquals("a forward carries nothing else", setOf("id", "forward", "mutationId"), up[1].keys)
-            val first = server.posts().last { it.first == "POST /c-down/messages" }.second!!
+        opened(server) { feed, source, _ ->
+            source.attachForward("c1", elsewhere)
+            assertEquals("f1", feed.until { it.forward != null }.forward!!.message.id)
+            feed.send(" Look at this ", emptyList(), forward = feed.view.value.forward)
+            val sending = feed.until { it.pending.size == 2 && it.forward == null }.pending
+            assertEquals(listOf("Look at this", "The branch is cut."), sending.map { it.text })
+            assertEquals("u-ann", sending[1].forward!!.from.authorUserId)
+            val failed = feed.until { it.pending.singleOrNull()?.failed != null }.pending.single()
+            assertEquals("the comment is there, the forward is not", sending[1].id, failed.id)
             down = false
-            val before = server.posts().size
-            assertEquals(emptyMap<String, MessagingRefusal>(), forward.send(listOf("c-up", "c-down"), "Look at this"))
-            val again = server.posts().drop(before)
-            assertEquals("only what failed, its comment not twice", listOf("POST /c-down/messages"), again.map { it.first })
-            assertEquals("under the same ids", first, again.single().second)
+            feed.retry(failed.id)
+            feed.until { it.pending.isEmpty() }
+            val posts = server.posts().map { it.second!! }
+            assertEquals("the comment once, the forward under one id", listOf(sending[0].id, failed.id, failed.id), posts.map { it.id() })
+            assertEquals(json("""{"channelId":"c-far","messageId":"f1"}"""), posts[2]["forward"])
+            assertEquals("a forward carries nothing else", setOf("id", "forward", "mutationId"), posts[2].keys)
+            assertEquals(posts[1], posts[2])
         }
+    }
+
+    @Test fun aForwardWaitsForItsCommentAndGoesAloneWithoutOne() {
+        var down = true
+        val server = server { body -> if (down) throw AgentApiException(403, "forbidden", "No.") else message(body.id(), 43) }
+        opened(server) { feed, _, _ ->
+            feed.send("Look", emptyList(), forward = elsewhere)
+            val both = feed.until { view -> view.pending.size == 2 && view.pending.all { it.failed != null } }.pending
+            assertEquals("only the comment was tried", listOf(both[0].id), server.posts().map { it.second!!.id() })
+            down = false
+            // Whichever is asked again, both go, in their order.
+            feed.retry(both[1].id)
+            feed.until { it.pending.isEmpty() }
+            assertEquals(both.map { it.id }, server.posts().drop(1).map { it.second!!.id() })
+            feed.send("  ", emptyList(), forward = elsewhere)
+            feed.until { it.pending.isEmpty() && server.posts().size == 4 }
+            assertTrue("forward" in server.posts().last().second!!)
+        }
+    }
+
+    @Test fun aForwardWhoseOriginalWasDeletedIsSaidOnceAndGone() {
+        val server = server { body -> if ("forward" in body) throw AgentApiException(409, "deleted", "Gone.") else message(body.id(), 43, "Look") }
+        opened(server) { feed, source, _ ->
+            source.attachForward("c1", elsewhere)
+            feed.until { it.forward != null }
+            feed.send("Look", emptyList(), forward = elsewhere)
+            withTimeout(5_000) { feed.forwardGone.first() }
+            val view = feed.until { it.pending.isEmpty() }
+            assertNull(view.forward)
+            assertEquals("Look", view.messages.last().text)
+        }
+    }
+
+    @Test fun aReplyAndAForwardTakeEachOthersPlace() = opened { feed, source, _ ->
+        feed.reply(feed.view.value.quoted("m42"))
+        feed.until { it.replyToId == "m42" }
+        source.attachForward("c1", elsewhere)
+        assertNull(feed.until { it.forward != null && it.replyToId == null }.replyToId)
+        feed.reply(feed.view.value.quoted("m42"))
+        assertNull(feed.until { it.replyToId == "m42" && it.forward == null }.forward)
+        source.attachForward("c1", elsewhere)
+        feed.until { it.forward != null }
+        feed.dropForward()
+        feed.until { it.forward == null }
+    }
+
+    @Test fun aForwardIsKeptWithTheDraftAsItWas() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val saved = kotlinx.coroutines.channels.Channel<JsonObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val photo = """{"digest":"d","name":"a.jpg","mime":"image/jpeg","size":9,"kind":"photo","photo":{"width":4,"height":3,"thumbhash":"t","preview":{"digest":"p","mime":"image/webp","width":2,"height":2,"size":3,"thumbhash":null}}}"""
+        val full = message("m1", 1, "Look", extra = ""","editedAt":5,"version":"7","attachments":[$photo],"embeds":[{"type":"space","spaceId":"s","title":"Plan"},{"type":"genui","document":{"a":1},"media":[{"index":0,"digest":"g"}]},{"type":"artifact","artifactId":"x","version":2,"title":"T","artifactKind":"html"}]""")
+            .replace("\"user\"", "\"agent\",\"agent\":{\"agentId\":\"a1\",\"ownerUserId\":\"u-ann\"}")
+        val forward = PendingForward.of(ChannelMessage.parse(json(full))!!, public = false)
+        assertNull("a private chat is not named", forward.from.channelId)
+        assertTrue(forward.holds("d") && forward.holds("g") && !forward.holds("p"))
+        val drafts = MessagingTextDrafts(scope, { json("""{"a":"words"}""") }) { saved.send(it) }
+        withTimeout(5_000) { drafts.text.first { it.isNotEmpty() } }
+        drafts.forward("a", forward)
+        val kept = withTimeout(5_000) { saved.receive() }
+        val again = MessagingTextDrafts(scope, { kept }, {})
+        withTimeout(5_000) { assertEquals(forward, again.forwards.first { it.isNotEmpty() }["a"]) }
+        assertEquals("words", again.text.value["a"])
+        scope.cancel()
+    }
+
+    @Test fun aChannelsLastMessageIsKnownFromTheListAndFollowsTheEvents() = runBlocking {
+        fun listed(last: String) = """{"channel":{"id":"c1","kind":"channel","name":"general","lastSeq":42},"membership":{"notify":"all"},"read":{"readSeq":42,"lastSeq":42}$last}"""
+        assertNull("an older server", JoinedChannel.parse(json(listed("")))!!.preview)
+        assertNull("an empty channel", JoinedChannel.parse(json(listed(""","lastMessage":null""")))!!.preview)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+        val source = MessagingSource(server().backend, events, scope, { "u-me" })
+        source.put(JoinedChannel.parse(json(listed(""","lastMessage":${message("m42", 42, "Hi")}""")))!!)
+        suspend fun until(what: (ChannelMessage?) -> Boolean) = withTimeout(5_000) { source.list.first { what(it["c1"]!!.preview) }["c1"]!! }
+        assertEquals("Hi", until { it != null }.preview!!.text)
+        assertEquals("kept on disk", "Hi", MessagingSource.fromJson(MessagingSource.toJson(source.list.value))!!["c1"]!!.preview!!.text)
+        events.emit(AgentEvent(null, MessagingSource.MESSAGE_UPDATED, json("""{"message":${message("m42", 42, "Hello", extra = ""","editedAt":50""")}}""")))
+        until { it?.text == "Hello" }
+        events.emit(AgentEvent(null, MessagingSource.MESSAGE_UPDATED, json("""{"message":${message("m7", 7, "Old", extra = ""","editedAt":60""")}}""")))
+        events.emit(AgentEvent(null, MessagingSource.MESSAGE_CREATED, json("""{"message":${message("m43", 43, "New")}}""")))
+        assertEquals("an older one's edit is not the last", 43L, until { it?.text == "New" }.preview!!.seq)
+        // The channel moved on without saying to what: the line is unknown rather than wrong.
+        source.put(JoinedChannel.parse(json(listed("").replace(":42", ":50")))!!)
+        until { it == null }
         scope.cancel()
     }
 

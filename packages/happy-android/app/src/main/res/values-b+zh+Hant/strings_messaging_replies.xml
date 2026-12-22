@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">轉寄自 %1$s</string>
     <string name="messaging_forwarded_from_in">轉寄自 #%2$s 中的 %1$s</string>
     <string name="messaging_forward_to">轉寄到…</string>
-    <string name="messaging_forward_search">搜尋聊天</string>
-    <string name="messaging_forward_comment">新增訊息</string>
-    <string name="messaging_forward_empty">找不到聊天</string>
-    <string name="messaging_forwarded">訊息已轉寄</string>
-    <string name="messaging_forward_done">已轉寄</string>
-    <string name="messaging_forward_failed">無法轉寄到 %1$s。</string>
+    <string name="messaging_forwarding_from">正在轉寄 %1$s 的訊息</string>
+    <string name="messaging_forward_cancel">取消轉寄</string>
+    <string name="messaging_forward_gone">該訊息已被刪除。</string>
 </resources>

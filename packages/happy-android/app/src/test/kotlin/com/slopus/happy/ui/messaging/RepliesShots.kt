@@ -50,15 +50,11 @@ class RepliesShots {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 
-    private fun page(view: ChannelView, said: String? = null, notice: String? = null): @Composable () -> Unit = {
-        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onReply = {}, onForward = {}), said = said, notice = notice, media = RepliesFixtures.media(view), channelNames = RepliesFixtures.channelNames)
+    private fun page(view: ChannelView, notice: String? = null): @Composable () -> Unit = {
+        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onReply = {}, onForward = {}), notice = notice, media = RepliesFixtures.media(view), channelNames = RepliesFixtures.channelNames)
     }
 
     private fun hold(id: String) = { rule.onNode(hasTestTag(MessageTags.USER_BUBBLE) and hasAnyAncestor(hasTestTag(ChannelTags.message(id))), useUnmergedTree = true).performTouchInput { longClick() }; Unit }
-
-    private fun picker(notice: String? = null): @Composable () -> Unit = {
-        ForwardScreen(RepliesFixtures.chats, MessagingFixtures.ME, MessagingFixtures.people, listOf("c-general", "d-grace"), done = if (notice == null) emptySet() else setOf("c-releases"), notice = notice, onPick = {}, onForward = {}, onBack = {})
-    }
 
     @Test fun quotes() = shot("reply-quotes", content = page(RepliesFixtures.replies))
     @Test fun quotesDark() = shot("reply-quotes", dark = true, content = page(RepliesFixtures.replies))
@@ -68,11 +64,12 @@ class RepliesShots {
     @Test fun menuDark() = shot("menu", dark = true, before = hold("m24"), content = page(RepliesFixtures.replies))
     @Test fun forwarded() = shot("forwarded", content = page(RepliesFixtures.forwards))
     @Test fun forwardedDark() = shot("forwarded", dark = true, content = page(RepliesFixtures.forwards))
-    @Test fun sent() = shot("forward-sent", content = page(RepliesFixtures.forwards, said = "Message forwarded"))
+    @Test fun forwardBar() = shot("forward-bar", content = page(RepliesFixtures.forwardingWords))
+    @Test fun forwardBarDark() = shot("forward-bar", dark = true, content = page(RepliesFixtures.forwardingWords))
+    @Test fun forwardBarPhoto() = shot("forward-bar-photo", content = page(RepliesFixtures.forwarding))
+    @Test fun sent() = shot("forward-sent", content = page(RepliesFixtures.forwardSending.copy(pending = emptyList(), messages = RepliesFixtures.forwardSending.messages +
+        MessagingFixtures.line("c-general", 27, MessagingFixtures.ME, "The release branch is cut.", 0).copy(forwardedFrom = RepliesFixtures.forwardingWords.forward!!.from))))
     @Test fun gone() = shot("reply-original-deleted", content = page(RepliesFixtures.replies.copy(pending = RepliesFixtures.replies.pending.map { it.copy(failed = com.slopus.happy.messaging.MessagingRefusal.Conflict("reply_deleted", null), replyToId = null) }), notice = "The message you're replying to was deleted."))
-    @Test fun pick() = shot("forward-picker", content = picker())
-    @Test fun pickDark() = shot("forward-picker", dark = true, content = picker())
-    @Test fun failed() = shot("forward-failed", content = picker("Couldn't forward to #general and Grace Hopper. That didn't work. Try again."))
     @Test @Config(qualifiers = PHONE, fontScale = 2f) fun large() = shot("reply-large-text", content = page(RepliesFixtures.replies.copy(replyToId = "m24")))
-    @Test @Config(qualifiers = PHONE, fontScale = 2f) fun pickLarge() = shot("forward-picker-large-text", content = picker())
+    @Test @Config(qualifiers = PHONE, fontScale = 2f) fun forwardBarLarge() = shot("forward-bar-large-text", content = page(RepliesFixtures.forwardingWords))
 }

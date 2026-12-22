@@ -135,6 +135,8 @@ object AgentHomeTags {
     const val ROW_MARK = "agentHome.rowMark"
     /** A draft task's "Draft" after its title. */
     const val ROW_DRAFT = "agentHome.rowDraft"
+    const val ROW_DETAIL = "agentHome.rowDetail"
+    const val ROW_TIME = "agentHome.rowTime"
     /** A shared thing's "New" while the person hasn't opened it. */
     const val ROW_NEW = "agentHome.rowNew"
     /** A shared thing's "Shared by …" under its title, while it is new. */
@@ -744,12 +746,18 @@ internal fun AgentSearchEntryRow(
     mark: (@Composable () -> Unit)? = null,
     /** [title] is a draft's placeholder ([draftTitle]): italic, secondary. */
     placeholder: Boolean = false,
+    /** When, at the end of the title's line. */
+    time: String? = null,
+    /** As tall as with a [detail] while there is none, so one coming in moves nothing. */
+    twoLines: Boolean = false,
+    /** What it was tapped for is on its way: a spinner at its end, in [time]'s place. */
+    working: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val colors = HappyTheme.colors
     HomeCardRow(
         place = place,
-        height = if (detail == null) AgentHomeSpec.rowHeight() else AgentHomeSpec.detailRowHeight(),
+        height = if (detail == null && !twoLines) AgentHomeSpec.rowHeight() else AgentHomeSpec.detailRowHeight(),
         dividerStart = AgentHomeSpec.markInset + AgentHomeSpec.mark + AgentHomeSpec.markGap,
         tag = tag,
     ) {
@@ -774,16 +782,30 @@ internal fun AgentSearchEntryRow(
                         .wrapContentHeight(unbounded = true)
                         .agentTitleBaseline(),
                 )
+                if (time != null && !working) RowTime(time)
             } else {
                 // What the daemon found it by, a line under its name.
                 Column(Modifier.padding(start = AgentHomeSpec.markGap).weight(1f)) {
-                    Text(title, style = AgentHomeSpec.title.placeholder(placeholder), color = placeholderColor(placeholder, colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, style = AgentHomeSpec.detail, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row {
+                        Text(
+                            title, style = AgentHomeSpec.title.placeholder(placeholder), color = placeholderColor(placeholder, colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).alignByBaseline(),
+                        )
+                        if (time != null && !working) RowTime(time, Modifier.alignByBaseline())
+                    }
+                    Text(detail, style = AgentHomeSpec.detail, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.ROW_DETAIL))
                 }
             }
+            if (working) com.slopus.happy.ui.components.PageProgressIndicator(Modifier.padding(start = AgentHomeSpec.cornerGap).size(18.dp), colors.textSecondary, 2.dp)
         }
     }
 }
+
+@Composable
+private fun RowTime(time: String, modifier: Modifier = Modifier) = Text(
+    time, style = AgentHomeSpec.timestamp, color = HappyTheme.colors.textSecondary, maxLines = 1,
+    modifier = modifier.padding(start = AgentHomeSpec.cornerGap).testTag(AgentHomeTags.ROW_TIME),
+)
 
 /** What a row opens, as the tablet's main panel names its root. */
 internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {

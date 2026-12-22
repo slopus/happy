@@ -50,7 +50,18 @@ object RepliesFixtures {
     )
 
     val channelNames = mapOf(ID to "general", "c-releases" to "releases")
-    val chats = MessagingFixtures.list.channels.map { it.channel }
+
+    /** Grace's photo, from a direct message, waiting over the composer. */
+    val forwarding = MessagingFixtures.general.copy(forward = com.slopus.happy.messaging.PendingForward.of(originals.getValue("old-photo").copy(channelId = "d-grace"), public = false))
+
+    private val branch = com.slopus.happy.messaging.PendingForward.of(MessagingFixtures.line("c-releases", 5, "u-linus", "The release branch is cut.", 90), public = true)
+    /** Words over the composer's bar, before Send. */
+    val forwardingWords = MessagingFixtures.general.copy(forward = branch)
+    /** The comment there, its forward on its way under it. */
+    val forwardSending = replies.copy(
+        messages = replies.messages.take(2) + line(26, MessagingFixtures.ME, "Worth a look before Monday.", 1),
+        pending = listOf(OutgoingMessage("o2", "mu2", branch.message.text, emptyList(), MessagingFixtures.NOW, forward = branch)),
+    )
 
     /** The channel's files, its quoted originals' too. */
     internal fun media(view: ChannelView) = MessagingFixtures.media(view.copy(messages = view.messages + view.referenced.values))

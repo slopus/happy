@@ -2,6 +2,7 @@ package com.slopus.happy.ui.messaging
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +67,7 @@ import com.slopus.happy.ui.conversation.ComposerEditor
 import com.slopus.happy.ui.conversation.ComposerReturn
 import com.slopus.happy.ui.conversation.ComposerSuggestionDock
 import com.slopus.happy.ui.conversation.ConversationComposer
+import com.slopus.happy.ui.conversation.QuotePicture
 import com.slopus.happy.ui.conversation.SendFlight
 import com.slopus.happy.ui.conversation.quoteWords
 import com.slopus.happy.ui.layout.LocalWindowLayout
@@ -172,31 +174,49 @@ internal fun ChannelComposerEditor(draft: ChannelDraft) {
     ComposerEditor(opened = draft.caret, text = draft.text, onTextChange = draft.change, onClose = draft::collapse)
 }
 
+/** What stands over the composer to go with the next send: the message it answers ([Reply]) or the one it forwards here ([Forward]). */
+@androidx.compose.runtime.Immutable
+internal data class ComposerAttached(val kind: Kind, val quote: ConversationRow.ReplyQuote) {
+    enum class Kind(val tag: String, val cancelTag: String) {
+        Reply(ChannelTags.REPLYING, ChannelTags.REPLY_CANCEL), Forward(ChannelTags.FORWARDING, ChannelTags.FORWARD_CANCEL)
+    }
+}
+
 /**
- * What the next message answers, over the composer in the editing banner's
- * place: a 16 undo-arrow glyph 16 in, 6 from "Replying to <name>" (13/18
- * semibold) over the original's first words, or what it is (13/18), each on
- * one line in textSecondary, and a 48 Close at the end. "Replying to a
- * message" alone while the original isn't read. TalkBack reads its words
- * as one stop, as it comes.
+ * What goes with the next message, over the composer in the editing banner's
+ * place: a 16 undo-arrow glyph (redo for a forward) 16 in, 6 from the
+ * message's first picture where it has one (28 square, 8 before the words),
+ * then "Replying to <name>" or "Forwarding from <name>" (13/18 semibold)
+ * over its first words, or what it is (13/18), each on one line in
+ * textSecondary, and a 48 Close at the end. "Replying to a message" alone
+ * while the original isn't read. TalkBack reads its words as one stop, as
+ * it comes.
  */
 @Composable
-internal fun ReplyBar(quote: ConversationRow.ReplyQuote, onCancel: () -> Unit) {
+internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)?, onCancel: () -> Unit) {
     val colors = HappyTheme.colors
+    val quote = attached.quote
+    val forward = attached.kind == ComposerAttached.Kind.Forward
     Row(
-        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(ChannelTags.REPLYING),
+        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(attached.kind.tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
+        Icon(if (forward) Ionicon.ArrowRedoOutline else Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
+        val picture = quote.media
+        if (picture != null && loadPicture != null) Box(Modifier.padding(start = 6.dp, end = 2.dp)) { QuotePicture(picture, loadPicture) }
         Column(Modifier.padding(start = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(
-                quote.author?.let { stringResource(R.string.messaging_replying_to, it) } ?: stringResource(R.string.messaging_replying_to_message),
+                when {
+                    forward -> stringResource(R.string.messaging_forwarding_from, quote.author.orEmpty())
+                    quote.author != null -> stringResource(R.string.messaging_replying_to, quote.author)
+                    else -> stringResource(R.string.messaging_replying_to_message)
+                },
                 style = ChannelSpec.replyName, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             quoteWords(quote)?.let { Text(it, style = ChannelSpec.quiet, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        IconButton(onClick = onCancel, modifier = Modifier.testTag(ChannelTags.REPLY_CANCEL)) {
-            Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(R.string.messaging_reply_cancel))
+        IconButton(onClick = onCancel, modifier = Modifier.testTag(attached.kind.cancelTag)) {
+            Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(if (forward) R.string.messaging_forward_cancel else R.string.messaging_reply_cancel))
         }
     }
 }
@@ -222,11 +242,13 @@ internal fun ChannelComposerDock(
     onRemoveAttachment: (String) -> Unit,
     onRetryAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
-    /** The message the next one answers, as its quote reads; null for none. */
-    replying: ConversationRow.ReplyQuote? = null,
-    /** Counts each Reply chosen here, which brings the composer the focus; a reply kept from before doesn't. */
-    replyAsks: Int = 0,
-    onCancelReply: () -> Unit = {},
+    /** What goes with the next message; null for nothing. */
+    attached: ComposerAttached? = null,
+    /** Reads [attached]'s picture. */
+    loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)? = null,
+    /** Counts each time something was just put over the composer, which brings it the focus; what was kept from before doesn't. */
+    attachAsks: Int = 0,
+    onCancelAttached: () -> Unit = {},
     /** The words, the members they name, and whether they mention everyone (`@channel`). */
     onSend: (String, List<String>, Boolean) -> Boolean,
 ) {
@@ -251,7 +273,7 @@ internal fun ChannelComposerDock(
         return sent
     }
     LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
-    LaunchedEffect(replyAsks) { if (replyAsks > 0) focusAsks++ }
+    LaunchedEffect(attachAsks) { if (attachAsks > 0) focusAsks++ }
     LaunchedEffect(queuedCaption, text, editing?.id, draftFiles) {
         val caption = queuedCaption ?: return@LaunchedEffect
         if (editing != null || text != caption || draftFiles.any { it.failure != null }) queuedCaption = null
@@ -302,7 +324,7 @@ internal fun ChannelComposerDock(
                 }
             }
         }
-        if (editing == null && replying != null) ReplyBar(replying, onCancelReply)
+        if (editing == null && attached != null) AttachedBar(attached, loadPicture, onCancelAttached)
         ConversationComposer(
             state = null,
             text = text,
@@ -320,7 +342,8 @@ internal fun ChannelComposerDock(
             barFoot = barFoot,
             placeholder = placeholder,
             attachments = transfers,
-            extraContent = editing?.attachments?.isNotEmpty() == true,
+            // A forward goes with no words of its own.
+            extraContent = if (editing != null) editing.attachments.isNotEmpty() else attached?.kind == ComposerAttached.Kind.Forward,
             showAttach = transfers != null,
             savingEdit = editing != null,
         )

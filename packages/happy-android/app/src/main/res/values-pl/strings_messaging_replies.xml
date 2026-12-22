@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Przekazano od: %1$s</string>
     <string name="messaging_forwarded_from_in">Przekazano od: %1$s, kanał #%2$s</string>
     <string name="messaging_forward_to">Przekaż do…</string>
-    <string name="messaging_forward_search">Szukaj czatów</string>
-    <string name="messaging_forward_comment">Dodaj wiadomość</string>
-    <string name="messaging_forward_empty">Nie znaleziono czatów</string>
-    <string name="messaging_forwarded">Wiadomość przekazana</string>
-    <string name="messaging_forward_done">Przekazano</string>
-    <string name="messaging_forward_failed">Nie udało się przekazać do: %1$s.</string>
+    <string name="messaging_forwarding_from">Przekazywanie od: %1$s</string>
+    <string name="messaging_forward_cancel">Anuluj przekazywanie</string>
+    <string name="messaging_forward_gone">Wiadomość została usunięta.</string>
 </resources>

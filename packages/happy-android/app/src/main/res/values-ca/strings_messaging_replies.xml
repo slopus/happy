@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Reenviat de %1$s</string>
     <string name="messaging_forwarded_from_in">Reenviat de %1$s a #%2$s</string>
     <string name="messaging_forward_to">Reenvia a…</string>
-    <string name="messaging_forward_search">Cerca xats</string>
-    <string name="messaging_forward_comment">Afegeix un missatge</string>
-    <string name="messaging_forward_empty">No s\'ha trobat cap xat</string>
-    <string name="messaging_forwarded">Missatge reenviat</string>
-    <string name="messaging_forward_done">Reenviat</string>
-    <string name="messaging_forward_failed">No s\'ha pogut reenviar a %1$s.</string>
+    <string name="messaging_forwarding_from">Reenviant de %1$s</string>
+    <string name="messaging_forward_cancel">Cancel·la el reenviament</string>
+    <string name="messaging_forward_gone">El missatge s\'ha suprimit.</string>
 </resources>

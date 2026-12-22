@@ -14,10 +14,7 @@
     <string name="messaging_forwarded_from">Inoltrato da %1$s</string>
     <string name="messaging_forwarded_from_in">Inoltrato da %1$s in #%2$s</string>
     <string name="messaging_forward_to">Inoltra a…</string>
-    <string name="messaging_forward_search">Cerca chat</string>
-    <string name="messaging_forward_comment">Aggiungi un messaggio</string>
-    <string name="messaging_forward_empty">Nessuna chat trovata</string>
-    <string name="messaging_forwarded">Messaggio inoltrato</string>
-    <string name="messaging_forward_done">Inoltrato</string>
-    <string name="messaging_forward_failed">Impossibile inoltrare a %1$s.</string>
+    <string name="messaging_forwarding_from">Inoltro da %1$s</string>
+    <string name="messaging_forward_cancel">Annulla inoltro</string>
+    <string name="messaging_forward_gone">Il messaggio è stato eliminato.</string>
 </resources>
