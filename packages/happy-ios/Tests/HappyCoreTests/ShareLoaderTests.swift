@@ -78,6 +78,18 @@ final class ShareLoaderTests: XCTestCase {
         XCTAssertEqual(draft.text, "Some words")
     }
 
+    func testPlainTextSelectionWithoutASecondRepresentation() async {
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.plainText.identifier, visibility: .all) { done in
+            done(nil, CocoaError(.fileReadUnknown))
+            return nil
+        }
+        let draft = await load([provider], words: "Review")
+        XCTAssertEqual(draft.text, "Review")
+        XCTAssertEqual(draft.problems, [])
+        XCTAssertTrue(draft.attachments.isEmpty)
+    }
+
     func testAPlaceIsItsLinkAlone() async throws {
         let place = NSItemProvider()
         place.registerDataRepresentation(forTypeIdentifier: "com.apple.mapkit.map-item", visibility: .all) { $0(Data(), nil); return nil }

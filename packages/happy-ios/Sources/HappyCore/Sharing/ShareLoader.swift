@@ -62,6 +62,14 @@ public struct ShareLoader: Sendable {
                         guard let url = try await url(piece.provider), ShareDraft.isSendable(url) else { throw ComposerImageError.unreadable }
                         links.append((said.isEmpty ? nil : said.removeFirst(), url))
                     case .text:
+                        // UIKit also offers the selection as an attributed string.
+                        // Some hosts declare public.plain-text but supply no data
+                        // representation besides those words.
+                        if pieces.count == 1, piece.provider.registeredTypeIdentifiers == [UTType.plainText.identifier],
+                           let selection = parcel.words, !selection.isEmpty {
+                            words.append(selection)
+                            continue
+                        }
                         if let text = try await text(piece.provider) { words.append(text); continue }
                         // Words in a form of their own (a web page's source): as a file.
                         guard draft.attachments.count < ShareDraft.maxAttachments, let type = piece.provider.registeredTypeIdentifiers.lazy.compactMap({ UTType($0) }).first(where: { $0.conforms(to: .text) }) else { throw ComposerImageError.unreadable }

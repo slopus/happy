@@ -11,6 +11,14 @@ packages:
     path: .
 targets:
   Happy:
+    # The host must declare the intent before iOS accepts a suggested
+    # conversation. Keep each variant's other keys and ordinary builds intact.
+    preBuildScripts:
+      - name: Declare conversations for share suggestions
+        inputFiles: ["$(SRCROOT)/App/Info-$(HAPPY_SHARE_VARIANT).plist"]
+        outputFiles: ["$(DERIVED_FILE_DIR)/HappyWithShare.plist"]
+        script: |
+          /usr/bin/plutil -insert NSUserActivityTypes -json '["INSendMessageIntent"]' -o "$SCRIPT_OUTPUT_FILE_0" "$SCRIPT_INPUT_FILE_0"
     dependencies:
       - target: HappyShare
         embed: true
@@ -20,10 +28,16 @@ targets:
         HAPPY_SHARE_GROUP: group.$(PRODUCT_BUNDLE_IDENTIFIER).share
       configs:
         Debug:
+          HAPPY_SHARE_VARIANT: Development
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
           CODE_SIGN_ENTITLEMENTS: Share/App.entitlements
         Preview:
+          HAPPY_SHARE_VARIANT: Preview
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
           CODE_SIGN_ENTITLEMENTS: Share/App.entitlements
         Release:
+          HAPPY_SHARE_VARIANT: Production
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
           CODE_SIGN_ENTITLEMENTS: Share/App-Production.entitlements
   HappyShare: &share
     type: app-extension
