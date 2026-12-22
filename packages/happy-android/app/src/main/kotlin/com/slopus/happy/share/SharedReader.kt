@@ -210,6 +210,10 @@ internal data class KeptShare(val text: String, val files: List<Item>, val probl
             File(directory, NAME).writeText(Json.encodeToString(serializer(), kept))
         }
 
+        fun forget(directory: File) {
+            File(directory, NAME).delete()
+        }
+
         fun read(directory: File): KeptShare? = try {
             Json.decodeFromString(serializer(), File(directory, NAME).readText())
         } catch (_: Exception) {
