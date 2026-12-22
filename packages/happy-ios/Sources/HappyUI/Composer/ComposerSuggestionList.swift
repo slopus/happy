@@ -349,7 +349,9 @@ final class ComposerSuggestionRowView: UIControl {
             accessibilityLabel = MessagingRules.channelToken + ", " + Strings.Messaging.notifyChannel
         case .place(let place):
             let detail = Self.detail(place)
-            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(place.token, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+            // A channel reads as "#name"; anything else by its name, as a person's row does.
+            let title = if case .channel = place.kind { place.token } else { place.name }
+            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(title, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
             detailLabel.attributedText = style(TextStyles.suggestionDescription).attributedString(detail, color: UIColor(Palette.textSecondary), lineBreakMode: .byTruncatingTail)
             nameLabel.isHidden = false
             detailLabel.isHidden = false
@@ -367,7 +369,7 @@ final class ComposerSuggestionRowView: UIControl {
                 iconView.icon = Self.glyph(place.kind)
                 iconView.isHidden = false
             }
-            accessibilityLabel = place.token + ", " + detail
+            accessibilityLabel = title + ", " + detail
         case nil:
             break
         }
@@ -393,7 +395,7 @@ final class ComposerSuggestionRowView: UIControl {
     /// what kind of place it is.
     static func detail(_ place: MentionPlace) -> String {
         switch place.kind {
-        case .surface(let type): SearchShown.surfaceTypeLabel(type)
+        case .surface(let type): Search.surfaceTypeLabel(type)
         case .bot: L.native_searchShown_bot
         case .task: L.native_searchShown_task
         case .channel: place.detail ?? L.native_searchShown_channel

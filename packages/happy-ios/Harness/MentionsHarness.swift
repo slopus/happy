@@ -74,8 +74,20 @@ private struct MentionsServer: AgentTransport {
         return Data(#"{"channels":\#(channels)}"#.utf8)
     }
 
+    /// #general's one message: Anna names #launch, and a channel Steve can't see.
+    static var generalMessages: Data {
+        let message = MessagingWire.Message(id: "g1", channelId: "c-general", seq: 1, authorUserId: "anna",
+                                            text: "Plans are in [launch](happy://channels/c-launch); the old notes are in [archive](happy://channels/c-hidden).", createdAt: 1_000)
+        let encoded = (try? JSONEncoder().encode([message])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return Data(#"{"messages":\#(encoded)}"#.utf8)
+    }
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
+        if path.hasPrefix("/v0/messaging/channels/c-general/messages") { return HTTP1Response(status: 200, body: Self.generalMessages) }
+        if path.hasPrefix("/v0/messaging/channels/c-general/members") {
+            return ok(#"{"members":[\#(Self.team.map { #"{"userId":"\#($0.id)","role":"member","joinedAt":0}"# }.joined(separator: ","))]}"#)
+        }
         if path.hasPrefix("/v0/messaging/channels"), !path.hasPrefix("/v0/messaging/channels/") { return HTTP1Response(status: 200, body: Self.channels) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
         if path == "/v0/permissions" { return ok(#"{"granted":["content.write"]}"#) }
@@ -142,6 +154,21 @@ final class MentionsHarness {
             window.rootViewController = navigation
             window.layoutIfNeeded()
             try? await Task.sleep(for: .seconds(1))
+            if value("-open") == "channel" {
+                let channel = ChannelViewController(session: session, channelId: "c-general", title: "general")
+                navigation.pushViewController(channel, animated: false)
+                try? await Task.sleep(for: .seconds(2))
+                channel.card.focus()
+                if let draft = value("-draft") { channel.card.setText(draft, selection: NSRange(location: (draft as NSString).length, length: 0)) }
+                try? await Task.sleep(for: .seconds(1))
+                if arguments.contains("-pick") {
+                    _ = channel.agentInputCardShouldInsertNewline(channel.card)
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+                if let name = value("-snapshot") { snapshot(window, name: name) }
+                print("MENTIONS ready draft=\(channel.card.text)")
+                return
+            }
             let chat = value("-open") == "new"
                 ? NewWork.chat(session, task: NewTask(client: session.client))
                 : ChatViewController(session: session, agentId: "launch-agent", title: "Plan the launch", spaceId: "launch", intro: nil)
