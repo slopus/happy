@@ -172,6 +172,25 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         return words.isEmpty ? name : L.native_chatPicker_line(name: name, words: words)
     }
 
+    /// This list with its channels and DMs as the server lists them now, for
+    /// the share extension, which holds no home: the order stands, what is
+    /// gone goes, a new one is found by searching, and agents stay as the
+    /// app left them.
+    public func updated(channels: [MessagingWire.JoinedChannel], members: [TeamUser], me: String?, plain: (String) -> String = { $0 }) -> ChatPicker {
+        var home = HomeSnapshot(), messaging = MessagingLibrary.State()
+        home.userId = me
+        messaging.channels = channels
+        let next = Self.make(home: home, messaging: messaging, teammates: members, agents: false, plain: plain)
+        let now = Dictionary((next.recent + next.others).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func fresh(_ chats: [Chat]) -> [Chat] {
+            chats.compactMap { chat in if case .channel = chat.id { now[chat.id] } else { chat } }
+        }
+        var result = ChatPicker(pinned: fresh(pinned), recent: fresh(recent), others: fresh(others), people: next.people)
+        let held = Set((result.pinned + result.recent + result.others).map(\.id))
+        result.others += (next.recent + next.others).filter { !held.contains($0.id) }
+        return result
+    }
+
     // MARK: Showing
 
     public struct Section: Equatable, Sendable {
