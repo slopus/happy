@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextRange
@@ -60,6 +61,7 @@ import com.slopus.happy.references.HappyMarkdownLinks
 import com.slopus.happy.ui.autocomplete.rememberComposerAutocomplete
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.GlassSource
+import com.slopus.happy.ui.components.glass
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ComposerAttachment
 import com.slopus.happy.ui.conversation.ComposerAttachmentBridge
@@ -67,6 +69,7 @@ import com.slopus.happy.ui.conversation.ComposerEditor
 import com.slopus.happy.ui.conversation.ComposerReturn
 import com.slopus.happy.ui.conversation.ComposerSuggestionDock
 import com.slopus.happy.ui.conversation.ConversationComposer
+import com.slopus.happy.ui.conversation.ConversationComposerSpec
 import com.slopus.happy.ui.conversation.QuotePicture
 import com.slopus.happy.ui.conversation.SendFlight
 import com.slopus.happy.ui.conversation.quoteWords
@@ -176,7 +179,7 @@ internal fun ChannelComposerEditor(draft: ChannelDraft) {
 
 /** What stands over the composer to go with the next send: the message it answers ([Reply]) or the one it forwards here ([Forward]). */
 @androidx.compose.runtime.Immutable
-internal data class ComposerAttached(val kind: Kind, val quote: ConversationRow.ReplyQuote) {
+data class ComposerAttached(val kind: Kind, val quote: ConversationRow.ReplyQuote) {
     enum class Kind(val tag: String, val cancelTag: String) {
         Reply(ChannelTags.REPLYING, ChannelTags.REPLY_CANCEL), Forward(ChannelTags.FORWARDING, ChannelTags.FORWARD_CANCEL)
     }
@@ -184,7 +187,10 @@ internal data class ComposerAttached(val kind: Kind, val quote: ConversationRow.
 
 /**
  * What goes with the next message, over the composer in the editing banner's
- * place: a 16 undo-arrow glyph (redo for a forward) 16 in, 6 from the
+ * place, on the composer's own glass ([backdrop]) so nothing of the page or
+ * its wallpaper shows through its words: a card of the pill's edges
+ * ([ConversationComposerSpec.inset]) and corner, 8 over it, 48 high at least.
+ * In it a 16 undo-arrow glyph (redo for a forward) 16 in, 6 from the
  * message's first picture where it has one (28 square, 8 before the words),
  * then "Replying to <name>" or "Forwarding from <name>" (13/18 semibold)
  * over its first words, or what it is (13/18), each on one line in
@@ -193,18 +199,23 @@ internal data class ComposerAttached(val kind: Kind, val quote: ConversationRow.
  * it comes.
  */
 @Composable
-internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)?, onCancel: () -> Unit) {
+internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)?, onCancel: () -> Unit, backdrop: GlassSource? = null) {
     val colors = HappyTheme.colors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(ConversationComposerSpec.restCorner)
     val quote = attached.quote
     val forward = attached.kind == ComposerAttached.Kind.Forward
     Row(
-        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(attached.kind.tag),
+        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = ConversationComposerSpec.inset, end = ConversationComposerSpec.inset, top = 8.dp)
+            .testTag(attached.kind.tag)
+            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors.dark), com.slopus.happy.ui.components.rememberGlassBlur())
+            .clip(shape)
+            .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(if (forward) Ionicon.ArrowRedoOutline else Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
         val picture = quote.media
         if (picture != null && loadPicture != null) Box(Modifier.padding(start = 6.dp, end = 2.dp)) { QuotePicture(picture, loadPicture) }
-        Column(Modifier.padding(start = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(
                 when {
                     forward -> stringResource(R.string.messaging_forwarding_from, quote.author.orEmpty())
@@ -324,7 +335,7 @@ internal fun ChannelComposerDock(
                 }
             }
         }
-        if (editing == null && attached != null) AttachedBar(attached, loadPicture, onCancelAttached)
+        if (editing == null && attached != null) AttachedBar(attached, loadPicture, onCancelAttached, glass)
         ConversationComposer(
             state = null,
             text = text,

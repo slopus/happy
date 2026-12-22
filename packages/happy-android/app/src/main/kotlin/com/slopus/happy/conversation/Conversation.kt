@@ -47,6 +47,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.slopus.happy.agent.SyncPhase
+import com.slopus.happy.messaging.PendingForward
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -296,7 +297,12 @@ class Conversation(
         waiting: List<PendingPicture>? = null,
         /** A Gen UI action's result the computer tells the agent itself: drawn until its copy comes, never sent from here. */
         val action: GenUiActionResult? = null,
+        /** The channel message that goes with it, [text] its comment; none once the server said it is gone. */
+        var forward: PendingForward? = null,
     ) {
+        /** Nothing is left of it to send. */
+        val isEmpty: Boolean get() = text.isEmpty() && images.isEmpty() && files.isEmpty() && toolRequest == null && forward == null
+
         var waiting: List<PendingPicture>? = waiting
             set(value) {
                 field = value
@@ -486,19 +492,24 @@ class Conversation(
             images = emptyList(), toolRequest = record.toolRequest, skill = record.skill, stored = record,
             pictureFiles = record.files.filter { it.picture }.map(box::attachment),
             files = record.files.filterNot { it.picture }.map(box::attachment),
+            forward = PendingForward.parse(record.forward),
         )
     }
 
-    /** Only the local commit is awaited by the composer. Network delivery belongs to the session. */
+    /**
+     * Only the local commit is awaited by the composer. Network delivery belongs to the session.
+     * [forward] goes in the same message, which then needs no words and is never a command.
+     */
     suspend fun submit(
         text: String,
         attachments: List<AttachmentPreview>,
         pending: List<PendingPicture>,
         skill: ToolRequest? = null,
+        forward: PendingForward? = null,
     ): Boolean {
-        if (outbox == null) return send(text, attachments, pending)
-        if (text.isBlank() && attachments.isEmpty() && pending.isEmpty()) return false
-        return submitCloud(text, attachments, pending, toolRequest = skill).await()
+        if (outbox == null) return send(text, attachments, pending, forward = forward)
+        if (text.isBlank() && attachments.isEmpty() && pending.isEmpty() && forward == null) return false
+        return submitCloud(text, attachments, pending, toolRequest = skill, forward = forward).await()
     }
 
     private fun submitCloud(
@@ -509,6 +520,7 @@ class Conversation(
         id: String = ConversationApi.clientId(),
         voice: Boolean = false,
         toolRequest: ToolRequest? = null,
+        forward: PendingForward? = null,
     ): Deferred<Boolean> {
         val box = requireNotNull(outbox)
         val delivery = cloudMetrics?.delivery()
@@ -525,13 +537,13 @@ class Conversation(
                     val all = attachments + withContext(io) { pending.map { it.read() } }
                     val (pictures, files) = WorkspaceUploads.split(id, all)
                     val shown = inline + withContext(io) { InlinePictures.read(pictures.map { WorkspaceUploads.localFile(it.uri) }) }
-                    val first = if (!created && outgoing.isEmpty() && all.isEmpty() && inline.isEmpty()) {
+                    val first = if (!created && outgoing.isEmpty() && all.isEmpty() && inline.isEmpty() && forward == null) {
                         SlashCommands.invocation(text.trim(), snapshot.commands)?.takeIf { it.command.isSkill }
                     } else null
                     val words = if (voice) text else first?.let { skillText(it.command.name, it.arguments) } ?: text.trim()
                     val stamp = if (!voice && entered == draftRevision) maxOf(now(), draftUpdatedAt + 1) else null
                     val record = box.enqueue(
-                        CloudSend(agentId, id, words, at, newTask, choice, draftTask, voice, selected, toolRequest, first?.command?.name),
+                        CloudSend(agentId, id, words, at, newTask, choice, draftTask, voice, selected, toolRequest, first?.command?.name, forward = forward?.toJson()),
                         stamp, pictureFiles(pictures), shown, files,
                     )
                     val send = outgoingOf(record).also { it.images = shown; it.delivery = delivery }
@@ -1446,19 +1458,19 @@ class Conversation(
      * args`, asking for `read_skill` once the agent made offers it
      * ([skillRequested]).
      */
-    fun send(text: String, images: List<Block.Image> = emptyList()): Boolean {
+    fun send(text: String, images: List<Block.Image> = emptyList(), forward: PendingForward? = null): Boolean {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() && images.isEmpty()) return false
+        if (trimmed.isEmpty() && images.isEmpty() && forward == null) return false
         if (outbox != null) {
-            submitCloud(text, inline = images)
+            submitCloud(text, inline = images, forward = forward)
             return true
         }
         val id = ConversationApi.clientId()
         scope.launch(lane) {
-            val skill = if (!created && outgoing.isEmpty() && images.isEmpty()) SlashCommands.invocation(trimmed, snapshot.commands) else null
+            val skill = if (!created && outgoing.isEmpty() && images.isEmpty() && forward == null) SlashCommands.invocation(trimmed, snapshot.commands) else null
             val words = skill?.let { skillText(it.command.name, it.arguments) } ?: trimmed
             if (!created) locked = true
-            queue(Outgoing(id, words, images, skill = skill?.command?.name, sentAt = now()))
+            queue(Outgoing(id, words, images, skill = skill?.command?.name, sentAt = now(), forward = forward))
             setDraftNow("")
             publish()
             pump()
@@ -1507,10 +1519,11 @@ class Conversation(
         attachments: List<AttachmentPreview>,
         pending: List<PendingPicture> = emptyList(),
         readPictures: (List<File>) -> List<Block.Image> = InlinePictures::read,
+        forward: PendingForward? = null,
     ): Boolean {
-        if (attachments.isEmpty() && pending.isEmpty()) return send(text)
+        if (attachments.isEmpty() && pending.isEmpty()) return send(text, forward = forward)
         if (outbox != null) {
-            submitCloud(text, attachments, pending)
+            submitCloud(text, attachments, pending, forward = forward)
             return true
         }
         val trimmed = text.trim()
@@ -1527,7 +1540,7 @@ class Conversation(
                 return@launch
             }
             if (!created) locked = true
-            queue(Outgoing(id, trimmed, images, files, pictureFiles(inline), sentAt = now(), waiting = pending.takeIf { it.isNotEmpty() }))
+            queue(Outgoing(id, trimmed, images, files, pictureFiles(inline), sentAt = now(), waiting = pending.takeIf { it.isNotEmpty() }, forward = forward))
             setDraftNow("")
             publish()
             if (pending.isEmpty()) pump() else read(id, attachments.size, pending, readPictures)
@@ -1588,7 +1601,7 @@ class Conversation(
             publish()
             return
         }
-        if (send.text.isEmpty() && send.images.isEmpty() && send.files.isEmpty() && send.toolRequest == null) outgoing.remove(send)
+        if (send.isEmpty) outgoing.remove(send)
         publish { if (unreadable) it.copy(alert = Problem.PicturesUnreadable) else it }
         pump()
     }
@@ -1858,7 +1871,7 @@ class Conversation(
                                     uploads.set(UploadBoard.pictureKey(next.id, index), if (share >= 1f) UploadPhase.Done else UploadPhase.Uploading(share))
                                 }
                             }
-                            withContext(progress) { api.send(agentId, next.id, text, images, mode, next.toolRequest, files) }
+                            withContext(progress) { api.send(agentId, next.id, text, images, mode, next.toolRequest, files, next.forward) }
                         }
                     }
                     val message = try {
@@ -1890,6 +1903,10 @@ class Conversation(
                 } catch (e: Exception) {
                     if (next.accepted) continue
                     uploads.clear(next.id)
+                    if (next.forward != null && e is ConversationApiException && e.status == 409 && e.code == "deleted") {
+                        originalGone(next)
+                        continue
+                    }
                     next.failure = describe(e)
                     next.retryable = retryable(e)
                     if (outbox != null) {
@@ -1927,6 +1944,27 @@ class Conversation(
     }
 
     /**
+     * The message [send] forwards was deleted: nothing went, and nothing
+     * goes on its own. Its words go back to the composer when that is empty;
+     * a send that can't (words over a newer draft, files) stays as a failed
+     * one without the forward, to send again or discard.
+     */
+    private suspend fun originalGone(send: Outgoing) {
+        send.forward = null
+        val words = send.text
+        val returns = send.images.isEmpty() && send.files.isEmpty() && send.toolRequest == null && (words.isEmpty() || draft.isBlank())
+        try {
+            if (returns) outbox?.remove(agentId, send.id)
+            else send.stored?.copy(forward = null, failed = true)?.let { outbox?.revise(it); send.stored = it }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* The next open asks the server again. */ }
+        if (returns) outgoing.remove(send) else send.failure = Problem.ForwardGone
+        send.retryable = false
+        if (returns && words.isNotEmpty()) setDraftNow(words)
+        publish { it.copy(alert = Problem.ForwardGone, draftArrivals = it.draftArrivals + if (returns && words.isNotEmpty()) 1 else 0) }
+    }
+
+    /**
      * Takes picture [index] out of message [id] while it is still on its
      * way (iOS `removeAttachment`): what is being written stops and the rest
      * goes again under the same id; a message left with nothing is taken
@@ -1956,7 +1994,7 @@ class Conversation(
             send.pictureFiles = send.pictureFiles.filterIndexed { i, _ -> i != index }
             // What is left starts again under its new keys.
             uploads.clear(id)
-            if (send.text.isEmpty() && send.images.isEmpty() && send.files.isEmpty() && send.toolRequest == null) outgoing.remove(send)
+            if (send.isEmpty) outgoing.remove(send)
             publish()
             pump()
         }
@@ -2622,7 +2660,7 @@ class Conversation(
             val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
             val time = shownAt.getOrPut(send.id) { send.sentAt }
             val text = shown(send)
-            rows += ConversationRow.User("${send.id}:user", send.id, text, com.slopus.happy.chat.markdown.parseMessageMarkdown(text, hasSettingsPage), send.images + send.thumbnails, delivery, time)
+            rows += sending(send, text, delivery, time)
         }
         if (opened.isNotEmpty()) rows.replaceAll { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
         builder.forget(messages.keys)
@@ -2654,6 +2692,21 @@ class Conversation(
             newerHidden = detached,
             actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
         )
+    }
+
+    /** [send] as its bubble reads until the agent has it: with a forward, as its sent message will ([ConversationRow.User.original]). */
+    private fun sending(send: Outgoing, own: String, delivery: Delivery, time: Long): ConversationRow.User {
+        fun parsed(text: String) = com.slopus.happy.chat.markdown.parseMessageMarkdown(text, hasSettingsPage)
+        val pictures = send.images + send.thumbnails
+        val row = ConversationRow.User("${send.id}:user", send.id, own, parsed(own), pictures, delivery, time)
+        val forward = send.forward ?: return row
+        val original = forward.message
+        val files = original.attachments.mapIndexed { index, file ->
+            MediaRef("forward/${original.channelId}/${original.id}", index, file.mediaItem(), channelFile = MediaRef.ChannelFile(original.channelId, file.digest))
+        }
+        val words = original.text.trim()
+        return if (own.isEmpty() && pictures.isEmpty()) row.copy(text = words, blocks = parsed(words), files = files, forwardedFrom = forward.from)
+        else row.copy(forwardedFrom = forward.from, original = ConversationRow.Original(words, parsed(words), files))
     }
 
     companion object {

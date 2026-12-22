@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.IOException
 import java.util.Base64
@@ -36,6 +37,8 @@ internal data class CloudSend(
     val skill: String? = null,
     val files: List<Part> = emptyList(),
     val failed: Boolean = false,
+    /** The channel message that goes with it ([com.slopus.happy.messaging.PendingForward]), as the phone keeps one. */
+    val forward: JsonObject? = null,
 ) {
     /** Only generated relative names are read from the account directory. */
     @Serializable

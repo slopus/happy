@@ -30,14 +30,14 @@ sealed interface ChatDestination {
     data class Channel(val channelId: String) : ChatDestination
     /** Someone on the team they have no direct message with yet: choosing them makes it. */
     data class Person(val userId: String) : ChatDestination
-    /** A bot's or a task's conversation. */
+    /** A bot's, a task's or an automaton's conversation. */
     data class Agent(val agentId: String) : ChatDestination
 }
 
 /** What a chat picker offers, beside the channels and direct messages it always does. */
 enum class ChatPickerKinds(val agents: Boolean) {
     Messaging(agents = false),
-    /** The bots and tasks of the person's sidebar too. */
+    /** The bots, tasks and automata of the person's sidebar too. */
     MessagingAndAgents(agents = true),
 }
 
@@ -155,6 +155,11 @@ internal fun chatPickerContent(
         val destination = ChatDestination.Agent(row.agentId)
         chats[destination] = ChatPickerChat(destination, row.title ?: words.untitled, row, at = row.activityAt.takeIf { it > 0 })
     }
+    // An automaton shared with the person, which opens its conversation; a shared Space is a page, not a chat.
+    if (kinds.agents) for (row in feed.rows) if (row is AgentFeedRow.Shared && row.item is com.slopus.happy.shares.ShareItem.Automaton && row.agentId != null) {
+        val destination = ChatDestination.Agent(row.agentId)
+        if (destination !in chats) chats[destination] = ChatPickerChat(destination, row.title.ifBlank { words.untitled }, row, at = row.at.takeIf { it > 0 })
+    }
     val order = if (space == null) {
         val hidden = joined.filter { it.membership.hidden }.mapTo(HashSet<ChatDestination>()) { ChatDestination.Channel(it.id) }
         ChatPickerOrder(recent = chats.values.filter { it.destination !in hidden }.sortedByDescending { it.at ?: 0 }.map { it.destination })
@@ -165,6 +170,7 @@ internal fun chatPickerContent(
                 is AgentFeedRow.Channel -> ChatDestination.Channel(row.channelId)
                 is AgentFeedRow.DirectMessage -> ChatDestination.Channel(row.channelId)
                 is AgentFeedRow.Conversation -> ChatDestination.Agent(row.agentId)
+                is AgentFeedRow.Shared -> row.agentId?.let { ChatDestination.Agent(it) }
                 else -> null
             }?.takeIf { it in chats }
         }

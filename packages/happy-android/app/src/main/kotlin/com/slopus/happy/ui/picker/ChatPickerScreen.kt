@@ -39,6 +39,7 @@ import com.slopus.happy.ui.connection.ConversationMark
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.connection.SearchHeading
 import com.slopus.happy.ui.connection.SearchNothingFound
+import com.slopus.happy.ui.connection.SharedMark
 import com.slopus.happy.ui.conversation.LocalNow
 import com.slopus.happy.ui.messaging.ChannelMark
 import com.slopus.happy.ui.messaging.DirectMessageMark
@@ -158,6 +159,7 @@ private fun ChatPickerRow(chat: ChatPickerChat, place: HomeCardPlace, time: Stri
                 is AgentFeedRow.Channel -> ChannelMark(row)
                 is AgentFeedRow.DirectMessage -> DirectMessageMark(row)
                 is AgentFeedRow.Conversation -> ConversationMark(row, AgentHomeSpec.mark)
+                is AgentFeedRow.Shared -> SharedMark(row.item)
                 else -> chat.person?.let { PersonMark(it.id, it.photo, AgentHomeSpec.mark) }
             }
         },

@@ -471,13 +471,16 @@ class MessagingSource(
     /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
     internal val composing = MutableStateFlow<String?>(null)
 
-    /** Puts [forward] over [channelId]'s composer, to go with its next send. */
+    /** Puts [forward] over [channelId]'s composer (or an agent's, [agentDraft]), to go with its next send. */
     fun attachForward(channelId: String, forward: PendingForward) {
         drafts.forward(channelId, forward)
         composing.value = channelId
     }
 
     companion object {
+        /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
+        fun agentDraft(agentId: String) = "agent:$agentId"
+
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"
         const val MEMBER_UPDATED = "messaging.member.updated"

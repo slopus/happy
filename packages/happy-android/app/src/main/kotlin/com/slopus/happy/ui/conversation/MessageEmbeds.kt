@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,8 @@ object MessageEmbedTags {
     const val REPLY = "message.reply"
     const val REPLY_PICTURE = "message.reply.picture"
     const val FORWARDED = "message.forwarded"
+    /** A forwarded original over the sender's own words. */
+    const val ORIGINAL = "message.original"
     const val SPACE = "message.space"
     const val GENUI = "message.genui"
 }
@@ -74,7 +77,9 @@ object MessageEmbedTags {
  *   it is gone, and a tap does nothing.
  * - **Forwarded**: "Forwarded from <name>" ("Happy (for Ann)" for an agent's; " in #channel"
  *   where the reader knows it) in the quote's place, 13/18 textSecondary, at most two lines.
- *   Where it names the channel, a tap opens the original there.
+ *   Where it names the channel, a tap opens the original there. With the sender's own words in
+ *   the same message (one sent to an agent), the original stands over them as a quote
+ *   ([ForwardedOriginal]).
  * - **Space**: the artifact card's box (at most 340 wide, padded 8, radius
  *   10, on the words' colour at 6%), a 40 square with the layers glyph, its
  *   title on one line over "Space".
@@ -171,6 +176,30 @@ internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) 
             model = read?.getOrNull()?.bytes, contentDescription = null, cacheKey = ref.key, placeholder = placeholder,
             modifier = Modifier.matchParentSize(),
         )
+    }
+}
+
+/**
+ * A forwarded message over the sender's own words in one bubble: [ForwardedLine],
+ * then the original as it was ([content]: its words, its files), all of it
+ * [MessageEmbedSpec.replyGap] from a 2 bar in textSecondary down its start
+ * edge, a quote's. The sender's words follow under it, as in any bubble.
+ */
+@Composable
+internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?, content: @Composable () -> Unit) {
+    val bar = HappyTheme.colors.textSecondary
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .testTag(MessageEmbedTags.ORIGINAL)
+            .drawBehind {
+                val width = MessageEmbedSpec.replyBar.toPx()
+                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - width else 0f
+                drawRoundRect(bar, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(width, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2))
+            }
+            .padding(start = MessageEmbedSpec.replyBar + MessageEmbedSpec.replyGap),
+    ) {
+        ForwardedLine(forwarded, onOpen)
+        content()
     }
 }
 

@@ -601,9 +601,13 @@ private fun ForwardPage(session: AgentSession, source: MessagingSource, route: F
     var working by remember { mutableStateOf<ChatDestination?>(null) }
     val context = LocalContext.current
     val here = ChatDestination.Channel(route.channelId)
+    // The bots, tasks and automata too, where the server forwards to them and the person's role writes to agents.
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    val agents = features.agentForwards && permissions.allows(com.slopus.happy.agent.Permission.CONTENT_WRITE)
     ChatPickerScreen(
         title = androidx.compose.ui.res.stringResource(R.string.messaging_forward_to),
-        content = rememberChatPickerContent(session, ChatPickerKinds.Messaging, leftOut = here),
+        content = rememberChatPickerContent(session, if (agents) ChatPickerKinds.MessagingAndAgents else ChatPickerKinds.Messaging, leftOut = here),
         working = working.takeIf { holder.work.busy },
         notice = holder.work.notice,
         onNoticeClosed = { holder.work.notice = null },
@@ -614,7 +618,12 @@ private fun ForwardPage(session: AgentSession, source: MessagingSource, route: F
                 val channelId = when (destination) {
                     is ChatDestination.Channel -> destination.channelId
                     is ChatDestination.Person -> source.openDm(listOf(destination.userId)).id
-                    is ChatDestination.Agent -> return@run
+                    is ChatDestination.Agent -> {
+                        source.attachForward(MessagingSource.agentDraft(destination.agentId), forward)
+                        nav.popBackStack()
+                        nav.openConversation(route.connectionId, destination.agentId)
+                        return@run
+                    }
                 }
                 source.attachForward(channelId, forward)
                 nav.popBackStack()
