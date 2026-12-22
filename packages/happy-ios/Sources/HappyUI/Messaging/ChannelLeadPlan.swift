@@ -49,7 +49,7 @@ struct ChannelLead {
             (accent, fill, author, words) = (quiet, Palette.ownLinkCard, nil, nil)
         }
         self.labels = labels
-        let content = words.map { ReplyQuoteLayout.Content(author: author?.measurable, words: $0.measurable, showsThumbnail: item.replyTo?.media != nil) }
+        let content = words.map { [author] in ReplyQuoteLayout.Content(author: author?.measurable, words: $0.measurable, showsThumbnail: item.replyTo?.media != nil) }
         guard let lead = MessageLead(forwarded: forwarded?.measurable, quote: content) else { return nil }
         self.lead = lead
     }
