@@ -26,6 +26,7 @@ import { openExternalUrl } from '@/utils/openExternalUrl';
 import { useOpenSessionFile } from '@/hooks/useOpenSessionFile';
 import { hapticsLight } from '../haptics';
 import { formatLegacyImageStyleOptionLabel, hasLegacyImageStyleOption } from '@/utils/imageStyleOptionMarker';
+import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { CodeBlockCopyButton } from './CodeBlockCopyButton';
 import {
     getMarkdownTypography,
@@ -116,15 +117,19 @@ export const MarkdownView = React.memo((props: {
         return blockList.map((block, index) => {
             const nextBlock = blockList[index + 1];
             const previousBlock = blockList[index - 1];
+            const getOptionResponse = (blockIndex: number) => {
+                const key = props.optionKey ? `${props.optionKey}:${keyPrefix}${blockIndex}` : undefined;
+                return (key && props.optionResponses?.[key]) || props.optionResponse;
+            };
             const isQuestion = (candidate: typeof block | undefined) => candidate?.type === 'text'
                 && /[?？:：]$/.test(candidate.content.map(span => span.text).join('').trim());
-            const isQuestionCard = (candidate: typeof block | undefined) => candidate?.type === 'options'
-                && Boolean(props.onOptionPress)
+            const isQuestionCard = (candidate: typeof block | undefined, candidateIndex: number) => candidate?.type === 'options'
+                && (Boolean(props.onOptionPress) || Boolean(getOptionResponse(candidateIndex)) || Boolean(props.optionsInactive))
                 && !hasLegacyImageStyleOption(candidate.items);
             const first = index === 0;
             const last = index === blockList.length - 1;
             const renderBlock = () => {
-                if (block.type === 'text' && isQuestion(block) && isQuestionCard(nextBlock)) return null;
+                if (block.type === 'text' && isQuestion(block) && isQuestionCard(nextBlock, index + 1)) return null;
                 if (block.type === 'text') {
                     return <RenderTextBlock spans={block.content} key={index} first={first} last={last} nested={nested} selectable={selectable} onLinkPress={handleLinkPress} variant={variant} />;
                 } else if (block.type === 'header') {
@@ -224,6 +229,7 @@ export const MarkdownView = React.memo((props: {
 type RenderSpanProps = {
     spans: MarkdownSpan[];
     baseStyle?: any;
+    codeStyle?: any;
     selectable: boolean;
     onLinkPress: (url: string) => void;
     variant?: MarkdownViewVariant;
@@ -562,20 +568,95 @@ function RenderQuestionOptions(props: {
         finally { sendingRef.current = false; setSending(false); }
     };
     const response = props.response ?? submitted;
-    if (response || props.inactive) return <View testID="markdown-question-card" style={[style.optionsContainer, style.questionCard, props.first && style.first, props.last && style.last]}>
-        <View style={style.questionHeader}>
-            <Ionicons name={response?.status === 'answered' ? 'checkmark-circle-outline' : 'help-circle-outline'} size={18} color={theme.colors.textSecondary} />
-            <Text style={style.questionLabel}>{t('tools.names.question')}</Text>
-            <Text testID="question-response-status" style={[style.questionLabel, { marginLeft: 'auto' }]}>{response ? t(response.status === 'answered' ? 'agentInput.asyncQuestion.answered' : 'agentInput.asyncQuestion.dismissed') : t('agentInput.codexPermissionMode.readOnly')}</Text>
-        </View>
-        {props.question && <Text selectable style={style.questionText}><RenderSpans spans={props.question} baseStyle={style.questionText} selectable onLinkPress={props.onLinkPress} /></Text>}
-        {props.items.map((item, index) => <View key={index} testID={`question-resolved-option-${index}`} style={[style.optionItem, response?.answer === item && style.optionItemSelected]}>
-            <View style={[style.optionNumber, response?.answer === item && style.optionNumberSelected]}><Text style={style.optionNumberText}>{index + 1}</Text></View>
-            <Text selectable style={[style.optionText, { flex: 1 }]}>{item}</Text>
-            {response?.answer === item && <Ionicons name="checkmark" size={18} color={theme.colors.textSecondary} />}
-        </View>)}
-        {response?.answer && !props.items.includes(response.answer) && <Text testID="question-completed-answer" selectable style={style.optionText}>{response.answer}</Text>}
-    </View>;
+    if (response || props.inactive) {
+        const isAnswered = response?.status === 'answered';
+        const normalizedAnswer = isAnswered ? response.answer?.trim() : undefined;
+        const matchedOptionIndex = normalizedAnswer
+            ? props.items.findIndex(item => item.trim() === normalizedAnswer)
+            : -1;
+        const statusLabel = response
+            ? t(isAnswered ? 'agentInput.asyncQuestion.answered' : 'agentInput.asyncQuestion.dismissed')
+            : t('agentInput.codexPermissionMode.readOnly');
+
+        return (
+            <View
+                testID="markdown-question-card"
+                style={[
+                    style.optionsContainer,
+                    style.questionCard,
+                    style.questionCardResolved,
+                    props.first && style.first,
+                    props.last && style.last,
+                ]}
+            >
+                <View style={[style.questionHeader, style.questionHeaderResolved]}>
+                    <Ionicons
+                        name={isAnswered ? 'checkmark-circle-outline' : 'help-circle-outline'}
+                        size={16}
+                        color={isAnswered ? (theme.dark ? theme.colors.success : theme.colors.text) : theme.colors.textSecondary}
+                    />
+                    <Text style={[style.questionLabel, style.questionLabelResolved]}>{t('tools.names.question')}</Text>
+                    <View
+                        testID="question-response-status-badge"
+                        style={[style.questionStatusBadge, isAnswered && style.questionStatusBadgeAnswered]}
+                    >
+                        <Text
+                            testID="question-response-status"
+                            style={[style.questionStatusText, isAnswered && style.questionStatusTextAnswered]}
+                        >
+                            {statusLabel}
+                        </Text>
+                    </View>
+                </View>
+                {props.question && (
+                    <Text selectable={props.selectable} style={[style.questionText, style.questionTextResolved]}>
+                        <RenderSpans
+                            spans={props.question}
+                            baseStyle={[style.questionText, style.questionTextResolved]}
+                            codeStyle={style.questionCodeResolved}
+                            selectable={props.selectable}
+                            onLinkPress={props.onLinkPress}
+                            variant={props.variant}
+                        />
+                    </Text>
+                )}
+                <View style={style.resolvedOptionsList}>
+                    {props.items.map((item, index) => {
+                        const isChosen = index === matchedOptionIndex;
+                        return (
+                            <View
+                                key={index}
+                                testID={`question-resolved-option-${index}`}
+                                style={[
+                                    style.optionItem,
+                                    style.optionItemResolved,
+                                    isChosen && style.optionItemSelected,
+                                ]}
+                            >
+                                <View style={[style.optionNumber, style.optionNumberResolved, isChosen && style.optionNumberResolvedSelected]}>
+                                    <Text style={[style.optionNumberText, style.optionNumberTextResolved, isChosen && style.optionNumberTextResolvedSelected]}>
+                                        {index + 1}
+                                    </Text>
+                                </View>
+                                <Text
+                                    selectable={props.selectable}
+                                    style={[
+                                        style.optionText,
+                                        style.optionTextResolved,
+                                        isChosen && style.optionTextResolvedSelected,
+                                        { flex: 1, minWidth: 0 },
+                                    ]}
+                                >
+                                    {item}
+                                </Text>
+                                {isChosen && <Ionicons name="checkmark" size={16} color={theme.colors.text} />}
+                            </View>
+                        );
+                    })}
+                </View>
+            </View>
+        );
+    }
     return (
         <View testID="markdown-question-card" onLayout={event => setCardWidth(event.nativeEvent.layout.width)} style={[style.optionsContainer, props.onOptionPress && style.questionCard, props.variant === 'foldedPrompt' && style.foldedOptionsContainer, props.first && style.first, props.last && style.last]}>
             {props.onOptionPress && <>
@@ -699,7 +780,7 @@ function RenderSpans(props: RenderSpanProps) {
                         key={index}
                         selectable={props.selectable}
                         accessibilityRole={isExternalLink ? 'link' : undefined}
-                        style={[props.baseStyle, isExternalLink && getLinkStyle(variant), isExternalLink && (typography.headings ? props.baseStyle : typography.body), span.styles.map(s => [getSpanStyle(s, variant), getSpanTypographyStyle(s, typography)])]}
+                        style={[props.baseStyle, isExternalLink && getLinkStyle(variant), isExternalLink && (typography.headings ? props.baseStyle : typography.body), span.styles.map(s => [getSpanStyle(s, variant), getSpanTypographyStyle(s, typography), s === 'code' && props.codeStyle])]}
                         {...(isExternalLink && Platform.OS === 'web' ? { onClick: () => props.onLinkPress(span.url!) } as any : {})}
                         onPress={isExternalLink && Platform.OS !== 'web'
                             ? () => props.onLinkPress(span.url!)
@@ -709,7 +790,7 @@ function RenderSpans(props: RenderSpanProps) {
                     </Text>
                 );
             } else {
-                return <Text key={index} selectable={props.selectable} style={[props.baseStyle, span.styles.map(s => [getSpanStyle(s, variant), getSpanTypographyStyle(s, typography)])]}>{linkFiles && workspace?.enabled ? <WorkspaceLinkedText text={span.text} /> : span.text}</Text>
+                return <Text key={index} selectable={props.selectable} style={[props.baseStyle, span.styles.map(s => [getSpanStyle(s, variant), getSpanTypographyStyle(s, typography), s === 'code' && props.codeStyle])]}>{linkFiles && workspace?.enabled ? <WorkspaceLinkedText text={span.text} /> : span.text}</Text>
             }
         })}
     </>)
@@ -1136,14 +1217,73 @@ const style = StyleSheet.create((theme) => ({
         padding: 12,
         gap: 6,
     },
+    questionCardResolved: {
+        borderRadius: 16,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        gap: 6,
+    },
     questionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, marginBottom: 6 },
+    questionHeaderResolved: { paddingLeft: 2, paddingRight: 0, marginBottom: 0, gap: 6 },
     questionLabel: { ...Typography.default(), fontSize: 13, color: theme.colors.textSecondary, flex: 1 },
+    questionLabelResolved: { ...Typography.default('semiBold'), fontSize: 12 },
+    questionStatusBadge: {
+        flexShrink: 0,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 999,
+        backgroundColor: theme.colors.surfaceHigh,
+        borderWidth: 1,
+        borderColor: theme.colors.divider,
+    },
+    questionStatusBadgeAnswered: {
+        backgroundColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.15 : 0.12),
+        borderColor: multiplyColorOpacity(theme.colors.success, theme.dark ? 0.30 : 0.28),
+    },
+    questionStatusText: {
+        ...Typography.default('semiBold'),
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+    },
+    questionStatusTextAnswered: {
+        color: theme.dark ? theme.colors.success : theme.colors.text,
+    },
     questionClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     questionText: { ...Typography.default('semiBold'), fontSize: 16, lineHeight: 24, color: theme.colors.text, marginHorizontal: 8, marginBottom: 10 },
+    questionTextResolved: { fontSize: 14.5, lineHeight: 21, marginHorizontal: 2, marginBottom: 2 },
+    questionCodeResolved: { fontSize: 14.5, lineHeight: 21 },
+    resolvedOptionsList: { flexDirection: 'column', gap: 4 },
     optionItemSelected: { backgroundColor: theme.colors.surfaceSelected },
+    optionItemResolved: {
+        minHeight: 32,
+        gap: 10,
+        backgroundColor: 'transparent',
+        borderRadius: 10,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+    },
     optionNumber: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.divider, backgroundColor: theme.colors.surface },
     optionNumberSelected: { backgroundColor: theme.colors.surfaceSelected },
+    optionNumberResolved: {
+        width: undefined,
+        height: undefined,
+        minWidth: 24,
+        minHeight: 24,
+        borderRadius: 12,
+        paddingHorizontal: 4,
+        flexShrink: 0,
+        backgroundColor: 'transparent',
+    },
+    optionNumberResolvedSelected: {
+        backgroundColor: multiplyColorOpacity(theme.colors.accent, 0.16),
+        borderColor: multiplyColorOpacity(theme.colors.accent, 0.45),
+    },
     optionNumberText: { ...Typography.default(), fontSize: 14, color: theme.colors.textSecondary },
+    optionNumberTextResolved: { fontSize: 12, lineHeight: 16, includeFontPadding: false },
+    optionNumberTextResolvedSelected: { ...Typography.default('semiBold'), color: theme.colors.text },
+    optionTextResolved: { fontSize: 13.5, lineHeight: 19, color: theme.colors.textSecondary },
+    optionTextResolvedSelected: { ...Typography.default('semiBold'), color: theme.colors.text },
     questionFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8, marginTop: 8 },
     questionFooterCompact: { flexDirection: 'column', alignItems: 'stretch', gap: 12 },
     questionActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },

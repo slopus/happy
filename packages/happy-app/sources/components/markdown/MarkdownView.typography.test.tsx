@@ -10,7 +10,10 @@ const navigation = vi.hoisted(() => ({ push: vi.fn(), navigate: vi.fn() }));
 
 vi.mock('react-native', () => ({
     Image: 'Image',
-    Platform: { OS: 'web' },
+    Platform: {
+        OS: 'web',
+        select: (spec: Record<string, unknown>) => spec.web ?? spec.default,
+    },
     Pressable: 'Pressable',
     TextInput: 'TextInput',
     View: 'View',
@@ -36,7 +39,7 @@ vi.mock('react-native-unistyles', () => {
             if (property === 'toString') return () => '#000000';
             const key = String(property);
             const nextPath = `${path}.${key}`;
-            if (['surface', 'surfacePressed', 'surfaceSelected', 'blockquoteBorder', 'border', 'title'].includes(key)) {
+            if (['surface', 'surfaceHigh', 'surfacePressed', 'surfaceSelected', 'blockquoteBorder', 'border', 'title', 'text', 'textSecondary', 'accent', 'success', 'divider'].includes(key)) {
                 return nextPath;
             }
             return makeThemeProxy(nextPath);
@@ -70,6 +73,9 @@ vi.mock('../haptics', () => ({ hapticsLight: vi.fn() }));
 vi.mock('./CodeBlockCopyButton', () => ({ CodeBlockCopyButton: 'CodeBlockCopyButton' }));
 
 import { WEB_DEFAULT_FONT_FAMILY } from '@/constants/Typography';
+import Color from 'color';
+import { appThemes } from '@/themePacks';
+import { multiplyColorOpacity } from '@/utils/colorOpacity';
 import { MarkdownView } from './MarkdownView';
 import { FileWorkspaceContext } from '@/components/fileWorkspace/context';
 import { FileWorkspaceController } from '@/components/fileWorkspace/controller';
@@ -255,6 +261,140 @@ describe('MarkdownView typography scope', () => {
         expect(renderer.root.findAllByType('TextInput')).toHaveLength(0);
         expect(renderer.root.findByProps({ testID: 'question-response-status' }).children).toContain(`agentInput.asyncQuestion.${status}`);
         expect(onOptionPress).not.toHaveBeenCalled();
+
+        const leftLabelStyle = flattenStyle(textNode(renderer, 'tools.names.question')!.props.style);
+        const badgeStyle = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status-badge' }).props.style);
+        const statusStyle = flattenStyle(renderer.root.findByProps({ testID: 'question-response-status' }).props.style);
+        expect(leftLabelStyle.flex).toBe(1);
+        expect(badgeStyle.flexShrink).toBe(0);
+        expect(badgeStyle.flex).toBeUndefined();
+        expect(statusStyle.flex).toBeUndefined();
+
+        const chosenRowStyle = flattenStyle(renderer.root.findByProps({ testID: 'question-resolved-option-1' }).props.style);
+        const otherRowStyle = flattenStyle(renderer.root.findByProps({ testID: 'question-resolved-option-0' }).props.style);
+        const checkmarks = renderer.root.findAllByType('Ionicons').filter((icon: any) => icon.props.name === 'checkmark');
+        if (status === 'answered') {
+            expect(chosenRowStyle.backgroundColor).toBe('theme.surfaceSelected');
+            expect(otherRowStyle.backgroundColor).toBe('transparent');
+            expect(checkmarks).toHaveLength(1);
+            expect(checkmarks[0].props.color).toBe('theme.text');
+        } else {
+            expect(chosenRowStyle.backgroundColor).toBe('transparent');
+            expect(otherRowStyle.backgroundColor).toBe('transparent');
+            expect(checkmarks).toHaveLength(0);
+        }
+    });
+
+    it('does not duplicate a custom reply inside the answered question card and trims preset matches', async () => {
+        const customReply = '是的，我先结合 goal-first-ops 来做任务拆解';
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire"
+                    optionResponse={{ status: 'answered', answer: customReply, updatedAt: 2 }}
+                    onOptionPress={vi.fn()}
+                />,
+            );
+        });
+
+        expect(renderer.root.findAllByProps({ testID: 'question-completed-answer' })).toHaveLength(0);
+        expect(textNode(renderer, customReply)).toBeUndefined();
+        expect(renderer.root.findAllByProps({ testID: 'question-resolved-option-0' })).toHaveLength(1);
+        expect(renderer.root.findAllByProps({ testID: 'question-resolved-option-1' })).toHaveLength(1);
+        expect(flattenStyle(renderer.root.findByProps({ testID: 'question-resolved-option-0' }).props.style)).toMatchObject({
+            backgroundColor: 'transparent',
+            minHeight: 32,
+        });
+        expect(flattenStyle(textNode(renderer, 'AI 提议')!.props.style).color).toBe('theme.textSecondary');
+        expect(renderer.root.findAllByType('Ionicons').filter((icon: any) => icon.props.name === 'checkmark')).toHaveLength(0);
+
+        // Also ensure submitting a custom reply directly from the card does not echo it back inside the card.
+        const onOptionPress = vi.fn().mockResolvedValue(undefined);
+        act(() => {
+            renderer.update(<MarkdownView markdown={QUESTION_MARKDOWN} optionKey="wire-custom" onOptionPress={onOptionPress} />);
+        });
+        act(() => { renderer.root.findByProps({ testID: 'question-custom-input' }).props.onChangeText(`  ${customReply}  `); });
+        await act(async () => { await renderer.root.findByProps({ testID: 'question-send' }).props.onPress(); });
+        expect(renderer.root.findAllByProps({ testID: 'question-completed-answer' })).toHaveLength(0);
+        expect(textNode(renderer, customReply)).toBeUndefined();
+
+        // Whitespace-only answered receipt leaves all options unselected.
+        act(() => {
+            renderer.update(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire-blank"
+                    optionResponse={{ status: 'answered', answer: '   \n ', updatedAt: 3 }}
+                    onOptionPress={vi.fn()}
+                />,
+            );
+        });
+        expect(renderer.root.findAllByType('Ionicons').filter((icon: any) => icon.props.name === 'checkmark')).toHaveLength(0);
+
+        // Trimmed preset answer still highlights the matching option cleanly.
+        act(() => {
+            renderer.update(
+                <MarkdownView
+                    markdown={QUESTION_MARKDOWN}
+                    optionKey="wire-trimmed"
+                    optionResponse={{ status: 'answered', answer: '  我选择 \n', updatedAt: 4 }}
+                    onOptionPress={vi.fn()}
+                />,
+            );
+        });
+        expect(flattenStyle(renderer.root.findByProps({ testID: 'question-resolved-option-1' }).props.style).backgroundColor).toBe('theme.surfaceSelected');
+        expect(flattenStyle(textNode(renderer, '我选择')!.props.style).color).toBe('theme.text');
+        expect(flattenStyle(textNode(renderer, 'AI 提议')!.props.style).color).toBe('theme.textSecondary');
+    });
+
+    it('avoids duplicate question title in read-only inactive history and scales inline code in resolved titles', () => {
+        const markdown = '是否修改 `MarkdownView.tsx`？\n\n<options>\n<option>是</option>\n<option>否</option>\n</options>';
+        act(() => {
+            renderer = TestRenderer.create(
+                <MarkdownView markdown={markdown} optionsInactive />,
+            );
+        });
+
+        // Preceding question paragraph must not duplicate above the resolved card even without onOptionPress.
+        const codeNodes = renderer.root.findAllByType('Text').filter((node: any) => node.props.children === 'MarkdownView.tsx');
+        expect(codeNodes).toHaveLength(1);
+        expect(flattenStyle(codeNodes[0].props.style)).toMatchObject({ fontSize: 14.5, lineHeight: 21 });
+        expect(flattenStyle(renderer.root.findByProps({ testID: 'question-response-status-badge' }).props.style)).toMatchObject({
+            flexShrink: 0,
+            backgroundColor: 'theme.surfaceHigh',
+        });
+        expect(renderer.root.findByProps({ testID: 'question-response-status' }).children).toContain('agentInput.codexPermissionMode.readOnly');
+    });
+
+    it('maintains readable WCAG contrast for resolved question card surfaces across all registered themes', () => {
+        const compositeOver = (fg: string, bg: string) => {
+            const top = Color(fg);
+            const base = Color(bg);
+            const alpha = top.alpha();
+            return Color.rgb(
+                Math.round(top.red() * alpha + base.red() * (1 - alpha)),
+                Math.round(top.green() * alpha + base.green() * (1 - alpha)),
+                Math.round(top.blue() * alpha + base.blue() * (1 - alpha)),
+            );
+        };
+
+        for (const [name, theme] of Object.entries(appThemes)) {
+            const answeredPillBg = compositeOver(
+                multiplyColorOpacity(theme.colors.success, theme.dark ? 0.15 : 0.12),
+                theme.colors.surface,
+            );
+            const answeredText = Color(theme.dark ? theme.colors.success : theme.colors.text);
+            expect(answeredText.contrast(answeredPillBg), `${name} answered pill text`).toBeGreaterThanOrEqual(4.5);
+            expect(answeredText.contrast(Color(theme.colors.surface)), `${name} answered header icon`).toBeGreaterThanOrEqual(4.5);
+
+            const chosenNumBg = compositeOver(
+                multiplyColorOpacity(theme.colors.accent, 0.16),
+                theme.colors.surfaceSelected,
+            );
+            expect(Color(theme.colors.text).contrast(chosenNumBg), `${name} chosen option numeral`).toBeGreaterThanOrEqual(4.5);
+            expect(Color(theme.colors.text).contrast(Color(theme.colors.surfaceSelected)), `${name} chosen checkmark`).toBeGreaterThanOrEqual(4.5);
+        }
     });
 
     it('keeps a skipped card available if its persistent receipt fails', async () => {
