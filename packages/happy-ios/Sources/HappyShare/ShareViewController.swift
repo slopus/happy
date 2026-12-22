@@ -28,6 +28,7 @@ public final class ShareViewController: UIViewController, UINavigationController
     private var connection: ShareConnection?
     private var tookTarget = false
     private var ended = false
+    private var cliSender: (sender: LegacyShare.Sender, key: SendKey)?
     private var sender: (sender: ShareSender, key: SendKey)?
 
     /// What makes a message the same one when it is sent again.
@@ -168,12 +169,12 @@ public final class ShareViewController: UIViewController, UINavigationController
 
     private func pick(on server: ShareSnapshot.Server, in snapshot: ShareSnapshot, access: ShareAccess) {
         connection?.close()
-        let connection = ShareConnection(access, makeTransport: services.makeTransport)
+        let connection = server.isCLI ? nil : ShareConnection(access, makeTransport: services.makeTransport)
         self.connection = connection
-        let page = ChatPickerViewController(title: AppLocalization.text.native_share_sendTo, images: Images(client: connection.client, offline: services.pictures(server.id)),
+        let page = ChatPickerViewController(title: AppLocalization.text.native_share_sendTo, images: connection.map { Images(client: $0.client, offline: services.pictures(server.id)) },
                                             close: { [weak self] in self?.end(sent: false) }) { [weak self] chat in self?.write(to: chat, on: server) }
         offerServers(of: snapshot, on: page, shown: server)
-        if !server.picker.isEmpty { page.show(server.picker) }
+        if server.isCLI || !server.picker.isEmpty { page.show(server.picker) }
         picker = page
         navigation.setViewControllers([page], animated: false)
         if !tookTarget, let target, target.server == server.id, let chat = (server.picker.pinned + server.picker.recent + server.picker.others).first(where: { $0.id == target.destination }) {
@@ -181,6 +182,7 @@ public final class ShareViewController: UIViewController, UINavigationController
             write(to: chat, on: server, animated: false)
         }
         // The list stands at once; what is new in it comes when the server answers.
+        guard let connection else { return }
         refreshing = Task { [weak page] in
             guard let next = await connection.chats(of: server), !Task.isCancelled else { return }
             page?.show(next)
@@ -190,16 +192,46 @@ public final class ShareViewController: UIViewController, UINavigationController
     // MARK: The message
 
     private func write(to chat: ChatPicker.Chat, on server: ShareSnapshot.Server, animated: Bool = true) {
-        let page = ShareComposeViewController(title: chat.kind == .channel ? "# " + chat.title : chat.title, message: message, remove: { [staging] in staging.remove($0.fileURL) },
-                                              send: { [weak self] progress in try await self?.send(to: chat.destination, on: server.id, progress: progress) },
+        if server.isCLI, case .agent(let id) = chat.destination {
+            let relay = LegacyShare(account: server.id, source: services.source)
+            opening = Task { [weak self] in
+                do {
+                    let rules = try await relay.rules(for: id)
+                    guard !Task.isCancelled else { return }
+                    self?.compose(chat, on: server, rules: rules, animated: animated)
+                } catch {
+                    guard !Task.isCancelled, let self else { return }
+                    picker?.chooseAgain()
+                    let alert = UIAlertController(title: nil, message: error as? ShareError == .openHappy ? AppLocalization.text.native_share_openHappyBody : AppLocalization.text.native_share_refused, preferredStyle: .alert)
+                    alert.addAction(.init(title: AppLocalization.text.common_ok, style: .default))
+                    navigation.present(alert, animated: true)
+                }
+            }
+        } else { compose(chat, on: server, rules: nil, animated: animated) }
+    }
+
+    private func compose(_ chat: ChatPicker.Chat, on server: ShareSnapshot.Server, rules: LegacyShare.Rules?, animated: Bool) {
+        let page = ShareComposeViewController(title: chat.kind == .channel ? "# " + chat.title : chat.title, message: message, rules: rules, remove: { [staging] in staging.remove($0.fileURL) },
+                                              send: { [weak self] progress in try await self?.send(to: chat.destination, on: server.id, rules: rules, progress: progress) },
                                               done: { [weak self] in self?.end(sent: true) })
         compose = page
         navigation.pushViewController(page, animated: animated)
     }
 
-    private func send(to destination: ChatPicker.Destination, on server: String, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let draft = message.draft
+    private func send(to destination: ChatPicker.Destination, on server: String, rules: LegacyShare.Rules?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        var draft = message.draft
+        if let rules {
+            let accepted = rules.plan(draft).accepted
+            draft = ShareDraft()
+            draft.text = message.draft.text
+            for file in accepted { draft.add(file) }
+        }
         let key = SendKey(server: server, destination: destination, files: draft.attachments.map(\.fileURL), text: draft.text)
+        if rules != nil, case .agent(let id) = destination {
+            if cliSender?.key != key { cliSender = (.init(.init(account: server, source: services.source)), key) }
+            try await cliSender?.sender.send(draft, to: id, progress: progress)
+            return
+        }
         // The same message goes on where it stopped; a changed one is another.
         if sender?.key != key {
             sender = (ShareSender(server: server, source: services.source, directory: staging.directory, makeTransport: services.makeTransport), key)

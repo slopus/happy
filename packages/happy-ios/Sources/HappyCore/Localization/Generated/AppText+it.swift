@@ -6560,6 +6560,7 @@ extension ItalianText {
         "Esclusi: \(TextNumber.format(count, "it")). Un messaggio può avere al massimo \(TextNumber.format(max, "it")) allegati."
     }
     public var native_share_message: String { "Messaggio" }
+    public var native_share_unsupported: String { "Questa sessione non supporta questo tipo o questa dimensione di file." }
     public var native_share_failed: String { "Non inviato. Controlla la connessione e riprova." }
     public var native_share_refused: String { "Non inviato. Forse non hai più accesso a questa chat." }
     public var native_share_tryAgain: String { "Riprova" }

@@ -6560,6 +6560,7 @@ extension PolishText {
         "Pominięto: \(TextNumber.format(count, "pl")). Wiadomość mieści najwyżej \(TextNumber.format(max, "pl")) załączników."
     }
     public var native_share_message: String { "Wiadomość" }
+    public var native_share_unsupported: String { "Ta sesja nie obsługuje tego typu lub rozmiaru pliku." }
     public var native_share_failed: String { "Nie wysłano. Sprawdź połączenie i spróbuj ponownie." }
     public var native_share_refused: String { "Nie wysłano. Możliwe, że nie masz już dostępu do tego czatu." }
     public var native_share_tryAgain: String { "Spróbuj ponownie" }

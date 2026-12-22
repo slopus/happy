@@ -19,6 +19,7 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
     typealias Send = @MainActor (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
 
     private typealias M = ShareComposeLayout.Metrics
+    private let rules: LegacyShare.Rules?
     private let message: ShareMessage
     private let remove: @MainActor (OutgoingAttachment) -> Void
     private let send: Send
@@ -60,7 +61,8 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
         }
     }
 
-    init(title: String, message: ShareMessage, remove: @escaping @MainActor (OutgoingAttachment) -> Void, send: @escaping Send, done: @escaping @MainActor () -> Void) {
+    init(title: String, message: ShareMessage, rules: LegacyShare.Rules? = nil, remove: @escaping @MainActor (OutgoingAttachment) -> Void, send: @escaping Send, done: @escaping @MainActor () -> Void) {
+        self.rules = rules
         self.message = message
         self.remove = remove
         self.send = send
@@ -148,11 +150,13 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
         field.text = message.draft.text
         placeholder.isHidden = !field.text.isEmpty
         for view in tiles + notes { view.removeFromSuperview() }
-        tiles = message.draft.attachments.map { attachment in
+        let plan = rules?.plan(message.draft)
+        tiles = (plan?.accepted ?? message.draft.attachments).map { attachment in
             ShareAttachmentTile(attachment) { [weak self] in self?.takeOut(attachment) }
         }
         for tile in tiles { strip.addSubview(tile) }
         var said = message.draft.problems.map(ShareWords.problem)
+        for file in plan?.rejected ?? [] { said.append(file.name + " · " + AppLocalization.text.native_share_unsupported) }
         if message.draft.leftOut > 0 { said.append(AppLocalization.text.native_share_leftOut(count: message.draft.leftOut, max: ShareDraft.maxAttachments)) }
         notes = said.map { words in
             let label = UILabel()
@@ -183,7 +187,8 @@ final class ShareComposeViewController: UIViewController, UITextViewDelegate {
 
     private func update() {
         let isSending = sending != nil
-        sendItem.isEnabled = message.loaded && !message.draft.isEmpty && !isSending
+        let files = rules?.plan(message.draft).accepted ?? message.draft.attachments
+        sendItem.isEnabled = message.loaded && (!files.isEmpty || !message.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && !isSending
         field.isEditable = message.loaded && !isSending
         for tile in tiles { tile.removable = !isSending }
         navigationItem.hidesBackButton = isSending

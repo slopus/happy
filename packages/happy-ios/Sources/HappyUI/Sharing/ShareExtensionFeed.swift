@@ -23,6 +23,7 @@ public final class ShareExtensionFeed {
     private var observation: AccountsObservation?
     private var following: (id: String, task: Task<Void, Never>)?
     private var watch: Watch?
+    private var relay: Task<Void, Never>?
 
     /// Nil without the App Group. Before the accounts are restored: what is
     /// refreshed from then on is shared.
@@ -30,6 +31,7 @@ public final class ShareExtensionFeed {
     public static func start(_ context: AppContext, group: ShareGroup) -> ShareExtensionFeed? {
         guard let file = group.snapshot else { return nil }
         context.account.agentConnections.shareAccess = group.access
+        context.account.cliShareAccess = group.access
         let feed = ShareExtensionFeed(context, file: file)
         current = feed
         return feed
@@ -73,12 +75,32 @@ public final class ShareExtensionFeed {
             let picker = kept[connection.id].flatMap { $0.userId == userId && $0.origin == origin ? $0.picker : nil } ?? ChatPicker()
             next.servers.append(.init(id: connection.id, name: connection.name, origin: origin, userId: userId, picker: picker))
         }
-        // An account of the old relay: signed in, and nothing to share to.
-        if next.servers.isEmpty, !account.accounts.isEmpty { next.servers = [.init(id: "relay", name: HappyCloud.name, origin: "", userId: nil, picker: ChatPicker())] }
+        let accounts = account.accounts.filter { !$0.isAgentConnection }
+        relay?.cancel()
+        if let access = account.cliShareAccess {
+            access.keepCLI(Set(accounts.map { "cli:" + $0.id }))
+            for cli in accounts {
+                let id = "cli:" + cli.id
+                if cli.isActive { next.current = id }
+                let name = Strings.AccountKind.subtitle(Strings.AccountKind.cli, cli.resolvedName ?? cli.username ?? cli.serverURL.host)
+                next.servers.append(.init(id: id, name: name, origin: "", userId: nil, picker: kept[id]?.picker ?? ChatPicker()))
+            }
+            relay = Task { [weak self] in
+                for cli in accounts {
+                    let id = "cli:" + cli.id
+                    let chats = await account.shareCLI(cli, into: access, unnamed: AppLocalization.text.session_newChat)
+                    guard !Task.isCancelled, let self, let index = snapshot.servers.firstIndex(where: { $0.id == id }) else { return }
+                    if chats == nil { access.remove(id) }
+                    snapshot.servers[index].picker = chats ?? ChatPicker()
+                    ShareSuggestions.keep(chats: Set(chats?.recent.map(\.id) ?? []), on: id)
+                    save()
+                }
+            }
+        }
         ShareSuggestions.keep(servers: Set(next.servers.filter(\.takesShares).map(\.id)), current: next.current)
         snapshot = next
         save()
-        follow(next.servers.first { $0.id == next.current && $0.takesShares }?.id)
+        follow(next.servers.first { $0.id == next.current && $0.takesShares && !$0.isCLI }?.id)
     }
 
     private func save() {
