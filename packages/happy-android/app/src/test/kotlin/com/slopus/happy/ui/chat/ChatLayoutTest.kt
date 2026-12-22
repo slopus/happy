@@ -153,18 +153,17 @@ class ChatLayoutTest {
         assertDp("chip ends 16 in", (PHONE_WIDTH - 16).dp, chip.right)
     }
 
-    // Agent text: 16 margins, 10 above and below; a 20-high copy button at the text's left edge.
+    // Agent text: 16 margins, 10 above and below, and no copy button.
     @Test
     fun agentText() {
         val row = ChatReduction.buildRow(ChatMessage.AgentText("a", 0, "Done."), isClaudeFlavor = true)!!
         rule.setHappyContent { MessageView(row, gray, MessageCallbacks()) }
         val container = rule.node(MessageTags.AGENT).bounds
         val text = rule.node(MarkdownTags.TEXT).bounds
-        val copy = rule.node(MessageTags.AGENT_COPY).bounds
         assertDp("10 margin above", 10, container.top)
         assertBox("text", text, 16.dp, container.top + 8.dp, text.right - text.left, 25.dp)
-        assertBox("copy", copy, 16.dp, text.bottom + 10.dp, 16.dp, 20.dp)
-        assertDp("copy button ends the block", 0, container.bottom - copy.bottom)
+        assertDp("the words end the block", 8, container.bottom - text.bottom)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Copy"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -408,14 +407,12 @@ class ChatLayoutTest {
         assertDp("40 under the path", 40, status.top - path.bottom)
     }
 
-    // MarkdownView code block: radius 8 card with 16 padding, the copy button 8 from the top right.
+    // MarkdownView code block: radius 8 card with 16 padding, no copy button.
     @Test
     fun codeBlock() {
         rule.setHappyContent { MarkdownView(parseMarkdown("```kotlin\nval x = 1\n```"), Modifier.fillMaxWidth()) }
         val block = rule.node(MarkdownTags.CODE_BLOCK).bounds
-        val copy = rule.node(MarkdownTags.CODE_COPY).bounds
-        assertDp("copy 8 from the right", 8, block.right - copy.right)
-        assertDp("copy 8 into the card", 8, copy.top - block.top)
+        rule.onNodeWithText("Copy").assertDoesNotExist()
         assertDp("8 above the card", 8, block.top)
         rule.onNodeWithText("kotlin").assertExists()
     }

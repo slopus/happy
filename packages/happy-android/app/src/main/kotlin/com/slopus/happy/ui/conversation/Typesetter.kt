@@ -82,6 +82,16 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
     var palette: ProsePalette = ProsePalette.of(if (night()) DarkColors else LightColors)
         private set
 
+    /**
+     * Always use bubbles, as the chat that shows has it: the agent's rows are
+     * laid out for its bubbles ([ProseKind.bubbled]). Told before a
+     * conversation's lane lays out its first rows, as [reportPalette] is.
+     */
+    @Volatile
+    var bubbles: Boolean = false
+
+    private fun kind(kind: ProseKind): ProseKind = if (bubbles) kind.bubbled else kind
+
     private val _version = mutableIntStateOf(0)
 
     /** Moves when layouts for a new geometry are in; rows read it so they draw them. */
@@ -237,22 +247,22 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
     override fun live(key: String, content: LiveText.Content, markdown: Boolean) {
         val geometry = geometry
         val source = if (markdown) {
-            ProseSource(key, ProseKind.Answer, content.text, content.blocks)
+            ProseSource(key, kind(ProseKind.Answer), content.text, content.blocks)
         } else {
             // A thought is laid out ahead only once its row was drawn: hidden (Show thinking off), never.
             if (synchronized(entries) { entries[key] } == null) return
-            ProseSource(key, ProseKind.Reasoning, content.text, emptyList())
+            ProseSource(key, kind(ProseKind.Reasoning), content.text, emptyList())
         }
         if (fresh(source, geometry) == null) build(source, geometry, drawn = false)
     }
 
     /** What [row] lays out, or null for a row with no prose (tools, pictures, failures). */
     fun sourceOf(row: ConversationRow): ProseSource? = when (row) {
-        is ConversationRow.Text -> row.live?.content?.value?.let { ProseSource(row.key, ProseKind.Answer, it.text, it.blocks) }
-            ?: ProseSource(row.key, ProseKind.Answer, row.text, row.blocks)
+        is ConversationRow.Text -> row.live?.content?.value?.let { ProseSource(row.key, kind(ProseKind.Answer), it.text, it.blocks) }
+            ?: ProseSource(row.key, kind(ProseKind.Answer), row.text, row.blocks)
         is ConversationRow.User -> row.text.takeIf { it.isNotEmpty() }?.let { ProseSource(row.key, row.proseKind, it, row.blocks) }
-        is ConversationRow.Collaborator -> ProseSource(row.key, ProseKind.Collaborator, row.text, row.blocks, collaboratorLabel)
-        is ConversationRow.Reasoning -> ProseSource(row.key, ProseKind.Reasoning, row.current, emptyList())
+        is ConversationRow.Collaborator -> ProseSource(row.key, kind(ProseKind.Collaborator), row.text, row.blocks, collaboratorLabel)
+        is ConversationRow.Reasoning -> ProseSource(row.key, kind(ProseKind.Reasoning), row.current, emptyList())
         else -> null
     }
 
@@ -309,7 +319,7 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
         private val OTHER_ROW = 48.dp
 
         private val MessageSpec16 = 16.dp
-        private val WARM_GLYPHS = listOf(Ionicon.CopyOutline, Ionicon.Checkmark, Ionicon.ChevronDown, Ionicon.ChevronUp)
+        private val WARM_GLYPHS = listOf(Ionicon.ChevronDown, Ionicon.ChevronUp)
 
         @Volatile private var instance: Typesetter? = null
 

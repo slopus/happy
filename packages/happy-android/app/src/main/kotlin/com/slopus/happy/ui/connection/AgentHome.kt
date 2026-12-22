@@ -1283,7 +1283,7 @@ private fun SignedInAgentHome(
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
             notice = notice ?: messagingNotice,
-            preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
+            preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor, graph.alwaysBubbles.enabled.collectAsStateWithLifecycle().value) },
             listState = listState,
             searchSources = remember(session) {
                 { read ->
@@ -1336,17 +1336,18 @@ internal fun sharedLink(graph: com.slopus.happy.AppGraph, id: String, item: com.
  * marks nothing read (iOS: "A preview is only looked at").
  */
 @Composable
-private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Conversation, bubbleColor: String?) {
+private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Conversation, bubbleColor: String?, bubbles: Boolean) {
     val colors = HappyTheme.colors
     val typesetter = Typesetter.of(LocalContext.current)
     typesetter.reportPalette(ProsePalette.of(colors))
+    typesetter.bubbles = bubbles
     // The agent's one conversation, the one its screen or a call may hold too: never shown, so never marked read from here.
     val conversation = remember(session, row.agentId) {
         PreviewHold(session.conversations.hold(row.agentId) { session.makeConversation(row.agentId, typesetter) })
     }.hold.conversation
     val state by conversation.state.collectAsStateWithLifecycle()
-    val actions = remember(conversation) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media) }
-    ChatPreviewTranscript(row.shownTitle(), state, userMessageBubblePalette(bubbleColor, colors), actions)
+    val actions = remember(conversation, bubbles) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media, wallpaper = bubbles) }
+    ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.OwnPeerBubble else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
 }
 
 /**

@@ -3085,13 +3085,27 @@ Each run of a Happy Agent conversation is a turn, drawn as desktop draws it
 / `toolGlyph`, so it reads "Shell ls", "Edit x.ts +3 −1" or "Explored a.ts",
 in the present tense while the call runs. `ui/chat/ToolView` is not used
 here. Once a run has `endedAt`, `Conversation.derive` adds a
-`ConversationRow.TurnEnd` ("Completed in 12s", which also copies the final
-answer, so that answer has no copy button of its own). `conversation/TurnFold`
-then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
+`ConversationRow.TurnEnd` ("Completed in 12s", light 12/16 italics).
+`conversation/TurnFold` then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
 the turn keeps the person's words, the answer, file edits, media, artifacts
 and failures. `Conversation.toggleTurn` opens or folds it, and
 `FoldHold` in ConversationScreen keeps the trace row where it was on screen.
 Words are in `strings_turns.xml`.
+
+**Always use bubbles** (an Appearance switch kept on the phone,
+`AlwaysBubblesSetting`, on unless turned off, as iOS's; off draws the chat
+on the plain page). `ui/conversation/AgentBubbles.kt` draws the agent's
+words, and cards that are its reply, in another person's bubble
+(`PeerSpec`), and its work (tool lines and sections, traces, thinking,
+notes) in quieter bubbles of their own: flat, outlined, greyer
+(`AgentBubbleSpec`, iOS `QuietBubbleLayout`; change both together), as wide
+as what they say but for a live section. Words and work each make their own
+runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
+bubble, at the start of the time's line, for display only: the state keeps
+its `TurnEnd` row. The page is the channels' wallpaper.
+
+**No copy buttons**: no message, code block, quote or turn end has one.
+A hold offers Copy and Select.
 
 **Group tool calls** (desktop's tool sections, an agent connection's
 Appearance switch kept on the phone, `ToolCallsGroupedSetting`, on unless
@@ -3159,11 +3173,7 @@ name over its version and how it ended, the cluster's `summary` as sent
 when the run is read. A run's result still `pending` isn't drawn: the
 cluster may withdraw it. The kept history keeps both fields (version 3).
 
-Code in a Happy Agent chat works as on desktop (3365ef9f, 3e08585d).
-ConversationScreen provides `LocalCodeCopy` = `CodeCopy.Icon`, so
-MarkdownView's code block shows a quiet 14 copy glyph in a 24 box, 6 in
-from its corner, which turns into a check for 1.6 s. The relay chat keeps
-its "Copy" pill. `proseSpans` marks inline code with `INLINE_CODE`. A long
+A code block or quote has no copy button. `proseSpans` marks inline code with `INLINE_CODE`. A long
 press on that code selects the whole span, both in place (`SelectionStart`)
 and in the lift's Select (`LiftSelection`).
 
@@ -4965,7 +4975,8 @@ way.
   own ground colour. The tile is the one every platform uses (320dp,
   seamless line doodles, vectors made from the design's SVG): ground
   `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
-  change it on every platform together. The agent chat has no wallpaper.
+  change it on every platform together. An agent chat has it with Always
+  use bubbles on, and none with it off.
 - **Attachments are the agent chat's.** A channel has no tile, viewer,
   player or file card of its own, and must not grow one.
   `MessagingMediaAccess` is the boundary: it turns a message's files into

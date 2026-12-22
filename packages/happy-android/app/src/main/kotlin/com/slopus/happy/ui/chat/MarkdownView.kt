@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
-import androidx.annotation.StringRes
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -55,10 +53,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -78,7 +73,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
-import com.slopus.happy.R
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.SpanStyle
@@ -86,8 +80,6 @@ import com.slopus.happy.chat.markdown.SyntaxTokenType
 import com.slopus.happy.chat.markdown.isHttpMarkdownLink
 import com.slopus.happy.chat.markdown.tokenizeCode
 import com.slopus.happy.diff.syntax.DiffSyntax
-import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.MarkdownImage
 import com.slopus.happy.ui.components.MermaidView
 import com.slopus.happy.ui.browser.LocalLinkOpener
@@ -111,11 +103,7 @@ object MarkdownTags {
     const val HEADER = "markdown.header"
     const val LIST = "markdown.list"
     const val CODE_BLOCK = "markdown.codeBlock"
-    const val CODE_COPY = "markdown.codeCopy"
-    const val CODE_COPY_GLYPH = "markdown.codeCopy.glyph"
     const val QUOTE = "markdown.quote"
-    const val QUOTE_COPY = "markdown.quoteCopy"
-    const val QUOTE_COPY_GLYPH = "markdown.quoteCopy.glyph"
     const val RULE = "markdown.rule"
     const val OPTION = "markdown.option"
     const val TABLE = "markdown.table"
@@ -160,14 +148,6 @@ object MarkdownSpec {
     val codePadding = 16.dp
     val codeLanguage = happyTextStyle(fontSize = 12, family = AppMono)
     val codeText = happyTextStyle(fontSize = 14, lineHeight = 20, family = AppMono)
-    val copyButtonText = happyTextStyle(fontSize = 12, lineHeight = 16)
-    /** [CodeCopy.Icon]: desktop's quiet button (3e08585d), [copyIconBox] in the code's colour [copyIconInset] in from the corner, reached [copyIconReach] around. */
-    val copyIcon = 14.dp
-    val copyIconBox = 24.dp
-    val copyIconInset = 6.dp
-    val copyIconReach = 40.dp
-    const val COPIED_MILLIS = 1500L
-    const val ICON_COPIED_MILLIS = 1600L
     /** A long code block whose words are streaming in is coloured again once they pause this long. */
     const val CODE_SETTLE_MILLIS = 200L
     /** A quote: its blocks [quoteIndent] in, past a round-ended [quoteBar] bar in the divider colour (iOS `MarkdownLayout.Metrics.quoteBar`, `quoteLead`). */
@@ -298,51 +278,32 @@ internal fun MarkdownBlockView(
         is MarkdownBlock.Table -> TableBlock(block)
         is MarkdownBlock.Image -> image?.invoke(block) ?: MarkdownImage(block.alt, block.url)
         is MarkdownBlock.Buttons -> LinkButtons(block.links)
-        is MarkdownBlock.Quote -> QuoteBlock(block, onOptionPress, image, copies = true)
+        is MarkdownBlock.Quote -> QuoteBlock(block, onOptionPress, image)
     }
 }
 
-/** A quote's blocks past its bar; the outermost ([copies]) offers [CopyButton] for its [MarkdownBlock.Quote.text], its words kept clear of it. */
+/** A quote's blocks past its bar. */
 @Composable
 private fun QuoteBlock(
     quote: MarkdownBlock.Quote,
     onOptionPress: ((String) -> Unit)?,
     image: (@Composable (MarkdownBlock.Image) -> Unit)?,
-    copies: Boolean,
 ) {
     val bar = HappyTheme.colors.divider
-    val icon = LocalCodeCopy.current == CodeCopy.Icon
-    Layout(
-        modifier = Modifier
+    Column(
+        Modifier
             .testTag(MarkdownTags.QUOTE)
             .fillMaxWidth()
             .drawBehind {
                 val left = if (layoutDirection == LayoutDirection.Rtl) size.width - MarkdownSpec.quoteBar.toPx() else 0f
                 val width = MarkdownSpec.quoteBar.toPx()
                 drawRoundRect(bar, Offset(left, 0f), Size(width, size.height), CornerRadius(width / 2))
-            },
-        content = {
-            Column(Modifier.padding(start = MarkdownSpec.quoteIndent)) {
-                for (block in quote.blocks) {
-                    if (block is MarkdownBlock.Quote) QuoteBlock(block, onOptionPress, image, copies = false)
-                    else MarkdownBlockView(block, onOptionPress, image)
-                }
             }
-            if (copies) CopyButton(quote.text, Color.Transparent, R.string.common_copy, MarkdownTags.QUOTE_COPY, MarkdownTags.QUOTE_COPY_GLYPH)
-        },
-    ) { measurables, constraints ->
-        val button = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
-        // The icon's reach may reach over the words; its box may not.
-        val clear = when {
-            button == null -> 0
-            icon -> (MarkdownSpec.copyIconInset + MarkdownSpec.copyIconBox).roundToPx()
-            else -> button.width
-        }
-        val words = measurables[0].measure(constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - clear).coerceAtLeast(0)))
-        val width = constraints.maxWidth
-        layout(width, maxOf(words.height, button?.height ?: 0)) {
-            words.placeRelative(0, 0)
-            button?.placeRelative(width - button.width, 0)
+            .padding(start = MarkdownSpec.quoteIndent),
+    ) {
+        for (block in quote.blocks) {
+            if (block is MarkdownBlock.Quote) QuoteBlock(block, onOptionPress, image)
+            else MarkdownBlockView(block, onOptionPress, image)
         }
     }
 }
@@ -601,79 +562,6 @@ private fun CodeBlock(content: String, language: String?) {
                 CodeChunks(chunks, chat.syntaxDefault, Modifier.padding(MarkdownSpec.codePadding))
             }
         }
-        CopyButton(content, colors.surfaceHighest, R.string.markdown_copy_code, MarkdownTags.CODE_COPY, MarkdownTags.CODE_COPY_GLYPH, Modifier.align(Alignment.TopEnd))
-    }
-}
-
-/**
- * A code block's copy ([LocalCodeCopy]) for [content], at the top right of
- * what it sits on: desktop's icon on a box of [background], read as
- * [label], or the "Copy" pill. A quote offers the same.
- */
-@Composable
-private fun CopyButton(content: String, background: Color, @StringRes label: Int, tag: String, glyphTag: String, modifier: Modifier = Modifier) {
-    val colors = HappyTheme.colors
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    val style = LocalCodeCopy.current
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(if (style == CodeCopy.Icon) MarkdownSpec.ICON_COPIED_MILLIS else MarkdownSpec.COPIED_MILLIS)
-            copied = false
-        }
-    }
-    if (style == CodeCopy.Icon) {
-        val description = stringResource(if (copied) R.string.common_copied else label)
-        Box(
-            modifier = modifier
-                .size(MarkdownSpec.copyIconReach)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    copy(content)
-                    copied = true
-                }
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                    testTag = tag
-                },
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = MarkdownSpec.copyIconInset, end = MarkdownSpec.copyIconInset)
-                    .size(MarkdownSpec.copyIconBox)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(background),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (copied) Ionicon.CheckmarkOutline else Ionicon.CopyOutline,
-                    MarkdownSpec.copyIcon,
-                    if (copied) colors.success else colors.textSecondary,
-                    Modifier.testTag(glyphTag),
-                )
-            }
-        }
-    } else {
-        Box(
-            modifier = modifier
-                .padding(top = 8.dp, end = 8.dp)
-                .testTag(tag)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (copied) colors.success else colors.surfaceHighest)
-                .border(1.dp, if (copied) colors.success else colors.divider, RoundedCornerShape(4.dp))
-                .clickable(role = Role.Button) {
-                    copy(content)
-                    copied = true
-                }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-            Text(
-                text = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
-                style = MarkdownSpec.copyButtonText,
-                color = colors.text,
-            )
-        }
     }
 }
 
@@ -759,15 +647,6 @@ private fun chunkAt(tops: IntArray, y: Int): Int {
     val found = tops.binarySearch(y, 0, tops.size - 1)
     return (if (found >= 0) found else -found - 2).coerceIn(0, tops.size - 2)
 }
-
-/**
- * How a code block offers its copy: happy-app's always-shown "Copy" pill
- * (the relay chat), or desktop's icon (3365ef9f, 3e08585d) that turns into
- * a check for 1.6 s, which a Happy Agent chat provides.
- */
-enum class CodeCopy { Pill, Icon }
-
-val LocalCodeCopy = staticCompositionLocalOf { CodeCopy.Pill }
 
 /**
  * A code block is drawn as texts of this many lines. Compose merges a
