@@ -72,15 +72,20 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
             crop?.dismiss(animated: true)
             var cropped = edit
             cropped.crop = chosen
-            Task { [weak self] in
-                let square = await Task.detached(priority: .userInitiated) {
-                    ProfileSource.prepare(PhotoEditRenderer.render(image, cropped, maxPixels: ProfilePhotoCrop.maxSide))
-                }.value
-                self?.picked(square)
-            }
+            self?.finish(image, cropped)
         }
         crop.onCancel = { [weak crop] in crop?.dismiss(animated: true) }
         controller.present(crop, animated: true)
+    }
+
+    /// The square chosen, rendered and shrunk off the main thread, picked.
+    private func finish(_ image: UIImage, _ edit: PhotoEdit) {
+        Task { [weak self] in
+            let square = await Task.detached(priority: .userInitiated) {
+                ProfileSource.prepare(PhotoEditRenderer.render(image, edit, maxPixels: ProfilePhotoCrop.maxSide))
+            }.value
+            self?.picked(square)
+        }
     }
 
     /// The picker's file only lives inside its callback, so it is decoded
