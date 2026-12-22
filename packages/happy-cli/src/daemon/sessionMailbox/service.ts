@@ -853,13 +853,22 @@ export function createSessionMailboxService(options: {
             return serialize(async () => {
                 if (disposed) return null;
                 const parentInfo = await deps.inspectSession(input.parentSessionId);
-                if (!parentInfo || parentInfo.application || parentInfo.sandbox || parentInfo.status === 'archived' || !parentInfo.deliverable) {
+                if (!parentInfo || parentInfo.application || parentInfo.sandbox || parentInfo.status === 'archived') {
                     return {
                         success: false,
                         delivered: false,
                         toSessionId: input.parentSessionId,
                         reason: 'target_archived',
                         error: 'Parent session is archived or unavailable for batch summary delivery',
+                    };
+                }
+                if (!parentInfo.deliverable) {
+                    return {
+                        success: false,
+                        delivered: false,
+                        toSessionId: input.parentSessionId,
+                        reason: 'target_unavailable',
+                        error: 'Parent session snapshot is temporarily unavailable for batch summary delivery',
                     };
                 }
                 const fromSessionId = `batch-${input.batchId}`.slice(0, 128);

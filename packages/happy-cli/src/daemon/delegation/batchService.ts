@@ -92,7 +92,7 @@ export interface DelegationBatchDependencies {
         title: string;
         subject: string;
         body: string;
-    }): Promise<{ delivered: boolean } | null>;
+    }): Promise<{ delivered: boolean; reason?: string; error?: string } | null>;
     provisionDetachedWorktree?: typeof provisionDetachedBlindWorktree;
     cleanupDetachedWorktree?: typeof cleanupDetachedBlindWorktree;
     freezeArtifact?: typeof freezeBatchArtifact;
@@ -113,16 +113,20 @@ function mapTaskStatusToMemberStatus(status: DelegatedTaskStatus, previous: Dele
     }
 }
 
+const DEFAULT_SUMMARY_RETRY_DELAYS_MS = [1_500, 4_000, 10_000] as const;
+
 export async function createDelegationBatchService(options: {
     directory: string;
     deps: DelegationBatchDependencies;
     judgeDeadlineMs?: number;
     deadlineRetryMs?: number;
+    summaryRetryDelaysMs?: readonly number[];
     deferStartupDispatch?: boolean;
 }) {
     const { deps } = options;
     const judgeDeadlineMs = Math.max(50, options.judgeDeadlineMs ?? DELEGATION_BATCH_DEFAULT_JUDGE_DEADLINE_MS);
     const deadlineRetryMs = Math.max(25, options.deadlineRetryMs ?? 5_000);
+    const summaryRetryDelaysMs = options.summaryRetryDelaysMs ?? DEFAULT_SUMMARY_RETRY_DELAYS_MS;
     const provisionWorktree = deps.provisionDetachedWorktree ?? provisionDetachedBlindWorktree;
     const cleanupWorktree = deps.cleanupDetachedWorktree ?? cleanupDetachedBlindWorktree;
     const freezeArtifact = deps.freezeArtifact ?? freezeBatchArtifact;
@@ -136,6 +140,11 @@ export async function createDelegationBatchService(options: {
     const deadlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const judgeDeadlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const reconcileRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const summaryRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const summaryRetryAttempts = new Map<string, number>();
+    const summaryRedeliveryRequested = new Set<string>();
+    const confirmedSummaryRevisions = new Map<string, number>();
+    const summaryConflictRevisions = new Map<string, number>();
     const publishes = new Map<string, Promise<void>>();
     const judgeDispatchInFlight = new Set<string>();
     const summaryDeliveryInFlight = new Set<string>();
@@ -403,42 +412,182 @@ export async function createDelegationBatchService(options: {
         return { subject, body };
     }
 
+    function clearSummaryRetryTimer(batchId: string): void {
+        const timer = summaryRetryTimers.get(batchId);
+        if (timer) {
+            clearTimeout(timer);
+            summaryRetryTimers.delete(batchId);
+        }
+    }
+
+    function clearSummaryRetry(batchId: string): void {
+        clearSummaryRetryTimer(batchId);
+        summaryRetryAttempts.delete(batchId);
+    }
+
+    const NON_RETRYABLE_SUMMARY_REASONS = new Set([
+        'target_archived',
+        'not_linked',
+        'hop_limit_reached',
+        'invalid_request',
+    ]);
+
+    function isLocalIdConflictMessage(message: string): boolean {
+        return message.includes('message-local-id-conflict');
+    }
+
+    function isNonRetryableSummaryError(message: string): boolean {
+        return isLocalIdConflictMessage(message)
+            || message.includes('conversation-write-fence-required')
+            || /\bHTTP (?:400|401|403|404|428)\b/.test(message)
+            || message.includes('Session mail conversation changed')
+            || message.includes('Session mail recipient is not the active conversation member')
+            || message.includes('Cannot verify session mail conversation root')
+            || message.includes('Target session encryption is unavailable on this daemon');
+    }
+
+    function isNonRetryableSummaryResult(result: { delivered: boolean; reason?: string; error?: string } | null | undefined): boolean {
+        if (result === null) return true;
+        if (!result) return false;
+        if (result.reason && NON_RETRYABLE_SUMMARY_REASONS.has(result.reason)) return true;
+        if (typeof result.error === 'string' && isNonRetryableSummaryError(result.error)) return true;
+        return false;
+    }
+
+    function scheduleSummaryRetry(batchId: string): void {
+        if (disposed) return;
+        const batch = batches.get(batchId);
+        if (!batch || !isDelegationBatchFinal(batch.status) || batch.status === 'cancelled') {
+            clearSummaryRetry(batchId);
+            return;
+        }
+        const deliveryKeyRevision = Math.max(1, batch.sealedRevision);
+        if (batch.summaryDeliveredRevision === deliveryKeyRevision) {
+            clearSummaryRetry(batchId);
+            confirmedSummaryRevisions.delete(batchId);
+            return;
+        }
+        if (summaryConflictRevisions.get(batchId) === deliveryKeyRevision) {
+            clearSummaryRetry(batchId);
+            return;
+        }
+        const attempt = summaryRetryAttempts.get(batchId) ?? 0;
+        if (attempt >= summaryRetryDelaysMs.length) return;
+        const delayMs = summaryRetryDelaysMs[attempt];
+        summaryRetryAttempts.set(batchId, attempt + 1);
+        clearSummaryRetryTimer(batchId);
+        const timer = setTimeout(() => {
+            summaryRetryTimers.delete(batchId);
+            if (disposed) return;
+            runBackground('retry-deliver-summary', () => deliverFinalSummary(batchId));
+        }, delayMs);
+        timer.unref?.();
+        summaryRetryTimers.set(batchId, timer);
+    }
+
     async function deliverFinalSummary(batchId: string): Promise<void> {
         if (disposed || summaryDeliveryInFlight.has(batchId)) return;
-        const snapshot = await serialize(() => {
-            const batch = batches.get(batchId);
-            if (!batch || !isDelegationBatchFinal(batch.status) || batch.status === 'cancelled') return null;
-            const deliveryKeyRevision = Math.max(1, batch.sealedRevision);
-            if (batch.summaryDeliveredRevision === deliveryKeyRevision) return null;
-            return {
-                batchId: batch.id,
-                sealedRevision: deliveryKeyRevision,
-                parentSessionId: batch.parentSessionId,
-                title: batch.title,
-                ...formatBatchSummaryMail(batch),
-            };
-        });
-        if (!snapshot) return;
+        // Acquire in-flight guard synchronously BEFORE awaiting serialize() to prevent TOCTOU double delivery.
         summaryDeliveryInFlight.add(batchId);
+        clearSummaryRetryTimer(batchId);
+        let shouldScheduleRetry = false;
+        let shouldRedeliverImmediately = false;
         try {
-            const delivered = await deps.deliverBatchSummary(snapshot);
-            if (delivered?.delivered) {
-                await serialize(() => {
-                    const batch = batches.get(batchId);
-                    if (!batch) return;
-                    const draft = cloneBatch(batch);
-                    draft.summaryDeliveredRevision = snapshot.sealedRevision;
-                    draft.updatedAt = Date.now();
-                    commitBatch(draft);
-                });
-            }
-        } catch (error) {
-            logger.warn('[DELEGATION BATCH] Failed to deliver batch summary mail', {
-                batchId,
-                error: error instanceof Error ? error.message : String(error),
+            const snapshot = await serialize(() => {
+                if (disposed) return null;
+                const batch = batches.get(batchId);
+                if (!batch || !isDelegationBatchFinal(batch.status) || batch.status === 'cancelled') return null;
+                const deliveryKeyRevision = Math.max(1, batch.sealedRevision);
+                if (batch.summaryDeliveredRevision === deliveryKeyRevision) return null;
+                if (summaryConflictRevisions.get(batchId) === deliveryKeyRevision) return null;
+                return {
+                    batchId: batch.id,
+                    sealedRevision: deliveryKeyRevision,
+                    parentSessionId: batch.parentSessionId,
+                    title: batch.title,
+                    ...formatBatchSummaryMail(batch),
+                };
             });
+            if (!snapshot) {
+                clearSummaryRetry(batchId);
+                return;
+            }
+
+            let deliveryConfirmed = confirmedSummaryRevisions.get(batchId) === snapshot.sealedRevision;
+            if (!deliveryConfirmed) {
+                try {
+                    const delivered = await deps.deliverBatchSummary(snapshot);
+                    if (delivered?.delivered) {
+                        deliveryConfirmed = true;
+                        confirmedSummaryRevisions.set(batchId, snapshot.sealedRevision);
+                    } else if (isNonRetryableSummaryResult(delivered)) {
+                        if (typeof delivered?.error === 'string' && isLocalIdConflictMessage(delivered.error)) {
+                            summaryConflictRevisions.set(batchId, snapshot.sealedRevision);
+                        }
+                        clearSummaryRetry(batchId);
+                    } else {
+                        shouldScheduleRetry = true;
+                    }
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    logger.warn('[DELEGATION BATCH] Failed to deliver batch summary mail', {
+                        batchId,
+                        error: message,
+                    });
+                    if (isLocalIdConflictMessage(message)) {
+                        summaryConflictRevisions.set(batchId, snapshot.sealedRevision);
+                    }
+                    shouldScheduleRetry = !isNonRetryableSummaryError(message);
+                    if (!shouldScheduleRetry) clearSummaryRetry(batchId);
+                }
+            }
+
+            if (deliveryConfirmed) {
+                try {
+                    await serialize(() => {
+                        const batch = batches.get(batchId);
+                        if (!batch) return;
+                        const draft = cloneBatch(batch);
+                        draft.summaryDeliveredRevision = snapshot.sealedRevision;
+                        draft.updatedAt = Date.now();
+                        commitBatch(draft);
+                    });
+                    confirmedSummaryRevisions.delete(batchId);
+                    clearSummaryRetry(batchId);
+                } catch (error) {
+                    // Delivery already succeeded; retry ONLY persisting summaryDeliveredRevision without re-sending mail.
+                    logger.warn('[DELEGATION BATCH] Failed to persist delivered batch summary revision', {
+                        batchId,
+                        sealedRevision: snapshot.sealedRevision,
+                        error: error instanceof Error ? error.message : String(error),
+                    });
+                    shouldScheduleRetry = true;
+                }
+            }
         } finally {
             summaryDeliveryInFlight.delete(batchId);
+            if (!disposed) {
+                const batch = batches.get(batchId);
+                const deliveryKeyRevision = batch ? Math.max(1, batch.sealedRevision) : 0;
+                const stillPending = Boolean(
+                    batch
+                    && isDelegationBatchFinal(batch.status)
+                    && batch.status !== 'cancelled'
+                    && batch.summaryDeliveredRevision !== deliveryKeyRevision
+                    && summaryConflictRevisions.get(batchId) !== deliveryKeyRevision,
+                );
+                if (summaryRedeliveryRequested.delete(batchId) && stillPending) {
+                    clearSummaryRetry(batchId);
+                    shouldRedeliverImmediately = true;
+                } else if (shouldScheduleRetry && stillPending) {
+                    scheduleSummaryRetry(batchId);
+                }
+            } else {
+                summaryRedeliveryRequested.delete(batchId);
+            }
+        }
+        if (shouldRedeliverImmediately) {
+            runBackground('redeliver-summary-on-relay', () => deliverFinalSummary(batchId));
         }
     }
 
@@ -1765,8 +1914,18 @@ export async function createDelegationBatchService(options: {
                 scheduleJudgeDeadline(batch);
                 runBackground('reconcile-judging', () => reconcileBatchTasks(batch));
             } else if (isDelegationBatchFinal(batch.status)) {
-                if (batch.status !== 'cancelled' && batch.summaryDeliveredRevision !== Math.max(1, batch.sealedRevision)) {
-                    runBackground('deliver-summary', () => deliverFinalSummary(batch.id));
+                const deliveryKeyRevision = Math.max(1, batch.sealedRevision);
+                if (
+                    batch.status !== 'cancelled'
+                    && batch.summaryDeliveredRevision !== deliveryKeyRevision
+                    && summaryConflictRevisions.get(batch.id) !== deliveryKeyRevision
+                ) {
+                    clearSummaryRetry(batch.id);
+                    if (summaryDeliveryInFlight.has(batch.id)) {
+                        summaryRedeliveryRequested.add(batch.id);
+                    } else {
+                        runBackground('deliver-summary', () => deliverFinalSummary(batch.id));
+                    }
                 }
                 runBackground('cleanup-worktrees', () => cleanupBatchWorktrees(batch.id));
             }
@@ -1927,6 +2086,10 @@ export async function createDelegationBatchService(options: {
                     commitBatch(draft);
                     clearDeadline(draft.id);
                     clearJudgeDeadline(draft.id);
+                    clearSummaryRetry(draft.id);
+                    summaryRedeliveryRequested.delete(draft.id);
+                    confirmedSummaryRevisions.delete(draft.id);
+                    summaryConflictRevisions.delete(draft.id);
                     publish(draft.parentSessionId);
                     return targets;
                 });
@@ -1950,6 +2113,12 @@ export async function createDelegationBatchService(options: {
             judgeDeadlineTimers.clear();
             for (const timer of reconcileRetryTimers.values()) clearTimeout(timer);
             reconcileRetryTimers.clear();
+            for (const timer of summaryRetryTimers.values()) clearTimeout(timer);
+            summaryRetryTimers.clear();
+            summaryRetryAttempts.clear();
+            summaryRedeliveryRequested.clear();
+            confirmedSummaryRevisions.clear();
+            summaryConflictRevisions.clear();
         },
     };
 }

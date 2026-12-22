@@ -1279,4 +1279,261 @@ describe('DelegationBatchService anti-anchoring convergence', () => {
         expect(sealed2.batch?.members[0].includedInSeal).toBe(true);
         expect(sealed2.batch?.members[0].result?.text).toBe('Peer A completed before deadline');
     });
+
+    it('automatically retries transient batch summary delivery failures with bounded backoff and skips non-retryable terminal errors', async () => {
+        const h = createHarness();
+        let attempts = 0;
+        const origDeliver = h.deps.deliverBatchSummary;
+        h.deps.deliverBatchSummary = vi.fn(async input => {
+            attempts += 1;
+            if (attempts === 1) {
+                return { delivered: false, reason: 'delivery_failed', error: 'Session mail write was not acknowledged (HTTP 409: conversation-write-fence-stale)' };
+            }
+            if (attempts === 2) {
+                throw new Error('Transient relay timeout');
+            }
+            return origDeliver(input);
+        });
+
+        const service = await createDelegationBatchService({
+            directory: h.storageDir,
+            deps: h.deps,
+            summaryRetryDelaysMs: [25, 40, 80],
+        });
+        disposers.push(() => service.dispose());
+
+        const started = await service.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-summary-retry',
+            intent: 'explicit',
+            title: 'Summary backoff retry',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        const [mA, mB] = started.batch!.members;
+        h.emitTask(service, mA.taskId, 'completed', 'A ok');
+        h.emitTask(service, mB.taskId, 'completed', 'B ok');
+
+        // Without onRelayConnected(), automatic bounded retry recovers after two transient failures
+        await vi.waitFor(() => expect(h.deliveredSummaries).toHaveLength(1), { timeout: 3_000 });
+        expect(attempts).toBe(3);
+
+        // Non-retryable target_archived stops immediately after 1 attempt
+        let archivedAttempts = 0;
+        h.deps.deliverBatchSummary = vi.fn(async () => {
+            archivedAttempts += 1;
+            return { delivered: false, reason: 'target_archived', error: 'Parent session is archived' };
+        });
+        const startedArchived = await service.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-summary-archived',
+            intent: 'explicit',
+            title: 'Archived parent no retry',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h.emitTask(service, startedArchived.batch!.members[0].taskId, 'completed', 'A');
+        h.emitTask(service, startedArchived.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(archivedAttempts).toBe(1));
+        await new Promise(resolve => setTimeout(resolve, 120));
+        expect(archivedAttempts).toBe(1);
+
+        // Non-retryable message-local-id-conflict (both return and catch) stops immediately AND stays suppressed on reconnect
+        const conflictAttemptsByBatch = new Map<string, number>();
+        h.deps.deliverBatchSummary = vi.fn(async input => {
+            conflictAttemptsByBatch.set(input.batchId, (conflictAttemptsByBatch.get(input.batchId) ?? 0) + 1);
+            throw new Error('Session mail write was not acknowledged (HTTP 409: message-local-id-conflict)');
+        });
+        const startedConflict = await service.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-summary-conflict',
+            intent: 'explicit',
+            title: 'LocalId conflict no retry',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h.emitTask(service, startedConflict.batch!.members[0].taskId, 'completed', 'A');
+        h.emitTask(service, startedConflict.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(conflictAttemptsByBatch.get(startedConflict.batchId!)).toBe(1));
+        await new Promise(resolve => setTimeout(resolve, 120));
+        service.onRelayConnected();
+        await new Promise(resolve => setTimeout(resolve, 60));
+        expect(conflictAttemptsByBatch.get(startedConflict.batchId!)).toBe(1);
+
+        // Guard abort ("Session mail conversation changed") never retries to a replacement context
+        let changedAttempts = 0;
+        h.deps.deliverBatchSummary = vi.fn(async () => {
+            changedAttempts += 1;
+            return { delivered: false, reason: 'delivery_failed', error: 'Session mail conversation changed' };
+        });
+        const startedChanged = await service.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-summary-changed',
+            intent: 'explicit',
+            title: 'Conversation changed no retry',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h.emitTask(service, startedChanged.batch!.members[0].taskId, 'completed', 'A');
+        h.emitTask(service, startedChanged.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(changedAttempts).toBe(1));
+        await new Promise(resolve => setTimeout(resolve, 120));
+        expect(changedAttempts).toBe(1);
+    });
+
+    it('handles retry exhaustion + reconnect reset, in-flight onRelayConnected redelivery, post-delivery disk failure without duplicate mail, and dispose timer cleanup', async () => {
+        // 1. Exhaust retry budget (1 + 2 retries = 3 attempts), then onRelayConnected() resets budget and succeeds
+        const h1 = createHarness();
+        let exhaustionAttempts = 0;
+        let allowExhausted = false;
+        const origDeliver1 = h1.deps.deliverBatchSummary;
+        h1.deps.deliverBatchSummary = vi.fn(async input => {
+            exhaustionAttempts += 1;
+            if (!allowExhausted) return { delivered: false, reason: 'target_unavailable', error: 'Snapshot unavailable' };
+            return origDeliver1(input);
+        });
+        const s1 = await createDelegationBatchService({
+            directory: h1.storageDir,
+            deps: h1.deps,
+            summaryRetryDelaysMs: [20, 20],
+        });
+        disposers.push(() => s1.dispose());
+        const b1 = await s1.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-exhaust-reset',
+            intent: 'explicit',
+            title: 'Exhaust then reconnect',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h1.emitTask(s1, b1.batch!.members[0].taskId, 'completed', 'A');
+        h1.emitTask(s1, b1.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(exhaustionAttempts).toBe(3), { timeout: 2_000 });
+        await new Promise(resolve => setTimeout(resolve, 80));
+        expect(exhaustionAttempts).toBe(3);
+
+        allowExhausted = true;
+        s1.onRelayConnected();
+        await vi.waitFor(() => expect(h1.deliveredSummaries).toHaveLength(1), { timeout: 2_000 });
+        expect(exhaustionAttempts).toBe(4);
+
+        // 2. onRelayConnected() firing while a stale pre-reconnect delivery is still in-flight triggers an immediate fresh retry
+        const h2 = createHarness();
+        let resolveStale!: (value: { delivered: boolean; reason: string }) => void;
+        let inFlightCalls = 0;
+        const origDeliver2 = h2.deps.deliverBatchSummary;
+        h2.deps.deliverBatchSummary = vi.fn(async input => {
+            inFlightCalls += 1;
+            if (inFlightCalls === 1) {
+                return await new Promise<{ delivered: boolean; reason: string }>(resolve => {
+                    resolveStale = resolve;
+                });
+            }
+            return origDeliver2(input);
+        });
+        const s2 = await createDelegationBatchService({
+            directory: h2.storageDir,
+            deps: h2.deps,
+            summaryRetryDelaysMs: [5_000],
+        });
+        disposers.push(() => s2.dispose());
+        const b2 = await s2.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-inflight-reconnect',
+            intent: 'explicit',
+            title: 'In-flight reconnect',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h2.emitTask(s2, b2.batch!.members[0].taskId, 'completed', 'A');
+        h2.emitTask(s2, b2.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(inFlightCalls).toBe(1));
+        // Relay reconnects while the first call is still blocked; then the stale call resolves with target_archived
+        s2.onRelayConnected();
+        resolveStale({ delivered: false, reason: 'target_archived' });
+        await vi.waitFor(() => expect(h2.deliveredSummaries).toHaveLength(1), { timeout: 2_000 });
+        expect(inFlightCalls).toBe(2);
+
+        // 3. Transient disk failure persisting summaryDeliveredRevision after delivered: true NEVER re-sends mail
+        const h3 = createHarness();
+        let deliveryCalls3 = 0;
+        const origDeliver3 = h3.deps.deliverBatchSummary;
+        const batchesDir3 = join(h3.storageDir, 'batches');
+        h3.deps.deliverBatchSummary = vi.fn(async input => {
+            deliveryCalls3 += 1;
+            const res = await origDeliver3(input);
+            // Make directory read-only right after delivery succeeds so commitBatch(draft) fails once
+            chmodSync(batchesDir3, 0o500);
+            setTimeout(() => { try { chmodSync(batchesDir3, 0o700); } catch {} }, 40);
+            return res;
+        });
+        const s3 = await createDelegationBatchService({
+            directory: h3.storageDir,
+            deps: h3.deps,
+            summaryRetryDelaysMs: [80, 120],
+        });
+        disposers.push(() => {
+            try { chmodSync(batchesDir3, 0o700); } catch {}
+            s3.dispose();
+        });
+        const b3 = await s3.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-commit-retry-no-dup',
+            intent: 'explicit',
+            title: 'Commit retry without duplicate send',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h3.emitTask(s3, b3.batch!.members[0].taskId, 'completed', 'A');
+        h3.emitTask(s3, b3.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => {
+            const persisted = JSON.parse(readFileSync(join(batchesDir3, `batch-${b3.batchId!}.json`), 'utf8'));
+            expect(persisted.summaryDeliveredRevision).toBe(1);
+        }, { timeout: 2_000 });
+        expect(deliveryCalls3).toBe(1);
+        expect(h3.deliveredSummaries).toHaveLength(1);
+
+        // 4. dispose() cancels any armed summary retry timer
+        const h4 = createHarness();
+        let disposeCalls = 0;
+        h4.deps.deliverBatchSummary = vi.fn(async () => {
+            disposeCalls += 1;
+            return { delivered: false, reason: 'delivery_failed' };
+        });
+        const s4 = await createDelegationBatchService({
+            directory: h4.storageDir,
+            deps: h4.deps,
+            summaryRetryDelaysMs: [60, 60],
+        });
+        const b4 = await s4.handle({
+            action: 'start',
+            parentSessionId: 'parent-1',
+            requestId: 'batch-dispose-timer',
+            intent: 'explicit',
+            title: 'Dispose cancels retry timer',
+            artifact: { kind: 'document', subject: 'Spec' },
+            reviewers: [{ route: { agent: 'codex' } }, { route: { agent: 'antigravity' } }],
+            judge: 'none',
+        });
+        h4.emitTask(s4, b4.batch!.members[0].taskId, 'completed', 'A');
+        h4.emitTask(s4, b4.batch!.members[1].taskId, 'completed', 'B');
+        await vi.waitFor(() => expect(disposeCalls).toBe(1));
+        s4.dispose();
+        await new Promise(resolve => setTimeout(resolve, 150));
+        expect(disposeCalls).toBe(1);
+    });
 });

@@ -704,6 +704,156 @@ describe('createDaemonSessionMailboxRuntime encrypted delivery', () => {
         expect(axios.post).toHaveBeenCalledTimes(2);
     });
 
+    it('survives multi-bump concurrent metadata 409 stale bursts with backoff, preserving exact bytes and failing closed on identity change or exhaustion', async () => {
+        const f = encryptedFixture();
+        f.switched();
+        let bumps = 0;
+        vi.mocked(axios.post)
+            .mockImplementationOnce(async () => {
+                bumps += 1;
+                f.versions.set('parent', 82);
+                f.versions.set('root', 28);
+                return stale as any;
+            })
+            .mockImplementationOnce(async () => {
+                bumps += 1;
+                f.versions.set('parent', 83);
+                f.versions.set('root', 29);
+                return stale as any;
+            })
+            .mockImplementationOnce(async () => {
+                bumps += 1;
+                f.versions.set('parent', 84);
+                f.versions.set('root', 30);
+                return stale as any;
+            });
+
+        expect(await f.send()).toMatchObject({ delivered: true });
+        expect(bumps).toBe(3);
+        expect(axios.post).toHaveBeenCalledTimes(4);
+        expect(wire(3)).toEqual({
+            ...wire(0),
+            conversationGuard: { rootSessionId: 'root', rootMetadataVersion: 30, targetMetadataVersion: 84 },
+        });
+
+        // Exhausting all stale retries surfaces the server error code and stops cleanly
+        const fExhausted = encryptedFixture();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post).mockResolvedValue(stale as any);
+        const exhausted = await fExhausted.send();
+        expect(exhausted).toMatchObject({ delivered: false });
+        expect(exhausted.error).toContain('HTTP 409: conversation-write-fence-stale');
+        expect(axios.post).toHaveBeenCalledTimes(5);
+
+        // Non-empty messages on 409 NEVER retries
+        const fPartial = encryptedFixture();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post).mockResolvedValueOnce({
+            status: 409,
+            data: { error: 'conversation-write-fence-stale', messages: [{ id: 'm1', localId: 'other', seq: 1 }] },
+        } as any);
+        expect(await fPartial.send()).toMatchObject({ delivered: false });
+        expect(axios.post).toHaveBeenCalledTimes(1);
+
+        // Identity change on a later stale retry aborts immediately without posting
+        const fChangedLater = encryptedFixture();
+        const { target } = fChangedLater.switched();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post)
+            .mockImplementationOnce(async () => {
+                fChangedLater.versions.set('parent', 82);
+                return stale as any;
+            })
+            .mockImplementationOnce(async () => {
+                target.continuationOfSessionId = 'switched-mid-burst';
+                return stale as any;
+            });
+        expect(await fChangedLater.send()).toMatchObject({ delivered: false });
+        expect(axios.post).toHaveBeenCalledTimes(2);
+
+        // Lost ACK inside a stale retry repeats the exact fresh.guard + ciphertext once and recovers
+        const fLostAckInStale = encryptedFixture();
+        fLostAckInStale.switched();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post)
+            .mockImplementationOnce(async () => {
+                fLostAckInStale.versions.set('parent', 82);
+                fLostAckInStale.versions.set('root', 28);
+                return stale as any;
+            })
+            .mockRejectedValueOnce(Object.assign(new Error('ECONNRESET'), { isAxiosError: true }))
+            .mockImplementationOnce(async (_url, body: any) => ({
+                status: 200,
+                data: { messages: [{ id: 'ack-lost', localId: body.messages[0].localId, seq: 99 }] },
+            }) as any);
+        expect(await fLostAckInStale.send()).toMatchObject({ delivered: true });
+        expect(axios.post).toHaveBeenCalledTimes(3);
+        expect(wire(2)).toEqual(wire(1));
+        expect(wire(1).conversationGuard).toEqual({ rootSessionId: 'root', rootMetadataVersion: 28, targetMetadataVersion: 82 });
+
+        // assertCurrent() failing during backoff sleep aborts before the next readGuard / axios.post
+        const fSwappedDuringSleep = encryptedFixture();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post)
+            .mockImplementationOnce(async () => {
+                fSwappedDuringSleep.versions.set('parent', 82);
+                return stale as any;
+            })
+            .mockImplementationOnce(async () => {
+                // Triggered right before the 75ms sleep: remove parent from live tracked map while sleeping
+                setTimeout(() => { fSwappedDuringSleep.map.delete('parent'); }, 10);
+                return stale as any;
+            });
+        const swappedResult = await fSwappedDuringSleep.send();
+        expect(swappedResult).toMatchObject({ delivered: false });
+        expect(swappedResult.error).toContain('Target session identity changed during mail delivery');
+        expect(axios.post).toHaveBeenCalledTimes(2);
+
+        // Control chars and oversized server error strings are sanitized and clamped
+        const fDirtyError = encryptedFixture();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(axios.post).mockResolvedValueOnce({
+            status: 400,
+            data: { error: `bad\n\r\tpayload ${'x'.repeat(250)}`, messages: [] },
+        } as any);
+        const dirty = await fDirtyError.send();
+        expect(dirty).toMatchObject({ delivered: false });
+        expect(dirty.error).not.toMatch(/[\r\n\t]/);
+        expect(dirty.error!.length).toBeLessThan(180);
+
+        // deliverBatchSummary distinguishes transient snapshot unavailability (target_unavailable) from archived parent
+        const fTransientSnap = encryptedFixture();
+        const batchTransient = await fTransientSnap.runtime.deliverBatchSummary({
+            batchId: 'batch-live-snap-null',
+            sealedRevision: 1,
+            parentSessionId: 'parent',
+            title: 'Test batch',
+            subject: 'Done',
+            body: 'Body',
+        });
+        expect(batchTransient).toMatchObject({ delivered: true });
+
+        // Simulate live PID whose fetchSnapshot transiently returns null
+        const liveTracked = fTransientSnap.map.get('parent')!;
+        const liveRuntime = createDaemonSessionMailboxRuntime({
+            directory: makeTempDir('paws-mailbox-unavail-'),
+            machineId: 'machine-1',
+            serverUrl: 'http://127.0.0.1:3005',
+            token: 'token-1',
+            findSession: id => (id === 'parent' ? liveTracked : undefined),
+            fetchSnapshot: async () => null,
+        });
+        const unavailable = await liveRuntime.deliverBatchSummary({
+            batchId: 'batch-unavail',
+            sealedRevision: 1,
+            parentSessionId: 'parent',
+            title: 'Test batch',
+            subject: 'Done',
+            body: 'Body',
+        });
+        expect(unavailable).toMatchObject({ delivered: false, reason: 'target_unavailable' });
+    });
+
     it('never follows a switch or a replacement context on stale admission', async () => {
         const f = encryptedFixture();
         const { target } = f.switched();
