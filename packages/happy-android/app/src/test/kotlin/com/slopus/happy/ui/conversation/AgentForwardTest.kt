@@ -59,6 +59,8 @@ internal object AgentForwardFixtures {
     private val photo = MediaRef("u3", 1, MessagingFixtures.photo.mediaItem(), attachment = "d1")
     private const val CUT = "The release branch is cut. Three fixes are still open, and the notes need an owner."
 
+    private const val TABLE = "The dates:\n\n| Store | Date |\n| --- | --- |\n| Play | Thursday |\n| App Store | Friday |"
+
     private val before = listOf(
         mine("u1", "Keep the launch checklist up to date."),
         answer("a1", "Done. Two items are open: the release notes and the store screenshots."),
@@ -70,6 +72,9 @@ internal object AgentForwardFixtures {
     )
     val withPhoto = before + mine("u3", "Use this one for the store.").copy(forwardedFrom = ForwardedFrom("u-grace", createdAt = 1), original = ConversationRow.Original("", emptyList(), listOf(photo)))
 
+    /** A forwarded original with a table in it, its comment, and the agent's answer. */
+    val withTable = before + mine("u3", "Is this still right?").copy(forwardedFrom = branch, original = ConversationRow.Original(TABLE, parseMarkdown(TABLE))) + answer("a2", "Yes. Both dates are current.")
+
     fun state(rows: List<ConversationRow> = before) = ConversationState(created = true, loaded = true, rows = rows.asReversed(), agent = agent)
 
     fun forwarding(asks: Int = 0, onCancel: () -> Unit = {}) = ForwardingShown(
@@ -77,8 +82,8 @@ internal object AgentForwardFixtures {
     )
 
     @Composable
-    fun Screen(state: ConversationState, forwarding: ForwardingShown? = null, actions: ConversationScreenActions = ConversationScreenActions()) =
-        ConversationScreen(state, actions, people = people, self = MessagingFixtures.ME, forwarding = forwarding, channelNames = channels)
+    fun Screen(state: ConversationState, forwarding: ForwardingShown? = null, actions: ConversationScreenActions = ConversationScreenActions(), bubbles: Boolean = false) =
+        ConversationScreen(state, actions, people = people, self = MessagingFixtures.ME, forwarding = forwarding, channelNames = channels, bubbles = bubbles)
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -122,9 +127,28 @@ class AgentForwardTest {
     }
 
     @Test
-    fun aSentForwardSaysWhoseItIsOverTheSendersOwnWords() {
+    fun aSentForwardSaysWhoseItIsOverTheSendersOwnWords() = sentForward(bubbles = false)
+
+    @Test
+    fun aSentForwardSaysSoAmongTheAgentsBubblesToo() {
+        sentForward(bubbles = true)
+        val agent = rule.onAllNodesWithTag(AgentBubbleTags.WORDS, useUnmergedTree = true).assertCountEquals(1)[0].bounds
+        val mine = inMessage("u3", com.slopus.happy.ui.chat.MessageTags.USER_BUBBLE).bounds
+        assertTrue("the agent's at the start, the sender's at the end", agent.left < mine.left && agent.right < mine.right)
+    }
+
+    @Test
+    fun aForwardedTableStaysInTheSendersBubble() {
+        rule.setHappyContent { fixtures.Screen(fixtures.state(fixtures.withTable), bubbles = true) }
+        val bubble = inMessage("u3", com.slopus.happy.ui.chat.MessageTags.USER_BUBBLE).bounds
+        val original = inMessage("u3", MessageEmbedTags.ORIGINAL).bounds
+        assertTrue("inside it", original.left >= bubble.left && original.right <= bubble.right && original.bottom < bubble.bottom)
+        rule.onNode(hasText("Is this still right?") and hasAnyAncestor(hasTestTag("channel.message.u3")), useUnmergedTree = true).assertExists()
+    }
+
+    private fun sentForward(bubbles: Boolean) {
         val opened = mutableListOf<String?>()
-        rule.setHappyContent { fixtures.Screen(fixtures.state(fixtures.sent), actions = ConversationScreenActions(onOpenForwarded = { opened += it.messageId })) }
+        rule.setHappyContent { fixtures.Screen(fixtures.state(fixtures.sent), bubbles = bubbles, actions = ConversationScreenActions(onOpenForwarded = { opened += it.messageId })) }
         inMessage("u2", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Grace Hopper")
         rule.onAllNodesWithTag(MessageEmbedTags.ORIGINAL, useUnmergedTree = true).assertCountEquals(1)
         val original = inMessage("u3", MessageEmbedTags.ORIGINAL).bounds
@@ -161,5 +185,10 @@ class AgentForwardShots {
     @Test @Config(qualifiers = PHONE, fontScale = 2f) fun barLarge() = shot("forward-agent-bar-large-text") { fixtures.Screen(fixtures.state(), fixtures.forwarding()) }
     @Test fun sent() = shot("forward-agent-sent") { fixtures.Screen(fixtures.state(fixtures.sent)) }
     @Test fun sentDark() = shot("forward-agent-sent", dark = true) { fixtures.Screen(fixtures.state(fixtures.sent)) }
+    @Test fun sentBubbles() = shot("forward-agent-sent-bubbles") { fixtures.Screen(fixtures.state(fixtures.sent), bubbles = true) }
+    @Test fun sentBubblesDark() = shot("forward-agent-sent-bubbles", dark = true) { fixtures.Screen(fixtures.state(fixtures.sent), bubbles = true) }
+    @Test fun barBubbles() = shot("forward-agent-bar-bubbles") { fixtures.Screen(fixtures.state(), fixtures.forwarding(), bubbles = true) }
+    @Test fun sentTableBubbles() = shot("forward-agent-table-bubbles") { fixtures.Screen(fixtures.state(fixtures.withTable), bubbles = true) }
+    @Test fun sentPhotoBubbles() = shot("forward-agent-sent-photo-bubbles") { fixtures.Screen(fixtures.state(fixtures.withPhoto), actions = photo, bubbles = true) }
     @Test fun sentPhoto() = shot("forward-agent-sent-photo") { fixtures.Screen(fixtures.state(fixtures.withPhoto), actions = photo) }
 }
