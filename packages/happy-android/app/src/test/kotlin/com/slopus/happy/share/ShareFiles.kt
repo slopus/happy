@@ -23,7 +23,7 @@ internal class ShareFiles : ContentProvider() {
     override fun getType(uri: Uri): String? = items[uri.path]?.type
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor? {
         val item = items[uri.path] ?: return null
-        return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(item.name, item.size)) }
+        return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(item.name, item.size)) }
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
