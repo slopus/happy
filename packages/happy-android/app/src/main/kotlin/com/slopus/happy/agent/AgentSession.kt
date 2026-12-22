@@ -851,6 +851,9 @@ class AgentSession internal constructor(
         }
     }.stateIn(scope, SharingStarted.Eagerly, team.users.value)
 
+    /** Each agent the person sent a message to, by its ID ([com.slopus.happy.share.ShareTargets]). */
+    internal val sentToAgents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+
     /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
      * the person's channels and DMs, kept beside the catalog and read on

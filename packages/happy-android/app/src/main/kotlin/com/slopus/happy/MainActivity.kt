@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.push.BackgroundSendNotifications
+import com.slopus.happy.share.SharedInbox
 import com.slopus.happy.ui.AfterStart
 import com.slopus.happy.ui.FirstFrame
 import com.slopus.happy.ui.HappyApp
@@ -61,7 +62,9 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString("openChat.agent")?.let { connection to it }
         }
         MaxRefreshRate.follow(this)
-        if (savedInstanceState == null && !oauthCallback(intent)) DeepLinks.offer(intent)
+        if (savedInstanceState == null) take(intent)
+        // A share still waiting for its chat when the process died goes on from its own copy; no intent is read twice.
+        else savedInstanceState.getString("share.waiting")?.let { SharedInbox.restore(applicationContext, it) }
         val ready = (application as HappyApplication).graphReady
         // The first frame waits for the graph (the system's splash stays up meanwhile); the main thread doesn't.
         if (!ready.isCompleted) holdFirstFrame()
@@ -132,6 +135,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        SharedInbox.pending.value?.let { outState.putString("share.waiting", it.id) }
         val chat = navigation?.currentBackStackEntry?.takeIf { it.destination.hasRoute<ConversationRoute>() }?.toRoute<ConversationRoute>()
         chat?.agentId?.let { agent ->
             outState.putString("openChat.connection", chat.connectionId)
@@ -201,7 +205,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!oauthCallback(intent)) DeepLinks.offer(intent)
+        take(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Left: the app a share came from is no longer the one behind this.
+        if (!isChangingConfigurations) SharedInbox.returning.value = null
+    }
+
+    /** What an intent asks, once: a share, a sign-in coming back, or a link. */
+    private fun take(intent: Intent?) {
+        if (!SharedInbox.offer(applicationContext, intent) && !oauthCallback(intent)) DeepLinks.offer(intent)
     }
 
     /**
