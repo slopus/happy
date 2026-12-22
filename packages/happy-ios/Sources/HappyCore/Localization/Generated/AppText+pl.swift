@@ -928,6 +928,41 @@ extension PolishText {
     public var status_syncing: String { "synchronizacja" }
     public var status_unknown: String { "nieznane" }
     public var status_unread: String { "nowe wyniki" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) tworzy i dodaje naklejki"
+    }
+    public var stickers_backspace: String { "Usuń znak" }
+    public var stickers_clearSearch: String { "Wyczyść wyszukiwanie" }
+    public func stickers_described(description: String) -> String {
+        "Naklejka, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Aktywności" }
+    public var stickers_emojiFlags: String { "Flagi" }
+    public var stickers_emojiFood: String { "Jedzenie i napoje" }
+    public var stickers_emojiNature: String { "Zwierzęta i przyroda" }
+    public var stickers_emojiObjects: String { "Przedmioty" }
+    public var stickers_emojiPeople: String { "Buźki i ludzie" }
+    public var stickers_emojiSymbols: String { "Symbole" }
+    public var stickers_emojiTravel: String { "Podróże i miejsca" }
+    public var stickers_excerpt: String { "🎉 Naklejka" }
+    public var stickers_gone: String { "Ta naklejka nie jest już dostępna" }
+    public var stickers_keyboard: String { "Klawiatura" }
+    public var stickers_loadFailed: String { "Nie udało się wczytać naklejek" }
+    public var stickers_noResults: String { "Nie znaleziono naklejek" }
+    public var stickers_offers: String { "Naklejki do tego emoji" }
+    public var stickers_open: String { "Emoji i naklejki" }
+    public var stickers_pack: String { "Pakiet naklejek" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Autor: \(name)"
+    }
+    public var stickers_packUnavailable: String { "Ten pakiet naklejek nie jest już dostępny" }
+    public var stickers_recent: String { "Ostatnio używane" }
+    public var stickers_search: String { "Szukaj naklejek" }
+    public var stickers_serverRecent: String { "Używane na tym serwerze" }
+    public var stickers_sticker: String { "Naklejka" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Naklejki" }
+    public var stickers_viewPack: String { "Pokaż pakiet" }
     public var tabs_inbox: String { "Skrzynka" }
     public var tabs_sessions: String { "Sesje" }
     public var tabs_settings: String { "Ustawienia" }

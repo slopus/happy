@@ -29,6 +29,7 @@ public protocol MessagingRoutes: Sendable {
     func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
     func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func postSticker(_ channelId: String, id: String, stickerId: String, replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
     func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer

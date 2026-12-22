@@ -74,6 +74,7 @@ final class ChatPlanView: UIView {
     private var toolLines: [ChatToolLineView] = []
     private var faces: [ChatFaceView] = []
     private var covers: [ChatCoverView] = []
+    private var stickers: [StickerView] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -180,6 +181,7 @@ final class ChatPlanView: UIView {
         var toolLineIndex = 0
         var faceIndex = 0
         var coverIndex = 0
+        var stickerIndex = 0
         var order: [UIView] = []
         for item in items {
             switch item {
@@ -337,6 +339,11 @@ final class ChatPlanView: UIView {
                 view.setLayoutFrame(frame)
                 view.apply(cover)
                 order.append(view)
+            case .sticker(let sticker, let frame):
+                let view = take(&stickers, &stickerIndex) { StickerView() }
+                view.setLayoutFrame(frame)
+                view.apply(sticker)
+                order.append(view)
             }
         }
         for view in boxes[boxIndex...] { view.isHidden = true }
@@ -409,6 +416,10 @@ final class ChatPlanView: UIView {
             view.apply(nil)
             view.isHidden = true
         }
+        for view in stickers[stickerIndex...] {
+            view.apply(nil)
+            view.isHidden = true
+        }
         for view in order {
             view.isHidden = false
             bringSubviewToFront(view)
@@ -441,6 +452,12 @@ final class ChatPlanView: UIView {
             return action
         }
         return plan.hits.first { !$0.hold && $0.frame.contains(point) }?.action
+    }
+
+    /// Plays the sticker `id` once more.
+    func playSticker(_ id: String) {
+        stickers.first { !$0.isHidden && $0.item?.id == id }?.play()
+        for view in chunkViews.values { view.playSticker(id) }
     }
 
     /// The long-press target under `point` (in this view), if any, with
@@ -504,7 +521,7 @@ extension ChatDrawItem {
         case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _),
              .diff(_, let frame, _, _, _, _), .diffHeader(_, _, let frame), .scroller(_, let frame, _, _), .attachment(_, let frame),
              .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame),
-             .face(_, let frame), .cover(_, let frame): frame
+             .face(_, let frame), .cover(_, let frame), .sticker(_, let frame): frame
         }
     }
 }

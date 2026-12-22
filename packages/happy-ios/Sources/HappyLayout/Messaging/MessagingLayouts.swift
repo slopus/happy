@@ -201,6 +201,10 @@ public struct AgentReplyLayout: Equatable, Sendable {
                 let proposal = SidebarProposalLayout(width: content, input: input)
                 placed.append(.proposal(proposal, frame: CGRect(origin: CGPoint(x: x, y: y), size: proposal.size)))
                 y += proposal.size.height
+            case .sticker(let pixels):
+                let size = StickerLayout.size(width: pixels.width, height: pixels.height, available: content)
+                placed.append(.sticker(CGRect(origin: CGPoint(x: x, y: y), size: size)))
+                y += size.height
             }
         }
         self.parts = placed

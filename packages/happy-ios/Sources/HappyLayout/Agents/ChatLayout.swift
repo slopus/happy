@@ -526,6 +526,8 @@ public struct MessageLayout: Equatable, Sendable {
         case page(height: CGFloat)
         /// A sidebar Prioritizing proposed, at the column's left.
         case proposal(SidebarProposalLayout.Input)
+        /// A sticker, at the column's left, its picture's pixels.
+        case sticker(CGSize)
     }
 
     public enum Placed: Equatable, Sendable {
@@ -537,6 +539,7 @@ public struct MessageLayout: Equatable, Sendable {
         case page(CGRect)
         /// The card's frame; its insides are `layout`'s, from the frame's origin.
         case proposal(SidebarProposalLayout, frame: CGRect)
+        case sticker(CGRect)
     }
 
     public var size: CGSize
@@ -640,6 +643,10 @@ public struct MessageLayout: Equatable, Sendable {
                 let proposal = SidebarProposalLayout(width: inner, input: input)
                 placed.append(.proposal(proposal, frame: CGRect(origin: CGPoint(x: left, y: y), size: proposal.size)))
                 y += proposal.size.height
+            case .sticker(let pixels):
+                let size = StickerLayout.size(width: pixels.width, height: pixels.height, available: inner)
+                placed.append(.sticker(CGRect(origin: CGPoint(x: left, y: y), size: size)))
+                y += size.height
             }
         }
         return MessageLayout(size: CGSize(width: max(0, width), height: y + bottom), parts: placed, bubble: nil, text: nil, pictures: [], status: nil)

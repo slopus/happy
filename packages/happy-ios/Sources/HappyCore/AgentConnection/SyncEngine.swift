@@ -145,6 +145,9 @@ public actor SyncEngine {
     public nonisolated let widgets: WidgetLibrary
     private var widgetsState: WidgetLibrary.State?
     private var widgetsFollowing: Task<Void, Never>?
+    /// The stickers this member may send (`capabilities.stickers`): followed while the server has them.
+    public nonisolated let stickers: StickerLibrary
+    private var followsStickers = false
     private var arrangementState: SidebarArrangementStore.State?
     private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
@@ -404,9 +407,11 @@ public actor SyncEngine {
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
         arrangement = SidebarArrangementStore(routes: client, keep: keep)
         widgets = WidgetLibrary(routes: client)
+        stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
+        client.stickerRefusals.listen { [stickers] in Task { await stickers.refused() } }
     }
 
     public func snapshots() -> AsyncStream<HomeSnapshot> {
@@ -663,6 +668,7 @@ public actor SyncEngine {
         arrangementFollowing?.cancel()
         widgetsFollowing?.cancel()
         await widgets.stop()
+        await stickers.stop()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -860,6 +866,7 @@ public actor SyncEngine {
                         if cloud { await messaging.resync() }
                         if arrangementFollowing != nil { await arrangement.resync() }
                         if widgetsFollowing != nil { await widgets.resync() }
+                        if followsStickers { let stickers = stickers; Task { await stickers.resync() } }
                         if cloud { await calls.resync() }
                         for canvas in canvases.values { await canvas.resync() }
                         // Home verified before this hello came.
@@ -902,6 +909,8 @@ public actor SyncEngine {
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
                     if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
+                    // Off the stream: the whole shelf is read again.
+                    if followsStickers, let type = event["type"]?.stringValue, StickerLibrary.events.contains(type) { let stickers = stickers; Task { await stickers.receive(event) } }
                     if let type = event["type"]?.stringValue { await automataNews(type, payload: event["payload"]) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
@@ -1555,6 +1564,7 @@ public actor SyncEngine {
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
             followWidgets(desktop.health?.supports(Widget.capability) == true)
             snapshot.widgets = widgetsState
+            followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
@@ -1801,6 +1811,17 @@ public actor SyncEngine {
         guard widgetsFollowing != nil, state != widgetsState else { return }
         widgetsState = state
         derive()
+    }
+
+    // MARK: Stickers
+
+    /// Home draws none of them, so nothing here is derived again: the
+    /// picker follows the library itself.
+    private func followStickers(_ served: Bool) {
+        guard served != followsStickers, !(served && stopped) else { return }
+        followsStickers = served
+        let stickers = stickers
+        Task { if served { await stickers.start() } else { await stickers.stop() } }
     }
 
     // MARK: Messaging

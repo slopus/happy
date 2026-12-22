@@ -23,9 +23,12 @@ protocol ChatMediaSource: AnyObject {
     func download(_ key: String) -> ChatDownload?
     /// Puts where the download is on the board, read off the main thread.
     func publishDownload(_ key: String)
+    /// A sticker's whole file; nil when it can't be read now.
+    func stickerData(_ key: String) async -> Data?
 }
 
 extension ChatMediaSource {
+    func stickerData(_ key: String) async -> Data? { nil }
     func download(_ key: String) -> ChatDownload? { nil }
     func publishDownload(_ key: String) {}
 }

@@ -40,6 +40,11 @@ struct ToolWords: Equatable {
             // A read that turned out to be a picture still says it read it.
             verb = Self.matches("(read|view)", lower) ? W.read : W.mediaNoun(items.map(\.kind))
             subject = items.map(\.name).joined(separator: ", ")
+            // A sticker is known by its emoji, not by its file.
+            if !items.isEmpty, items.allSatisfy(\.isSticker) {
+                verb = Strings.Stickers.sticker
+                subject = items.compactMap { $0.sticker?.emoji.first }.joined(separator: " ")
+            }
         case "artifact":
             verb = Self.verb(name, status: status, presentation: presentation)
             subject = presentation?.shows == "latest" ? presentation?.title ?? W.artifact : W.artifact
@@ -397,7 +402,9 @@ extension ChatPlanner {
             return result.body
         }
         let spoken = [line.spoken, body.accessibilityLabel ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
-        return ChatRowPlan(id: item.id, size: body.size, items: line.draw(row) + body.items, hits: body.hits + line.hits(row, id: item.id), accessibilityLabel: spoken, proposals: body.proposals)
+        // What it showed has no words to lift; a sticker lifts for its pack.
+        let selection = body.selection.flatMap { $0.hasWords ? nil : $0 }
+        return ChatRowPlan(id: item.id, size: body.size, items: line.draw(row) + body.items, hits: body.hits + line.hits(row, id: item.id), accessibilityLabel: spoken, proposals: body.proposals, selection: selection)
     }
 
     /// The words desktop's `TurnSummary` ends a turn with, by its reason.

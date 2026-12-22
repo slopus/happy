@@ -12,8 +12,11 @@ public enum ThumbHashImages {
 
     /// ThumbHash's pixels as a picture (expo-image's placeholder).
     public static let placeholder: AccountPictures.Decode<String> = { base64 in
-        guard let decoded = ThumbHash.decode(base64: base64),
-              let provider = CGDataProvider(data: Data(decoded.rgba) as CFData),
+        ThumbHash.decode(base64: base64).flatMap(picture)
+    }
+
+    private static func picture(_ decoded: ThumbHash.Image) -> (picture: AccountPictures.Picture, cost: Int)? {
+        guard let provider = CGDataProvider(data: Data(decoded.rgba) as CFData),
               let image = CGImage(
                   width: decoded.width,
                   height: decoded.height,
@@ -29,6 +32,9 @@ public enum ThumbHashImages {
               ) else { return nil }
         return (picture: UIImage(cgImage: image) as AccountPictures.Picture, cost: decoded.rgba.count)
     }
+
+    /// A sticker's, which has a shape and no box (`StickerPlaceholder`).
+    public static let stickers = ThumbHashCache<UIImage> { StickerPlaceholder.image($0).flatMap(picture)?.picture as? UIImage }
 
     /// The placeholder for `thumbhash`; nil for none, or one that is not a hash.
     public static func image(_ thumbhash: String?) -> UIImage? {

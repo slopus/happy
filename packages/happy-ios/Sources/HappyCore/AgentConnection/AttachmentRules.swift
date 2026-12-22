@@ -173,6 +173,10 @@ extension AgentClient {
             let mode = message.mode
             guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
             try Task.checkCancellation()
+            if let sticker = message.sticker {
+                try await sendSticker(message.agentID, id: message.id, stickerId: sticker.id, mode: mode)
+                return
+            }
             let images: [(mimeType: String, data: Data)] = message.pictures.map { ($0.mimeType, $0.data) }
             var progress: (@Sendable ([Double]) -> Void)?
             if !pictureKeys.isEmpty {

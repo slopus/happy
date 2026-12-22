@@ -63,8 +63,7 @@ struct ChannelLead {
         items.append(.box(ChatBox(frame: layout.box, fill: fill, radius: T.quoteRadius)))
         items.append(.box(ChatBox(frame: layout.bar, fill: accent, radius: layout.bar.width / 2)))
         if let media = quote?.media, let frame = layout.thumbnail {
-            items.append(.media(ChatMedia(key: media.key, isVideo: false, thumbhash: media.item.thumbhash, label: "", covers: true,
-                                          corners: MessageLayout.Corners(T.quoteThumbnailRadius), thumbnail: true), frame: frame))
+            items.append(.media(.thumbnail(media), frame: frame))
         }
         if let author, let frame = layout.author { items.append(.text(author.layout(for: frame), frame)) }
         items.append(.text(words.layout(for: layout.words), layout.words))

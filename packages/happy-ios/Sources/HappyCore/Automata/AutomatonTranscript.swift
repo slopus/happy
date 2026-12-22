@@ -10,7 +10,7 @@ public enum TranscriptDisplay: Equatable, Sendable {
     /// An automaton's root agent's conversation as people read it: their
     /// own messages (and the rows their form answers and Gen UI actions
     /// make), each `automaton_reply` call as the agent's message in its
-    /// words, and each `gen_ui` call as the card or form it shows. Its
+    /// words, each sticker it sent, and each `gen_ui` call as the card or form it shows. Its
     /// other text, thinking, tool calls, results, failures and turn rows
     /// are left out. The working line shows only while a reply is pending
     /// (`Conversation.setReplyPending`), never from the run's state.
@@ -36,6 +36,8 @@ public struct AutomatonLogLine: Equatable, Sendable, Identifiable {
 public enum AutomatonTranscript {
     /// The tool an automaton's root agent replies to people with; its `text` argument is the reply.
     public static let replyTool = "automaton_reply"
+    /// The tool any agent sends a sticker with. Others that show stickers, to look at, are its work.
+    public static let stickerTool = "send_sticker"
     /// Its log, `{text}`: shown on its card, never in its chat.
     public static let logTool = "automaton_log"
     /// Its status, `{state, title, …}`.
@@ -67,6 +69,12 @@ public enum AutomatonTranscript {
                     // way or refused shows nothing.
                     guard !item.pieces.isEmpty || tool.presentation?.formRef != nil else { return nil }
                     return item.derived(1) { $0.turn = nil }
+                }
+                if tool.name == stickerTool {
+                    // A sticker it sent is a reply too.
+                    let stickers = item.pieces.filter { if case .sticker = $0 { true } else { false } }
+                    guard !stickers.isEmpty, !tool.failed else { return nil }
+                    return item.derived(3) { $0.pieces = stickers; $0.turn = nil }
                 }
                 guard tool.name == replyTool, !tool.failed, let text = replyText(tool), !text.isEmpty else { return nil }
                 return item.derived(2) { reply in

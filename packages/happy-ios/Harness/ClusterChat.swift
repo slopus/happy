@@ -17,6 +17,7 @@ enum ClusterChat {
             return #"{"agent":{"id":"\#(agentId)","workspaceId":"cos-w","status":"idle"},"pending":[],"slashCommands":[]}"#
         }
         guard path.hasPrefix("/v0/agents/\(agentId)/messages?") else { return nil }
+        if ClusterStickers.served { return ClusterPipelines.encode(["hasMore": false, "runs": ClusterStickers.runs]) }
         // `-earlier`: its first turns alone, to see them without scrolling.
         let earlier = ProcessInfo.processInfo.arguments.contains("-earlier")
         // `-bubbles`: the bubbles a DM's twin (`channel:twin`) holds, for one beside the other.

@@ -915,7 +915,10 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: canvas)
         if let url = canvas.link(at: point) { row.transcript?.opened(url) }
-        else if let action = canvas.action(at: point) { row.transcript?.tapped(action) }
+        else if let action = canvas.action(at: point) {
+            if case .playSticker(let id) = action { return canvas.playSticker(id) }
+            row.transcript?.tapped(action)
+        }
     }
 
     @objc private func held(_ gesture: UILongPressGestureRecognizer) {

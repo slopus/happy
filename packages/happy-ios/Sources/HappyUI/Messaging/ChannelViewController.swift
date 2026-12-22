@@ -84,6 +84,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var restoringDraft = false
     private var lastDraftEdit: Double = 0
     private let mentions: MentionPalette
+    /// The smiley's panel and the stickers offered over the card, where the
+    /// server has stickers.
+    lazy var stickers = StickerComposer(session: session, card: card, host: self)
     private let composerScrim = HeaderScrimView(edge: .bottom)
     private let record = RecordButton(style: .composer)
     private let fold = FoldWatch()
@@ -262,6 +265,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(mentions.list)
+        stickers.onSend = { [weak self] sticker in self?.send(sticker) }
+        stickers.onChange = { [weak self] in self?.view.setNeedsLayout() }
+        view.addSubview(stickers.offer)
+        stickers.start()
 
         keyboardTracker.isHidden = true
         keyboardTracker.isUserInteractionEnabled = false
@@ -809,6 +816,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         contentTop = listTop
         transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
+        stickers.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap)
         keyboard?.refresh()
         replan()
         placeSticky()
@@ -841,7 +849,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         sticky.isHidden = false
     }
 
-    private var keyboardRiders: [UIView] { [card, replyBar, composerScrim, mentions.list] }
+    private var keyboardRiders: [UIView] { [card, replyBar, composerScrim, mentions.list, stickers.offer] }
 
     /// What the reply bar takes over the composer's card; none without one.
     private func replyRoom(_ width: CGFloat) -> CGFloat {
@@ -917,6 +925,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         updatePrimary()
         mentions.update(units: card.textUnits, selection: card.selectedRange)
+        stickers.textChanged()
         if !restoringDraft {
             draftEdited(card.text)
             typing?.edited(card.text)
@@ -940,6 +949,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         UIView.animate(withDuration: 0.2) { alongside(); self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
     }
 
+    func agentInputCardDidChangeFocus(_ card: AgentInputCardView) { stickers.focusChanged() }
+    func agentInputCardDidPressEmoji(_ card: AgentInputCardView) { stickers.toggle() }
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) { send() }
     func agentInputCardDidPressSend(_ card: AgentInputCardView) { send() }
     func agentInputCardDidPressAdd(_ card: AgentInputCardView) {
@@ -1086,6 +1097,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func show(reply: MessagingWire.Message?, forward next: MessageForward?, animated: Bool) {
         replyTo = reply
         forward = next
+        stickers.forwards = next != nil
         let shows = attached != nil
         updateReplyBar()
         updatePrimary()
@@ -1244,6 +1256,19 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
     }
 
+    /// A sticker goes at once as a message of its own, answering what the
+    /// bar over the composer shows; the draft and what is attached stay.
+    private func send(_ sticker: Sticker) {
+        guard forward == nil else { return }
+        typing?.stopped()
+        holdsUnread = false
+        Haptics.play(.send)
+        transcript.revealNextSend(animated: true)
+        let answered = replyTo
+        detach()
+        Task { [feed] in await feed.send(text: "", mentions: [], sticker: sticker, replyTo: answered) }
+    }
+
     // MARK: Messages
 
     /// The same, for the harness and tests.
@@ -1276,7 +1301,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                 let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
                 Forwarding.start(MessageForward(message, isPublic: isPublic), session: session, from: self)
             } : nil
-        return [reply, forward, happy, link, pin, info].compactMap { $0 } + ownActions(message)
+        // The pack of a sticker anybody may look at.
+        let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
+        return [reply, forward, pack, happy, link, pin, info].compactMap { $0 } + ownActions(message)
     }
 
     /// The reader's own @happy agent's conversation here: `agentId` when a
@@ -1335,8 +1362,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return [MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) }]
         }
         var actions = [MenuItem(title: Strings.Messaging.markUnreadFromHere, icon: "mail-outline") { [weak self] in self?.markUnread(from: message) }]
-        // A forwarded message holds someone else's words: nobody edits it.
-        if message.isOwn(me), message.forwardedFrom == nil {
+        // A forwarded message holds someone else's words, and a sticker none: nobody edits either.
+        if message.isOwn(me), message.forwardedFrom == nil, !message.attachments.contains(where: \.isSticker) {
             actions.append(MenuItem(title: Strings.Messaging.edit, icon: "pencil") { [weak self] in self?.edit(message) })
         }
         if message.isOwn(me) || admin || owner {
@@ -1452,7 +1479,7 @@ extension ChannelViewController: AgentChatTranscriptHost {
     /// A message reads as its words, then each picture, recording or file.
     func placedChunks(of plan: ChatRowPlan, in view: ChatPlanView) {
         view.accessibilityLabel = plan.accessibilityLabel
-        let selects = plan.selection.map { selection in
+        let selects = plan.selection.flatMap { $0.hasWords ? $0 : nil }.map { selection in
             [UIAccessibilityCustomAction(name: Strings.Chat.copy) { _ in UIPasteboard.general.string = selection.whole; return true }]
         } ?? []
         let channel = actions(plan.id).map { item in UIAccessibilityCustomAction(name: item.title) { _ in item.run(); return true } }
@@ -1536,11 +1563,14 @@ extension ChannelViewController: AgentChatTranscriptHost {
         }
         if let selection = plan.selection, let window = view.window {
             let transcript = transcript
+            let reactions = liftReactions(plan.id)
+            // A sticker with nothing to offer isn't lifted.
+            if !selection.hasWords, actions.isEmpty, reactions == nil { return }
             let source = MessageLiftSource(
                 plan: plan, selection: selection,
                 canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                 setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                host: self, actions: actions, reactions: liftReactions(plan.id)
+                host: self, actions: actions, reactions: reactions
             )
             if MessageLiftOverlay.present(source, in: window) != nil { return }
         }

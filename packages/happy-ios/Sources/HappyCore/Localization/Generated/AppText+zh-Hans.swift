@@ -928,6 +928,41 @@ extension SimplifiedChineseText {
     public var status_syncing: String { "同步中" }
     public var status_unknown: String { "未知" }
     public var status_unread: String { "新结果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) 负责制作和添加贴纸"
+    }
+    public var stickers_backspace: String { "退格" }
+    public var stickers_clearSearch: String { "清除搜索" }
+    public func stickers_described(description: String) -> String {
+        "贴纸，\(description)"
+    }
+    public var stickers_emojiActivities: String { "活动" }
+    public var stickers_emojiFlags: String { "旗帜" }
+    public var stickers_emojiFood: String { "食物和饮品" }
+    public var stickers_emojiNature: String { "动物和自然" }
+    public var stickers_emojiObjects: String { "物品" }
+    public var stickers_emojiPeople: String { "笑脸和人物" }
+    public var stickers_emojiSymbols: String { "符号" }
+    public var stickers_emojiTravel: String { "旅行和地点" }
+    public var stickers_excerpt: String { "🎉 贴纸" }
+    public var stickers_gone: String { "此贴纸已不可用" }
+    public var stickers_keyboard: String { "键盘" }
+    public var stickers_loadFailed: String { "无法加载贴纸" }
+    public var stickers_noResults: String { "未找到贴纸" }
+    public var stickers_offers: String { "此表情的贴纸" }
+    public var stickers_open: String { "表情和贴纸" }
+    public var stickers_pack: String { "贴纸包" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "此贴纸包已不可用" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "搜索贴纸" }
+    public var stickers_serverRecent: String { "此服务器上使用过" }
+    public var stickers_sticker: String { "贴纸" }
+    public var stickers_tabEmoji: String { "表情" }
+    public var stickers_tabStickers: String { "贴纸" }
+    public var stickers_viewPack: String { "查看贴纸包" }
     public var tabs_inbox: String { "收件箱" }
     public var tabs_sessions: String { "会话" }
     public var tabs_settings: String { "设置" }

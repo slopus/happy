@@ -56,12 +56,13 @@ public struct MessageForward: Codable, Equatable, Sendable {
         return Self.pieces(text: message.text, files: files)
     }
 
-    /// The original's words, then its pictures as one gallery, then its
+    /// The original's words, then its stickers, its pictures as one gallery, then its
     /// other files; one that was only a card says so, as a quote of it does.
     static func pieces(text: String, files: [Media]) -> [ChatItem.Piece] {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let visual = files.filter(\.isVisual)
+        let visual = files.filter { $0.isVisual && !$0.item.isSticker }
         var pieces: [ChatItem.Piece] = words.isEmpty ? [] : [.text(words)]
+        pieces += files.filter(\.item.isSticker).map { .sticker($0) }
         if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
         pieces += files.filter { !$0.isVisual }.map { .file($0) }
         return pieces.isEmpty ? [.text(MessageExcerpt.card.words)] : pieces

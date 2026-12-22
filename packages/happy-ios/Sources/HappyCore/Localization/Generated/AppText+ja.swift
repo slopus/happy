@@ -928,6 +928,41 @@ extension JapaneseText {
     public var status_syncing: String { "同期中" }
     public var status_unknown: String { "不明" }
     public var status_unread: String { "新しい結果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name)がステッカーを作成・追加します"
+    }
+    public var stickers_backspace: String { "1文字削除" }
+    public var stickers_clearSearch: String { "検索をクリア" }
+    public func stickers_described(description: String) -> String {
+        "ステッカー、\(description)"
+    }
+    public var stickers_emojiActivities: String { "アクティビティ" }
+    public var stickers_emojiFlags: String { "旗" }
+    public var stickers_emojiFood: String { "食べ物と飲み物" }
+    public var stickers_emojiNature: String { "動物と自然" }
+    public var stickers_emojiObjects: String { "物" }
+    public var stickers_emojiPeople: String { "顔と人" }
+    public var stickers_emojiSymbols: String { "記号" }
+    public var stickers_emojiTravel: String { "旅行と場所" }
+    public var stickers_excerpt: String { "🎉 ステッカー" }
+    public var stickers_gone: String { "このステッカーは利用できなくなりました" }
+    public var stickers_keyboard: String { "キーボード" }
+    public var stickers_loadFailed: String { "ステッカーを読み込めませんでした" }
+    public var stickers_noResults: String { "ステッカーが見つかりません" }
+    public var stickers_offers: String { "この絵文字のステッカー" }
+    public var stickers_open: String { "絵文字とステッカー" }
+    public var stickers_pack: String { "ステッカーパック" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作成者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "このステッカーパックは利用できなくなりました" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "ステッカーを検索" }
+    public var stickers_serverRecent: String { "このサーバーで使用" }
+    public var stickers_sticker: String { "ステッカー" }
+    public var stickers_tabEmoji: String { "絵文字" }
+    public var stickers_tabStickers: String { "ステッカー" }
+    public var stickers_viewPack: String { "パックを見る" }
     public var tabs_inbox: String { "受信トレイ" }
     public var tabs_sessions: String { "セッション" }
     public var tabs_settings: String { "設定" }

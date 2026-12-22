@@ -928,6 +928,41 @@ extension SpanishText {
     public var status_syncing: String { "sincronizando" }
     public var status_unknown: String { "desconocido" }
     public var status_unread: String { "nuevos resultados" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) crea y añade stickers"
+    }
+    public var stickers_backspace: String { "Retroceso" }
+    public var stickers_clearSearch: String { "Borrar búsqueda" }
+    public func stickers_described(description: String) -> String {
+        "Sticker, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Actividades" }
+    public var stickers_emojiFlags: String { "Banderas" }
+    public var stickers_emojiFood: String { "Comida y bebida" }
+    public var stickers_emojiNature: String { "Animales y naturaleza" }
+    public var stickers_emojiObjects: String { "Objetos" }
+    public var stickers_emojiPeople: String { "Caras y personas" }
+    public var stickers_emojiSymbols: String { "Símbolos" }
+    public var stickers_emojiTravel: String { "Viajes y lugares" }
+    public var stickers_excerpt: String { "🎉 Sticker" }
+    public var stickers_gone: String { "Este sticker ya no está disponible" }
+    public var stickers_keyboard: String { "Teclado" }
+    public var stickers_loadFailed: String { "No se pudieron cargar los stickers" }
+    public var stickers_noResults: String { "No se encontraron stickers" }
+    public var stickers_offers: String { "Stickers para este emoji" }
+    public var stickers_open: String { "Emoji y stickers" }
+    public var stickers_pack: String { "Paquete de stickers" }
+    public func stickers_packAuthor(name: String) -> String {
+        "De \(name)"
+    }
+    public var stickers_packUnavailable: String { "Este paquete de stickers ya no está disponible" }
+    public var stickers_recent: String { "Usados recientemente" }
+    public var stickers_search: String { "Buscar stickers" }
+    public var stickers_serverRecent: String { "Usados en este servidor" }
+    public var stickers_sticker: String { "Sticker" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Stickers" }
+    public var stickers_viewPack: String { "Ver paquete" }
     public var tabs_inbox: String { "Bandeja" }
     public var tabs_sessions: String { "Sesiones" }
     public var tabs_settings: String { "Configuración" }

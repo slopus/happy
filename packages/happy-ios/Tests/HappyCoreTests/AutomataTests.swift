@@ -186,6 +186,20 @@ final class AutomataTests: XCTestCase {
         XCTAssertEqual(log, [AutomatonLogLine(id: "c1", text: "Picked up the release", at: 100)])
     }
 
+    /// A sticker it sent is its reply: kept, alone; one refused is not,
+    /// nor one another tool looked at.
+    func testAStickerItSentShows() {
+        let media = Media(toolCallId: "c", index: 0, item: .init(kind: "image", name: "sticker.webp", mimeType: "image/webp", size: 9, width: 512, height: 256, sticker: StickerMark(description: "Confetti", emoji: ["🎉"])))
+        func sent(_ id: String, _ status: String, _ pieces: [ChatItem.Piece], by tool: String = "send_sticker") -> ChatItem {
+            ChatItem(id: id, role: .tool(.init(name: tool, status: status, callId: id)), pieces: pieces, delivery: .sent, turn: "r1").stamped()
+        }
+        let shown = AutomatonTranscript.shown([sent("a", "completed", [.sticker(media)]), sent("b", "failed", [.sticker(media)]), sent("c", "running", []), sent("d", "completed", [.text("x"), .sticker(media)]),
+                                               sent("e", "completed", [.sticker(media)], by: "list_stickers")])
+        XCTAssertEqual(shown.map(\.id), ["a", "d"])
+        XCTAssertEqual(shown.map(\.pieces), [[.sticker(media)], [.sticker(media)]])
+        XCTAssertEqual(shown.map(\.turn), [nil, nil])
+    }
+
     func testThinkingShowsOnlyWhileAReplyIsPending() {
         XCTAssertNil(AutomatonTranscript.activity(replyPendingSince: nil))
         XCTAssertEqual(AutomatonTranscript.activity(replyPendingSince: 42), Activity(phase: .thinking, startedAt: 42))

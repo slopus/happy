@@ -18,7 +18,7 @@ extension ChatPlanner {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
-        let author = item.continues ? nil : key.author
+        let author = item.opensAgent ? key.author : nil
         let name = author.map { Self.authorName($0, color: Palette.agentName, in: environment) }
         let time = item.edited ? MessageTime.edited(item.time, ink: Palette.textSecondary, in: environment) : MessageTime.text(item.time, ink: Palette.textSecondary, in: environment)
         let ended = item.ended.map { Self.endedText($0, in: environment) }
@@ -106,7 +106,7 @@ extension ChatPlanner {
                            revealable: body.revealable, selection: body.selection)
     }
 
-    private static func authorName(_ author: ChatAuthor, color: ColorToken, in environment: TextEnvironment?) -> MeasuredText {
+    static func authorName(_ author: ChatAuthor, color: ColorToken, in environment: TextEnvironment?) -> MeasuredText {
         MeasuredText(ChatTextStyles.personName.string(author.name, color: color, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
     }
 
@@ -124,12 +124,15 @@ extension ChatPlanner.Key {
 
 extension ChatItem {
     /// Which of the agent's bubbles a row is in with Always use bubbles.
-    enum AgentBubble { case words, work }
+    /// A sticker is in none, and so ends the run of bubbles before it, but
+    /// it is the agent's: the face goes beside it where it is the last.
+    enum AgentBubble { case words, work, sticker }
 
-    /// Its words, or a card that is the reply itself; its work; nil for
-    /// anything that stands in neither.
+    /// Its words, or a card that is the reply itself; its work; a sticker;
+    /// nil for anything else.
     var agentBubble: AgentBubble? {
         switch role {
+        case .agent where isSticker, .tool where isSticker: .sticker
         case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
@@ -138,10 +141,15 @@ extension ChatItem {
         }
     }
 
-    /// The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended.
+    /// The agent's words, or a card or sticker that is its reply: what can say when, and a bubble how its turn ended.
     var isAnswer: Bool {
         guard !pieces.isEmpty else { return false }
-        return role == .agent || isReplyCard
+        return role == .agent || isReplyCard || isSticker
+    }
+
+    /// Stickers and nothing else, drawn with no bubble and no call's line.
+    var isSticker: Bool {
+        !pieces.isEmpty && pieces.allSatisfy { if case .sticker = $0 { true } else { false } }
     }
 
     /// A direct Gen UI or an artifact's card: the reply itself, no call's line over it.
@@ -190,6 +198,7 @@ extension ChatDrawItem {
         case .toolLine(let line, let frame): .toolLine(line, frame: at(frame))
         case .face(let face, let frame): .face(face, frame: at(frame))
         case .cover(let cover, let frame): .cover(cover, frame: at(frame))
+        case .sticker(let sticker, let frame): .sticker(sticker, frame: at(frame))
         }
     }
 }

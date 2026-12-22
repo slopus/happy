@@ -169,6 +169,16 @@ extension AgentClient {
         return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: body)
     }
 
+    /// Sends a sticker, in place of words and files; `replyToId` as `postMessage`'s.
+    public func postSticker(_ channelId: String, id: String, stickerId: String, replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer {
+        var body: [String: JSONValue] = ["id": .string(id), "stickerId": .string(stickerId), "mutationId": .string(mutationId)]
+        if let replyToId { body["replyToId"] = .string(replyToId) }
+        let json = JSONValue.object(body)
+        return try await sendingSticker {
+            try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: json)
+        }
+    }
+
     /// Whether the server takes `@channel` (`capabilities.channelMentions`).
     public func channelMentionsOffered() async throws -> Bool {
         try await served()["capabilities"]?["channelMentions"]?.boolValue == true

@@ -928,6 +928,41 @@ extension TraditionalChineseText {
     public var status_syncing: String { "同步中" }
     public var status_unknown: String { "未知" }
     public var status_unread: String { "新結果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) 負責製作和新增貼圖"
+    }
+    public var stickers_backspace: String { "退格" }
+    public var stickers_clearSearch: String { "清除搜尋" }
+    public func stickers_described(description: String) -> String {
+        "貼圖，\(description)"
+    }
+    public var stickers_emojiActivities: String { "活動" }
+    public var stickers_emojiFlags: String { "旗幟" }
+    public var stickers_emojiFood: String { "食物與飲料" }
+    public var stickers_emojiNature: String { "動物與自然" }
+    public var stickers_emojiObjects: String { "物品" }
+    public var stickers_emojiPeople: String { "笑臉與人物" }
+    public var stickers_emojiSymbols: String { "符號" }
+    public var stickers_emojiTravel: String { "旅行與地點" }
+    public var stickers_excerpt: String { "🎉 貼圖" }
+    public var stickers_gone: String { "此貼圖已無法使用" }
+    public var stickers_keyboard: String { "鍵盤" }
+    public var stickers_loadFailed: String { "無法載入貼圖" }
+    public var stickers_noResults: String { "找不到貼圖" }
+    public var stickers_offers: String { "此表情符號的貼圖" }
+    public var stickers_open: String { "表情符號與貼圖" }
+    public var stickers_pack: String { "貼圖包" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "此貼圖包已無法使用" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "搜尋貼圖" }
+    public var stickers_serverRecent: String { "此伺服器上使用過" }
+    public var stickers_sticker: String { "貼圖" }
+    public var stickers_tabEmoji: String { "表情符號" }
+    public var stickers_tabStickers: String { "貼圖" }
+    public var stickers_viewPack: String { "查看貼圖包" }
     public var tabs_inbox: String { "收件匣" }
     public var tabs_sessions: String { "工作階段" }
     public var tabs_settings: String { "設定" }

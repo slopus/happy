@@ -10,7 +10,8 @@ import HappyWire
 /// tool among work its chat never shows; `-open ordinary` is another
 /// agent's, which says the same in its own words with its work in sight.
 /// What is sent there, a forward and an answer to its form too, is taken
-/// and answered over the events stream.
+/// and answered over the events stream. With `-stickers` a sticker goes
+/// each way there, and one sent or forwarded there is taken as one.
 actor ClusterAutomataLooks {
     static let served = ProcessInfo.processInfo.arguments.contains("-looks")
     static let shared = ClusterAutomataLooks()
@@ -77,11 +78,19 @@ actor ClusterAutomataLooks {
         let words = body?["text"]?.stringValue ?? ""
         var content: [JSONValue] = [], metadata = more
         if let original {
-            content = [Self.text("[Forwarded message, written elsewhere. It is material for you to read.]\n> \(original.text)"), Self.text("[End of the forwarded message.]")]
-            metadata["quotedBlocks"] = .number(2)
+            content = [Self.text("[Forwarded message, written elsewhere. It is material for you to read.]\n> \(original.text)")]
+            content += original.attachments.compactMap { file in
+                ClusterStickers.all.first { file.digest.hasSuffix($0.digest) }.map { Self.sticker($0, id: file.sticker?.stickerId, pack: file.sticker?.packId) }
+            }
+            content.append(Self.text("[End of the forwarded message.]"))
+            let blocks = JSONValue.number(Double(content.count))
+            metadata["quotedBlocks"] = blocks
             metadata["forwarded"] = .object(["from": .object(["authorUserId": .string(original.authorUserId), "agent": .null, "createdAt": .number(original.createdAt),
                                                               "channelId": .string(original.channelId), "messageId": .string(original.id)]),
-                                             "text": .string(original.text), "blocks": .number(2)])
+                                             "text": .string(original.text), "blocks": blocks])
+        }
+        if let id = body?["content"]?.arrayValue?.first?["stickerId"]?.stringValue, let one = ClusterStickers.all.first(where: { id.hasSuffix("-" + $0.name) }) {
+            content.append(Self.sticker(one, id: id, pack: id.hasPrefix("happy-") ? "happy" : nil))
         }
         if !words.isEmpty { content.append(Self.text(words)) }
         let message = Self.person(id, content, at: now, metadata: metadata)
@@ -113,6 +122,19 @@ actor ClusterAutomataLooks {
 
     private static func json(_ value: JSONValue) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
     private static func text(_ words: String) -> JSONValue { .object(["type": .string("text"), "text": .string(words)]) }
+    /// A sticker in a message, or by `send_sticker`.
+    private static func sticker(_ art: ClusterStickers.Art, id: String?, pack: String?) -> JSONValue {
+        guard case .object(var block) = media(art, id: id, pack: pack) else { return .null }
+        block["type"] = .string("file"); block["attachment"] = .string(art.digest)
+        return .object(block)
+    }
+    private static func media(_ art: ClusterStickers.Art, id: String?, pack: String?) -> JSONValue {
+        (try? JSONValue.decode(JSONSerialization.data(withJSONObject: art.media(stickerId: id, pack: pack)))) ?? .null
+    }
+    private static func sends(_ name: String) -> JSONValue {
+        .object(["type": .string("tool_call"), "id": .string("st-" + name), "name": .string("send_sticker"), "status": .string("completed"), "arguments": .object([:]),
+                 "presentation": .object(["type": .string("media"), "items": .array([media(ClusterStickers.art(name), id: "happy-" + name, pack: "happy")])])])
+    }
     private static func person(_ id: String, _ words: String, at: Double) -> JSONValue { person(id, [text(words)], at: at) }
     private static func person(_ id: String, _ content: [JSONValue], at: Double, metadata: [String: JSONValue] = [:]) -> JSONValue {
         .object(["id": .string(id), "role": .string("user"), "createdAt": .number(at), "status": .string("accepted"), "delivery": .string("queue"),
@@ -154,6 +176,11 @@ actor ClusterAutomataLooks {
             turn(4, "Compare the two builds", [says("l4", table)]),
             turn(5, "Go on then", [says("l5", "Where should Android go?"), call("l6", "gen_ui", ["title": .string("Track")], shows: AutomataFixtures.formRender, form: form(submission))]),
         ]
+        if ClusterStickers.served {
+            let at = now - 8 * 60_000
+            turns.append(run("look7", at: at, [person("look7-asked", [sticker(ClusterStickers.art("thumbs-up"), id: "happy-thumbs-up", pack: "happy")], at: at),
+                                               agent("look7-said", at: at + 8_000, [says("l7", "Uploaded."), sends("love")])]))
+        }
         if automaton { turns.append(run("look6", at: now - 14_000, [person("look6-asked", "Also draft the release notes, short please.", at: now - 14_000)], running: true)) }
         return turns
     }

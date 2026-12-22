@@ -106,6 +106,18 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private lazy var slash = SlashPalette(images: session.images)
     /// The teammates an `@` at the caret offers, over the card.
     private lazy var mentions = MentionPalette(images: session.images)
+    /// The smiley's panel and the stickers offered over the card, where the
+    /// server has stickers.
+    lazy var stickers: StickerComposer = {
+        let stickers = StickerComposer(session: session, card: card, host: self)
+        stickers.onSend = { [weak self] sticker in self?.send(sticker) }
+        stickers.onChange = { [weak self] in self?.view.setNeedsLayout() }
+        stickers.isAssistant = { [weak self] in
+            guard let self else { return false }
+            return media.agentId == ChiefOfStaffAsk.agentId(session: session, snapshot: session.snapshot)
+        }
+        return stickers
+    }()
     /// The links of the mentions the composer shows, by their "@Name".
     private var mentionLinks: [String: String] = [:]
     /// New work's `/` before its agent is made: the connection's enabled,
@@ -545,6 +557,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mentions.onChange = { [weak self] in self?.placeMentions() }
         mentions.onStart = { [weak self] in self?.readTeammates() }
         view.addSubview(mentions.list)
+        view.addSubview(stickers.offer)
+        if !previewing { stickers.start() }
         readTeammates()
         // A member's name and face, once known, are drawn on their messages.
         session.viewerPeople.watch(self) { [weak self] in self?.nameForward(); self?.replan() }
@@ -950,6 +964,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var lastReply: String? {
         for item in chat.items.reversed() where item.role == .agent {
             for piece in item.pieces {
+                if case .sticker(let sticker) = piece { return StickerRules.excerpt(sticker.item.sticker) }
                 guard case .text(let text) = piece else { continue }
                 let line = text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces)
                 if let line, !line.isEmpty { return line }
@@ -1176,7 +1191,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What rides the keyboard: placed from its top, so carried with it.
     /// The New Tab page isn't one: it is placed on every frame from where
     /// the card is drawn (`placeNewTab`).
-    private var keyboardRiders: [UIView] { [card, forwardBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, forwardBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, stickers.offer, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -2641,7 +2656,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             [UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.toggle(id); return true }]
         }
         // A long press's actions: Copy, and Select Text on its own screen.
-        let selects = plan.selection.map { selection in
+        let pack = packItem(plan).map { item in [UIAccessibilityCustomAction(name: item.title) { _ in item.run(); return true }] } ?? []
+        let selects = plan.selection.flatMap { $0.hasWords ? $0 : nil }.map { selection in
             [
                 UIAccessibilityCustomAction(name: Strings.Chat.copy) { _ in UIPasteboard.general.string = selection.whole; return true },
                 UIAccessibilityCustomAction(name: Strings.TextSelection.title) { [weak self] _ in
@@ -2650,7 +2666,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 },
             ]
         }
-        row.accessibilityCustomActions = (toggles ?? []) + (selects ?? [])
+        row.accessibilityCustomActions = (toggles ?? []) + pack + (selects ?? [])
         let cardsHosted: [UIView] = plan.proposals.compactMap { proposalViews["\(id)#\($0.artifactId)"] }.filter { $0.superview === row }
         for card in cardsHosted { row.bringSubviewToFront(card) }
         // A row with media reads as its message, then each picture or
@@ -2801,6 +2817,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         placeSlash()
         placeMentions()
+        stickers.place(card: screen.card, top: view.safeAreaInsets.top + SlashPaletteLayout.gap)
         layoutNewWorkPanel(above: screen.card)
         picker?.follow()
         let foot = ChatFootLayout(size: view.bounds.size, card: screen.card.union(dock))
@@ -2949,7 +2966,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         card.isHidden = !may
         forwardBar.isHidden = !may
         readOnlyNote.isHidden = may
-        if !may { card.blur(); card.textView.resignFirstResponder() }
+        if !may { stickers.close(); card.blur(); card.textView.resignFirstResponder() }
         showHeader(animated: false)
         replan()
         view.setNeedsLayout()
@@ -3447,6 +3464,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func show(forward next: MessageForward?, animated: Bool) {
         forward = next
+        stickers.forwards = next != nil
         if let next {
             for file in next.message.attachments {
                 var one = Media(channelFile: file)
@@ -3498,6 +3516,40 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         forwardRefusals = chat.forwardRefusals
         Alerts.show(Strings.Messaging.notSent, reason, on: self)
     }
+
+    /// A sticker goes at once as a message of its own; the draft and what
+    /// is attached stay in the composer.
+    private func send(_ sticker: Sticker) {
+        guard !acceptingSend, mayWrite == true, forward == nil else { return }
+        if !newWorkPanelGone, newTab?.send(sticker) == true { return }
+        typing?.stopped()
+        acceptingSend = true
+        Haptics.play(.send)
+        let id = ClientID.make()
+        followsNewest = true
+        ultra.revealNextSend(animated: true)
+        let conversation = conversation
+        let store = session.store
+        let sent = Analytics.shared.agentSend(to: media.agentId, in: session.snapshot, mode: mode, catalog: session.models.catalog,
+                                              newWork: chat.items.isEmpty ? newTask?.agentId : nil, attachments: 1, steering: chat.working)
+        automaton?.asked()
+        if newWorkPanel?.name.isFirstResponder == true { card.focus() }
+        newWorkPanel?.isLocked = true
+        Task {
+            await store.attentionInput()
+            await readingTask?.value
+            _ = await bringing?.value
+            let accepted = await conversation.send(id: id, text: "", sticker: sticker)
+            acceptingSend = false
+            guard !accepted else { return sent() }
+            automaton?.unasked()
+            if !newWorkPanelGone { newWorkPanel?.isLocked = false }
+            Alerts.show(Strings.Common.error, L.native_chat_saveFailed, on: self)
+        }
+    }
+
+    /// The pack of a sticker shown in row `id`, where anybody may look at it.
+    private func packItem(_ plan: ChatRowPlan) -> MenuItem? { stickerPackItem(plan.stickerPack, session: session) }
 
     // MARK: Mentions
 
@@ -3872,6 +3924,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func hold(_ action: ChatRowAction) {
         switch action {
         case .copyMenu(let text), .selectable(let text):
+            guard !text.isEmpty else { return }
             UIPasteboard.general.string = text
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case .markdownSelectable(_, let markdown):
@@ -3902,6 +3955,7 @@ extension ChatViewController: AgentInputCardDelegate {
         showWriting()
         updateSlash()
         updateMentions()
+        stickers.textChanged()
         guard !showingDraft else { return }
         draftEdited(card.text)
         typing?.edited(card.text)
@@ -3943,11 +3997,14 @@ extension ChatViewController: AgentInputCardDelegate {
 
     func agentInputCardDidChangeFocus(_ card: AgentInputCardView) {
         if card.isTextFocused { keyboardLeaving = false }
+        stickers.focusChanged()
         // Before the card reshapes: a keyboard already on its way is the
         // motion Go to rides.
         showWriting()
         reshapeCard()
     }
+
+    func agentInputCardDidPressEmoji(_ card: AgentInputCardView) { stickers.toggle() }
 
     /// The one-row card opens on focus or the first character, and closes
     /// once it is left empty; scrolling never changes it.
@@ -4435,12 +4492,15 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
+                let actions = [packItem(plan), link(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let reactions = liftReactions(forPlan: plan.id)
+                // A sticker with nothing to offer isn't lifted.
+                if !selection.hasWords, actions.isEmpty, reactions == nil { return }
                 let source = MessageLiftSource(
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self, actions: [link(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 },
-                    reactions: liftReactions(forPlan: plan.id)
+                    host: self, actions: actions, reactions: reactions
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
             default:

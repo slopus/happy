@@ -928,6 +928,41 @@ extension KoreanText {
     public var status_syncing: String { "동기화 중" }
     public var status_unknown: String { "알 수 없음" }
     public var status_unread: String { "새 결과" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name): 스티커 제작 및 추가"
+    }
+    public var stickers_backspace: String { "한 글자 지우기" }
+    public var stickers_clearSearch: String { "검색어 지우기" }
+    public func stickers_described(description: String) -> String {
+        "스티커, \(description)"
+    }
+    public var stickers_emojiActivities: String { "활동" }
+    public var stickers_emojiFlags: String { "깃발" }
+    public var stickers_emojiFood: String { "음식 및 음료" }
+    public var stickers_emojiNature: String { "동물 및 자연" }
+    public var stickers_emojiObjects: String { "사물" }
+    public var stickers_emojiPeople: String { "표정 및 사람" }
+    public var stickers_emojiSymbols: String { "기호" }
+    public var stickers_emojiTravel: String { "여행 및 장소" }
+    public var stickers_excerpt: String { "🎉 스티커" }
+    public var stickers_gone: String { "이 스티커는 더 이상 사용할 수 없습니다" }
+    public var stickers_keyboard: String { "키보드" }
+    public var stickers_loadFailed: String { "스티커를 불러올 수 없습니다" }
+    public var stickers_noResults: String { "스티커를 찾을 수 없습니다" }
+    public var stickers_offers: String { "이 이모지의 스티커" }
+    public var stickers_open: String { "이모지 및 스티커" }
+    public var stickers_pack: String { "스티커 팩" }
+    public func stickers_packAuthor(name: String) -> String {
+        "제작: \(name)"
+    }
+    public var stickers_packUnavailable: String { "이 스티커 팩은 더 이상 사용할 수 없습니다" }
+    public var stickers_recent: String { "최근 사용" }
+    public var stickers_search: String { "스티커 검색" }
+    public var stickers_serverRecent: String { "이 서버에서 사용" }
+    public var stickers_sticker: String { "스티커" }
+    public var stickers_tabEmoji: String { "이모지" }
+    public var stickers_tabStickers: String { "스티커" }
+    public var stickers_viewPack: String { "팩 보기" }
     public var tabs_inbox: String { "받은 편지함" }
     public var tabs_sessions: String { "세션" }
     public var tabs_settings: String { "설정" }

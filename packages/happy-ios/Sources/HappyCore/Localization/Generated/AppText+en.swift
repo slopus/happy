@@ -928,6 +928,41 @@ extension EnglishText {
     public var status_syncing: String { "syncing" }
     public var status_unknown: String { "unknown" }
     public var status_unread: String { "new results" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) makes and adds stickers"
+    }
+    public var stickers_backspace: String { "Backspace" }
+    public var stickers_clearSearch: String { "Clear search" }
+    public func stickers_described(description: String) -> String {
+        "Sticker, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Activities" }
+    public var stickers_emojiFlags: String { "Flags" }
+    public var stickers_emojiFood: String { "Food and drink" }
+    public var stickers_emojiNature: String { "Animals and nature" }
+    public var stickers_emojiObjects: String { "Objects" }
+    public var stickers_emojiPeople: String { "Smileys and people" }
+    public var stickers_emojiSymbols: String { "Symbols" }
+    public var stickers_emojiTravel: String { "Travel and places" }
+    public var stickers_excerpt: String { "🎉 Sticker" }
+    public var stickers_gone: String { "This sticker is no longer available" }
+    public var stickers_keyboard: String { "Keyboard" }
+    public var stickers_loadFailed: String { "Couldn’t load stickers" }
+    public var stickers_noResults: String { "No stickers found" }
+    public var stickers_offers: String { "Stickers for this emoji" }
+    public var stickers_open: String { "Emoji and stickers" }
+    public var stickers_pack: String { "Sticker pack" }
+    public func stickers_packAuthor(name: String) -> String {
+        "By \(name)"
+    }
+    public var stickers_packUnavailable: String { "This sticker pack is no longer available" }
+    public var stickers_recent: String { "Recently used" }
+    public var stickers_search: String { "Search stickers" }
+    public var stickers_serverRecent: String { "Used on this server" }
+    public var stickers_sticker: String { "Sticker" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Stickers" }
+    public var stickers_viewPack: String { "View pack" }
     public var tabs_inbox: String { "Inbox" }
     public var tabs_sessions: String { "Sessions" }
     public var tabs_settings: String { "Settings" }

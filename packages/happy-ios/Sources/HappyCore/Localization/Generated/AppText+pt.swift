@@ -928,6 +928,41 @@ extension PortugueseText {
     public var status_syncing: String { "sincronizando" }
     public var status_unknown: String { "desconhecido" }
     public var status_unread: String { "novos resultados" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) cria e adiciona figurinhas"
+    }
+    public var stickers_backspace: String { "Apagar" }
+    public var stickers_clearSearch: String { "Limpar busca" }
+    public func stickers_described(description: String) -> String {
+        "Figurinha, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Atividades" }
+    public var stickers_emojiFlags: String { "Bandeiras" }
+    public var stickers_emojiFood: String { "Comidas e bebidas" }
+    public var stickers_emojiNature: String { "Animais e natureza" }
+    public var stickers_emojiObjects: String { "Objetos" }
+    public var stickers_emojiPeople: String { "Carinhas e pessoas" }
+    public var stickers_emojiSymbols: String { "Símbolos" }
+    public var stickers_emojiTravel: String { "Viagens e lugares" }
+    public var stickers_excerpt: String { "🎉 Figurinha" }
+    public var stickers_gone: String { "Esta figurinha não está mais disponível" }
+    public var stickers_keyboard: String { "Teclado" }
+    public var stickers_loadFailed: String { "Não foi possível carregar as figurinhas" }
+    public var stickers_noResults: String { "Nenhuma figurinha encontrada" }
+    public var stickers_offers: String { "Figurinhas para este emoji" }
+    public var stickers_open: String { "Emoji e figurinhas" }
+    public var stickers_pack: String { "Pacote de figurinhas" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Por \(name)"
+    }
+    public var stickers_packUnavailable: String { "Este pacote de figurinhas não está mais disponível" }
+    public var stickers_recent: String { "Usadas recentemente" }
+    public var stickers_search: String { "Buscar figurinhas" }
+    public var stickers_serverRecent: String { "Usadas neste servidor" }
+    public var stickers_sticker: String { "Figurinha" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Figurinhas" }
+    public var stickers_viewPack: String { "Ver pacote" }
     public var tabs_inbox: String { "Caixa de entrada" }
     public var tabs_sessions: String { "Sessões" }
     public var tabs_settings: String { "Configurações" }

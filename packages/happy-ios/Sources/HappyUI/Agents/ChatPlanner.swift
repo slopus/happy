@@ -316,11 +316,19 @@ actor ChatPlanner {
         case .unreadable(let unreadable): return groundBubble(item, key: key) { Self.unreadable(unreadable, id: item.id, key: $0, syntax: syntax) }
         case .tool(let tool):
             if item.pieces.isEmpty { return quietBubble(item, key: key) { Self.tool(tool, id: item.id, key: $0) } }
+            // A sticker is the reply itself too, and has no bubble in either chat.
+            if item.isSticker {
+                if let sticker = Self.sticker(item, key: key) { return sticker }
+                if let author = key.author, item.opensAgent {
+                    return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
+                }
+                return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
+            }
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
-                if let author = key.author, !item.continues {
+                if let author = key.author, item.opensAgent {
                     return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
                 }
                 return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
@@ -339,6 +347,7 @@ actor ChatPlanner {
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
+        if let sticker = Self.sticker(item, key: key) { return sticker }
         typealias M = MessageLayout.Metrics
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         switch item.role {
@@ -350,7 +359,7 @@ actor ChatPlanner {
             if key.bubbles {
                 return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
             }
-            if let author = key.author, !item.continues {
+            if let author = key.author, item.opensAgent {
                 return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
             }
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true) {
@@ -418,6 +427,8 @@ actor ChatPlanner {
                 case .picture(let id, _, let data): return [(id, Self.pictureSize(data), false, nil, nil)]
                 case .sentFile(let file) where file.isVisual: return [(file.id, Self.fileSize(file), file.isVideo, file.thumbhash, nil)]
                 case .gallery(let media, _): return media.filter(\.isMessageMedia).map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
+                // One beside words, which nothing sends: a picture under them.
+                case .sticker(let media): return [(media.key, Self.layoutItem(media).image, false, nil, media)]
                 default: return []
                 }
             }
@@ -801,6 +812,7 @@ actor ChatPlanner {
             case genUIMessage(GenUIMessageEmbed)
             case widget(WidgetEmbed)
             case proposal(String)
+            case sticker(ChatSticker)
             /// Words the planner writes, read but not selectable.
             case line(MarkdownPiece)
         }
@@ -824,7 +836,7 @@ actor ChatPlanner {
             parts.append(.markdown(markdown.blocks))
             spoken.append(words)
         }
-        for piece in item.pieces {
+        for (index, piece) in item.pieces.enumerated() {
             switch piece {
             case .text(let text):
                 let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
@@ -888,6 +900,11 @@ actor ChatPlanner {
                         genUI(toolCallId, document, pictures, recorded, form)
                     }
                 }
+            case .sticker(let media):
+                let sticker = ChatSticker(media, message: item.id, index: index)
+                drafts.append(.sticker(sticker))
+                parts.append(.sticker(sticker.art.pixels))
+                spoken.append(sticker.art.label)
             case .picture, .sentFile:
                 break
             }
@@ -897,6 +914,7 @@ actor ChatPlanner {
         var hits: [ChatHit] = []
         var selectable: [ChatSelectable.Text] = []
         var proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = []
+        var stickers = CGRect.null
         func media(_ media: Media, _ frame: CGRect, covers: Bool = false) {
             items.append(.media(ChatMedia(key: media.key, isVideo: media.isVideo, thumbhash: media.item.thumbhash, label: Strings.media(isVideo: media.isVideo, name: media.item.name), covers: covers), frame: frame))
             hits.insert(ChatHit(frame: frame, action: .openMedia(media.key)), at: 0)
@@ -948,14 +966,21 @@ actor ChatPlanner {
                 items += markdown.draw(placed, origin: origin).items
             case (.proposal(let layout, let frame), .proposal(let artifactId)):
                 proposals.append((artifactId, layout, frame))
+            case (.sticker(let frame), .sticker(let sticker)):
+                let drawing = StickerLayout.drawing(frame)
+                items.append(.sticker(sticker, frame: drawing))
+                stickers = stickers.union(drawing)
+                if sticker.art.animated { hits.insert(ChatHit(frame: frame, action: .playSticker(sticker.id)), at: 0) }
             default:
                 break
             }
         }
+        // With no words of its own, a hold is on the sticker.
+        if selectable.isEmpty, !stickers.isNull { hits.append(ChatHit(frame: stickers, action: .copyMenu(""), hold: true)) }
         // Each picture and recording reads as itself (`ChatMediaView`).
         return ChatRowPlan(
             id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"), proposals: proposals,
-            revealable: revealable, selection: .covering(items, texts: selectable, whole: item.text)
+            revealable: revealable, selection: .covering(items, texts: selectable, whole: item.text) ?? (stickers.isNull ? nil : .wordless(stickers))
         )
     }
 
@@ -1300,14 +1325,14 @@ actor ChatPlanner {
 
     /// How each turn ended moved into the bubble of the answer it ended on,
     /// which only its fold control may stand under; one that ended on
-    /// anything else keeps its row.
+    /// anything else keeps its row, a sticker too, which has no bubble to say it in.
     static func endsInBubbles(_ items: [ChatItem]) -> [ChatItem] {
         var result: [ChatItem] = []
         result.reserveCapacity(items.count)
         for item in items {
             if case .turnEnd(let ended) = item.role, let turn = item.turn,
                let at = result.lastIndex(where: { if case .trace = $0.role { false } else { true } }),
-               result[at].turn == turn, result[at].isAnswer {
+               result[at].turn == turn, result[at].isAnswer, !result[at].isSticker {
                 result[at].ended = ended
             } else {
                 result.append(item)
@@ -1335,6 +1360,8 @@ actor ChatPlanner {
                 if items[index].endsRun != ends { items[index].endsRun = ends }
                 let closes = index + 1 == items.count || items[index + 1].agentBubble == nil
                 if items[index].closesAgent != closes { items[index].closesAgent = closes }
+                let opens = index == 0 || items[index - 1].agentBubble == nil
+                if items[index].opensAgent != opens { items[index].opensAgent = opens }
                 // When it was written, on the last bubble of its words.
                 if items[index].time == nil, items[index].isAnswer, index + 1 == items.count || !items[index + 1].isAnswer { items[index].time = items[index].madeAt }
             }

@@ -928,6 +928,41 @@ extension RussianText {
     public var status_syncing: String { "синхронизация" }
     public var status_unknown: String { "неизвестно" }
     public var status_unread: String { "новые результаты" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) создаёт и добавляет стикеры"
+    }
+    public var stickers_backspace: String { "Удалить символ" }
+    public var stickers_clearSearch: String { "Очистить поиск" }
+    public func stickers_described(description: String) -> String {
+        "Стикер, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Активности" }
+    public var stickers_emojiFlags: String { "Флаги" }
+    public var stickers_emojiFood: String { "Еда и напитки" }
+    public var stickers_emojiNature: String { "Животные и природа" }
+    public var stickers_emojiObjects: String { "Предметы" }
+    public var stickers_emojiPeople: String { "Смайлы и люди" }
+    public var stickers_emojiSymbols: String { "Символы" }
+    public var stickers_emojiTravel: String { "Путешествия и места" }
+    public var stickers_excerpt: String { "🎉 Стикер" }
+    public var stickers_gone: String { "Этот стикер больше недоступен" }
+    public var stickers_keyboard: String { "Клавиатура" }
+    public var stickers_loadFailed: String { "Не удалось загрузить стикеры" }
+    public var stickers_noResults: String { "Стикеры не найдены" }
+    public var stickers_offers: String { "Стикеры для этого эмодзи" }
+    public var stickers_open: String { "Эмодзи и стикеры" }
+    public var stickers_pack: String { "Набор стикеров" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Автор: \(name)"
+    }
+    public var stickers_packUnavailable: String { "Этот набор стикеров больше недоступен" }
+    public var stickers_recent: String { "Недавние" }
+    public var stickers_search: String { "Поиск стикеров" }
+    public var stickers_serverRecent: String { "Использовали на этом сервере" }
+    public var stickers_sticker: String { "Стикер" }
+    public var stickers_tabEmoji: String { "Эмодзи" }
+    public var stickers_tabStickers: String { "Стикеры" }
+    public var stickers_viewPack: String { "Открыть набор" }
     public var tabs_inbox: String { "Входящие" }
     public var tabs_sessions: String { "Сессии" }
     public var tabs_settings: String { "Настройки" }

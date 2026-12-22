@@ -171,6 +171,8 @@ extension AgentWire {
             /// `formRef`): the tray over the composer; missing is none, and
             /// the inline cards stay as they are.
             public var genuiForms: Bool?
+            /// Stickers (`/v0/stickers`, `sticker` blocks); missing is none.
+            public var stickers: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -471,9 +473,13 @@ extension AgentWire {
         public var thumbhash: String?
         public var scale: Double?
         public var source: Source?
+        /// An image that moves; absent for a still one.
+        public var animated: Bool?
+        /// What makes the image a sticker (`isSticker`).
+        public var sticker: StickerMark?
 
         public init(kind: String, name: String, mimeType: String, size: Double? = nil, width: Double? = nil, height: Double? = nil, thumbhash: String? = nil,
-                    scale: Double? = nil, source: Source? = nil) {
+                    scale: Double? = nil, source: Source? = nil, animated: Bool? = nil, sticker: StickerMark? = nil) {
             self.kind = kind
             self.name = name
             self.mimeType = mimeType
@@ -483,6 +489,8 @@ extension AgentWire {
             self.thumbhash = thumbhash
             self.scale = scale
             self.source = source
+            self.animated = animated
+            self.sticker = sticker
         }
     }
 

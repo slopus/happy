@@ -928,6 +928,41 @@ extension CatalanText {
     public var status_syncing: String { "sincronitzant" }
     public var status_unknown: String { "desconegut" }
     public var status_unread: String { "nous resultats" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) crea i afegeix adhesius"
+    }
+    public var stickers_backspace: String { "Retrocés" }
+    public var stickers_clearSearch: String { "Esborra la cerca" }
+    public func stickers_described(description: String) -> String {
+        "Adhesiu, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Activitats" }
+    public var stickers_emojiFlags: String { "Banderes" }
+    public var stickers_emojiFood: String { "Menjar i beguda" }
+    public var stickers_emojiNature: String { "Animals i natura" }
+    public var stickers_emojiObjects: String { "Objectes" }
+    public var stickers_emojiPeople: String { "Cares i persones" }
+    public var stickers_emojiSymbols: String { "Símbols" }
+    public var stickers_emojiTravel: String { "Viatges i llocs" }
+    public var stickers_excerpt: String { "🎉 Adhesiu" }
+    public var stickers_gone: String { "Aquest adhesiu ja no està disponible" }
+    public var stickers_keyboard: String { "Teclat" }
+    public var stickers_loadFailed: String { "No s’han pogut carregar els adhesius" }
+    public var stickers_noResults: String { "No s’ha trobat cap adhesiu" }
+    public var stickers_offers: String { "Adhesius per a aquest emoji" }
+    public var stickers_open: String { "Emoji i adhesius" }
+    public var stickers_pack: String { "Paquet d’adhesius" }
+    public func stickers_packAuthor(name: String) -> String {
+        "De \(name)"
+    }
+    public var stickers_packUnavailable: String { "Aquest paquet d’adhesius ja no està disponible" }
+    public var stickers_recent: String { "Usats recentment" }
+    public var stickers_search: String { "Cerca adhesius" }
+    public var stickers_serverRecent: String { "Usats en aquest servidor" }
+    public var stickers_sticker: String { "Adhesiu" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Adhesius" }
+    public var stickers_viewPack: String { "Mostra el paquet" }
     public var tabs_inbox: String { "Safata" }
     public var tabs_sessions: String { "Sessions" }
     public var tabs_settings: String { "Configuració" }

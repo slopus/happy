@@ -126,6 +126,25 @@ final class AutomatonSendTests: XCTestCase {
         await engine.stop()
     }
 
+    /// A sticker to an automaton needs none either (docs/stickers.md).
+    func testAStickerToAnAutomatonNeedsNoModelHere() async throws {
+        let server = ModellessServer()
+        let engine = await engine(server)
+        try await eventually("delivery allowed") { await engine.deliveryAllowed }
+        let conversation = Conversation(client: AgentClient(transport: server, token: "t"), store: engine.spaces, agentId: "auto", persistence: engine)
+        await conversation.setDisplay(.automatonReplies)
+        await conversation.start()
+        let sticker = Sticker(id: "s1", packId: "p", emoji: ["🎉"], description: "Confetti", image: .init(digest: "d", width: 512, height: 256))
+        let taken = await conversation.send(id: "m1", text: "", sticker: sticker)
+        XCTAssertTrue(taken)
+        try await eventually("sent") { await server.sent.count == 1 }
+        let body = await server.sent.first?.body
+        XCTAssertNil(body?["mode"])
+        XCTAssertEqual(body?["content"], .array([.object(["type": .string("sticker"), "stickerId": .string("s1")])]))
+        await conversation.stop()
+        await engine.stop()
+    }
+
     /// Written before the phone knew what it was: the outbox knows by the list.
     func testTheOutboxKnowsAnAutomatonByTheList() async throws {
         let server = ModellessServer()
