@@ -209,6 +209,16 @@ class RepliesLayoutTest {
     }
 
     @Test
+    fun whatHappenedIsSaidOverTheBarAndNotUnderIt() {
+        rule.setHappyContent { ChannelScreen(RepliesFixtures.forwards, me, people, everything, said = "Message forwarded") }
+        rule.onNodeWithText("Message forwarded", useUnmergedTree = true).assertExists()
+        rule.onNode(
+            hasTestTag(com.slopus.happy.ui.components.ToastTags.TOAST) and hasAnyAncestor(hasTestTag(com.slopus.happy.ui.conversation.ConversationScreenTags.SCREEN)), useUnmergedTree = true,
+        ).assertDoesNotExist()
+        assertDp("in the status bar's inset", 12, rule.node(com.slopus.happy.ui.components.ToastTags.TOAST).bounds.top)
+    }
+
+    @Test
     fun nobodyEditsForwardedWords() {
         show(RepliesFixtures.forwards)
         hold("m25")
