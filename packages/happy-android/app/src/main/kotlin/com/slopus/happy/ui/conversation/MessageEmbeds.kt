@@ -183,10 +183,11 @@ internal fun QuotePicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArray) 
  * A forwarded message over the sender's own words in one bubble: [ForwardedLine],
  * then the original as it was ([content]: its words, its files), all of it
  * [MessageEmbedSpec.replyGap] from a 2 bar in textSecondary down its start
- * edge, a quote's. The sender's words follow under it, as in any bubble.
+ * edge, a quote's. Where the original [endsInWords] the bar ends with their last line, not
+ * their paragraph's margin. The sender's words follow under it, as in any bubble.
  */
 @Composable
-internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?, content: @Composable () -> Unit) {
+internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?, endsInWords: Boolean, content: @Composable () -> Unit) {
     val bar = HappyTheme.colors.textSecondary
     androidx.compose.foundation.layout.Column(
         Modifier
@@ -194,7 +195,7 @@ internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((C
             .drawBehind {
                 val width = MessageEmbedSpec.replyBar.toPx()
                 val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - width else 0f
-                drawRoundRect(bar, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(width, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2))
+                drawRoundRect(bar, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(width, size.height - if (endsInWords) com.slopus.happy.ui.chat.MarkdownSpec.textMarginBottom.toPx() else 0f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(width / 2))
             }
             .padding(start = MessageEmbedSpec.replyBar + MessageEmbedSpec.replyGap),
     ) {
