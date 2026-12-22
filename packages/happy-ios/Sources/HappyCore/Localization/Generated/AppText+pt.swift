@@ -1132,6 +1132,12 @@ extension PortugueseText {
     public var native_automations_failure: String { "Falhou" }
     public var native_automations_canceled: String { "Cancelada" }
     public var native_automations_restricted: String { "Só algumas pessoas podem vê-la" }
+    public var native_automations_showCanvas: String { "Mostrar a tela" }
+    public var native_automations_showChat: String { "Mostrar o chat" }
+    public var native_automations_needsInput: String { "Precisa da sua resposta" }
+    public var native_automations_recenter: String { "Centralizar na automação" }
+    public var native_automations_updateToSee: String { "Atualize o Happy para ver isto" }
+    public var native_automations_archived: String { "Esta automação está arquivada e não recebe mensagens." }
     public var native_automations_updatedJustNow: String { "Atualizada agora mesmo" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Atualizada há \(TextNumber.format(count, "pt")) s"

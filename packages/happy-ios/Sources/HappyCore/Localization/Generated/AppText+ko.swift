@@ -1132,6 +1132,12 @@ extension KoreanText {
     public var native_automations_failure: String { "실패" }
     public var native_automations_canceled: String { "취소됨" }
     public var native_automations_restricted: String { "일부 사용자만 볼 수 있습니다" }
+    public var native_automations_showCanvas: String { "캔버스 보기" }
+    public var native_automations_showChat: String { "채팅 보기" }
+    public var native_automations_needsInput: String { "입력이 필요합니다" }
+    public var native_automations_recenter: String { "자동화를 가운데로" }
+    public var native_automations_updateToSee: String { "이 항목을 보려면 Happy를 업데이트하세요" }
+    public var native_automations_archived: String { "이 자동화는 보관되어 메시지를 받지 않습니다." }
     public var native_automations_updatedJustNow: String { "방금 업데이트됨" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "ko"))초 전 업데이트됨"

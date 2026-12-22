@@ -18,6 +18,30 @@
   "native.automations.failure": "Failed",
   "native.automations.canceled": "Canceled",
   "native.automations.restricted": "Only some people can see it",
+  "native.automations.showCanvas": {
+    "t": "Show canvas",
+    "note": "VoiceOver label of the header button that switches an automation’s chat to its canvas (a board of cards)."
+  },
+  "native.automations.showChat": {
+    "t": "Show chat",
+    "note": "VoiceOver label of the header button that switches back to the automation’s chat."
+  },
+  "native.automations.needsInput": {
+    "t": "Needs your input",
+    "note": "VoiceOver value of the canvas button, and of a card on the canvas, while a form there waits for the person."
+  },
+  "native.automations.recenter": {
+    "t": "Center on the automation",
+    "note": "VoiceOver label of the button that moves the canvas back to the automation’s own card."
+  },
+  "native.automations.updateToSee": {
+    "t": "Update Happy to see this",
+    "note": "On a canvas card of a kind this version of the app doesn’t know."
+  },
+  "native.automations.archived": {
+    "t": "This automation is archived, so it takes no messages.",
+    "note": "In the composer’s place in an archived automation’s chat."
+  },
   "native.automations.updatedJustNow": "Updated just now",
   "native.automations.updatedSeconds": {
     "t": "Updated ${count}s ago",

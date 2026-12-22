@@ -1132,6 +1132,12 @@ extension SimplifiedChineseText {
     public var native_automations_failure: String { "失败" }
     public var native_automations_canceled: String { "已取消" }
     public var native_automations_restricted: String { "仅部分人可见" }
+    public var native_automations_showCanvas: String { "显示画布" }
+    public var native_automations_showChat: String { "显示聊天" }
+    public var native_automations_needsInput: String { "需要你的输入" }
+    public var native_automations_recenter: String { "回到自动化卡片" }
+    public var native_automations_updateToSee: String { "更新 Happy 后即可查看" }
+    public var native_automations_archived: String { "此自动化已归档，不再接收消息。" }
     public var native_automations_updatedJustNow: String { "刚刚更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "zh-Hans")) 秒前更新"

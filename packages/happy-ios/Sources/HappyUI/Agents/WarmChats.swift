@@ -76,6 +76,9 @@ final class WarmChats {
     var bubbles: @Sendable () -> Bool = { false }
     /// The picture a conversation's agent has beside its bubbles (`Session.agentFace`).
     var agentFace: @MainActor (String) -> Row.Mark? = { _ in nil }
+    /// The automaton whose conversation this is, as home has it: read ahead
+    /// and laid out as its chat shows it, its replies alone and signed.
+    var automaton: @MainActor (String) -> Automaton? = { _ in nil }
     private var references = References()
     /// The server and installation the conversations are on, which their
     /// screens plan with too (`ChatPlanner.Key`), so what is planned here is taken.
@@ -328,11 +331,23 @@ final class WarmChats {
             }
         }
         chat.thinking = showsThinking()
+        let display: TranscriptDisplay = automaton(agentId) == nil ? .full : .automatonReplies
         Task { [thinking = chat.thinking] in
             await conversation.showThinking(thinking)
+            await conversation.setDisplay(display)
             await conversation.start()
         }
         return chat
+    }
+
+    /// Home's automata changed: a conversation read ahead before it was
+    /// known to be one shows its replies alone from now on.
+    func automataChanged() {
+        for chat in chats.values where automaton(chat.agentId) != nil && chat.snapshot.display != .automatonReplies {
+            let conversation = chat.conversation
+            Task { await conversation.setDisplay(.automatonReplies) }
+        }
+        replanAll()
     }
 
     private func stop(_ chat: Chat) {
@@ -367,6 +382,8 @@ final class WarmChats {
             return
         }
         guard let layout, chat.snapshot.loaded, chat.watchers.isEmpty else { return }
+        let automaton = automaton(chat.agentId)
+        guard automaton == nil || chat.snapshot.display == .automatonReplies else { return }
         // Show thinking flipped since: its rows come again, planned again then.
         let thinking = showsThinking()
         if chat.thinking != thinking {
@@ -391,6 +408,7 @@ final class WarmChats {
         key.agentId = chat.agentId
         key.bubbles = bubbles()
         if key.bubbles { key.agentFace = agentFace(chat.agentId) }
+        key.author = automaton?.author
         if chat.plans?.items == items, chat.plans?.key == key { return }
         chat.planning?.cancel()
         let planner = chat.planner

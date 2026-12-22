@@ -27,6 +27,14 @@ struct ChatPeople: Equatable, Sendable {
     }
 }
 
+/// Who signs the agent's replies in an automation's chat, on each run's
+/// first: its name and its face.
+struct ChatAuthor: Equatable, Sendable {
+    var id: String
+    var name: String
+    var mark: Row.Mark
+}
+
 /// Plans a V2 conversation's rows off the main thread, with the
 /// chat's own pieces: a person's message in its bubble on the right with
 /// its photos, the agent's markdown and the pictures and recordings it
@@ -66,7 +74,14 @@ actor ChatPlanner {
         /// The Chief of Staff's own picture, in its conversation: beside the
         /// last of its bubbles, where the screen is wide enough (`faces`).
         var agentFace: Row.Mark?
-        var faces: Bool { bubbles && agentFace != nil && width >= AgentReplyLayout.faceWidth }
+        /// An automation's chat: its replies signed (`ChatAuthor`).
+        var author: ChatAuthor?
+        /// Whose face is beside the last of the agent's bubbles: an
+        /// automation's, or the Chief of Staff's; nobody else's shows.
+        var signature: ChatPersonFace? {
+            author.map { ChatPersonFace(userId: $0.id, mark: $0.mark) } ?? agentFace.map { ChatPersonFace(userId: "agent", mark: $0) }
+        }
+        var faces: Bool { bubbles && signature != nil && width >= AgentReplyLayout.faceWidth }
         /// The screens' language as the key was made on the main thread:
         /// the planner's own words (a form's answer row) speak it.
         var language = AppLocalization.language
@@ -174,7 +189,7 @@ actor ChatPlanner {
         }
         if key.people?.messaging != true {
             if key.bubbles { items = Self.endsInBubbles(items) }
-            items = Self.runs(items, me: key.people?.me, agents: key.bubbles)
+            items = Self.runs(items, me: key.people?.me, agents: key.bubbles || key.author != nil)
         }
         for item in items {
             // A failure card's Details, copied a moment ago.
@@ -305,6 +320,9 @@ actor ChatPlanner {
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
+                if let author = key.author, !item.continues {
+                    return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
+                }
                 return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
             return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
@@ -331,6 +349,9 @@ actor ChatPlanner {
             }
             if key.bubbles {
                 return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
+            }
+            if let author = key.author, !item.continues {
+                return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
             }
             return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
@@ -787,8 +808,11 @@ actor ChatPlanner {
         var spoken: [String] = text.isEmpty ? [] : [text]
         func genUI(_ toolCallId: String, _ document: GenUIRenderDocument, _ pictures: [String: GenUIPicture], _ recorded: GenUIRecordedCard?, _ form: GenUIFormState?) {
             let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
+            // An automaton's forms are always taken (API.md, "Automata").
+            var served = key.references.genUIServed
+            if key.author != nil { served.forms = true }
             var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
-                                          served: key.references.genUIServed, pictures: pictures, recorded: recorded, form: form)
+                                          served: served, pictures: pictures, recorded: recorded, form: form)
             embed.displayOnly = displayOnly
             drafts.append(.genUIMessage(embed))
             parts.append(.page(height: embed.height))
@@ -1296,9 +1320,10 @@ actor ChatPlanner {
     /// a person's message goes on from the one just before it when that is
     /// the same person's, written within `groupWindow`, on the same day;
     /// anything between (the agent's reply, a tool) starts a new run.
-    /// With `agents` (Always use bubbles), the agent's messages one after
-    /// another make a run of their own too, and so do its calls and other
-    /// work in their quieter bubbles.
+    /// With `agents` (Always use bubbles, or replies signed by an
+    /// automation), the agent's messages one after another make a run of
+    /// their own too, and so do its calls and other work in their quieter
+    /// bubbles.
     static func runs(_ items: [ChatItem], me: String?, agents: Bool = false, calendar: Calendar = .current) -> [ChatItem] {
         var items = items
         if agents {

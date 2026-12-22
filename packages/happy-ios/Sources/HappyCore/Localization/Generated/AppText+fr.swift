@@ -1132,6 +1132,12 @@ extension FrenchText {
     public var native_automations_failure: String { "Échec" }
     public var native_automations_canceled: String { "Annulée" }
     public var native_automations_restricted: String { "Visible par certaines personnes seulement" }
+    public var native_automations_showCanvas: String { "Afficher le canevas" }
+    public var native_automations_showChat: String { "Afficher le chat" }
+    public var native_automations_needsInput: String { "Votre réponse est attendue" }
+    public var native_automations_recenter: String { "Recentrer sur l’automatisation" }
+    public var native_automations_updateToSee: String { "Mettez Happy à jour pour voir ceci" }
+    public var native_automations_archived: String { "Cette automatisation est archivée et ne reçoit plus de messages." }
     public var native_automations_updatedJustNow: String { "Mise à jour à l’instant" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Mise à jour il y a \(TextNumber.format(count, "fr")) s"

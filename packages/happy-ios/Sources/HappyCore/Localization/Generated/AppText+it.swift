@@ -1132,6 +1132,12 @@ extension ItalianText {
     public var native_automations_failure: String { "Non riuscita" }
     public var native_automations_canceled: String { "Annullata" }
     public var native_automations_restricted: String { "Visibile solo ad alcune persone" }
+    public var native_automations_showCanvas: String { "Mostra il canvas" }
+    public var native_automations_showChat: String { "Mostra la chat" }
+    public var native_automations_needsInput: String { "Serve la tua risposta" }
+    public var native_automations_recenter: String { "Centra sull’automazione" }
+    public var native_automations_updateToSee: String { "Aggiorna Happy per vedere questo" }
+    public var native_automations_archived: String { "Questa automazione è archiviata e non riceve messaggi." }
     public var native_automations_updatedJustNow: String { "Aggiornata ora" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Aggiornata \(TextNumber.format(count, "it")) s fa"

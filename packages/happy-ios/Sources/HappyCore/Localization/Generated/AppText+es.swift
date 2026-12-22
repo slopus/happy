@@ -1132,6 +1132,12 @@ extension SpanishText {
     public var native_automations_failure: String { "Fallida" }
     public var native_automations_canceled: String { "Cancelada" }
     public var native_automations_restricted: String { "Solo algunas personas pueden verla" }
+    public var native_automations_showCanvas: String { "Mostrar el lienzo" }
+    public var native_automations_showChat: String { "Mostrar el chat" }
+    public var native_automations_needsInput: String { "Necesita tu respuesta" }
+    public var native_automations_recenter: String { "Centrar en la automatización" }
+    public var native_automations_updateToSee: String { "Actualiza Happy para ver esto" }
+    public var native_automations_archived: String { "Esta automatización está archivada y no recibe mensajes." }
     public var native_automations_updatedJustNow: String { "Actualizada ahora mismo" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Actualizada hace \(TextNumber.format(count, "es")) s"

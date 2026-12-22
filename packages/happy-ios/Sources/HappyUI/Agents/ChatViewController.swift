@@ -287,7 +287,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Desktop's side panel as pages beside the chat (`ChatPage`), swiped
     /// between, the tab bar under the composer; none for a preview or new
     /// work, and only with Settings › Agents › Chat pages on.
-    private lazy var pagesOn = !previewing && newTask == nil && session.localSettings.chatPages
+    private lazy var pagesOn = !previewing && newTask == nil && !isReduced && session.localSettings.chatPages
     private let pager = ChatPagerView()
     private let tabs = ChatPagesTabBar()
     private let awayStrip = ChatAwayStrip()
@@ -307,6 +307,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// An automaton's conversation: Share in the header, and the automaton
     /// named to the viewers stream while on screen.
     private var automatonShare: AutomatonShare?
+    /// Whether this is an automation's conversation, which shows its
+    /// replies alone, whatever opened it; nil for new work, which is a task.
+    private let kind: ConversationKindFollower?
+    /// Its canvas and the header's switch, once it is one (not in a preview).
+    private var automaton: AutomatonScreen?
+    /// An automation's chat, or one that may yet be: none of an agent's own
+    /// controls (its model, its details, its commands, Stop).
+    private var isReduced: Bool { kind.map { $0.kind != .agent } ?? false }
     /// The conversation's pinned messages, under the bar where the
     /// server keeps them.
     private var pinned: PinnedMessages?
@@ -338,6 +346,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // An ask typed in for the person brings the keyboard up too, so
         // they only have to finish the sentence.
         focusPending = newTask != nil || (prefill != nil && !previewing)
+        kind = newTask == nil ? ConversationKindFollower(session: session, agentId: agentId) : nil
         if newTask == nil {
             let held = session.warm.hold(agentId)
             warm = held
@@ -539,7 +548,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         readTeammates()
         // A member's name and face, once known, are drawn on their messages.
         session.viewerPeople.watch(self) { [weak self] in self?.nameForward(); self?.replan() }
-        header.onOpen = { [weak self] in self?.openDetail() }
+        showsDetail()
 
         keyboardTracker.isHidden = true
         keyboardTracker.isUserInteractionEnabled = false
@@ -650,6 +659,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         modelsWatch = session.models.watch { [weak self] in self?.reconcileMode(); self?.updateChips(); self?.replan() }
         session.models.load()
         updateChips()
+        kind?.changed = { [weak self] in self?.kindChanged() }
+        if kind?.kind.automaton != nil { kindChanged() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -806,6 +817,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             modelsWatch?.invalidate()
             headerWatch?.invalidate()
             proposals.stop()
+            kind?.stop()
+            automaton?.stop()
             pinned?.stop()
             receipts?.stop()
             typing?.stop()
@@ -1027,7 +1040,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The conversation's detail, over it: its numbers, its family and its
     /// activity, and its rename. New work has none until the daemon made it.
     private func openDetail() {
-        guard !previewing, !creating, !media.agentId.isEmpty else { return }
+        guard !previewing, !creating, !isReduced, !media.agentId.isEmpty else { return }
         let agentId = media.agentId
         card.blur()
         let detail = SessionDetailViewController(session: session, agentId: agentId, title: title ?? "", spaceId: spaceId)
@@ -1606,6 +1619,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func showHeader(animated: Bool) {
         var items: [HeaderBar.Trailing: UIBarButtonItem] = [:]
         if !previewing, let share = automatonShare?.barItem(from: self) { items[.share] = share }
+        if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone && (newTab?.shownStart ?? .thread) == .thread ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
@@ -1911,6 +1925,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func settled(_ chat: ChatSnapshot) -> Bool { reading(chat) || !chat.items.isEmpty }
 
     private func apply(_ snapshot: ChatSnapshot) {
+        // Never the whole transcript for an automation's, nor for one that
+        // may be: it waits, as one still being read does, until that is known.
+        guard shows(snapshot) else { return }
+        automaton?.showLog(snapshot.log)
         // A new measurement alone, as each turn streams: nothing shows it.
         var measured = chat
         measured.context = snapshot.context
@@ -1993,7 +2011,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     }
 
     private func updateChips() {
-        if reading(chat), picked == nil {
+        if isReduced || (reading(chat) && picked == nil) {
             card.configuration.model = nil
             card.configuration.effort = nil
         } else {
@@ -2078,6 +2096,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         key.people = teammates
         key.bubbles = bubbles
         if bubbles { key.agentFace = session.agentFace(media.agentId) }
+        key.author = kind?.kind.automaton?.author
         return key
     }
 
@@ -2798,6 +2817,109 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()
+        if let canvas = automaton?.canvasView { place(canvas) }
+    }
+
+    // MARK: Automation
+
+    #if DEBUG || HAPPY_FIXTURES
+    var automatonScreen: AutomatonScreen? { automaton }
+    #endif
+
+    /// Whether `snapshot` is what this conversation shows (`ConversationKind`).
+    private func shows(_ snapshot: ChatSnapshot) -> Bool {
+        switch kind?.kind {
+        case nil, .agent?: snapshot.display == .full
+        case .automation?: snapshot.display == .automatonReplies
+        case .undecided?: false
+        }
+    }
+
+    /// The title opens the detail, but an automation's, which has none here.
+    private func showsDetail() { header.onOpen = isReduced ? nil : { [weak self] in self?.openDetail() } }
+
+    /// What this conversation is was decided, or its automaton changed.
+    private func kindChanged() {
+        showsDetail()
+        let conversation = conversation
+        guard let automaton = kind?.kind.automaton else {
+            // Any other agent's: what was read meanwhile shows now.
+            if let warm, warm.chat.snapshot.loaded, warm.chat.snapshot != chat { apply(warm.chat.snapshot) }
+            updateChips()
+            updatePrimary()
+            return
+        }
+        // Home may have no row to name it by.
+        if !automaton.name.isEmpty { rowName = (automaton.name, true, false); applyTitle() }
+        if let screen = self.automaton {
+            screen.update(automaton)
+        } else {
+            if !previewing { show(AutomatonScreen(session: session, automaton: automaton)) }
+            Task { await conversation.setDisplay(.automatonReplies) }
+        }
+        if let warm, warm.chat.snapshot.loaded, warm.chat.snapshot != chat { apply(warm.chat.snapshot) }
+        updateChips()
+        updatePrimary()
+        updateSlash()
+        applyGate()
+        replan()
+    }
+
+    private func show(_ screen: AutomatonScreen) {
+        automaton = screen
+        let conversation = conversation
+        screen.presenter = self
+        screen.onWait = { since in Task { await conversation.setReplyPending(since: since) } }
+        screen.onCanvas = { [weak self] in self?.showHeader(animated: true) }
+        screen.onMode = { [weak self] mode, animated in self?.showAutomaton(mode, animated: animated) }
+        screen.showLog(chat.log)
+        screen.start()
+        let since = screen.awaitedSince
+        Task { await conversation.setReplyPending(since: since) }
+        showHeader(animated: false)
+    }
+
+    /// Over the whole screen, by its bounds and centre: its transform is
+    /// the switch's while it animates.
+    private func place(_ canvas: AutomatonCanvasView) {
+        canvas.bounds = CGRect(origin: .zero, size: view.bounds.size)
+        canvas.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        canvas.safeArea = LayoutInsets(view.safeAreaInsets)
+    }
+
+    /// The canvas over the chat, its composer and all, full-bleed under the
+    /// clear bar, or the chat again: a cross-fade with the canvas settling
+    /// in from a little larger, as the switch's glyph turns over.
+    private func showAutomaton(_ mode: AutomatonScreen.Mode, animated: Bool) {
+        let shown = mode == .canvas
+        view.endEditing(true)
+        if shown { card.blur() }
+        guard let automaton, let canvas = automaton.canvas(in: view) else { return }
+        view.bringSubviewToFront(canvas)
+        place(canvas)
+        canvas.accessibilityViewIsModal = shown
+        let away = CGAffineTransform(scaleX: 1.04, y: 1.04)
+        if shown, canvas.isHidden {
+            canvas.isHidden = false
+            canvas.alpha = 0
+            canvas.transform = UIAccessibility.isReduceMotionEnabled ? .identity : away
+        }
+        let change = {
+            canvas.alpha = shown ? 1 : 0
+            canvas.transform = shown || UIAccessibility.isReduceMotionEnabled ? .identity : away
+        }
+        let done = { (_: Bool) in
+            guard automaton.mode == mode else { return }
+            canvas.isHidden = !shown
+            canvas.transform = .identity
+        }
+        if animated {
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                           animations: change, completion: done)
+        } else {
+            change()
+            done(true)
+        }
     }
 
     // MARK: Role
@@ -2808,8 +2930,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func applyGate() {
         guard !previewing else { return }
         let role = session.gate.allows(.contentWrite)
-        let may = role && taskAccess?.writable != false
-        readOnlyNote.text = !role ? Strings.readOnlyConversation : taskAccess?.state == .archiving ? Strings.taskBeingArchived : Strings.taskArchivedLocked
+        let archived = kind?.kind.automaton.map { $0.archivedAt != nil } ?? false
+        let may = role && taskAccess?.writable != false && !archived
+        readOnlyNote.text = !role ? Strings.readOnlyConversation : archived ? Strings.Automata.archived : taskAccess?.state == .archiving ? Strings.taskBeingArchived : Strings.taskArchivedLocked
         guard may != mayWrite else { return view.setNeedsLayout() }
         mayWrite = may
         card.configuration.isEditable = may
@@ -3128,7 +3251,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func updatePrimary() {
         let hasContent = !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.images.isEmpty || forward != nil
         card.configuration.primaryAction = AgentInputPrimaryAction.resolve(
-            hasComposerContent: hasContent, isSendBlocked: awaitingOriginals, isSendDisabled: false, showAbortButton: chat.working, canAbort: true,
+            hasComposerContent: hasContent, isSendBlocked: awaitingOriginals, isSendDisabled: false, showAbortButton: chat.working && !isReduced, canAbort: true,
             canRecord: !previewing
         )
     }
@@ -3204,7 +3327,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // One of the agent's commands, typed out: it runs, never sent as
         // words. Pictures make it a message, and so does a forward, whose
         // comment it is.
-        if forward == nil, picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
+        if !isReduced, forward == nil, picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
             return run(invocation.command, arguments: invocation.arguments)
         }
         // New work's first message as one of the connection's skills: sent
@@ -3240,6 +3363,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let sent = Analytics.shared.agentSend(to: media.agentId, in: session.snapshot, mode: mode, catalog: session.models.catalog,
                                               newWork: chat.items.isEmpty ? newTask?.agentId : nil,
                                               attachments: picked.count + previews.count, steering: chat.working)
+        automaton?.asked()
         #if DEBUG
         composeTrace?.event("send choice=\(String(describing: newTask?.choice))")
         #endif
@@ -3279,6 +3403,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 try? await Task.sleep(for: .seconds(5))
                 staged.discard(handed.map(\.thumbnail))
             } else {
+                automaton?.unasked()
                 let message = L.native_chat_saveFailed
                 let alert = UIAlertController(title: Strings.Common.error, message: message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
@@ -3394,7 +3519,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     // MARK: Slash commands
 
     private func updateSlash() {
-        slash.update(draft: card.text, catalog: offersGlobalSkills ? globalSkills : chat.slashCommands, agentId: media.agentId)
+        slash.update(draft: card.text, catalog: isReduced ? [] : offersGlobalSkills ? globalSkills : chat.slashCommands, agentId: media.agentId)
     }
 
     /// New work with nothing in it and no commands of its own yet: `/`
@@ -3836,7 +3961,7 @@ extension ChatViewController: AgentInputCardDelegate {
 
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) {
         if card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, pictures.images.isEmpty, forward == nil {
-            guard chat.working else { return }
+            guard chat.working, !isReduced else { return }
             let conversation = conversation
             Task { await conversation.abort() }
         } else {

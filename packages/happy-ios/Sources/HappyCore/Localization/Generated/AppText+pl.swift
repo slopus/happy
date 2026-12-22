@@ -1132,6 +1132,12 @@ extension PolishText {
     public var native_automations_failure: String { "Błąd" }
     public var native_automations_canceled: String { "Anulowana" }
     public var native_automations_restricted: String { "Widoczna tylko dla niektórych" }
+    public var native_automations_showCanvas: String { "Pokaż kanwę" }
+    public var native_automations_showChat: String { "Pokaż czat" }
+    public var native_automations_needsInput: String { "Potrzebna Twoja odpowiedź" }
+    public var native_automations_recenter: String { "Wyśrodkuj na automatyzacji" }
+    public var native_automations_updateToSee: String { "Zaktualizuj Happy, aby to zobaczyć" }
+    public var native_automations_archived: String { "Ta automatyzacja jest zarchiwizowana i nie przyjmuje wiadomości." }
     public var native_automations_updatedJustNow: String { "Zaktualizowano przed chwilą" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Zaktualizowano \(TextNumber.format(count, "pl")) s temu"

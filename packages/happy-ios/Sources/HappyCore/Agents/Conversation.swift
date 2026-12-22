@@ -587,6 +587,13 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// the bootstrap's, replaced whole by `agent.slash_commands.updated`,
     /// and kept with the conversation for when the computer is away.
     public var slashCommands: [AgentWire.SlashCommand] = []
+    /// How much of the transcript `items` holds (`Conversation.setDisplay`).
+    /// With `automatonReplies` the screen offers no Stop, and `activity`
+    /// is the pending reply's alone.
+    public var display: TranscriptDisplay = .full
+    /// An automaton's log (`AutomatonTranscript.log`), oldest first; empty
+    /// for a conversation shown whole.
+    public var log: [AutomatonLogLine] = []
 
     public init() {}
 }
@@ -847,6 +854,13 @@ public actor Conversation {
     private var showsThinking = false { didSet { if showsThinking != oldValue { itemContext += 1 } } }
     /// On screen, the reader at the newest message and at rest.
     private var readsNewest = false
+    /// How much of the transcript is shown (`TranscriptDisplay`).
+    private var display: TranscriptDisplay = .full
+    /// An automaton's reply awaited since, in ms (`automatonReplies` only).
+    private var replyPendingSince: Double?
+    /// Older pages read because the newest showed little of an automaton's chat.
+    private var filled = 0
+    private var filling = false
 
     /// The draft as desktop keeps it (`connectHappyAgent` `setDraft`): this
     /// phone's copy first, saved to the computer 300 ms after the last
@@ -946,6 +960,42 @@ public actor Conversation {
         guard shows != showsThinking else { return }
         showsThinking = shows
         if snapshot.loaded { publish() }
+    }
+
+    /// Shows the transcript as `display` has it: an automaton's chat is
+    /// `automatonReplies` (`AutomatonTranscript`), set before it is shown.
+    public func setDisplay(_ display: TranscriptDisplay) {
+        guard display != self.display else { return }
+        self.display = display
+        filled = 0
+        publish()
+    }
+
+    /// Since when an automaton's reply is awaited (`ReplyWait.since`): the
+    /// working line shows "Thinking" from then while it is set, and only then.
+    public func setReplyPending(since: Double?) {
+        guard since != replyPendingSince else { return }
+        replyPendingSince = since
+        guard display == .automatonReplies else { return }
+        snapshot.activity = AutomatonTranscript.activity(replyPendingSince: since)
+        continuation.yield(snapshot)
+    }
+
+    /// An automaton works for hours between replies, so a page of its
+    /// transcript may show next to nothing: older ones are read until there
+    /// is a screen of messages, `AutomatonTranscript.fillPages` at most.
+    private func fillReplies() {
+        guard display == .automatonReplies, visible, !filling, snapshot.loaded, snapshot.hasMore, heldEvents == nil,
+              filled < AutomatonTranscript.fillPages, snapshot.items.count < AutomatonTranscript.fillsTo else { return }
+        filling = true
+        filled += 1
+        let first = transcript.runs.first?.id
+        Task {
+            await loadOlder()
+            filling = false
+            // A read that failed is left for the reader's own scroll.
+            if transcript.runs.first?.id != first { fillReplies() }
+        }
     }
 
     /// The reader is at the newest message and the scroll at rest: a run's
@@ -3008,6 +3058,13 @@ public actor Conversation {
             snapshot.actionResults.append(notice.result)
         }
         attachReactions(&items)
+        snapshot.display = display
+        if display == .automatonReplies {
+            snapshot.log = AutomatonTranscript.log(items)
+            items = AutomatonTranscript.shown(items)
+        } else {
+            snapshot.log = []
+        }
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
@@ -3026,7 +3083,12 @@ public actor Conversation {
             working: snapshot.working, status: status, wait: wait, retrying: retrying, question: question,
             subagentsRunning: subagentsRunning, produced: produced, startedAt: activeRun?.startedAt
         )
+        if display == .automatonReplies {
+            snapshot.activity = AutomatonTranscript.activity(replyPendingSince: replyPendingSince)
+            snapshot.queued = 0
+        }
         continuation.yield(snapshot)
+        fillReplies()
     }
 
     /// The turn is over: nothing of it carries into the next one.

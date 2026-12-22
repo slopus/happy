@@ -261,6 +261,7 @@ final class Session {
         homeCards = HomeCards(client: client)
         forms = FormInbox.fixtures ?? FormInbox()
         warm.agentFace = { [weak self] in self?.agentFace($0) }
+        warm.automaton = { [weak self] agentId in self.flatMap { $0.home.automata[agentId] ?? $0.home.automataArchived[agentId] } }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -581,7 +582,9 @@ final class Session {
     /// A snapshot from the engine (or a test standing in for it).
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
+        let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         home = snapshot
+        if automata { warm.automataChanged() }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)

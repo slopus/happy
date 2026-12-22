@@ -1132,6 +1132,12 @@ extension TraditionalChineseText {
     public var native_automations_failure: String { "失敗" }
     public var native_automations_canceled: String { "已取消" }
     public var native_automations_restricted: String { "僅部分人可見" }
+    public var native_automations_showCanvas: String { "顯示畫布" }
+    public var native_automations_showChat: String { "顯示聊天" }
+    public var native_automations_needsInput: String { "需要你的輸入" }
+    public var native_automations_recenter: String { "回到自動化卡片" }
+    public var native_automations_updateToSee: String { "更新 Happy 後即可查看" }
+    public var native_automations_archived: String { "此自動化已封存，不再接收訊息。" }
     public var native_automations_updatedJustNow: String { "剛剛更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "zh-Hant")) 秒前更新"

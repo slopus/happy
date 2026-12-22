@@ -235,8 +235,10 @@ extension AgentReplyLayout {
     /// bubble: what is over it and under it stand in bubbles as wide as
     /// they need, and the foot in the last, alone there under a table that
     /// ends the message. A quoted table stays in its quote, and a message
-    /// with no table is laid out as it is everywhere else.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, tables parts: [MessageLayout.Part],
+    /// with no table is laid out as it is everywhere else. `name`, an
+    /// automation's, is over the first bubble's words, alone there over a
+    /// table that opens the message.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize? = nil, tables parts: [MessageLayout.Part],
                 time: CGSize, ended: CGSize? = nil, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
         typealias M = MessageLayout.Metrics
         /// A bubble's parts, each with the message's part it is of; or a table.
@@ -268,9 +270,10 @@ extension AgentReplyLayout {
             if !run.isEmpty || blocks.isEmpty { add(index, .markdown(run)) }
         }
         guard parted else {
-            self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, parts: parts, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
+            self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: name, parts: parts, time: time, ended: ended, showsFace: showsFace, top: top, bottom: bottom)
             return
         }
+        if case .table? = pieces.first, name != nil { pieces.insert(.words([]), at: 0) }
         if case .table? = pieces.last, time.height > 0 || ended != nil { pieces.append(.words([])) }
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
@@ -279,6 +282,7 @@ extension AgentReplyLayout {
         var placed: [Int: MessageLayout.Placed] = [:]
         var bubbles: [Bubble] = []
         var foot: AgentReplyLayout?
+        var named: CGRect?
         var y = top
         for (index, piece) in pieces.enumerated() {
             if index > 0 { y += Self.tableGap }
@@ -289,7 +293,7 @@ extension AgentReplyLayout {
                 y += card.card?.height ?? card.frame.height
             case .words(let content):
                 let last = index == pieces.count - 1
-                let bubble = AgentReplyLayout(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, parts: content.map(\.content),
+                let bubble = AgentReplyLayout(width: width, maxContentWidth: maxContentWidth, faces: faces, name: index == 0 ? name : nil, parts: content.map(\.content),
                                               time: last ? time : .zero, ended: last ? ended : nil, showsFace: false, top: y, bottom: 0)
                 for (part, at) in zip(content.map(\.part), bubble.parts) {
                     if case .markdown(let layout, let origin) = at, case .markdown = parts[part] {
@@ -301,6 +305,7 @@ extension AgentReplyLayout {
                 // With no foot under it, a bubble keeps no room for one.
                 let frame = CGRect(origin: bubble.bubble.origin, size: CGSize(width: bubble.bubble.width, height: bubble.bubble.height - (last || content.isEmpty ? 0 : MessagingMetrics.agentTimeGap)))
                 bubbles.append(Bubble(frame: frame, opens: index == 0, closes: last))
+                if index == 0 { named = bubble.name }
                 if last { foot = bubble }
                 y = frame.maxY
             }
@@ -309,6 +314,7 @@ extension AgentReplyLayout {
         self.init(width: width, maxContentWidth: maxContentWidth, faces: faces, name: nil, parts: [], time: .zero, showsFace: false, top: top, bottom: bottom)
         self.parts = parts.indices.map { placed[$0] ?? .markdown(MarkdownLayout(size: size, blocks: markdown[$0] ?? []), origin: .zero) }
         self.bubbles = bubbles
+        self.name = named
         bubble = bubbles.last?.frame ?? CGRect(x: left, y: top, width: 0, height: 0)
         self.time = foot?.time ?? CGRect(x: left, y: y, width: 0, height: 0)
         self.ended = foot?.ended

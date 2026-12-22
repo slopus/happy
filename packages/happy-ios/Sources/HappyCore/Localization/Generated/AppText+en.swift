@@ -1132,6 +1132,12 @@ extension EnglishText {
     public var native_automations_failure: String { "Failed" }
     public var native_automations_canceled: String { "Canceled" }
     public var native_automations_restricted: String { "Only some people can see it" }
+    public var native_automations_showCanvas: String { "Show canvas" }
+    public var native_automations_showChat: String { "Show chat" }
+    public var native_automations_needsInput: String { "Needs your input" }
+    public var native_automations_recenter: String { "Center on the automation" }
+    public var native_automations_updateToSee: String { "Update Happy to see this" }
+    public var native_automations_archived: String { "This automation is archived, so it takes no messages." }
     public var native_automations_updatedJustNow: String { "Updated just now" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Updated \(TextNumber.format(count, "en"))s ago"

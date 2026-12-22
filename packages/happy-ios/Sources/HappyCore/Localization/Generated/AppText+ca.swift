@@ -1132,6 +1132,12 @@ extension CatalanText {
     public var native_automations_failure: String { "Fallida" }
     public var native_automations_canceled: String { "Cancel·lada" }
     public var native_automations_restricted: String { "Només algunes persones la poden veure" }
+    public var native_automations_showCanvas: String { "Mostra el llenç" }
+    public var native_automations_showChat: String { "Mostra el xat" }
+    public var native_automations_needsInput: String { "Necessita la teva resposta" }
+    public var native_automations_recenter: String { "Centra en l’automatització" }
+    public var native_automations_updateToSee: String { "Actualitza Happy per veure-ho" }
+    public var native_automations_archived: String { "Aquesta automatització està arxivada i no rep missatges." }
     public var native_automations_updatedJustNow: String { "Actualitzada ara mateix" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Actualitzada fa \(TextNumber.format(count, "ca")) s"

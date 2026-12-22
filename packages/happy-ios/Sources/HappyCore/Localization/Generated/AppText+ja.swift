@@ -1132,6 +1132,12 @@ extension JapaneseText {
     public var native_automations_failure: String { "失敗" }
     public var native_automations_canceled: String { "キャンセル" }
     public var native_automations_restricted: String { "一部の人だけが見られます" }
+    public var native_automations_showCanvas: String { "キャンバスを表示" }
+    public var native_automations_showChat: String { "チャットを表示" }
+    public var native_automations_needsInput: String { "あなたの入力が必要です" }
+    public var native_automations_recenter: String { "オートメーションを中央に表示" }
+    public var native_automations_updateToSee: String { "表示するには Happy をアップデートしてください" }
+    public var native_automations_archived: String { "このオートメーションはアーカイブ済みのため、メッセージを受け取りません。" }
     public var native_automations_updatedJustNow: String { "たった今更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "ja"))秒前に更新"

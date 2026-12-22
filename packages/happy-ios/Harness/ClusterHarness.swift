@@ -83,6 +83,8 @@ actor ClusterServer: AgentTransport {
           {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","emoji":"📝","image":null,"action":{"label":"Write my standup"}}]}
         """#
     }
+    /// `-automata`: Release Captain and Market Scout (`ClusterAutomata`).
+    private let servesAutomata = ProcessInfo.processInfo.arguments.contains("-automata")
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -740,7 +742,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 
@@ -1006,6 +1008,7 @@ actor ClusterServer: AgentTransport {
             try? await Task.sleep(for: .seconds(0.6))
             return ok(#"{"task":{"id":"\#(sent?["id"]?.stringValue ?? "t")","agent":{"id":"\#(ClusterChat.agentId)"}},"membership":{},"agentId":"\#(ClusterChat.agentId)"}"#, status: 201)
         }
+        if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
@@ -1058,7 +1061,7 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
+            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : []) + (servesAutomata ? ["\"forms\":true"] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
@@ -1625,6 +1628,55 @@ final class ClusterHarness {
                 if let row = value("-select", in: arguments) {
                     try? await Task.sleep(for: .seconds(2))
                     pipelines.list.onSelect?(row)
+                }
+            case "automaton":
+                // Release Captain's chat (`-automata`), as its row on the Automations page opens it:
+                // `-canvas` switched to its canvas, `-toggleAfter S` switched after S seconds,
+                // `-focus <widget>` glided to a widget, `-zoom S` zoomed by S about the middle.
+                // `-list` stays on the page. `-cold`: opened at once by its agent alone, as a
+                // notification does; `-slowAutomata S` then answers the list S seconds late.
+                session.link.want(.online)
+                if arguments.contains("-cold") {
+                    navigation.pushViewController(ChatViewController(session: session, agentId: AutomataFixtures.captain.agentId ?? "", title: "", spaceId: nil, intro: nil), animated: false)
+                } else {
+                    let automations = AutomationsViewController(session: session)
+                    navigation.pushViewController(automations, animated: false)
+                    for _ in 0..<40 where session.home.automataListed == nil { try? await Task.sleep(for: .milliseconds(250)) }
+                    if arguments.contains("-list") { break }
+                    try? await Task.sleep(for: .seconds(1))
+                    automations.list.onSelect?("automaton:\(AutomataFixtures.captain.id)")
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                guard let chat = navigation.topViewController as? ChatViewController else { break }
+                try? await Task.sleep(for: .seconds(1.5))
+                if arguments.contains("-canvas") { chat.automatonScreen?.show(.canvas, animated: false) }
+                if let seconds = value("-toggleAfter", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    chat.automatonScreen?.toggle()
+                }
+                try? await Task.sleep(for: .seconds(1))
+                if arguments.contains("-fit") { chat.automatonScreen?.canvasView?.fit(animated: true) }
+                if let widget = value("-focus", in: arguments) { chat.automatonScreen?.canvasView?.focus(widget, animated: true) }
+                if let zoom = value("-zoom", in: arguments).flatMap(Double.init) {
+                    try? await Task.sleep(for: .seconds(1))
+                    chat.automatonScreen?.canvasView?.zoom(by: zoom)
+                }
+                // `-answer <widget>`: the form there answered, as a tap on its last option and its button would.
+                if let widget = value("-answer", in: arguments), let id = chat.automatonScreen?.automaton.id {
+                    try? await Task.sleep(for: .seconds(1))
+                    let form = GenUIForm.of(identity: "automaton/\(id)/\(widget)")
+                    form.pick("track", "production")
+                    form.set("notes", .text("Crash-free at 99.7%."))
+                    // Down to its button, as a person scrolls the widget to reach it.
+                    func contents(_ view: UIView) -> [AutomatonGenUIContent] {
+                        (view as? AutomatonGenUIContent).map { [$0] } ?? view.subviews.flatMap(contents)
+                    }
+                    if let canvas = chat.automatonScreen?.canvasView,
+                       let scroll = contents(canvas).first(where: { $0.block.form === form })?.subviews.compactMap({ $0 as? UIScrollView }).first {
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: true)
+                    }
+                    try? await Task.sleep(for: .seconds(0.6))
+                    form.submit(element: "go")
                 }
             case "chat":
                 // Chief of Staff's conversation; `-toggle <message>` opens one, `-tap <run>` opens a result's run.

@@ -1132,6 +1132,12 @@ extension RussianText {
     public var native_automations_failure: String { "С ошибкой" }
     public var native_automations_canceled: String { "Отменена" }
     public var native_automations_restricted: String { "Видна не всем" }
+    public var native_automations_showCanvas: String { "Показать холст" }
+    public var native_automations_showChat: String { "Показать чат" }
+    public var native_automations_needsInput: String { "Нужен ваш ответ" }
+    public var native_automations_recenter: String { "Вернуться к автоматизации" }
+    public var native_automations_updateToSee: String { "Обновите Happy, чтобы это увидеть" }
+    public var native_automations_archived: String { "Эта автоматизация в архиве и не принимает сообщения." }
     public var native_automations_updatedJustNow: String { "Обновлено только что" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Обновлено \(TextNumber.format(count, "ru")) с назад"

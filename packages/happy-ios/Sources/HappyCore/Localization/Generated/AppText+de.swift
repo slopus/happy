@@ -1132,6 +1132,12 @@ extension GermanText {
     public var native_automations_failure: String { "Fehlgeschlagen" }
     public var native_automations_canceled: String { "Abgebrochen" }
     public var native_automations_restricted: String { "Nur manche Personen können sie sehen" }
+    public var native_automations_showCanvas: String { "Canvas anzeigen" }
+    public var native_automations_showChat: String { "Chat anzeigen" }
+    public var native_automations_needsInput: String { "Deine Eingabe wird benötigt" }
+    public var native_automations_recenter: String { "Auf die Automation zentrieren" }
+    public var native_automations_updateToSee: String { "Aktualisiere Happy, um das zu sehen" }
+    public var native_automations_archived: String { "Diese Automation ist archiviert und nimmt keine Nachrichten an." }
     public var native_automations_updatedJustNow: String { "Gerade aktualisiert" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Vor \(TextNumber.format(count, "de")) s aktualisiert"
