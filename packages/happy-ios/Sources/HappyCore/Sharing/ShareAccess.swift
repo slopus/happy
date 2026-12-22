@@ -12,9 +12,33 @@ public struct ShareAccess: Codable, Equatable, Sendable {
     /// For CLI only. Session IDs and unwrapped data keys, no account keys.
     var sessions: [String: Data]?
 
+    /// Paired route material, including any private Tailcat address, stays
+    /// with the token. It never passes through the picker snapshot.
+    struct Device: Codable, Equatable, Sendable {
+        var address: String
+        var port: UInt16
+        var tunnel: Bool
+    }
+    var device: Device?
+
+    init(paired value: AgentConnectionCredentials) {
+        self.init(origin: value.publicUrl ?? "", token: value.deviceToken, expiresAt: nil)
+        device = Device(address: value.address, port: value.port, tunnel: value.tailcatAvailable != false)
+    }
+
+    public func transport() -> any AgentTransport {
+        AgentHTTPTransport(address: device?.address ?? "", port: device?.port ?? 0,
+                           publicUrl: origin.isEmpty ? nil : origin, tailcatAvailable: device?.tunnel == true)
+    }
+
     static let relayPrefix = "cli:"
     func valid(for id: String) -> Bool {
         guard id.hasPrefix(Self.relayPrefix) == (sessions != nil) else { return false }
+        if let device {
+            guard sessions == nil else { return false }
+            if !origin.isEmpty { return (try? AgentOrigin(origin)) != nil }
+            return device.tunnel && !device.address.isEmpty && device.port > 0
+        }
         if sessions != nil {
             guard let url = URL(string: origin), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else { return false }
             return true
@@ -104,9 +128,9 @@ public final class ShareConnection: Sendable {
     public let client: AgentClient
     private let transport: any AgentTransport
 
-    public init(_ access: ShareAccess, makeTransport: @Sendable (String) -> any AgentTransport) {
-        transport = makeTransport(access.origin)
-        client = AgentClient(transport: transport, token: access.token, signsIn: true)
+    public init(_ access: ShareAccess, makeTransport: @Sendable (ShareAccess) -> any AgentTransport) {
+        transport = makeTransport(access)
+        client = AgentClient(transport: transport, token: access.token, signsIn: access.device == nil)
     }
 
     /// `server`'s chats, brought up to date; nil where it can't be reached.

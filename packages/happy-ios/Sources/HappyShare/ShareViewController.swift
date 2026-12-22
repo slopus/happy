@@ -183,8 +183,15 @@ public final class ShareViewController: UIViewController, UINavigationController
         }
         // The list stands at once; what is new in it comes when the server answers.
         guard let connection else { return }
-        refreshing = Task { [weak page] in
-            guard let next = await connection.chats(of: server), !Task.isCancelled else { return }
+        refreshing = Task { [weak self, weak page] in
+            let next = await connection.chats(of: server)
+            guard !Task.isCancelled else { return }
+            guard let next else {
+                if server.picker.isEmpty, self?.navigation.topViewController === page {
+                    self?.notice(server.paired ? .unavailable : .openHappy, server: server, in: snapshot)
+                }
+                return
+            }
             page?.show(next)
         }
     }

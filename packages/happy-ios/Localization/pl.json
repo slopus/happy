@@ -4640,7 +4640,7 @@
   "native.share.signIn": "Najpierw zaloguj się do Happy",
   "native.share.signInBody": "Otwórz Happy i zaloguj się, a potem wróć tutaj i stuknij Spróbuj ponownie.",
   "native.share.unavailable": "Udostępnianie nie jest tu dostępne",
-  "native.share.unavailableBody": "Tylko serwery Happy Cloud przyjmują to, co udostępniasz z innych aplikacji.",
+  "native.share.unavailableBody": "Nie można połączyć się z tym agentem. Sprawdź połączenie i spróbuj ponownie.",
   "native.share.nothing": "Happy nie może tego otworzyć.",
   "native.share.photoTooLarge": "${name}: zdjęcia mogą mieć najwyżej ${maxMb} MB",
   "native.share.fileTooLarge": "${name}: pliki mogą mieć najwyżej ${maxMb} MB",

@@ -4569,7 +4569,7 @@
   "native.share.signIn": "Accedi prima a Happy",
   "native.share.signInBody": "Apri Happy e accedi, poi torna qui e tocca Riprova.",
   "native.share.unavailable": "La condivisione non è disponibile qui",
-  "native.share.unavailableBody": "Solo i server Happy Cloud ricevono ciò che condividi da altre app.",
+  "native.share.unavailableBody": "Questo agente non è raggiungibile. Controlla la connessione e riprova.",
   "native.share.nothing": "Happy non può aprirlo.",
   "native.share.photoTooLarge": "${name}: le foto possono essere al massimo di ${maxMb} MB",
   "native.share.fileTooLarge": "${name}: i file possono essere al massimo di ${maxMb} MB",

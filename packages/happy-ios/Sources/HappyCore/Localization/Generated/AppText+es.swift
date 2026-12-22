@@ -6544,7 +6544,7 @@ extension SpanishText {
     public var native_share_signIn: String { "Primero inicia sesión en Happy" }
     public var native_share_signInBody: String { "Abre Happy e inicia sesión; después vuelve aquí y toca Reintentar." }
     public var native_share_unavailable: String { "Compartir no está disponible aquí" }
-    public var native_share_unavailableBody: String { "Solo los servidores de Happy Cloud reciben lo que compartes desde otras apps." }
+    public var native_share_unavailableBody: String { "No se puede acceder a este agente. Comprueba la conexión y vuelve a intentarlo." }
     public var native_share_nothing: String { "Happy no puede abrir esto." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): las fotos pueden ocupar \(TextNumber.format(maxMb, "es")) MB como máximo"

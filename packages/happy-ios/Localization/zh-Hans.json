@@ -4420,7 +4420,7 @@
   "native.share.signIn": "请先登录 Happy",
   "native.share.signInBody": "打开 Happy 并登录，然后回到这里点按“重试”。",
   "native.share.unavailable": "此处无法分享",
-  "native.share.unavailableBody": "只有 Happy Cloud 服务器能接收你从其他 App 分享的内容。",
+  "native.share.unavailableBody": "无法连接到此智能体。请检查连接并重试。",
   "native.share.nothing": "Happy 无法打开此内容。",
   "native.share.photoTooLarge": "${name}：照片最大 ${maxMb} MB",
   "native.share.fileTooLarge": "${name}：文件最大 ${maxMb} MB",
