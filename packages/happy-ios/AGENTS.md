@@ -40,7 +40,7 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
    notices in `Sources/HappyIcons/LICENSES.md`.
    The avatar placeholders are Crafted Studios' shaders (MIT); their
    license and notice sit beside them in
-   `Sources/HappyUI/Resources/AvatarPlaceholders`.
+   `Sources/HappyDrawing/Resources/AvatarPlaceholders`.
 7. **Telegram-iOS code may be adapted, not pasted.** Steve Korshakov has
    personal permission to use Telegram-iOS code in happy-ios (recorded
    2026-10-31). Study its techniques (async text layout, bubble
@@ -810,6 +810,7 @@ the observed session projection. Equal visible snapshots are not re-emitted.
 | `HappyCore` | all | Server config, HTTP API, auth, QR login, pairing, record decryption, the delta `SyncEngine`, Socket.IO client, `AccountSession`, `AccountController`, what home shows (`MachineChoice`, `HomeState`, `SessionList`), settings logic, and the chat's model and seams (`Chat/`). |
 | `HappyLayout` | all | Pure layout functions, design tokens, the wordmark's vector paths. |
 | `HappyIcons` | all | happy-app's icon fonts as generated vector outlines, looked up by RN name (`Icon.ionicons("chevron-forward")`). |
+| `HappyDrawing` | iOS (UIKit) | What more than the app draws: the theme, fonts, icon and avatar images. Extension-safe: no `UIApplication.shared`. |
 | `HappyUI` | iOS (UIKit) | Views, screens and the coordinator. Wrapped in `#if canImport(UIKit)`. |
 | `HappyApp` | iOS | `@main` AppDelegate, SceneDelegate, the composition root and push notifications. |
 
@@ -978,7 +979,7 @@ change a file another workstream owns, ask the coordinator.
 
 | Workstream | Owns |
 | --- | --- |
-| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyUI/Theme/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
+| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyDrawing/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
 | Home | `Screens/HomeScreens.swift`, `Screens/SessionListScreens.swift`, `Screens/HomeUltraListView.swift`, `Screens/HomeRowDrawing.swift`, `Components/NoSessionsViews.swift`, home header and dock, new session screen, `Core/Home/` (including the new-session draft store and `SessionStarter`) |
 | Settings | `Screens/SettingsScreens.swift` and every settings screen, the account switcher UI, `Core/Settings/` |
 | Chat | `Sources/HappyUI/Chat/`, `Sources/HappyLayout/Chat/`, the session screen, `docs/telegram-notes.md` |

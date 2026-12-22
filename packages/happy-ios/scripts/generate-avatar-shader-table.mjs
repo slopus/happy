@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = new URL('..', import.meta.url).pathname;
-const notice = readFileSync(join(root, 'Sources/HappyUI/Resources/AvatarPlaceholders/AVATAR-PLACEHOLDERS-NOTICE.md'), 'utf8');
+const notice = readFileSync(join(root, 'Sources/HappyDrawing/Resources/AvatarPlaceholders/AVATAR-PLACEHOLDERS-NOTICE.md'), 'utf8');
 const wall = [...notice.matchAll(/^\| `avatar-placeholder-(\d{3})\.webp` \| `([^`]+)` \| (\w+) \|$/gm)].map(([, number, seed, effect]) => ({ number: Number(number), seed, effect }));
 if (wall.length !== 200 || wall.some((entry, index) => entry.number !== index + 1)) throw new Error(`The notice lists ${wall.length} pictures, not 200 in order`);
 

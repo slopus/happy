@@ -208,31 +208,7 @@ final class RowView: UIView {
     /// The tile a glyph mark sits on in a grouped list, by what the row
     /// opens: one tint per kind, a Surface's by its type. Nil for a row
     /// whose mark is a picture or art, or no mark at all.
-    static func tint(_ row: Row) -> (ink: ColorToken, fill: ColorToken)? {
-        guard case .glyph = row.mark, row.kind == .space || row.kind == .session else { return nil }
-        switch row.targetKind {
-        case "bot": return (Palette.tileIndigo, Palette.tileIndigoFill)
-        case "task": return (Palette.tileOrange, Palette.tileOrangeFill)
-        case "artifacts": return (Palette.tilePurple, Palette.tilePurpleFill)
-        case "automations": return (Palette.tileOrange, Palette.tileOrangeFill)
-        case "feed": return (Palette.tileRed, Palette.tileRedFill)
-        case "plugins": return (Palette.tileBlue, Palette.tileBlueFill)
-        case "pipelines": return (Palette.tileTeal, Palette.tileTealFill)
-        case "widgets", "widget": return (Palette.tilePurple, Palette.tilePurpleFill)
-        case "handbook": return (Palette.tileGreen, Palette.tileGreenFill)
-        case "memory": return (Palette.tileTeal, Palette.tileTealFill)
-        case "files": return (Palette.tileIndigo, Palette.tileIndigoFill)
-        case "surface":
-            switch row.surfaceType {
-            case "todo": return (Palette.tileGreen, Palette.tileGreenFill)
-            case "calendar": return (Palette.tileRed, Palette.tileRedFill)
-            case "system_monitor", "chat": return (Palette.tileTeal, Palette.tileTealFill)
-            case "vault": return (Palette.tileIndigo, Palette.tileIndigoFill)
-            default: return (Palette.tileBlue, Palette.tileBlueFill)
-            }
-        default: return (Palette.tileBlue, Palette.tileBlueFill)
-        }
-    }
+    static func tint(_ row: Row) -> (ink: ColorToken, fill: ColorToken)? { MarkTint.of(row) }
 
     /// Desktop's `shimmerLabel` (`Sidebar.tsx`), as Steve's desktop has
     /// it with "Shimmer active titles" on: a place work runs in says so in
